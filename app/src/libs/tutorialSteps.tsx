@@ -260,14 +260,14 @@ const openJutsuTab = { "tutorial-Jutsu": "Open the Jutsu tab." };
 const specializationAssignIds = ["mind", "body", "resolve", "tactics"].map(
   (path) => `tutorial-specialization-assign-${path}`,
 );
-const assignElements = [
+export const assignElements = [
   ...specializationAssignIds,
   "tutorial-specialization-options",
   "tutorial-unassigned-stats-contentbox",
 ];
 // The same Level up button on the experience page, the profile and the dashboard, then the
 // confirmation it opens.
-const levelUpTarget = {
+export const levelUpTarget = {
   elementIds: [
     "tutorial-level-up-modal-proceed",
     "tutorial-level-up-experience",

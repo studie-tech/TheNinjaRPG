@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
+import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import * as guidance from "@/hooks/useStoryGuidance";
 import type * as StoryDock from "@/layout/StoryDock";
 import * as routing from "@/utils/routing";
@@ -22,23 +23,29 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  document.getElementById("story-target")?.remove();
+  document
+    .querySelectorAll("#story-target,[id^='tutorial-']")
+    .forEach((target) => target.remove());
   cleanup();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
 
 /** Render the story ring over one target that marks its outline as `shape`. */
-const ringTarget = (shape?: "hex", pin?: string) => {
+const ringTarget = (
+  shape?: "hex",
+  pin?: string,
+  { id = "story-target", isHidden = false } = {},
+) => {
   const target = document.createElement("div");
-  target.id = "story-target";
+  target.id = id;
   if (shape) target.setAttribute("data-spotlight-shape", shape);
   if (pin) target.setAttribute("data-spotlight-pin", pin);
   target.getBoundingClientRect = () => new DOMRect(100, 100, 80, 40);
   document.body.append(target);
   render(
     <Provider>
-      <StorySpotlight isHidden={false} />
+      <StorySpotlight isHidden={isHidden} />
     </Provider>,
   );
 };
@@ -76,6 +83,53 @@ describe("story spotlight", () => {
       "[data-spotlight-keep] mask polygon[fill='black']",
     );
     expect(body?.getAttribute("points")?.split(" ")).toHaveLength(4);
+  });
+
+  it("rings Assign XP, then Level up's confirmation, for a level before the chapter", async () => {
+    const mockItem = (item: object) =>
+      vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
+        item: { ...item, chapter: BLACKSTEEL_CHAPTERS[0] },
+      } as never);
+    vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue(undefined);
+    mockItem({ kind: "assignXp", experience: 17_500 });
+    ringTarget(undefined, undefined, { id: "tutorial-unassigned-stats" });
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
+    cleanup();
+    expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
+    // The confirmation stands in a dialog over the page.
+    mockItem({ kind: "levelUp", level: 6 });
+    ringTarget(undefined, undefined, {
+      id: "tutorial-level-up-modal-proceed",
+      isHidden: true,
+    });
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
+  });
+
+  it("keeps the dock readable over a tall target that runs under it", async () => {
+    const dock = document.createElement("aside");
+    dock.setAttribute("data-activity-dock", "");
+    document.body.append(dock);
+    const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
+    const placeDock = async (box: DOMRect) => {
+      dock.getBoundingClientRect = () => box;
+      ringTarget();
+      await waitFor(() => expect(layer()).toBeTruthy());
+    };
+    try {
+      await placeDock(new DOMRect(90, 120, 40, 100));
+      expect(layer()?.className).toContain("z-[39]");
+      cleanup();
+      document.querySelector("#story-target")?.remove();
+      // Hidden whole, the control has nothing but its ring to show where it is.
+      await placeDock(new DOMRect(50, 50, 300, 300));
+      expect(layer()?.className).toContain("z-[60]");
+    } finally {
+      dock.remove();
+    }
   });
 
   it("rings a control as a box", async () => {

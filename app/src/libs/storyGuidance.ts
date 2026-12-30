@@ -7,10 +7,13 @@ import {
   type StoryNavigationLevel,
   StoryNavigationLevels,
 } from "@/drizzle/constants";
+import type { Quest } from "@/drizzle/schema";
+import { getActiveObjective } from "@/libs/objectives";
 import { calcLevelRequirements, levelUpBlock } from "@/libs/profile";
 import { tdDailyDutyDone } from "@/libs/towerDefense/balance";
 import { formatAmount } from "@/utils/string";
 import { DAY_S } from "@/utils/time";
+import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
  * Systems the story introduces. Each unlocks when the chapter that teaches it starts or
@@ -160,6 +163,10 @@ export const isLapsedPlayer = (
  * never empty: the story chapter to pick up or keep working on, a level-up waiting,
  * the next chapter as progress towards its level, then the best thing to do today.
  *
+ * Graduation leaves a new Genin with experience for several levels, so while the first
+ * chapter runs, a level that experience covers comes before its tasks
+ * (`isLevelBeforeChapter`).
+ *
  * `academyQuestIds` are the lessons the Academy lists for the player right now:
  * - array: only mark a chapter ready when its next quest is in this list;
  * - `null`: the list is still loading, so hold off on marking the Academy ready;
@@ -173,6 +180,7 @@ export const getStoryDockItem = (
   if (isPromoted(user.rank)) return null;
   const story = getStoryProgress(user);
   const isExamReady = !story.examDone && user.level >= EXAM_LEVEL;
+  const level = getWaitingLevel(user);
   const { current, currentQuestId } = story;
   const isAtAcademy =
     academyQuestIds === undefined ||
@@ -185,6 +193,13 @@ export const getStoryDockItem = (
     currentQuestId &&
     (story.isCurrentActive || (story.isCurrentUnlocked && isAtAcademy))
   ) {
+    if (
+      level &&
+      story.isCurrentActive &&
+      isLevelBeforeChapter(user, current) &&
+      !isInConversation(user, currentQuestId)
+    )
+      return { ...level, chapter: current };
     return {
       kind: story.isCurrentActive ? "chapterActive" : "chapterReady",
       chapter: current,
@@ -192,14 +207,7 @@ export const getStoryDockItem = (
       navigation: getNavigationLevel(current, user.guidanceLevel),
     };
   }
-  // The level-up rules only read rank, level, experience and the village name.
-  if (!levelUpBlock(user as Parameters<typeof levelUpBlock>[0]))
-    return { kind: "levelUp", level: user.level + 1 };
-  // Experience waiting to be assigned that would cover the next level.
-  const unassigned = Math.floor(user.earnedExperience ?? 0);
-  const assigned = { ...user, experience: user.experience + unassigned };
-  if (unassigned > 0 && !levelUpBlock(assigned as Parameters<typeof levelUpBlock>[0]))
-    return { kind: "assignXp", experience: unassigned };
+  if (level) return level;
   if (isExamReady)
     return story.isExamActive ? { kind: "examActive" } : { kind: "exam" };
   // Progress towards a chapter only while its level is what holds it back.
@@ -220,6 +228,42 @@ export const getStoryDockItem = (
     };
   }
   return { kind: "daily", sources: getXpSources(user, story.openLeadIds.length) };
+};
+
+/** The level the player can take now, or once they assign the experience they hold. */
+const getWaitingLevel = (user: StoryUser): StoryLevelItem | undefined => {
+  // The level-up rules only read rank, level, experience and the village name.
+  if (!levelUpBlock(user as Parameters<typeof levelUpBlock>[0]))
+    return { kind: "levelUp", level: user.level + 1 };
+  const unassigned = Math.floor(user.earnedExperience ?? 0);
+  const assigned = { ...user, experience: user.experience + unassigned };
+  return unassigned > 0 && !levelUpBlock(assigned as Parameters<typeof levelUpBlock>[0])
+    ? { kind: "assignXp", experience: unassigned }
+    : undefined;
+};
+
+/**
+ * Whether a waiting level comes before the tasks of the chapter under way: only in a chapter taught with
+ * full pointers, which is the first after graduation and never one on lighter guidance, and
+ * only up to the level the next chapter asks for. Past that the chapter keeps the dock, so a
+ * player who saves experience on purpose is never held back from their objective.
+ */
+const isLevelBeforeChapter = (user: StoryUser, chapter: BlacksteelChapter) => {
+  const next = BLACKSTEEL_CHAPTERS.find((entry) => entry.chapter > chapter.chapter);
+  return (
+    getNavigationLevel(chapter, user.guidanceLevel) === "G3" &&
+    !!next &&
+    user.level < next.level
+  );
+};
+
+/** Whether someone in the quest is waiting for the player's answer, which nothing cuts off. */
+const isInConversation = (user: StoryUser, questId: string) => {
+  const quest = user.userQuests?.find(
+    (entry) => entry.questId === questId && !entry.endAt,
+  )?.quest;
+  const tracker = user.questData?.find((entry) => entry.id === questId);
+  return !!quest && !!tracker && getActiveObjective(quest, tracker)?.task === "dialog";
 };
 
 /** The next story chapter when only its level holds it back, for the Academy to name. */
@@ -393,14 +437,21 @@ export type StoryUser = {
   maxStamina: number;
   village?: { name: string } | null;
   userQuests?:
-    | { questId: string; completed?: number | null; endAt?: Date | string | null }[]
+    | {
+        questId: string;
+        completed?: number | null;
+        endAt?: Date | string | null;
+        quest?: Quest;
+      }[]
     | null;
+  questData?: QuestTrackerType[] | null;
   completedQuests?: { questId: string; completed: number }[] | null;
 };
 
 /**
  * What the dock should open itself for, once each: a chapter waiting at the Academy (unless
- * the player only gets a "New" badge for it) or the Chunin Exams. Everything else stays in
+ * the player only gets a "New" badge for it), a level that comes before the chapter under
+ * way, or the Chunin Exams. Everything else stays in
  * a collapsed dock the player opens when they want, so the dock never covers a page for
  * long. Undefined when nothing needs the player's attention.
  */
@@ -409,16 +460,23 @@ export const getDockAttentionKey = (item: StoryDockItem | null) => {
   if (item.kind === "exam") return "exam";
   if (item.kind === "chapterReady" && item.navigation !== "G0")
     return `chapter-${item.chapter.chapter}`;
+  if ((item.kind === "levelUp" || item.kind === "assignXp") && item.chapter)
+    return `chapter-${item.chapter.chapter}-level`;
   return undefined;
 };
 
 /** A place the player earns experience today, linked from the story dock. */
 export type StoryXpSource = { id: string; label: string; href: string };
 
-/** What the story dock shows once the Academy Trials are over. */
-export type StoryDockItem =
+/** A level waiting to be taken; `chapter` is the one under way that it comes before. */
+export type StoryLevelItem = { chapter?: BlacksteelChapter } & (
   | { kind: "levelUp"; level: number }
   | { kind: "assignXp"; experience: number }
+);
+
+/** What the story dock shows once the Academy Trials are over. */
+export type StoryDockItem =
+  | StoryLevelItem
   | { kind: "exam" }
   | { kind: "examActive" }
   | {

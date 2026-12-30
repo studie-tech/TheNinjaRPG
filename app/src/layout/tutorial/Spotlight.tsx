@@ -48,6 +48,7 @@ export const Spotlight = ({
   pin,
   onPress,
   nudge,
+  isUnderDock = false,
   children,
 }: {
   box: SpotlightBox;
@@ -71,6 +72,8 @@ export const Spotlight = ({
   onPress?: () => void;
   /** Swells the hole's ring a few times; a new value swells it again. */
   nudge?: number;
+  /** Draws the layer beneath the Activity dock, so a ring reaching under it leaves it readable. */
+  isUnderDock?: boolean;
   /** Rendered inside the ring, such as a button covering the hole. */
   children?: ReactNode;
 }) => {
@@ -114,7 +117,10 @@ export const Spotlight = ({
     <div
       ref={layerRef}
       data-battle-focus-layer
-      className="pointer-events-none fixed inset-0 z-[60]"
+      className={cn(
+        "pointer-events-none fixed inset-0",
+        isUnderDock ? "z-[39]" : "z-[60]",
+      )}
     >
       <style>{SPOTLIT_STYLE}</style>
       {dim && (

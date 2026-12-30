@@ -46,6 +46,7 @@ export const selectStoryUser = (user: NonNullable<UserWithRelations>) =>
     maxStamina: user.maxStamina,
     village: user.village ? { name: user.village.name } : null,
     userQuests: user.userQuests,
+    questData: user.questData,
     completedQuests: user.completedQuests,
     jutsuLoadoutSize: user.loadout?.jutsuIds.length ?? 0,
   }) satisfies StoryUser & Record<string, unknown>;

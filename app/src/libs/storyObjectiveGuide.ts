@@ -1,7 +1,10 @@
 import type { StoryNavigationLevel } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { getActiveObjective, requiredJutsuClassification } from "@/libs/objectives";
+import type { StoryDockItem } from "@/libs/storyGuidance";
 import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
+import { assignElements, levelUpTarget } from "@/libs/tutorialSteps";
+import { getTutorialWay } from "@/libs/tutorialWay";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -117,13 +120,51 @@ export type StoryObjectiveFocus = {
   objective: { id: string; task: string; description?: string | null; sector?: number };
   questDescription?: string | null;
   guide: StoryObjectiveGuide | undefined;
-  /** Counted objectives, such as three errands. */
+  /** Counted objectives, such as two missions. */
   progress?: { value: number; target: number };
   /** The chapter objective this quest counts towards, when it is a Mission Hall quest. */
   countsFor?: StoryObjectiveFocus;
   /** A Mission Hall quest with every objective done, waiting to be claimed. */
   isClaimable?: boolean;
 };
+
+/**
+ * How a level that comes before the chapter under way is taken with the game's own controls:
+ * Assign XP and the experience page's choices, then Level up and its confirmation.
+ * Undefined for any other dock item.
+ */
+export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string) => {
+  if ((item?.kind !== "levelUp" && item?.kind !== "assignXp") || !item.chapter)
+    return undefined;
+  const isAssigning = item.kind === "assignXp";
+  const way = getTutorialWay({
+    page: EXPERIENCE_PAGE,
+    pathname,
+    // The way to the experience page runs through menus alone, wherever the player stands.
+    sector: undefined,
+    village: undefined,
+    hasUnassignedExperience: isAssigning,
+  });
+  // The profile's Character tab holds Level up, for a profile left on another tab.
+  const levelUpIds = [...levelUpTarget.elementIds, "tutorial-Character"];
+  const pageIds = isAssigning ? assignElements : levelUpIds;
+  const actions: Partial<Record<string, string>> = {
+    ...levelUpTarget.elementActions,
+    "tutorial-Character": "Open the Character tab.",
+  };
+  return {
+    way,
+    targets:
+      isAssigning && way ? way.elementIds : [...pageIds, ...(way?.elementIds ?? [])],
+    /** What to press now, by the control the spotlight found. */
+    getAction: (pointedId: string | undefined) =>
+      (pointedId && actions[pointedId]) ||
+      way?.action ||
+      (isAssigning ? "Tap a specialization, then its Assign button." : "Tap Level up!"),
+  };
+};
+
+const EXPERIENCE_PAGE = "/profile/experience";
 
 /** The guide for an objective's task, or undefined for a task done where it is told. */
 export const getStoryObjectiveGuide = (task: string | undefined) =>

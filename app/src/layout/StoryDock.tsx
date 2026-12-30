@@ -30,8 +30,10 @@ import {
   isLapsedPlayer,
   STORY_SO_FAR,
   type StoryDockItem,
+  type StoryLevelItem,
   type StoryXpSource,
 } from "@/libs/storyGuidance";
+import { getStoryLevelGuide } from "@/libs/storyObjectiveGuide";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialStepPath } from "@/libs/tutorial";
 import { parseHtml } from "@/utils/parse";
@@ -89,11 +91,15 @@ export const useStoryDockCard = (): StoryDockCard | null => {
   }
   if (item.kind === "chapterActive" && guidance)
     return activeChapterCard(item, guidance, pathname, pointedId);
+  const levelGuide = getStoryLevelGuide(item, pathname);
+  if ((item.kind === "levelUp" || item.kind === "assignXp") && levelGuide)
+    return levelBeforeChapterCard(item, levelGuide, pointedId);
   return cardFor(item, pathname, user, story.openLeadIds.length);
 };
 
 /**
- * Points at the Academy and its Take quest button while the dock does, on a page left lit
+ * Points at the Academy and its Take quest button while the dock does, or at the controls
+ * that take a level before the chapter under way goes on, on a page left lit
  * since the player may go elsewhere. A full story pointer (G3) keeps the hand there; a
  * lighter one (G2) only rings the Academy for a moment.
  */
@@ -104,8 +110,10 @@ export const StorySpotlight: React.FC<{
   const { item } = useStoryGuidance();
   const guidance = useStoryObjectiveGuidance();
   const pathname = usePublicPathname();
+  const levelGuide = getStoryLevelGuide(item, pathname);
   // A chapter waiting at the Academy rings the Academy, and at full guidance its Take
-  // quest button; a chapter under way points at the next control towards its objective.
+  // quest button; a level that comes before the chapter under way points at Assign XP or
+  // Level up; a chapter under way points at the next control towards its objective.
   const pointing =
     item?.kind === "chapterReady" &&
     (item.navigation === "G3" || item.navigation === "G2")
@@ -118,24 +126,25 @@ export const StorySpotlight: React.FC<{
               : []),
           ],
         }
-      : guidance?.depth.points && guidance.targets.length > 0
-        ? {
-            isFull: guidance.depth.points === "full",
-            // On a phone the menus wait in the game menu, whose button leads to them.
-            ids: [
-              ...guidance.targets,
-              ...(guidance.way?.isInGameMenu ? [GAME_MENU_BUTTON_ID] : []),
-            ],
-          }
-        : undefined;
-  // Objective guidance points into an open dialog: what it covers is not a usable target.
-  const isPointing = !!pointing && (!isHidden || item?.kind === "chapterActive");
+      : levelGuide
+        ? { isFull: true, ids: withGameMenu(levelGuide) }
+        : guidance?.depth.points && guidance.targets.length > 0
+          ? {
+              isFull: guidance.depth.points === "full",
+              ids: withGameMenu(guidance),
+            }
+          : undefined;
+  // Objective and level guidance point into an open dialog: what it covers is not a usable
+  // target.
+  const isPointing =
+    !!pointing && (!isHidden || item?.kind === "chapterActive" || !!levelGuide);
   const isFull = !!pointing?.isFull;
   const idsKey = pointing?.ids.join(",") ?? "";
   const [box, setBox] = useState<SpotlightBox | null>(null);
   // A map tile is ringed as its hex, like the tutorial's own spotlight.
   const [shape, setShape] = useState<SpotlightShape>("rect");
   const [pin, setPin] = useState<string>();
+  const [isUnderDock, setIsUnderDock] = useState(false);
   const setPointedId = useSetAtom(storyPointedIdAtom);
   const scrolledTo = useRef<string>(undefined);
   useEffect(() => {
@@ -143,16 +152,14 @@ export const StorySpotlight: React.FC<{
     const ids = idsKey.split(",");
     const stop = trackLayout(() => {
       const element = ids.map((id) => getUsableHighlightElement(id)).find(Boolean);
+      const isInDialog = !!element?.closest('[role="dialog"],[role="alertdialog"]');
       // A full lesson brings each new target into view once, high enough to stay clear of
       // the dock at the foot of the screen; after that the player scrolls freely.
       const key = element ? `${pathname}:${element.id}` : undefined;
       if (isFull && element && key !== scrolledTo.current) {
         scrolledTo.current = key;
         const rect = element.getBoundingClientRect();
-        if (
-          !element.closest('[role="dialog"],[role="alertdialog"]') &&
-          (rect.top < 64 || rect.bottom > window.innerHeight * 0.55)
-        )
+        if (!isInDialog && (rect.top < 64 || rect.bottom > window.innerHeight * 0.55))
           window.scrollBy({
             top: rect.top - window.innerHeight * 0.2,
             behavior: "smooth",
@@ -165,6 +172,7 @@ export const StorySpotlight: React.FC<{
       setBox((prev) => (prev && next && isSameBox(prev, next) ? prev : next));
       setShape(element ? getSpotlightShape(element) : "rect");
       setPin(element ? getSpotlightPin(element) : undefined);
+      setIsUnderDock(!!rect && !isInDialog && reachesUnderDock(rect));
       setPointedId(element?.id);
       return element ?? null;
     });
@@ -182,12 +190,46 @@ export const StorySpotlight: React.FC<{
     };
   }, [isPointing, isFull, idsKey, pathname, setPointedId]);
   return box ? (
-    <Spotlight box={box} dim={false} pointer={isFull} shape={shape} pin={pin} />
+    <Spotlight
+      box={box}
+      dim={false}
+      pointer={isFull}
+      shape={shape}
+      pin={pin}
+      isUnderDock={isUnderDock}
+    />
   ) : null;
 };
 
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
 const GAME_MENU_BUTTON_ID = "tutorial-gameBtn";
+const OPEN_GAME_MENU_ACTION = "Open the game menu in the top right corner.";
+
+/** A guide's controls, then on a phone the game menu's button, where its menus wait. */
+const withGameMenu = (guide: {
+  targets: string[];
+  way?: { isInGameMenu: boolean };
+}) => [...guide.targets, ...(guide.way?.isInGameMenu ? [GAME_MENU_BUTTON_ID] : [])];
+
+/**
+ * Whether a target runs under the Activity dock and shows beyond it, such as a tall list of
+ * choices. A target the dock hides whole keeps its ring on top, the only sign of where it is.
+ */
+const reachesUnderDock = (rect: DOMRect) => {
+  const dock = document.querySelector("[data-activity-dock]")?.getBoundingClientRect();
+  if (!dock) return false;
+  const isOverlapping =
+    rect.left < dock.right &&
+    rect.right > dock.left &&
+    rect.top < dock.bottom &&
+    rect.bottom > dock.top;
+  const isCovered =
+    rect.left >= dock.left &&
+    rect.right <= dock.right &&
+    rect.top >= dock.top &&
+    rect.bottom <= dock.bottom;
+  return isOverlapping && !isCovered;
+};
 
 /** How long a light story pointer rings its control. */
 const LIGHT_POINTER_MS = 4000;
@@ -364,7 +406,43 @@ const SourceChips: React.FC<{ sources: StoryXpSource[] }> = ({ sources }) => (
   </ul>
 );
 
-/** A card footer holding one button that links to where the card's step is done. */
+/**
+ * A level that comes before the chapter under way: what it takes, and the game's own control
+ * to press for it, which `StorySpotlight` points at.
+ */
+const levelBeforeChapterCard = (
+  item: StoryLevelItem,
+  guide: NonNullable<ReturnType<typeof getStoryLevelGuide>>,
+  /** The control the spotlight found: the game menu's button while that menu is closed. */
+  pointedId: string | undefined,
+): StoryDockCard => {
+  const chapter = <b>{item.chapter?.title}</b>;
+  return {
+    id: item.kind === "levelUp" ? "story-level-up" : "story-assign-xp",
+    title: item.kind === "levelUp" ? `Level ${item.level} is ready` : "XP to spend",
+    eyebrow: "Level up",
+    lead: (
+      <p className="text-base leading-relaxed">
+        {item.kind === "levelUp" ? (
+          <>
+            Your experience covers the next level, and with it more health, chakra and
+            stamina. Take it, then {chapter} goes on.
+          </>
+        ) : (
+          <>
+            You have <b>{item.experience.toLocaleString()}</b> unassigned experience,
+            enough to level up. Spend it on the stats you want, then {chapter} goes on.
+          </>
+        )}
+      </p>
+    ),
+    action:
+      pointedId === GAME_MENU_BUTTON_ID
+        ? OPEN_GAME_MENU_ACTION
+        : guide.getAction(pointedId),
+  };
+};
+
 /**
  * The chapter under way, as its navigation level teaches it: the objective and its count,
  * what Lemu says of how it is done, and a way to its page. A Mission Hall quest that counts
@@ -437,7 +515,7 @@ const activeChapterCard = (
     ),
     action:
       pointedId === GAME_MENU_BUTTON_ID
-        ? "Open the game menu in the top right corner."
+        ? OPEN_GAME_MENU_ACTION
         : (way?.action ?? guide.action),
     footer:
       depth.linksPage && !isOnPage ? (
@@ -446,6 +524,7 @@ const activeChapterCard = (
   };
 };
 
+/** A card footer holding one button that links to where the card's step is done. */
 const LinkFooter: React.FC<{ href: string; children: React.ReactNode }> = ({
   href,
   children,
