@@ -67,6 +67,10 @@ it("quotes only on intent, keeps stale prices disabled and confirms the current 
   fireEvent.click(button("Check entry cost"));
   expect(refetch).toHaveBeenCalledTimes(1);
   expect(screen.getByText("1× Amber")).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+  expect(consume).not.toHaveBeenCalled();
+  fireEvent.click(button("Check entry cost"));
+  expect(refetch).toHaveBeenCalledTimes(2);
   const pending = () => {
     fireEvent.click(button("Spend and start"));
     expect(consume).not.toHaveBeenCalled();
@@ -80,7 +84,7 @@ it("quotes only on intent, keeps stale prices disabled and confirms the current 
   expect(screen.getByRole("alert").textContent).toContain("Could not check");
   pending();
   fireEvent.click(button("Check again"));
-  expect(refetch).toHaveBeenCalledTimes(2);
+  expect(refetch).toHaveBeenCalledTimes(3);
   result = { ...result, isError: false, data: null };
   view.rerender(action());
   expect(screen.getByRole("alert").textContent).toContain("unavailable");
@@ -96,7 +100,12 @@ it("quotes only on intent, keeps stale prices disabled and confirms the current 
     },
   };
   view.rerender(action());
-  expect(screen.getByText("1× Amber, 2× Ticket")).toBeTruthy();
+  expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    "1× Amber",
+    "2× Ticket",
+  ]);
+  expect(screen.getByText(/as soon as you start/)).toBeTruthy();
+  expect(screen.getByText(/won’t return/)).toBeTruthy();
   expect(screen.getByText(/Outside activities/)).toBeTruthy();
   fireEvent.click(button("Spend and start"));
   expect(consume).toHaveBeenCalledTimes(1);

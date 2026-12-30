@@ -49,6 +49,7 @@ function QuestEntry({
   return (
     <Confirm
       title={ready ? `Start ${ready.name}?` : "Quest entry"}
+      className="text-xl leading-snug sm:text-lg"
       proceed_label="Spend and start"
       disabled={disabled}
       confirmDisabled={disabled || !ready}
@@ -66,13 +67,13 @@ function QuestEntry({
         <p role="status">Checking entry cost…</p>
       ) : ready ? (
         <>
-          <p>
-            Starting now spends{" "}
-            <strong>
-              {formatQuestEntryCost([{ name: item.name, quantity: 1 }, ...ready.extra])}
-            </strong>{" "}
-            immediately. Leaving or losing the quest won’t return these items.
-          </p>
+          <p>You’ll spend these items as soon as you start.</p>
+          <ul className="font-semibold">
+            {[{ name: item.name, quantity: 1 }, ...ready.extra].map((charge) => (
+              <li key={charge.name}>{formatQuestEntryCost([charge])}</li>
+            ))}
+          </ul>
+          <p>Leaving or losing the quest won’t return these items.</p>
           {ready.isolated && (
             <p>Outside activities are blocked until you finish or abandon this run.</p>
           )}
