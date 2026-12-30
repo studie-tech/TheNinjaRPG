@@ -3478,12 +3478,12 @@ const revealTutorialTarget = (element: HTMLElement | null) => {
   const shown = document
     .elementsFromPoint(left + width / 2, isTopAligned ? top : top + height / 2)
     .find((hit) => !hit.closest("[data-spotlight-keep]"));
-  // A hex is a pointer-transparent marker over the scene's canvas.
-  const isTileVisible =
-    getSpotlightShape(element) === "hex" &&
+  // Map markers let taps through to their scene's canvas.
+  const isMarkerVisible =
     shown?.matches("canvas") &&
-    element.closest("[data-spotlight-scene]")?.contains(shown);
-  if (!isTileVisible && !element.contains(shown ?? null)) {
+    element.closest("[data-spotlight-scene]")?.contains(shown) &&
+    getComputedStyle(element).pointerEvents === "none";
+  if (!isMarkerVisible && !element.contains(shown ?? null)) {
     const behavior = getScrollBehavior();
     if (isTopAligned) (page ?? window).scrollBy({ top: top - minTop, behavior });
     else element.scrollIntoView({ block: "center", inline: "nearest", behavior });

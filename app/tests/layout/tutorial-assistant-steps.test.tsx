@@ -2400,18 +2400,23 @@ describe("a tap on the lesson's instruction", () => {
     expectNothingDone();
   });
 
-  it("leaves a visible map hex in place but scrolls it out from under a panel", () => {
+  it.each([
+    ["arrival-welcome", "tutorial-map-target"],
+    ["mission-travel-to-pup", "tutorial-globe-target"],
+  ] as const)("keeps the %s marker in place unless a panel covers it", (step, id) => {
     const view = show(
-      indexOf("arrival-welcome"),
+      indexOf(step),
       {},
       "/travel",
       <div data-spotlight-scene="">
         <canvas />
-        <Target id="tutorial-map-target" />
+        <Target id={id} />
         <aside />
       </div>,
     );
-    document.getElementById("tutorial-map-target")!.dataset.spotlightShape = "hex";
+    const marker = document.getElementById(id)!;
+    marker.style.pointerEvents = "none";
+    if (id === "tutorial-map-target") marker.dataset.spotlightShape = "hex";
     const canvas = view.container.querySelector("canvas")!;
     hitTest.mockReturnValue([canvas]);
     fireEvent.click(instruction(view));
