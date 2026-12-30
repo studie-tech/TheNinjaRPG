@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { usePetTaskCacheUpdate } from "@/hooks/usePetTaskCacheUpdate";
 import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import Link from "@/layout/Link";
@@ -446,16 +447,7 @@ const usePetTaskFeedback = () => {
   const utils = api.useUtils();
   const openRewardChoice = useOpenRewardChoice();
   const [message, setMessage] = useState("");
-  const refresh = () =>
-    Promise.all([
-      utils.quests.getPetTask.invalidate(),
-      utils.quests.specificQuests.invalidate(),
-      utils.quests.getQuestHistory.invalidate(),
-      utils.quests.getPendingRewardChoices.invalidate(),
-      utils.pets.getPet.invalidate(),
-      utils.pets.getCollection.invalidate(),
-      utils.item.getUserItems.invalidate(),
-    ]);
+  const refresh = usePetTaskCacheUpdate();
   return {
     message,
     handlers: {

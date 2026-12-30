@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { CompanionPostTask, PetTaskDispatch, PetTasks } from "@/layout/PetTasks";
@@ -10,8 +11,12 @@ import { questsRouter } from "@/server/api/routers/quests";
 import { updateUserCache } from "@/utils/userCache";
 import { QuestReward } from "@/validators/rewardPackages";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
+
+const sitesKey = (sector: number) =>
+  getQueryKey(testApi.gathering.sources, { sector }, "query");
 
 let queryClient: QueryClient;
 let owner: {
@@ -308,11 +313,13 @@ it("shows an existing task after a profession change and keeps early collection 
 
 it("uses the displayed exact attempt when collecting ready results", async () => {
   const ready = { ...receipt, finishesAt: Date.now() - 1 };
+  queryClient.setQueryData(sitesKey(301), []);
   task = { ...task, task: ready };
   const view = mount();
   const button = await view.findByRole("button", { name: "Collect results" });
   fireEvent.click(button);
   await waitFor(() => expect(collect).toHaveBeenCalledWith(ready));
+  await waitFor(() => expect(queryClient.getQueryData(sitesKey(301))).toBeUndefined());
 });
 
 it("offers recovery for invalid content and confirms returning without rewards", async () => {
@@ -373,6 +380,7 @@ it("merges a cancelled receipt without deleting a restarted cached attempt", asy
       },
     },
   });
+  queryClient.setQueryData(sitesKey(301), []);
   const key = ["profile", "pet-cancellation"];
   const successor = {
     id: receipt.questHistoryId,
@@ -418,6 +426,7 @@ it("merges a cancelled receipt without deleting a restarted cached attempt", asy
     }),
   );
   expect(updateUser.mock.calls[0]![1].revision).toBe(1);
+  expect(queryClient.getQueryData(sitesKey(301))).toBeUndefined();
 });
 
 for (const status of ["ASLEEP", "HOSPITALIZED"] as const) {
@@ -452,3 +461,53 @@ for (const status of ["ASLEEP", "HOSPITALIZED"] as const) {
     );
   });
 }
+
+it.each(["confirmed", "interrupted"])(
+  "reconciles reserved resources after a %s dispatch",
+  async (result) => {
+    const lost = result === "interrupted";
+    owner.occupation = "GATHERING";
+    if (lost) start.mockRejectedValue(new Error("Dispatch interrupted"));
+    const stale = [{ questId: "contract" }];
+    const current = [{ questId: "unrelated" }];
+    queryClient.setQueryData(sitesKey(301), stale);
+    const read = vi.fn(async () => current);
+    const observed = new QueryObserver(queryClient, {
+      queryKey: sitesKey(301),
+      queryFn: read,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observed.subscribe(() => {});
+    const late = deferred<typeof stale>();
+    const pending = queryClient.prefetchQuery({
+      queryKey: sitesKey(302),
+      queryFn: () => late.promise,
+    });
+    const editor = getQueryKey(testApi.gathering.pinOptions, { sector: 301 }, "query");
+    queryClient.setQueryData(editor, stale);
+    try {
+      const view = mount(true);
+      await view.findByRole("combobox", { name: "Companion for contract" });
+      fireEvent.click(
+        view
+          .getAllByRole("button", { name: "Send companion" })
+          .find((b) => b.tagName === "BUTTON")!,
+      );
+      const dialog = await view.findByRole("dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Proceed" }));
+      if (lost) await view.findByText("Dispatch interrupted");
+      else await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1));
+      late.resolve(stale);
+      await pending;
+      await waitFor(() =>
+        expect(queryClient.getQueryData(sitesKey(301))).toEqual(current),
+      );
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(queryClient.getQueryData(sitesKey(302))).toBeUndefined();
+      expect(queryClient.getQueryData(editor)).toEqual(stale);
+    } finally {
+      late.resolve(stale);
+      unsubscribe();
+    }
+  },
+);
