@@ -200,6 +200,24 @@ describeWithDatabase("an attacked player who never shows up", () => {
     expect(saved?.isAutoCombat).toBeFalsy();
   });
 
+  it("counts an explicit choice to stay manual before the AI takes over", async () => {
+    const { stored } = await seed(AWAY_TAKEOVER_SECONDS + 1);
+    const defender = await callerFor(combatRouter, "defender");
+    const attacker = await callerFor(combatRouter, "attacker");
+    const { roundStartAt, updatedAt } = await stored();
+    const manual = { battleId: BATTLE, enabled: false };
+    expect(await defender.toggleAutoCombat(manual)).toMatchObject({ success: true });
+    const row = await stored();
+    expect(defenderOf(row)?.isPresent).toBe(true);
+    expect(row).toMatchObject({ version: 2, roundStartAt, updatedAt });
+
+    expect(await defender.toggleAutoCombat(manual)).toMatchObject({ success: true });
+    await attacker.getBattle({ battleId: BATTLE });
+    const saved = await stored();
+    expect(saved.version).toBe(2);
+    expect(defenderOf(saved)?.isAutoCombat).toBeFalsy();
+  });
+
   it("gives control back for good once the player asks for it", async () => {
     const { client, stored } = await seed(AWAY_TAKEOVER_SECONDS + 1);
     const attacker = await callerFor(combatRouter, "attacker");

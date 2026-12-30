@@ -2116,11 +2116,11 @@ export const combatRouter = createTRPCRouter({
           return errorResponse("You are no longer fighting in this battle");
         }
 
-        // Check if user is already in the requested state. Nothing to guard
-        // with a version here — the battle already reads the way the player
-        // asked for, so their choice is safe to remember. Confirming an AI that took
-        // over while they were away turns it into their own choice, items included.
-        if (!!user.isAutoCombat === input.enabled && !user.isAwayTakeover) {
+        // Confirming an away takeover makes the AI the player's own choice.
+        // Confirming manual control before takeover counts as showing up.
+        const changesControl =
+          !!user.isAutoCombat !== input.enabled || user.isAwayTakeover;
+        if (!changesControl && !isDefendedWhileAway(userBattle, user)) {
           const userPatch = await rememberPreference(userBattle.battleType);
           return {
             success: true,
@@ -2148,11 +2148,13 @@ export const combatRouter = createTRPCRouter({
           }
         }
 
-        // A handover during protection or away defense must preserve whether
-        // the actor has already ticked their effects this turn.
-        if (!userBattle.extraState.protection && !user.isAwayTakeover)
-          userBattle.updatedAt = new Date();
-        setAutoCombat(userBattle, user, input.enabled);
+        if (changesControl) {
+          // A handover during protection or away defense must preserve whether
+          // the actor has already ticked their effects this turn.
+          if (!userBattle.extraState.protection && !user.isAwayTakeover)
+            userBattle.updatedAt = new Date();
+          setAutoCombat(userBattle, user, input.enabled);
+        }
         user.isPresent = true;
         userBattle.version = userBattle.version + 1;
 
