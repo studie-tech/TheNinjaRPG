@@ -30,14 +30,22 @@ import Countdown from "@/layout/Countdown";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { TeamChatPanel } from "@/layout/TeamChatPanel";
+import {
+  fighterEffectLabel,
+  fighterEffectScope,
+  STATUS_WITHOUT_AMOUNT,
+} from "@/libs/combat/fighterEffects";
+import { humanizeTagNames } from "@/libs/combat/tagLabels";
 import { getRewardArray } from "@/libs/objectives";
 import { cn } from "@/libs/shadui";
 import { subscribeSharedChannel } from "@/libs/sharedChannel";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
 import { calculatePercent } from "@/utils/math";
 import { stripHtmlPreview } from "@/utils/string";
-import { secondsFromDate } from "@/utils/time";
+import { formatHoursMinutes, secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { getPotencyTagSelection, type ZodAllTags } from "@/validators/combat";
+import { ObjectiveReward } from "@/validators/rewards";
 import { getTravelHref } from "@/validators/travel";
 
 interface RaidBrowserProps {
@@ -642,6 +650,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
             {thresholds.length > 0 && (
               <RaidThresholds
                 thresholds={thresholds}
+                rewardItems={raidDetailsData?.rewardItems}
                 participation={participation}
                 claimPending={claimPending}
                 onClaim={handleClaimReward}
@@ -671,6 +680,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
 
 interface RaidThresholdsProps {
   thresholds: RaidDetails["thresholds"];
+  rewardItems: RaidDetails["rewardItems"];
   participation: RaidDetails["participation"];
   claimPending: boolean;
   onClaim: (thresholdId: string) => void;
@@ -679,10 +689,12 @@ interface RaidThresholdsProps {
 /** Show damage-reward progress and forward claims through the raid controller. */
 const RaidThresholds: React.FC<RaidThresholdsProps> = ({
   thresholds,
+  rewardItems,
   participation,
   claimPending,
   onClaim,
 }) => {
+  const names = new Map(rewardItems?.map((item) => [item.id, item.name]));
   return (
     <div className="rounded-lg border p-3">
       <h4 className="mb-2 flex items-center gap-2 font-medium">
@@ -695,7 +707,23 @@ const RaidThresholds: React.FC<RaidThresholdsProps> = ({
           const hasMetThreshold = userDamage >= threshold.damageRequired;
           const rewardsClaimed = participation?.rewardsClaimed ?? [];
           const alreadyClaimed = rewardsClaimed.includes(threshold.id);
-          const rewardList = getRewardArray(threshold.rewards);
+          const reward = ObjectiveReward.safeParse(threshold.rewards);
+          const rewardList = reward.success
+            ? getRewardArray({ ...reward.data, reward_items: [] })
+            : ["Reward needs correction"];
+          if (reward.success)
+            for (const { ids, quantity, number } of reward.data.reward_items) {
+              if (!ids.length || number <= 0) continue;
+              // Each group rolls once, then grants every listed item in that quantity.
+              const items = ids.map(
+                (id) =>
+                  (quantity > 1 ? `${quantity} × ` : "") + (names.get(id) ?? "Item"),
+              );
+              rewardList.push(
+                (number < 100 ? `${number}% chance of ` : "") + items.join(" + "),
+              );
+            }
+          const effects = [...new Set(threshold.effects?.map(raidEffectLabel))];
 
           return (
             <div
@@ -716,6 +744,12 @@ const RaidThresholds: React.FC<RaidThresholdsProps> = ({
                       {rewardList.join(" • ")}
                     </p>
                   )}
+                  {effects.length > 0 && (
+                    <p className="text-muted-foreground text-xs">
+                      {effects.join(" • ")} for{" "}
+                      {formatHoursMinutes(threshold.effectDurationMinutes * 60)}
+                    </p>
+                  )}
                 </div>
                 <div className="ml-2 flex items-center gap-2">
                   {alreadyClaimed ? (
@@ -723,6 +757,8 @@ const RaidThresholds: React.FC<RaidThresholdsProps> = ({
                       <Check className="h-4 w-4" />
                       Claimed
                     </span>
+                  ) : hasMetThreshold && !reward.success ? (
+                    <span>Unavailable</span>
                   ) : hasMetThreshold ? (
                     <Button
                       size="sm"
@@ -749,6 +785,26 @@ const RaidThresholds: React.FC<RaidThresholdsProps> = ({
       </div>
     </div>
   );
+};
+
+/** Timed raid effects use the claim duration, independent of the authored combat rounds. */
+const raidEffectLabel = (effect: ZodAllTags) => {
+  const label = fighterEffectLabel(effect);
+  const scope = [fighterEffectScope(effect)];
+  if (effect.type === "immunity" && effect.blocks)
+    scope.push(humanizeTagNames(effect.blocks));
+  if (effect.type === "increasepotency" || effect.type === "decreasepotency") {
+    scope.push(
+      ...getPotencyTagSelection(effect.affectedTag).map(humanizeTagNames),
+      ...(effect.affectedElements ?? []),
+    );
+  }
+  const limits = scope.filter(Boolean).join(", ");
+  const amount =
+    STATUS_WITHOUT_AMOUNT.has(effect.type) || typeof effect.power !== "number"
+      ? ""
+      : ` ${effect.power}${effect.calculation === "percentage" ? "%" : ""}`;
+  return label + amount + (limits ? ` (${limits})` : "");
 };
 
 // --- RaidLeaderboard Component ---

@@ -124,6 +124,34 @@ describeWithDatabase("raid reward display from confirmed grants", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("names items once for a published raid and skips the lookup for hidden or cash-only tiers", async () => {
+    const database = await getTestDatabase();
+    const api = await callerFor(raidsRouter, "raid-reward-user");
+    const names = async () =>
+      (await api.getRaidDetails({ questId: "reward-raid" })).rewardItems;
+    const query = vi.spyOn(database.query.item, "findMany");
+    expect((await names())?.map((item) => item.name).sort()).toEqual([
+      "Potion A",
+      "Potion B",
+    ]);
+    expect(query).toHaveBeenCalledTimes(1);
+    await database
+      .update(quest)
+      .set({ hidden: true })
+      .where(eq(quest.id, "reward-raid"));
+    expect(await names()).toEqual([]);
+    await database
+      .update(quest)
+      .set({ hidden: false })
+      .where(eq(quest.id, "reward-raid"));
+    await database
+      .update(raidDamageThreshold)
+      .set({ rewards: ObjectiveReward.parse({ reward_money: 80 }) })
+      .where(eq(raidDamageThreshold.id, "reward-threshold"));
+    expect(await names()).toEqual([]);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves an invalid tier claimable, then pays a legacy reward once without Sage fields", async () => {
     const database = await getTestDatabase();
     const api = await callerFor(raidsRouter, "raid-reward-user");

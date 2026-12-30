@@ -37,6 +37,7 @@ import {
   fetchActiveUserMpvpBattles,
 } from "@/queries/clan";
 import { insertConversationMember } from "@/queries/comments";
+import { listItemNamesByIds } from "@/queries/item";
 import {
   fetchAllGameSettings,
   fetchUser,
@@ -281,13 +282,28 @@ export const raidsRouter = createTRPCRouter({
 
       // Guard
       if (!raid) {
-        return { raid: null, participation: null, thresholds: [] };
+        return { raid: null, participation: null, thresholds: [], rewardItems: [] };
       }
 
       // Derived
       const raidData = getRaidObjectiveData(raid);
+      // Tier rows determine the small subset of item names needed for this raid.
+      const itemIds = new Set<string>();
+      if (!raid.hidden) {
+        for (const threshold of thresholds) {
+          const reward = ObjectiveReward.safeParse(threshold.rewards);
+          if (!reward.success) continue;
+          for (const row of reward.data.reward_items) {
+            if (row.number > 0) for (const id of row.ids) itemIds.add(id);
+          }
+        }
+      }
+      const rewardItems = itemIds.size
+        ? await listItemNamesByIds(ctx.drizzle, [...itemIds])
+        : [];
 
       return {
+        rewardItems,
         raid: {
           ...toRaidSummary(raid, raidData),
           successDescription:

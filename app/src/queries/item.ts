@@ -386,6 +386,16 @@ export type UserItemMergeBucketRow = Pick<
   | "isFavorite"
 >;
 
+/** Resolve player-facing reward item names without loading effects or inventory data. */
+export const listItemNamesByIds = (
+  client: Pick<DrizzleClient, "query">,
+  ids: string[],
+) =>
+  client.query.item.findMany({
+    columns: { id: true, name: true },
+    where: inArray(item.id, ids),
+  });
+
 /**
  * Build the `item` listing for `getAllNames`, hidden items included and marked so the
  * caller can drop them while it checks the viewer's role. The effect facts content

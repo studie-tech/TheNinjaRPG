@@ -16,11 +16,12 @@ let participation:
   | { damageDealt: number; battleCount: number; rewardsClaimed: string[] }
   | undefined;
 
-const thresholds = [
+const baseThresholds = [
   { id: "t1", damageRequired: 100, rewards: { reward_money: 50 } },
   { id: "t2", damageRequired: 500, rewards: { reward_money: 100 } },
   { id: "t3", damageRequired: 2000, rewards: {} },
 ];
+let thresholds: unknown[];
 const participations = [
   {
     id: "p1",
@@ -33,6 +34,7 @@ const participations = [
 
 beforeEach(() => {
   claim.mockClear();
+  thresholds = baseThresholds;
   claimPending = false;
   bossHealth = 900;
   participation = { damageDealt: 600, battleCount: 3, rewardsClaimed: ["t1"] };
@@ -75,6 +77,7 @@ beforeEach(() => {
               raidSector: 5,
               raidChatConversationId: null,
             },
+            rewardItems: [{ id: "apple", name: "Golden Apple" }],
             participation,
             thresholds,
           },
@@ -115,6 +118,52 @@ describe("raid details", () => {
     expect(view.getByText(/The pass is clear/)).toBeTruthy();
     expect(view.queryByText("Watch the pass.")).toBeNull();
     expect(view.queryByRole("link", { name: "Open sector 5" })).toBeNull();
+  });
+
+  it("shows timed effects with scope alongside payouts and on effects-only tiers", () => {
+    const damage = {
+      type: "increasedamagegiven",
+      calculation: "percentage",
+      power: 10,
+      elements: ["Fire"],
+      rounds: 2,
+    };
+    thresholds = [
+      { ...baseThresholds[1], effects: [damage, damage], effectDurationMinutes: 400 },
+      {
+        ...baseThresholds[2],
+        effects: [{ type: "debuffprevent", power: 100, rounds: 1 }],
+        effectDurationMinutes: 60,
+      },
+    ];
+    const view = render(<RaidBrowser sectorFilter={5} />);
+    expect(view.getByText("100 ryo")).toBeTruthy();
+    expect(view.getByText("Increase damage given 10% (Fire) for 6h 40m")).toBeTruthy();
+    expect(view.getByText("Debuff prevention for 1h")).toBeTruthy();
+    expect(view.queryByText(/rounds/)).toBeNull();
+    expect(view.getByRole("button", { name: "Claim" })).toBeTruthy();
+  });
+
+  it("shows grouped odds, exact quantities and a fallback without exposing item IDs", () => {
+    thresholds = [
+      {
+        ...baseThresholds[1],
+        rewards: {
+          reward_items: [
+            { ids: ["apple"], quantity: 10, number: 100 },
+            { ids: ["apple", "missing-id"], number: 30 },
+          ],
+        },
+      },
+      { ...baseThresholds[2], rewards: { reward_badges: "invalid" } },
+    ];
+    const view = render(<RaidBrowser sectorFilter={5} />);
+    const panel = section(view, "Damage Thresholds");
+    expect(panel.textContent).toContain("10 × Golden Apple");
+    expect(panel.textContent).toContain("30% chance of Golden Apple + Item");
+    expect(panel.textContent).not.toContain("missing-id");
+    expect(panel.textContent).toContain("Reward needs correction");
+    expect(view.getByRole("button", { name: "Claim" })).toBeTruthy();
   });
 
   it("lists damage thresholds by claim state and claims a met tier", () => {
