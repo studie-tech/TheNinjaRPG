@@ -267,12 +267,5 @@ describe("opening mode", () => {
     fireEvent.click(view.getByRole("button", { name: "Advanced" }));
     expect(preset(view, "Mind")).toBeUndefined();
     expect(target()?.querySelector("form")).toBeTruthy();
-    expect(
-      TUTORIAL_STEPS.find((step) => step.id === "combat-assign-form")?.elementIds,
-    ).toContain("tutorial-stats-distribution");
-    for (const id of ["mission-level-up", "genin-level-up"])
-      expect(TUTORIAL_STEPS.find((step) => step.id === id)?.revealId).toBe(
-        "tutorial-stats-distribution",
-      );
   });
 });

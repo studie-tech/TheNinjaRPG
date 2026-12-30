@@ -189,7 +189,6 @@ export interface TutorialStepConfig {
       | "gameMenuEntryPage"
       | "onEntryPage"
       | "sidebarDescription"
-      | "revealId"
     >;
     /**
      * What Lemu says once nothing is left to assign, with or without pointers: only the
@@ -332,7 +331,6 @@ const assignExperienceWay = {
   requiresGameMenu: true,
   gameMenuLead: "Your experience waits under Assign XP in the game menu.",
   gameMenuEntryPage: "/profile/experience",
-  revealId: "tutorial-specialization-options",
 };
 
 /** The player's level of a step's `levelGoal`, and the levels still to take. */
@@ -674,7 +672,6 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       elementActions: assignActions,
       marks: assignMarks,
     },
-    revealId: "tutorial-specialization-options",
     advanceOn: "assignStats",
     needsUnassignedExperience: true,
   },
