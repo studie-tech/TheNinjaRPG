@@ -10,7 +10,6 @@ import {
   fillJutsuSentence,
   getJutsuEffectGroups,
   getJutsuGroupEffectTypes,
-  getJutsuSummary,
   JUTSU_EFFECT_GROUPS,
   JUTSU_EFFECTS,
   type JutsuEffectRow,
@@ -82,7 +81,6 @@ describe("the groups of an effect", () => {
     const unknown = { type: "gone" } as unknown as ZodAllTags;
     const jutsu = jutsuWith([unknown, makeTag("damage")]);
     expect(getJutsuEffectGroups(jutsu)).toEqual(["Damage"]);
-    expect(getJutsuSummary(jutsu)).toMatchObject({ word: "Damage", others: [] });
     expect(compareJutsuEffects(jutsu, 1, 2)).toHaveLength(1);
   });
 
@@ -97,60 +95,10 @@ describe("the groups of an effect", () => {
   });
 });
 
-describe("the summary on a tile", () => {
-  const summary = (...types: ZodAllTags["type"][]) =>
-    getJutsuSummary(
-      jutsuWith(
-        types.map((type) => makeTag(type)),
-        "OTHER_USER",
-      ),
-    );
-
-  it("names the first effect of a group and marks each other kind once", () => {
-    expect(summary("damage")).toEqual({ mark: "Damage", word: "Damage", others: [] });
-    expect(summary("pierce", "reflect", "shield", "stun")).toEqual({
-      mark: "Damage",
-      word: "Pierce",
-      others: ["Guard", "Control"],
-    });
-    expect(summary("move", "damage")).toMatchObject({
-      word: "Damage",
-      others: ["Move"],
-    });
-    expect(summary("rob")).toMatchObject({ mark: "Ryo" });
-  });
-
-  it("puts what works against the player last", () => {
-    const recoil = makeTag("recoil", { target: "SELF" });
-    expect(getJutsuSummary(jutsuWith([recoil, makeTag("damage")]))).toEqual({
-      mark: "Damage",
-      word: "Damage",
-      others: ["Drawback"],
-    });
-    expect(getJutsuSummary(jutsuWith([recoil]))?.word).toBe("Drawback");
-  });
-
-  it("is missing when the jutsu does nothing", () => {
-    expect(summary()).toBeUndefined();
-    expect(summary("visual")).toBeUndefined();
-  });
-
-  it("has a readable word that fits for every effect that shows in battle", () => {
-    for (const [type, { short }] of Object.entries(JUTSU_EFFECTS)) {
-      if (short === null) continue;
-      expect(short.length).toBeLessThanOrEqual(13);
-      expect(short).toMatch(/^[A-Z]/);
-      // Joined tag names such as "moveprevent" are no words.
-      if (/^(increase|decrease)|.prevent$/.test(type))
-        expect(short.toLowerCase()).not.toBe(type);
-    }
-  });
-});
-
 describe("the sentences of the effects", () => {
   it("make a whole sentence for every effect, on the player as on a target", () => {
     for (const type of tagTypes) {
-      if (type === "unknown" || JUTSU_EFFECTS[type].short === null) continue;
+      if (type === "unknown" || JUTSU_EFFECTS[type].isOutsideBattle) continue;
       for (const target of ["SELF", "INHERIT"] as const) {
         const [row] = compareJutsuEffects(jutsuWith([makeTag(type, { target })]), 1, 2);
         const text = row ? fillJutsuSentence(row) : "";

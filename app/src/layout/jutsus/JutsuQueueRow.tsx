@@ -4,6 +4,7 @@ import { CircleHelp, X } from "lucide-react";
 import type React from "react";
 import { useRef } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFocusAfterLeaving } from "@/hooks/useFocusAfterLeaving";
 import type { JutsuTraining, JutsuWaitingLevel } from "@/hooks/useJutsuTraining";
 import { QUEUE_FAILED } from "@/hooks/useJutsuTrainingOffer";
@@ -115,35 +116,41 @@ export function JutsuQueueRow({
       <ul className="flex min-h-[calc(46px+16px*var(--font-scale,1))] shrink-0 gap-[12px] pointer-coarse:gap-[24px]">
         {waiting.map((job) => (
           <li key={job.id} className="relative w-[44px]">
-            <button
-              type="button"
-              data-jutsu-queue={job.jutsuId}
-              aria-label={`${job.name}, level ${job.level}, done at ${job.doneAt}`}
-              aria-pressed={openId === job.jutsuId}
-              title={job.name}
-              onClick={() => onOpen(job.jutsuId)}
-              className="group flex w-full cursor-pointer flex-col items-center outline-none"
-            >
-              <span
-                className={cn(
-                  PLACE,
-                  "bg-muted group-hover:ring-ring group-focus-visible:ring-ring overflow-hidden shadow-sm group-hover:ring-2 group-focus-visible:ring-3",
-                  openId === job.jutsuId && "ring-ring ring-3",
-                )}
-              >
-                {job.image && (
-                  <Image
-                    src={job.image}
-                    alt=""
-                    width={96}
-                    height={96}
-                    draggable={false}
-                    className="h-full w-full object-cover"
-                  />
-                )}
-              </span>
-              <PlaceText>{job.doneAt}</PlaceText>
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  data-jutsu-queue={job.jutsuId}
+                  aria-label={`${job.name}, level ${job.level}, done at ${job.doneAt}`}
+                  aria-pressed={openId === job.jutsuId}
+                  onClick={() => onOpen(job.jutsuId)}
+                  className="group flex w-full cursor-pointer flex-col items-center outline-none"
+                >
+                  <span
+                    className={cn(
+                      PLACE,
+                      "bg-muted group-hover:ring-ring group-focus-visible:ring-ring overflow-hidden shadow-sm group-hover:ring-2 group-focus-visible:ring-3",
+                      openId === job.jutsuId && "ring-ring ring-3",
+                    )}
+                  >
+                    {job.image && (
+                      <Image
+                        src={job.image}
+                        alt=""
+                        width={96}
+                        height={96}
+                        draggable={false}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                  </span>
+                  <PlaceText>{job.doneAt}</PlaceText>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {job.name}, level {job.level}
+              </TooltipContent>
+            </Tooltip>
             <button
               type="button"
               data-jutsu-queue-remove={job.id}

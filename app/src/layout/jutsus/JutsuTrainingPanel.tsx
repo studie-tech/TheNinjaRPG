@@ -58,17 +58,15 @@ export function JutsuTrainButton({
   );
 }
 
-/** Under the buttons: why training was refused or cannot start here, and what one has. */
+/** Under the buttons: why training was refused or cannot start here, and how many levels. */
 export function JutsuTrainingNotes({
   jutsu,
   offer,
   training: { outcome },
-  money,
 }: {
   jutsu: Jutsu;
   offer: JutsuTrainingOffer;
   training: Pick<JutsuTraining, "outcome">;
-  money: number;
 }) {
   const eliteHours =
     (MAX_JUTSU_TRAIN_TIME_MS * ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER) / 3_600_000;
@@ -87,10 +85,7 @@ export function JutsuTrainingNotes({
           {offer.note && (
             <p className="text-warning text-scaled-13/17 font-semibold">{offer.note}</p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-x-[8px]">
-            <p>You have {formatAmount(money)} ryo</p>
-            {offer.maxLevels > 1 && <JutsuLevelPicker offer={offer} />}
-          </div>
+          {offer.maxLevels > 1 && <JutsuLevelPicker offer={offer} />}
           {jutsu.requiredRank === "ELITE JONIN" && (
             <p>
               Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long
@@ -120,7 +115,7 @@ function JutsuLevelPicker({
   return (
     <fieldset
       aria-label="Levels at once"
-      className="text-foreground text-scaled-12/16 flex items-center gap-[2px]"
+      className="text-foreground text-scaled-13/17 flex items-center justify-between"
     >
       <span aria-hidden>Levels at once</span>
       <span className="flex items-center gap-[4px]">
