@@ -115,3 +115,31 @@ it("places a rotated physical tile's box around its projected corners and report
   });
   expect(listener).toHaveBeenCalledTimes(2);
 });
+
+it("follows a rotating corner and later loses the outline with a stationary centre", () => {
+  const anchors = createMapAnchors();
+  const listener = vi.fn();
+  anchors.follow("tile", { kind: "tile", sector: 1, x: 2, y: 3 }, listener);
+  for (const y of [10, 10.1, 10.5, 11]) {
+    anchors.report(
+      "tile",
+      point({
+        polygon: [
+          { x: 1, y: 5 },
+          { x: 2, y },
+        ],
+      }),
+    );
+  }
+  expect(listener).toHaveBeenCalledTimes(2);
+  anchors.report("tile", point());
+  anchors.report("tile", point({ polygon: [] }));
+  expect(listener).toHaveBeenCalledTimes(3);
+  anchors.report("tile", point({ width: 401 }));
+  anchors.report("tile", point({ width: 401, height: 301 }));
+  expect(listener).toHaveBeenCalledTimes(5);
+  anchors.report("tile", null);
+  anchors.report("tile", null);
+  expect(listener).toHaveBeenCalledTimes(6);
+  expect(anchors.pointOf("tile")).toBeNull();
+});

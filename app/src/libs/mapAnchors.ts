@@ -37,7 +37,7 @@ export const createMapAnchors = () => {
     string,
     { anchor: MapAnchor; listener: MapAnchorListener }
   >();
-  const reported = new Map<string, { key: string; point: MapAnchorPoint | null }>();
+  const reported = new Map<string, MapAnchorPoint | null>();
   const wantedListeners = new Set<() => void>();
   return {
     /** Runs when an overlay starts following, so a scene at rest draws the frame it needs. */
@@ -61,28 +61,45 @@ export const createMapAnchors = () => {
     },
     /** Tell an overlay where its anchor is; whole pixels that did not change are skipped. */
     report: (id: string, point: MapAnchorPoint | null) => {
-      const key = point
-        ? [
-            point.x,
-            point.foot,
-            point.top,
-            point.tile,
-            point.width,
-            point.height,
-            ...(point.polygon?.flatMap(({ x, y }) => [x, y]) ?? []),
-          ]
-            .map(Math.round)
-            .join(":")
-        : "";
-      if (reported.get(id)?.key === key) return;
-      reported.set(id, { key, point });
+      const previous = reported.get(id);
+      if (point ? previous && samePixels(previous, point) : previous === null) return;
+      reported.set(id, point);
       subscriptions.get(id)?.listener(point);
     },
     /** The last point reported for an overlay. */
-    pointOf: (id: string) => reported.get(id)?.point ?? null,
+    pointOf: (id: string) => reported.get(id) ?? null,
   };
 };
 export type MapAnchors = ReturnType<typeof createMapAnchors>;
+
+/** Scenes submit fresh projections each frame. Compare them without building string keys. */
+const samePixels = (a: MapAnchorPoint, b: MapAnchorPoint) => {
+  if (
+    Math.round(a.x) !== Math.round(b.x) ||
+    Math.round(a.foot) !== Math.round(b.foot) ||
+    Math.round(a.top) !== Math.round(b.top) ||
+    Math.round(a.tile) !== Math.round(b.tile) ||
+    Math.round(a.width) !== Math.round(b.width) ||
+    Math.round(a.height) !== Math.round(b.height)
+  )
+    return false;
+  const from = a.polygon;
+  const to = b.polygon;
+  if (!from || !to) return !from?.length && !to?.length;
+  if (from.length !== to.length) return false;
+  for (let i = 0; i < from.length; i++) {
+    const p = from[i];
+    const q = to[i];
+    if (
+      !p ||
+      !q ||
+      Math.round(p.x) !== Math.round(q.x) ||
+      Math.round(p.y) !== Math.round(q.y)
+    )
+      return false;
+  }
+  return true;
+};
 
 /** Whether a point lies on its canvas. */
 export const isOnCanvas = (point: MapAnchorPoint) =>
@@ -105,10 +122,18 @@ export const TILE_HEX_BOX: AnchoredBox = { width: 2, height: 1, isOnTile: true }
 /** Where such a box lies on the canvas: what stands on a tile rises from just below its centre. */
 export const anchoredRect = (point: MapAnchorPoint, box: AnchoredBox) => {
   if (box.isOnTile && point.polygon?.length) {
-    const left = Math.min(...point.polygon.map((p) => p.x));
-    const top = Math.min(...point.polygon.map((p) => p.y));
-    const spanX = Math.max(...point.polygon.map((p) => p.x)) - left;
-    const spanY = Math.max(...point.polygon.map((p) => p.y)) - top;
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    for (const corner of point.polygon) {
+      left = Math.min(left, corner.x);
+      top = Math.min(top, corner.y);
+      right = Math.max(right, corner.x);
+      bottom = Math.max(bottom, corner.y);
+    }
+    const spanX = right - left;
+    const spanY = bottom - top;
     const width = (spanX * box.width) / 2;
     const height = spanY * box.height;
     return {

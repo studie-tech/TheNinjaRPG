@@ -77,7 +77,14 @@ export const MapAnchored = ({
         element.style.top = `${rect.top}px`;
         element.style.width = `${rect.width}px`;
         element.style.height = `${rect.height}px`;
-        if (isOnTile && point.polygon && rect.width > 0 && rect.height > 0)
+        // Tracks use the projected bounds. Only tutorial hexes need each corner as text.
+        if (
+          shape === "hex" &&
+          isOnTile &&
+          point.polygon &&
+          rect.width > 0 &&
+          rect.height > 0
+        )
           element.dataset.spotlightPolygon = point.polygon
             .map(
               ({ x, y }) =>
@@ -112,6 +119,7 @@ export const MapAnchored = ({
     width,
     height,
     isOnTile,
+    shape,
     pinWidth,
     pinHeight,
     isFigure,

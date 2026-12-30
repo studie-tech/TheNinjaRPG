@@ -7,6 +7,7 @@ import {
   createMapAnchors,
   type MapAnchorPoint,
   type MapAnchors,
+  TILE_HEX_BOX,
 } from "@/libs/mapAnchors";
 import type { MapSpeechLine } from "@/libs/mapSpeech";
 
@@ -163,4 +164,43 @@ it("leaves room for guidance extending below a map target", () => {
     tile: point({ foot: 280, top: 240 }),
   });
   expect(bubble.dataset.speechSide).not.toBe("above");
+});
+
+it("keeps tracks on projected tiles and only formats corners for a spotlight", () => {
+  const anchors = createMapAnchors();
+  const tile = point({
+    polygon: [
+      { x: 30, y: 40 },
+      { x: 50, y: 20 },
+      { x: 110, y: 20 },
+      { x: 130, y: 40 },
+      { x: 110, y: 60 },
+      { x: 50, y: 60 },
+    ],
+  });
+  const held = (shape?: "hex") => (
+    <MapAnchored
+      id="sign"
+      shape={shape}
+      anchors={anchors}
+      anchor={{ kind: "tile", sector: 1, x: 4, y: 3 }}
+      box={TILE_HEX_BOX}
+    />
+  );
+  const view = render(held());
+  const sign = view.container.querySelector<HTMLElement>("#sign")!;
+  frame(anchors, { tile });
+  expect([
+    sign.style.left,
+    sign.style.top,
+    sign.style.width,
+    sign.style.height,
+  ]).toEqual(["30px", "20px", "100px", "40px"]);
+  expect(sign.dataset.spotlightPolygon).toBeUndefined();
+  view.rerender(held("hex"));
+  frame(anchors, { tile });
+  expect(sign.dataset.spotlightPolygon?.split(" ")).toHaveLength(6);
+  view.rerender(held());
+  frame(anchors, { tile });
+  expect(sign.dataset.spotlightPolygon).toBeUndefined();
 });
