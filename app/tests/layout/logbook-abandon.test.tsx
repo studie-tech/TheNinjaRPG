@@ -281,6 +281,26 @@ describe("logbook abandon control", () => {
     expect(screen.getByText(/cannot restart it at your current level/)).toBeDefined();
   });
 
+  it.each(["gathering", "hunting"] as const)(
+    "releases the corresponding field state after an uncapped %s assignment",
+    async (type) => {
+      const reset = vi.fn(async () => {});
+      Object.assign(vi.spyOn(client, "api" as never), {
+        useUtils: () => ({
+          quests: { allianceBuilding: { invalidate: vi.fn() } },
+          gathering: { sources: { reset } },
+        }),
+      });
+      renderEntry(type);
+      fireEvent.click(abandonButton() as HTMLElement);
+      expect(screen.queryByText(/daily limit/)).toBeNull();
+      expect(reset).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Abandon quest" }));
+      await waitFor(() => expect(abandonButton()).toBeNull());
+      expect(reset).toHaveBeenCalledTimes(type === "gathering" ? 1 : 0);
+    },
+  );
+
   it("confirms before abandoning, then removes the control", async () => {
     renderEntry("mission");
     fireEvent.click(abandonButton() as HTMLElement);

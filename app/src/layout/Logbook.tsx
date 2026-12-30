@@ -18,6 +18,7 @@ import {
 import type { UserQuest } from "@/drizzle/schema";
 import { useCombatPreload } from "@/hooks/combatEntry";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { resetFieldSites } from "@/hooks/useGathering";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
 import { useQuestSceneAssets } from "@/hooks/useQuestSceneAssets";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
@@ -75,6 +76,7 @@ import { fieldLetter } from "@/libs/quest/fieldVisit";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
   questAbandonBlockedMessage,
+  questDailyQuota,
   questProgressBlockedMessage,
 } from "@/libs/quest/missionHall";
 import {
@@ -690,6 +692,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     refreshUser,
     timeDiff,
   } = useRequiredUserDataSelector((u) => ({
+    hasDailyQuota: !!questDailyQuota(props.userQuest.quest.questType, u),
     pyramidLevel:
       props.userQuest.quest.questType === "battlepyramid"
         ? getUnscaledLevel(u)
@@ -1142,12 +1145,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             "Could not abandon this quest. Check your connection and try again.",
           );
         }
+      } finally {
+        // A lost response can also have closed the timer or released a legacy contract.
+        if (quest.questType === "gathering") await resetFieldSites(utils);
       }
     });
   };
 
   const showAbandonControl = !isAbandoned && !props.compact && !!questStartedAt;
-  const attemptWarning = isAbandonDialogOpen && abandonWarning(userQuest);
+  const attemptWarning =
+    isAbandonDialogOpen && abandonWarning(userQuest, !!userData?.hasDailyQuota);
   // A fixed climb ends with one claim. Don't bury it under a row for every past fight.
   const objectiveCards = (include: (index: number) => boolean) =>
     !(allDone && climb && climb.cleared === climb.total) &&
@@ -1737,10 +1744,12 @@ export const QuestObjectives: React.FC<{
 };
 
 /** Abandoning closes this run. A counted lifetime attempt stays used. */
-function abandonWarning({ quest, previousAttempts }: UserQuest) {
-  if (quest.questType === "special") return null;
-  if (!QuestTypesWithMaxAttempts.includes(quest.questType))
-    return "This attempt still counts toward your daily limit.";
+function abandonWarning(
+  { quest, previousAttempts }: UserQuest,
+  hasDailyQuota: boolean,
+) {
+  if (hasDailyQuota) return "This attempt still counts toward your daily limit.";
+  if (!QuestTypesWithMaxAttempts.includes(quest.questType)) return null;
   if (
     !previousAttempts ||
     quest.retryDelay !== "none" ||
@@ -1856,7 +1865,7 @@ export const useCheckRewards = (automatic = false) => {
     prepareQuestRewardUpdate,
     updateQuestRewards,
     isCheckingQuest,
-    recoverFarmSupplies,
+    recoverQuestSupplies,
   } = useQuestRewardCacheUpdate();
 
   // Tutorial step
@@ -1871,10 +1880,10 @@ export const useCheckRewards = (automatic = false) => {
         quests: prepareQuestRewardUpdate(input?.questId),
       }),
       onError: async (_error, _input, context) => {
-        if (context?.quests.farm)
+        if (context?.quests.farm || context?.quests.gathering)
           await Promise.allSettled([
             updateUser(undefined, { revision: context.userRevision }),
-            recoverFarmSupplies(),
+            recoverQuestSupplies(context.quests),
           ]);
       },
       onSuccess: async (data, variables, context) => {

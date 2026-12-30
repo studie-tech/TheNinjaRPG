@@ -222,4 +222,48 @@ it("refreshes the mounted farm only for a supply grant or an uncertain lesson re
   expect(queryFn).toHaveBeenCalledTimes(1);
   await act(async () => update(result, snapshot, false));
   expect(queryFn).toHaveBeenCalledTimes(2);
+  const sector = getQueryKey(api.gathering.sources, { sector: 301 }, "query");
+  client.setQueryData(sector, []);
+  await act(async () => {
+    await view.result.current.recoverQuestSupplies(snapshot);
+  });
+  expect(client.getQueryData(sector)).toEqual([]);
+  expect(queryFn).toHaveBeenCalledTimes(3);
+});
+
+it("restores gathering sites after a closed contract or an uncertain claim", async () => {
+  const { client, view, result } = setup();
+  const key = getQueryKey(api.gathering.sources, { sector: 301 }, "query");
+  const profile = getQueryKey(api.profile.getUser, undefined, "query");
+  client.setQueryData(profile, {
+    userData: {
+      userQuests: [
+        {
+          questId: "ore",
+          quest: { questType: "gathering", content: { objectives: [] } },
+        },
+      ],
+    },
+  });
+  client.setQueryData(key, []);
+  const snapshot = view.result.current.prepareQuestRewardUpdate("ore");
+  client.removeQueries({ queryKey: profile });
+  const update = view.result.current.updateQuestRewards;
+  await act(async () =>
+    update(
+      { ...result, resolved: true },
+      view.result.current.prepareQuestRewardUpdate(),
+      true,
+    ),
+  );
+  expect(client.getQueryData(key)).toEqual([]);
+  await act(async () => update({ ...result, resolved: false }, snapshot, true));
+  expect(client.getQueryData(key)).toEqual([]);
+  await act(async () => update({ ...result, resolved: true }, snapshot, true));
+  expect(client.getQueryData(key)).toBeUndefined();
+  client.setQueryData(key, []);
+  await act(async () => {
+    await view.result.current.recoverQuestSupplies(snapshot);
+  });
+  expect(client.getQueryData(key)).toBeUndefined();
 });

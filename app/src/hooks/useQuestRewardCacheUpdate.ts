@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getMutationKey, getQueryKey } from "@trpc/react-query";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import { getQuestRewardDashboardUpdate } from "@/deltas/quests";
+import { resetFieldSites } from "@/hooks/useGathering";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { isFarmLesson } from "@/validators/encounter";
@@ -29,12 +30,19 @@ export const useQuestRewardCacheUpdate = () => {
           .getData()
           ?.userData?.userQuests.find((q) => q.questId === questId)?.quest
       : undefined;
-    return { ...dashboard.prepareUpdate(), farm: !!quest && isFarmLesson(quest) };
+    return {
+      ...dashboard.prepareUpdate(),
+      gathering: quest?.questType === "gathering",
+      farm: !!quest && isFarmLesson(quest),
+    };
   };
-  const recoverFarmSupplies = () =>
+  const recoverQuestSupplies = (
+    snapshot: ReturnType<typeof prepareQuestRewardUpdate>,
+  ) =>
     Promise.allSettled([
       invalidateInventory(),
-      utils.farming.getFarmState.invalidate(),
+      ...(snapshot.farm ? [utils.farming.getFarmState.invalidate()] : []),
+      ...(snapshot.gathering ? [resetFieldSites(utils)] : []),
     ]);
   /**
    * A profile refetch can trigger further quest effects; profileApplied must be updateUser's result.
@@ -48,6 +56,10 @@ export const useQuestRewardCacheUpdate = () => {
     const update =
       result.success && profileApplied ? result.questCacheUpdate : undefined;
     await Promise.all([
+      // Finishing an assignment accepted before field work can release a hidden site.
+      ...(snapshot?.gathering && (result.resolved || result.failed)
+        ? [resetFieldSites(utils)]
+        : []),
       ...(snapshot?.farm &&
       (!result.success || !profileApplied || result.rewards?.reward_items.length)
         ? [utils.farming.getFarmState.invalidate()]
@@ -81,6 +93,6 @@ export const useQuestRewardCacheUpdate = () => {
     prepareQuestRewardUpdate,
     updateQuestRewards,
     isCheckingQuest,
-    recoverFarmSupplies,
+    recoverQuestSupplies,
   };
 };

@@ -12,6 +12,13 @@ import { useUserDataSelector } from "@/utils/UserContext";
 type Sites = RouterOutputs["gathering"]["sources"];
 export type FieldSite = Sites[number];
 
+/**
+ * A contract can remove a deposit or restore one absent from an old sector list.
+ * Discard unfinished reads too. Only an observed map will fetch immediately.
+ */
+export const resetFieldSites = (utils: ReturnType<typeof api.useUtils>) =>
+  utils.gathering.sources.reset();
+
 /** Follow a single sector's personal work and reconcile the inventory only when a payout was possible. */
 export const useGathering = (sector: number, sites: Sites) => {
   const utils = api.useUtils();
