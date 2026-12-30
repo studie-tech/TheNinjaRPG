@@ -153,7 +153,13 @@ export const isAvailableUserQuests = (
     maxLevel?: number | null;
   },
   user: QuestAvailabilityUser & {
-    completedQuests: { id: string; questId: string; completed?: number }[];
+    completedQuests: {
+      id: string;
+      questId: string;
+      completed?: number;
+      questType?: QuestType;
+      previousCompletes?: number;
+    }[];
   },
   ignorePreviousAttempts = false,
   isConcurrentWarMission = false,
@@ -325,14 +331,15 @@ export const isAvailableUserQuests = (
       periodStartAt: questAndUserQuestInfo.periodStartAt,
     });
 
-  // Check if prerequisite quest is completed
+  // Consuming another item reopens a Special, but a replay can't revoke an earned follow-up.
   const prerequisiteCheck =
     !questAndUserQuestInfo.prerequisiteQuestId ||
-    user.completedQuests?.some((q) => {
-      return (
-        q.questId === questAndUserQuestInfo.prerequisiteQuestId && q.completed === 1
-      );
-    });
+    user.completedQuests?.some(
+      (q) =>
+        q.questId === questAndUserQuestInfo.prerequisiteQuestId &&
+        (q.completed === 1 ||
+          (q.questType === "special" && (q.previousCompletes ?? 0) > 0)),
+    );
 
   // Every failed rule is unavailable and contributes its reason
   const failures: string[] = [];

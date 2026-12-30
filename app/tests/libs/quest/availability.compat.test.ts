@@ -105,6 +105,34 @@ describe("isAvailableUserQuests core requirements", () => {
     ).toBe(true);
   });
 
+  it("keeps a follow-up unlocked after replaying its Special prerequisite", () => {
+    const quest = { prerequisiteQuestId: "required" };
+    const replay = {
+      id: "history",
+      questId: "required",
+      questType: "special",
+      completed: 0,
+      previousCompletes: 3,
+    };
+    for (const discovery of [true, false]) {
+      const previous = { completedQuests: [replay] };
+      expect(available(quest, previous, discovery).check).toBe(true);
+      expect(
+        available({ ...quest, requiredLevel: 31 }, previous, discovery).check,
+      ).toBe(false);
+      for (const row of [
+        { ...replay, questId: "other" },
+        { ...replay, questType: "event" },
+        { ...replay, previousCompletes: 0 },
+        { ...replay, previousCompletes: undefined },
+      ]) {
+        expect(available(quest, { completedQuests: [row] }, discovery).check).toBe(
+          false,
+        );
+      }
+    }
+  });
+
   it("preserves required/max level gates and combat originalLevel precedence", () => {
     expect(available({ requiredLevel: 31 }).message).toContain("requires level 31");
     expect(available({ maxLevel: 29 }).message).toContain("up to level 29");
