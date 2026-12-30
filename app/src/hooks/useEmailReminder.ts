@@ -7,9 +7,17 @@ import type { BaseServerResponse } from "@/validators/base";
 
 type Reminder = RouterOutputs["misc"]["getEmailReminder"];
 
+// A paused recheck leaves a potentially revoked address visible. Let offline
+// reads fail into the error UI and recheck automatically when online again.
+export const emailReminderQueryOptions = {
+  networkMode: "always",
+  refetchOnReconnect: true,
+} as const;
+
 /** Keep settings and mutation recovery bound to the link that initiated the request. */
 export const useEmailReminder = (input: RouterInputs["misc"]["getEmailReminder"]) => {
   const query = api.misc.getEmailReminder.useQuery(input, {
+    ...emailReminderQueryOptions,
     enabled: !!input.email && !!input.secret,
     // External cleanup can revoke a live link. A missing link stays invalid.
     staleTime: (query) => (query.state.data ? 0 : Infinity),

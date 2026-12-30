@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClient } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -26,7 +26,10 @@ const link = { email: "ninja@example.com", secret: "s3cret" };
 const reminderKey = getQueryKey(testApi.misc.getEmailReminder, link, "query");
 const missingReminderMessage = "This email is not registered for email reminders.";
 const missingReminder = { success: false, message: "Email reminder not found" };
-const readReminder = vi.fn(async () => reminder);
+const readReminder = vi.fn(async () => {
+  if (!onlineManager.isOnline()) throw new Error("Offline");
+  return reminder;
+});
 const toggleResult = {
   success: true,
   message: "Email reminders disabled successfully",
@@ -72,6 +75,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   queryClient.clear();
+  onlineManager.setOnline(true);
   await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -231,6 +235,40 @@ it("removes the address and controls when a reminder is cleared while away", asy
   expect((await view.findByRole("alert")).textContent).toBe(missingReminderMessage);
   expect(view.queryByText(/ninja@example.com/)).toBeNull();
   expect(view.queryByRole("switch")).toBeNull();
+});
+
+it("offers retry instead of reporting a missing reminder on an offline visit", async () => {
+  onlineManager.setOnline(false);
+  const view = renderPage();
+  expect(await view.findByRole("button", { name: "Retry" })).toBeTruthy();
+  expect(view.queryByText(missingReminderMessage)).toBeNull();
+
+  onlineManager.setOnline(true);
+  expect(await view.findByRole("switch")).toBeTruthy();
+});
+
+it("hides stale settings if the connection drops during a rejected toggle", async () => {
+  const pending = deferred<typeof toggleResult>();
+  toggleReminder.mockReturnValueOnce(pending.promise);
+  const view = renderPage();
+  fireEvent.click(await view.findByRole("switch"));
+  await waitFor(() => expect(toggleReminder).toHaveBeenCalledTimes(1));
+
+  onlineManager.setOnline(false);
+  pending.resolve(missingReminder);
+  const retry = await view.findByRole("button", { name: "Retry" });
+  expect(view.queryByText(/ninja@example.com/)).toBeNull();
+  expect(view.queryByRole("switch")).toBeNull();
+  expect(view.queryByRole("button", { name: "Delete" })).toBeNull();
+
+  const refresh = deferred<null>();
+  readReminder.mockReturnValueOnce(refresh.promise);
+  onlineManager.setOnline(true);
+  await waitFor(() => expect(retry.hasAttribute("disabled")).toBe(true));
+  expect(view.queryByText(/ninja@example.com/)).toBeNull();
+  expect(view.queryByRole("switch")).toBeNull();
+  refresh.resolve(null);
+  expect((await view.findByRole("alert")).textContent).toBe(missingReminderMessage);
 });
 
 it("keeps stale settings hidden while checking a rejected toggle and retrying a failed read", async () => {
