@@ -167,7 +167,7 @@ export const findJutsuInTraining = <T extends { finishTraining: Date | null }>(
 
 /**
  * Fallback for training rows without a saved start. The stored level is the target
- * level; updatedAt cannot identify the start because equip rewrites it. New starts
+ * level; updatedAt cannot identify the start because reskins and staff edits rewrite it. New starts
  * persist trainingStartedAt to retain the duration even after a bonus expires.
  */
 export const inferJutsuTrainingStartedAt = (

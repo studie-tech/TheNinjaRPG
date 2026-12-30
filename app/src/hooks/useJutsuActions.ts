@@ -8,6 +8,7 @@ import {
   getUnequippedJutsus,
 } from "@/deltas/jutsu";
 import { useJutsuCacheUpdate } from "@/hooks/useJutsuCacheUpdate";
+import { useJutsuRecovery } from "@/hooks/useJutsuRecovery";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { showMutationToast } from "@/libs/toast";
@@ -29,6 +30,7 @@ export const useJutsuActions = (
   const evolution = useMutationFeedback();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const { prepareJutsuUpdate, updateJutsuRows } = useJutsuCacheUpdate();
+  const recover = useJutsuRecovery();
   const flight = useSingleFlight();
   // A second press in the same moment would be refused by the server, which would hide
   // that the first one went through.
@@ -38,27 +40,9 @@ export const useJutsuActions = (
       if (flight.claim()) mutate(...args);
     };
   const onSettled = async (_result: unknown, error: unknown) => {
-    if (error) await readAgain();
+    // It may have been done all the same.
+    if (error) await recover();
     flight.release();
-  };
-
-  /** Without an answer it may have been done all the same. */
-  const readAgain = async () => {
-    const isReached = await utils.jutsu.getUserJutsus
-      .invalidate(undefined, undefined, { throwOnError: true })
-      .then(
-        () => true,
-        () => false,
-      );
-    // Each read that fails says so, and one is enough: the others are left for later.
-    const refetch = { refetchType: isReached ? "active" : "none" } as const;
-    await Promise.all([
-      utils.jutsu.getLoadouts.invalidate(undefined, refetch),
-      utils.jutsu.getEvolutions.invalidate(undefined, refetch),
-      utils.jutsu.getRecentTransfers.invalidate(undefined, refetch),
-      utils.jutsu.getUserReskins.invalidate(undefined, refetch),
-      isReached && updateUser(undefined, { revision: undefined }),
-    ]);
   };
 
   /** Reskins change the names and pictures in every list, which the answers do not hold. */
@@ -126,16 +110,18 @@ export const useJutsuActions = (
     onMutate: () => ({ jutsus: prepareJutsuUpdate(), user: prepareUserUpdate() }),
     onSuccess: async (data, _variables, context) => {
       feedback.report(data);
-      // A refusal can come from a price that is not the one shown.
-      if (!data.success) await utils.jutsu.getRecentTransfers.invalidate();
+      // The log and the support tier decide the price, and a refusal can come from another
+      // one than shown. The levels change last, as the window still shows what moves.
+      await Promise.all([
+        utils.jutsu.getRecentTransfers.invalidate(),
+        !data.success && updateUser(undefined, { revision: undefined }),
+      ]);
       if (data.success) {
         await Promise.all([
           updateJutsuRows(
             (rows, input) => getTransferredJutsus(rows, data.transfer, input),
             context.jutsus,
           ),
-          // The transfer log decides the remaining free transfers.
-          utils.jutsu.getRecentTransfers.invalidate(),
           updateUser(undefined, { revision: context.user, delta: data.userDelta }),
         ]);
       }
@@ -145,13 +131,16 @@ export const useJutsuActions = (
 
   const reskin = api.jutsu.createReskin.useMutation({
     ...MUTATION_OPTIONS,
-    onSuccess: async (data) => {
+    onSuccess: async (data, { jutsuId }) => {
+      const isUpdate = utils.jutsu.getUserReskins
+        .getData()
+        ?.some((entry) => entry.jutsuId === jutsuId);
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await Promise.all([
           refreshReskins(),
           // A first reskin costs reputation, which the answer does not hold either.
-          updateUser(undefined, { revision: undefined }),
+          !isUpdate && updateUser(undefined, { revision: undefined }),
         ]);
       }
     },

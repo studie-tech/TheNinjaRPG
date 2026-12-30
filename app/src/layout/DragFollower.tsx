@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import { DARK_SURFACE } from "@/layout/items/controls";
 import { cn } from "@/libs/shadui";
+import { getFixedArea } from "@/utils/dom";
 
 /**
  * What is being dragged, drawn beside the pointer: its picture over a label with its name and
@@ -75,12 +76,15 @@ export const placeFollower = (
 ) => {
   if (!follower) return;
   const { offsetWidth: width, offsetHeight: height } = follower;
+  const area = getFixedArea(follower);
   const beside = isTouch ? x - width / 2 : x + POINTER_GAP;
-  const left = Math.min(beside, window.innerWidth - width - EDGE_GAP);
+  const left = Math.min(beside, area.right - width - EDGE_GAP);
   const below = y + POINTER_GAP;
-  const isAbove = isTouch || below + height > window.innerHeight - EDGE_GAP;
+  const isAbove = isTouch || below + height > area.bottom - EDGE_GAP;
   const top = isAbove ? y - (isTouch ? FINGER_GAP : POINTER_GAP) - height : below;
-  follower.style.transform = `translate3d(${Math.max(EDGE_GAP, left)}px, ${Math.max(EDGE_GAP, top)}px, 0)`;
+  const fromLeft = Math.max(EDGE_GAP, left - area.left);
+  const fromTop = Math.max(EDGE_GAP, top - area.top);
+  follower.style.transform = `translate3d(${fromLeft}px, ${fromTop}px, 0)`;
 };
 
 /** How long the follower takes to fade once the drag is over. */

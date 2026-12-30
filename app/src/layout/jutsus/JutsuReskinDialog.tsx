@@ -16,6 +16,7 @@ import Confirm from "@/layout/Confirm";
 import { CardActionButton } from "@/layout/items/CardAction";
 import { LazyUploadButton } from "@/layout/LazyUploadButton";
 import Modal from "@/layout/Modal";
+import { canReskinJutsu } from "@/libs/jutsu";
 import type { UserWithRelations } from "@/routers/profile";
 import { canReskinFreely } from "@/utils/permissions";
 import { readUploadResult, showUploadError } from "@/utils/uploadResult";
@@ -30,7 +31,6 @@ import { jutsuReskinCreateSchema } from "@/validators/jutsu";
 export function JutsuReskinDialog(props: JutsuReskinProps) {
   const [isOpen, setIsOpen] = useState(!!props.startsOpen);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const { jutsuType } = props.userJutsu.jutsu;
   return (
     <>
       <CardActionButton
@@ -38,9 +38,7 @@ export function JutsuReskinDialog(props: JutsuReskinProps) {
         icon={Palette}
         label="Reskin"
         aria-haspopup="dialog"
-        disabled={
-          props.isDisabled || jutsuType === "SPECIAL" || jutsuType === "BLOODLINE"
-        }
+        disabled={props.isDisabled || !canReskinJutsu(props.userJutsu.jutsu)}
         onClick={() => setIsOpen(true)}
       />
       {isOpen && (

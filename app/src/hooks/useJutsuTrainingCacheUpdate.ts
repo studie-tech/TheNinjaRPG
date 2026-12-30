@@ -26,15 +26,23 @@ export const useJutsuTrainingCacheUpdate = () => {
     queue: queue.prepareUpdate(),
     timers: timers.prepareUpdate(),
   });
-  /** Settle successors before refreshing ownership and timers. */
+  /** Settle successors before refreshing ownership and timers; resolves to whether they answered. */
   const refreshTraining = async () => {
     // serial-invalidation-ok: the queue read starts successors before dependent recovery.
-    await utils.jutsu.getTrainingQueue.invalidate();
+    const isReached = await utils.jutsu.getTrainingQueue
+      .invalidate(undefined, undefined, { throwOnError: true })
+      .then(
+        () => true,
+        () => false,
+      );
+    // Each read that fails says so, and one is enough: the others are left for later.
+    const refetch = { refetchType: isReached ? "active" : "none" } as const;
+    // The jutsu catalogue holds no ownership, so its pages stay as they are.
     await Promise.all([
-      utils.jutsu.getUserJutsus.invalidate(),
-      // The jutsu catalogue holds no ownership, so learning one leaves its pages as they are.
-      utils.profile.getSidebarTimers.invalidate(),
+      utils.jutsu.getUserJutsus.invalidate(undefined, refetch),
+      utils.profile.getSidebarTimers.invalidate(undefined, refetch),
     ]);
+    return isReached;
   };
   /** Preserve queue settlement ordering when learned jutsus, successors or uncertain writes require reads. */
   const updateTraining = async (

@@ -31,7 +31,6 @@ import {
   COST_RESKIN_JUTSU,
   GeneralTypes,
   JUTSU_LEVEL_CAP,
-  JUTSU_TRANSFER_COST,
   JUTSU_TRANSFER_MAX_LEVEL,
   JUTSU_TRANSFER_MINIMUM_LEVEL,
   RESKIN_LIMIT,
@@ -95,6 +94,7 @@ import {
   isJutsuTrainToLearnRestricted,
 } from "@/libs/jutsuRequirements";
 import { planJutsuLevels } from "@/libs/jutsuTraining";
+import { getJutsuTransferCost } from "@/libs/jutsuTransfer";
 import {
   buildMissingLoadouts,
   decideRename,
@@ -314,6 +314,8 @@ import { fetchUpdatedUser } from "./profile";
 
 const jutsuTrainingQueueOutputSchema = z.object({
   capacity: z.number(),
+  /** This read started a level, so jutsu read before or with it are out of date */
+  hasStarted: z.boolean(),
   waiting: z.array(
     queuedJobSchema.extend({
       jutsuId: z.string(),
@@ -358,10 +360,9 @@ const updateJutsuSchema = z.object({
   changeNote: publicChangeNoteSchema,
 });
 
-/** A confirmed equip change; its loadout is the order loaded before the change, a baseline
+/** A jutsu equipped with its training; its loadout is the order loaded before the change, a baseline
  *  for the client rather than a replacement for concurrent SQL appends. */
 const jutsuEquipChangeSchema = z.object({
-  equipped: z.boolean(),
   jutsuId: z.string(),
   loadout: z.object({ id: z.string(), jutsuIds: z.array(z.string()) }).optional(),
 });
@@ -463,12 +464,13 @@ export const jutsuRouter = createTRPCRouter({
       }
 
       // Check if user has free transfers
-      const transferCost = canTransferJutsu(user) ? 0 : JUTSU_TRANSFER_COST;
       const availFreeTransfers = getFreeTransfers(user.federalStatus);
       const usedTransfers = prevFreeTransfers.length;
       const needsReputation = usedTransfers >= availFreeTransfers;
 
-      const cost = needsReputation ? transferCost : 0;
+      const cost = canTransferJutsu(user)
+        ? 0
+        : getJutsuTransferCost({ free: availFreeTransfers, used: usedTransfers });
       if (input.expectedCost !== cost)
         return errorResponse(
           `The price of this transfer is now ${cost} reputation points. Look at it again.`,
@@ -516,7 +518,7 @@ export const jutsuRouter = createTRPCRouter({
 
       return {
         success: true,
-        ...getTransferLevelUserUpdate({ user, needsReputation, transferCost }),
+        ...getTransferLevelUserUpdate({ user, cost }),
         transfer: {
           fromUserJutsuId: fromUserJutsu.id,
           fromLevel: fromUserJutsu.level,
@@ -524,8 +526,8 @@ export const jutsuRouter = createTRPCRouter({
           toLevel: toUserJutsu.level,
           levels: transfer,
         },
-        message: needsReputation
-          ? `Level transferred for ${transferCost} reputation points`
+        message: cost
+          ? `Level transferred for ${cost} reputation points`
           : "Level transferred for free",
       };
     }),
@@ -1834,7 +1836,6 @@ export const jutsuRouter = createTRPCRouter({
             : false;
         if (kept) {
           equipChange = {
-            equipped: true,
             jutsuId: input.jutsuId,
             loadout:
               synced === "snapshot" && activeLoadoutId
@@ -1933,7 +1934,8 @@ export const jutsuRouter = createTRPCRouter({
         fetchOwned(),
       ]);
       // Polled on its own, so reading the queue starts levels whose turn has come.
-      if (hasDueTimedJob(waiting)) {
+      const hasStarted = hasDueTimedJob(waiting);
+      if (hasStarted) {
         await settleJutsuTrainingQueue(ctx.drizzle, ctx.userId, new Date(), waiting);
         [waiting, owned] = await Promise.all([
           fetchJutsuTrainingQueue(ctx.drizzle, ctx.userId),
@@ -1944,6 +1946,7 @@ export const jutsuRouter = createTRPCRouter({
       const nextLevel = new Map(owned.map((row) => [row.jutsuId, row.level]));
       return {
         capacity: getQueueTotalCapacity(user),
+        hasStarted,
         waiting: waiting.map((entry) => {
           const level = (nextLevel.get(entry.jutsuId) ?? 0) + 1;
           nextLevel.set(entry.jutsuId, level);

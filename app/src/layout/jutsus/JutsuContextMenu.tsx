@@ -17,6 +17,7 @@ import {
 } from "@/hooks/useJutsuTrainingOffer";
 import type { TileMenuLater } from "@/layout/items/ItemContextMenu";
 import { getJutsuEquipState } from "@/layout/jutsus/JutsuEquipButton";
+import { canReskinJutsu } from "@/libs/jutsu";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { getTrainedJutsuLevel, type JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { canGiveJutsuLevels } from "@/libs/jutsuTransfer";
@@ -67,12 +68,7 @@ export function JutsuMenuEntries({
   const isEquippedHere = hasLoadout && !!userJutsu?.equipped;
   const isFavorite = !!favorites.favoriteJutsuIds?.includes(jutsuId);
   const level = userJutsu && getTrainedJutsuLevel(userJutsu, training.serverNow);
-  const { jutsuType } = jutsu;
-  const canReskin =
-    !!userJutsu &&
-    !userJutsu.activeReskin &&
-    jutsuType !== "SPECIAL" &&
-    jutsuType !== "BLOODLINE";
+  const canReskin = !!userJutsu && !userJutsu.activeReskin && canReskinJutsu(jutsu);
   return (
     <>
       <ContextMenuLabel>

@@ -366,24 +366,26 @@ it("sends a change of a loadout beyond the allowance without reading the list", 
   });
 });
 
-it("reads again what a refused change could not take back", async () => {
-  const answer = deferred<Result>();
-  const view = setup(() => answer.promise);
-  let outcome: Promise<unknown> | undefined;
-  act(() => {
-    outcome = view.result.current.arrange(replace);
-  });
-  await waitFor(() => expect(view.requests).toHaveLength(1));
-  // Another answer changes the list meanwhile.
-  act(() =>
-    view.client.setQueryData<Owned[]>(keys.jutsus, (rows) =>
-      rows?.map((row) => row && { ...row }),
-    ),
-  );
-  await act(async () => {
-    answer.resolve({ success: false, message: "No" });
-    await outcome;
-  });
-  await waitFor(() => expect(view.shown().equipped).toEqual(original.equipped));
-  expect(view.reads).toContain("jutsus");
-});
+it.each([
+  ["jutsus", (rows: object) => [...(rows as Owned[])]],
+  ["user", (user: object) => ({ ...user })],
+] as const)(
+  "reads again what a refused change could not take back: %s",
+  async (name, copy) => {
+    const answer = deferred<Result>();
+    const view = setup(() => answer.promise);
+    let outcome: Promise<unknown> | undefined;
+    act(() => {
+      outcome = view.result.current.arrange(replace);
+    });
+    await waitFor(() => expect(view.requests).toHaveLength(1));
+    // Another answer changes a cached view meanwhile.
+    act(() => view.client.setQueryData(keys[name], (current: object) => copy(current)));
+    await act(async () => {
+      answer.resolve({ success: false, message: "No" });
+      await outcome;
+    });
+    await waitFor(() => expect(view.shown()).toEqual(original));
+    expect(view.reads).toContain(name);
+  },
+);

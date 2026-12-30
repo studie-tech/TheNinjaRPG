@@ -8,13 +8,14 @@ import type { Jutsu } from "@/drizzle/schema";
 import { useJutsuDrag } from "@/hooks/useJutsuDrag";
 import { DARK_SURFACE } from "@/layout/items/controls";
 import { cn } from "@/libs/shadui";
+import { getFixedArea } from "@/utils/dom";
 import { clamp } from "@/utils/math";
 import { stripHtmlPreview } from "@/utils/string";
 
 /**
- * Name and description of the jutsu the mouse rests on, right under its picture and so mostly over
- * its own name. It is gone as soon as the mouse goes on, so it is never in the way of the
- * next one. The keyboard and touch have the details, so only a mouse opens it.
+ * Name and description of the jutsu the mouse rests on, right under its picture and so
+ * mostly over its own name. It is gone as soon as the mouse goes on, so it is never in the
+ * way of the next one. The keyboard and touch have the details, so only a mouse opens it.
  */
 export function JutsuHoverSummary({
   frameRef,
@@ -48,6 +49,8 @@ export function JutsuHoverSummary({
     const box = boxRef.current;
     const frame = frameRef.current;
     if (!box || !frame || !pointed) return;
+    // A tile can leave its list under a resting mouse.
+    if (!pointed.target.isConnected) return setPointed(null);
     const { left, top } = placeUnder(frame, pointed.target, box);
     box.style.left = `${left}px`;
     box.style.top = `${top}px`;
@@ -132,18 +135,20 @@ const placeUnder = (frame: HTMLElement, target: HTMLElement, box: HTMLElement) =
   // A tile is as wide as its square picture.
   const below = tile.top + Math.min(tile.width, tile.height) + SPACE;
   const { offsetWidth: width, offsetHeight: height } = box;
+  const area = getFixedArea(box);
   const slots = target.closest("[data-jutsu-bar] ul")?.getBoundingClientRect();
   const hasSlotsBelow = !!slots && slots.bottom - tile.bottom > tile.height / 2;
   // Lying a little over its own picture is better than over another row.
-  const lowest = window.innerHeight - height - SPACE;
+  const lowest = area.bottom - height - SPACE;
   const isAbove = hasSlotsBelow || below - lowest > tile.height / 3;
   return {
-    left: clamp(
-      tile.left + (tile.width - width) / 2,
-      outer.left + SPACE,
-      Math.max(outer.left + SPACE, outer.right - width - SPACE),
-    ),
-    top: isAbove ? tile.top - height - SPACE : Math.min(below, lowest),
+    left:
+      clamp(
+        tile.left + (tile.width - width) / 2,
+        outer.left + SPACE,
+        Math.max(outer.left + SPACE, outer.right - width - SPACE),
+      ) - area.left,
+    top: (isAbove ? tile.top - height - SPACE : Math.min(below, lowest)) - area.top,
   };
 };
 

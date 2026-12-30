@@ -40,6 +40,8 @@ const JutsuLoadoutSelector: React.FC<
 
   // Mutations
   const mutationResult = api.jutsu.selectJutsuLoadout.useMutation({
+    // Selected after a reconnect it would surprise the player, and until then lock the page.
+    networkMode: "always",
     onMutate: () => {
       onSelecting?.(true);
       return { revision: prepareUserUpdate(), jutsus: prepareLoadoutJutsusUpdate() };

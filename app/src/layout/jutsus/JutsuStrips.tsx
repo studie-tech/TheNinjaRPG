@@ -1,18 +1,9 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import {
-  Droplet,
-  HandFist,
-  LayoutGrid,
-  Lock,
-  Sparkles,
-  Star,
-  Sword,
-  Wind,
-} from "lucide-react";
+import { Droplet, LayoutGrid, Lock, Star } from "lucide-react";
 import { ScrollStrip } from "@/layout/items/ScrollStrip";
-import { JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
+import { JUTSU_CLASS_ICONS, JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
 import { JUTSU_EFFECT_GROUPS, type JutsuEffectGroup } from "@/libs/jutsuDisplay";
 import { JUTSU_CATEGORIES, type JutsuCategory } from "@/libs/jutsuSections";
 import { cn } from "@/libs/shadui";
@@ -114,9 +105,6 @@ const CATEGORY_ICONS: Record<JutsuCategory, LucideIcon> = {
   all: LayoutGrid,
   favorites: Star,
   bloodline: Droplet,
-  Ninjutsu: Wind,
-  Genjutsu: Sparkles,
-  Taijutsu: HandFist,
-  Bukijutsu: Sword,
+  ...JUTSU_CLASS_ICONS,
   locked: Lock,
 };

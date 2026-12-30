@@ -65,7 +65,11 @@ export function JutsuUnreadDetails({
   lesson: JutsuLesson;
 }) {
   return (
-    <section aria-label="Jutsu details" className={JUTSU_DETAILS_PANE}>
+    <section
+      aria-label="Jutsu details"
+      data-jutsu-details
+      className={JUTSU_DETAILS_PANE}
+    >
       <div className="bg-muted/50 min-h-full p-[12px]">
         <Button
           id={getCloseButtonId(lesson, opened.openId)}

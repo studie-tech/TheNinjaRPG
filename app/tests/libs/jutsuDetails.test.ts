@@ -54,6 +54,8 @@ it("says how a jutsu is used, with a range only where it leaves the player", () 
   expect(getJutsuAim({ ...jutsu, method: "AOE_CIRCLE_SPAWN" })).toBe(
     "Other player, area: circle around target",
   );
+  // Battles give these no range, whatever is stored.
+  expect(getJutsuUse({ ...jutsu, method: "ALL" })[2]?.value).toBe("Whole battlefield");
   const onPlayer = { ...jutsu, target: "SELF", method: "SINGLE" } as const;
   expect(getJutsuUse(onPlayer)[2]?.value).toBe("Yourself");
   expect(getJutsuAim(onPlayer)).toBe("Yourself");
@@ -64,12 +66,17 @@ describe("everything else about a jutsu", () => {
     const rows = rowsOf(
       makeJutsu({
         jutsuType: "SPECIAL",
+        jutsuRank: "B",
         requiredRank: "CHUNIN",
         requiredStrength: 500,
       }),
       NAMES,
     );
-    expect(rows).toMatchObject({ "Jutsu type": "Special", "Needs rank": "Chunin" });
+    expect(rows).toMatchObject({
+      "Jutsu type": "Special",
+      "Jutsu rank": "B",
+      "Needs rank": "Chunin",
+    });
     for (const label of [
       "Weapon",
       "Needs bloodline",

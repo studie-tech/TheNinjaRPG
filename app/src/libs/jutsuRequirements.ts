@@ -419,6 +419,9 @@ export type JutsuRequirementFailure = { warning: string; short: string };
 /** The jutsu a player cannot use now, by jutsu id. */
 export type JutsuLocks = ReadonlyMap<string, JutsuRequirementFailure>;
 
+/** For lists that show before it is known what is locked. */
+export const NO_JUTSU_LOCKS: JutsuLocks = new Map();
+
 export type JutsuBloodlineItemUserItems = NonNullable<UserWithRelations>["items"];
 
 type JutsuEquipLimitUser = Pick<

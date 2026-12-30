@@ -5,6 +5,7 @@ import { api, type RouterInputs } from "@/app/_trpc/client";
 import { getArrangedLoadoutUserUpdate } from "@/deltas/jutsu";
 import { useLoadoutJutsusCacheUpdate } from "@/hooks/useJutsuCacheUpdate";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
+import { useJutsuRecovery } from "@/hooks/useJutsuRecovery";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { arrangeJutsuLoadout, type JutsuLoadoutState } from "@/libs/jutsuLoadout";
 import { formatTrpcErrorMessage, isRetryableTrpcError } from "@/utils/error";
@@ -32,6 +33,7 @@ export const useArrangeLoadout = (
   const { prepareLoadoutUpdate, updateLoadoutOrder } = useJutsuLoadoutCacheUpdate();
   const { prepareLoadoutJutsusUpdate, showLoadoutJutsus, updateLoadoutJutsus } =
     useLoadoutJutsusCacheUpdate();
+  const recover = useJutsuRecovery();
   const flight = useSingleFlight<JutsuLoadoutChange>();
   const [refusal, setRefusal] = useState<JutsuLoadoutRefusal | null>(null);
 
@@ -50,15 +52,15 @@ export const useArrangeLoadout = (
 
   /**
    * Show an unconfirmed state over the caches as `at` captured them. A cache that was being
-   * read then, or that has changed since, is left to its read. Resolves to whether every
-   * list of jutsu shows it.
+   * read then, or that has changed since, is left to its read. Resolves to whether the
+   * profile and every list of jutsu show it.
    */
   const show = async (
     { loadoutId, jutsuIds, equippedJutsuIds }: NonNullable<typeof shown>,
     user: ProfileLoadout,
     at: ReturnType<typeof prepare>,
   ) => {
-    const [, lists] = await Promise.all([
+    const [, lists, isUserShown] = await Promise.all([
       at.loadouts.revision === undefined || !isListed(loadoutId)
         ? undefined
         : updateLoadoutOrder(loadoutId, jutsuIds, at.loadouts),
@@ -68,14 +70,7 @@ export const useArrangeLoadout = (
         refetch: false,
       }),
     ]);
-    return lists.every(Boolean);
-  };
-
-  /** Read every view of the loadout again when the cached one is not the stored one. */
-  const refresh = () => {
-    void utils.jutsu.getLoadouts.invalidate();
-    void utils.jutsu.getUserJutsus.invalidate();
-    void updateUser(undefined, { revision: undefined });
+    return isUserShown && lists.every(Boolean);
   };
 
   const { mutateAsync } = api.jutsu.arrangeLoadout.useMutation({
@@ -119,7 +114,7 @@ export const useArrangeLoadout = (
       );
       // A failed request may still have saved the change, and what another change touched
       // meanwhile did not get its old state back.
-      if (!result || result.isLoadoutStale || !isTakenBack) refresh();
+      if (!result || result.isLoadoutStale || !isTakenBack) void recover();
     },
   });
 

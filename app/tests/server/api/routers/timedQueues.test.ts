@@ -339,6 +339,7 @@ describeWithDatabase("jutsu training queue", () => {
     // The queue view reports the level each entry trains to.
     const view = await caller.getTrainingQueue();
     expect(view.waiting.map((entry) => entry.level)).toEqual([3, 4, 5]);
+    expect(view.hasStarted).toBe(false);
     // A later request for the same jutsu continues from the last queued level.
     await setFederalStatus("GOLD");
     expect(await caller.startTraining({ jutsuId: "jutsu-a" })).toMatchObject({
@@ -491,7 +492,10 @@ describeWithDatabase("jutsu training queue", () => {
     await trainingJutsuA(finished);
     await queueJutsu("q-1", "jutsu-b", finished);
     const caller = await callerFor(jutsuRouter, USER_ID);
-    expect((await caller.getTrainingQueue()).waiting).toEqual([]);
+    expect(await caller.getTrainingQueue()).toMatchObject({
+      waiting: [],
+      hasStarted: true,
+    });
     const owned = await caller.getUserJutsus({});
     expect(findJutsuInTraining(owned, Date.now())?.jutsuId).toBe("jutsu-b");
   });

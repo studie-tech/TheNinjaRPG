@@ -93,7 +93,7 @@ describeWithDatabase("learning a jutsu while the loadout changes", () => {
   it("does not append to a loadout that stopped being active", async () => {
     const learned = await learnDuringSwitch([]);
     expect(learned.success, learned.message).toBe(true);
-    expect(learned.equip).toEqual({ equipped: true, jutsuId: "strike" });
+    expect(learned.equip).toEqual({ jutsuId: "strike" });
     expect(await loadoutIds("main")).toEqual([]);
     expect(await loadoutIds("other")).toEqual([]);
     expect(await isEquipped()).toBe(true);
@@ -102,7 +102,7 @@ describeWithDatabase("learning a jutsu while the loadout changes", () => {
   it("lists the jutsu once when the newly active loadout already holds it", async () => {
     const learned = await learnDuringSwitch(["strike"]);
     expect(learned.success, learned.message).toBe(true);
-    expect(learned.equip).toEqual({ equipped: true, jutsuId: "strike" });
+    expect(learned.equip).toEqual({ jutsuId: "strike" });
     expect(await loadoutIds("main")).toEqual([]);
     expect(await loadoutIds("other")).toEqual(["strike"]);
     expect(await isEquipped()).toBe(true);

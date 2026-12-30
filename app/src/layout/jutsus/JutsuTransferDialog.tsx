@@ -121,91 +121,95 @@ function TransferWindow({
           description={`Choose a jutsu that receives levels of ${giver.jutsu.name}.`}
         />
 
-        <div
-          className={cn(
-            TRAY,
-            "mt-[10px] flex shrink-0 items-stretch gap-[4px] p-[8px]",
-          )}
-        >
-          <Side
-            title="Gives"
-            userJutsu={giver}
-            from={reached(giver)}
-            to={reached(giver) - levels}
-            tone="worse"
-          />
-          <ArrowRight
-            className="text-muted-foreground h-[20px] w-[20px] shrink-0 self-center"
-            aria-hidden
-          />
-          <Side
-            title="Receives"
-            userJutsu={receiver}
-            from={receiver ? reached(receiver) : 0}
-            to={(receiver ? reached(receiver) : 0) + levels}
-            tone="better"
-          />
-        </div>
-        {!giverBlock && targets.length > 0 && (
-          // Also before the choice, so that choosing moves nothing.
-          <div className="mt-[8px] shrink-0">
-            <JutsuStepper
-              label="Levels to move"
-              value={levels}
-              max={maxLevels}
-              onChange={setWantedLevels}
-            >
-              <Button
-                variant="outline"
-                aria-disabled={levels >= maxLevels}
-                onClick={() => maxLevels > 0 && setWantedLevels(maxLevels)}
-                className="bg-card text-scaled-13 ml-[4px] h-[36px] rounded-[10px] px-[12px] font-bold aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px]"
-              >
-                {maxLevels > 0 ? `Max ${maxLevels}` : "Max"}
-              </Button>
-            </JutsuStepper>
+        {/* On the lowest screens, such as a phone held sideways, all of it scrolls together:
+            the button at the foot always stays in view. */}
+        <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:block [@media(max-height:500px)]:overflow-y-auto">
+          <div
+            className={cn(
+              TRAY,
+              "mt-[10px] flex shrink-0 items-stretch gap-[4px] p-[8px]",
+            )}
+          >
+            <Side
+              title="Gives"
+              userJutsu={giver}
+              from={reached(giver)}
+              to={reached(giver) - levels}
+              tone="worse"
+            />
+            <ArrowRight
+              className="text-muted-foreground h-[20px] w-[20px] shrink-0 self-center"
+              aria-hidden
+            />
+            <Side
+              title="Receives"
+              userJutsu={receiver}
+              from={receiver ? reached(receiver) : 0}
+              to={(receiver ? reached(receiver) : 0) + levels}
+              tone="better"
+            />
           </div>
-        )}
-
-        {giverBlock ? (
-          <Notice>
-            {giver.jutsu.name} is{" "}
-            {giverBlock === "In training" ? "in training" : "in the training queue"}.
-            Finish or cancel that before you move its levels.
-          </Notice>
-        ) : targets.length === 0 ? (
-          <Notice>
-            None of your jutsu can receive these levels. It has to be another {kind},
-            below level {JUTSU_TRANSFER_MAX_LEVEL} and not evolved.
-          </Notice>
-        ) : (
-          <>
-            <h3 id={`${id}-targets`} className={cn(GROUP_TITLE, "mb-[2px] shrink-0")}>
-              Who receives them?
-            </h3>
-            <p className="text-muted-foreground text-scaled-12/16 mb-[4px] shrink-0">
-              Only {kind}, up to level {JUTSU_TRANSFER_MAX_LEVEL}.
-            </p>
-            <div className={cn(WINDOW_BODY, "pb-[14px]")}>
-              <ul
-                aria-labelledby={`${id}-targets`}
-                className="grid grid-cols-[repeat(auto-fill,minmax(calc(76px*var(--font-scale,1)),1fr))] gap-x-[9px] gap-y-[10px] pt-[5px]"
+          {!giverBlock && targets.length > 0 && (
+            // Also before the choice, so that choosing moves nothing.
+            <div className="mt-[8px] shrink-0">
+              <JutsuStepper
+                label="Levels to move"
+                value={levels}
+                max={maxLevels}
+                onChange={setWantedLevels}
               >
-                {targets.map(({ userJutsu, block }) => (
-                  <li key={userJutsu.jutsuId} className="min-w-0">
-                    <Target
-                      userJutsu={userJutsu}
-                      level={reached(userJutsu)}
-                      block={block}
-                      isChosen={userJutsu.jutsuId === receiver?.jutsuId}
-                      onChoose={() => setReceiverId(userJutsu.jutsuId)}
-                    />
-                  </li>
-                ))}
-              </ul>
+                <Button
+                  variant="outline"
+                  aria-disabled={levels >= maxLevels}
+                  onClick={() => maxLevels > 0 && setWantedLevels(maxLevels)}
+                  className="bg-card text-scaled-13 ml-[4px] h-[36px] rounded-[10px] px-[12px] font-bold aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px]"
+                >
+                  {maxLevels > 0 ? `Max ${maxLevels}` : "Max"}
+                </Button>
+              </JutsuStepper>
             </div>
-          </>
-        )}
+          )}
+
+          {giverBlock ? (
+            <Notice>
+              {giver.jutsu.name} is{" "}
+              {giverBlock === "In training" ? "in training" : "in the training queue"}.
+              Finish or cancel that before you move its levels.
+            </Notice>
+          ) : targets.length === 0 ? (
+            <Notice>
+              None of your jutsu can receive these levels. It has to be another {kind},
+              below level {JUTSU_TRANSFER_MAX_LEVEL} and not evolved.
+            </Notice>
+          ) : (
+            <>
+              <h3 id={`${id}-targets`} className={cn(GROUP_TITLE, "mb-[2px] shrink-0")}>
+                Who receives them?
+              </h3>
+              <p className="text-muted-foreground text-scaled-12/16 mb-[4px] shrink-0">
+                Only {kind}, up to level {JUTSU_TRANSFER_MAX_LEVEL}.
+              </p>
+              <div className={cn(WINDOW_BODY, "pb-[14px]")}>
+                <ul
+                  aria-labelledby={`${id}-targets`}
+                  className="grid grid-cols-[repeat(auto-fill,minmax(calc(76px*var(--font-scale,1)),1fr))] gap-x-[9px] gap-y-[10px] pt-[5px]"
+                >
+                  {targets.map(({ userJutsu, block }) => (
+                    <li key={userJutsu.jutsuId} className="min-w-0">
+                      <Target
+                        userJutsu={userJutsu}
+                        level={reached(userJutsu)}
+                        block={block}
+                        isChosen={userJutsu.jutsuId === receiver?.jutsuId}
+                        onChoose={() => setReceiverId(userJutsu.jutsuId)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          )}
+        </div>
 
         <div className={cn(WINDOW_FOOT, "items-center")}>
           <div className="text-scaled-13/17 min-w-0 flex-1" aria-live="polite">
