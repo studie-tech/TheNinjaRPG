@@ -676,6 +676,7 @@ it.each(["mooringBuoy", ...arrivalProps] as const)(
         : MoveToObjective.parse({
             ...position,
             task: "move_to_location",
+            image: "https://uploadthing.b-cdn.net/f/mark.webp",
             arrivalProp: prop,
           });
     const quest = { id: "roll", content: { objectives: [objective] } };
@@ -689,7 +690,7 @@ it.each(["mooringBuoy", ...arrivalProps] as const)(
     const key = "quest:roll:drop";
     actors.sync({ ...snapshot, viewer });
     expect(actors.landmark(key)?.root).toBeDefined();
-    expect(actors.records.has(key)).toBe(true);
+    expect(actors.records.get(key)?.placement.objective?.hasProp).toBe(true);
     tracker.goals[0]!.done = true;
     actors.sync({ ...snapshot, viewer });
     expect(actors.landmark(key)).toBeUndefined();

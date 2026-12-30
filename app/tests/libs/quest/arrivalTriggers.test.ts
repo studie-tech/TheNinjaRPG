@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
 import { getArrivalQuestTriggers } from "@/libs/quest";
+import { arrivalProps } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 
 const here = { sector: 4, longitude: 12, latitude: 7 };
@@ -17,17 +18,24 @@ const travel = (id: string, extra: object = {}) => ({
 });
 
 describe("getArrivalQuestTriggers", () => {
-  it("checks the quest when standing on an available objective's tile", () => {
-    const user = trackerUser([trackerQuest("q", [travel("go")])], [], playing);
-    expect(getArrivalQuestTriggers(user, here)).toEqual({
-      shouldCheckQuest: true,
-      dialogQuestIds: [],
-    });
-    expect(getArrivalQuestTriggers(user, elsewhere)).toEqual({
-      shouldCheckQuest: false,
-      dialogQuestIds: [],
-    });
-  });
+  it.each([undefined, ...arrivalProps])(
+    "checks arrival at the objective tile with marker %s",
+    (arrivalProp) => {
+      const user = trackerUser(
+        [trackerQuest("q", [travel("go", { arrivalProp })])],
+        [],
+        playing,
+      );
+      expect(getArrivalQuestTriggers(user, here)).toEqual({
+        shouldCheckQuest: true,
+        dialogQuestIds: [],
+      });
+      expect(getArrivalQuestTriggers(user, elsewhere)).toEqual({
+        shouldCheckQuest: false,
+        dialogQuestIds: [],
+      });
+    },
+  );
 
   it("matches the objective's sector as well as its coordinates", () => {
     const user = trackerUser([trackerQuest("q", [travel("go")])], [], playing);

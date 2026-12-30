@@ -826,6 +826,9 @@ export const arrivalProps = [
   "chalkTwo",
   "chalkThree",
   "chalkFour",
+  "noticeBoard",
+  "sealedCargo",
+  "soundingBuoy",
 ] as const;
 export const MoveToObjective = z.object({
   ...baseObjectiveFields,

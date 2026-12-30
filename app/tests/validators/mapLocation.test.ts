@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { isQuestPresentationOnlyChange } from "@/libs/mapLocations";
-import { QuestValidator } from "@/validators/objectives";
+import { arrivalProps, QuestFormSchema, QuestValidator } from "@/validators/objectives";
 
 const draft = {
   name: "Tower quest",
@@ -77,10 +77,14 @@ describe("quest structure authoring", () => {
           objectives: [{ ...draft.content.objectives[0], arrivalProp }],
         },
       });
-    const marked = quest("chalkThree");
-    expect(marked.content.objectives[0]).toMatchObject({ arrivalProp: "chalkThree" });
-    expect(isQuestPresentationOnlyChange(quest(), marked)).toBe(true);
-    expect(isQuestPresentationOnlyChange(marked, quest(""))).toBe(true);
+    for (const arrivalProp of arrivalProps) {
+      const marked = quest(arrivalProp);
+      expect(QuestFormSchema.parse(marked).content.objectives[0]).toMatchObject({
+        arrivalProp,
+      });
+      expect(isQuestPresentationOnlyChange(quest(), marked)).toBe(true);
+      expect(isQuestPresentationOnlyChange(marked, quest(""))).toBe(true);
+    }
     expect(() => quest("gate")).toThrow();
   });
   it("treats a collection prop as optional scenery and keeps its timer mechanical", () => {
