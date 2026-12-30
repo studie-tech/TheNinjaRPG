@@ -574,7 +574,7 @@ it("keeps the Story tab after the tutorial below the page's dialogs", () => {
 });
 
 it("steps a lesson below a modal it does not teach, and stays above one it does", async () => {
-  const target = TUTORIAL_STEPS.findIndex((step) => !!step.elementIds?.length);
+  const target = stepIndex("combat-assign-notice");
   user.tutorialStep = target;
   const view = render(<ActivityDock>Lesson</ActivityDock>);
   const dock = view.getByRole("complementary", { name: "Activity" });
@@ -593,6 +593,13 @@ it("steps a lesson below a modal it does not teach, and stays above one it does"
   taught.id = TUTORIAL_STEPS[target]!.elementIds![0]!;
   await act(async () => {
     dialog.append(taught);
+  });
+  expect(dock.className).toContain("z-[61]");
+  // Widening the page restores the sidebar before the open sheet in DOM order.
+  // The sheet still teaches Assign XP even when its notifications are collapsed.
+  await act(async () => {
+    view.container.append(taught.cloneNode());
+    taught.setAttribute("inert", "");
   });
   expect(dock.className).toContain("z-[61]");
   await act(async () => {
