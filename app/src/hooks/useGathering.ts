@@ -13,7 +13,7 @@ type Sites = RouterOutputs["gathering"]["sources"];
 export type FieldSite = Sites[number];
 
 /**
- * A contract can remove a deposit or restore one absent from an old sector list.
+ * Contracts and harvests can remove deposits or open previously empty sectors.
  * Discard unfinished reads too. Only an observed map will fetch immediately.
  */
 export const resetFieldSites = (utils: ReturnType<typeof api.useUtils>) =>
@@ -65,20 +65,24 @@ export const useGathering = (sector: number, sites: Sites) => {
           duration: result.promotedTo ? 10000 : undefined,
         });
       }
+      // A receipt advances the whole seam, even when its confirmation was lost.
+      const mayHaveChanged = result?.success || error;
       const reconcileSite =
-        snapshot &&
-        source.updateCache(
-          result?.success && !paid
-            ? (sites) =>
-                getFieldTimerUpdate(
-                  sites,
-                  { ...input, sector: Number(input.sector) },
-                  result.timer,
-                )
-            : undefined,
-          snapshot.site,
-        );
-      if (result?.success || error) {
+        paid && mayHaveChanged
+          ? resetFieldSites(utils)
+          : snapshot &&
+            source.updateCache(
+              result?.success
+                ? (sites) =>
+                    getFieldTimerUpdate(
+                      sites,
+                      { ...input, sector: Number(input.sector) },
+                      result.timer,
+                    )
+                : undefined,
+              snapshot.site,
+            );
+      if (mayHaveChanged) {
         // A completed harvest changes ranks, related balances and achievement progress.
         // Lost responses can have committed those grants as well.
         await Promise.all([
