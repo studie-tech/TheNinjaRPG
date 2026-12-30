@@ -183,6 +183,7 @@ import {
   objectiveContentIds,
 } from "@/libs/quest";
 import { postProcessRewards } from "@/libs/quest/rewards";
+import { getQuestEntryRequirements } from "@/libs/questRun";
 import { hasEnergyQueue } from "@/libs/queue";
 import { hasRequiredLevel } from "@/libs/rank";
 import { getUserRegenerationGain } from "@/libs/regeneration";
@@ -568,6 +569,7 @@ const equipmentChangesSchema = z
 const consumeItemInputSchema = z.object({
   userItemId: z.string(),
   expectedQuantity: z.int().positive().optional(),
+  expectedQuestRevision: z.string().length(64).optional(),
   preparedHealing: z
     .object({
       settlement: z.date(),
@@ -2968,6 +2970,22 @@ export const itemRouter = createTRPCRouter({
       )
         return replayOrReject(
           `You are already on this quest: ${grantedQuest.name}. Complete it before using this item again.`,
+        );
+      // Older clients can still spend the selected item alone. An extra debit needs a quote.
+      if (
+        grantedQuest &&
+        !input.expectedQuestRevision &&
+        getQuestEntryRequirements(grantedQuest.content).length
+      )
+        return replayOrReject(
+          "Reload to confirm the full entry cost. No items were spent.",
+        );
+      if (
+        input.expectedQuestRevision &&
+        input.expectedQuestRevision !== grantedQuest?.revision
+      )
+        return replayOrReject(
+          "Quest entry changed. No items were spent. Check the cost again.",
         );
       // Assignment failures must escape the receipt callback to roll back the debit,
       // then become a normal user-facing rejection after the transaction ends.

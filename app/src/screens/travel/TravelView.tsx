@@ -1,7 +1,6 @@
 "use client";
 import { useAtomValue } from "jotai";
 import {
-  Cookie,
   Eye,
   EyeOff,
   GitMerge,
@@ -58,6 +57,7 @@ import { FindSectorPopover, SectorIdField } from "@/layout/FindSectorPopover";
 import { HuntingArrival } from "@/layout/HuntingArrival";
 import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import ItemWithEffects from "@/layout/ItemWithEffects";
+import { ConsumeItemButton } from "@/layout/items/ConsumeItemButton";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import Loader from "@/layout/Loader";
 import MapError from "@/layout/MapError";
@@ -1072,16 +1072,20 @@ export function TravelView({
               {!isConsuming && (
                 <div className="flex flex-row gap-1">
                   {nonCombatConsume(useritem.item, userData) && (
-                    <Button
+                    <ConsumeItemButton
+                      item={useritem.item}
                       variant="info"
                       disabled={isFetchingItems}
-                      onClick={() =>
-                        consume(getItemConsumeInput(userData?.userId ?? "", useritem))
+                      onConsume={(revision) =>
+                        consume(
+                          getItemConsumeInput(
+                            userData?.userId ?? "",
+                            useritem,
+                            revision,
+                          ),
+                        )
                       }
-                    >
-                      <Cookie className="mr-2 h-5 w-5" />
-                      Consume
-                    </Button>
+                    />
                   )}
                 </div>
               )}

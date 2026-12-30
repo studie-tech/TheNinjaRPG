@@ -264,7 +264,12 @@ import {
   getContentRole,
   isRestrictedToSelf,
 } from "@/utils/permissions";
-import { getNextUserSnapshotAt, secondsFromDate, secondsFromNow } from "@/utils/time";
+import {
+  getNextUserSnapshotAt,
+  hasEndDatePassed,
+  secondsFromDate,
+  secondsFromNow,
+} from "@/utils/time";
 import { canAccessStructure } from "@/utils/village";
 import {
   encounterSectorProblem,
@@ -410,6 +415,27 @@ export const questsRouter = createTRPCRouter({
       if (!editing) controlShownQuestLocationInformation(result, user);
       return result;
     }),
+  /** Item effects hold only the quest id. Quote the entry cost without sending the story. */
+  specialEntry: protectedProcedure.input(idSchema).query(async ({ ctx, input }) => {
+    const quest = await fetchQuest(ctx.drizzle, input.id);
+    if (
+      quest?.questType !== "special" ||
+      (quest.startsAt && quest.startsAt > new Date().toISOString()) ||
+      hasEndDatePassed(quest.endsAt) ||
+      (quest.hidden &&
+        !canPlayHiddenQuests(await fetchContentViewerRole(ctx.drizzle, ctx.userId)))
+    )
+      return null;
+    const named = await listUncarriedQuestEntryItemNames(ctx.drizzle, [quest], []);
+    const extra = getQuestEntryStock(quest.content, [], named);
+    if (extra.length !== named.length) return null;
+    return {
+      name: quest.name,
+      revision: quest.revision,
+      isolated: !!quest.content.isolated,
+      extra: extra.map(({ name, quantity }) => ({ name, quantity })),
+    };
+  }),
   allianceBuilding: protectedProcedure
     .meta({
       mcp: {

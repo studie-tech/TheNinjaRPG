@@ -116,6 +116,73 @@ describeWithDatabase("item-only Special quest grants", () => {
     });
   };
 
+  it("quotes the current extra stacks and declines a changed cost before spending", async () => {
+    const db = await getTestDatabase();
+    const board = callerForDatabase(questsRouter, "hero", db);
+    const quote = () => board.specialEntry({ id: "special" });
+    const original = await quote();
+    expect(original).toMatchObject({ name: "Secret Contract", extra: [] });
+    const row = await db.query.quest.findFirst();
+    await insertItems([{ id: "wax", name: "Wax" }]);
+    await insertUserItems([
+      { id: "wax-stack", userId: "hero", itemId: "wax", quantity: 3 },
+    ]);
+    await db
+      .update(quest)
+      .set({ content: { ...row!.content, entryItems: [{ ids: ["wax"], number: 2 }] } })
+      .where(eq(quest.id, "special"));
+    const revised = await quote();
+    expect(revised).toEqual({
+      name: "Secret Contract",
+      isolated: false,
+      revision: expect.any(String),
+      extra: [{ quantity: 2, name: "Wax" }],
+    });
+    const enter = (expectedQuestRevision: string, requestId: string) =>
+      callerForDatabase(itemRouter, "hero", db).consume({
+        userItemId: "scroll-stack",
+        expectedQuestRevision,
+        requestId,
+      });
+    expect(await consume("old-client")).toMatchObject({
+      success: false,
+      message: expect.stringContaining("Reload"),
+    });
+    expect(await enter(original!.revision, "stale-request")).toMatchObject({
+      success: false,
+      message: expect.stringContaining("changed"),
+    });
+    const stacks = async () =>
+      Object.fromEntries(
+        (await db.query.userItem.findMany()).map((v) => [v.itemId, v.quantity]),
+      );
+    expect(await stacks()).toEqual({ scroll: 5, wax: 3 });
+    expect(await db.query.questHistory.findMany()).toHaveLength(0);
+    const receipt = await enter(revised!.revision, "fresh-request");
+    expect(receipt.success).toBe(true);
+    expect(await enter(revised!.revision, "fresh-request")).toEqual(receipt);
+    expect(
+      await callerForDatabase(itemRouter, "hero", db).consume({
+        userItemId: "scroll-stack",
+        requestId: "fresh-request",
+      }),
+    ).toEqual(receipt);
+    expect(await stacks()).toEqual({ scroll: 4, wax: 1 });
+  });
+
+  it.each([
+    { hidden: true },
+    { startsAt: "2999-01-01" },
+    { endsAt: "2000-01-01" },
+    { questType: "event" as const },
+  ])("withholds unavailable Special costs for %j", async (change) => {
+    const db = await getTestDatabase();
+    await db.update(quest).set(change).where(eq(quest.id, "special"));
+    expect(
+      await callerForDatabase(questsRouter, "hero", db).specialEntry({ id: "special" }),
+    ).toBeNull();
+  });
+
   it("grants the quest and other effects atomically, and replays a successful request", async () => {
     const db = await getTestDatabase();
     await db.update(item).set({ trackHistory: true }).where(eq(item.id, "scroll"));

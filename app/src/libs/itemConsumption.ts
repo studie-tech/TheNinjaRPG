@@ -38,6 +38,7 @@ export const finishItemConsumeRequest = (userId: string, userItemId: string) => 
 export const getItemConsumeInput = (
   userId: string,
   useritem: { id: string; quantity: number; item: { itemType: string } },
+  expectedQuestRevision?: string,
 ) =>
   useritem.item.itemType === "MEAL"
     ? { userItemId: useritem.id, expectedQuantity: useritem.quantity }
@@ -45,6 +46,7 @@ export const getItemConsumeInput = (
         userItemId: useritem.id,
         expectedQuantity: useritem.quantity,
         requestId: getItemConsumeRequestId(userId, useritem.id),
+        ...(expectedQuestRevision && { expectedQuestRevision }),
       };
 
 /** Transport failures leave consumption uncertain; server rejections use the global toast. */
