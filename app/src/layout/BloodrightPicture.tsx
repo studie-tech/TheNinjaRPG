@@ -151,6 +151,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
             aspectRatio: frame.width / frame.height,
             "--spacing": `calc(min(var(--bloodright-width), ${maxWidth}px) / ${frame.width})`,
             "--bloodright": art.color,
+            "--bloodright-hit-inset": `calc(-${ring.hitPadding} * var(--spacing))`,
           } as React.CSSProperties
         }
       >
@@ -246,8 +247,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
               onBlur={() => setPreviewId(null)}
               className={cn(
                 "absolute aspect-square -translate-1/2 rounded-full",
-                // The touch target reaches past the circle.
-                "before:absolute before:-inset-6 before:rounded-full",
+                "before:absolute before:inset-(--bloodright-hit-inset) before:rounded-full",
                 "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-white",
               )}
               style={{

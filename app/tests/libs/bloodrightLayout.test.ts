@@ -35,10 +35,17 @@ describe("Bloodright ring", () => {
     }
   });
 
-  test("up to sixteen options leave room for a 44 px touch target each", () => {
-    const [first, second] = bloodrightRing(16, tall).places;
-    if (!first || !second) throw new Error("Missing places");
-    expect(distance(first, second)).toBeGreaterThan(44);
+  test("touch targets stay 44 units wide through sixteen options and never overlap", () => {
+    for (let count = 1; count <= 200; count++) {
+      const { places, radius, hitPadding } = bloodrightRing(count, tall);
+      const diameter = 2 * (radius + hitPadding);
+      expect(radius).toBeGreaterThan(0);
+      expect(hitPadding).toBeGreaterThanOrEqual(0);
+      if (count <= 16) expect(diameter).toBe(44);
+      const [first, second] = places;
+      if (first && second)
+        expect(diameter).toBeLessThanOrEqual(distance(first, second) + 1e-10);
+    }
   });
 
   test("the wide picture needs one CSS pixel per unit", () => {

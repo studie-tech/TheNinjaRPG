@@ -210,7 +210,7 @@ void main() {
     + texture2D(uStar, starUV - blur).rgb + texture2D(uStar, starUV + blur.yx).rgb
     + texture2D(uStar, starUV - blur.yx).rgb) * 0.2;
   shade = smoothstep(0.10, 0.5, shade) * smoothstep(112.0, 124.0, radius)
-    * smoothstep(188.0, 150.0, radius);
+    * (1.0 - smoothstep(150.0, 188.0, radius));
   float alpha = clamp(max(max(plate * 0.93, shade * 0.62), peak(color)), 0.0, 1.0);
   vec3 dark = mix(vec3(0.028, 0.018, 0.026), uHue * 0.06, 0.4);
   color = min(dark * alpha * (1.0 - peak(min(color, 1.0))) + color, vec3(alpha));

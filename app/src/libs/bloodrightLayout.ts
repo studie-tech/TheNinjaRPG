@@ -26,13 +26,15 @@ export const BLOODRIGHT_EMBLEM_EDGE = 71.3;
 /** Even places around the emblem, clockwise from the top, for any number of options. */
 export const bloodrightRing = (count: number, frame: BloodrightFrame) => {
   const step = (Math.PI * 2) / Math.max(1, count);
-  const radius =
-    count > 1
-      ? Math.min(CIRCLE_RADIUS, RING_RADIUS * Math.sin(step / 2) - CIRCLE_GAP / 2)
-      : CIRCLE_RADIUS;
+  const halfChord = count > 1 ? RING_RADIUS * Math.sin(step / 2) : RING_RADIUS;
+  // Shrink the minimum gap on dense rings so every circle has a positive radius.
+  const gap = Math.min(CIRCLE_GAP, halfChord);
+  const radius = Math.min(CIRCLE_RADIUS, halfChord - gap / 2);
   return {
     /** Radius of every option's circle; branches start at its edge. */
     radius,
+    // Extend the touch target only as far as the midpoint between neighbors.
+    hitPadding: Math.min(6, halfChord - radius),
     branchStart: RING_RADIUS - radius,
     places: Array.from({ length: count }, (_, index) => ({
       angle: index * step,
