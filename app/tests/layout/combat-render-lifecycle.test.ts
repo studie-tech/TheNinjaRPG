@@ -245,7 +245,8 @@ const driveBattle = (battle: ReturnedBattle, suid: string) => {
     isBattleInLobby,
     canPerformAction: () => true,
     canDrive: () => true,
-    performAction: () => {
+    performAction: (input: unknown) => {
+      expect(input).toEqual({ battleId: battle.id, version: battle.version });
       requests.push("performAction");
     },
   };

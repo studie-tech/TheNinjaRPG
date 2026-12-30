@@ -1948,13 +1948,15 @@ export const calcActiveUser = (
   let progressRound = false;
   // Check 1: AI-driven turns wait for a fighter's client to run them, so
   // staying away cannot skip the opponent.
-  const activeUser = battle.usersState.find((u) => u.userId === battle.activeUserId);
-  const canTimeOut =
-    options?.canAiTimeOut ||
-    !activeUser ||
-    (!isUntimedTurn(battle, activeUser) &&
-      !getTurnControl(activeUser, userId ?? "", battle).isAITurn);
-  const check1 = battle.activeUserId && secondsLeft <= 0 && canTimeOut;
+  let check1 = !!battle.activeUserId && secondsLeft <= 0;
+  if (check1 && !options?.canAiTimeOut) {
+    const activeUser = battle.usersState.find((u) => u.userId === battle.activeUserId);
+    if (activeUser) {
+      check1 =
+        !isUntimedTurn(battle, activeUser) &&
+        !getTurnControl(activeUser, userId ?? "", battle).isAITurn;
+    }
+  }
   // Check 2: We have an active user, but he/she does not have any more action points
   const check2 =
     activeUserId &&

@@ -757,7 +757,10 @@ const Combat: React.FC<CombatProps> = (props) => {
               { cancelRefetch: false },
             );
           } else if (canPerformAction()) {
-            performAction({ battleId: battleRef.current.id });
+            performAction({
+              battleId: battleRef.current.id,
+              version: battleRef.current.version,
+            });
           }
         } else if (now - lastBattleCheckRef.current >= BATTLE_CHECK_MS) {
           lastBattleCheckRef.current = now;

@@ -969,9 +969,12 @@ export const combatRouter = createTRPCRouter({
               updatedQuestIds: [],
             };
           }
-          // A client cannot tell that an opponent has nothing left to do, so it would keep
-          // asking for that turn: getBattle hands it the next actor.
-          if (beforeAction.changedActor && !input.actionId)
+          // Recover a missed handoff or let getBattle commit a skipped opponent's turn.
+          if (
+            input.actionId === undefined &&
+            (beforeAction.changedActor ||
+              (input.version !== undefined && input.version < fetchedVersion))
+          )
             return { updateClient: true };
           return { notification: `Not your turn. Wait for ${actor.username}` };
         }
@@ -1264,9 +1267,15 @@ export const combatRouter = createTRPCRouter({
           newBattle.round === originalRound &&
           newBattle.activeUserId === originalActiveUserId
         ) {
-          // An automatic tick can arrive after control returns to the player.
-          // Reconcile its snapshot quietly so the client stops driving that turn.
           if (input.actionId === undefined) {
+            // Idle AI retries already hold this snapshot. Always reconcile a handback.
+            if (
+              isAITurn &&
+              input.version === fetchedVersion &&
+              !history.length &&
+              newBattle.extraState.encounter?.wave === fetchedWave
+            )
+              return { updateClient: false };
             return {
               updateClient: true,
               battleUpdate: maskBattle(newBattle, suid),
@@ -2122,9 +2131,7 @@ export const combatRouter = createTRPCRouter({
 
         if (result.rowsAffected > 0) {
           const userPatch = await rememberPreference(userBattle.battleType);
-          // Taking control back applies the returned battle, which reaches the requester
-          // before the announcement does; a handover reads the battle again.
-          after(() => announceLobbyChange(userBattle, !input.enabled));
+          after(() => announceLobbyChange(userBattle, true));
           return {
             success: true,
             ...withPreferenceNotice(

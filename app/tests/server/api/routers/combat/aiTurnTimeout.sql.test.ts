@@ -285,10 +285,17 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     await fight.caller.performAction({ battleId: fight.battleId });
     expect(await fight.stored()).toMatchObject({ active: "foe", row: { version: 2 } });
     fight.pass(COMBAT_SECONDS - 1);
-    await fight.caller.performAction({ battleId: fight.battleId });
+    const tick = { battleId: fight.battleId, version: 2 };
+    expect(await fight.caller.performAction(tick)).toEqual({ updateClient: false });
+    for (const version of [undefined, 1]) {
+      expect(await fight.caller.performAction({ ...tick, version })).toMatchObject({
+        updateClient: true,
+        battleUpdate: { version: 2 },
+      });
+    }
     expect(await fight.stored()).toMatchObject({ active: "foe", row: { version: 2 } });
     fight.pass(1);
-    await fight.caller.performAction({ battleId: fight.battleId });
+    await fight.caller.performAction(tick);
     expect(await fight.stored()).toMatchObject({
       active: "hero",
       row: { version: 3, round: 2 },

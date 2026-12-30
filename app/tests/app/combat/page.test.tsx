@@ -1061,6 +1061,15 @@ it("sends a confirmed PvP handover with the choice to remember it", async () => 
   const { view, toggleAutoCombat, changeProfile } = mount(battle.id, read, {
     layoutOrder: ["timer", "battlefield"],
   });
+  toggleAutoCombat.mockResolvedValueOnce({
+    success: true,
+    message: "Your AI profile has taken over the battle",
+    battle: {
+      ...battle,
+      version: battle.version + 1,
+      usersState: [makeUser({ userId: "player", isAutoCombat: true })],
+    },
+  });
   // The tutorial only offers the switch to hand back a running auto battle.
   changeProfile({ tutorialOn: false } as never);
   fireEvent.click(await view.findByRole("switch", { name: "Auto combat" }));
@@ -1080,6 +1089,8 @@ it("sends a confirmed PvP handover with the choice to remember it", async () => 
       rememberPvpDefault: true,
     }),
   );
+  await view.findByRole("button", { name: "Disable auto combat" });
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it("keeps required AI matches read-only and removes the badge from finished battles", async () => {
