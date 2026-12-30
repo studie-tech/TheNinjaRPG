@@ -237,9 +237,13 @@ it("removes the address and controls when a reminder is cleared while away", asy
   expect(view.queryByRole("switch")).toBeNull();
 });
 
-it("rejects a malformed reminder link without requesting it or offering retry", async () => {
+it.each([
+  "email=ninja+tag@example.com&secret=s3cret",
+  "email=ninja@example.com",
+  "secret=s3cret",
+])("rejects invalid reminder links without fetching (%s)", async (params) => {
   vi.spyOn(navigation, "useSearchParams").mockReturnValue(
-    new URLSearchParams("email=ninja+tag@example.com&secret=s3cret") as never,
+    new URLSearchParams(params) as never,
   );
   const view = renderPage();
   expect((await view.findByRole("alert")).textContent).toBe(

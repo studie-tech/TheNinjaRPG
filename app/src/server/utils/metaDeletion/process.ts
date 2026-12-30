@@ -10,10 +10,9 @@ import {
 } from "@/queries/metaDeletion";
 import { drizzleDB } from "@/server/db";
 import { removeFacebookLogin } from "@/server/utils/metaDeletion/clerk";
-import { metaQueueKey } from "@/server/utils/metaDeletion/request";
+import { decryptMetaIdentifier } from "@/server/utils/metaDeletion/request";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { hashSanctionIdentifier } from "@/server/utils/sanctionTombstone";
-import { decryptToken } from "@/server/utils/tokenEncryption";
 
 /** Run after acceptance and from the cleaner. Never send provider IDs, Clerk responses,
  * raw exceptions or database parameters to error reporting.
@@ -45,8 +44,7 @@ const processDueDeletions = async (accepted?: MetaDeletionJob) => {
       const claim = await claimMetaDeletion(drizzleDB, job.code, leaseId, now);
       if (claim.rowsAffected !== 1) continue;
       try {
-        if (!job.encryptedId) throw new Error("Missing pending ID");
-        const id = decryptToken(job.encryptedId, metaQueueKey(job.code));
+        const id = decryptMetaIdentifier(job);
         const outcome = await removeFacebookLogin(id, job.issuedAt);
         // The claim already schedules a retry after the daily email sync window.
         if (outcome === "retry") continue;

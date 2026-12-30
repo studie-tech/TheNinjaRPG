@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { constantTimeEquals } from "@/server/utils/constantTime";
 import { getIpHashSecret } from "@/server/utils/ipHash";
-import { encryptToken } from "@/server/utils/tokenEncryption";
+import { decryptToken, encryptToken } from "@/server/utils/tokenEncryption";
 import { MINUTE_S, WEEK_S } from "@/utils/time";
 import {
   type MetaDeletionPayload,
@@ -30,7 +30,7 @@ export const verifyMetaDeletion = (signed: string, secret: string) => {
 };
 
 /** Bind each encrypted ID to its receipt independently of Facebook app secret rotation. */
-export const metaQueueKey = (code: string) =>
+const metaQueueKey = (code: string) =>
   createHmac("sha256", getIpHashSecret())
     .update(`meta-deletion:queue:${code}`)
     .digest();
@@ -45,4 +45,12 @@ export const prepareMetaDeletion = (data: MetaDeletionPayload) => {
     encryptedId: encryptToken(data.user_id, metaQueueKey(code)),
     issuedAt: new Date(data.issued_at * 1000),
   };
+};
+
+export const decryptMetaIdentifier = (job: {
+  code: string;
+  encryptedId: string | null;
+}) => {
+  if (!job.encryptedId) throw new Error("Missing pending ID");
+  return decryptToken(job.encryptedId, metaQueueKey(job.code));
 };

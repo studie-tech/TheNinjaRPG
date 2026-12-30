@@ -7,8 +7,7 @@ import {
 } from "@/queries/metaDeletion";
 import { drizzleDB } from "@/server/db";
 import { normalizeClerkProvider } from "@/server/utils/clerk";
-import { metaQueueKey } from "@/server/utils/metaDeletion/request";
-import { decryptToken } from "@/server/utils/tokenEncryption";
+import { decryptMetaIdentifier } from "@/server/utils/metaDeletion/request";
 import { MINUTE_S, secondsFromNow } from "@/utils/time";
 import { clerkLinkTimestampSchema, clerkLookupSchema } from "@/validators/metaDeletion";
 
@@ -101,11 +100,10 @@ export const facebookReminderDecisions = async (users: User[]) => {
   let unreadable = false;
   if (candidates.size) {
     const pending = await listPendingMetaIdentifiers(drizzleDB);
-    for (const { code, encryptedId, issuedAt } of pending) {
+    for (const job of pending) {
       let providerId: string;
       try {
-        if (!encryptedId) throw new Error("Missing pending ID");
-        providerId = decryptToken(encryptedId, metaQueueKey(code));
+        providerId = decryptMetaIdentifier(job);
       } catch {
         // The worker reports unreadable jobs. Retry only uncertain signups
         // next sync instead of permanently suppressing unrelated addresses.
@@ -113,7 +111,8 @@ export const facebookReminderDecisions = async (users: User[]) => {
         continue;
       }
       const candidate = candidates.get(providerId);
-      if (!candidate || !predatesRequest(candidate.user.createdAt, issuedAt)) continue;
+      if (!candidate || !predatesRequest(candidate.user.createdAt, job.issuedAt))
+        continue;
       const { user, accountId } = candidate;
       // Clerk exposes the link timestamp only on the raw account. An older
       // user can reconnect, so the user's creation date alone cannot justify a scrub.
@@ -123,7 +122,7 @@ export const facebookReminderDecisions = async (users: User[]) => {
       );
       if (!linked.success) {
         if (!decisions.has(user.id)) decisions.set(user.id, "defer");
-      } else if (predatesRequest(linked.data, issuedAt)) {
+      } else if (predatesRequest(linked.data, job.issuedAt)) {
         decisions.set(user.id, "scrub");
       }
     }

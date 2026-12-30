@@ -39,13 +39,11 @@ export function EmailReminderScreen() {
 // Component that uses useSearchParams
 const EmailReminderContent: React.FC = () => {
   const searchParams = useSearchParams();
-  const email = searchParams.get("email");
-  const secret = searchParams.get("secret");
-
-  const { query, toggleMutation, deleteMutation, isValidLink } = useEmailReminder({
-    email: email ?? "",
-    secret: secret ?? "",
-  });
+  const link = {
+    email: searchParams.get("email") ?? "",
+    secret: searchParams.get("secret") ?? "",
+  };
+  const { query, toggleMutation, deleteMutation, isValidLink } = useEmailReminder(link);
   const {
     data: reminderData,
     isLoading: isReminderLoading,
@@ -53,8 +51,8 @@ const EmailReminderContent: React.FC = () => {
     isFetching,
     refetch,
   } = query;
-  const matchesLink = (variables: typeof deleteMutation.variables) =>
-    variables?.email === email && variables?.secret === secret;
+  const matchesLink = (variables: typeof link | undefined) =>
+    variables?.email === link.email && variables.secret === link.secret;
   const isPending =
     (toggleMutation.isPending && matchesLink(toggleMutation.variables)) ||
     (deleteMutation.isPending && matchesLink(deleteMutation.variables));
@@ -62,23 +60,12 @@ const EmailReminderContent: React.FC = () => {
     ? deleteMutation.data
     : undefined;
 
-  // Handle toggle
   const handleToggle = (disabled: boolean) => {
-    if (!email || !secret) return;
-    toggleMutation.mutate({
-      email,
-      secret,
-      disabled,
-    });
+    if (isValidLink) toggleMutation.mutate({ ...link, disabled });
   };
 
-  // Handle delete
   const handleDelete = () => {
-    if (!email || !secret) return;
-    deleteMutation.mutate({
-      email,
-      secret,
-    });
+    if (isValidLink) deleteMutation.mutate(link);
   };
 
   const isDisabled = reminderData?.disabled ?? false;
@@ -130,13 +117,15 @@ const EmailReminderContent: React.FC = () => {
               <Mail className="h-5 w-5" />
               Email Reminder Settings
             </CardTitle>
-            <CardDescription>Manage notification settings for {email}</CardDescription>
+            <CardDescription>
+              Manage notification settings for {link.email}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="font-medium text-sm">Email</p>
-                <p className="text-muted-foreground text-sm">{email}</p>
+                <p className="text-muted-foreground text-sm">{link.email}</p>
               </div>
               <div>
                 <p className="font-medium text-sm">Created</p>
