@@ -31,6 +31,7 @@ export function HuntAction({
       ? { x: u.longitude, y: u.latitude }
       : undefined,
   );
+  const quarryId = useId();
   const allowanceId = useId();
   const [selected, select] = useState<{ id: string; from?: string }>();
   const { message, accept, action, start, pending, pusher, timeDiff } =
@@ -87,11 +88,14 @@ export function HuntAction({
           aria-hidden
           className="size-5 shrink-0 text-amber-300 max-sm:any-pointer-coarse:hidden"
         />
-        <span className="min-w-0 grow wrap-anywhere">{name}</span>
+        <span id={quarryId} className="min-w-0 grow wrap-anywhere">
+          {name}
+        </span>
         {session ? (
           <Button
             title="Leave trail"
             aria-label="Leave trail"
+            aria-describedby={quarryId}
             size="icon"
             variant="ghost"
             className="size-9 shrink-0 any-pointer-coarse:size-[44px]"
@@ -109,6 +113,7 @@ export function HuntAction({
         ) : next && next !== hunt ? (
           <Button
             aria-label="Next trail"
+            aria-description={next.name}
             size="icon"
             variant="ghost"
             className="size-9 shrink-0 any-pointer-coarse:size-[44px]"
@@ -139,6 +144,7 @@ export function HuntAction({
       {!onSite ? (
         <Button
           size="sm"
+          aria-describedby={quarryId}
           className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           disabled={pending}
           onClick={() => walk(huntDestination(hunt))}
@@ -149,6 +155,7 @@ export function HuntAction({
       ) : !session?.readyAt ? (
         <Button
           size="sm"
+          aria-describedby={quarryId}
           className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           disabled={pending}
           onClick={track}
@@ -165,7 +172,7 @@ export function HuntAction({
           onEndShow={
             <Button
               size="sm"
-              aria-describedby={allowanceId}
+              aria-describedby={`${quarryId} ${allowanceId}`}
               className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
               disabled={pending}
               onClick={() => {

@@ -1,5 +1,5 @@
 import { ChevronDown, Footprints, Leaf, Pickaxe, X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -29,10 +29,12 @@ export function FieldAction({
   moving: () => boolean;
 }) {
   const { near, timeDiff, interact, pending, issue } = useGathering(sector, sites);
+  const resourceId = useId();
   if (!near) return <LocalResources sites={sites} walk={walk} />;
   const { site, at } = near;
   const { timer, appearance } = site;
   const mine = appearance.kind === "ore" || appearance.kind === "crystal";
+  const stop = mine ? "Stop mining" : "Stop gathering";
   const Icon = mine ? Pickaxe : Leaf;
   const action = (verb: "start" | "finish" | "cancel") => {
     if (moving()) {
@@ -46,14 +48,20 @@ export function FieldAction({
       {timer || sites.length === 1 ? (
         <div className="flex items-center gap-2 px-1 pb-1.5 font-semibold">
           <Icon aria-hidden className="size-5" style={{ color: appearance.accent }} />
-          {appearance.name}
+          <span id={resourceId}>{appearance.name}</span>
         </div>
       ) : (
-        <LocalResources sites={sites} walk={walk} nearby={appearance} />
+        <LocalResources
+          sites={sites}
+          walk={walk}
+          nearby={appearance}
+          resourceId={resourceId}
+        />
       )}
       {!at ? (
         <Button
           size="sm"
+          aria-describedby={resourceId}
           className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           onClick={() => walk({ x: site.x, y: site.y })}
         >
@@ -62,6 +70,7 @@ export function FieldAction({
       ) : !timer ? (
         <Button
           size="sm"
+          aria-describedby={resourceId}
           disabled={pending}
           className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
           onClick={() => action("start")}
@@ -83,6 +92,7 @@ export function FieldAction({
               onEndShow={
                 <Button
                   size="sm"
+                  aria-describedby={resourceId}
                   disabled={pending}
                   className="min-h-10 w-full any-pointer-coarse:min-h-[44px] any-pointer-coarse:text-base"
                   onClick={() => action("finish")}
@@ -95,8 +105,9 @@ export function FieldAction({
           <Button
             size="icon"
             variant="ghost"
-            aria-label="Stop gathering"
-            title="Stop gathering"
+            aria-label={stop}
+            aria-describedby={resourceId}
+            title={stop}
             disabled={pending}
             className="size-10 any-pointer-coarse:size-[44px]"
             onClick={() => action("cancel")}
@@ -134,11 +145,14 @@ function LocalResources({
   sites,
   walk,
   nearby,
+  resourceId,
 }: {
   sites: FieldSite[];
   nearby?: FieldSite["appearance"];
+  resourceId?: string;
   walk: (point: { x: number; y: number }) => void;
 }) {
+  const headingId = useId();
   const Icon = nearby?.kind === "ore" || nearby?.kind === "crystal" ? Pickaxe : Leaf;
   return (
     <Popover>
@@ -150,18 +164,25 @@ function LocalResources({
               ? "flex min-h-11 w-full items-center gap-2 rounded-sm px-1 hover:bg-amber-100/10 any-pointer-coarse:min-h-[44px]"
               : "world-glass bg-background pointer-events-auto flex min-h-11 items-center gap-2 rounded-full px-3 text-white shadow any-pointer-coarse:min-h-[44px]"
           }
-          aria-label="Find resources in this sector"
+          aria-label={
+            nearby
+              ? `${nearby.name} · Find resources in this sector`
+              : "Find resources in this sector"
+          }
         >
           <Icon
             aria-hidden
             className="size-5 text-lime-300"
             style={{ color: nearby?.accent }}
           />
-          <span className="font-semibold">{nearby?.name ?? "Resources"}</span>
+          <span id={resourceId} className="font-semibold">
+            {nearby?.name ?? "Resources"}
+          </span>
           {nearby && <ChevronDown aria-hidden className="ml-auto size-4" />}
         </button>
       </PopoverTrigger>
       <PopoverContent
+        aria-labelledby={headingId}
         align="end"
         side="top"
         collisionPadding={10}
@@ -169,7 +190,9 @@ function LocalResources({
         className="world-glass world-preview z-[70] max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-primary font-serif text-lg font-bold">In this sector</h2>
+          <h2 id={headingId} className="text-primary font-serif text-lg font-bold">
+            In this sector
+          </h2>
           <PopoverClose
             aria-label="Close resources"
             className="grid size-10 place-items-center rounded-full any-pointer-coarse:size-[44px]"

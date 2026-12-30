@@ -3,13 +3,20 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import * as gathering from "@/hooks/useGathering";
 import { FieldAction } from "@/layout/map/FieldAction";
 import { DecreaseGatheringTime } from "@/validators/combat";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
   setSystemTime();
+  await flushRadixFocus();
+  restoreBrowserGlobals();
 });
 
 const site: gathering.FieldSite = {
@@ -63,7 +70,9 @@ it("previews the collection duration at server time without sending a client dis
     />
   );
   const view = render(field());
-  fireEvent.click(view.getByRole("button", { name: "Mine · 8s" }));
+  fireEvent.click(
+    view.getByRole("button", { name: "Mine · 8s", description: "Copper" }),
+  );
   expect(interact).toHaveBeenCalledWith(site, "start");
   expect(site.seconds).toBe(12);
   act(() => {
@@ -94,7 +103,10 @@ it("limits the label to the saved duration while still waiting for the server de
       moving={() => false}
     />,
   );
-  expect(view.getByText("Mining · 9s")).toBeTruthy();
+  expect(view.getByText("Mining · 9s").closest("[aria-live]")).toBeNull();
+  expect(
+    view.getByRole("button", { name: "Stop mining", description: "Copper" }),
+  ).toBeTruthy();
   act(() => {
     vi.advanceTimersByTime(9000);
   });
@@ -103,5 +115,42 @@ it("limits the label to the saved duration while still waiting for the server de
   act(() => {
     vi.advanceTimersByTime(500);
   });
-  expect(view.getByRole("button", { name: "Collect" })).toBeTruthy();
+  expect(
+    view.getByRole("button", { name: "Collect", description: "Copper" }),
+  ).toBeTruthy();
+});
+
+it("exposes the nearby name for voice selection and labels the walk list", async () => {
+  installBrowserGlobals({ resizeObserver: true });
+  vi.spyOn(gathering, "useGathering").mockReturnValue({
+    near: { site, at: false },
+    pending: false,
+    interact: vi.fn(),
+    timeDiff: 0,
+    issue: undefined,
+  });
+  const walk = vi.fn();
+  const view = render(
+    <FieldAction
+      sites={[
+        site,
+        {
+          ...site,
+          questId: "iron",
+          x: 9,
+          appearance: { ...site.appearance, name: "Iron" },
+        },
+      ]}
+      sector={site.sector}
+      walk={walk}
+      moving={() => false}
+    />,
+  );
+  expect(
+    view.getByRole("button", { name: "Approach", description: "Copper" }),
+  ).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: /^Copper.*resources/i }));
+  await view.findByRole("dialog", { name: "In this sector" });
+  fireEvent.click(view.getByRole("button", { name: /Iron.*Walk/ }));
+  expect(walk).toHaveBeenCalledWith({ x: 9, y: 3 });
 });
