@@ -544,7 +544,9 @@ export const combatRouter = createTRPCRouter({
         const battleOver = result && result.friendsLeft + result.targetsLeft === 0;
         // A settlement-only poll must persist leftBattle without ticking effects again.
         const shouldTickEffects = battleOver || progressRound || changedActor;
-        const history: Parameters<typeof createAction>[2] = [];
+        const appliedEffects = [...expiredEffects, ...freedPuppetEffects];
+        let description = "";
+        let idleUserId: string | undefined;
         if (shouldTickEffects && !hadActivity && actId && activeUser) {
           // Defense turns tick inside alignBattle, before wave and result checks.
           let actionEffects = idleEffects;
@@ -574,59 +576,36 @@ export const combatRouter = createTRPCRouter({
             return true; // Keep active effects
           });
 
-          // Expiry and idle damage share one history key for this round/version.
-          history.push({
-            battleRound: actionRound,
-            appliedEffects: [
-              ...expiredEffects,
-              ...freedPuppetEffects,
-              ...actionEffects,
-            ],
-            replay: replay.record(settledBattle, fetchedVersion),
-            description: `${activeUser.username} stands and does nothing. `,
-            battleVersion: fetchedVersion,
-            actionId: "wait",
-            userId: activeUser.userId,
-          });
-        } else if (
-          expiredEffects.length ||
-          freedPuppetEffects.length ||
-          changedController
-        ) {
-          history.push({
-            battleRound: actionRound,
-            appliedEffects: [...expiredEffects, ...freedPuppetEffects],
-            replay: replay.record(settledBattle, fetchedVersion),
-            description:
-              changedController && activeUser
-                ? `Puppet control of ${activeUser.username} timed out.`
-                : "Battlefield effects expire.",
-            battleVersion: fetchedVersion,
-            actionId: "wait",
-          });
+          appliedEffects.push(...actionEffects);
+          description = `${activeUser.username} stands and does nothing. `;
+          idleUserId = activeUser.userId;
+        } else if (appliedEffects.length || changedController) {
+          description =
+            changedController && activeUser
+              ? `Puppet control of ${activeUser.username} timed out.`
+              : "Battlefield effects expire.";
         }
+
+        // Expiry, idle damage and away defense share one history key per version.
         const defended =
           awayDefense?.takenOver ?? (result ? null : awayDefense?.missed);
         if (defended) {
-          // One history entry per version: effects that ran out in the same read share it.
           const notice = awayDefense?.takenOver
             ? `${defended.username} has not moved, so their AI takes over.`
             : `${defended.username}'s turn ran out, so it starts again.`;
-          if (history[0]) {
-            history[0].description = `${history[0].description.trim()} ${notice}`;
-            history[0].actionId = "takeover";
-            history[0].userId = defended.userId;
-          } else
-            history.push({
-              battleRound: actionRound,
-              appliedEffects: [],
-              replay: replay.record(settledBattle, fetchedVersion),
-              description: notice,
-              battleVersion: fetchedVersion,
-              actionId: "takeover",
-              userId: defended.userId,
-            });
+          description = description ? `${description.trim()} ${notice}` : notice;
         }
+        const history: Parameters<typeof createAction>[2] = [];
+        if (description)
+          history.push({
+            battleRound: actionRound,
+            appliedEffects,
+            replay: replay.record(settledBattle, fetchedVersion),
+            description,
+            battleVersion: fetchedVersion,
+            actionId: defended ? "takeover" : "wait",
+            userId: defended?.userId ?? idleUserId,
+          });
 
         const shouldSave = stateChanged || result || progressRound;
         // alignBattle stamps every poll. Preserve the actor's real activity on

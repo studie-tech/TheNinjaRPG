@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { defendAwayPlayer } from "@/libs/combat/awayTakeover";
+import { AWAY_TURN_RESTARTS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { replaceLoadoutParticipant } from "@/libs/combat/summon";
 import { clone, summon } from "@/libs/combat/tags";
 import { alignBattle } from "@/libs/combat/turn";
@@ -246,6 +248,32 @@ describe("AI summons and clones never flip player turn order", () => {
     expect(r1).toEqual(["player", "ai", summonId]);
     expect(battle.activeUserId).toBe("player");
     expect(playRound(battle)).toEqual(["player", "ai", summonId]);
+  });
+
+  it("gives a clone its own turn restarts in the round its caster used theirs", () => {
+    const defender = makeBattleUser("defender", {
+      round: 0,
+      isAutoCombat: true,
+      isAwayTakeover: true,
+      awayTurnRestarts: { round: 1, count: AWAY_TURN_RESTARTS },
+    });
+    const battle = makeCompleteBattle({
+      usersState: [makeBattleUser("attacker", { round: 1 }), defender],
+      activeUserId: defender.userId,
+      roundStartAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const effect = mkCloneEffect(defender.userId);
+    clone(battle.usersState, effect);
+
+    expect(endCurrentTurn(battle).nextId).toBe(effect.creatorId);
+    expect(battle.round).toBe(1);
+    const now = battle.roundStartAt.getTime() + COMBAT_SECONDS * 1000;
+    expect(defendAwayPlayer(battle, now)?.missed).toMatchObject({
+      userId: effect.creatorId,
+      isAwayTakeover: true,
+      awayTurnRestarts: { round: 1, count: 1 },
+    });
   });
 
   it("preserves PvE attackerFirst order when a higher-initiative AI casts clone", () => {

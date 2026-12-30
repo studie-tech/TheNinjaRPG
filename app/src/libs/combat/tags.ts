@@ -1210,6 +1210,7 @@ const spawnStandIn = (
   const standIn = structuredClone(template);
   standIn.enmity = 0;
   delete standIn.baseStatsForModifiers;
+  delete standIn.awayTurnRestarts;
   // Pools are rebuilt full below; the template's max-pool deltas belong to its own effects.
   delete standIn._prevHealthAdj;
   delete standIn._prevChakraAdj;
