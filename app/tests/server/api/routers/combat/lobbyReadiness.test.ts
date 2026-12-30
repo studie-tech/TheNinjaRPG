@@ -7,6 +7,7 @@ import type { CompleteBattle } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { combatRouter } from "@/server/api/routers/combat";
 import type { DrizzleClient } from "@/server/db";
+import { withAfterTasks } from "../../../../setup/after";
 import {
   makeCompleteBattle,
   makeUser,
@@ -18,7 +19,7 @@ const userId = "ready-player";
 const battleId = "ready-battle";
 
 // Exercise the resolver's retry contract without replacing shared server modules.
-const readyResolver = resolverOf(combatRouter.iAmHere);
+const readyResolver = withAfterTasks(resolverOf(combatRouter.iAmHere));
 
 describe("combat lobby readiness retries", () => {
   beforeEach(() => {
@@ -35,6 +36,9 @@ describe("combat lobby readiness retries", () => {
     expect(lobby.saved?.usersState.map((user) => user.iAmHere)).toEqual([true, false]);
     expect(lobby.saved?.version).toBe(2);
     expect(Pusher.prototype.trigger).toHaveBeenCalledTimes(1);
+    expect(Pusher.prototype.trigger).toHaveBeenCalledWith(battleId, "event", {
+      version: lobby.saved!.version + 1,
+    });
   });
 
   it.each([1, 2])(
@@ -98,6 +102,35 @@ describe("combat lobby readiness retries", () => {
       expect(lobby.saved!.roundStartAt).toEqual(turnStart);
       expect(lobby.saved!.updatedAt).toEqual(turnStart);
       expect(Pusher.prototype.trigger).toHaveBeenCalledTimes(voluntary ? 0 : 1);
+      if (!voluntary)
+        expect(Pusher.prototype.trigger).toHaveBeenCalledWith(battleId, "event", {
+          version: lobby.saved!.version,
+        });
+    },
+  );
+
+  it.each([{ curHealth: 0 }, { fledBattle: true }, { leftBattle: true }])(
+    "stops a late Ready retry when the participant is no longer fighting (%j)",
+    async (change) => {
+      const lobby = makeLobby((state, attempt) => {
+        if (attempt > 1) return false;
+        const saved = state.saved!;
+        saved.version++;
+        Object.assign(saved.usersState[0]!, change);
+        return true;
+      });
+      lobby.saved!.roundStartAt = new Date(0);
+      Object.assign(lobby.saved!.usersState[0]!, {
+        isAutoCombat: true,
+        isAwayTakeover: true,
+      });
+      expect(await lobby.ready()).toMatchObject({
+        success: false,
+        message: "You are no longer fighting in this battle",
+      });
+      expect(lobby.read).toHaveBeenCalledTimes(2);
+      expect(lobby.write).toHaveBeenCalledTimes(1);
+      expect(Pusher.prototype.trigger).not.toHaveBeenCalled();
     },
   );
 

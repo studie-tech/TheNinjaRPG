@@ -1988,6 +1988,8 @@ export const combatRouter = createTRPCRouter({
         // Guard
         if (!userBattle) return errorResponse("You are not in a battle");
         if (!user) return errorResponse("You are not in this battle");
+        if (user.leftBattle || !stillInBattle(user))
+          return errorResponse("You are no longer fighting in this battle");
         const started = user.isAwayTakeover || new Date() > userBattle.roundStartAt;
         const lateMessage = "The fight has already started. You are marked as present.";
         if (started) {
@@ -2024,7 +2026,10 @@ export const combatRouter = createTRPCRouter({
         const result = await updateBattleForIAmHere(ctx.drizzle, userBattle, input);
 
         if (result.rowsAffected > 0) {
-          announceLobbyChange(userBattle);
+          // A late Ready applies the returned battle. Lobby readiness can start
+          // the fight and still needs every client to refresh.
+          const savedBattle = userBattle;
+          after(() => announceLobbyChange(savedBattle, started));
           return {
             success: true,
             message: started ? lateMessage : "",
