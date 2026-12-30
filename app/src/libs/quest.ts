@@ -172,7 +172,7 @@ export const isMockQuestHistoryRow = (row: { id: string; questId: string }): boo
 
 /**
  * Strip in-memory-only achievement trackers before persisting `UserData.questData`, except
- * instantiated locations, completed collection goals and event counters that must survive reloads.
+ * claimed rewards, instantiated locations, completed collection goals and event counters.
  * Mock rows from `mockAchievementHistoryEntries` use `id === questId`; real `QuestHistory.id` is a nanoid.
  * A kept placeholder tracker's `startAt` is set to now, in place, when it is first saved.
  * @param preserveUnloadedTrackers Keep omitted progress in sparse reads; loaded orphan rows still allow cleanup.
@@ -205,9 +205,11 @@ export const filterQuestTrackersForDbPersist = (
     const achievement = inMemoryOnlyAchievements.get(tracker.id)?.quest;
     return (
       !achievement ||
-      // Keep rolled targets and their reachability checks so hydration converges.
       tracker.goals.some(
         (goal) =>
+          // Lifetime totals reconstruct progress, but only the tracker records partial payouts.
+          goal.collected ||
+          // Keep rolled targets and their reachability checks so hydration converges.
           goal.sector !== undefined ||
           goal.longitude !== undefined ||
           goal.latitude !== undefined,
