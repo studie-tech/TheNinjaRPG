@@ -305,7 +305,7 @@ const Sector = (props: SectorProps) => {
     service: VillageStructure;
     sector: number;
   } | null>(null);
-  const [logbookModalQuestId, setLogbookModalQuestId] = useState<string | null>(null);
+  const [requestedQuestId, setLogbookModalQuestId] = useState<string | null>(null);
   const [showRaidModal, setShowRaidModal] = useState<boolean>(false);
   const [npcDialog, setNpcDialog] = useState<NpcDialog | null>(null);
   const [arrivalNpc, setArrivalNpc] = useState<SectorUser | null>(null);
@@ -489,6 +489,13 @@ const Sector = (props: SectorProps) => {
     );
   // Guided lessons frame the speaker and the next required tile together.
   const thirdPerson = !isTutorialActive(profile);
+  // A final answer can claim a quest and remove its tracker without a close click.
+  const logbookModalQuestId =
+    requestedQuestId &&
+    userData?.userQuests.some((q) => q.questId === requestedQuestId) &&
+    userData.questData?.some((t) => t.id === requestedQuestId)
+      ? requestedQuestId
+      : null;
   const hasForegroundDialog = !!(
     npcDialog ||
     arrivalNpc ||
@@ -2655,6 +2662,7 @@ const Sector = (props: SectorProps) => {
       isInteracting ||
       !canAttemptAwakeAction(userRef.current) ||
       npcDialog ||
+      (logbookModalQuestId && logbookModalQuestId !== liveQuestId) ||
       isBlockingPopupOpen
     )
       return;
@@ -2688,6 +2696,8 @@ const Sector = (props: SectorProps) => {
     locationGroups,
     arrivalNpc,
     npcDialog,
+    logbookModalQuestId,
+    liveQuestId,
     isInteracting,
     isBlockingPopupOpen,
     userData?.status,
@@ -4188,7 +4198,9 @@ const Sector = (props: SectorProps) => {
           onContinue={(questId, next) => {
             const user = userRef.current;
             if (user && giverPage(questId, next, user.userQuests, user.questData))
-              setLogbookModalQuestId((open) => open ?? questId);
+              setLogbookModalQuestId((open) =>
+                open === requestedQuestId ? questId : open,
+              );
           }}
           onReply={(dialogContentId) => {
             const ctx = pendingNpcInteractRef.current;

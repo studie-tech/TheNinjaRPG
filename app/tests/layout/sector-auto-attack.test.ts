@@ -167,6 +167,8 @@ it("defers an arrival prompt until the retained sector is visible", () => {
     arrivedLocationsRef: { current: [] },
     arrivalNpc: null,
     npcDialog: null,
+    logbookModalQuestId: null as string | null,
+    liveQuestId: undefined,
     isInteracting: false,
     canAttemptAwakeAction: () => true,
     isBlockingPopupOpen: false,
@@ -185,6 +187,25 @@ it("defers an arrival prompt until the retained sector is visible", () => {
   expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
   expect(scope.offerNpcArrival).not.toHaveBeenCalled();
   scope.isActiveRef.current = true;
+  scope.logbookModalQuestId = "journal";
+  updatePositionActions();
+  expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
+  expect(scope.lastPromptedPlacementIdRef.current).toBeNull();
+  scope.logbookModalQuestId = null;
   updatePositionActions();
   expect(scope.offerNpcArrival).toHaveBeenCalledWith(npc);
+});
+
+it("releases a claimed journal when the last answer removes its tracker", () => {
+  const page = (questData: { id: string }[]) =>
+    runInScope(
+      block("  const logbookModalQuestId =", "  const hasForegroundDialog =") +
+        "\nreturn logbookModalQuestId;",
+      {
+        requestedQuestId: "journal",
+        userData: { userQuests: [{ questId: "journal" }], questData },
+      },
+    );
+  expect(page([{ id: "journal" }])).toBe("journal");
+  expect(page([{ id: "other" }])).toBeNull();
 });
