@@ -5,6 +5,7 @@ import {
   type QuestType,
   SECTOR_HEIGHT,
   SECTOR_WIDTH,
+  SILENT_BLOOM_QUEST_ID,
   type StatType,
   TERMINAL_DIALOG_PREFIX,
 } from "@/drizzle/constants";
@@ -58,7 +59,7 @@ import {
 } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
 import type { EncounterWave } from "@/validators/coop";
-import { isFarmLesson, isVillageStop } from "@/validators/encounter";
+import { isFarmLesson, isVillageStop, readerArrivals } from "@/validators/encounter";
 import type { CombatLesson } from "@/validators/objectives";
 import {
   type AllObjectivesType,
@@ -1597,6 +1598,29 @@ const instantiateGoalLocation = (
     if (status.sector !== undefined) {
       consequences.push({ type: "update_user", ids: ["location_update"] });
     }
+  }
+
+  // Shirohana's Clan Hall covers this return tile even though its ground is
+  // walkable. Keep the saved sector, including after a change of village.
+  if (
+    questTracker.id === SILENT_BLOOM_QUEST_ID &&
+    objective.id === "yIwbX" &&
+    objective.task === "move_to_location" &&
+    objective.sectorType === "user_village" &&
+    objective.locationType === "specific" &&
+    objective.longitude === 4 &&
+    objective.latitude === 16 &&
+    !status.done &&
+    !status.collected &&
+    status.sector === 1538 &&
+    status.longitude === 3 &&
+    status.latitude === 14 &&
+    readerArrivals(quest.content.postDialogue?.field).includes(objective.id)
+  ) {
+    status.longitude = objective.longitude;
+    status.latitude = objective.latitude;
+    delete status.locationChecked;
+    consequences.push({ type: "update_user", ids: ["location_update"] });
   }
 
   // Public landmarks share one canonical entrance across all accepted attempts.

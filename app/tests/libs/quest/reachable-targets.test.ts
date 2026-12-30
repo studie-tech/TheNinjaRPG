@@ -3,6 +3,7 @@ import {
   MAP_TOTAL_SECTORS,
   MAP_WAKE_ISLAND_SECTOR,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
+  SILENT_BLOOM_QUEST_ID,
 } from "@/drizzle/constants";
 import {
   getNewTrackers,
@@ -105,6 +106,65 @@ describe("findNearestReachableCoordinate", () => {
     for (let x = 0; x < 6; x++) all.push(...wallAtColumn(x));
     expect(findNearestReachableCoordinate(makeMap(all), { x: 1, y: 1 })).toBeNull();
   });
+});
+
+it("clears only the unfinished Silent Bloom return under the Shirohana Clan Hall", () => {
+  const recover = (
+    saved = {},
+    override = {},
+    id = SILENT_BLOOM_QUEST_ID,
+    stop = "yIwbX",
+  ) => {
+    const quest = trackerQuest(
+      id,
+      [
+        moveObjective(stop, {
+          sectorType: "user_village",
+          longitude: 4,
+          latitude: 16,
+          ...override,
+        }),
+      ],
+      "medical",
+      {
+        content: { postDialogue: { field: { after: "yIwbX" }, topics: [] } },
+      },
+    );
+    const before = {
+      id: stop,
+      sector: 1538,
+      longitude: 3,
+      latitude: 14,
+      locationChecked: true,
+      ...saved,
+    };
+    // This player has joined a different village since accepting the mission.
+    const user = trackerUser([quest], [{ id, goals: [{ ...before }] }], {
+      sector: 177,
+      village: { id: "home", sector: 177 },
+    });
+    const { trackers, consequences } = getNewTrackers(user, [{ task: "any" }]);
+    return { before, goal: trackers[0]?.goals[0], consequences };
+  };
+  const repaired = recover();
+  expect(repaired.goal).toMatchObject({ sector: 1538, longitude: 4, latitude: 16 });
+  expect(repaired.goal?.locationChecked).toBeUndefined();
+  expect(repaired.consequences).toContainEqual({
+    type: "update_user",
+    ids: ["location_update"],
+  });
+  for (const { goal, before } of [
+    recover({ done: true }),
+    recover({ collected: true }),
+    recover({ sector: 177 }),
+    recover({ longitude: 4 }),
+    recover({ latitude: 16 }),
+    recover({}, { longitude: 7 }),
+    recover({}, { locationType: "random" }),
+    recover({}, {}, "other"),
+    recover({}, {}, SILENT_BLOOM_QUEST_ID, "another"),
+  ])
+    expect(goal).toMatchObject(before);
 });
 
 describe("random quest sectors", () => {
