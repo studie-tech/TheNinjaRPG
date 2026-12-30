@@ -2013,7 +2013,10 @@ export const questsRouter = createTRPCRouter({
                 questId: userQuest.questId,
                 quest: {
                   name: userQuest.quest.name,
-                  successDescription: userQuest.quest.successDescription,
+                  // The picker already displays the ending. A second copy covers its controls.
+                  successDescription: rewardChoice?.epilogue
+                    ? ""
+                    : userQuest.quest.successDescription,
                 },
               }
             : null,
