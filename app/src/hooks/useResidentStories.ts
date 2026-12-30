@@ -3,6 +3,7 @@ import { fieldVisitUpdate } from "@/libs/quest/fieldVisit";
 import type { ResidentVisit } from "@/libs/quest/missionEncounter";
 import { residentStory, residentVillage } from "@/libs/quest/residentStory";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { supportsResidentBriefing } from "@/validators/encounter";
 
 /** Only permanent residents offer stories. Active quests already carry their own text. */
 export function useResidentStories(
@@ -64,7 +65,8 @@ export function useResidentStories(
       ].map((q) => [q.id, q]),
     );
     if (
-      replay?.quest.questType === "starter" &&
+      replay &&
+      supportsResidentBriefing(replay.quest) &&
       selected === replay.quest.id &&
       earned.get(selected)?.id === replay.receiptId
     )

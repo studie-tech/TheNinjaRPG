@@ -77,6 +77,55 @@ const done = QuestTracker.parse({
 const receipt = { ...attempt, id: "paid", completed: 1, endAt: new Date(1) };
 
 describe("Optional resident posts", () => {
+  it("uses a home briefing for fixed solo event victories and keeps earlier credit", () => {
+    const duel = {
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      sectorType: "specific",
+      locationType: "specific",
+      sector: 51,
+      longitude: 6,
+      latitude: 7,
+    };
+    const route = trackerQuest(
+      quest.id,
+      [
+        { ...duel, id: "spar", nextObjectiveId: "train" },
+        { ...duel, id: "train", nextObjectiveId: "fight" },
+        { ...duel, id: "fight" },
+      ],
+      "event",
+      { consecutiveObjectives: true, content: { postDialogue: visit } },
+    );
+    const run = trackerUser([route]).userQuests[0]!.quest;
+    expect(encounterProblem(run)).toBeUndefined();
+    expect(hasBriefingNotes(run)).toBe(true);
+    expect(residentStory(home, run, attempt, midway)?.label).toBe("Battle");
+    expect(residentStory(home, run, receipt)?.dialogue.line).toBe("You did it.");
+    expect(
+      residentStory(home, run, { ...attempt, endAt: new Date() }, midway),
+    ).toBeUndefined();
+    for (const patch of [{ teamEnabled: true }, { consecutiveObjectives: false }]) {
+      const invalid = { ...run, ...patch };
+      expect(encounterProblem(invalid)).toBeDefined();
+      expect(hasBriefingNotes(invalid)).toBe(false);
+    }
+    for (const patch of [
+      { task: "dialog" },
+      { completionOutcome: "Any" },
+      { failObjectiveId: "fight" },
+      { sectorType: "from_list" },
+      { locationType: "random" },
+      { overworldPlacementId: "bridge" },
+    ]) {
+      const invalid = structuredClone(run);
+      Object.assign(invalid.content.objectives[0]!, patch);
+      expect(encounterProblem(invalid)).toBeDefined();
+      expect(hasBriefingNotes(invalid)).toBe(false);
+    }
+    run.content.sceneCharacters = ["watchman"];
+    expect(hasBriefingNotes(run)).toBe(false);
+  });
   it("allows scene-free solo starter briefings only when the entire route is unillustrated", () => {
     const draft = { ...daily, questType: "starter", consecutiveObjectives: true };
     const plain = QuestValidator.parse(draft);

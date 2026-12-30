@@ -16,6 +16,7 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import {
   briefingAnchor,
+  supportsResidentBriefing,
   usesEncounterPosts,
   type VillagePost,
 } from "@/validators/encounter";
@@ -48,11 +49,11 @@ export function hasBriefingNotes(
 ) {
   const { content } = quest;
   return (
-    quest.questType === "starter" &&
+    !!content.postDialogue?.briefing &&
+    supportsResidentBriefing(quest) &&
     quest.consecutiveObjectives &&
     !quest.teamEnabled &&
     !content.encounter &&
-    !!content.postDialogue?.briefing &&
     !content.sceneBackground &&
     !content.sceneCharacters?.length &&
     content.objectives.every((o) => !o.sceneBackground && !o.sceneCharacters?.length)

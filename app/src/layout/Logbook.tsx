@@ -109,7 +109,7 @@ import {
   useUserDataSelector,
   useUserInfo,
 } from "@/utils/UserContext";
-import { isFarmLesson } from "@/validators/encounter";
+import { isFarmLesson, supportsResidentBriefing } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasAnyRewardValue, hasReward } from "@/validators/rewards";
@@ -541,7 +541,7 @@ function ResidentVisitButton({
               post: story.post,
               selection: story.selection,
               replay:
-                userQuest.completed && userQuest.quest.questType === "starter"
+                userQuest.completed && supportsResidentBriefing(userQuest.quest)
                   ? { receiptId: userQuest.id, quest: userQuest.quest }
                   : undefined,
             },
@@ -735,7 +735,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     !userData?.encounter &&
     (quest.questType === "medical" ||
       (!fieldNotes &&
-        (quest.questType === "starter" || !!meeting || !quest.content.postDialogue)));
+        (!quest.content.postDialogue || !!meeting || supportsResidentBriefing(quest))));
   const privateReader = !!(meeting?.reader || quest.content.postDialogue?.field);
   const liveDialog =
     activeObjective?.task === "dialog" &&

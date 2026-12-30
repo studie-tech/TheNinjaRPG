@@ -521,6 +521,47 @@ it("offers an event's private speaker as an alternative to an existing character
   expect(change.mock.calls.at(-1)?.[0].field.after).toBe("pier");
 });
 
+it("can write an optional briefing and ending for fixed solo event battles", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const change = vi.fn();
+  const entry = (postDialogue?: PostDialogue) => (
+    <PostDialogueEditor
+      quest={
+        trackerQuest(
+          "patrol",
+          [
+            {
+              id: "ice",
+              task: "defeat_opponents",
+              completionOutcome: "Win",
+              locationType: "specific",
+              sectorType: "specific",
+            },
+          ],
+          "event",
+          {
+            consecutiveObjectives: true,
+            content: { postDialogue },
+          },
+        ) as unknown as ZodQuestFormType
+      }
+      disabled={false}
+      change={change}
+    />
+  );
+  const view = render(entry());
+  fireEvent.click(view.getByText("Add conversation"));
+  const scene = change.mock.calls[0]?.[0];
+  expect(scene.topics[0].objectiveId).toBe("ice");
+  view.rerender(entry(scene));
+  fireEvent.click(view.getByText("Ending"));
+  fireEvent.change(view.getByLabelText("Spoken line"), { target: { value: "Six." } });
+  expect(change.mock.calls.at(-1)?.[0].ending.line).toBe("Six.");
+});
+
 it("offers only local greetings for story quests", () => {
   Object.assign(vi.spyOn(client, "api" as never), {
     worldMap: { encounterPosts: { useQuery: () => ({}) } },

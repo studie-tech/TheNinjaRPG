@@ -33,6 +33,7 @@ import {
   postPickupSeconds,
   postResident,
   readerArrivals,
+  supportsResidentBriefing,
   usesEncounterPosts,
   type VillageEncounter,
   type VillagePost,
@@ -911,7 +912,10 @@ export function PostDialogueEditor({
   });
   if (quest.questType === "special" || scene?.meeting?.reader)
     return <PrivateReader scene={scene} disabled={disabled} change={change} />;
-  if (scene?.meeting || (quest.questType === "event" && !scene))
+  if (
+    scene?.meeting ||
+    (quest.questType === "event" && !scene && !supportsResidentBriefing(quest))
+  )
     return <EventMeeting scene={scene} disabled={disabled} change={change} />;
   const starter = quest.questType === "starter";
   const topics = objectives.map(({ id }) => {

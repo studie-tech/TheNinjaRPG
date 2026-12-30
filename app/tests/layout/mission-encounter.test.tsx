@@ -949,63 +949,80 @@ it("shows only the public listing of an open event missing its equipped bloodlin
   expect(view.queryByText("Equip Astral to return.")).toBeNull();
 });
 
-it("replays a claimed starter ending from History without requesting a starter catalogue", () => {
-  const quest = trackerQuest(
-    "chapter",
-    [{ id: "work", task: "errands_total", value: 1 }],
-    "starter",
-    {
-      consecutiveObjectives: true,
-      content: {
-        postDialogue: {
-          briefing: { anchor: "hall", line: "A letter.", questions: [] },
-          topics: [{ objectiveId: "work", label: "Ask", line: "Look.", questions: [] }],
-          ending: { label: "Read again", line: "Signed.", questions: [] },
+it.each(["starter", "event"] as const)(
+  "replays a claimed %s ending from History without requesting a catalogue",
+  (kind) => {
+    const quest = trackerQuest(
+      "chapter",
+      kind === "starter"
+        ? [{ id: "work", task: "errands_total", value: 1 }]
+        : [
+            {
+              id: "work",
+              task: "defeat_opponents",
+              completionOutcome: "Win",
+              sectorType: "specific",
+              locationType: "specific",
+            },
+          ],
+      kind,
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A letter.", questions: [] },
+            topics: [
+              { objectiveId: "work", label: "Ask", line: "Look.", questions: [] },
+            ],
+            ending: { label: "Read again", line: "Signed.", questions: [] },
+          },
         },
       },
-    },
-  );
-  const receipt = {
-    id: "receipt",
-    questId: quest.id,
-    questType: quest.questType,
-    completed: 1,
-  };
-  const { catalogue } = mockEncounter([{ ...receipt, quest, startedAt: new Date(0) }]);
-  vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => {});
-  const user = trackerUser(
-    [quest],
-    [{ id: quest.id, goals: [{ id: "work", done: true }] }],
-    {
-      status: "AWAKE",
-      tutorialOn: false,
-      village: { id: "v1", type: "VILLAGE", sector: 1 },
-    },
-  );
-  mockUserContextValue({ data: user });
-  const direct = renderHook(() => useResidentStories({ post: "hall" }, 1, true));
-  expect(direct.result.current.stories[0]?.dialogue.line).toBe("Signed.");
-  user.userQuests = [];
-  user.completedQuests = [receipt];
-  direct.rerender();
-  expect(direct.result.current.stories).toEqual([]);
-  const view = render(
-    <LayoutContextProvider value="sector" isPixelLanding={false}>
-      <Logbook.LogbookHistory />
-    </LayoutContextProvider>,
-  );
-  fireEvent.click(view.getByRole("button", { name: "Read again" }));
-  const visit = getDefaultStore().get(missionEncounterAtom);
-  if (!visit || typeof visit !== "object") throw new Error("Missing History visit");
-  const replay = renderHook(() => useResidentStories(visit, 1, true));
-  expect(replay.result.current.story?.dialogue.line).toBe("Signed.");
-  user.completedQuests = [];
-  replay.rerender();
-  expect(replay.result.current.story).toBeUndefined();
-  expect(catalogue.mock.calls.some(([input]) => input.questType === "starter")).toBe(
-    false,
-  );
-});
+    );
+    const receipt = {
+      id: "receipt",
+      questId: quest.id,
+      questType: quest.questType,
+      completed: 1,
+    };
+    const { catalogue } = mockEncounter([
+      { ...receipt, quest, startedAt: new Date(0) },
+    ]);
+    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => {});
+    const user = trackerUser(
+      [quest],
+      [{ id: quest.id, goals: [{ id: "work", done: true }] }],
+      {
+        status: "AWAKE",
+        tutorialOn: false,
+        village: { id: "v1", type: "VILLAGE", sector: 1 },
+      },
+    );
+    mockUserContextValue({ data: user });
+    const direct = renderHook(() => useResidentStories({ post: "hall" }, 1, true));
+    expect(direct.result.current.stories[0]?.dialogue.line).toBe("Signed.");
+    user.userQuests = [];
+    user.completedQuests = [receipt];
+    direct.rerender();
+    expect(direct.result.current.stories).toEqual([]);
+    const view = render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <Logbook.LogbookHistory />
+      </LayoutContextProvider>,
+    );
+    fireEvent.click(view.getByRole("button", { name: "Read again" }));
+    const visit = getDefaultStore().get(missionEncounterAtom);
+    if (!visit || typeof visit !== "object") throw new Error("Missing History visit");
+    const replay = renderHook(() => useResidentStories(visit, 1, true));
+    expect(replay.result.current.story?.dialogue.line).toBe("Signed.");
+    user.completedQuests = [];
+    replay.rerender();
+    expect(replay.result.current.story).toBeUndefined();
+    expect(catalogue.mock.calls.some(([input]) => input.questType === kind)).toBe(
+      false,
+    );
+  },
+);
 
 it("waits for the resident before enabling replies and allows a greeting if framing fails", () => {
   vi.useFakeTimers();

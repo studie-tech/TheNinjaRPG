@@ -414,8 +414,7 @@ export function fieldBattles(
   );
 }
 
-/** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
-export function encounterProblem(quest: {
+type EncounterQuest = {
   questType: QuestType;
   requiredVillage?: string | null;
   consecutiveObjectives: boolean;
@@ -447,7 +446,32 @@ export function encounterProblem(quest: {
       collectItemIds?: readonly string[];
     }[];
   };
-}) {
+};
+
+/** A patrol of fixed duels can offer a briefing without moving the fights to village posts. */
+export function supportsResidentBriefing(quest: EncounterQuest) {
+  return (
+    quest.questType === "starter" ||
+    (quest.questType === "event" &&
+      quest.consecutiveObjectives &&
+      !quest.teamEnabled &&
+      !quest.content.encounter &&
+      quest.content.objectives.length > 0 &&
+      quest.content.objectives.every(
+        (o) =>
+          o.task === "defeat_opponents" &&
+          o.completionOutcome === "Win" &&
+          o.sectorType === "specific" &&
+          o.locationType === "specific" &&
+          !o.overworldPlacementId &&
+          !o.failObjectiveId &&
+          !o.combatLesson,
+      ))
+  );
+}
+
+/** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
+export function encounterProblem(quest: EncounterQuest) {
   const { encounter, objectives, postDialogue: visit } = quest.content;
   if (visit?.meeting) {
     if (
@@ -479,7 +503,7 @@ export function encounterProblem(quest: {
       return "Local greetings require a solo quest with consecutive objectives.";
     if (
       allowsGreetings &&
-      quest.questType !== "starter" &&
+      !supportsResidentBriefing(quest) &&
       (visit.briefing || visit.ending || !visit.topics.length)
     )
       return "Choose local greetings without a separate briefing or ending.";
