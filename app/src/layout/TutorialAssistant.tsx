@@ -2549,6 +2549,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
   // decides where a highlight belongs, so scrolling never fights itself.
   const placementRef = React.useRef<{
     key: string;
+    /** The step placed and the window's width, without the element. */
+    stepKey: string;
     viewportHeight: number;
     attempts: number;
     settled: boolean;
@@ -2562,6 +2564,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     glide: ScrollGlide | null;
   }>({
     key: "",
+    stepKey: "",
     viewportHeight: 0,
     attempts: 0,
     settled: false,
@@ -2575,7 +2578,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
   // would say "no longer covered" and send it straight back.
   const [panelDodgesHighlight, setPanelDodgesHighlight] = useState<PanelDodge>(false);
   // Set while the open lesson leaves no room for the highlight above it, so its text folds.
-  // Latched per target like the dodge.
+  // Latched per step: the step's next control is used on the same crowded page.
   const [panelCrowdsHighlight, setPanelCrowdsHighlight] = useState(false);
 
   /** Moves the dock off a target it covers, which scrolling could not uncover. */
@@ -2635,14 +2638,17 @@ const useHighlightPlacement = <Step extends { id: string }>({
       // placed well from scrolling on every tick.
       // Width changes place the layout afresh. Height also follows a phone's toolbar
       // as the player scrolls, so it only reopens placement for an obstructed target.
-      const targetKey = `${currentStepConfig.id}:${highlightInfo.element.id}:${window.innerWidth}`;
+      const stepKey = `${currentStepConfig.id}:${window.innerWidth}`;
+      const targetKey = `${stepKey}:${highlightInfo.element.id}`;
       const isNewTarget = placementRef.current.key !== targetKey;
       const isDockReturning =
         isNewTarget && !!document.querySelector('[data-dodge-highlight="true"]');
       if (isNewTarget) {
         placementRef.current.glide?.stop();
+        if (placementRef.current.stepKey !== stepKey) setPanelCrowdsHighlight(false);
         placementRef.current = {
           key: targetKey,
+          stepKey,
           viewportHeight: window.innerHeight,
           attempts: 0,
           settled: false,
@@ -2653,7 +2659,6 @@ const useHighlightPlacement = <Step extends { id: string }>({
         };
         document.documentElement.style.removeProperty(DODGE_TOP_PROPERTY);
         setPanelDodgesHighlight(false);
-        setPanelCrowdsHighlight(false);
       }
       const placement = placementRef.current;
       const hasHeightChanged = placement.viewportHeight !== window.innerHeight;
@@ -3090,24 +3095,42 @@ const usePlacedLesson = (
     isWatching:
       user?.tutorialOn !== false && user?.status === "AWAKE" && pathname !== "/combat",
   });
-  const currentStep = placeLesson(
-    isStreakClaimDone && savedStep?.afterAction
-      ? {
-          ...savedStep,
-          ...savedStep.afterAction,
-          elementIds: [],
-          advanceOn: undefined,
-          showNextButton: true,
-        }
-      : savedStep,
-    {
+  const needsPointers = hasSkippedTrials(user) || isLostInLesson;
+  const hasUnassignedExperience = (user?.earnedExperience ?? 0) > 0;
+  const level = user?.level ?? 1;
+  // Kept while its words stay the same: a new step starts the highlight's placement over,
+  // so a profile update would stop the page on its way to the target.
+  const currentStep = React.useMemo(
+    () =>
+      placeLesson(
+        isStreakClaimDone && savedStep?.afterAction
+          ? {
+              ...savedStep,
+              ...savedStep.afterAction,
+              elementIds: [],
+              advanceOn: undefined,
+              showNextButton: true,
+            }
+          : savedStep,
+        {
+          tripPhase,
+          pathname,
+          isSidebarShown,
+          needsPointers,
+          hasUnassignedExperience,
+          level,
+        },
+      ),
+    [
+      savedStep,
+      isStreakClaimDone,
       tripPhase,
       pathname,
       isSidebarShown,
-      needsPointers: hasSkippedTrials(user) || isLostInLesson,
-      hasUnassignedExperience: (user?.earnedExperience ?? 0) > 0,
-      level: user?.level ?? 1,
-    },
+      needsPointers,
+      hasUnassignedExperience,
+      level,
+    ],
   );
   return { currentStep, tripPhase };
 };

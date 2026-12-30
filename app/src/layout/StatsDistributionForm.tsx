@@ -144,8 +144,8 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
       <p className="text-muted-foreground min-w-0 flex-1 basis-48 pb-2 text-sm">
         {tab === "Simple"
           ? includeMasteries
-            ? "Pick a specialization to spread your points, or open Advanced to split them across stats, masteries and elements."
-            : "Pick a specialization to spread your points, or open Advanced to place each point yourself."
+            ? "Tap a specialization to see its split, then Assign. Or open Advanced to split your points across stats, masteries and elements."
+            : "Tap a specialization to see its split, then Assign. Or open Advanced to place each point yourself."
           : "Choose how many points go into each stat."}
       </p>
       <div
@@ -392,127 +392,138 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
   // Tapping a preset only chooses it. Its split and the Assign button open inside the
   // card, so presets are compared by tapping them in turn and the confirmation stays
   // where the player is looking. `items-start` keeps the neighbours at their own height.
+  // From @xl (432px at the default scale: the classic centre column, not a phone's page)
+  // four cards stand side by side with their art on top. Below it they are rows of two with
+  // the art beside the name, so all four and an open Assign fit above a phone's lesson.
   return (
-    <div
-      id="tutorial-specialization-options"
-      className="grid grid-cols-2 items-start sm:grid-cols-4"
-      aria-busy={isPending}
-    >
-      {specializationOptions.map((option) => {
-        const cappedStats = option.stats.filter(isCapped);
-        // Disabled only when every stat is capped: all combat presets share offence/defence.
-        const isDisabled =
-          (isInArray(option.id, BasicElementName) &&
-            !canAttemptAwakeAction(userData)) ||
-          cappedStats.length === option.stats.length;
-        const isLocked = isDisabled || isPending || pendingSpecialization !== null;
-        const isSelected = selectedId === option.id && !isDisabled;
-        const isAssigning = pendingSpecialization === option.id;
-        const split = getSpecializationSplit(option);
-        const placed = round(Object.values(split).reduce((a, b) => a + b, 0));
-        const isCapLimited = placed < round(availableStats);
+    <div className="@container">
+      <div
+        id="tutorial-specialization-options"
+        className="grid grid-cols-2 items-start gap-2 @xl:grid-cols-4"
+        aria-busy={isPending}
+      >
+        {specializationOptions.map((option) => {
+          const cappedStats = option.stats.filter(isCapped);
+          // Disabled only when every stat is capped: all combat presets share offence/defence.
+          const isDisabled =
+            (isInArray(option.id, BasicElementName) &&
+              !canAttemptAwakeAction(userData)) ||
+            cappedStats.length === option.stats.length;
+          const isLocked = isDisabled || isPending || pendingSpecialization !== null;
+          const isSelected = selectedId === option.id && !isDisabled;
+          const isAssigning = pendingSpecialization === option.id;
+          const split = getSpecializationSplit(option);
+          const placed = round(Object.values(split).reduce((a, b) => a + b, 0));
+          const isCapLimited = placed < round(availableStats);
 
-        return (
-          <div
-            key={option.id}
-            className={cn(
-              "flex min-w-0 flex-col items-center rounded-lg border p-1 transition-colors",
-              isSelected ? "border-primary bg-primary/5" : "border-transparent",
-            )}
-          >
-            <button
-              type="button"
-              aria-pressed={isSelected}
-              aria-disabled={isLocked}
+          return (
+            <div
+              key={option.id}
               className={cn(
-                "focus-visible:ring-ring flex w-full flex-col items-center rounded-md focus-visible:ring-2 focus-visible:outline-hidden",
-                isDisabled
-                  ? "cursor-not-allowed opacity-50"
-                  : isLocked
-                    ? "cursor-default"
-                    : "cursor-pointer hover:opacity-70",
+                "flex min-w-0 flex-col items-center rounded-lg border p-1 shadow-xs transition-colors",
+                isSelected
+                  ? "border-primary bg-primary/5 ring-primary ring-1"
+                  : cn(
+                      "border-border",
+                      !isLocked && "hover:border-primary hover:bg-accent",
+                    ),
               )}
-              onClick={() => {
-                if (!isLocked) setSelectedId(option.id);
-              }}
             >
-              <Image
-                src={option.image}
-                alt={option.name}
-                width={128}
-                height={128}
-                className="w-full rounded-lg"
-                priority={true}
-              />
-              <p className="mt-2 text-center text-sm font-bold">{option.name}</p>
-              {!isSelected && (
-                <p className="text-muted-foreground mt-1 text-center text-xs">
-                  {option.description}
-                </p>
-              )}
-              {isDisabled && (
-                <p className="mt-1 text-center text-xs font-semibold text-red-500">
-                  {isInArray(option.id, BasicElementName)
-                    ? !canAttemptAwakeAction(userData)
-                      ? "Must be awake"
-                      : providedElements(userData).includes(option.id)
-                        ? "Already provided"
-                        : "Fully mastered"
-                    : "Stats maxed"}
-                </p>
-              )}
-            </button>
-            {isSelected && (
-              <div className="mt-1 w-full px-1 pb-1 text-center text-xs">
-                <ul aria-label={`${option.name} split`}>
-                  {option.stats.map((stat) => {
-                    const isStatCapped = cappedStats.includes(stat);
-                    return (
-                      <li
-                        key={stat}
-                        className={isStatCapped ? "font-semibold text-red-500" : ""}
-                      >
-                        {capitalizeFirstLetter(noCase(stat))} +
-                        {(split[stat] ?? 0).toLocaleString()}
-                        {isStatCapped && " (maxed)"}
-                      </li>
-                    );
-                  })}
-                </ul>
-                {isCapLimited && (
-                  <p className="text-muted-foreground mt-1">
-                    Caps leave {round(availableStats - placed).toLocaleString()} points
-                    unassigned.
-                  </p>
+              <button
+                type="button"
+                aria-pressed={isSelected}
+                aria-disabled={isLocked}
+                className={cn(
+                  "focus-visible:ring-ring flex w-full items-center gap-2 rounded-md text-left focus-visible:ring-2 focus-visible:outline-hidden @xl:flex-col @xl:gap-0 @xl:text-center",
+                  isDisabled
+                    ? "cursor-not-allowed opacity-50"
+                    : isLocked
+                      ? "cursor-default"
+                      : "cursor-pointer",
                 )}
-                <Button
-                  id={`tutorial-specialization-assign-${option.id}`}
-                  size="sm"
-                  className="mt-3 w-full"
-                  disabled={isPending || pendingSpecialization !== null}
-                  onClick={() => void handleAssign(option)}
-                >
-                  {isAssigning ? (
-                    <span
-                      role="status"
-                      aria-live="polite"
-                      className="inline-flex items-center"
-                    >
-                      <Loader2
-                        className="mr-1 h-3.5 w-3.5 animate-spin"
-                        aria-hidden="true"
-                      />
-                      {pendingLabel}
-                    </span>
-                  ) : (
-                    "Assign"
+                onClick={() => {
+                  if (!isLocked) setSelectedId(option.id);
+                }}
+              >
+                <Image
+                  src={option.image}
+                  alt={option.name}
+                  width={128}
+                  height={128}
+                  className="w-16 shrink-0 rounded-lg @xl:w-full"
+                  priority={true}
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold @xl:mt-2">{option.name}</p>
+                  {!isSelected && (
+                    <p className="text-muted-foreground mt-1 text-sm @xl:text-xs">
+                      {option.description}
+                    </p>
                   )}
-                </Button>
-              </div>
-            )}
-          </div>
-        );
-      })}
+                  {isDisabled && (
+                    <p className="mt-1 text-xs font-semibold text-red-500">
+                      {isInArray(option.id, BasicElementName)
+                        ? !canAttemptAwakeAction(userData)
+                          ? "Must be awake"
+                          : providedElements(userData).includes(option.id)
+                            ? "Already provided"
+                            : "Fully mastered"
+                        : "Stats maxed"}
+                    </p>
+                  )}
+                </div>
+              </button>
+              {isSelected && (
+                <div className="mt-1 w-full px-1 pb-1 text-center text-xs">
+                  <ul aria-label={`${option.name} split`}>
+                    {option.stats.map((stat) => {
+                      const isStatCapped = cappedStats.includes(stat);
+                      return (
+                        <li
+                          key={stat}
+                          className={isStatCapped ? "font-semibold text-red-500" : ""}
+                        >
+                          {capitalizeFirstLetter(noCase(stat))} +
+                          {(split[stat] ?? 0).toLocaleString()}
+                          {isStatCapped && " (maxed)"}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {isCapLimited && (
+                    <p className="text-muted-foreground mt-1">
+                      Caps leave {round(availableStats - placed).toLocaleString()}{" "}
+                      points unassigned.
+                    </p>
+                  )}
+                  <Button
+                    id={`tutorial-specialization-assign-${option.id}`}
+                    className="mt-4 w-full"
+                    disabled={isPending || pendingSpecialization !== null}
+                    onClick={() => void handleAssign(option)}
+                  >
+                    {isAssigning ? (
+                      <span
+                        role="status"
+                        aria-live="polite"
+                        className="inline-flex items-center"
+                      >
+                        <Loader2
+                          className="mr-1 h-3.5 w-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                        {pendingLabel}
+                      </span>
+                    ) : (
+                      "Assign"
+                    )}
+                  </Button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

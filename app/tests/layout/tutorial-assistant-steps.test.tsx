@@ -25,6 +25,7 @@ import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import { sceneCharactersAtom } from "@/libs/questScene";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
+import * as scrollGlide from "@/libs/scrollGlide";
 import * as toast from "@/libs/toast";
 import {
   GENIN_QUEST_OBJECTIVES,
@@ -1557,6 +1558,145 @@ describe("mobile game menu", () => {
     // The page is already open, so the lesson asks only for the spending.
     expect(region.textContent).toContain(step.onEntryPage!.action);
     expect(region.textContent).not.toContain(step.action!);
+  });
+
+  describe("on the experience page's form", () => {
+    const experience = "/profile/experience";
+    const assignId = "tutorial-specialization-assign-tactics";
+    const options = "tutorial-specialization-options";
+    const ring = () => overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg");
+    /** Shows a lesson at the form, with experience to spend. */
+    const showForm = (id: string, extra: ReactNode, values: Partial<Profile> = {}) => {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const view = show(
+        index,
+        { earnedExperience: 1000, ...values },
+        experience,
+        extra,
+        4000,
+      );
+      return { view, region: () => lesson(view, TUTORIAL_STEPS[index]!.title) };
+    };
+    // Express Trials are the round that points from its start.
+    const express = { level: 1, playedBefore: true, petAcquisitions: 0 };
+    const rounds = [
+      ["combat-assign-form", {}],
+      ["tools-assign", {}],
+      ["genin-level-up", express],
+    ] as [string, Partial<Profile>][];
+
+    it.each(rounds)(
+      "points %s at the choice, its Assign and Advanced",
+      async (id, values) => {
+        const choosing = showForm(id, <Target id={options} />, values);
+        await waitFor(() => expect(ring()).toBeTruthy());
+        expect(choosing.region().textContent).toContain("Advanced");
+        cleanup();
+        const chosen = showForm(
+          id,
+          <>
+            <Target id={options} box={new DOMRect(40, 100, 320, 200)} />
+            <Target id={assignId} box={new DOMRect(200, 260, 150, 30)} />
+          </>,
+          values,
+        );
+        await waitFor(() =>
+          expect(ring()?.style.transform).toBe("translate(192px, 252px)"),
+        );
+        expect(chosen.region().textContent).toContain(
+          "Tap Assign, or tap another path to compare.",
+        );
+        cleanup();
+        const advanced = showForm(
+          id,
+          <Target id="tutorial-unassigned-stats-contentbox" />,
+          values,
+        );
+        await waitFor(() =>
+          expect(advanced.region().textContent).toContain(
+            "Place all your points, then tap Assign points.",
+          ),
+        );
+        expect(ring()).toBeTruthy();
+      },
+    );
+
+    it("asks for the level while one is ready and experience is left", async () => {
+      const { region } = showForm(
+        "genin-level-up",
+        <>
+          <Target id="tutorial-level-up-experience" />
+          <Target id={options} box={new DOMRect(40, 400, 320, 120)} />
+        </>,
+        express,
+      );
+      await waitFor(() => expect(region().textContent).toContain("Tap Level up."));
+    });
+
+    it("keeps gliding to the form when the profile updates on the way", async () => {
+      const stop = vi.fn();
+      const glide = vi
+        .spyOn(scrollGlide, "glideScrollBy")
+        .mockReturnValue({ isActive: true, stop });
+      spies.push(glide);
+      Object.defineProperty(document, "scrollingElement", {
+        configurable: true,
+        value: { scrollTop: 0, scrollHeight: 4000, clientHeight: window.innerHeight },
+      });
+      try {
+        const target = <Target id={options} box={new DOMRect(40, 700, 320, 120)} />;
+        const { view } = showForm("genin-level-up", target, express);
+        await waitFor(() => expect(glide).toHaveBeenCalledTimes(1));
+        state.profile = { ...state.profile };
+        view.rerender(
+          <>
+            {target}
+            {assistant(4000)}
+          </>,
+        );
+        expect(stop).not.toHaveBeenCalled();
+        expect(glide).toHaveBeenCalledTimes(1);
+      } finally {
+        Reflect.deleteProperty(document, "scrollingElement");
+      }
+    });
+
+    it("stays folded from the choice to its Assign on a crowded screen", async () => {
+      const form = <Target id={options} box={new DOMRect(20, 100, 320, 420)} />;
+      const { view } = showForm("tools-assign", form);
+      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+      dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
+      const folded = () => dock.querySelector("[data-lead-folded]");
+      await waitFor(() => expect(folded()).toBeTruthy(), { timeout: 3000 });
+      view.rerender(
+        <>
+          {form}
+          <Target id={assignId} box={new DOMRect(200, 300, 150, 30)} />
+          {assistant(4000)}
+        </>,
+      );
+      await waitFor(() =>
+        expect(ring()?.style.transform).toBe("translate(192px, 292px)"),
+      );
+      expect(folded()).toBeTruthy();
+    });
+
+    it.each(["mission-level-up", "genin-level-up"])(
+      "clears the form of the lesson in %s, a round without pointers",
+      async (id) => {
+        const { view } = showForm(
+          id,
+          <Target id={options} box={new DOMRect(20, 100, 320, 420)} />,
+        );
+        const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+        dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
+        await waitFor(
+          () => expect(dock.querySelector("[data-lead-folded]")).toBeTruthy(),
+          { timeout: 3000 },
+        );
+        expect(ring()).toBeFalsy();
+      },
+    );
   });
 
   describe("Express Trials at level 5's lesson", () => {
