@@ -50,7 +50,11 @@ const EmailReminderContent: React.FC = () => {
     refetch,
   } = api.misc.getEmailReminder.useQuery(
     { email: email || "", secret: secret || "" },
-    { enabled: !!email && !!secret },
+    {
+      enabled: !!email && !!secret,
+      // External cleanup can revoke a live link. A missing link stays invalid.
+      staleTime: (query) => (query.state.data ? 0 : Infinity),
+    },
   );
 
   // Toggle email reminder mutation

@@ -96,7 +96,10 @@ import { useRequiredUserData } from "@/utils/UserContext";
 export function ProfileEdit() {
   const { data: userData, updateUser } = useRequiredUserData();
   const cookieSetting = useCookieSetting();
-  const { data: emailReminder } = api.misc.getPersonalEmailReminder.useQuery();
+  const { data: emailReminder } = api.misc.getPersonalEmailReminder.useQuery(
+    undefined,
+    { staleTime: 0 },
+  );
   const { data: discordStatus } = api.discord.getStatus.useQuery();
 
   if (!userData) return <Loader explanation="Loading profile page..." />;

@@ -39,7 +39,7 @@ beforeEach(() => {
   reminder = { disabled: false, createdAt: new Date(), latestRejoinRequest: null };
   deleteResult = { success: true, message: "Email reminder deleted successfully" };
   queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
   vi.spyOn(navigation, "useSearchParams").mockReturnValue(
@@ -130,4 +130,14 @@ it("reports a missing reminder when no deletion has succeeded", async () => {
   const view = renderPage();
   expect(await view.findByText(/There was a problem loading/)).toBeDefined();
   expect(view.queryByText("Email reminder deleted successfully")).toBeNull();
+});
+
+it("removes the address and controls when a reminder is cleared while away", async () => {
+  const view = renderPage();
+  expect(await view.findByText("ninja@example.com")).toBeTruthy();
+  reminder = null;
+  await act(async () => queryClient.getQueryCache().onFocus());
+  expect(await view.findByText(/not registered for email reminders/)).toBeTruthy();
+  expect(view.queryByText(/ninja@example.com/)).toBeNull();
+  expect(view.queryByRole("switch")).toBeNull();
 });
