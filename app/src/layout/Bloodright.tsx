@@ -89,7 +89,7 @@ export const Bloodright = () => {
   const list = (
     <>
       {user.bloodline && (
-        <div className="bg-card flex items-center gap-4 rounded-lg border p-3">
+        <div className="bg-card flex items-center gap-4 rounded-lg border p-3 wrap-anywhere">
           <Image
             src={user.bloodline.image}
             alt={user.bloodline.name}
@@ -109,7 +109,10 @@ export const Bloodright = () => {
         <p>No Bloodright options are available for this bloodline.</p>
       )}
       {(view === "List" ? jutsus : []).map((jutsu) => (
-        <section key={jutsu.id} className="space-y-3 rounded-lg border p-4">
+        <section
+          key={jutsu.id}
+          className="space-y-3 rounded-lg border p-4 wrap-anywhere"
+        >
           <div className="flex items-center gap-3">
             <Image
               src={jutsu.image}
@@ -215,7 +218,7 @@ export const Bloodright = () => {
           isOpen={isOpen}
           setIsOpen={setIsOpen}
           isLoading={isMutating}
-          className="max-w-2xl"
+          className="max-w-2xl wrap-anywhere"
         >
           <p className="font-bold">{selected.jutsu?.name}</p>
           <p>{selected.description}</p>

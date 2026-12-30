@@ -129,6 +129,8 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
   const shown = options.find(({ id }) => id === (previewId ?? selectedId));
   const free = MAX_BLOODRIGHT_OPTIONS - activeIds.length;
   const used = activeIds.flatMap((id) => options.filter((option) => option.id === id));
+  const picks = Math.min(free, options.length - used.length);
+  const prompt = picks ? `PICK UP TO ${picks}` : free ? "REVIEW" : "COMPLETE";
 
   return (
     <div className="mx-auto w-full" style={{ maxWidth }}>
@@ -158,11 +160,12 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
           )}
         />
         <h3
-          className="bloodright-title absolute top-18 left-14.75 w-205 -translate-y-1/2 text-balance"
+          title={bloodline.name}
+          className="bloodright-title absolute top-18 left-14.75 line-clamp-2 w-205 -translate-y-1/2 text-balance wrap-anywhere"
           style={
             // A long name takes two smaller lines.
             bloodline.name.length > 18
-              ? fitText(bloodline.name.slice(0, bloodline.name.length / 1.7), 15, 205)
+              ? { fontSize: "max(12px, calc(15 * var(--spacing)))" }
               : fitText(bloodline.name, 25.3, 205)
           }
         >
@@ -282,18 +285,12 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
             >
               <p
                 className="bloodright-title"
-                style={fitText("PICK ANY 5", 39.3, isWide ? 190 : 336)}
+                style={fitText(prompt, 39.3, isWide ? 190 : 336)}
               >
-                {!activeIds.length
-                  ? `PICK ANY ${MAX_BLOODRIGHT_OPTIONS}`
-                  : free
-                    ? `PICK ${free} MORE`
-                    : "COMPLETE"}
+                {prompt}
               </p>
               <p className="mt-8 text-[calc(14.7*var(--spacing))] text-(--bloodright-muted)">
-                {free
-                  ? `${options.length - used.length} upgrades to choose from`
-                  : "Select one to see it"}
+                Select an upgrade to see its effects
               </p>
             </div>
           )
@@ -301,7 +298,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
         {(isWide || (!shown && !!activeIds.length)) && (
           <ActiveList
             options={used}
-            free={free}
+            picks={picks}
             isWide={isWide}
             silver={props.silver}
           />
@@ -337,7 +334,7 @@ const OptionCard: React.FC<
       aria-live="polite"
       className={cn(
         "absolute rounded-[calc(8.7*var(--spacing))] bg-(--bloodright-ground) text-center",
-        isWide ? "top-38 right-12 h-192 w-224" : "inset-x-12 top-304.75 h-152.5",
+        isWide ? "top-38 right-12 h-192 w-224" : "inset-x-12 top-304.75 h-157",
         "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-9 motion-safe:duration-200",
         "border-[calc(1*var(--spacing))] border-(--bloodright-edge)",
         isActive &&
@@ -345,19 +342,22 @@ const OptionCard: React.FC<
       )}
     >
       <h4
-        className="absolute inset-x-14 top-22 -translate-y-1/2 font-extrabold whitespace-nowrap"
-        style={fitText(option.name, 26, width)}
+        title={option.name}
+        className="absolute inset-x-14 top-22 -translate-y-1/2 truncate font-extrabold"
+        style={fitText(option.name, 26, width, 16)}
       >
         {option.name}
       </h4>
       <p
         className="absolute inset-x-14 top-47.75 flex -translate-y-1/2 items-center justify-center gap-5 whitespace-nowrap text-(--bloodright-hot)"
-        style={fitText(option.jutsu?.name ?? "", 15.3, width - 26)}
+        style={fitText(option.jutsu?.name ?? "", 15.3, width - 26, 13)}
       >
         <span className="relative h-20 w-20 shrink-0">
           <JutsuIcon option={option} />
         </span>
-        {option.jutsu?.name}
+        <span className="truncate" title={option.jutsu?.name}>
+          {option.jutsu?.name}
+        </span>
       </p>
       {!gains.length ? (
         <p className="absolute inset-x-14 top-90 -translate-y-1/2 text-[calc(16*var(--spacing))]">
@@ -389,7 +389,7 @@ const OptionCard: React.FC<
         </ul>
       )}
       {isWide && (
-        <p className="absolute inset-x-12 top-124 line-clamp-3 text-[calc(11*var(--spacing))] leading-[1.25] text-(--bloodright-muted) italic">
+        <p className="absolute inset-x-12 top-124 line-clamp-2 text-[calc(11*var(--spacing))] leading-[1.25] wrap-anywhere text-(--bloodright-muted) italic">
           {option.description}
         </p>
       )}
@@ -411,7 +411,7 @@ const OptionCard: React.FC<
               disabled={isMutating}
               confirmDisabled={isMutating}
               title="Refund Bloodright option"
-              triggerClassName="absolute inset-y-0 right-0 px-9 text-[calc(12*var(--spacing))] text-(--bloodright-muted) underline before:absolute before:-inset-y-11 before:-inset-x-2"
+              triggerClassName="absolute inset-y-0 right-0 px-9 text-[calc(12*var(--spacing))] text-(--bloodright-muted) underline before:absolute before:inset-x-0 before:top-0 before:-bottom-10"
               button="Refund"
               onAccept={() => props.onRefund(option.id)}
             >
@@ -436,7 +436,7 @@ const OptionCard: React.FC<
           className={cn(
             CARD_BAR,
             "bg-(--bloodright) text-(--bloodright-ink) motion-safe:transition-transform motion-safe:duration-75",
-            "before:absolute before:-inset-x-8 before:-top-15 before:-bottom-8",
+            "before:absolute before:inset-x-0 before:top-0 before:-bottom-9",
             "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white",
             "active:brightness-85 disabled:brightness-85 motion-safe:active:scale-[.985] motion-safe:disabled:scale-[.985]",
           )}
@@ -451,10 +451,10 @@ const OptionCard: React.FC<
 /** The options in use: always beside a wide ring, and below a tall one until one is chosen. */
 const ActiveList: React.FC<{
   options: BloodrightOption[];
-  free: number;
+  picks: number;
   isWide: boolean;
   silver: number;
-}> = ({ options, free, isWide, silver }) => {
+}> = ({ options, picks, isWide, silver }) => {
   return (
     <ul
       className={cn(
@@ -503,15 +503,15 @@ const ActiveList: React.FC<{
         );
       })}
       {isWide
-        ? Array.from({ length: free }, (_, index) => (
+        ? Array.from({ length: picks }, (_, index) => (
             <li key={index} className="flex h-19 items-center">
               <span className="w-full border-t border-dashed border-(--bloodright-edge)" />
               <span className="sr-only">Free slot</span>
             </li>
           ))
-        : !!free && (
+        : !!picks && (
             <li className="flex h-29.25 items-center justify-center text-[calc(14.7*var(--spacing))] text-(--bloodright-muted)">
-              Pick {free} more
+              Pick up to {picks} more
             </li>
           )}
       {isWide && (
@@ -606,11 +606,13 @@ const useLitCount = (count: number) => {
   return isInstant ? count : lit;
 };
 
-/** The largest size, in picture units, at which a text of this length fits a width. */
-const fitText = (text: string, size: number, width: number) => ({
-  fontSize: `calc(${Math.min(size, width / (Math.max(1, text.length) * 0.6)).toFixed(1)} * var(--spacing))`,
-});
+/** Names truncate at a readable minimum. Gains scale to show the full value. */
+const fitText = (text: string, size: number, width: number, minimum?: number) => {
+  const fitted = Math.min(size, width / (Math.max(1, text.length) * 0.6));
+  const scaled = `calc(${Math.max(minimum ?? 0, fitted).toFixed(1)} * var(--spacing))`;
+  return { fontSize: minimum ? `max(12px, ${scaled})` : scaled };
+};
 
 const LIGHT_TRAVEL_MS = 420;
 const CARD_BAR =
-  "absolute inset-x-8 bottom-5 flex h-22.75 items-center justify-center gap-6 rounded-[calc(6*var(--spacing))] text-[calc(14.7*var(--spacing))] font-bold";
+  "absolute inset-x-8 bottom-4 flex h-28 items-center justify-center gap-6 rounded-[calc(6*var(--spacing))] text-[calc(14.7*var(--spacing))] font-bold";

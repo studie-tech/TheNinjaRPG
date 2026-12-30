@@ -83,7 +83,7 @@ describe("Bloodright picture", () => {
 
   it("invites a first pick, then shows an option's gain before it can be activated", () => {
     const view = show();
-    expect(view.getByText("PICK ANY 5")).toBeTruthy();
+    expect(view.getByText("PICK UP TO 5")).toBeTruthy();
     expect(view.queryByText(/^Activate/)).toBeNull();
     fireEvent.click(view.getByRole("button", { name: /^Option 1,/ }));
     expect(view.getByRole("heading", { name: "Option 1" })).toBeTruthy();
@@ -91,6 +91,15 @@ describe("Bloodright picture", () => {
     expect(view.onActivate).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole("button", { name: "Activate for 20 Silver" }));
     expect(view.onActivate).toHaveBeenCalledWith("option-1");
+  });
+
+  it("limits the pick prompt to options still in the ring", () => {
+    const view = show({ options: options.slice(0, 2) });
+    expect(view.getByText("PICK UP TO 2")).toBeTruthy();
+    view.updateActive(["option-0"]);
+    expect(view.getByText("Pick up to 1 more")).toBeTruthy();
+    view.updateActive(["option-0", "option-1"]);
+    expect(view.queryByText(/^Pick/i)).toBeNull();
   });
 
   it("previews with a mouse, never with a finger, and activates nothing", () => {
@@ -240,7 +249,7 @@ describe("Bloodright picture", () => {
   it("refunds an active option only after confirmation", () => {
     const view = show({ activeIds: ["option-3"] });
     expect(setActive).toHaveBeenLastCalledWith(["option-3"]);
-    expect(view.getByText("Pick 4 more")).toBeTruthy();
+    expect(view.getByText("Pick up to 4 more")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: /^Option 3,.*active$/ }));
     fireEvent.click(view.getByRole("button", { name: "Refund" }));
     expect(view.onRefund).not.toHaveBeenCalled();
