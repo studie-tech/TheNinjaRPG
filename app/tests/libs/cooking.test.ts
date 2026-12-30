@@ -16,9 +16,22 @@ import {
   nonCombatConsume,
 } from "@/libs/item";
 
-import { DecreaseCraftingTime } from "@/validators/combat";
+import { DecreaseCraftingTime, IncreasePotencyTag } from "@/validators/combat";
 
 describe("Cooking progression", () => {
+  it.each(["static", "percentage"] as const)(
+    "shows meal potency units and readable effect names (%s)",
+    (calculation) => {
+      const effect = IncreasePotencyTag.parse({
+        power: 3,
+        calculation,
+        affectedTag: "increasedamagegiven",
+      });
+      expect(describeMealEffect({ effects: [effect], mealDurationSeconds: 2400 })).toBe(
+        `+3${calculation === "percentage" ? "%" : ""} power to “increase damage given” effects on your jutsu for 40m`,
+      );
+    },
+  );
   it("shows a timed crafting reduction with its actual percentage", () => {
     expect(
       describeMealEffect({
