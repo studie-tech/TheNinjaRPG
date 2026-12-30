@@ -1,5 +1,6 @@
 import type { UserRole } from "@/drizzle/constants";
 import type { UserData, UserQuest } from "@/drizzle/schema";
+import { orderObjectivesByPrerequisites } from "@/libs/objectives";
 import { canPlayHiddenQuests } from "@/utils/permissions";
 import type { QuestContentType, QuestTrackerType } from "@/validators/objectives";
 
@@ -30,7 +31,11 @@ export const getPyramidClimb = (
 ) => {
   if (!quest.consecutiveObjectives) return;
   const { objectives } = quest.content;
-  const steps = objectives.filter((o) => o.task !== "reset_quest");
+  // Editor storage order need not match the route through the floors.
+  if (new Set(objectives.map((o) => o.id)).size !== objectives.length) return;
+  const steps = orderObjectivesByPrerequisites(
+    objectives.filter((o) => o.task !== "reset_quest"),
+  );
   if (steps.at(-1)?.task !== "win_quest") return;
   const fights = steps.filter((o) => o.task === "start_battle");
   if (!fights.length) return;
@@ -45,7 +50,11 @@ export const getPyramidClimb = (
     } else if (
       step.task !== "start_battle" ||
       step.completionOutcome !== "Win" ||
-      step.nextObjectiveId !== next
+      step.nextObjectiveId !== next ||
+      (step.failObjectiveId &&
+        !objectives.some(
+          (o) => o.task === "reset_quest" && o.id === step.failObjectiveId,
+        ))
     )
       return;
   }

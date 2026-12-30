@@ -246,6 +246,31 @@ describe("fixed Pyramid floor summaries", () => {
     trackerQuest("climb", [intro, fight, boss, finish, failure], "battlepyramid", {
       consecutiveObjectives: true,
     }) as never;
+  it("follows linked floors even when the editor stores the last fight first", () => {
+    const summary = (steps: object[]) =>
+      getPyramidClimb(
+        trackerQuest("climb", steps, "battlepyramid", {
+          consecutiveObjectives: true,
+        }) as never,
+      );
+    expect(summary([opening, last, reset, finish, fight])).toEqual(
+      getPyramidClimb(run()),
+    );
+    for (const extra of [
+      fight,
+      { ...fight, id: "spare" },
+      { ...fight, id: "loop", nextObjectiveId: "loop" },
+    ]) {
+      expect(summary([opening, last, reset, finish, fight, extra])).toBeUndefined();
+    }
+    expect(
+      summary([opening, last, finish, { ...fight, failObjectiveId: "finish" }, reset]),
+    ).toBeUndefined();
+    expect(
+      summary([opening, { ...last, nextObjectiveId: "first" }, fight, finish]),
+    ).toBeUndefined();
+  });
+
   it("counts wins but excludes a battle done on its way to a reset", () => {
     const tracker = QuestTracker.parse({
       id: "climb",
