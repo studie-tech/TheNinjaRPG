@@ -151,8 +151,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
       if (
         data.success &&
         !variables.replayLesson &&
-        (LOCAL_GREETING_QUEST_TYPES.includes(props.questType) ||
-          props.questType === "anbu")
+        LOCAL_GREETING_QUEST_TYPES.includes(props.questType)
       )
         setAccepted(variables.questId);
     },

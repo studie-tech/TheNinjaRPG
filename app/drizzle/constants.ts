@@ -1411,6 +1411,7 @@ export const VILLAGE_ENCOUNTER_QUEST_TYPES: readonly QuestType[] = [
 ];
 /** A private reader can follow a solo journey between saved arrival points. */
 export const FIELD_READER_QUEST_TYPES: readonly QuestType[] = [
+  "anbu",
   "starter",
   "medical",
   "event",
@@ -1423,7 +1424,6 @@ export const LOCAL_GREETING_QUEST_TYPES: readonly QuestType[] = [
 /** These quests can offer conversations without changing their normal completion rules. */
 export const POST_DIALOGUE_QUEST_TYPES: readonly QuestType[] = [
   ...LOCAL_GREETING_QUEST_TYPES,
-  "anbu",
   "achievement",
   "tier",
   "daily",

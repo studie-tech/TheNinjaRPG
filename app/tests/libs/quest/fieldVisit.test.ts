@@ -243,6 +243,7 @@ describe("private field readers", () => {
     content.objectives.splice(1, 1, battle as (typeof content.objectives)[number]);
     content.objectives.push(lost as (typeof content.objectives)[number]);
     expect(encounterProblem(row.quest)).toBeUndefined();
+    expect(encounterProblem({ ...row.quest, questType: "anbu" })).toBeUndefined();
     for (const change of [{ teamEnabled: true }, { consecutiveObjectives: false }])
       expect(encounterProblem({ ...row.quest, ...change })).toContain("solo");
     for (const redirect of [

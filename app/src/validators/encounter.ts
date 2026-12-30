@@ -505,10 +505,11 @@ export function isFixedBattleRoute(
   );
 }
 
-/** A patrol of fixed duels can offer a briefing without moving the fights to village posts. */
+/** A home briefing can introduce field assignments without relocating their objectives. */
 export function supportsResidentBriefing(quest: EncounterQuest) {
   return (
     quest.questType === "starter" ||
+    quest.questType === "anbu" ||
     (quest.questType === "event" &&
       quest.consecutiveObjectives &&
       !quest.teamEnabled &&
@@ -583,7 +584,7 @@ export function encounterProblem(quest: EncounterQuest) {
         new Set(arrivals).size !== arrivals.length ||
         !arrivals.every((id) => available.some((o) => o.id === id))
       )
-        return "Choose distinct arrivals followed by letters on a starter, medical mission or event.";
+        return "Choose distinct arrivals followed by letters on a starter, ANBU assignment, medical mission or event.";
     }
     const ids = new Set(objectives.map((o) => o.id));
     if (
