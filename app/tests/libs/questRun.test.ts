@@ -271,6 +271,18 @@ describe("fixed Pyramid floor summaries", () => {
     ).toBeUndefined();
   });
 
+  it("identifies a checkpoint at the entrance by its link, even when stored last", () => {
+    const tower = (resetObjectiveId: string) =>
+      trackerQuest(
+        "climb",
+        [last, { ...reset, resetObjectiveId }, finish, fight, opening],
+        "battlepyramid",
+        { consecutiveObjectives: true },
+      ) as never;
+    expect(getPyramidClimb(tower("opening"))?.restart).toBe(true);
+    expect(getPyramidClimb(tower("second"))?.restart).toBe(false);
+  });
+
   it("counts wins but excludes a battle done on its way to a reset", () => {
     const tracker = QuestTracker.parse({
       id: "climb",

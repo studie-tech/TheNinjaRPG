@@ -63,7 +63,7 @@ export const getPyramidClimb = (
       (o) =>
         o.task === "reset_quest" &&
         o.id === fight.failObjectiveId &&
-        !o.resetObjectiveId,
+        (!o.resetObjectiveId || o.resetObjectiveId === steps[0]?.id),
     ),
   );
   const petXP = fights[0]?.reward_pet_experience;
