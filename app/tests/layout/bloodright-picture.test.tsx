@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type React from "react";
 import * as client from "@/app/_trpc/client";
 import * as gameScene from "@/hooks/game-scene";
@@ -10,6 +10,7 @@ import { BloodrightPicture } from "@/layout/BloodrightPicture";
 import type { ZodAllTags } from "@/validators/combat";
 import { AfterburnTag, DamageTag } from "@/validators/combat";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -121,7 +122,7 @@ describe("Bloodright picture", () => {
     expect(view.onActivate).toHaveBeenCalledWith("option-0");
   });
 
-  it("clears a refused activation when the player refunds another option", async () => {
+  it("preserves a pending activation across views and clears its refusal on refund", async () => {
     Object.assign(vi.spyOn(client, "api" as never), {
       bloodright: testApi.bloodright,
       useUtils: testApi.useUtils,
@@ -133,11 +134,11 @@ describe("Bloodright picture", () => {
         bloodline: { id: "bloodline", name: "Taiyo Kami", image: "/bloodline.webp" },
       },
     });
+    const purchase = deferred<{ success: boolean; message: string }>();
     const trpcClient = fakeTrpcClient((path) => {
       if (path === "bloodright.get")
         return { options, purchased: [{ optionId: "option-1", cost: 20 }], spent: 20 };
-      if (path === "bloodright.purchase")
-        return { success: false, message: "Refund another option first." };
+      if (path === "bloodright.purchase") return purchase.promise;
       if (path === "bloodright.refund")
         return { success: true, userPatch: { bloodright: [] } };
       throw new Error(`Unexpected procedure ${path}`);
@@ -149,8 +150,18 @@ describe("Bloodright picture", () => {
       </TrpcTestProviders>,
     );
     fireEvent.click(await view.findByRole("button", { name: /^Option 0,/ }));
-    fireEvent.click(view.getByRole("button", { name: /^Activate/ }));
+    const activate = view.getByRole("button", { name: /^Activate/ });
+    fireEvent.click(activate);
+    await waitFor(() => expect(activate).toHaveProperty("disabled", true));
+    fireEvent.mouseDown(view.getByRole("tab", { name: "List" }), { button: 0 });
+    const card = view.getByRole("button", { name: /^Option 1/ });
+    fireEvent.click(card);
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(card).toHaveProperty("disabled", true);
+    purchase.resolve({ success: false, message: "Refund another option first." });
     expect(await view.findByText("Refund another option first.")).toBeTruthy();
+    expect(card).toHaveProperty("disabled", false);
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Picture" }), { button: 0 });
     fireEvent.click(view.getByRole("button", { name: /^Option 1,/ }));
     fireEvent.click(view.getByRole("button", { name: "Refund" }));
     fireEvent.click(view.getByRole("button", { name: "Proceed" }));

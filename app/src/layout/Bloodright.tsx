@@ -129,7 +129,8 @@ export const Bloodright = () => {
                   <button
                     type="button"
                     key={option.id}
-                    className="bg-card hover:bg-accent space-y-2 rounded-md border p-3 text-left"
+                    disabled={isMutating}
+                    className="bg-card enabled:hover:bg-accent space-y-2 rounded-md border p-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => {
                       purchase.reset();
                       refund.reset();
