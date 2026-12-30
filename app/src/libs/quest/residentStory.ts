@@ -122,7 +122,7 @@ export function residentGreeting(
 
 /** Resolve from the live attempt. A receipt can replay a permanent ending, never a previous daily. */
 export function residentStory(
-  home: ReturnType<typeof residentVillage>,
+  home: { id: string; type: string } | undefined,
   quest: Quest,
   history: Pick<QuestHistory, "id" | "startedAt" | "endAt" | "completed">,
   tracker?: QuestTrackerType,
