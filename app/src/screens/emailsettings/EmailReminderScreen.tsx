@@ -22,6 +22,7 @@ import ContentBox from "@/layout/ContentBox";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import { showMutationToast } from "@/libs/toast";
+import type { BaseServerResponse } from "@/validators/base";
 
 /** Render the emailsettings screen independently of its route adapter. */
 export function EmailReminderScreen() {
@@ -57,37 +58,25 @@ const EmailReminderContent: React.FC = () => {
     },
   );
 
-  // Toggle email reminder mutation
-  const toggleMutation = api.misc.toggleEmailReminder.useMutation({
+  const reminderMutationOptions = {
     onMutate: () => {
       document.body.style.cursor = "wait";
     },
     onSettled: () => {
       document.body.style.cursor = "default";
     },
-    onSuccess: (data) => {
+    onSuccess: (data: BaseServerResponse) => {
       showMutationToast(data, { hideSuccess: true });
-      if (data.success) {
-        void refetch();
-      }
+      // A rejected change can mean the link was revoked while this tab stayed open.
+      void refetch();
     },
-  });
-
-  // Delete email reminder mutation
-  const deleteMutation = api.misc.deleteEmailReminder.useMutation({
-    onMutate: () => {
-      document.body.style.cursor = "wait";
-    },
-    onSettled: () => {
-      document.body.style.cursor = "default";
-    },
-    onSuccess: (data) => {
-      showMutationToast(data, { hideSuccess: true });
-      if (data.success) {
-        void refetch();
-      }
-    },
-  });
+  };
+  const toggleMutation = api.misc.toggleEmailReminder.useMutation(
+    reminderMutationOptions,
+  );
+  const deleteMutation = api.misc.deleteEmailReminder.useMutation(
+    reminderMutationOptions,
+  );
 
   // Handle toggle
   const handleToggle = (disabled: boolean) => {

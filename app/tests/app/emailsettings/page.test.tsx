@@ -21,7 +21,9 @@ import {
 } from "../../setup/browserGlobals";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 
+const missingReminder = { success: false, message: "Email reminder not found" };
 const remove = vi.fn((_input: unknown) => {
+  if (!reminder) return missingReminder;
   if (deleteResult.success) reminder = null;
   return deleteResult;
 });
@@ -67,6 +69,7 @@ const renderPage = () =>
       client={fakeTrpcClient((path, input) => {
         if (path === "misc.getEmailReminder") return reminder;
         if (path === "misc.deleteEmailReminder") return remove(input);
+        if (path === "misc.toggleEmailReminder" && !reminder) return missingReminder;
         throw new Error(`Unexpected email reminder operation: ${path}`);
       })}
       queryClient={queryClient}
@@ -141,3 +144,24 @@ it("removes the address and controls when a reminder is cleared while away", asy
   expect(view.queryByText(/ninja@example.com/)).toBeNull();
   expect(view.queryByRole("switch")).toBeNull();
 });
+
+it.each(["toggle", "delete"])(
+  "clears a revoked reminder when a %s is rejected without a focus change",
+  async (action) => {
+    const view = renderPage();
+    expect(await view.findByText("ninja@example.com")).toBeTruthy();
+    reminder = null;
+    if (action === "delete") {
+      await confirmDelete(view);
+    } else {
+      fireEvent.click(view.getByRole("switch"));
+    }
+    expect(await view.findByText(/not registered for email reminders/)).toBeTruthy();
+    expect(toast.showMutationToast).toHaveBeenCalledWith(missingReminder, {
+      hideSuccess: true,
+    });
+    expect(view.queryByText(/ninja@example.com/)).toBeNull();
+    expect(view.queryByRole("switch")).toBeNull();
+    expect(view.queryByRole("button", { name: "Delete" })).toBeNull();
+  },
+);
