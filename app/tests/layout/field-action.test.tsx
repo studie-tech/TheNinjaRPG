@@ -12,24 +12,26 @@ afterEach(() => {
   setSystemTime();
 });
 
+const site: gathering.FieldSite = {
+  timer: undefined,
+  x: 4,
+  y: 3,
+  sector: 10,
+  mapId: "map",
+  revision: 1,
+  generation: 0,
+  questId: "ore",
+  seconds: 12,
+  appearance: {
+    kind: "ore",
+    name: "Copper",
+    habitat: "rock",
+    accent: "#fed",
+    color: "#fea",
+  },
+};
+
 it("previews the collection duration at server time without sending a client discount", () => {
-  const site: gathering.FieldSite = {
-    x: 4,
-    y: 3,
-    sector: 10,
-    mapId: "map",
-    revision: 1,
-    generation: 0,
-    questId: "ore",
-    seconds: 12,
-    appearance: {
-      kind: "ore",
-      name: "Copper",
-      habitat: "rock",
-      accent: "#fed",
-      color: "#fea",
-    },
-  };
   const timeDiff = 4000;
   vi.useFakeTimers();
   setSystemTime(new Date(10_000));
@@ -68,4 +70,38 @@ it("previews the collection duration at server time without sending a client dis
     vi.advanceTimersByTime(3100);
   });
   expect(view.getByRole("button", { name: "Mine · 11s" })).toBeTruthy();
+});
+
+it("limits the label to the saved duration while still waiting for the server deadline", () => {
+  vi.useFakeTimers();
+  setSystemTime(new Date(10_000));
+  const active = {
+    ...site,
+    timer: { id: "job", start: 6500, deadline: 15500, bonus: 0 },
+  };
+  vi.spyOn(gathering, "useGathering").mockReturnValue({
+    near: { site: active, at: true },
+    pending: false,
+    interact: vi.fn(),
+    timeDiff: 4000,
+    issue: undefined,
+  });
+  const view = render(
+    <FieldAction
+      sites={[active]}
+      sector={site.sector}
+      walk={vi.fn()}
+      moving={() => false}
+    />,
+  );
+  expect(view.getByText("Mining · 9s")).toBeTruthy();
+  act(() => {
+    vi.advanceTimersByTime(9000);
+  });
+  expect(view.getByText("Mining · 1s")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Collect" })).toBeNull();
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(view.getByRole("button", { name: "Collect" })).toBeTruthy();
 });

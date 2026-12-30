@@ -75,9 +75,11 @@ export function FieldAction({
               key={timer.id}
               targetDate={new Date(timer.deadline)}
               timeDiff={timeDiff}
-              format={(ms) =>
-                `${mine ? "Mining" : "Gathering"} · ${Math.ceil(ms / 1000)}s`
-              }
+              format={(ms) => {
+                // Clock drift can put the estimated server time just before the start.
+                const left = Math.min(ms, timer.deadline - timer.start);
+                return `${mine ? "Mining" : "Gathering"} · ${Math.ceil(left / 1000)}s`;
+              }}
               onEndShow={
                 <Button
                   size="sm"
