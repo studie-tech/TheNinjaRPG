@@ -997,7 +997,7 @@ export const ContentFilteringFields = <
       )}
 
       {schema.exclusions && schema.exclusions.length > 0 && (
-        <div className="mt-3 border-gray-300 border-t p-2">
+        <div className="mt-3 border-t border-gray-300 p-2">
           <div className="flex items-center justify-between">
             <Label>Exclusions</Label>
             <Button

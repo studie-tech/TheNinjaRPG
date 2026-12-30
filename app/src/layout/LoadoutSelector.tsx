@@ -235,7 +235,7 @@ const LoadoutSelector = <T extends LoadoutData>(
           <button
             ref={triggerRef}
             type="button"
-            className={`flex min-w-0 items-center justify-between rounded-md border border-input bg-background text-left disabled:cursor-not-allowed ${chipClass} ${isDisabled ? "opacity-50" : ""}`}
+            className={`border-input bg-background flex min-w-0 items-center justify-between rounded-md border text-left disabled:cursor-not-allowed ${chipClass} ${isDisabled ? "opacity-50" : ""}`}
             disabled={isDisabled}
             aria-describedby={props.describedBy}
             aria-label={hasCompactTrigger ? `Change loadout (${chipText})` : undefined}
