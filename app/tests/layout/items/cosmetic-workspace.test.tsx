@@ -1077,6 +1077,19 @@ it("says a cosmetic is saved, not shown, while its slot has no gear", async () =
   expect(barText()).toBe("Cosmetics saved for Head: equip gear there to show themUndo");
 });
 
+it("avoids the old pouch number when saving an accessory on an empty slot", async () => {
+  saveForReal();
+  const amulet = { ...bomb, id: "amulet", name: "Amulet", itemType: "ACCESSORY" };
+  state.wardrobe.data!.owned = [{ item: amulet }] as Wardrobe["owned"];
+  const view = renderLook();
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Amulet, Accessory" }), {
+    clientX: 10,
+    clientY: 10,
+  });
+  await press(view, screen.getByRole("menuitem", { name: "Show on Pouch 2" }));
+  expect(barText()).toBe("Amulet saved. Equip gear in that slot to show it.Undo");
+});
+
 it("names the place of an accessory's cosmetic on its card", () => {
   const amulet = { ...bomb, id: "amulet", name: "Amulet", itemType: "ACCESSORY" };
   state.wardrobe.data!.owned = [{ item: bomb }, { item: amulet }] as Wardrobe["owned"];
@@ -1123,9 +1136,7 @@ it("puts a pouch cosmetic in the pouch and an accessory's in the accessory place
     itemId: "bomb",
     variantId: null,
   });
-  expect(barText()).toBe(
-    "Smoke Bomb saved. Equip gear in the Pouch 1 slot to show it.Undo",
-  );
+  expect(barText()).toBe("Smoke Bomb saved. Equip gear in that slot to show it.Undo");
   await press({ update }, screen.getByRole("button", { name: "Amulet, Accessory" }));
   expect(barText()).toBe("Amulet shown on AccessoryUndo");
   await press({ update }, screen.getByRole("button", { name: "Remove all cosmetics" }));

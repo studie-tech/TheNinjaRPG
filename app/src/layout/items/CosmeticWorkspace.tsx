@@ -999,8 +999,11 @@ const changeMessage = (
   isWorn: boolean,
   itemSlots: ItemSlotLayout,
 ) => {
-  if (itemId && !isWorn)
-    return `${name} saved. Equip gear in the ${slotName(slot, itemSlots)} slot to show it.`;
+  if (itemId && !isWorn) {
+    // Saving an accessory can move its place and renumber the pouch.
+    const place = isPouchOnly([slot]) ? "that" : `the ${slotName(slot, itemSlots)}`;
+    return `${name} saved. Equip gear in ${place} slot to show it.`;
+  }
   return `${name} ${itemId ? "shown on" : "removed from"} ${slotName(slot, itemSlots)}`;
 };
 
