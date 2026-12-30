@@ -420,13 +420,6 @@ export const rarityTextClass: Record<ItemRarity, string> = {
   LEGENDARY: "text-amber-700 dark:text-amber-300",
 };
 
-/** "Hand", "Item", … for gear; the item type for everything else. */
-export const slotLabel = (userItem: UserItemWithRelations) => {
-  const value =
-    userItem.item.slot === "NONE" ? userItem.item.itemType : userItem.item.slot;
-  return capitalizeFirstLetter(value);
-};
-
 /** An item's kind after its rarity: "Dagger", "Meal", "Card pack", or a card's own kind. */
 export const kindLabel = (userItem: Pick<UserItemWithRelations, "item">) =>
   userItem.item.itemType === "CARD"
@@ -548,10 +541,9 @@ const tilePlace = (userItem: UserItemWithRelations) => {
   const { item } = userItem;
   if (item.itemType === "CARD") return cardKindLabel(userItem);
   if (isKessenPackId(item.id)) return "Card pack";
-  if (item.slot !== "ITEM") return slotLabel(userItem);
-  return showsItemLevelBadge(item)
-    ? itemPlaceName(item)
-    : capitalizeFirstLetter(item.itemType);
+  return item.slot === "NONE" || (item.slot === "ITEM" && !showsItemLevelBadge(item))
+    ? capitalizeFirstLetter(item.itemType)
+    : itemPlaceName(item);
 };
 
 interface ItemCardProps {

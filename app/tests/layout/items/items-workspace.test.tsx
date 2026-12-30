@@ -1851,7 +1851,7 @@ const withoutThird = sixPills.map((ui) =>
 const inThird = (id: string) => (ui: UserItemWithRelations) =>
   ui.id === id ? { ...ui, equipped: "ITEM_3" as const } : ui;
 
-it("keeps six pouch places and the open list when one of six other items comes off", () => {
+it("keeps the pouch list after unequipping until Auto equip fills it with an accessory", () => {
   const ring = accessory("Moon Ring");
   const { rerender } = renderWorkspace({ userItems: [...sixPills, ring] });
   openChange("ITEM_3");
@@ -1870,9 +1870,11 @@ it("keeps six pouch places and the open list when one of six other items comes o
   rerender({ userItems: free.map(inThird("Pill 3")) });
   expect(nameOf("ITEM_3")).toBe("Pouch 3: Pill 3");
   rerender({ userItems: free });
-  // The accessory makes the place its own and shows first.
+  expect(slotList("Pouch 3")).not.toBeNull();
+  // Auto equip changes the slot outside the open list.
   rerender({ userItems: free.map(inThird("Moon Ring")) });
   expect(nameOf("ITEM_3")).toBe("Accessory: Moon Ring");
+  expect(itemPanel()).toBeNull();
   expect(nameOf("ITEM_6")).toBe("Pouch 5: Pill 6");
 });
 
@@ -1950,19 +1952,6 @@ it("keeps six pouch places when a potion leaves by its card, for this loadout al
     rerender({ userItems: left, userData: onLoadout(loadout) });
     expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
   }
-});
-
-it("closes a pouch list when Auto equip puts an accessory in its slot", () => {
-  const ring = accessory("Moon Ring");
-  const free = [...withoutThird, ring];
-  const { rerender } = renderWorkspace({ userItems: [...sixPills, ring] });
-  openChange("ITEM_3");
-  unequipListed();
-  rerender({ userItems: free });
-  expect(slotList("Pouch 3")).not.toBeNull();
-  rerender({ userItems: free.map(inThird("Moon Ring")) });
-  expect(nameOf("ITEM_3")).toBe("Accessory: Moon Ring");
-  expect(itemPanel()).toBeNull();
 });
 
 it("closes the list of an accessory equipped from it once its slot is pouch again", () => {
@@ -2064,21 +2053,13 @@ it("has an accessory place again once everything is unequipped, down from any nu
   expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
 });
 
-it("forgets an unequip the server refused", () => {
+it("closes the pouch list on a remote gear change after a refused unequip", () => {
   const { rerender } = renderWorkspace({ userItems: sixPills });
   openChange("ITEM_3");
   unequipListed(false);
   expect(slotList("Pouch 3")).not.toBeNull();
   expect(nameOf("ITEM_3")).toBe("Pouch 3: Pill 3");
-  act(() => fireEvent.click(screen.getByRole("button", { name: "Close Change item" })));
   // Gear changed elsewhere is laid out as on opening the page.
-  rerender({ userItems: withoutThird });
-  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
-});
-
-it("closes a pouch list rather than turning it into the accessory's", () => {
-  const { rerender } = renderWorkspace({ userItems: sixPills });
-  openChange("ITEM_3");
   rerender({ userItems: withoutThird });
   expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
   expect(itemPanel()).toBeNull();
