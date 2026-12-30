@@ -3,6 +3,11 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { RewardChoiceModal } from "@/layout/RewardChoice";
 import type { RewardChoiceDisplay } from "@/validators/rewards";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
 type Card = RewardChoiceDisplay["cards"][number];
@@ -10,7 +15,7 @@ let cards: Card[];
 const claim = vi.fn();
 
 beforeEach(() => {
-  globalThis.CustomEvent = window.CustomEvent;
+  installBrowserGlobals({ events: ["CustomEvent"] });
   claim.mockClear();
   cards = [
     rewardCard({ name: "Potion", amount: 3, rarity: "EPIC", image: "/potion.webp" }),
@@ -38,9 +43,11 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
   vi.restoreAllMocks();
+  restoreBrowserGlobals();
 });
 
 it("shows an item's picture, rarity word and quantity", () => {
