@@ -169,6 +169,14 @@ it("defers an arrival prompt until the retained sector is visible", () => {
     npcDialog: null,
     logbookModalQuestId: null as string | null,
     liveQuestId: undefined,
+    encounter: null as string | { post: string } | null,
+    get deferNpcArrival() {
+      return runInScope(
+        block("  const deferNpcArrival =", "  const userSector =") +
+          "\nreturn deferNpcArrival;",
+        this,
+      );
+    },
     isInteracting: false,
     canAttemptAwakeAction: () => true,
     isBlockingPopupOpen: false,
@@ -192,6 +200,10 @@ it("defers an arrival prompt until the retained sector is visible", () => {
   expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
   expect(scope.lastPromptedPlacementIdRef.current).toBeNull();
   scope.logbookModalQuestId = null;
+  scope.encounter = { post: "field:salvage" };
+  updatePositionActions();
+  expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
+  scope.encounter = "walking";
   updatePositionActions();
   expect(scope.offerNpcArrival).toHaveBeenCalledWith(npc);
 });

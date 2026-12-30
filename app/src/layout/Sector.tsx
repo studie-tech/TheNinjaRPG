@@ -829,6 +829,10 @@ const Sector = (props: SectorProps) => {
     encounterQuest && isVillageAssignment(encounterQuest, profile)
       ? encounterQuest.id
       : undefined;
+  const deferNpcArrival = !!(
+    (logbookModalQuestId && logbookModalQuestId !== liveQuestId) ||
+    (encounter && encounter !== "walking")
+  );
   const userSector = userData?.sector;
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
@@ -2662,7 +2666,7 @@ const Sector = (props: SectorProps) => {
       isInteracting ||
       !canAttemptAwakeAction(userRef.current) ||
       npcDialog ||
-      (logbookModalQuestId && logbookModalQuestId !== liveQuestId) ||
+      deferNpcArrival ||
       isBlockingPopupOpen
     )
       return;
@@ -2696,8 +2700,7 @@ const Sector = (props: SectorProps) => {
     locationGroups,
     arrivalNpc,
     npcDialog,
-    logbookModalQuestId,
-    liveQuestId,
+    deferNpcArrival,
     isInteracting,
     isBlockingPopupOpen,
     userData?.status,
@@ -4118,7 +4121,7 @@ const Sector = (props: SectorProps) => {
         />
       )}
       {/* Hunting can receive focus later without dismissing this NPC arrival. */}
-      {props.isActive && arrivalNpc && (
+      {props.isActive && !deferNpcArrival && arrivalNpc && (
         <Modal
           isOpen={!!arrivalNpc}
           dismissOnInteractOutside={false}
