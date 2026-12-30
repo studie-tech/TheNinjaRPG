@@ -1,7 +1,7 @@
 "use client";
 
 import { noCase } from "change-case";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   ArrowDown,
   ArrowRight,
@@ -21,7 +21,6 @@ import {
   type LucideIcon,
   MapPin,
   RotateCcw,
-  ScrollText,
   ShieldCheck,
   Swords,
   Target,
@@ -64,6 +63,7 @@ import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { bankAccessBlockMessage } from "@/libs/bank";
 import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { getRewardPreview } from "@/libs/objectives";
 import {
   buildDashboardCatalogue,
@@ -100,6 +100,7 @@ type DashboardSectionId = (typeof dashboardSections)[number];
 /** Summarize actionable progress, rewards and the current occupation in reorderable sections. */
 export default function ProfileDashboard({ settings }: { settings?: React.ReactNode }) {
   const { data: userData, timeDiff } = useRequiredUserData();
+  const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const academyQuestIds = useAtomValue(academyQuestIdsAtom);
   const utils = api.useUtils();
   const { sectorVillage, isLoading: isLoadingSector } = useSectorVillage(userData);
@@ -278,6 +279,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
     catalogue.find((entry) => entry.availability === "available") ?? catalogue[0];
   const occupationLine = describeOccupationLine({
     occupation: userData.occupation,
+    canReturnToSite: !isTutorialActive(userData),
     craftingUser: userData,
     now,
     quests: userData.userQuests,
@@ -720,7 +722,11 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
                   restriction={
                     userData.occupation === "CRAFTING" ? occupationLine.detail : null
                   }
-                  href="/occupation"
+                  href={occupationLine.travelHref ?? "/occupation"}
+                  onNavigate={() => {
+                    if (occupationLine.travelHref)
+                      setConfirmedTravelHref(occupationLine.travelHref);
+                  }}
                   icon={rowActionIcons[occupationLine.action]}
                 >
                   {occupationLine.action}
@@ -1170,7 +1176,8 @@ function SectionHeader({
 
 const rowActionIcons: Record<OccupationAction, LucideIcon> = {
   "Start a job": Briefcase,
-  "Pick a quest": ScrollText,
+  "Open Jobs": Briefcase,
+  "Return to site": MapPin,
   "Open quest": BookOpen,
   View: Eye,
   "Start crafting": Hammer,
@@ -1180,6 +1187,7 @@ const rowActionIcons: Record<OccupationAction, LucideIcon> = {
 
 function RowAction({
   href,
+  onNavigate,
   icon: Icon,
   children,
   variant = "outline",
@@ -1191,6 +1199,7 @@ function RowAction({
   restriction?: string | null;
   restrictionLabel?: string;
   href?: string;
+  onNavigate?: () => void;
   icon: React.ComponentType<{ className?: string }>;
   children: React.ReactNode;
   variant?: "default" | "outline";
@@ -1209,7 +1218,9 @@ function RowAction({
   if (href && !disabled) {
     return (
       <Button asChild size="sm" variant={variant} className={className}>
-        <Link href={href}>{content}</Link>
+        <Link href={href} onNavigate={onNavigate}>
+          {content}
+        </Link>
       </Button>
     );
   }

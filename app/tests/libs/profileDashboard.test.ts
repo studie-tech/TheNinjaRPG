@@ -492,7 +492,7 @@ describe("describeOccupationLine", () => {
     expect(line.progress).toBeCloseTo(37.5);
   });
 
-  it("asks for a quest when the occupation has none", () => {
+  it("points an idle hunter at wildlife in Jobs despite an unrelated quest", () => {
     expect(
       describeOccupationLine({
         occupation: "HUNTER",
@@ -508,8 +508,8 @@ describe("describeOccupationLine", () => {
       }),
     ).toMatchObject({
       label: "Hunter",
-      title: "No hunting quest",
-      action: "Pick a quest",
+      title: "Track wildlife",
+      action: "Open Jobs",
     });
   });
 
@@ -567,7 +567,7 @@ describe("describeOccupationLine", () => {
         ],
         trackers: [occupationTracker("current", "herbs", 3, false)],
       }).detail,
-    ).toBe("Herbs Gathered · 3 of 8");
+    ).toBe("Bonus Materials Gathered · 3 of 8");
   });
 
   it("names the item on a crafter's bench", () => {

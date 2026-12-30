@@ -88,6 +88,76 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("offers Jobs for an idle gatherer", () => {
+  vi.spyOn(userContext, "useRequiredUserData").mockReturnValue({
+    data: { ...user, occupation: "GATHERING", tutorialOn: false },
+    timeDiff: 0,
+  } as never);
+  render(<ProfileDashboard />);
+  expect(screen.getByText("Gather plants and mine ore")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open Jobs" }).getAttribute("href")).toBe(
+    "/occupation",
+  );
+});
+
+it.each([
+  { tutorialOn: false, hideLocation: false, latitude: 0, returns: true },
+  { tutorialOn: true, hideLocation: false, latitude: 0, returns: false },
+  { tutorialOn: false, hideLocation: false, latitude: undefined, returns: false },
+  { tutorialOn: false, hideLocation: true, latitude: 0, returns: false },
+])(
+  "offers a saved site only when travel is available (%o)",
+  ({ tutorialOn, hideLocation, latitude, returns }) => {
+    const objective = {
+      id: "ore",
+      task: "collect_item",
+      item_name: "Copper Ore",
+      hideLocation,
+      sector: 724,
+    };
+    vi.spyOn(userContext, "useRequiredUserData").mockReturnValue({
+      data: {
+        ...user,
+        occupation: "GATHERING",
+        tutorialOn,
+        tutorialStep: 0,
+        userQuests: [
+          {
+            questId: "copper",
+            quest: {
+              name: "Copper Gathering",
+              questType: "gathering",
+              content: { objectives: [objective] },
+            },
+          },
+        ],
+        questData: [
+          {
+            id: "copper",
+            fieldWork: { historyId: "run", startedAt: now, mapId: "map", revision: 5 },
+            goals: [{ id: "ore", sector: 301, longitude: 0, latitude }],
+          },
+        ],
+      },
+      timeDiff: 0,
+    } as never);
+    render(<ProfileDashboard />);
+    const link = screen.queryByRole("link", { name: "Return to site" });
+    if (returns) {
+      expect(screen.getByText("Sector 301 · 0,0")).toBeTruthy();
+      expect(link?.getAttribute("href")).toBe(
+        "/travel?sector=301&longitude=0&latitude=0",
+      );
+    } else {
+      expect(link).toBeNull();
+      expect(screen.queryByText("Sector 301 · 0,0")).toBeNull();
+      expect(screen.getByRole("link", { name: "Open Jobs" }).getAttribute("href")).toBe(
+        "/occupation",
+      );
+    }
+  },
+);
+
 it("links an in-progress imbuement to the occupation page where imbuing runs", () => {
   render(<ProfileDashboard />);
   const row = screen.getByText("Imbuing").closest("div")!.parentElement!;
