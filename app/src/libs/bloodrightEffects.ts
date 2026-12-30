@@ -117,9 +117,10 @@ export type BloodrightGain = { label: string; amount: string };
 
 /** The effect's name; fields other than its strength are named after it. */
 const gainLabel = ({ tag, field, mode }: BloodrightChange) => {
+  const name = PERCENTAGE_FIELDS.get(field) ?? field;
   const parts = STRENGTH_FIELDS.includes(field)
     ? []
-    : field.split(".").filter((part) => !/^\d+$/.test(part));
+    : name.split(".").filter((part) => !/^\d+$/.test(part));
   // Field names are camel case: "delayRounds" reads as "Delay Rounds".
   const words = parts.flatMap((part) => part.split(/(?=[A-Z])/));
   // Flat health already carries HP in the amount. A percentage can also mean shield power.
@@ -131,7 +132,9 @@ const gainLabel = ({ tag, field, mode }: BloodrightChange) => {
 
 const gainAmount = ({ tag, field, mode, value }: BloodrightChange) => {
   const isPercentage =
-    (field === "power" || field === "powerPerLevel") && getEffectPowerUnit(tag) === "%";
+    PERCENTAGE_FIELDS.has(field) ||
+    ((field === "power" || field === "powerPerLevel") &&
+      getEffectPowerUnit(tag) === "%");
   const amount = `+${value.toLocaleString("en-US", { maximumSignificantDigits: 15 })}`;
   const perLevel = field === "powerPerLevel" ? " per level" : "";
   // A percentage of a percentage would read as added points without saying so.
@@ -143,6 +146,13 @@ const gainAmount = ({ tag, field, mode, value }: BloodrightChange) => {
 
 /** Fields that are the effect's own strength, so its name alone describes them. */
 const STRENGTH_FIELDS = ["power", "powerPerLevel", "health"];
+
+/** These fields always use percentages, so their labels leave the unit to the amount. */
+const PERCENTAGE_FIELDS = new Map([
+  ["absorbPercentage", "absorption"],
+  ["damageBonusPercent", "damageBonus"],
+  ["robPercentage", "amount"],
+]);
 
 export type BloodrightJutsuIdentity = Pick<
   Jutsu,

@@ -17,9 +17,12 @@ import { bloodrightOptionSchema } from "@/validators/bloodright";
 import type { ZodAllTags } from "@/validators/combat";
 import {
   AfterburnTag,
+  BarrierTag,
+  CurseTag,
   DamageTag,
   HealPreventTag,
   HealTag,
+  RobTag,
   ShieldTag,
   StunTag,
 } from "@/validators/combat";
@@ -339,6 +342,24 @@ describe("Bloodright gains shown to players", () => {
     expect(
       read({ tag: AfterburnTag.parse({ power: 25 }), mode: "PERCENT", value: 10 }),
     ).toBe("Afterburn +10% of its value");
+  });
+  it("distinguishes flat and relative gains on percentage fields beyond power", () => {
+    for (const [field, tag, label] of [
+      [
+        "damageBonusPercent",
+        CurseTag.parse({ damageBonusPercent: 20 }),
+        "Curse Damage Bonus",
+      ],
+      ["robPercentage", RobTag.parse({ robPercentage: 20 }), "Rob Amount"],
+      [
+        "absorbPercentage",
+        BarrierTag.parse({ absorbPercentage: 20 }),
+        "Barrier Absorption",
+      ],
+    ] as const) {
+      expect(read({ tag, field })).toBe(`${label} +5%`);
+      expect(read({ tag, field, mode: "PERCENT" })).toBe(`${label} +5% of its value`);
+    }
   });
   it("keeps small gains and percentage changes to level scaling distinct", () => {
     expect(read({ field: "powerPerLevel", value: 0.0001 })).toBe(
