@@ -171,7 +171,7 @@ export const raidsRouter = createTRPCRouter({
       return {
         raids: completedRaids.map((raid) => {
           const raidData = getRaidObjectiveData(raid);
-          const bossDefeated = (raid.raidBossCurrentHealth ?? 0) <= 0;
+          const bossDefeated = (raid.raidBossCurrentHealth ?? 1) <= 0;
           const timeExpired = raid.raidEndsAt ? raid.raidEndsAt < now : false;
 
           return {
@@ -291,7 +291,9 @@ export const raidsRouter = createTRPCRouter({
         raid: {
           ...toRaidSummary(raid, raidData),
           successDescription:
-            (raid.raidBossCurrentHealth ?? 1) <= 0 ? raid.successDescription : null,
+            !raid.hidden && (raid.raidBossCurrentHealth ?? 1) <= 0
+              ? raid.successDescription
+              : null,
           raidChatConversationId: chatMembership ? raidChatConversationId : null,
         },
         participation,

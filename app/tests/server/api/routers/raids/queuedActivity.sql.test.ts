@@ -48,6 +48,36 @@ describeWithDatabase("queued activity", () => {
     resetServerModuleStubs();
   });
 
+  it("only reveals the ending for a published victory", async () => {
+    const client = await callerFor(raidsRouter, "queued");
+    const cases = [
+      { id: "sealed", hidden: true, raidBossCurrentHealth: 0 },
+      { id: "live", hidden: false, raidBossCurrentHealth: 200 },
+      { id: "won", hidden: false, raidBossCurrentHealth: 0 },
+      {
+        id: "expired",
+        hidden: false,
+        raidBossCurrentHealth: null,
+        raidEndsAt: new Date(0),
+      },
+    ];
+    await insertQuests(
+      cases.map((row) => ({
+        ...row,
+        questType: "raid" as const,
+        successDescription: "The pass is clear.",
+      })),
+    );
+    for (const { id } of cases) {
+      const { raid } = await client.getRaidDetails({ questId: id });
+      expect(raid?.successDescription).toBe(id === "won" ? "The pass is clear." : null);
+    }
+    const { raids } = await client.getCompletedRaids();
+    expect(raids.find((r) => r.id === "expired")?.completionStatus).toBe(
+      "time_expired",
+    );
+  });
+
   const seat = async (battleType?: BattleType) => {
     const db = await getTestDatabase();
     await db.insert(mpvpBattleUser).values({
