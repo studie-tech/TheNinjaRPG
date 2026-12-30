@@ -556,15 +556,16 @@ export const settleCraftingQueue = async (
   const lastFinish = latestDate(crafting.map((row) => row.craftingFinishedAt));
   // Profile and battle reads already have this catalogue. A manual start needs it
   // only for a due craft, before taking the queue lock.
-  const milestones =
-    (!lastFinish || lastFinish <= now) &&
-    waiting.some(({ item }) => item && item.itemType !== "MEAL")
-      ? (achievements ?? (await fetchAchievementCatalogue(client))).filter((quest) =>
-          quest.content.objectives.some(
-            (objective) => objective.task === "items_crafted",
-          ),
-        )
+  const catalogue =
+    (!lastFinish || lastFinish <= now) && waiting.some(({ item }) => item)
+      ? (achievements ?? (await fetchAchievementCatalogue(client)))
       : [];
+  const forTask = (task: "cook_meal" | "items_crafted") =>
+    catalogue.filter((quest) =>
+      quest.content.objectives.some((objective) => objective.task === task),
+    );
+  const meals = forTask("cook_meal");
+  const crafts = forTask("items_crafted");
   return settleWaitingJobs({
     client,
     userId,
@@ -591,7 +592,7 @@ export const settleCraftingQueue = async (
           startsAt,
           average,
           learned ?? [],
-          milestones,
+          entry.item?.itemType === "MEAL" ? meals : crafts,
         );
       };
     },
@@ -931,12 +932,10 @@ const startQueuedCraft = async (
   // Rollback retains the queue receipt and its reserved materials on insert failure.
   await insertUserItems(client, outputs);
   if (entry.item.itemType === "MEAL") {
-    // Most players have no quest asking for meals, and their questData stays untouched.
-    if (hasOpenTask(user, "cook_meal")) {
-      await updateQueueOwner(client, user, {
-        trackers: [{ task: "cook_meal", increment: 1 }],
-      });
-    }
+    await updateQueueOwner(client, user, {
+      trackers: [{ task: "cook_meal", increment: 1 }],
+      milestones,
+    });
     await insertUserCookingJobForStartQueuedCraft(
       client,
       {
@@ -1023,6 +1022,14 @@ const updateQueueOwner = async (
     if (changes.milestones?.length) {
       user.userQuests.push(...mockAchievementHistoryEntries(changes.milestones, user));
     }
+    // A meal awards XP on completion. Its only possible start-time write is
+    // quest progress, including a first credit for an unstarted achievement.
+    if (
+      trackers.length === 1 &&
+      trackers[0]?.task === "cook_meal" &&
+      !hasOpenTask(user, "cook_meal")
+    )
+      return;
     const questData = filterQuestTrackersForDbPersist(
       getNewTrackers(user, trackers).trackers,
       user,

@@ -32,6 +32,7 @@ import {
   settleCraftingQueue,
   settleJutsuTrainingQueue,
 } from "@/server/utils/userQueue";
+import { SimpleObjective } from "@/validators/objectives";
 import type { MasteryTrainingQueueEntry } from "@/validators/train";
 import {
   insertItems,
@@ -1146,6 +1147,42 @@ describeWithDatabase("queued meal quest progress", () => {
     expect(result).toBe(1);
     expect(questDataWrites(statements)).toEqual([]);
   });
+
+  it.each([false, true])(
+    "credits a queued meal to each lifetime tier once (assigned %s)",
+    async (assigned) => {
+      await insertUser(CRAFTER);
+      const questId = "cook-milestones";
+      const questType = "achievement";
+      const objectives = [2, 4].map((value) =>
+        SimpleObjective.parse({ id: `meal-${value}`, task: "cook_meal", value }),
+      );
+      await insertQuests([
+        {
+          id: questId,
+          questType,
+          hidden: false,
+          consecutiveObjectives: false,
+          content: { objectives },
+        },
+      ]);
+      if (assigned)
+        await insertQuestHistory([
+          { id: "assigned", userId: USER_ID, questId, questType },
+        ]);
+      const database = await queueDueMeal();
+      const counts = await Promise.all([
+        settleCraftingQueue(database, USER_ID),
+        settleCraftingQueue(database, USER_ID),
+      ]);
+      expect(counts[0] + counts[1]).toBe(1);
+      expect(
+        (await readUser()).questData
+          ?.find((t) => t.id === questId)
+          ?.goals.map((g) => g.value),
+      ).toEqual([1, 1]);
+    },
+  );
 
   it("counts the meal for a quest that asks for one", async () => {
     await insertUser(CRAFTER);
