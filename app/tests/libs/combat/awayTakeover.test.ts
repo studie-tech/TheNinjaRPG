@@ -146,19 +146,26 @@ describe("defendAwayPlayer", () => {
     expect(battle.roundStartAt.getTime()).toBe(now);
   });
 
-  it("limits restarts within a round and counts afresh in the next", () => {
-    const battle = mkBattle({ defender: { isAutoCombat: true, isAwayTakeover: true } });
-    let now = TURN_START;
-    for (let i = 0; i < AWAY_TURN_RESTARTS; i++) {
+  it.each(["active", "idle"])(
+    "preserves an %s turn through the restart limit and resets it next round",
+    (activity) => {
+      const battle = mkBattle({
+        defender: { isAutoCombat: true, isAwayTakeover: true },
+      });
+      if (activity === "active") battle.updatedAt = new Date(TURN_START + 1);
+      let now = TURN_START;
+      for (let i = 0; i < AWAY_TURN_RESTARTS; i++) {
+        now += EXPIRED;
+        expect(defendAwayPlayer(battle, now)?.missed).toBeDefined();
+        expect(battle.roundStartAt.getTime()).toBeGreaterThanOrEqual(now - 1);
+        expect(battle.updatedAt > battle.roundStartAt).toBe(activity === "active");
+      }
       now += EXPIRED;
+      expect(defendAwayPlayer(battle, now)).toBeUndefined();
+      battle.round += 1;
       expect(defendAwayPlayer(battle, now)).toBeDefined();
-      expect(battle.roundStartAt.getTime()).toBe(now);
-    }
-    now += EXPIRED;
-    expect(defendAwayPlayer(battle, now)).toBeUndefined();
-    battle.round += 1;
-    expect(defendAwayPlayer(battle, now)).toBeDefined();
-  });
+    },
+  );
 
   it("lets the turn of a player on auto combat by choice time out", () => {
     const battle = mkBattle({ defender: { isAutoCombat: true } });

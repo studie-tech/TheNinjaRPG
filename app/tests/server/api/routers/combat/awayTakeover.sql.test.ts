@@ -209,6 +209,7 @@ describeWithDatabase("an attacked player who never shows up", () => {
       await defender.toggleAutoCombat({ battleId: BATTLE, enabled: false }),
     ).toMatchObject({ success: true });
     const row = await stored();
+    expect(row.updatedAt).toEqual(row.roundStartAt);
     expect(defenderOf(row)).toMatchObject({ isAutoCombat: false, isPresent: true });
     expect(defenderOf(row)?.isAwayTakeover).toBeUndefined();
     // Idle again for longer than the limit, but known to be there
@@ -227,7 +228,9 @@ describeWithDatabase("an attacked player who never shows up", () => {
     const defender = await callerFor(combatRouter, "defender");
     await attacker.getBattle({ battleId: BATTLE });
     await defender.toggleAutoCombat({ battleId: BATTLE, enabled: true });
-    const saved = defenderOf(await stored());
+    const row = await stored();
+    expect(row.updatedAt).toEqual(row.roundStartAt);
+    const saved = defenderOf(row);
     expect(saved).toMatchObject({ isAutoCombat: true, isPresent: true });
     expect(saved?.isAwayTakeover).toBeUndefined();
   });

@@ -1298,8 +1298,8 @@ export const AutoBattleTypes: readonly BattleType[] = ["KAGE_AI", "CLAN_CHALLENG
  * lobbies put human attackers against human defenders and which counts as an
  * act of war (it lifts the attacker's immunity like a PvP attack). Only a
  * player's separate opt-in defaultPvpAutoCombat starts them on auto, so nobody
- * attacks other players unattended by default. A defender who never shows up is
- * handed to their AI during the fight (libs/combat/awayTakeover.ts). SHRINE_WAR
+ * attacks other players unattended by default. Only in open-world COMBAT does the
+ * AI take over for an absent defender (libs/combat/awayTakeover.ts). SHRINE_WAR
  * stays out of PvpBattleTypes because that list also drives the lobby timer,
  * initiative order and PvP rewards, which shrine battles deliberately do not share.
  */

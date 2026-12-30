@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { Battle } from "@/drizzle/schema";
+import { AWAY_TAKEOVER_SECONDS } from "@/libs/combat/constants";
 import type { CompleteBattle } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { combatRouter } from "@/server/api/routers/combat";
@@ -60,26 +61,44 @@ describe("combat lobby readiness retries", () => {
     },
   );
 
-  it("keeps a late press through a concurrent update without restarting the turn", async () => {
-    const lobby = makeLobby((state, attempt) => {
-      if (attempt > 1) return false;
-      state.saved!.version++;
-      return true;
-    });
-    const turnStart = new Date(Date.now() - 1_000);
-    const [player, opponent] = lobby.saved!.usersState;
-    Object.assign(lobby.saved!, { battleType: "COMBAT", roundStartAt: turnStart });
-    Object.assign(player!, { isAi: false, direction: "right", isAggressor: false });
-    Object.assign(opponent!, { isAi: false, direction: "left", isAggressor: true });
-    expect((await lobby.ready()).success).toBe(true);
-    expect(lobby.write).toHaveBeenCalledTimes(2);
-    expect(lobby.saved!.usersState[0]).toMatchObject({
-      isPresent: true,
-      iAmHere: false,
-    });
-    expect(lobby.saved!.roundStartAt).toEqual(turnStart);
-    expect(Pusher.prototype.trigger).toHaveBeenCalledTimes(1);
-  });
+  it.each(["unrelated update", "away takeover", "voluntary auto combat"] as const)(
+    "rechecks a late Ready press after a concurrent %s",
+    async (change) => {
+      const lobby = makeLobby((state, attempt) => {
+        if (attempt > 1) return false;
+        const saved = state.saved!;
+        saved.version++;
+        if (change !== "unrelated update") {
+          saved.usersState[0]!.isAutoCombat = true;
+          if (change === "away takeover") saved.usersState[0]!.isAwayTakeover = true;
+          else saved.usersState[0]!.isPresent = true;
+        }
+        return true;
+      });
+      const turnStart = new Date(Date.now() - AWAY_TAKEOVER_SECONDS * 1000);
+      const [player, opponent] = lobby.saved!.usersState;
+      Object.assign(lobby.saved!, {
+        battleType: "COMBAT",
+        roundStartAt: turnStart,
+        updatedAt: turnStart,
+      });
+      Object.assign(player!, { isAi: false, direction: "right", isAggressor: false });
+      Object.assign(opponent!, { isAi: false, direction: "left", isAggressor: true });
+      expect(await lobby.ready()).toMatchObject({
+        success: true,
+        message: "The fight has already started. You are marked as present.",
+      });
+      const voluntary = change === "voluntary auto combat";
+      expect(lobby.write).toHaveBeenCalledTimes(voluntary ? 1 : 2);
+      const saved = lobby.saved!.usersState[0]!;
+      expect(saved).toMatchObject({ isPresent: true, iAmHere: false });
+      expect(!!saved.isAutoCombat).toBe(voluntary);
+      expect(saved.isAwayTakeover).toBeUndefined();
+      expect(lobby.saved!.roundStartAt).toEqual(turnStart);
+      expect(lobby.saved!.updatedAt).toEqual(turnStart);
+      expect(Pusher.prototype.trigger).toHaveBeenCalledTimes(voluntary ? 0 : 1);
+    },
+  );
 
   it("stops after three conflicts without broadcasting an unsaved readiness change", async () => {
     const lobby = makeLobby((state) => {

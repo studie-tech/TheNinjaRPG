@@ -94,7 +94,11 @@ export const defendAwayPlayer = (battle: CompleteBattle, now: number) => {
     const last = missed.awayTurnRestarts;
     const count = last?.round === round ? last.count + 1 : 1;
     missed.awayTurnRestarts = { round, count };
-    battle.roundStartAt = new Date(now);
+    // Keep an action already taken this turn visible to the idle-effect check.
+    // The battle timestamps have millisecond precision.
+    const acted = battle.updatedAt > battle.roundStartAt;
+    battle.roundStartAt = new Date(acted ? now - 1 : now);
+    if (acted) battle.updatedAt = new Date(now);
   }
   return takenOver || missed ? { takenOver, missed } : undefined;
 };

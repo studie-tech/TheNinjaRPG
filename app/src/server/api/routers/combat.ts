@@ -1988,49 +1988,38 @@ export const combatRouter = createTRPCRouter({
         // Guard
         if (!userBattle) return errorResponse("You are not in a battle");
         if (!user) return errorResponse("You are not in this battle");
-        if (new Date() > userBattle.roundStartAt) {
-          // A press that lands after the countdown still shows the player is there
-          if (isDefendedWhileAway(userBattle, user)) {
-            user.isPresent = true;
-            userBattle.version = userBattle.version + 1;
-            const saved = await updateBattleForIAmHere(ctx.drizzle, userBattle, input);
-            if (saved.rowsAffected === 0) {
-              userBattle = await fetchBattle(ctx.drizzle, input.battleId);
-              continue;
-            }
-            announceLobbyChange(userBattle);
+        const started = user.isAwayTakeover || new Date() > userBattle.roundStartAt;
+        const lateMessage = "The fight has already started. You are marked as present.";
+        if (started) {
+          // A takeover can win the version race with Ready. Give control back
+          // only when the AI started defending the player automatically.
+          if (user.isAwayTakeover) setAutoCombat(userBattle, user, false);
+          else if (!isDefendedWhileAway(userBattle, user))
+            return { success: true, message: user.isPresent ? lateMessage : "" };
+          user.isPresent = true;
+        } else {
+          if (user.iAmHere)
             return {
               success: true,
-              message: "The fight has already started. You are marked as present.",
+              message: "",
+              battle: maskBattle(userBattle, ctx.userId),
             };
+
+          user.iAmHere = true;
+          userBattle.updatedAt = new Date();
+          if (userBattle.usersState.every((u) => u.iAmHere)) {
+            userBattle.createdAt = new Date();
+            userBattle.roundStartAt = new Date();
           }
-          return { success: true, message: "" };
         }
-
-        // Check if user is already marked as here
-        if (user.iAmHere)
-          return {
-            success: true,
-            message: "",
-            battle: maskBattle(userBattle, ctx.userId),
-          };
-
-        // Pre-Mutate
-        user.iAmHere = true;
-        userBattle.updatedAt = new Date();
-        userBattle.version = userBattle.version + 1;
-        const allHere = userBattle.usersState.every((u) => u.iAmHere);
-
-        if (allHere) {
-          userBattle.createdAt = new Date();
-          userBattle.roundStartAt = new Date();
-        }
+        userBattle.version += 1;
 
         // Mutate
         const result = await updateBattleForIAmHere(ctx.drizzle, userBattle, input);
 
         if (result.rowsAffected > 0) {
           announceLobbyChange(userBattle);
+          if (started) return { success: true, message: lateMessage };
           return {
             success: true,
             message: "",
@@ -2178,13 +2167,12 @@ export const combatRouter = createTRPCRouter({
           }
         }
 
-        // Pre-Mutate. Choosing who fights shows the player is there, so their AI does
-        // not take over for them again.
+        // A handover during protection or away defense must preserve whether
+        // the actor has already ticked their effects this turn.
+        if (!userBattle.extraState.protection && !user.isAwayTakeover)
+          userBattle.updatedAt = new Date();
         setAutoCombat(userBattle, user, input.enabled);
         user.isPresent = true;
-        // Protection uses updatedAt to decide whether the active actor already
-        // ticked their effects. A handover changes control without taking a turn.
-        if (!userBattle.extraState.protection) userBattle.updatedAt = new Date();
         userBattle.version = userBattle.version + 1;
 
         // Mutate
