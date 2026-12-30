@@ -1,10 +1,26 @@
 import { afterEach, expect, it } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
-import { Reward } from "@/layout/Objective";
+import { EventTimer, Reward } from "@/layout/Objective";
 import { QuestReward } from "@/validators/rewardPackages";
 import { ObjectiveReward } from "@/validators/rewards";
 
 afterEach(cleanup);
+
+it("distinguishes open-ended events from upcoming, timed and ended ones", () => {
+  const timer = (startsAt: string | null, endsAt: string | null) => (
+    <EventTimer quest={{ startsAt, endsAt }} />
+  );
+  const view = render(timer("2000-01-01", null));
+  expect(view.container.textContent).toBe("");
+  view.rerender(timer(null, null));
+  expect(view.container.textContent).toBe("");
+  view.rerender(timer("2099-01-01", null));
+  expect(view.container.textContent).toContain("Starts in");
+  view.rerender(timer("2000-01-01", "2099-01-01"));
+  expect(view.container.textContent).toContain("Time Left");
+  view.rerender(timer(null, "2000-01-01"));
+  expect(view.container.textContent).toBe("Event Ended");
+});
 
 it("previews direct item alternatives beside a currency choice", () => {
   const reward = ObjectiveReward.parse({

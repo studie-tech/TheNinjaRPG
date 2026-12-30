@@ -652,14 +652,11 @@ export const Reward: React.FC<RewardProps> = (props) => {
 };
 
 interface EventTimerProps {
-  quest: Quest;
+  quest: Pick<Quest, "startsAt" | "endsAt">;
 }
 
 export const EventTimer: React.FC<EventTimerProps> = (props) => {
   const { quest } = props;
-
-  // If the quest is permanent
-  if (!quest.endsAt && !quest.startsAt) return null;
 
   const now = new Date();
   const startDate = quest.startsAt ? new Date(quest.startsAt) : null;
@@ -674,8 +671,9 @@ export const EventTimer: React.FC<EventTimerProps> = (props) => {
     );
   }
 
-  // If event has started but not ended
-  if (endDate && !hasEndDatePassed(quest.endsAt, now)) {
+  // An event with a start date alone stays open indefinitely.
+  if (!endDate) return null;
+  if (!hasEndDatePassed(quest.endsAt, now)) {
     return (
       <div>
         <b>Time Left: </b> <Countdown targetDate={endDate} />
