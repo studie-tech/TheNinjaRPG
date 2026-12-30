@@ -64,6 +64,32 @@ it("previews a jutsu alongside three item alternatives and a badge", () => {
   expect(view.container.textContent).not.toContain("option");
 });
 
+it("counts distinct titles across this reward and its packages", () => {
+  const reward = QuestReward.parse({
+    reward_money: 250000,
+    reward_seichi_silver: 2,
+    reward_titles: ["collector"],
+  });
+  const view = render(<Reward info={reward} />);
+  expect(
+    view.getByText("250000 Ryo, 1 Title, 2 Seichi Silver", { exact: false }),
+  ).toBeDefined();
+  const combined = QuestReward.parse({
+    ...reward,
+    reward_packages: [
+      {
+        id: "extra",
+        name: "Extra",
+        rewards: { reward_titles: ["collector", "artisan"] },
+      },
+    ],
+  });
+  view.rerender(<Reward info={combined} />);
+  expect(view.getByText("2 Titles", { exact: false })).toBeDefined();
+  view.rerender(<Reward info={ObjectiveReward.parse({ reward_badges: ["smith"] })} />);
+  expect(view.container.textContent).not.toContain("Title");
+});
+
 it("keeps a package's jutsu out of the direct choice count", () => {
   const reward = QuestReward.parse({
     reward_jutsus: ["flame", "frost"],

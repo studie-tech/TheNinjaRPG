@@ -593,6 +593,10 @@ export const Reward: React.FC<RewardProps> = (props) => {
     const count = new Set(info.reward_badges).size;
     rewards += `${rewards ? ", " : ""} ${count} ${count === 1 ? "Badge" : "Badges"}`;
   }
+  if (info?.reward_titles?.length) {
+    const count = new Set(info.reward_titles).size;
+    rewards += `${rewards ? ", " : ""} ${count} ${count === 1 ? "Title" : "Titles"}`;
+  }
   if (info?.reward_reputation) {
     rewards += `${rewards ? ", " : ""} ${info.reward_reputation} Reputation Points`;
   }
