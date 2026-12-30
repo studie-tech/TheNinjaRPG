@@ -47,6 +47,7 @@ import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
 import { buildRewardChoiceCards, formatRewardChoicePreview } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
+import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { cn } from "@/libs/shadui";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
@@ -331,6 +332,19 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     return null;
 
   if (isCompact) {
+    // Recap the visited sector, which can differ from a revised encounter site.
+    const clearedFight =
+      (props.questType === "story" || props.questType === "event") &&
+      !topic &&
+      parsed.task === "defeat_opponents" &&
+      parsed.completionOutcome === "Win" &&
+      parsed.sectorType === "specific" &&
+      parsed.locationType === "specific" &&
+      !parsed.overworldPlacementId &&
+      !resultOnly &&
+      !hiddenLocation &&
+      status?.sector !== undefined &&
+      isValidSectorId(status.sector);
     return (
       <p
         className={cn(
@@ -342,6 +356,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
         <span className="min-w-0">
           {titlePrefix}
           {title}
+          {clearedFight && ` · Sector ${status.sector}`}
         </span>
       </p>
     );

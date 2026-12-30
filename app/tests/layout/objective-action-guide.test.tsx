@@ -65,6 +65,47 @@ describe("objective action guide", () => {
       />,
     );
 
+  it("distinguishes cleared field fights by the sector the player visited", () => {
+    const recap = (sector?: number, overrides = {}, compact = true) => (
+      <Objective
+        compact={compact}
+        titlePrefix="Objective: "
+        objective={AllObjectives.parse({
+          id: "field",
+          task: "defeat_opponents",
+          sectorType: "specific",
+          locationType: "specific",
+          sector: 83,
+          longitude: 9,
+          latitude: 7,
+          ...overrides,
+        })}
+        questType="story"
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "field", done: true, sector }],
+        })}
+        checkRewards={vi.fn()}
+      />
+    );
+    const view = render(recap(254));
+    expect(view.container.textContent).toContain("Defeat · Sector 254");
+    expect(view.container.querySelector("a")).toBeNull();
+    view.rerender(recap(0));
+    expect(view.container.textContent).toContain("Defeat · Sector 0");
+    for (const card of [
+      recap(),
+      recap(254, { hideLocation: true }),
+      recap(254, { battleResultOnly: true }),
+      recap(254, { overworldPlacementId: "patrol" }),
+      recap(254, { completionOutcome: "Lose" }),
+      recap(254, {}, false),
+    ]) {
+      view.rerender(card);
+      expect(view.container.textContent).not.toContain("· Sector");
+    }
+  });
+
   it("offers a paused field fight in place and directions away from it", () => {
     const tile = { sector: 5, longitude: 2, latitude: 8 };
     const battle = AllObjectives.parse({
