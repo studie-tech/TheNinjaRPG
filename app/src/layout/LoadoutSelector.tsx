@@ -14,6 +14,7 @@ import {
 import { LOADOUT_NAME_MAX_LENGTH } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { useFocusAfterPending } from "@/hooks/useFocusAfterPending";
 import Loader from "@/layout/Loader";
 import { cn } from "@/libs/shadui";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -55,6 +56,9 @@ const LoadoutSelector = <T extends LoadoutData>(
   }));
   const { data, isFetching } = props.config.query;
   const { mutate: selectLoadout, isPending } = props.config.selectMutation;
+  // The page can hold the selector up for longer than the selection itself takes.
+  const isDisabled = isPending || !!props.disabled;
+  const { ref: triggerRef, expect: expectFocus } = useFocusAfterPending(isDisabled);
   const labelId = useId();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -86,6 +90,7 @@ const LoadoutSelector = <T extends LoadoutData>(
           : props.label || "Loadout",
       );
     } else {
+      expectFocus();
       selectLoadout({ id });
     }
   };
@@ -138,9 +143,10 @@ const LoadoutSelector = <T extends LoadoutData>(
             <Select
               value={selectedId ?? undefined}
               onValueChange={handleSelect}
-              disabled={isPending || props.disabled}
+              disabled={isDisabled}
             >
               <SelectTrigger
+                ref={triggerRef}
                 className={cn(controlClass, isLarge && "cursor-pointer")}
                 aria-label={props.label ? undefined : "Loadout"}
                 aria-describedby={props.describedBy}
@@ -227,9 +233,10 @@ const LoadoutSelector = <T extends LoadoutData>(
       >
         <PopoverTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
-            className={`flex min-w-0 items-center justify-between rounded-md border border-input bg-background text-left disabled:cursor-not-allowed ${chipClass} ${isPending || props.disabled ? "opacity-50" : ""}`}
-            disabled={isPending || props.disabled}
+            className={`flex min-w-0 items-center justify-between rounded-md border border-input bg-background text-left disabled:cursor-not-allowed ${chipClass} ${isDisabled ? "opacity-50" : ""}`}
+            disabled={isDisabled}
             aria-describedby={props.describedBy}
             aria-label={hasCompactTrigger ? `Change loadout (${chipText})` : undefined}
             title={hasCompactTrigger ? "Change loadout" : undefined}

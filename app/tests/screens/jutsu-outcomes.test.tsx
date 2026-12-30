@@ -151,6 +151,78 @@ describe("what became of a change", () => {
   );
 });
 
+describe("what is told of a transfer or evolution", () => {
+  /** Moves a level and leaves its details open with the answer in them. */
+  const transferred = async (message: string) => {
+    server.user.money = 100_000;
+    server.rows = [owned("gale", { level: 12 }), owned("mend", { level: 3 })];
+    server.jutsuIds = [];
+    answers["jutsu.transferLevel"] = refusing(message);
+    await show();
+    await transferOneLevel();
+    await waitFor(() => expect(!!screen.queryByRole("dialog")).toBe(false));
+    expect(isTold(message, details("Gale")!)).toBe(true);
+  };
+
+  it("is over once another action on the jutsu starts, whatever comes of that", async () => {
+    await transferred("Too late");
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.forget"] = () => answer.promise;
+    press("Forget Gale", details("Gale")!);
+    const dialog = await screen.findByRole("dialog", { name: "Forget Jutsu" });
+    // Asking alone changes nothing.
+    expect(isTold("Too late")).toBe(true);
+    await waitOutSecondPress();
+    press("Forget jutsu", dialog);
+    await waitFor(() => expect(callsOf("jutsu.forget")).toHaveLength(1));
+    expect(isTold("Too late")).toBe(false);
+    await act(async () => answer.resolve({ success: false, message: "No" }));
+    expect(isTold("Too late")).toBe(false);
+  });
+
+  it.each([
+    ["equipped", /^Equip/, "jutsu.arrangeLoadout"],
+    ["trained", /^Train to level/, "jutsu.startTraining"],
+  ] as const)("is over once the jutsu is %s", async (_case, button, path) => {
+    await transferred("Too late");
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers[path] = () => answer.promise;
+    if (path === "jutsu.startTraining") press("Train");
+    expect(isTold("Too late")).toBe(true);
+    fireEvent.click(
+      await waitFor(() =>
+        within(details("Gale")!).getByRole("button", { name: button }),
+      ),
+    );
+    await waitFor(() => expect(callsOf(path)).toHaveLength(1));
+    expect(isTold("Too late")).toBe(false);
+    await act(async () => answer.resolve({ success: false, message: "No" }));
+  });
+
+  it("leaves its place above the list once something else is done", async () => {
+    server.rows = [owned("gale", { level: 25 }), owned("mend")];
+    server.jutsuIds = [];
+    server.evolutions = [owned("typhoon", { parentJutsuId: "gale" }).jutsu];
+    answers["jutsu.evolveJutsu"] = () => {
+      server.rows = [owned("typhoon", { level: 1 }), owned("mend")];
+      return { success: true, message: "Evolved into Typhoon!" };
+    };
+    await show();
+    const evolve = { name: "Evolve to Typhoon" };
+    const panel = await openTile("Gale");
+    fireEvent.click(await waitFor(() => within(panel).getByRole("button", evolve)));
+    const dialog = await screen.findByRole("dialog", evolve);
+    await waitOutSecondPress();
+    press("Proceed", dialog);
+    await waitFor(() => screen.getByText("Evolved into Typhoon!"));
+    await waitFor(() => tile("Mend"));
+    fireEvent.contextMenu(tile("Mend"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Equip/ }));
+    await waitFor(() => expect(callsOf("jutsu.arrangeLoadout")).toHaveLength(1));
+    expect(isTold("Evolved into Typhoon!")).toBe(false);
+  });
+});
+
 describe("the focus", () => {
   it("stays in the search while the opened jutsu leaves the list", async () => {
     server.catalogue = [[owned("spark").jutsu, owned("wave").jutsu]];
@@ -334,6 +406,28 @@ describe("the focus", () => {
     await act(async () => answer.resolve());
     await waitFor(() => expect(focused()).toBe("Unequip"));
   });
+
+  it("returns to the loadout menu once the chosen loadout is there", async () => {
+    server.user.federalStatus = "GOLD";
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.selectJutsuLoadout"] = () => answer.promise;
+    answers["jutsu.getLoadouts"] = () => [
+      { id: "main", name: "Main", jutsuIds: server.jutsuIds },
+      { id: "arena", name: "Arena", jutsuIds: [] },
+    ];
+    await show();
+    const menu = await waitFor(() =>
+      within(bar()).getByRole<HTMLButtonElement>("combobox", { name: "Loadout" }),
+    );
+    menu.focus();
+    fireEvent.keyDown(menu, { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("option", { name: "Arena" }), { key: "Enter" });
+    await waitFor(() => expect(menu.disabled).toBe(true));
+    await flushRadixFocus();
+    expect(focused()).toBe("BODY");
+    await act(async () => answer.resolve({ success: false, message: "No" }));
+    await waitFor(() => expect(focused()).toBe("Loadout"));
+  });
 });
 
 describe("the search on a phone", () => {
@@ -513,6 +607,36 @@ describe("changes made elsewhere or offline", () => {
     expect(callsOf("jutsu.getUserJutsus")).toHaveLength(2);
   });
 
+  it("reads the jutsu again when their first read was under way as a level started", async () => {
+    const isRead = deferred<void>();
+    answers["jutsu.getUserJutsus"] = async () => {
+      const isFirst = callsOf("jutsu.getUserJutsus").length === 1;
+      if (isFirst) await isRead.promise;
+      return server.rows.map((row) =>
+        !isFirst && row.jutsuId === "gale"
+          ? {
+              ...row,
+              trainingStartedAt: new Date(),
+              finishTraining: new Date(Date.now() + 600_000),
+            }
+          : row,
+      );
+    };
+    answers["jutsu.getTrainingQueue"] = () => ({
+      capacity: 3,
+      waiting: [],
+      hasStarted: callsOf("jutsu.getTrainingQueue").length === 1,
+    });
+    const queries = await show({ isLoaded: false });
+    const queueKey = getQueryKey(testApi.jutsu.getTrainingQueue, undefined, "query");
+    await waitFor(() => expect(queries.getQueryData(queueKey)).toBeTruthy());
+    await act(async () => void (await flushRadixFocus()));
+    expect(callsOf("jutsu.getUserJutsus")).toHaveLength(1);
+    await act(async () => isRead.resolve());
+    await waitFor(() => screen.getByRole("button", { name: /^In training: Gale/ }));
+    expect(callsOf("jutsu.getUserJutsus")).toHaveLength(2);
+  });
+
   it("reads no more after a lost training request than it takes to see the server is gone", async () => {
     answers["jutsu.startTraining"] = () => {
       answers["jutsu.getTrainingQueue"] = down;
@@ -638,6 +762,43 @@ describe("paid and permanent actions", () => {
     await act(async () => log.resolve([]));
     await waitFor(() => expect(!!screen.queryByRole("dialog")).toBe(false));
     expect(within(details("Gale")!).getByText("Level 11")).toBeTruthy();
+  });
+
+  it("lets nothing about a transfer be changed while it is saved", async () => {
+    server.rows = [
+      owned("gale", { level: 12 }),
+      owned("mend", { level: 3 }),
+      owned("storm", { level: 3 }),
+    ];
+    server.jutsuIds = [];
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.transferLevel"] = () => answer.promise;
+    await show();
+    press("Transfer levels", await openTile("Gale"));
+    const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
+    press(/^Mend, level 3/, dialog);
+    press("One level more", dialog);
+    await waitOutSecondPress();
+    press("Transfer 2 levels", dialog);
+    await waitFor(() => expect(callsOf("jutsu.transferLevel")).toHaveLength(1));
+    const sent = dialog.textContent;
+    expect(sent).toContain("Transfer 2 levels");
+    for (const name of [/^Storm, /, "One level less", "One level more", "Max 11"]) {
+      const control = within(dialog).getByRole("button", { name });
+      control.focus();
+      fireEvent.click(control);
+      expect(dialog.textContent).toBe(sent);
+      // It says so and stays where the keyboard is.
+      expect(control.getAttribute("aria-disabled")).toBe("true");
+      expect(document.activeElement === control).toBe(true);
+    }
+    expect(
+      within(dialog)
+        .getByRole("button", { name: /^Mend, / })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    await act(async () => answer.resolve({ success: false, message: "No" }));
+    await waitFor(() => expect(!!screen.queryByRole("dialog")).toBe(false));
   });
 
   it("offers no hidden jutsu as a receiver, which the player could not open", async () => {

@@ -128,6 +128,23 @@ describe("the list to train", () => {
     expect(within(gale).queryByRole("group", { name: "Levels at once" })).toBeNull();
   });
 
+  it("shows the levels it is starting until that is answered", async () => {
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.startTraining"] = () => answer.promise;
+    await showTrain();
+    const gale = await open("Gale");
+    press("One level more", gale);
+    fireEvent.click(trainButton());
+    await waitFor(() => expect(callsOf("jutsu.startTraining")).toHaveLength(1));
+    const more = within(gale).getByRole("button", { name: "One level more" });
+    expect(more.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(more);
+    expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 7");
+    await act(async () => answer.resolve({ success: false, message: "No" }));
+    fireEvent.click(more);
+    expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 8");
+  });
+
   it("says why a level cannot be bought, on both sides of each limit", async () => {
     const price = cost("gale", 5);
     server.user.money = price - 1;

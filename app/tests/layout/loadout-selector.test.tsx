@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import LoadoutSelector from "@/layout/LoadoutSelector";
+import { useState } from "react";
+import LoadoutSelector, {
+  type LoadoutSelectorDisplayProps,
+} from "@/layout/LoadoutSelector";
 import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
@@ -9,7 +12,7 @@ import {
 } from "../setup/browserGlobals";
 
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   vi.spyOn(userContext, "useUserDataSelector").mockImplementation(((
     select: (user: { itemLoadout: string }) => unknown,
   ) => ({ data: select({ itemLoadout: "l2" }) })) as never);
@@ -135,4 +138,123 @@ it("selects and renames loadouts through the menu presentation", async () => {
   expect(select).toHaveBeenCalledWith({ id: "l1" });
   await act(async () => flushRadixFocus());
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+/** What has the focus on the page below. */
+const focused = () => {
+  const active = document.activeElement;
+  if (active === document.body) return "page";
+  return active?.textContent === "Elsewhere" ? "elsewhere" : active?.ariaLabel;
+};
+
+/** The selector on a page that can be busy with something else as well. */
+const renderOnPage = (props: LoadoutSelectorDisplayProps) => {
+  let setSaving = (_isSaving: boolean) => {};
+  let setBusy = (_isBusy: boolean) => {};
+  const Page = () => {
+    const [isPending, setIsPending] = useState(false);
+    const [isBusy, setIsBusy] = useState(false);
+    setSaving = setIsPending;
+    setBusy = setIsBusy;
+    return (
+      <>
+        <LoadoutSelector
+          {...props}
+          disabled={isBusy}
+          config={{
+            query: {
+              data: [{ id: "l1", name: "PvE" }, { id: "l2" }],
+              isFetching: false,
+            },
+            selectMutation: { mutate: () => setIsPending(true), isPending },
+            maxLoadoutsFn: () => 2,
+            getSelectedId: () => "l2",
+          }}
+        />
+        <button type="button">Elsewhere</button>
+      </>
+    );
+  };
+  render(<Page />);
+  const trigger = screen.getByRole<HTMLButtonElement>(
+    props.variant === "dropdown" ? "combobox" : "button",
+    { name: /loadout/i },
+  );
+  trigger.focus();
+  return {
+    trigger,
+    save: (isSaving: boolean) => act(() => setSaving(isSaving)),
+    occupy: (isBusy: boolean) => act(() => setBusy(isBusy)),
+    /** Opens the list and chooses, as Enter does; Radix then looks for the trigger. */
+    choose: async (name: string) => {
+      if (props.variant === "dropdown") {
+        fireEvent.keyDown(trigger, { key: "Enter" });
+        fireEvent.keyDown(screen.getByRole("option", { name }), { key: "Enter" });
+      } else {
+        fireEvent.click(trigger);
+        fireEvent.click(screen.getByRole("button", { name }));
+      }
+      await act(async () => flushRadixFocus());
+    },
+  };
+};
+
+describe.each(["dropdown", "sheet", "menu"] as const)(
+  "the focus of a %s",
+  (variant) => {
+    it("comes back once nothing holds the choice up any more", async () => {
+      const { trigger, choose, save, occupy } = renderOnPage({
+        variant,
+        compact: true,
+      });
+      await choose("PvE");
+      // A disabled trigger cannot take it when the list closes.
+      expect(focused()).toBe("page");
+      occupy(true);
+      save(false);
+      expect(focused()).toBe("page");
+      occupy(false);
+      expect(focused()).toBe(trigger.ariaLabel);
+    });
+
+    it("stays where the player went meanwhile", async () => {
+      const { choose, save } = renderOnPage({ variant, compact: true });
+      await choose("PvE");
+      const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+      elsewhere.focus();
+      save(false);
+      expect(focused()).toBe("elsewhere");
+    });
+
+    it.each([
+      ["the loadout that is selected already", "Loadout 2", undefined],
+      ["one that the page selects itself", "PvE", vi.fn()],
+    ])(
+      "is not taken later after choosing %s",
+      async (_case, name, onSelectOverride) => {
+        const { trigger, choose, occupy } = renderOnPage({
+          variant,
+          compact: true,
+          onSelectOverride,
+        });
+        await choose(name);
+        expect(focused()).toBe(trigger.ariaLabel);
+        occupy(true);
+        // Browsers take the focus from a button once it is disabled.
+        trigger.blur();
+        occupy(false);
+        expect(focused()).toBe("page");
+      },
+    );
+  },
+);
+
+it("gives the closed dropdown its focus back after a letter chose a loadout", () => {
+  const { trigger, save } = renderOnPage({ variant: "dropdown" });
+  fireEvent.keyDown(trigger, { key: "p" });
+  expect(trigger.disabled).toBe(true);
+  // Browsers take the focus from a button once it is disabled.
+  trigger.blur();
+  save(false);
+  expect(focused()).toBe(trigger.ariaLabel);
 });

@@ -91,6 +91,7 @@ export function JutsuTrainingNotes({
           label="Levels at once"
           value={offer.levels}
           max={offer.maxLevels}
+          isDisabled={offer.isStarting}
           onChange={offer.setLevels}
         />
       )}

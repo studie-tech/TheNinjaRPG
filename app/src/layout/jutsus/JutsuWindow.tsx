@@ -107,9 +107,18 @@ export function JutsuWindow({
     userJutsus,
     loadout: activeLoadout,
     isBusy: isSelectingLoadout || actions.isPending || queue.isPending,
-    onSubmit: queue.clearOutcome,
+    onSubmit: () => {
+      queue.clearOutcome();
+      actions.clearFeedback();
+    },
   });
   const isBusy = loadout.isChanging;
+  /** Something else is about to be tried, so what was said before is over. */
+  const clearOutcomes = () => {
+    loadout.clearRefusal();
+    queue.clearOutcome();
+    actions.clearFeedback();
+  };
   const opened = useOpenedJutsu({
     rootRef,
     listRef,
@@ -128,7 +137,7 @@ export function JutsuWindow({
     ...queue,
     start: async (jutsuId, levels) => {
       if (isBusy) return false;
-      loadout.clearRefusal();
+      clearOutcomes();
       const isStarted = await queue.start(jutsuId, levels);
       // The lesson goes on at the queue.
       if (isStarted && lesson.isOn && jutsuId === lesson.jutsuId)
@@ -137,12 +146,12 @@ export function JutsuWindow({
     },
     cancel: async (job) => {
       if (isBusy) return false;
-      loadout.clearRefusal();
+      clearOutcomes();
       return queue.cancel(job);
     },
     stop: async (jutsuId) => {
       if (isBusy) return false;
-      loadout.clearRefusal();
+      clearOutcomes();
       return queue.stop(jutsuId);
     },
   };
@@ -298,8 +307,7 @@ export function JutsuWindow({
         setIsSelectingLoadout(isSelecting);
         if (!isSelecting) return;
         choice.end();
-        loadout.clearRefusal();
-        queue.clearOutcome();
+        clearOutcomes();
       }}
     />
   );
@@ -493,10 +501,7 @@ export function JutsuWindow({
                   actions={actions}
                   isDisabled={isBusy}
                   canRename={!!titlePlace}
-                  onReplace={() => {
-                    loadout.clearRefusal();
-                    queue.clearOutcome();
-                  }}
+                  onReplace={clearOutcomes}
                 />
               }
             />

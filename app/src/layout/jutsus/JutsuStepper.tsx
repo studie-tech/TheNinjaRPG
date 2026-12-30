@@ -9,6 +9,7 @@ export function JutsuStepper({
   label,
   value,
   max,
+  isDisabled = false,
   onChange,
   children,
 }: {
@@ -16,14 +17,18 @@ export function JutsuStepper({
   value: number;
   /** Below one there is nothing to choose. */
   max: number;
+  /** What was chosen is being saved. */
+  isDisabled?: boolean;
   onChange: (value: number) => void;
   /** Stands after the buttons. */
   children?: React.ReactNode;
 }) {
   const step = (by: 1 | -1) => ({
-    // Kept focusable at either end, so the keyboard does not lose its place there.
-    "aria-disabled": by === 1 ? value >= max : value <= 1,
-    onClick: () => max > 0 && onChange(Math.min(max, Math.max(1, value + by))),
+    // Kept focusable at either end and while saving, so the keyboard does not lose its
+    // place there.
+    "aria-disabled": isDisabled || (by === 1 ? value >= max : value <= 1),
+    onClick: () =>
+      !isDisabled && max > 0 && onChange(Math.min(max, Math.max(1, value + by))),
     className:
       "text-foreground h-[36px] w-[36px] rounded-[10px] aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px] pointer-coarse:w-[44px]",
   });

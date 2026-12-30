@@ -79,6 +79,9 @@ export const useJutsuTrainingOffer = ({
         : undefined,
     /** The rules refuse it, for the reason in `detail`. */
     isRefused: !!refusal,
+    /** Its levels are being sent, so their number stands. */
+    isStarting:
+      training.pending?.action === "start" && training.pending.jutsuId === jutsu.id,
     canStart: isKnown && !refusal && trainingAccess.isAllowed && !isBusy,
     /** Why nothing can be trained at all, as a sentence. */
     note:
