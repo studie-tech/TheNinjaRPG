@@ -23,7 +23,12 @@ import {
   getPyramidRunTracker,
   isQuestAttemptPaused,
 } from "@/libs/questRun";
-import { buildRewardChoiceCards, formatRewardChoicePreview } from "@/libs/rewardChoice";
+import {
+  buildRewardChoiceCards,
+  formatRewardChoicePreview,
+  getFixedChoiceRewards,
+  rewardFromChoiceCards,
+} from "@/libs/rewardChoice";
 import { cn } from "@/libs/shadui";
 import { getContentRole } from "@/utils/permissions";
 import type { QuestRewardType } from "@/validators/rewardPackages";
@@ -392,14 +397,19 @@ function towerRewards(reward: QuestRewardType, picks?: number) {
   });
   const items = cards.filter((card) => card.field === "reward_items").length;
   const packs = cards.filter((card) => card.field === "reward_package").length;
+  const alternatives = rewardFromChoiceCards(
+    cards.filter(
+      (card) => card.field !== "reward_items" && card.field !== "reward_package",
+    ),
+  );
   return [
+    ...getRewardArray(getFixedChoiceRewards(reward), { showRequirements: true }),
     formatRewardChoicePreview(picks, reward),
-    ...getRewardArray(
-      { ...reward, reward_items: [], reward_packages: [] },
-      { showRequirements: true },
+    ...getRewardArray(alternatives, { showRequirements: true }).map(
+      (label) => `Option · ${label}`,
     ),
     ...(items ? [`${items} item option${items === 1 ? "" : "s"}`] : []),
-    ...(packs ? [`${packs} bundle${packs === 1 ? "" : "s"}`] : []),
+    ...(packs ? [`${packs} bundle option${packs === 1 ? "" : "s"}`] : []),
   ];
 }
 

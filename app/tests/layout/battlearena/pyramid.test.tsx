@@ -313,6 +313,9 @@ it("shows guaranteed units and treats a bundle as one alternative in a choice", 
     reward_items: [{ ids: ["heart"], quantity: 10 }],
   });
   const choice = QuestReward.parse({
+    reward_money: 123,
+    reward_badges: ["a"],
+    reward_hunter_items: true,
     reward_items: [
       { ids: ["map"], quantity: 4, number: 50 },
       { ids: ["unavailable"], quantity: 1, number: 0 },
@@ -332,7 +335,11 @@ it("shows guaranteed units and treats a bundle as one alternative in a choice", 
     options.getByText(/pick 1 reward on completion \(item drop chances apply\)/),
   ).toBeDefined();
   expect(options.getByText("1 item option")).toBeDefined();
-  expect(options.getByText("1 bundle")).toBeDefined();
+  expect(options.getByText("1 bundle option")).toBeDefined();
+  expect(options.getByText("Option · 123 ryo")).toBeDefined();
+  expect(options.getByText("Option · 1 badge")).toBeDefined();
+  expect(options.getByText("drop any hunter materials")).toBeDefined();
+  expect(options.queryByText("123 ryo")).toBeNull();
   expect(options.queryByText("100000 ryo")).toBeNull();
   expect(options.queryByText(/\d+ items$/)).toBeNull();
 });
