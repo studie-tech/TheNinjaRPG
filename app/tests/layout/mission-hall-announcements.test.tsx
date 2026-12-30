@@ -6,9 +6,13 @@ import * as client from "@/app/_trpc/client";
 import * as navigation from "@/hooks/navigation";
 import * as QuestStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Image from "@/layout/Image";
+import * as Logbook from "@/layout/Logbook";
 import MissionHall from "@/layout/MissionHall";
 import * as MissionPicker from "@/layout/MissionPicker";
 import * as toast from "@/libs/toast";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { letterQuest, trackerUser } from "../setup/quest";
 import { mockUserContextValue } from "../setup/userContext";
 
 type StartResult = RouterOutputs["quests"]["startQuest"];
@@ -51,6 +55,50 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+
+it.each([
+  ["default", -100, 1],
+  ["default", 12, 0],
+  ["sector", -100, 0],
+] as const)(
+  "reveals a newly accepted medical letter in %s only if clipped at %i",
+  async (layout, top, count) => {
+    const scroll = vi.fn();
+    installBrowserGlobals({ events: [], scrollIntoView: scroll });
+    try {
+      vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => (
+        <button type="button">Read the letter</button>
+      ));
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => ({ top, bottom: top + 132 }) as DOMRect,
+      );
+      const quest = { ...letterQuest(), questType: "medical" as const };
+      const accepted = trackerUser([quest], [{ id: quest.id, goals: [] }], {
+        status: "AWAKE",
+        tutorialOn: false,
+        village: { id: "v1", type: "VILLAGE", sector: 1 },
+      });
+      const scene = (userData: typeof accepted) => (
+        <LayoutContextProvider value={layout} isPixelLanding={false}>
+          <MissionHall userData={userData} />
+        </LayoutContextProvider>
+      );
+      const view = render(scene({ ...accepted, userQuests: [], questData: [] }));
+      startQuest.mockResolvedValueOnce({ success: true, message: "Quest started" });
+      await act(async () => {
+        await selectMission({ id: quest.id, name: quest.name });
+      });
+      view.rerender(scene(accepted));
+      expect(scroll).toHaveBeenCalledTimes(count);
+      if (count)
+        expect(scroll).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
+      view.rerender(scene({ ...accepted, userQuests: [...accepted.userQuests] }));
+      expect(scroll).toHaveBeenCalledTimes(count);
+    } finally {
+      restoreBrowserGlobals();
+    }
+  },
+);
 
 it.each(["same context", "changed sector", "changed account"] as const)(
   "delivers consumed quest announcements only to their account after %s",

@@ -1048,7 +1048,7 @@ describe("quest update travel", () => {
     },
   );
 
-  it.each(["hidden", "away", "no home", "missing local greeting"] as const)(
+  it.each(["hidden", "away", "no home", "missing local greeting", "tutorial"] as const)(
     "offers the illustrated reply directly for a medical letter with %s",
     (reason) => {
       const quest = {
@@ -1058,6 +1058,10 @@ describe("quest update travel", () => {
       };
       const { entry, user } = letterEntry("sector", quest);
       if (reason === "away") user.sector = 2;
+      if (reason === "tutorial") {
+        user.tutorialOn = true;
+        user.tutorialStep = 1;
+      }
       if (reason === "no home") user.village = null;
       if (reason === "missing local greeting")
         user.villageId = user.village!.id = "other";

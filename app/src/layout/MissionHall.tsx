@@ -58,6 +58,7 @@ import {
   missionHallStartBlockedMessage,
   questDailyQuota,
 } from "@/libs/quest/missionHall";
+import { residentHome, residentStory } from "@/libs/quest/residentStory";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
@@ -65,6 +66,7 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserInfo } from "@/utils/UserContext";
 import { briefingAnchor } from "@/validators/encounter";
@@ -103,6 +105,8 @@ export default function MissionHall({ userData }: MissionHallProps) {
     (q) => q.id === currentQuest?.questId,
   );
   const tutorial = isTutorialActive(userData);
+  const layout = useActiveLayout();
+  const assignment = useRef<HTMLDivElement>(null);
   const liveAssignment =
     currentQuest && isVillageAssignment(currentQuest.quest, userData);
   const journey = liveAssignment
@@ -226,6 +230,26 @@ export default function MissionHall({ userData }: MissionHallProps) {
     ) {
       setCommittedStart((current) => (current === committedStart ? null : current));
       if (committedStartIsReflected && canBrief && liveAssignment) meet("briefing");
+      // A scrolled picker can leave a newly accepted letter above the management viewport.
+      if (
+        committedStartIsReflected &&
+        layout === "default" &&
+        atHome &&
+        "questId" in committedStart &&
+        currentQuest?.questId === committedStart.questId &&
+        currentQuest.quest.questType === "medical" &&
+        assignment.current &&
+        residentStory(
+          residentHome(userData),
+          currentQuest.quest,
+          currentQuest,
+          currentTracker,
+        )?.letter
+      ) {
+        const { top, bottom } = assignment.current.getBoundingClientRect();
+        if (top < 0 || bottom > window.innerHeight)
+          assignment.current.scrollIntoView({ block: "start", behavior: "instant" });
+      }
     }
   }, [
     activeContext,
@@ -233,6 +257,11 @@ export default function MissionHall({ userData }: MissionHallProps) {
     committedStartIsReflected,
     canBrief,
     liveAssignment,
+    layout,
+    atHome,
+    currentQuest,
+    currentTracker,
+    userData,
   ]);
   const hasUnrefreshedCommittedStart =
     !!committedStart &&
@@ -300,7 +329,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
         </div>
       )}
       {currentQuest && currentTracker && (
-        <div className="p-3">
+        <div className="p-3" ref={assignment}>
           {liveAssignment && (
             <button
               type="button"
