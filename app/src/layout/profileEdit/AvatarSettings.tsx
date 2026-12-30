@@ -80,7 +80,7 @@ const NewAiAvatar: React.FC = () => {
       showMutationToast(data, { hideSuccess: true });
       await Promise.all([
         updateUser(data, { revision }),
-        utils.avatar.getHistoricalAvatars.invalidate(),
+        data.success ? utils.avatar.getHistoricalAvatars.invalidate() : undefined,
       ]);
     },
   });

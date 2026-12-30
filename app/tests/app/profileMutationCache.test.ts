@@ -410,7 +410,7 @@ describe("generated avatar profile recovery", () => {
       });
       expect(test.getUser).not.toHaveBeenCalled();
       expect(test.value()).toEqual(test.profile);
-      expect(test.invalidate).toHaveBeenCalledTimes(1);
+      expect(test.invalidate).not.toHaveBeenCalled();
     } finally {
       test.close();
     }
@@ -475,6 +475,7 @@ describe("generated avatar profile recovery", () => {
         avatarLight: null,
         reputationPoints: 29,
       });
+      expect(test.invalidate).toHaveBeenCalledTimes(1);
       expect(test.getUser).not.toHaveBeenCalled();
     } finally {
       test.close();

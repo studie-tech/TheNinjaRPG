@@ -546,33 +546,80 @@ describe("Replicate outputs that are not FileOutputs", () => {
     expect(run.mock.calls[1]![0]).toBe("prunaai/p-image");
   });
 
+  const mockPredictionFetch = () => {
+    const transport = vi.fn<Replicate["fetch"]>();
+    const client = new Replicate({ auth: "mock", fetch: transport });
+    const request = client.request.bind(client);
+    vi.spyOn(Replicate.prototype, "request").mockImplementation(request);
+    return transport;
+  };
+
+  it("bounds the Flux prediction on Replicate and downloads with the caller signal", async () => {
+    const signal = AbortSignal.timeout(60_000);
+    const url = "https://replicate.delivery/avatar.webp";
+    const download = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("avatar"));
+    const transport = mockPredictionFetch().mockResolvedValueOnce(
+      Response.json({ status: "succeeded", output: [url] }),
+    );
+    await generateFastImageReplicate({
+      prompt: "A ninja",
+      signal,
+      fluxTimeoutMs: 25_000,
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+    const [endpoint, init] = transport.mock.calls[0]!;
+    expect(String(endpoint)).toEndWith(
+      "/models/black-forest-labs/flux-schnell/predictions",
+    );
+    expect(init).toMatchObject({
+      method: "POST",
+      headers: { Prefer: "wait", "Cancel-After": "25s" },
+    });
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      input: { prompt: "A ninja" },
+    });
+    expect(download).toHaveBeenCalledWith(url, { signal });
+  });
+
   it("gives a stalled flux-schnell run's remaining time to prunaai/p-image", async () => {
     const expected = Buffer.from("fallback-bytes");
+    const signal = AbortSignal.timeout(4000);
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(expected));
-    const run = vi
-      .spyOn(Replicate.prototype, "run")
+    const download = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(expected));
+    const transport = mockPredictionFetch()
       .mockImplementationOnce(() => new Promise(() => {}))
-      .mockResolvedValueOnce("https://replicate.delivery/p-image.png" as never);
+      .mockResolvedValueOnce(
+        Response.json({
+          status: "succeeded",
+          output: "https://replicate.delivery/p-image.png",
+        }),
+      );
     const bytes = await generateFastImageReplicate({
       prompt: "A ninja",
-      signal: AbortSignal.timeout(4000),
+      signal,
       fluxTimeoutMs: 10,
     });
     expect(bytes.equals(expected)).toBe(true);
-    expect(run.mock.calls.map(([model]) => model)).toEqual([
-      "black-forest-labs/flux-schnell",
-      "prunaai/p-image",
-    ]);
-    // The SDK cancels the abandoned run on its own signal; the fallback keeps the caller's.
-    expect(run.mock.calls[0]?.[1].signal?.aborted).toBe(true);
-    expect(run.mock.calls[1]?.[1].signal?.aborted).toBe(false);
+    expect(transport).toHaveBeenCalledTimes(2);
+    const flux = transport.mock.calls[0]![1];
+    expect(flux?.signal?.aborted).toBe(true);
+    expect(new Headers(flux?.headers).get("Cancel-After")).toBe("5s");
+    const [endpoint, fallback] = transport.mock.calls[1]!;
+    expect(String(endpoint)).toEndWith("/models/prunaai/p-image/predictions");
+    expect(new Headers(fallback?.headers).has("Cancel-After")).toBe(false);
+    expect(download).toHaveBeenCalledWith("https://replicate.delivery/p-image.png", {
+      signal,
+    });
   });
 
   it("starts no fallback once the caller's own deadline has passed", async () => {
-    const run = vi
-      .spyOn(Replicate.prototype, "run")
-      .mockImplementation(() => new Promise(() => {}));
+    const transport = mockPredictionFetch().mockImplementation(
+      () => new Promise(() => {}),
+    );
     await expect(
       generateFastImageReplicate({
         prompt: "A ninja",
@@ -580,7 +627,8 @@ describe("Replicate outputs that are not FileOutputs", () => {
         fluxTimeoutMs: 4000,
       }),
     ).rejects.toMatchObject({ name: "TimeoutError" });
-    expect(run).toHaveBeenCalledTimes(1);
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   });
 
   it("propagates the caller signal to the Replicate output download and cancels oversized streams", async () => {

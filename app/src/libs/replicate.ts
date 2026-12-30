@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import type OpenAI from "openai";
 import type Replicate from "replicate";
+import type { Prediction } from "replicate";
 import type { IMG_ORIENTATION } from "@/drizzle/constants";
 import type { UserData, UserRank } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
@@ -196,14 +197,26 @@ const runFastTxt2imgReplicate = async (
       num_inference_steps: 4,
       disable_safety_checker: disable_safety_checker,
     };
-    const outputs = await runAbortable(
-      () =>
-        replicate.run("black-forest-labs/flux-schnell", {
-          input: fluxInput,
-          ...(fluxSignal ? { signal: fluxSignal } : {}),
-        }),
-      fluxSignal,
-    );
+    const model = "black-forest-labs/flux-schnell";
+    const outputs = await runAbortable(async () => {
+      if (fluxTimeoutMs === undefined) {
+        return replicate.run(model, { input: fluxInput, signal });
+      }
+      // run() only checks cancellation after prediction creation returns. Bound the
+      // initial request and the queued prediction itself (Replicate minimum 5s).
+      const seconds = Math.max(5, Math.ceil(fluxTimeoutMs / 1000));
+      const response = await replicate.request(`/models/${model}/predictions`, {
+        method: "POST",
+        headers: { Prefer: "wait", "Cancel-After": `${seconds}s` },
+        data: { input: fluxInput },
+        signal: fluxSignal,
+      });
+      const prediction: Prediction = await response.json();
+      if (prediction.status === "failed") {
+        throw new Error(`Prediction failed: ${prediction.error}`);
+      }
+      return prediction.output;
+    }, fluxSignal);
     output = toReplicateFile(outputs, signal, maxBytes);
   } catch (fluxError) {
     signal?.throwIfAborted();
