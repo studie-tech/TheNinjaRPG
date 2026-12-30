@@ -194,6 +194,9 @@ it("uses the scene's single grain sampler and live material settings across mult
     expect(closeup.fragmentShader.includes("#define WORLD_SPEAKER_FADE")).toBe(cutout);
     expect(closeup.fragmentShader).not.toContain("#define WORLD_LEAF_EDGES");
     expect(closeup.uniforms.worldSpeakerDepth?.value).toBe(cutout ? 2.04 : 0);
+    const barkClip =
+      "bark && worldSpeakerDepth > 0. && vViewPosition.z < worldSpeakerDepth";
+    if (cutout) expect(closeup.fragmentShader).toContain(barkClip);
     expect(depth.customProgramCacheKey()).toBe(opaque);
     expect(compile(depth).fragmentShader).not.toContain("worldSpeakerDepth");
     const closeupVersion = f.colour.version;
@@ -221,6 +224,7 @@ it("uses the scene's single grain sampler and live material settings across mult
     if (cutout) {
       expect(leaves).toContain("!bark && worldViewTarget.w > 0.");
       expect(leaves).toContain("max(.75, worldSpeakerDepth)");
+      expect(leaves).toContain(barkClip);
       const version = f.colour.version;
       camera.userData.speakerDepth = 2.04;
       render();

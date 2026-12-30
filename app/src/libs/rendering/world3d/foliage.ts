@@ -448,8 +448,10 @@ const foliage = `
   bool cedarSpray = cedar && vSpray.y > 0.;
   float needleTip = pigment.r * (255. / 32.);
   #if defined(WORLD_LEAF_EDGES) || defined(WORLD_SPEAKER_FADE)
-  // Bark stays solid. In dialogue, clear through the speaker's face and
-  // soften the transition back to full leaves behind them.
+  // The speaker can be between trunks even when every shoulder is blocked.
+  // Clip bark only in front of the face during dialogue. Keep the existing
+  // soft fade for the leaves and solid bark along ordinary travel routes.
+  if (bark && worldSpeakerDepth > 0. && vViewPosition.z < worldSpeakerDepth) discard;
   float clearDepth = max(.75, worldSpeakerDepth);
   if (!bark && worldViewTarget.w > 0. && vViewPosition.z < clearDepth + .9) {
     float coverage = smoothstep(clearDepth, clearDepth + .9, vViewPosition.z);
