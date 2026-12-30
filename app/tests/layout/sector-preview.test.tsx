@@ -439,6 +439,12 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
   ).toBeDefined();
   fireEvent.click(view.getByText("1 · gate"));
   expect(view.getByText("Merchant")).toBeDefined();
+  const seconds = view.getByRole("spinbutton", { name: "Seconds" });
+  fireEvent.input(seconds, { target: { value: "301" } });
+  expect(view.getByText(/Enter whole seconds from 0 to 300/)).toBeDefined();
+  fireEvent.input(seconds, { target: { value: "5" } });
+  expect(view.getByText(/Accept · 5s/)).toBeDefined();
+  expect(view.queryByText(/Enter whole seconds/)).toBeNull();
   const checkbox = () => view.queryByRole("checkbox", { name: /close-up/ });
   expect(checkbox()).toBeNull();
   const prop = view.getByLabelText(/While unfinished/);

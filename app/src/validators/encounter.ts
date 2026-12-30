@@ -190,7 +190,7 @@ export const villageEncounter = z.object({
         anchor,
         label,
         action: label,
-        seconds: z.int().min(0).max(300),
+        seconds: z.int({ error: "Enter whole seconds from 0 to 300." }).min(0).max(300),
         followUp: z.string().trim().max(1200),
       }),
     )

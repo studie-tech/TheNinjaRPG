@@ -1034,7 +1034,13 @@ export function PostDialogueEditor({
       change({ ...scene, briefing: { ...scene.briefing, ...patch } });
   };
   const problem =
-    encounterProblem(quest) ?? postDialogue.safeParse(scene).error?.issues[0]?.message;
+    encounterProblem(quest) ??
+    postDialogue.safeParse(scene, {
+      error: (issue) =>
+        Number.isNaN(issue.input)
+          ? `Enter a non-negative whole number for ${String(issue.path?.at(-1))}.`
+          : undefined,
+    }).error?.issues[0]?.message;
   const speaker = (key: "anchor" | "boardAnchor", location: typeof village) => {
     const value = local ? greeting?.anchor : scene.briefing?.[key];
     return (
