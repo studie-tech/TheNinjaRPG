@@ -41,17 +41,22 @@ export const useArrangeLoadout = (
     user: prepareUserUpdate(),
   });
 
+  /** An active loadout beyond the player's allowance is missing from the list. */
+  const isListed = (loadoutId: string) =>
+    !!utils.jutsu.getLoadouts.getData()?.some(({ id }) => id === loadoutId);
+
   /**
    * Show an unconfirmed state over the caches as `at` captured them. A cache that was being
-   * read then, or that has changed since, is left to its read.
+   * read then, or that has changed since, is left to its read. Resolves to whether every
+   * list of jutsu shows it.
    */
   const show = async (
     { loadoutId, jutsuIds, equippedJutsuIds }: NonNullable<typeof shown>,
     user: ProfileLoadout,
     at: ReturnType<typeof prepare>,
   ) => {
-    await Promise.all([
-      at.loadouts.revision === undefined
+    const [, lists] = await Promise.all([
+      at.loadouts.revision === undefined || !isListed(loadoutId)
         ? undefined
         : updateLoadoutOrder(loadoutId, jutsuIds, at.loadouts),
       showLoadoutJutsus(equippedJutsuIds, at.jutsus),
@@ -60,6 +65,7 @@ export const useArrangeLoadout = (
         refetch: false,
       }),
     ]);
+    return lists.every(Boolean);
   };
 
   /** Read every view of the loadout again when the cached one is not the stored one. */
@@ -93,7 +99,8 @@ export const useArrangeLoadout = (
       const { loadoutId } = input;
       if (result?.success && result.data) {
         const { jutsuIds, equippedJutsuIds } = result.data;
-        void updateLoadoutOrder(loadoutId, jutsuIds, context.shown.loadouts);
+        if (isListed(loadoutId))
+          void updateLoadoutOrder(loadoutId, jutsuIds, context.shown.loadouts);
         void updateLoadoutJutsus(equippedJutsuIds, context.shown.jutsus);
         void updateUser(
           (current) =>
@@ -102,13 +109,14 @@ export const useArrangeLoadout = (
         );
         return;
       }
-      await show(
+      const isTakenBack = await show(
         { ...context.before, loadoutId },
         { loadout: context.profile?.loadout, jutsus: context.profile?.jutsus },
         context.shown,
       );
-      // A failed request may still have saved the change.
-      if (!result || result.isLoadoutStale) refresh();
+      // A failed request may still have saved the change, and what another change touched
+      // meanwhile did not get its old state back.
+      if (!result || result.isLoadoutStale || !isTakenBack) refresh();
     },
   });
 

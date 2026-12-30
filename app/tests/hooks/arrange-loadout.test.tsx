@@ -331,3 +331,40 @@ it("keeps the profile of another active loadout and reads it again", async () =>
   });
   expect(view.reads).toEqual(["user"]);
 });
+
+it("sends a change of a loadout beyond the allowance without reading the list", async () => {
+  const view = setup(accept);
+  // The server lists only as many loadouts as the player may have now.
+  view.client.setQueryData(keys.loadouts, [view.stored.loadouts[1]!]);
+  await act(async () => {
+    await view.result.current.arrange(replace);
+  });
+  expect(view.requests).toHaveLength(1);
+  expect(view.reads).toEqual([]);
+  expect(view.shown()).toMatchObject({
+    equipped: replaced.equipped,
+    profileOrder: replaced.profileOrder,
+  });
+});
+
+it("reads again what a refused change could not take back", async () => {
+  const answer = deferred<Result>();
+  const view = setup(() => answer.promise);
+  let outcome: Promise<unknown> | undefined;
+  act(() => {
+    outcome = view.result.current.arrange(replace);
+  });
+  await waitFor(() => expect(view.requests).toHaveLength(1));
+  // Another answer changes the list meanwhile.
+  act(() =>
+    view.client.setQueryData<Owned[]>(keys.jutsus, (rows) =>
+      rows?.map((row) => row && { ...row }),
+    ),
+  );
+  await act(async () => {
+    answer.resolve({ success: false, message: "No" });
+    await outcome;
+  });
+  await waitFor(() => expect(view.shown().equipped).toEqual(original.equipped));
+  expect(view.reads).toContain("jutsus");
+});

@@ -12,13 +12,16 @@ import { cn } from "@/libs/shadui";
  */
 export function JutsuLimits({
   loadout: { limits, preview },
-  marked,
-  onMark,
+  pinned,
+  onPin,
+  onPoint,
 }: {
   loadout: Pick<JutsuLoadoutControl, "limits" | "preview">;
-  /** The limit whose jutsu are marked in the slots. */
-  marked: string | null;
-  onMark: (key: string | null) => void;
+  /** The limit that was pressed to keep its jutsu marked. */
+  pinned: string | null;
+  onPin: (key: string | null) => void;
+  /** The limit under the mouse. */
+  onPoint: (key: string | null) => void;
 }) {
   const isDragging = useJutsuDrag((drag) => !!drag.jutsuId);
   const change = useJutsuDropChange();
@@ -29,7 +32,7 @@ export function JutsuLimits({
       aria-label="Limits of this loadout"
       className="flex items-center gap-[6px] @max-[600px]:-mx-[8px] @max-[600px]:px-[8px]"
     >
-      <span aria-hidden className="text-scaled-11/16 shrink-0 text-current/80">
+      <span aria-hidden className="text-scaled-11/16 shrink-0 dark:text-current/80">
         Limits
       </span>
       <ul
@@ -49,27 +52,28 @@ export function JutsuLimits({
               <button
                 type="button"
                 aria-label={`${name}: ${count} of ${max}. Show which`}
-                aria-pressed={marked === key}
-                onClick={() => onMark(marked === key ? null : key)}
+                aria-pressed={pinned === key}
+                onClick={() => onPin(pinned === key ? null : key)}
                 onPointerEnter={({ pointerType }) => {
-                  if (pointerType === "mouse" && !isDragging) onMark(key);
+                  if (pointerType === "mouse" && !isDragging) onPoint(key);
                 }}
                 onPointerLeave={({ pointerType }) => {
-                  if (pointerType === "mouse") onMark(null);
+                  if (pointerType === "mouse") onPoint(null);
                 }}
                 className={cn(
-                  "text-scaled-11/16 flex cursor-pointer items-center gap-[3px] rounded-[8px] border border-transparent bg-current/8 px-[5px] py-[3px] whitespace-nowrap tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-current pointer-coarse:min-h-[34px] pointer-coarse:px-[10px]",
-                  marked === key && "border-current/60",
+                  "text-scaled-11/16 flex cursor-pointer items-center gap-[3px] rounded-[8px] border border-transparent bg-current/8 px-[5px] py-[3px] whitespace-nowrap tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-current pointer-coarse:min-h-[44px] pointer-coarse:px-[10px]",
+                  pinned === key && "border-current/60",
                   next?.isTouched && "border-current/60",
-                  count >= max && "text-warning border-warning/50 font-bold",
+                  count >= max &&
+                    "border-orange-900/50 font-bold text-orange-900 dark:border-warning/50 dark:text-warning",
                   count > max &&
-                    "border-destructive bg-destructive/15 text-destructive dark:text-red-300",
+                    "border-destructive bg-destructive/15 text-red-900 dark:text-red-300",
                 )}
               >
                 {name}
                 <b>
                   {count}
-                  <span className="font-normal opacity-80">/{max}</span>
+                  <span className="font-normal dark:opacity-80">/{max}</span>
                 </b>
               </button>
             </li>

@@ -95,7 +95,10 @@ export const findJutsuTrainingRefusal = ({
   jutsu: Jutsu;
   access: JutsuTrainingAccess;
   plan: Pick<JutsuTrainingPlan, "fromLevel" | "isQueueFull" | "ryo">;
-  /** The jutsu the first-jutsu lesson teaches, while it runs. */
+  /**
+   * The jutsu the first-jutsu lesson teaches, while it runs. Another would take the
+   * training slot it needs.
+   */
   lesson?: { jutsuId: string; name: string };
 }): JutsuTrainingRefusal | undefined => {
   if (lesson && lesson.jutsuId !== jutsu.id)
@@ -170,7 +173,7 @@ export const planJutsuTraining = ({
   capacity: number;
   /** When the training still running ends, whichever jutsu it is; see findJutsuInTraining. */
   activeFinish: Date | null | undefined;
-  waiting: readonly (WaitingJutsuLevel & { finishesAt: Date })[];
+  waiting: readonly WaitingJutsuLevel[];
   /** The server's clock. */
   now?: Date;
 }): JutsuTrainingPlan => {
@@ -184,7 +187,8 @@ export const planJutsuTraining = ({
     students,
     fromLevel,
     count: levels,
-    previousFinish: waiting.at(-1)?.finishesAt ?? activeFinish,
+    // When the levels run changes neither their time nor their price.
+    previousFinish: null,
     now,
   });
   const durationMs = entries.reduce(
@@ -193,15 +197,12 @@ export const planJutsuTraining = ({
   );
   return {
     maxLevels,
-    isQueueing: !!activeFinish || waiting.length > 0,
     isQueueFull: freePlaces <= 0,
     levels,
     fromLevel,
     toLevel: fromLevel + levels,
     durationMs,
-    minutes: Math.ceil(durationMs / 60_000),
     ryo: entries.reduce((sum, { reservedRyo }) => sum + reservedRyo, 0),
-    finishesAt: entries.at(-1)?.finishesAt ?? now,
   };
 };
 
@@ -306,17 +307,11 @@ export type JutsuTrainingRefusal = {
 export type JutsuTrainingPlan = {
   /** Levels that can be bought now: free places, up to the Training Grounds cap. */
   maxLevels: number;
-  /** Something is in training or waiting, so the levels wait behind it. */
-  isQueueing: boolean;
   isQueueFull: boolean;
   /** Levels the figures are for. */
   levels: number;
   fromLevel: number;
   toLevel: number;
   durationMs: number;
-  /** Started minutes count in full. */
-  minutes: number;
   ryo: number;
-  /** When the last of the levels is done. */
-  finishesAt: Date;
 };

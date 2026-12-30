@@ -51,10 +51,10 @@ export const SHEET_HEAD =
   "in-data-[item-sheet]:bg-card in-data-[item-sheet]:sticky in-data-[item-sheet]:-top-[16px] in-data-[item-sheet]:z-20 in-data-[item-sheet]:-mx-[16px] in-data-[item-sheet]:-mt-[16px] in-data-[item-sheet]:px-[16px] in-data-[item-sheet]:pt-[16px] in-data-[item-sheet]:pb-[8px]";
 
 /**
- * The dark surface of hover summaries and window frames: the theme's primary colour
- * darkened, with light text, so every styling keeps a warm or cool tone of its own. Quieter
- * text and fills on it are shares of white. Browsers without color-mix show the first
- * colour alone.
+ * The dark surface of hover summaries and other notes that float over a page: the theme's
+ * primary colour darkened, with light text, so every styling keeps a warm or cool tone of
+ * its own. Quieter text and fills on it are shares of white. Browsers without color-mix
+ * show the first colour alone.
  */
 export const DARK_SURFACE =
   "border-white/10 bg-[color-mix(in_oklab,black_70%,hsl(var(--primary)))] text-[#f6ead6]";

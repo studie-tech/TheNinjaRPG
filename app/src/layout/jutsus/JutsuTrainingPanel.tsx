@@ -1,6 +1,5 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
 import type React from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,13 +9,15 @@ import {
 } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import { useFocusAfterLeaving } from "@/hooks/useFocusAfterLeaving";
+import { useFocusAfterPending } from "@/hooks/useFocusAfterPending";
 import type { JutsuTraining, JutsuWaitingLevel } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
 import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import { MAIN_ACTION } from "@/layout/items/controls";
+import { JutsuStepper } from "@/layout/jutsus/JutsuStepper";
 import { cn } from "@/libs/shadui";
-import { formatAmount, formatShortAmount } from "@/utils/string";
+import { formatAmount } from "@/utils/string";
 
 /** Trains or learns the opened jutsu: the level it reaches, then time and price or a reason. */
 export function JutsuTrainButton({
@@ -25,6 +26,7 @@ export function JutsuTrainButton({
   offer,
   training: { pending },
   isMain,
+  headingRef,
 }: {
   id: string | undefined;
   jutsuId: string;
@@ -32,20 +34,31 @@ export function JutsuTrainButton({
   training: Pick<JutsuTraining, "pending">;
   /** The first thing to do with a jutsu in this list. */
   isMain: boolean;
+  /** Has the focus when nothing more can be trained. */
+  headingRef: React.RefObject<HTMLElement | null>;
 }) {
+  const isStarting = pending?.action === "start" && pending.jutsuId === jutsuId;
+  const { ref, expect } = useFocusAfterPending(isStarting, headingRef);
   return (
     <Button
+      ref={ref}
       id={id}
       variant={isMain ? "default" : "outline"}
-      aria-label={[offer.label, offer.spokenDetail].filter(Boolean).join(", ")}
+      aria-label={[offer.label, offer.detail].filter(Boolean).join(", ")}
       className={cn(
         MAIN_ACTION,
         "h-auto min-h-[48px] flex-1 px-[6px] whitespace-normal pointer-coarse:h-auto",
         !isMain && "bg-card",
+        // Not faded, as its words say what is missing.
+        offer.isRefused &&
+          "border-input bg-muted text-muted-foreground border border-dashed opacity-100!",
       )}
-      loading={pending?.action === "start" && pending.jutsuId === jutsuId}
+      loading={isStarting}
       disabled={!offer.canStart}
-      onClick={() => void offer.start()}
+      onClick={() => {
+        expect();
+        void offer.start();
+      }}
     >
       <span className="flex flex-col items-center text-center">
         {offer.label}
@@ -85,7 +98,14 @@ export function JutsuTrainingNotes({
           {offer.note && (
             <p className="text-warning text-scaled-13/17 font-semibold">{offer.note}</p>
           )}
-          {offer.maxLevels > 1 && <JutsuLevelPicker offer={offer} />}
+          {offer.maxLevels > 1 && (
+            <JutsuStepper
+              label="Levels at once"
+              value={offer.levels}
+              max={offer.maxLevels}
+              onChange={offer.setLevels}
+            />
+          )}
           {jutsu.requiredRank === "ELITE JONIN" && (
             <p>
               Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long
@@ -96,43 +116,6 @@ export function JutsuTrainingNotes({
         </>
       )}
     </div>
-  );
-}
-
-/** How many successive levels one press buys. */
-function JutsuLevelPicker({
-  offer: { levels, maxLevels, setLevels },
-}: {
-  offer: Pick<JutsuTrainingOffer, "levels" | "maxLevels" | "setLevels">;
-}) {
-  const step = (by: 1 | -1) => ({
-    // Kept focusable at either end, so the keyboard does not lose its place there.
-    "aria-disabled": by === 1 ? levels >= maxLevels : levels <= 1,
-    onClick: () => setLevels(Math.min(maxLevels, Math.max(1, levels + by))),
-    className:
-      "text-foreground h-[32px] w-[32px] rounded-[10px] aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px] pointer-coarse:w-[44px]",
-  });
-  return (
-    <fieldset
-      aria-label="Levels at once"
-      className="text-foreground text-scaled-13/17 flex items-center justify-between"
-    >
-      <span aria-hidden>Levels at once</span>
-      <span className="flex items-center gap-[4px]">
-        <Button variant="ghost" size="icon" aria-label="One level less" {...step(-1)}>
-          <Minus className="h-[17px] w-[17px]" aria-hidden />
-        </Button>
-        <b
-          aria-live="polite"
-          className="text-scaled-14/18 min-w-[20px] text-center tabular-nums"
-        >
-          {levels}
-        </b>
-        <Button variant="ghost" size="icon" aria-label="One level more" {...step(1)}>
-          <Plus className="h-[17px] w-[17px]" aria-hidden />
-        </Button>
-      </span>
-    </fieldset>
   );
 }
 
@@ -207,7 +190,7 @@ export function JutsuTrainingJobs({
         <Job
           key={job.id}
           text={`Waiting for level ${job.level}`}
-          detail={`Done at ${job.doneAt}, full refund ${formatShortAmount(job.reservedRyo)} ryo`}
+          detail={`Done at ${job.doneAt}, full refund ${formatAmount(job.reservedRyo)} ryo`}
         >
           <Button
             variant="outline"

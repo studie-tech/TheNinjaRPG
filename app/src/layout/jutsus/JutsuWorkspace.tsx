@@ -53,7 +53,7 @@ export function JutsuWorkspace({
   const items = api.item.getUserItems.useQuery();
   const { data: loadouts, isError: isLoadoutsError } = api.jutsu.getLoadouts.useQuery();
   const { data: userReskins } = api.jutsu.getUserReskins.useQuery();
-  const { data: recentTransfers } = api.jutsu.getRecentTransfers.useQuery();
+  const transfers = api.jutsu.getRecentTransfers.useQuery();
   const favorites = useFavoriteJutsu();
   const userJutsus = owned.data;
   const actions = useJutsuActions(userJutsus);
@@ -168,10 +168,14 @@ export function JutsuWorkspace({
         trainingAccess={trainingAccess}
         lesson={lesson}
         reskinnedJutsuIds={userReskins?.map((reskin) => reskin.jutsuId) ?? []}
-        transferAllowance={getJutsuTransferAllowance(
-          recentTransfers ?? [],
-          userData.federalStatus,
-        )}
+        transferHistory={{
+          allowance:
+            transfers.data &&
+            getJutsuTransferAllowance(transfers.data, userData.federalStatus),
+          isError: transfers.isError && !transfers.data,
+          isRetrying: transfers.isFetching,
+          retry: () => void transfers.refetch(),
+        }}
       />
     </ContentBox>
   );

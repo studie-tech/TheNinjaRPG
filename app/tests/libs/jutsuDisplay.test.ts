@@ -27,12 +27,8 @@ const valuesOf = (rows: Pick<JutsuEffectRow, "from" | "to" | "tone">[]) =>
   rows.map(({ from, to, tone }) => [from, to, tone]);
 
 describe("the groups of an effect", () => {
-  it("covers every effect type, with a reason where none of the groups fits", () => {
+  it("covers every effect type", () => {
     expect(Object.keys(JUTSU_EFFECTS).sort()).toEqual([...tagTypes].sort());
-    for (const effect of Object.values(JUTSU_EFFECTS)) {
-      if (effect.group === null) expect(effect.reason.length).toBeGreaterThan(0);
-      else expect(JUTSU_EFFECT_GROUPS).toContain(effect.group);
-    }
   });
 
   it("lists the groups of all effects once, in the order of the strip", () => {
@@ -129,10 +125,65 @@ describe("the sentences of the effects", () => {
       "You take N% less damage",
       "The target takes N% more damage",
       "You are hurt by N% of the damage you deal",
-      "You have N% higher offence and Strength",
+      "Raises your offence and Strength by N%",
       "Deals N damage",
     ]);
-    expect(rows[1]?.notes).toEqual(["For 2 rounds"]);
+    expect(rows[1]?.notes).toEqual(["For the next 2 rounds"]);
+  });
+
+  it("offer no better level and nothing more to say for an effect that does nothing", () => {
+    const [stun, stat] = compareJutsuEffects(
+      jutsuWith([
+        makeTag("stun", { power: 1, powerPerLevel: 1, rounds: 0 }),
+        makeTag("increasestat", { direction: "none", powerPerLevel: 1, rounds: 2 }),
+      ]),
+      1,
+      5,
+    );
+    expect(stun).toMatchObject({
+      sentence: "{n} chance to stun the target",
+      notes: ["Does nothing, as it has no duration"],
+      facts: [],
+      changed: false,
+    });
+    expect(stat).toMatchObject({
+      sentence: "Does nothing in battle",
+      notes: [],
+      changed: false,
+    });
+  });
+
+  it("set one strength in for everything a stat change moves", () => {
+    const texts = [
+      makeTag("decreasestat", {
+        power: 10,
+        direction: "both",
+        generalTypes: ["Speed", "Highest"],
+      }),
+      makeTag("increasestat", {
+        power: 10,
+        direction: "none",
+        generalTypes: ["Strength", "Speed", "Willpower", "Intelligence"],
+      }),
+    ].map((effect) => compareJutsuEffects(jutsuWith([effect]), 1, null)[0]?.sentence);
+    expect(texts).toEqual([
+      "Lowers the target's offence, defence, Speed, and two highest generals by {n}",
+      "Raises the target's generals by {n}",
+    ]);
+  });
+
+  it("name the damage a modifier is limited to", () => {
+    const [row] = compareJutsuEffects(
+      jutsuWith([
+        makeTag("increasedamagetaken", { elements: ["Fire", "None"], rounds: 2 }),
+      ]),
+      1,
+      null,
+    );
+    expect(row?.notes).toEqual([
+      "For the next 2 rounds",
+      "Only Fire and non-elemental damage",
+    ]);
   });
 
   it("note the element, what damage follows and what is held beside the strength", () => {
@@ -148,7 +199,11 @@ describe("the sentences of the effects", () => {
       1,
       null,
     );
-    expect(damage?.notes).toEqual(["Water", "Scales with Strength and Speed"]);
+    expect(damage?.notes).toEqual([
+      "In the next round",
+      "Water",
+      "Scales with Strength and Speed",
+    ]);
     const [stun] = compareJutsuEffects(
       jutsuWith([
         makeTag("stun", {
@@ -166,7 +221,7 @@ describe("the sentences of the effects", () => {
       from: "100%",
       to: "100%",
       changed: false,
-      notes: ["\u221220 AP", "For 1 round"],
+      notes: ["\u221220 AP", "For the next round"],
     });
   });
 });

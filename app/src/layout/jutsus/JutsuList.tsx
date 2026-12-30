@@ -12,6 +12,7 @@ import { cn } from "@/libs/shadui";
  * its size and scroll position underneath.
  */
 export function JutsuList<T extends { jutsuId: string }>({
+  lead,
   sections,
   isBesideDetails,
   renderTile,
@@ -20,6 +21,8 @@ export function JutsuList<T extends { jutsuId: string }>({
   ref,
   children,
 }: {
+  /** Scrolls with the jutsu, above them. */
+  lead?: React.ReactNode;
   sections: JutsuSection<T>[];
   /** Details are open: beside the list, or over it in a narrow window. */
   isBesideDetails: boolean;
@@ -44,6 +47,7 @@ export function JutsuList<T extends { jutsuId: string }>({
         isBesideDetails && "invisible @min-[600px]:visible",
       )}
     >
+      {lead && <div className="-mx-[12px]">{lead}</div>}
       {sections.map(({ key, title, rows }, index) => (
         <section key={key} aria-label={title}>
           <h2 className="bg-card text-foreground text-scaled-15/20 sticky top-0 z-10 -mx-[12px] flex items-baseline gap-[8px] px-[12px] pt-[10px] pb-[2px] font-bold">
@@ -53,15 +57,9 @@ export function JutsuList<T extends { jutsuId: string }>({
               {hasMore && index === sections.length - 1 && "+"}
             </span>
           </h2>
-          <ul
-            className={cn(
-              // Tiles stay about 85px wide: the classic column's list is some 510px beside
-              // the strips, 270px beside the details, and 365px on a phone.
-              // The edge around a tile pointed at or opened needs the room at the top.
-              "mb-[6px] grid grid-cols-4 gap-x-[9px] gap-y-[10px] pt-[5px]",
-              isBesideDetails ? "@min-[600px]:grid-cols-3" : "@min-[600px]:grid-cols-6",
-            )}
-          >
+          {/* Six in the classic column, three beside the details, four on phones; fewer with
+              large text. A tile pointed at or opened needs the room at the top for its edge. */}
+          <ul className="mb-[6px] grid grid-cols-[repeat(auto-fill,minmax(calc(70px*var(--font-scale,1)),1fr))] gap-x-[9px] gap-y-[10px] pt-[5px]">
             {rows.map((row) => (
               <li key={row.jutsuId} className="min-w-0">
                 {renderTile(row)}

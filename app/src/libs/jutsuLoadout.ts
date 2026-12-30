@@ -4,7 +4,6 @@ import {
   countEquippedByCap,
   findExceededJutsuEquipCap,
   getJutsuCapFlags,
-  getJutsuCategoryDef,
   type JutsuEquipCap,
 } from "@/libs/jutsu";
 import {
@@ -240,12 +239,11 @@ export const listTouchedJutsuEquipLimits = ({
     caps,
   );
   const counts = countEquippedByCap(incoming ? [...staying, incoming] : staying, caps);
-  return caps.flatMap(({ key, max }) => {
+  return caps.flatMap(({ key }) => {
     const count = counts[key] ?? 0;
     const isTouched = (moving[key] ?? 0) > 0;
     if (count === 0 && !isTouched) return [];
-    const { label } = getJutsuCategoryDef(key);
-    return [{ key, label, count, max, isTouched, isExceeded: count > max }];
+    return [{ key, count, isTouched }];
   });
 };
 
@@ -299,12 +297,9 @@ export type JutsuEquipLimit = { key: string; max: number; jutsuIds: string[] };
 
 export type JutsuEquipLimitCount = {
   key: string;
-  label: string;
   count: number;
-  max: number;
   /** The incoming or outgoing jutsu counts toward this limit. */
   isTouched: boolean;
-  isExceeded: boolean;
 };
 
 type JutsuEquipLimitCheck = JutsuEquipChange & {

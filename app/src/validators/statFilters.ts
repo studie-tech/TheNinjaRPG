@@ -12,5 +12,3 @@ export const statFilters = [
   "Speed",
 ] as const;
 export const rarities = ["ALL", ...LetterRanks] as const;
-
-export type StatGenType = (typeof statFilters)[number];

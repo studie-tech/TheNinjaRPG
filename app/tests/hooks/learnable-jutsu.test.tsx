@@ -90,3 +90,43 @@ it("follows a new rank until the player filters by rank, and keeps its opening o
   act(() => result.current.clearAll());
   await waitFor(() => expect(result.current.isNarrowed).toBe(false));
 });
+
+it("reads on for favorites only until it holds as many jutsu as there are", async () => {
+  const page = (ids: string[], nextCursor: number) => ({
+    data: ids.map((id) => ({ id, name: id, effects: [] })),
+    nextCursor,
+  });
+  const client = fakeTrpcClient((_path, input) =>
+    page([`fav${(input as { cursor?: number }).cursor ?? 0}`], 1),
+  );
+  const { result } = renderHook(
+    () => {
+      const view = useJutsuListView(useFiltering(), "learn", ["learn"]);
+      return {
+        view,
+        learnable: useLearnableJutsu({
+          view,
+          userData: server.user as never,
+          userItems: undefined,
+          priorities: { favoriteIds: ["fav0", "fav1"], trainingIds: [] },
+        }),
+      };
+    },
+    {
+      wrapper: ({ children }) => (
+        <TrpcTestProviders client={client} queryClient={queries}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    },
+  );
+  await waitFor(() => expect(result.current.learnable.jutsus).toHaveLength(1));
+  act(() => result.current.view.setCategory("favorites"));
+  expect(result.current.learnable.hasMore).toBe(true);
+  await act(async () => void (await result.current.learnable.readMore()));
+  await waitFor(() => expect(result.current.learnable.jutsus).toHaveLength(2));
+  expect(result.current.learnable.hasMore).toBe(false);
+  // Every other list goes on.
+  act(() => result.current.view.setCategory("all"));
+  expect(result.current.learnable.hasMore).toBe(true);
+});

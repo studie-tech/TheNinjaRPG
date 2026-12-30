@@ -11,7 +11,7 @@ import {
   type JutsuTrainingPlan,
   planJutsuTraining,
 } from "@/libs/jutsuTraining";
-import { formatAmount, formatShortAmount } from "@/utils/string";
+import { formatAmount } from "@/utils/string";
 import { formatMinutes } from "@/utils/time";
 
 /**
@@ -75,13 +75,10 @@ export const useJutsuTrainingOffer = ({
     /** Time and price, or why there is no level to buy; undefined while it is unknown. */
     detail:
       isKnown && plan
-        ? (refusal?.text ?? `${time}, ${formatShortAmount(plan.ryo)} ryo`)
-        : undefined,
-    /** The same with the exact price. */
-    spokenDetail:
-      isKnown && plan
         ? (refusal?.text ?? `${time}, ${formatAmount(plan.ryo)} ryo`)
         : undefined,
+    /** The rules refuse it, for the reason in `detail`. */
+    isRefused: !!refusal,
     canStart: isKnown && !refusal && trainingAccess.isAllowed && !isBusy,
     /** Why nothing can be trained at all, as a sentence. */
     note:

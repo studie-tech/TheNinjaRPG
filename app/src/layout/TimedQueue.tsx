@@ -17,7 +17,6 @@ export interface TimedQueueJob {
 }
 
 interface TimedQueueProps {
-  id?: string;
   title: string;
   subtitle: string;
   /** Total jobs allowed, including the active one */
@@ -46,14 +45,13 @@ interface TimedQueueProps {
 
 /**
  * The active job and the jobs waiting behind it for one timed activity, with the
- * player's capacity. Shared by mastery training, jutsu training and crafting.
+ * player's capacity. Shared by mastery training, crafting and cooking.
  */
 export const TimedQueue: React.FC<TimedQueueProps> = (props) => {
   const { active, waiting, capacity, timeDiff, isPending } = props;
   const used = (active ? 1 : 0) + waiting.length;
   return (
     <ContentBox
-      id={props.id}
       title={props.title}
       subtitle={props.subtitle}
       initialBreak={props.initialBreak ?? true}

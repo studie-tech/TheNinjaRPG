@@ -1,17 +1,11 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { ChevronDown, HandFist, Sparkles, Sword, Wind, X } from "lucide-react";
+import { ChevronDown, HandFist, Sparkles, Sword, Wind } from "lucide-react";
 import type React from "react";
 import { type RefObject, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   BasicElementName,
   type ElementName,
@@ -31,10 +25,12 @@ import {
   WINDOW_BODY,
   WINDOW_FOOT,
 } from "@/layout/items/controls";
+import { WindowHead } from "@/layout/items/WindowHead";
 import {
   type JutsuFilterField,
   JutsuFilterFields,
   type JutsuFilteringState,
+  useJutsuFilterCount,
 } from "@/layout/JutsuFiltering";
 import { JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
 import { getJutsuElements } from "@/libs/jutsu";
@@ -55,10 +51,10 @@ export function JutsuFilterWindow({
   group,
   onGroup,
   jutsus,
-  filterCount,
   onClear,
   shownCount,
   hasMore,
+  hasEquippedMatch,
   onClose,
   returnFocusRef,
 }: {
@@ -67,12 +63,12 @@ export function JutsuFilterWindow({
   onGroup: (group: JutsuEffectGroup | null) => void;
   /** What the choices count; undefined for a list that is read page by page. */
   jutsus: Jutsu[] | undefined;
-  /** How many filters are set in this window. */
-  filterCount: number;
   onClear: () => void;
   shownCount: number;
   /** Further jutsu are still to be loaded. */
   hasMore: boolean;
+  /** Equipped jutsu pass the filters; the list leaves them to the bar. */
+  hasEquippedMatch: boolean;
   onClose: () => void;
   /** Has the focus again once the window is closed. */
   returnFocusRef: RefObject<HTMLElement | null>;
@@ -87,15 +83,6 @@ export function JutsuFilterWindow({
       present.has(name) ||
       values.element.includes(name),
   ).filter((name) => name !== "None");
-  const chosenHere = [
-    group,
-    values.name,
-    values.classification !== "None",
-    values.rarity !== "ALL" && values.rarity !== "None",
-    values.element.length > 0,
-    values.battleUsageType !== "None",
-  ].filter(Boolean).length;
-  const moreCount = Math.max(0, filterCount - chosenHere + (values.name ? 1 : 0));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -111,24 +98,7 @@ export function JutsuFilterWindow({
           (event.currentTarget as HTMLElement | null)?.focus();
         }}
       >
-        <div className="flex h-[32px] shrink-0 items-center">
-          <DialogTitle className="text-scaled-18/22 font-bold tracking-normal">
-            Filter
-          </DialogTitle>
-          <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Close"
-              className="text-foreground -mr-[12px] ml-auto h-[44px] w-[44px] rounded-[12px]"
-            >
-              <X className="h-[20px] w-[20px]" aria-hidden />
-            </Button>
-          </DialogClose>
-        </div>
-        <DialogDescription className="sr-only">
-          Choices change the list at once.
-        </DialogDescription>
+        <WindowHead title="Filter" description="Choices change the list at once." />
         <div className={cn(WINDOW_BODY, "pb-[14px]")}>
           <Choices title="What it does" isFirst className="grid grid-cols-2 gap-[2px]">
             {JUTSU_EFFECT_GROUPS.map((name) => (
@@ -207,7 +177,7 @@ export function JutsuFilterWindow({
               />
             ))}
           </Choices>
-          <MoreFilters state={state} count={moreCount} />
+          <MoreFilters state={state} />
         </div>
         <div className={WINDOW_FOOT}>
           <Button variant="outline" className="bg-card" onClick={onClear}>
@@ -219,7 +189,9 @@ export function JutsuFilterWindow({
                 ? `Show ${shownCount}${hasMore ? "+" : ""} jutsu`
                 : hasMore
                   ? "Show jutsu"
-                  : "No jutsu match"}
+                  : hasEquippedMatch
+                    ? "All are equipped"
+                    : "No jutsu match"}
             </span>
           </Button>
         </div>
@@ -336,7 +308,8 @@ function ElementChoice({
 }
 
 /** The filters few players need, folded until they are asked for or in use. */
-function MoreFilters({ state, count }: { state: JutsuFilteringState; count: number }) {
+function MoreFilters({ state }: { state: JutsuFilteringState }) {
+  const count = useJutsuFilterCount(state, CHOSEN_ABOVE);
   const [isOpen, setIsOpen] = useState(count > 0);
   const contentId = useId();
   return (

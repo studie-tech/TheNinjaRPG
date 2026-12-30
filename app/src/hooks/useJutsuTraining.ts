@@ -10,6 +10,7 @@ import { useJutsuTrainingCacheUpdate } from "@/hooks/useJutsuTrainingCacheUpdate
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { scheduleWaitingJutsu } from "@/libs/jutsuTraining";
+import { getTerritoryWarBoostUntil } from "@/libs/territoryWar";
 import { showMutationToast } from "@/libs/toast";
 import { findJutsuInTraining, inferJutsuTrainingStartedAt } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
@@ -20,8 +21,9 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
 /**
  * The jutsu training queue with everything that changes it, one request at a time. What
  * came of the last one is kept in `outcome`: a refusal until the next try, a success for a
- * few seconds. It also holds the clock the window tells levels by, which moves when the
- * owned jutsu change and when a training ends, after which the next waiting level starts.
+ * few seconds. It also holds the clock the window tells levels, prices and times by, which
+ * moves when the owned jutsu change, when a training ends, after which the next waiting
+ * level starts, and when a territory war's bonus begins or ends.
  * @param userJutsus - every owned jutsu, one of which may be in training
  * @param ownedAt - when they were read, in epoch ms
  */
@@ -52,9 +54,11 @@ export const useJutsuTraining = ({
   const queue = api.jutsu.getTrainingQueue.useQuery();
   const students = api.sensei.getStudents.useQuery({ userId: userData.userId });
 
+  const boostUntil = getTerritoryWarBoostUntil(userData)?.getTime();
   useEffect(() => {
-    if (userJutsus) setClientNow(Date.now());
-  }, [userJutsus]);
+    setClientNow(Date.now());
+  }, [userJutsus, boostUntil]);
+  useRefreshAt([boostUntil], () => setClientNow(Date.now()), timeDiff);
   useRefreshAt(
     (userJutsus ?? []).map((row) => row.finishTraining),
     () => {

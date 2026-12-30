@@ -618,7 +618,7 @@ const FilterSelect: React.FC<{
     <div>
       <Label>{label}</Label>
       <Select onValueChange={onValueChange} value={value} disabled={disabled}>
-        <SelectTrigger disabled={disabled}>
+        <SelectTrigger aria-label={label} disabled={disabled}>
           <SelectValue>
             {options.find((opt) => opt.value === value)?.label ||
               (includeNone ? resolvedNone.label : "")}
@@ -659,9 +659,10 @@ const ExcludedItemsList: React.FC<{
             size="sm"
             disabled={disabled}
             className="ml-1 px-2"
+            aria-label={`Remove ${item}`}
             onClick={() => onRemove(item)}
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden />
           </Button>
         </span>
       ))}
@@ -776,11 +777,10 @@ export const ContentFilteringFields = <
   /** Id of the reset button; left out where the surrounding window has its own. */
   resetButtonId?: string;
 }) => {
-  const [showExclusionPopover, setShowExclusionPopover] = useState(false);
+  const [showExclusionPicker, setShowExclusionPicker] = useState(false);
   const [exclusionCategoryKey, setExclusionCategoryKey] = useState<string>(
     schema.exclusions?.[0]?.key ?? "",
   );
-  const [tempExclusions, setTempExclusions] = useState<string[]>([]);
 
   const fieldsToRender = getVisibleFields(schema, context);
 
@@ -843,8 +843,11 @@ export const ContentFilteringFields = <
   const totalFilters = countActiveFilters(schema, state, context);
   const totalExclusions = countExclusions(state);
 
-  const getExclusionCategory = (key: string | undefined) =>
-    schema.exclusions?.find((e) => e.key === key);
+  const excluded = state.excluded as Record<string, string[]>;
+  const setExcluded = state.setExcluded as Record<
+    string,
+    React.Dispatch<React.SetStateAction<string[]>>
+  >;
 
   return (
     <>
@@ -934,6 +937,7 @@ export const ContentFilteringFields = <
                 >
                   <Label>{field.label}</Label>
                   <MultiSelect
+                    aria-label={field.label}
                     selected={(value as string[]) ?? []}
                     options={options}
                     onChange={setter as React.Dispatch<React.SetStateAction<string[]>>}
@@ -999,43 +1003,37 @@ export const ContentFilteringFields = <
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setShowExclusionPopover(true)}
+              onClick={() => setShowExclusionPicker(true)}
               disabled={disabled}
             >
               + Add Exclusion
             </Button>
           </div>
 
-          {schema.exclusions.map((cat) => (
-            <ExcludedItemsList
-              key={cat.key}
-              title={`Excluded ${cat.label}`}
-              items={(state.excluded as Record<string, string[]>)[cat.key] ?? []}
-              onRemove={(item) => {
-                const setter = (
-                  state.setExcluded as Record<
-                    string,
-                    React.Dispatch<React.SetStateAction<string[]>>
-                  >
-                )[cat.key];
-                if (setter) setter((prev) => prev.filter((x) => x !== item));
-              }}
-              disabled={disabled}
-            />
-          ))}
+          {schema.exclusions
+            // The picker names those of its own category.
+            .filter((cat) => !showExclusionPicker || cat.key !== exclusionCategoryKey)
+            .map((cat) => (
+              <ExcludedItemsList
+                key={cat.key}
+                title={`Excluded ${cat.label}`}
+                items={excluded[cat.key] ?? []}
+                onRemove={(item) =>
+                  setExcluded[cat.key]?.((prev) => prev.filter((x) => x !== item))
+                }
+                disabled={disabled}
+              />
+            ))}
 
-          {showExclusionPopover && (
+          {showExclusionPicker && (
             <div className="mt-2 rounded border p-2">
               <Label>Pick Category</Label>
               <Select
                 disabled={disabled}
-                onValueChange={(val) => {
-                  setExclusionCategoryKey(val);
-                  setTempExclusions([]);
-                }}
-                defaultValue={exclusionCategoryKey}
+                onValueChange={setExclusionCategoryKey}
+                value={exclusionCategoryKey}
               >
-                <SelectTrigger disabled={disabled}>
+                <SelectTrigger aria-label="Pick Category" disabled={disabled}>
                   <SelectValue placeholder="Select category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1049,45 +1047,23 @@ export const ContentFilteringFields = <
 
               <Label className="mt-2">Exclude Items</Label>
               <MultiSelect
-                selected={tempExclusions}
-                options={(
-                  getExclusionCategory(exclusionCategoryKey)?.options ?? []
-                ).map((val) => ({
-                  value: val,
-                  label: val,
-                }))}
-                onChange={setTempExclusions}
+                aria-label="Exclude Items"
+                selected={excluded[exclusionCategoryKey] ?? []}
+                options={toOptions(
+                  schema.exclusions.find((cat) => cat.key === exclusionCategoryKey)
+                    ?.options ?? [],
+                )}
+                onChange={(items) => setExcluded[exclusionCategoryKey]?.(items)}
                 disabled={disabled}
               />
 
-              <div className="mt-3 flex gap-2">
-                <Button
-                  onClick={() => {
-                    const apply = (
-                      state.setExcluded as Record<
-                        string,
-                        React.Dispatch<React.SetStateAction<string[]>>
-                      >
-                    )[exclusionCategoryKey];
-                    const newExclusions = [...new Set(tempExclusions)];
-                    if (exclusionCategoryKey && apply) {
-                      apply(newExclusions);
-                    }
-                    setTempExclusions([]);
-                    setShowExclusionPopover(false);
-                  }}
-                  disabled={disabled}
-                >
-                  Confirm
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={disabled}
-                  onClick={() => setShowExclusionPopover(false)}
-                >
-                  Cancel
-                </Button>
-              </div>
+              <Button
+                className="mt-3"
+                disabled={disabled}
+                onClick={() => setShowExclusionPicker(false)}
+              >
+                Done
+              </Button>
             </div>
           )}
         </div>

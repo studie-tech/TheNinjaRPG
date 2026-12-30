@@ -45,6 +45,7 @@ export function JutsuMenuEntries({
   favorites,
   canChangePlace,
   onOpen,
+  onArrange,
   onAskPlace,
   onSetKey,
   onAction,
@@ -81,7 +82,14 @@ export function JutsuMenuEntries({
         )}
       </ContextMenuLabel>
       {!isOpen && (
-        <ContextMenuItem onSelect={later(() => onOpen())}>Show details</ContextMenuItem>
+        <ContextMenuItem
+          onSelect={later((trigger) => {
+            trigger?.focus();
+            onOpen();
+          })}
+        >
+          Show details
+        </ContextMenuItem>
       )}
       {equip && (
         <ContextMenuItem
@@ -89,11 +97,11 @@ export function JutsuMenuEntries({
           onSelect={
             equip.kind === "replace"
               ? later(() => onAskPlace())
-              : () =>
-                  void loadout.submit({
-                    type: equip.kind === "unequip" ? "remove" : "place",
-                    jutsuId,
-                  })
+              : later((trigger) => {
+                  // From here it goes on with the jutsu to its new place.
+                  trigger?.focus();
+                  onArrange(equip.kind === "unequip" ? "remove" : "place");
+                })
           }
         >
           {equip.kind === "replace" ? "Equip…" : equip.label}
@@ -120,7 +128,13 @@ export function JutsuMenuEntries({
       {offer.isOffered && (
         <ContextMenuItem disabled={!offer.canStart} onSelect={() => void offer.start()}>
           {offer.label}
-          <Hint>{offer.note ? "Not here" : offer.detail}</Hint>
+          <Hint>
+            {trainingAccess.deniedMessage
+              ? "Not here"
+              : offer.note
+                ? "Queue not loaded"
+                : offer.detail}
+          </Hint>
         </ContextMenuItem>
       )}
       {canFavoriteJutsu(jutsu) && (
@@ -198,6 +212,8 @@ interface JutsuMenuProps {
   /** There is another place to move to. */
   canChangePlace: boolean;
   onOpen: () => void;
+  /** Equips it in a free place, or takes it out of the loadout. */
+  onArrange: (type: "place" | "remove") => void;
   /** Opens it and asks which place it takes. */
   onAskPlace: () => void;
   onSetKey: () => void;

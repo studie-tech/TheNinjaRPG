@@ -54,6 +54,7 @@ export const useJutsuPlaceChoice = ({
   /** Ends the choice for the player, who goes on where it began. */
   const cancel = () => {
     end();
+    loadout.clearRefusal();
     if (jutsuId) setFocus({ on: "starter" });
   };
   const choose = async (change: JutsuLoadoutChange) => {

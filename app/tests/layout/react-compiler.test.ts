@@ -117,7 +117,7 @@ const targets = [
   ["layout/jutsus/JutsuOpenDetails.tsx", ["JutsuOpenDetails", "JutsuUnreadDetails"]],
   [
     "layout/jutsus/JutsuTrainingPanel.tsx",
-    ["JutsuTrainButton", "JutsuTrainingNotes", "JutsuLevelPicker", "JutsuTrainingJobs"],
+    ["JutsuTrainButton", "JutsuTrainingNotes", "JutsuTrainingJobs"],
   ],
   ["layout/jutsus/JutsuQueueRow.tsx", ["JutsuQueueRow", "QueueHelp"]],
   ["layout/jutsus/JutsuTrainingChip.tsx", ["JutsuTrainingChip"]],
@@ -138,6 +138,9 @@ const targets = [
   ["layout/jutsus/JutsuEquipButton.tsx", ["JutsuEquipButton"]],
   ["layout/jutsus/JutsuContextMenu.tsx", ["JutsuMenuEntries"]],
   ["layout/jutsus/JutsuHoverSummary.tsx", ["JutsuHoverSummary"]],
+  ["layout/jutsus/JutsuStepper.tsx", ["JutsuStepper"]],
+  ["layout/items/WindowHead.tsx", ["WindowHead"]],
+  ["hooks/useFocusAfterPending.ts", ["useFocusAfterPending"]],
   ["layout/jutsus/JutsuLimits.tsx", ["JutsuLimits"]],
   ["layout/jutsus/JutsuActionBar.tsx", ["JutsuActionBar"]],
   [

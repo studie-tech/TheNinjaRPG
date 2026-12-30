@@ -108,7 +108,7 @@ export const useJutsuSearch = ({ filter }: Pick<JutsuListView, "filter">) => {
 
 type JutsuSearch = ReturnType<typeof useJutsuSearch>;
 
-/** One tool of the header: an icon on the dark frame, with a count while it is in use. */
+/** One tool of the header: an icon on the frame, with a count while it is in use. */
 function HeaderTool({
   icon: Icon,
   label,

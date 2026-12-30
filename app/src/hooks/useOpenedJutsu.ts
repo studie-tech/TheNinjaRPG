@@ -19,6 +19,7 @@ export const useOpenedJutsu = ({
   userJutsus,
   catalogue,
   onOpen,
+  onClose,
 }: {
   rootRef: RefObject<HTMLElement | null>;
   listRef: RefObject<HTMLElement | null>;
@@ -28,6 +29,8 @@ export const useOpenedJutsu = ({
   catalogue: Jutsu[] | undefined;
   /** Another jutsu is about to open. */
   onOpen: () => void;
+  /** The player closes the details. */
+  onClose: () => void;
 }) => {
   /** What gets the focus back once the details close. */
   const openerRef = useRef<JutsuOpener | null>(null);
@@ -54,6 +57,7 @@ export const useOpenedJutsu = ({
   const hasJutsu = !!jutsu;
 
   const close = () => {
+    onClose();
     placeRef.current = measurePlace(listRef.current, openId);
     openerRef.current = opened;
     setOpened(null);
@@ -79,8 +83,9 @@ export const useOpenedJutsu = ({
   }, [openId, listRef]);
 
   useEffect(() => {
-    if (!openId || !hasJutsu || !isNarrowPage(rootRef.current?.clientWidth ?? 0))
-      return;
+    if (!openId || !hasJutsu) return;
+    // A mouse goes on in the list beside the details; the keyboard goes on in them.
+    if (!isNarrowPage(rootRef.current?.clientWidth ?? 0) && !isKeyboardFocus()) return;
     headingRef.current?.focus({ preventScroll: true });
   }, [openId, hasJutsu, rootRef, headingRef]);
 
@@ -123,7 +128,7 @@ export const useOpenedJutsu = ({
 export type OpenedJutsu = ReturnType<typeof useOpenedJutsu>;
 
 /** The control of a jutsu: the one it was opened from, else where it stands now. */
-const findJutsuControl = (root: HTMLElement, { jutsuId, from }: JutsuOpener) => {
+export const findJutsuControl = (root: HTMLElement, { jutsuId, from }: JutsuOpener) => {
   const places = [from, ...(["tile", "slot", "queue"] as const)];
   return places
     .flatMap((place) => [
@@ -133,6 +138,9 @@ const findJutsuControl = (root: HTMLElement, { jutsuId, from }: JutsuOpener) => 
       places.some((place) => control.getAttribute(`data-jutsu-${place}`) === jutsuId),
     );
 };
+
+/** Whether the focus was put where it is with the keyboard. */
+const isKeyboardFocus = () => !!document.activeElement?.matches(":focus-visible");
 
 const listTiles = (list: HTMLElement) => [
   ...list.querySelectorAll<HTMLElement>("[data-jutsu-tile]"),

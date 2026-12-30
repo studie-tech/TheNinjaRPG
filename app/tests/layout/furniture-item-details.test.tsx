@@ -9,7 +9,6 @@ import * as UserContext from "@/utils/UserContext";
 import { NonCombatConsumeRewardTag } from "@/validators/combat";
 
 const names = { useQuery: () => ({ data: [] }) };
-const evolutions = { useQuery: vi.fn(() => ({ data: [] })) };
 const durability = vi.fn(() => <span>Durability bar</span>);
 const furniture = {
   id: "custom-rug",
@@ -52,8 +51,7 @@ beforeEach(() => {
     bloodline: { getAllNames: names },
     sageMode: { getAllNames: names },
     skillTree: { getAllNames: names },
-    item: { getAllNames: names, getEvolutions: evolutions },
-    jutsu: { getEvolutions: evolutions },
+    item: { getAllNames: names },
   });
   vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
     (select) => ({ data: select({ role: "USER" } as never) }) as never,
@@ -68,7 +66,7 @@ afterEach(() => {
 
 describe("furniture item details", () => {
   it("shows furniture content and economy while hiding stale battle and durability data", () => {
-    const view = render(<ItemWithEffects item={furniture} showEvolutions />);
+    const view = render(<ItemWithEffects item={furniture} />);
     expect(view.getByText("Painted Rug")).toBeTruthy();
     expect(view.getByText("A warm woven decoration.")).toBeTruthy();
     expect(view.getByText(/500 ryo/)).toBeTruthy();
@@ -93,10 +91,6 @@ describe("furniture item details", () => {
     }
     expect(view.queryByText(/Strikes with damage/)).toBeNull();
     expect(durability).not.toHaveBeenCalled();
-    expect(evolutions.useQuery).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ enabled: false }),
-    );
   });
 });
 

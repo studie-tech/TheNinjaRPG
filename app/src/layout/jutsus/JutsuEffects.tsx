@@ -60,7 +60,7 @@ export function JutsuEffects({
                   "text-scaled-12/14 focus-visible:ring-ring h-[24px] cursor-pointer rounded-[7px] px-[8px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 pointer-coarse:h-[36px] pointer-coarse:px-[12px]",
                   level === to
                     ? "bg-card text-success shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
+                    : "text-muted-foreground hover:text-foreground dark:text-foreground/80 dark:hover:text-foreground",
                 )}
               >
                 ▲ Level {level}
@@ -198,7 +198,7 @@ function Fact({
     >
       <dt className="text-muted-foreground text-scaled-11.5/14 flex items-center gap-[4px]">
         <Icon className="h-[13px] w-[13px] shrink-0" aria-hidden />
-        <span className="truncate">{label}</span>
+        <span className="min-w-0">{label}</span>
       </dt>
       <dd className="text-scaled-14/18 mt-[2px] font-bold tabular-nums">{children}</dd>
     </div>

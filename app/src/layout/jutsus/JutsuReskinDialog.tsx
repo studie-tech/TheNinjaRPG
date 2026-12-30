@@ -24,7 +24,8 @@ import { jutsuReskinCreateSchema } from "@/validators/jutsu";
 
 /**
  * Gives the opened jutsu a name, texts and picture of the player's own, in two steps: the
- * form with its rules, then the question what it costs. Closing either forgets the draft.
+ * form with its rules, then the question what it costs, which leads back to the form when it
+ * is closed or refused. Closing the form forgets the draft.
  */
 export function JutsuReskinDialog(props: JutsuReskinProps) {
   const [isOpen, setIsOpen] = useState(!!props.startsOpen);
@@ -118,13 +119,19 @@ function ReskinSteps({
         key="confirm"
         guardsSecondPress
         isOpen
-        setIsOpen={onClose}
+        // Back to the form, which keeps what was typed.
+        setIsOpen={() => setDraft(null)}
         returnFocusRef={triggerRef}
         title={hasRecord ? "Confirm Jutsu Reskin Update" : "Confirm Jutsu Reskin"}
         proceed_label="Confirm"
         isLoading={reskin.isPending}
         keepOpenOnAccept
-        onAccept={() => reskin.mutate(draft, { onSettled: onClose })}
+        onAccept={() =>
+          reskin.mutate(draft, {
+            onSuccess: ({ success }) => (success ? onClose() : setDraft(null)),
+            onError: () => setDraft(null),
+          })
+        }
       >
         <div className="space-y-4">
           <p className="text-muted-foreground text-sm">

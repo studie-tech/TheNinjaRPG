@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
@@ -39,10 +39,13 @@ import {
   JutsuTrainingJobs,
   JutsuTrainingNotes,
 } from "@/layout/jutsus/JutsuTrainingPanel";
-import { JutsuTransferDialog } from "@/layout/jutsus/JutsuTransferDialog";
+import {
+  JutsuTransferDialog,
+  type JutsuTransferHistory,
+} from "@/layout/jutsus/JutsuTransferDialog";
 import Link from "@/layout/Link";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
-import { getJutsuElements, type getJutsuTransferAllowance } from "@/libs/jutsu";
+import { getJutsuElements } from "@/libs/jutsu";
 import {
   getJutsuDetailRows,
   getJutsuEffectFacts,
@@ -83,11 +86,11 @@ export function JutsuDetails({
   choice,
   isTraining,
   hasLoadout,
-  startsWith,
+  startsWith: askedAction,
   actions,
   usedReskins,
   hasReskinRecord,
-  transferAllowance,
+  transferHistory,
   onSetKey,
   onClose,
   headingRef,
@@ -100,6 +103,9 @@ export function JutsuDetails({
     level,
     compared: { from, to },
   } = offer;
+  // The dialogs read it as they mount; one that mounts later was not asked for.
+  const [startsWith, setStartsWith] = useState(askedAction);
+  useEffect(() => setStartsWith(undefined), []);
   const maxLevel = getJutsuMaxLevel(jutsu);
   const [isMaxShown, setIsMaxShown] = useState(false);
   // Learning ends at the first level, so only the highest one is above it.
@@ -110,9 +116,11 @@ export function JutsuDetails({
     (isMaxShown ? comparableLevels.at(-1) : comparableLevels[0]) ?? null;
   const [element] = getJutsuElements(jutsu);
   const isFavorite = !!favorites.favoriteJutsuIds?.includes(jutsuId);
-  const { isBusy } = loadout;
+  // Another change of the loadout or a jutsu is being saved.
+  const isBusy = loadout.isChanging;
   const refusal =
-    loadout.refusal?.change.jutsuId === jutsuId
+    // While a place is chosen the bar says it, where the player looks.
+    loadout.refusal?.change.jutsuId === jutsuId && !choice.row
       ? loadout.refusal.message
       : hasLoadout &&
         isLoadoutUnavailable &&
@@ -209,7 +217,7 @@ export function JutsuDetails({
         <JutsuTrainingJobs
           jutsu={jutsu}
           training={training}
-          isBusy={loadout.isChanging}
+          isBusy={isBusy}
           headingRef={headingRef}
         />
 
@@ -223,6 +231,7 @@ export function JutsuDetails({
                   loadout={loadout}
                   choice={choice}
                   isMain={!isTraining}
+                  headingRef={headingRef}
                 />
               )}
               {offer.isOffered && (
@@ -232,6 +241,7 @@ export function JutsuDetails({
                   offer={offer}
                   training={training}
                   isMain={isTraining || !userJutsu}
+                  headingRef={headingRef}
                 />
               )}
             </div>
@@ -282,7 +292,8 @@ export function JutsuDetails({
                 userJutsus={userJutsus}
                 serverNow={serverNow}
                 queuedJutsuIds={new Set(training.waiting.map((job) => job.jutsuId))}
-                allowance={transferAllowance}
+                history={transferHistory}
+                headingRef={headingRef}
                 reputation={userData.reputationPoints}
                 isFree={canTransferJutsu(userData)}
                 transferLevel={actions.transferLevel}
@@ -313,7 +324,7 @@ export function JutsuDetails({
                 label="Change place"
                 data-jutsu-choice-start=""
                 aria-pressed={!!choice.row}
-                disabled={!loadout.isReady || loadout.isChanging}
+                disabled={!loadout.isReady || isBusy}
                 onClick={() => (choice.row ? choice.cancel() : choice.start())}
               />
             )}
@@ -527,7 +538,7 @@ interface JutsuDetailsProps {
   actions: JutsuActions;
   usedReskins: number;
   hasReskinRecord: boolean;
-  transferAllowance: ReturnType<typeof getJutsuTransferAllowance>;
+  transferHistory: JutsuTransferHistory;
   /** Asks for the jutsu's battle key. */
   onSetKey: () => void;
   onClose: () => void;

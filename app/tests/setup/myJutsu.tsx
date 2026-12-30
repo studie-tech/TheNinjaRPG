@@ -343,7 +343,7 @@ export const tile = (name: string) =>
 /** The list as headings with the jutsu under them. */
 export const listed = () =>
   // Read without roles, as an open dialog hides the page behind it from them.
-  [...document.querySelectorAll('[aria-label="Jutsu list"] section[aria-label]')].map(
+  [...document.querySelectorAll('[aria-label="Jutsu list"] section:has(> h2)')].map(
     (section) => [
       section.getAttribute("aria-label"),
       ...[...section.querySelectorAll<HTMLElement>("[data-jutsu-tile]")].map(

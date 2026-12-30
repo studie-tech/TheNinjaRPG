@@ -3,18 +3,17 @@ import type { Jutsu } from "@/drizzle/schema";
 import { showMutationToast } from "@/libs/toast";
 
 /**
- * The player's favorite jutsu and the star that sets them, shared with the ranked loadout
- * builder: they are stored with the ranked loadout.
- * @param isEnabled - false while there is no character to read them for
+ * The player's favorite jutsu and the star that sets them. They are stored with the ranked
+ * loadout, whose builder shows the same ones.
  */
-export const useFavoriteJutsu = (isEnabled = true) => {
+export const useFavoriteJutsu = () => {
   const utils = api.useUtils();
   const {
     data: rankedLoadout,
     isError,
     isFetching,
     refetch,
-  } = api.pvpRank.getRankedLoadout.useQuery(undefined, { enabled: isEnabled });
+  } = api.pvpRank.getRankedLoadout.useQuery();
   const { mutate, isPending: isSaving } = api.pvpRank.updateRankedLoadout.useMutation({
     onSuccess: async (data) => {
       if (!data.success) showMutationToast(data);

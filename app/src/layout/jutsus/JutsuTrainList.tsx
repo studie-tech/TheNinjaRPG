@@ -17,6 +17,7 @@ import { formatMinutes } from "@/utils/time";
 /** The player's jutsu that can still be trained, each with the time of its next level. */
 export function JutsuTrainList({
   ref,
+  lead,
   sections,
   notice,
   isUpdating,
@@ -31,6 +32,8 @@ export function JutsuTrainList({
   lessonJutsuId,
 }: {
   ref: Ref<HTMLElement>;
+  /** The queue, where it scrolls with the jutsu. */
+  lead: React.ReactNode;
   sections: JutsuSection<UserJutsuWithRelations>[];
   /** Stands in place of the list: a failed read, nothing owned, or that it is being read. */
   notice: React.ReactNode;
@@ -53,6 +56,7 @@ export function JutsuTrainList({
   return (
     <JutsuList
       ref={ref}
+      lead={lead}
       sections={notice ? [] : sections}
       isBesideDetails={!!openId}
       isUpdating={isUpdating}
@@ -79,8 +83,8 @@ export function JutsuTrainList({
           <NoJutsuMatches onClear={onClear} />
         ) : (
           <JutsuEmptyList>
-            All your jutsu are at level {JUTSU_LEVEL_CAP} or on their way there. Battles
-            take them further.
+            None of your jutsu can be trained further now. Battles take them beyond
+            level {JUTSU_LEVEL_CAP}.
           </JutsuEmptyList>
         ))}
     </JutsuList>

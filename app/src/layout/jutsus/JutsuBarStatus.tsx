@@ -27,11 +27,12 @@ export function JutsuBarStatus({
   openId: string | null;
 }) {
   const { refusal, equipped, maxEquip } = loadout;
-  if (refusal && !chosen && refusal.change.jutsuId !== openId)
+  // While a place is chosen the player looks here, not at the details.
+  if (refusal && (chosen || refusal.change.jutsuId !== openId))
     return (
       <p
         role="alert"
-        className="text-scaled-13/16 text-destructive font-semibold dark:text-red-300"
+        className="text-scaled-13/16 font-semibold text-red-900 dark:text-red-300"
       >
         {refusal.message}
       </p>
@@ -88,7 +89,7 @@ function TrainingOutcome({
   ) : (
     <p
       role="alert"
-      className="text-destructive text-scaled-13/16 line-clamp-2 font-semibold dark:text-red-300"
+      className="text-scaled-13/16 line-clamp-2 font-semibold text-red-900 dark:text-red-300"
     >
       {message}
     </p>
@@ -107,7 +108,7 @@ function StatusText({
       aria-live="polite"
       className={cn(
         "text-scaled-13/16 line-clamp-2 tabular-nums",
-        isQuestion ? "text-success font-semibold" : "text-current/80",
+        isQuestion ? "text-success font-semibold" : "dark:text-current/80",
       )}
     >
       {children}

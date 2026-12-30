@@ -212,11 +212,9 @@ export const JutsuFilterFields: React.FC<{
   without: readonly JutsuFilterField[];
 }> = ({ state, without }) => {
   const context = useContentEditContext();
-  const schema = makeJutsuFilteringSchema();
-  const fields = schema.fields.filter(({ id }) => !without.includes(id));
   return (
     <ContentFilteringFields
-      schema={{ ...schema, fields: fields as unknown as typeof schema.fields }}
+      schema={makeSchemaWithout(without)}
       state={state.cf}
       context={context}
     />
@@ -225,10 +223,22 @@ export const JutsuFilterFields: React.FC<{
 
 export type JutsuFilterField = keyof JutsuFilteringState["cf"]["values"];
 
-/** How many jutsu filters and exclusions are set, as far as this viewer sees them. */
-export const useJutsuFilterCount = (state: JutsuFilteringState) =>
-  countActiveFilters(makeJutsuFilteringSchema(), state.cf, useContentEditContext()) +
+/**
+ * How many jutsu filters and exclusions are set, as far as this viewer sees them.
+ * @param without - fields that are not counted
+ */
+export const useJutsuFilterCount = (
+  state: JutsuFilteringState,
+  without: readonly JutsuFilterField[] = [],
+) =>
+  countActiveFilters(makeSchemaWithout(without), state.cf, useContentEditContext()) +
   countExclusions(state.cf);
+
+const makeSchemaWithout = (without: readonly JutsuFilterField[]) => {
+  const schema = makeJutsuFilteringSchema();
+  const fields = schema.fields.filter(({ id }) => !without.includes(id));
+  return { ...schema, fields: fields as unknown as typeof schema.fields };
+};
 
 export const getFilter = (state: JutsuFilteringState) =>
   buildFilter(state.cf, makeJutsuFilteringSchema());

@@ -170,7 +170,6 @@ export const effectRows = (
         ? []
         : [...scope.generalTypes, ...(isDamage ? [] : scope.elements)],
       stat: isOnOpponent ? `Opponent's ${lowerFirst(name)}` : name,
-      amount: amountText(power, unit, amounts, use?.locale),
       amounts,
       value: valueText(scope, power, unit, rounds, amounts, false, use?.locale),
       fullValue: valueText(scope, power, unit, rounds, amounts, true, use?.locale),
@@ -309,23 +308,6 @@ const bearerOf = (
     : "target";
 };
 
-/**
- * How strong an effect is without a sign, whom it reaches or how long it lasts: "26.6%",
- * "100%, 500 health"; "Yes" for one without an amount.
- */
-const amountText = (
-  power: number | undefined,
-  unit: EffectRow["unit"],
-  amounts: string[],
-  locale: string | undefined,
-) => {
-  const strength =
-    power === undefined
-      ? ""
-      : `${power.toLocaleString(locale)}${unit === "%" ? "%" : ""}`;
-  return [strength, ...amounts].filter(Boolean).join(", ") || "Yes";
-};
-
 /** What an effect does and to whom: in plain words, or its tag's default explanation. */
 const describe = (
   tag: Partial<TagFields> & { type: string },
@@ -403,8 +385,11 @@ const effectFacts = (
   // Battles take 0 as not set.
   const residual = tag.residualModifier || 1;
   const isUsed = !use?.itemType || USED_ITEM_TYPES.includes(use.itemType);
+  // A jutsu's sentence names whom and which way, and its notes when each hit deals what.
+  const isJutsu = use?.itemType === "JUTSU";
   const facts = [
     isUsed &&
+      !isJutsu &&
       tag.target === "SELF" &&
       use?.target !== "SELF" &&
       !namesBearer(tag.type) &&
@@ -416,6 +401,7 @@ const effectFacts = (
       !use.preventBattleUsage &&
       `Outside battle it heals ${roundStat(tag.power ?? 0).toLocaleString()}`,
     isDamage &&
+      !isJutsu &&
       !!tag.rounds &&
       residual !== 1 &&
       `Later rounds deal ${roundStat(residual * 100)}%`,
@@ -426,9 +412,11 @@ const effectFacts = (
       tag.allowBloodlineDamageDecrease === false &&
       "Bloodlines do not lower it",
     tag.type === "redirection" &&
+      !isJutsu &&
       (tag.direction === "push" ? "Pushes the target away" : "Pulls the target closer"),
     !!tag.shieldRounds && `Each shield lasts ${roundsText(tag.shieldRounds)}`,
     !!tag.actionsAffected?.length &&
+      !isJutsu &&
       `Only for ${formatConjunctionList(tag.actionsAffected.map(actionName))}`,
     tag.type === "unlockrecipe" &&
       !!tag.itemIds?.length &&
@@ -1244,8 +1232,6 @@ export type EffectRow = {
   scalesWith: string[];
   /** The stat it touches, without a direction: "Damage", "Opponent's pool cost". */
   stat: string;
-  /** Its strength alone, without sign, reach or duration: "27", "60%", "100%, 500 health". */
-  amount: string;
   /** The amounts it carries beside its power: "500 health", "−40 AP". */
   amounts: string[];
   /** Its amount and duration in plain words: "27 Fire", "+60%, 2 rounds". */
@@ -1669,7 +1655,7 @@ const potencyReach = (tag: Partial<TagFields>) => {
 };
 
 /** "damage and afterburn effects of your Fire jutsu"; "" where potency covers nothing. */
-const potencyScope = (tag: Partial<TagFields>, owner: string) => {
+export const potencyScope = (tag: Partial<TagFields>, owner: string) => {
   const selected = getPotencyTagSelection(tag.affectedTag ?? "none");
   const elements = tag.affectedElements ?? [];
   if (selected.includes("none") && elements.length === 0) return "";

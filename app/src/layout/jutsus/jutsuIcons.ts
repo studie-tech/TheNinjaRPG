@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import type { JutsuEffectMark } from "@/libs/jutsuDisplay";
 
-/** What stands for each kind of effect, on tiles, in the details and in the filters. */
+/** What stands for each kind of effect, in the details and in the filters. */
 export const JUTSU_MARK_ICONS: Record<JutsuEffectMark, LucideIcon> = {
   Damage: Swords,
   Guard: Shield,

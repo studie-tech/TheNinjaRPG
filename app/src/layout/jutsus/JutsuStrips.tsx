@@ -31,7 +31,7 @@ export function JutsuCategoryStrip({
         active={category}
         isUpright
         noun="categories"
-        // The arrows stand on the dark frame.
+        // The arrows stand on the frame.
         className={cn("w-full [&>button]:text-current", STRIP_WIDTH)}
       >
         {JUTSU_CATEGORIES.map(({ id, label }) => (
@@ -98,7 +98,7 @@ function StripButton({
         "text-scaled-11.5/12 relative flex h-[50px] min-w-[64px] shrink-0 cursor-pointer flex-col items-center justify-center gap-[4px] px-[4px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset @min-[600px]:h-auto @min-[600px]:max-h-[62px] @min-[600px]:min-h-[44px] @min-[600px]:min-w-0 @min-[600px]:flex-1 @min-[600px]:px-0",
         isPressed
           ? "bg-primary text-primary-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-current @min-[600px]:after:inset-y-0 @min-[600px]:after:right-auto @min-[600px]:after:h-auto @min-[600px]:after:w-[3px]"
-          : "text-current/80 hover:text-current",
+          : "hover:text-current dark:text-current/80 dark:hover:text-current",
       )}
     >
       <Icon className="h-[19px] w-[19px] shrink-0" aria-hidden />

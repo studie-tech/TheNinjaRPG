@@ -124,6 +124,28 @@ describeWithDatabase("jutsu transfer free quota", () => {
     expect(await reputation()).toBe(REPUTATION - JUTSU_TRANSFER_COST);
   });
 
+  it("moves nothing at another price than the player agreed to", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(actionLog)
+      .values(
+        Array.from({ length: JUTSU_TRANSFER_FREE.NONE }, () => freeTransferLog()),
+      );
+    const caller = await callerFor(jutsuRouter, USER);
+    expect(
+      await caller.transferLevel({ ...transferInput, expectedCost: 0 }),
+    ).toMatchObject({ success: false, message: expect.stringMatching(/price/) });
+    expect(await reputation()).toBe(REPUTATION);
+    expect(await transferLogs()).toHaveLength(JUTSU_TRANSFER_FREE.NONE);
+    expect(
+      await caller.transferLevel({
+        ...transferInput,
+        expectedCost: JUTSU_TRANSFER_COST,
+      }),
+    ).toMatchObject({ success: true });
+    expect(await reputation()).toBe(REPUTATION - JUTSU_TRANSFER_COST);
+  });
+
   it("withdraws the transfer record when the levels do not move", async () => {
     const db = await getTestDatabase();
     const raced = beforeStatements(
