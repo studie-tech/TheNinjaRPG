@@ -763,7 +763,11 @@ const PlayerTutorialAssistant: React.FC<
   const focusRestoredControl = (element: HTMLElement | null | undefined) => {
     if (!focusOnRestore.current) return;
     focusOnRestore.current = false;
-    if (element) focusSpotlightControl(element);
+    if (!element) return;
+    // Automatic placement scrolls the page but leaves an open drawer where it is.
+    if (rightSideBarOpen && rightSideBarRef.current?.contains(element))
+      revealTutorialTarget(element);
+    else focusSpotlightControl(element);
   };
   const { highlight, panelDodgesHighlight, panelCrowdsHighlight } =
     useHighlightPlacement({

@@ -323,12 +323,13 @@ afterEach(() => {
 const assistant = (
   sidebarBreakpoint: number | null = 768,
   rightSideBarOpen = false,
+  rightSideBarRef: React.RefObject<HTMLDivElement | null> = { current: null },
 ) => (
   <TutorialAssistant
     sidebarBreakpoint={sidebarBreakpoint}
     rightSideBarOpen={rightSideBarOpen}
     setRightSideBarOpen={state.setRightSideBarOpen}
-    rightSideBarRef={{ current: null }}
+    rightSideBarRef={rightSideBarRef}
   />
 );
 
@@ -2495,6 +2496,39 @@ describe("a tap on the lesson's instruction", () => {
     expect(view.getByText(/Let me show you the way once more/)).toBeTruthy();
     expectNothingDone();
   });
+
+  it.each(["mission-level-up", "genin-level-up"])(
+    "reveals Assign XP in a scrolled drawer on the first tap to restore %s pointers",
+    async (id) => {
+      state.profile = makeProfile(indexOf(id), { earnedExperience: 2000 });
+      const sidebar = { current: null };
+      const view = render(
+        <>
+          <div role="dialog" data-state="open" ref={sidebar}>
+            <a
+              id="tutorial-unassigned-stats"
+              href="/profile/experience"
+              ref={(link) => {
+                if (link)
+                  link.getBoundingClientRect = () => new DOMRect(40, -120, 160, 48);
+              }}
+            >
+              Assign XP
+            </a>
+          </div>
+          {assistant(4000, true, sidebar)}
+        </>,
+      );
+      expect(overlay()).toBeNull();
+      fireEvent.click(instruction(view));
+      await waitFor(() => expect(swell()).toBeTruthy());
+      expect(document.activeElement).toBe(
+        view.getByRole("link", { name: "Assign XP" }),
+      );
+      expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+      expectNothingDone();
+    },
+  );
 
   it("leaves focus with the player when the restored target appears later", async () => {
     const view = show(
