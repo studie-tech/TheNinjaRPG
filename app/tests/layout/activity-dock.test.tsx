@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { getDefaultStore, useSetAtom } from "jotai";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import { useContext, useEffect } from "react";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
 import * as navigation from "@/hooks/navigation";
@@ -552,6 +553,30 @@ const lessonQuest = (id: string, name: string) => ({
   questId: id,
   endAt: null,
   quest: { id, name, questType: "starter" },
+});
+
+it("closes the mobile quest list when following Profile & logbook", () => {
+  user.tutorialOn = false;
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const router = testRouter("logbook");
+  const view = render(
+    <RouterContext.Provider value={router as never}>
+      <navigation.NavigationRouterContext.Provider value={router}>
+        <ActivityDock>Log</ActivityDock>
+      </navigation.NavigationRouterContext.Provider>
+    </RouterContext.Provider>,
+  );
+  const link = view.getByRole("link", { name: "Profile & logbook" });
+  fireEvent.click(link);
+  expect(view.queryByText("Profile & logbook")).toBeTruthy();
+  document.documentElement.dataset.mobileActivityNav = "true";
+  try {
+    fireEvent.click(link);
+    expect(view.queryByText("Profile & logbook")).toBeNull();
+    expect(router.push).toHaveBeenCalledTimes(2);
+  } finally {
+    delete document.documentElement.dataset.mobileActivityNav;
+  }
 });
 
 it("makes room for a quest destination when the mobile dock covers it", () => {

@@ -16,6 +16,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -579,6 +580,7 @@ function ActivityQuests({
   isControlMarked: boolean;
   scrollerRef: RefObject<HTMLDivElement | null>;
 }) {
+  const onNavigate = useContext(ObjectiveTravelContext);
   const spotlight = useQuestControlBox(scrollerRef, isControlMarked);
   const [storedPins, setPins] = useLocalStorage<string[]>(
     characterStorageKey("activityPinnedQuests", user.userId),
@@ -645,6 +647,7 @@ function ActivityQuests({
       )}
       <Link
         href="/profile"
+        onNavigate={onNavigate}
         className="text-primary inline-block py-2 text-sm underline dark:text-amber-300"
       >
         Profile &amp; logbook
