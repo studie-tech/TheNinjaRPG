@@ -147,6 +147,64 @@ describe("canRetryQuestBattle", () => {
 });
 
 describe("start_battle loss and retry eligibility", () => {
+  it.each(["Lost", "Fled", "Draw"] as const)(
+    "waits for an explicit retry after %s, including on reload",
+    (text) => {
+      const quest = makeQuest([
+        battleObjective(),
+        terminalObjective("won", "win_quest"),
+      ]);
+      const user = makeUser(quest);
+      user.status = "AWAKE";
+      const source = { questId: quest.id, objectiveId: "battle" };
+      expect(
+        getNewTrackers(user, []).consequences.some((c) => c.type === "combat"),
+      ).toBe(true);
+      const result = getNewTrackers(
+        user,
+        [{ task: "start_battle", text, contentId: AI_ID }],
+        { questBattleSource: source },
+      );
+      user.questData = structuredClone(result.trackers);
+      const idle = getNewTrackers(user, [{ task: "any" }]);
+      expect(idle.consequences.some((c) => c.type === "combat")).toBe(false);
+      user.questData = idle.trackers;
+      const retry = getNewTrackers(user, [{ task: "retry_battle", ...source }]);
+      expect(retry.consequences.filter((c) => c.type === "combat")).toMatchObject([
+        { ...source, ids: [AI_ID] },
+      ]);
+      expect(retry.trackers[0]?.goals[0]?.recentlyDied).toBe(false);
+    },
+  );
+
+  it.each([
+    ["Fled", "Flee"],
+    ["Draw", "Draw"],
+  ] as const)(
+    "does not retry a %s completion, failure branch or combat lesson",
+    (text, completionOutcome) => {
+      for (const battle of [
+        { ...battleObjective(), completionOutcome },
+        battleObjective("lost"),
+        { ...battleObjective(), combatLesson: "First Spar" },
+      ]) {
+        const quest = makeQuest([
+          battle,
+          terminalObjective("won", "win_quest"),
+          terminalObjective("lost", "fail_quest"),
+        ]);
+        const result = getNewTrackers(makeUser(quest), [
+          { task: "start_battle", text, contentId: AI_ID },
+        ]);
+        const goal = result.trackers[0]?.goals.find((g) => g.id === "battle");
+        expect(goal?.done).toBe(!("combatLesson" in battle));
+        expect(goal?.recentlyDied).toBeFalsy();
+        if ("failObjectiveId" in battle)
+          expect(goal?.selectedNextObjectiveId).toBe("lost");
+      }
+    },
+  );
+
   it("keeps the battle retryable when a loss has no fail branch", () => {
     const quest = makeQuest([battleObjective(), terminalObjective("won", "win_quest")]);
     const goal = goalAfterLoss(quest);

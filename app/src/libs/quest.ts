@@ -1451,6 +1451,17 @@ export const getNewTrackers = (
               notifications.push(objective.fleeDescription);
             if (completionOutcome === "Flee") status.done = true;
           }
+          // A draw or retreat leaves a win-only battle open. Wait for Retry Battle
+          // so a profile refresh cannot immediately force the player back into it.
+          if (
+            task === "start_battle" &&
+            !status.done &&
+            !objective.failObjectiveId &&
+            completionOutcome === "Win" &&
+            (outcome === "Draw" || outcome === "Fled")
+          ) {
+            status.recentlyDied = true;
+          }
           // A fight without a reset node can be the first stop. Returning from
           // hospital should offer the same fight, without repeating the briefing.
           if (
