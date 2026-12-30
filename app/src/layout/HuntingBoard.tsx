@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { RouterOutputs } from "@/app/_trpc/client";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -216,7 +217,7 @@ export function HuntingBoard({
           <p>Select the Hunter occupation to accept contracts.</p>
         )}
         {!sessionOnly && receipt && (
-          <HuntingRewards receipt={receipt} materialArt={data?.materialArt} />
+          <BoardReceipt key={receipt.battleId} receipt={receipt} board={data} />
         )}
         {session && (
           <div className="space-y-3 rounded border bg-muted/30 p-4">
@@ -516,4 +517,26 @@ export function HuntingBoard({
       </div>
     </ContentBox>
   );
+}
+
+/** The combat receipt can stay visible after finishing or switching its session. */
+function BoardReceipt({
+  receipt,
+  board,
+}: {
+  receipt: HuntingReceipt;
+  board?: RouterOutputs["hunting"]["getBoard"];
+}) {
+  const session = board?.session;
+  const art = board?.materialArt;
+  const [source, setSource] = useState({ sessionId: session?.id, art });
+  // A refresh of this receipt can remove art. A replacement contract cannot.
+  if (
+    session &&
+    (session.lastResult || !source.sessionId || session.id === source.sessionId) &&
+    (session.id !== source.sessionId || art !== source.art)
+  ) {
+    setSource({ sessionId: session.id, art });
+  }
+  return <HuntingRewards receipt={receipt} materialArt={source.art} />;
 }
