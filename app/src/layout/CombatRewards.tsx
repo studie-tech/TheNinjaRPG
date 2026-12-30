@@ -248,8 +248,8 @@ function ReceivedItems({ title, items }: { title: string; items: ReceivedItem[] 
     <div className="min-w-0 sm:col-span-2">
       <p id={titleId}>{title}:</p>
       <ul aria-labelledby={titleId} className="mt-[6px] flex flex-wrap gap-[8px]">
-        {groupReceivedItems(items).map((item) => (
-          <ReceivedItemTile key={`${item.itemId}:${!!item.bonus}`} item={item} />
+        {groupReceivedItems(items).map(([key, item]) => (
+          <ReceivedItemTile key={key} item={item} />
         ))}
       </ul>
     </div>
@@ -317,7 +317,7 @@ const groupReceivedItems = (items: ReceivedItem[]) => {
       quantity: (group?.quantity ?? 0) + item.quantity,
     });
   }
-  return [...groups.values()];
+  return [...groups];
 };
 
 /**

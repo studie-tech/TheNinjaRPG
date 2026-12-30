@@ -481,7 +481,7 @@ describe("calcBattleResult bounties and drops", () => {
   });
 
   it("includes only public art from the battle catalog in drops", () => {
-    const art = { image: "/loot.webp", rarity: "EPIC" };
+    const art = { image: "/loot.webp", rarity: "EPIC" } as const;
     const items = ["visible", "hidden"].map((itemId) => ({
       id: itemId,
       itemId,

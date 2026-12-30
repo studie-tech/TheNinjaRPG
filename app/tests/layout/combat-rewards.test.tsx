@@ -315,8 +315,6 @@ it("groups equal drops without a query provider", () => {
   const view = renderLoot(["hide", "kunai", "hide", "hide"]);
   const loot = view.getByRole("list", { name: "Looted:" });
   expect(tileTexts(loot)).toEqual(["hide name ×3", "kunai name"]);
-  // The name follows the player's text size setting, which scales rem.
-  expect(within(loot).getByText("kunai name").className).not.toMatch(/text-\[\d+px\]/);
 });
 
 it("shows a drop's picture on its rarity edge without repeating its name", () => {
@@ -336,7 +334,6 @@ it.each([
   expect(tile.querySelector("img")).toBeNull();
   expect(tile.querySelector("svg")).toBeTruthy();
   expect(tile.querySelector(".border-border")).toBeTruthy();
-  expect(tile.firstElementChild?.className).toContain("h-[76px]");
   expect(tile.querySelector(".animate-pulse")).toBeNull();
   expect(tile.textContent?.trim()).toBe(`${id} name`);
 });

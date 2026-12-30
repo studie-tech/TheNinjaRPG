@@ -421,7 +421,7 @@ describeWithDatabase("Hunting lifecycle", () => {
     const { hunter } = await accept();
     const db = await getTestDatabase();
     await db.update(item).set({ hidden: true }).where(eq(item.id, "tusk"));
-    const art = { image: "/item.png", rarity: "COMMON" };
+    const art = { image: "/item.png", rarity: "COMMON" } as const;
     expect((await hunter.getBoard()).materialArt).toEqual({ hide: art });
 
     await insertItems([{ id: "legacy", name: "Legacy hide", canBeHunted: true }]);

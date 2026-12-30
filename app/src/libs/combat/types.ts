@@ -709,6 +709,7 @@ export type ReturnedBattle = Omit<CompleteBattle, "usersState" | "extraState"> &
 export type BattleRoundContext = Pick<ReturnedBattle, "round">;
 
 export type DroppedItem = {
+  /** Only public items include art. Drops without it display a neutral parcel. */
   art?: Pick<Item, "image" | "rarity">;
   itemId: string;
   name: string;
