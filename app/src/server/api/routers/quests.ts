@@ -1930,22 +1930,27 @@ export const questsRouter = createTRPCRouter({
           : {}),
       });
 
+      // The picker already displays the ending. A second copy covers its controls,
+      // including when two tabs submit the same claim.
+      const rewardQuest = userQuest?.quest
+        ? {
+            questId: userQuest.questId,
+            quest: {
+              name: userQuest.quest.name,
+              successDescription: rewardChoice?.epilogue
+                ? ""
+                : userQuest.quest.successDescription,
+            },
+          }
+        : null;
+
       if (claim.outcome === "already_completed") {
-        const claimedQuest = user.userQuests.find((q) => q.questId === input.questId);
         return {
           success: true,
           message: "Quest already completed",
           notifications: [],
           rewards: PostProcessedRewardSchema.parse({}),
-          userQuest: claimedQuest?.quest
-            ? {
-                questId: input.questId,
-                quest: {
-                  name: claimedQuest.quest.name,
-                  successDescription: claimedQuest.quest.successDescription,
-                },
-              }
-            : null,
+          userQuest: rewardQuest,
           resolved: true,
           badges: [],
           rewardChoicePending: false,
@@ -2008,18 +2013,7 @@ export const questsRouter = createTRPCRouter({
           message: "Quest progress updated",
           notifications: finalNotifications,
           rewards: claim.rewards,
-          userQuest: userQuest
-            ? {
-                questId: userQuest.questId,
-                quest: {
-                  name: userQuest.quest.name,
-                  // The picker already displays the ending. A second copy covers its controls.
-                  successDescription: rewardChoice?.epilogue
-                    ? ""
-                    : userQuest.quest.successDescription,
-                },
-              }
-            : null,
+          userQuest: rewardQuest,
           resolved,
           ...(!resolved &&
           consequences.some(
