@@ -19,7 +19,7 @@ import { questsRouter } from "@/server/api/routers/quests";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { CollectItem, SimpleObjective } from "@/validators/objectives";
-import { ObjectiveReward } from "@/validators/rewards";
+import { hasAnyRewardValue, ObjectiveReward } from "@/validators/rewards";
 import {
   insertItems,
   insertQuestHistory,
@@ -187,7 +187,8 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
       };
       const leaf = { invalidate: vi.fn(async () => undefined) };
       const bindings = {
-        options: undefined,
+        automatic: false,
+        hasAnyRewardValue,
         trackConversion: vi.fn(),
         prepareUserUpdate: () => prepareUserUpdate(client, profileKey),
         prepareQuestRewardUpdate: vi.fn(),
@@ -205,6 +206,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
           quests: {
             missionHall: leaf,
             specificQuests: leaf,
+            upcomingQuests: leaf,
             getQuestHistory: leaf,
             allianceBuilding: leaf,
           },
@@ -213,7 +215,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         showRewardToast: vi.fn(),
         openRewardChoice: vi.fn(),
         currentStep: undefined,
-        handleNextStepAsync: vi.fn(),
+        completeTutorialAction: vi.fn(),
       };
       // Execute the feature hook's actual recovery policy after the real profile reconciliation.
       const hookSource = readFileSync(
@@ -294,6 +296,8 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
           undefined,
           false,
         );
+        // Non-farming claims release the dialog before the list refresh settles.
+        await bindings.updateQuestRewards.mock.results[0]!.value;
         await Promise.all(invalidations);
         expect(getUser).toHaveBeenCalledTimes(fallback === "inflight" ? 2 : 1);
         expect(
