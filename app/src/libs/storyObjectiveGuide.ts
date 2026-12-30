@@ -386,7 +386,7 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
     targets: [],
   },
   cook_meal: {
-    page: "/home",
+    page: "/home?panel=kitchen",
     how: "Grow crops on your Farm or buy them at the Auction House. A queued meal counts when cooking starts. Keep a finished meal for your companion.",
     action: "In Home → Kitchen, choose a recipe and tap Start cooking or Queue meal.",
     targets: [],

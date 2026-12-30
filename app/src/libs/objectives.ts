@@ -165,7 +165,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
     hint: "Check the channel before you say hello in the Tavern.",
   },
   cook_meal: {
-    href: "/home",
+    href: "/home?panel=kitchen",
     label: "Go to your kitchen",
     hint: `In Home → Kitchen, start one batch. A queued meal counts when cooking starts. Meals need crops. Go to Home and press Farm to plant, water and harvest. Try the farm Market for seeds, the Academy’s Introduction to Farming for starter seeds or the Auction House for crops. ${FARM_HINT}`,
   },

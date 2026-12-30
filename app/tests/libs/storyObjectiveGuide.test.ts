@@ -284,7 +284,16 @@ describe("getStoryObjectiveFocus", () => {
   it("distinguishes cooking credit from a meal ready to feed", () => {
     const cook = getStoryObjectiveGuide("cook_meal");
     const card = getObjectiveActionGuide({ task: "cook_meal" });
-    expect(cook?.page).toBe("/home");
+    expect(cook?.page).toBe("/home?panel=kitchen");
+    expect(
+      getTutorialWay({
+        page: cook!.page,
+        pathname: "/village",
+        sector: 177,
+        village: { name: "Hyorin", sector: 177 },
+        hasUnassignedExperience: false,
+      })?.elementIds,
+    ).toEqual(["tutorial-home"]);
     expect(card?.href).toBe(cook?.page);
     expect(cook?.action).toContain("Kitchen");
     expect(cook?.how).toContain("when cooking starts");
