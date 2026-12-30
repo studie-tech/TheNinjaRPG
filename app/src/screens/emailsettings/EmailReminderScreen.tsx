@@ -42,7 +42,7 @@ const EmailReminderContent: React.FC = () => {
   const email = searchParams.get("email");
   const secret = searchParams.get("secret");
 
-  const { query, toggleMutation, deleteMutation } = useEmailReminder({
+  const { query, toggleMutation, deleteMutation, isValidLink } = useEmailReminder({
     email: email ?? "",
     secret: secret ?? "",
   });
@@ -107,7 +107,9 @@ const EmailReminderContent: React.FC = () => {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {isError ? (
+            {!isValidLink ? (
+              <p role="alert">This email reminder link is invalid.</p>
+            ) : isError ? (
               <Button
                 size="sm"
                 variant="outline"

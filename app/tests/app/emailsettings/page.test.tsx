@@ -237,6 +237,26 @@ it("removes the address and controls when a reminder is cleared while away", asy
   expect(view.queryByRole("switch")).toBeNull();
 });
 
+it("rejects a malformed reminder link without requesting it or offering retry", async () => {
+  vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+    new URLSearchParams("email=ninja+tag@example.com&secret=s3cret") as never,
+  );
+  const view = renderPage();
+  expect((await view.findByRole("alert")).textContent).toBe(
+    "This email reminder link is invalid.",
+  );
+  expect(view.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(readReminder).not.toHaveBeenCalled();
+});
+
+it("loads a reminder link with an encoded plus in the address", async () => {
+  vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+    new URLSearchParams("email=ninja%2Btag@example.com&secret=s3cret") as never,
+  );
+  const view = renderPage();
+  expect(await view.findByText("ninja+tag@example.com")).toBeTruthy();
+});
+
 it("offers retry instead of reporting a missing reminder on an offline visit", async () => {
   onlineManager.setOnline(false);
   const view = renderPage();

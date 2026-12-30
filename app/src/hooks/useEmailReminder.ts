@@ -1,4 +1,5 @@
 import { getQueryKey } from "@trpc/react-query";
+import { z } from "zod";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import { getToggledEmailReminder } from "@/deltas/emailReminder";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
@@ -16,9 +17,10 @@ export const emailReminderQueryOptions = {
 
 /** Keep settings and mutation recovery bound to the link that initiated the request. */
 export const useEmailReminder = (input: RouterInputs["misc"]["getEmailReminder"]) => {
+  const isValidLink = !!input.secret && z.regexes.email.test(input.email);
   const query = api.misc.getEmailReminder.useQuery(input, {
     ...emailReminderQueryOptions,
-    enabled: !!input.email && !!input.secret,
+    enabled: isValidLink,
     // External cleanup can revoke a live link. A missing link stays invalid.
     staleTime: (query) => (query.state.data ? 0 : Infinity),
   });
@@ -50,5 +52,5 @@ export const useEmailReminder = (input: RouterInputs["misc"]["getEmailReminder"]
     options(getToggledEmailReminder),
   );
   const deleteMutation = api.misc.deleteEmailReminder.useMutation(options(() => null));
-  return { query, toggleMutation, deleteMutation };
+  return { query, toggleMutation, deleteMutation, isValidLink };
 };
