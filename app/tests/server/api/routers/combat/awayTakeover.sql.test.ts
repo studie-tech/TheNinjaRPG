@@ -240,11 +240,13 @@ describeWithDatabase("an attacked player who never shows up", () => {
     const attacker = await callerFor(combatRouter, "attacker");
     const defender = await callerFor(combatRouter, "defender");
     const { roundStartAt, updatedAt } = await stored();
-    expect(await defender.iAmHere({ battleId: BATTLE })).toEqual({
+    const ready = await defender.iAmHere({ battleId: BATTLE });
+    const row = await stored();
+    expect(ready).toMatchObject({
       success: true,
       message: "The fight has already started. You are marked as present.",
+      battle: { id: BATTLE, version: row.version },
     });
-    const row = await stored();
     expect(defenderOf(row)).toMatchObject({ isPresent: true, iAmHere: false });
     // The running turn keeps its clock
     expect(row.roundStartAt).toEqual(roundStartAt);

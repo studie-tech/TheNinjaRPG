@@ -9,6 +9,7 @@ import {
   LobbyLoadoutBattleTypes,
   PvpBattleTypes,
 } from "@/drizzle/constants";
+import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
 import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
@@ -64,6 +65,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
     userId: u.userId,
   }));
   const suid = userData?.userId;
+  const { prepareBattleUpdate, updateBattle } = useBattleCacheUpdate(battleId, suid);
 
   // Session battle user state (the human's own account — used for lobby/ready
   // UI and loadout selection, NOT the actor it pilots).
@@ -82,24 +84,29 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
   // I am here call
   const { mutate: iAmHere, isPending: isMarkingReady } = api.combat.iAmHere.useMutation(
     {
-      onSuccess: (data, variables) => {
-        const readinessWasProven =
-          "battle" in data &&
-          data.success &&
-          data.battle?.usersState.some((user) => user.userId === suid && user.iAmHere);
-
-        if (readinessWasProven && data.battle) {
+      onMutate: prepareBattleUpdate,
+      onSuccess: (data, variables, snapshot) => {
+        const updated =
+          data.success && "battle" in data && data.battle?.id === variables.battleId
+            ? data.battle
+            : undefined;
+        const player = updated?.usersState.find((user) => user.userId === suid);
+        if (updated && (player?.iAmHere || player?.isPresent)) {
           setReadySettledBattleId(variables.battleId);
 
-          // Do not replace a newer battle with a response from a lobby the user
-          // has already left. The settlement is keyed to the old battle and is
-          // therefore harmless when the new battle renders.
-          if (battleRef.current?.id === variables.battleId) {
-            battleRef.current = data.battle;
-            setBattleAtom(data.battle);
-            setBattleState({ battle: data.battle, result: null, isPending: false });
-            void utils.combat.getBattle.invalidate();
+          // A push can advance this fight while Ready is in flight.
+          const current = battleRef.current;
+          if (current?.id === updated.id && current.version <= updated.version) {
+            battleRef.current = updated;
+            setBattleAtom(updated);
+            const next = { battle: updated, result: null, isPending: false };
+            setBattleState(next);
+            // Ready can start the fight. A late press only confirms presence.
+            if (player.iAmHere || !snapshot)
+              void utils.combat.getBattle.invalidate(variables);
+            else void updateBattle(updated.id, next, snapshot);
           }
+          if (data.message) showMutationToast({ success: true, message: data.message });
         } else {
           showMutationToast({
             success: data.success && !!data.message,

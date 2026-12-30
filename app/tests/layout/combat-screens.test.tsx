@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { getDefaultStore } from "jotai";
 import { createRef, type ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
@@ -240,6 +241,7 @@ beforeEach(() => {
       },
     },
     combat: {
+      getBattle: { _def: () => ({ path: ["combat", "getBattle"] }) },
       performAction: {
         useMutation: (options: typeof state.performOptions) => {
           state.performOptions = options;
@@ -362,6 +364,7 @@ const mount = (
   return {
     view,
     controls,
+    queryClient,
     rerender: (next: BattleState, action?: CombatAction) =>
       view.rerender(tree(next, action)),
   };
@@ -564,18 +567,54 @@ describe("combat lobby", () => {
     ).toBe(false);
   });
 
-  it("confirms a press that lands after the fight has started", async () => {
+  it("uses the late Ready version for the next action without waiting for a push", async () => {
     const message = "The fight has already started. You are marked as present.";
-    state.ready.mockResolvedValueOnce({ success: true, message });
-    const { view } = mount({
+    const lobby = makeBattle({}, true);
+    const battle = makeBattle({ activeUserId: "player", version: lobby.version + 1 });
+    battle.usersState[0]!.isPresent = true;
+    state.ready.mockResolvedValueOnce({ success: true, message, battle });
+    const { view, queryClient, controls } = mount({
+      battle: lobby,
+      result: null,
+      isPending: false,
+    });
+    const key = getQueryKey(
+      client.api.combat.getBattle,
+      { battleId: lobby.id },
+      "query",
+    );
+    queryClient.setQueryData(key, { battle: lobby, result: null });
+    fireEvent.click(view.getByRole("button", { name: "I'm Ready" }));
+    await waitFor(() =>
+      expect(toasts).toHaveBeenCalledWith({ success: true, message }),
+    );
+    expect(queryClient.getQueryData(key)).toEqual({ battle, result: null });
+    expect(state.invalidateBattle).not.toHaveBeenCalled();
+    act(() => controls.current?.endTurn());
+    expect(state.perform).toHaveBeenCalledWith(
+      expect.objectContaining({ battleId: battle.id, version: battle.version }),
+    );
+  });
+
+  it("keeps a newer turn when the late Ready response arrives", async () => {
+    const ready = deferred<Response>();
+    state.ready.mockImplementationOnce(() => ready.promise);
+    const { view, rerender } = mount({
       battle: makeBattle({}, true),
       result: null,
       isPending: false,
     });
     fireEvent.click(view.getByRole("button", { name: "I'm Ready" }));
-    await waitFor(() =>
-      expect(toasts).toHaveBeenCalledWith({ success: true, message }),
+    await waitFor(() => expect(state.ready).toHaveBeenCalledTimes(1));
+    const battle = makeBattle({ version: 4 });
+    battle.usersState[0]!.isPresent = true;
+    rerender({ battle: { ...battle, version: 5 }, result: null, isPending: false });
+    await act(async () =>
+      ready.resolve({ success: true, message: "Marked present", battle }),
     );
+    expect(toasts).toHaveBeenCalled();
+    expect(state.setBattleState).not.toHaveBeenCalled();
+    expect(state.invalidateBattle).not.toHaveBeenCalled();
   });
 
   it("saves a loadout choice while holding readiness", async () => {

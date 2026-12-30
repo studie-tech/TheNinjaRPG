@@ -1995,7 +1995,13 @@ export const combatRouter = createTRPCRouter({
           // only when the AI started defending the player automatically.
           if (user.isAwayTakeover) setAutoCombat(userBattle, user, false);
           else if (!isDefendedWhileAway(userBattle, user))
-            return { success: true, message: user.isPresent ? lateMessage : "" };
+            return user.isPresent
+              ? {
+                  success: true,
+                  message: lateMessage,
+                  battle: maskBattle(userBattle, ctx.userId),
+                }
+              : { success: true, message: "" };
           user.isPresent = true;
         } else {
           if (user.iAmHere)
@@ -2019,10 +2025,9 @@ export const combatRouter = createTRPCRouter({
 
         if (result.rowsAffected > 0) {
           announceLobbyChange(userBattle);
-          if (started) return { success: true, message: lateMessage };
           return {
             success: true,
-            message: "",
+            message: started ? lateMessage : "",
             battle: maskBattle(userBattle, ctx.userId),
           };
         } else {

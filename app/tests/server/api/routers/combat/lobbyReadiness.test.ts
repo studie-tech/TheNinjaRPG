@@ -87,6 +87,7 @@ describe("combat lobby readiness retries", () => {
       expect(await lobby.ready()).toMatchObject({
         success: true,
         message: "The fight has already started. You are marked as present.",
+        battle: { id: battleId, version: lobby.saved!.version },
       });
       const voluntary = change === "voluntary auto combat";
       expect(lobby.write).toHaveBeenCalledTimes(voluntary ? 1 : 2);
