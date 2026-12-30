@@ -275,6 +275,32 @@ describeWithDatabase("bulk item equipment", () => {
     ]);
   });
 
+  it("refuses to displace gear added to an empty pouch slot in another tab", async () => {
+    await insertItems([
+      { id: "pill", name: "Pill", itemType: "CONSUMABLE", slot: "ITEM" },
+      { id: "potion", name: "Potion", itemType: "CONSUMABLE", slot: "ITEM" },
+    ]);
+    await insertUserItems([
+      { id: "loose-pill", userId, itemId: "pill" },
+      { id: "worn-potion", userId, itemId: "potion", equipped: "ITEM_5" },
+    ]);
+    const api = await callerFor(itemRouter, userId);
+    const input = {
+      userItemId: "loose-pill",
+      slot: "ITEM_5",
+      expectedEquipped: "NONE",
+      expectsEmptySlot: true,
+    } as const;
+    const stale = await recordQueries(() => api.toggleEquip(input));
+    expect(stale.result).toMatchObject({ success: false, isInventoryStale: true });
+    expect(itemUpdates(stale.statements)).toHaveLength(0);
+    expect((await api.toggleEquip({ ...input, slot: "ITEM_4" })).success).toBe(true);
+    expect(await slots()).toMatchObject({
+      "loose-pill": "ITEM_4",
+      "worn-potion": "ITEM_5",
+    });
+  });
+
   it("swaps worn weapons without letting a stale unequip or repeat undo the swap", async () => {
     await insertItems([
       { id: "left", name: "Left", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },

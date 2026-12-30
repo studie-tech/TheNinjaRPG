@@ -1777,6 +1777,7 @@ it("equips from the accessory's list and with E into the slot shown for it", () 
     userItemId: "Moon Ring",
     expectedEquipped: "NONE",
     slot: "ITEM_6",
+    expectsEmptySlot: true,
   };
   expect(equipped()).toEqual([equipRing]);
   act(() => equip.mock.calls[0]?.[1]?.onSettled?.());
@@ -1790,7 +1791,11 @@ it("equips from the accessory's list and with E into the slot shown for it", () 
   act(() => equip.mock.calls[1]?.[1]?.onSettled?.());
   act(() => card("Chakra Pill").focus());
   pressKey("e");
-  expect(equipped()[2]).toMatchObject({ userItemId: "Chakra Pill", slot: "ITEM_5" });
+  expect(equipped()[2]).toMatchObject({
+    userItemId: "Chakra Pill",
+    slot: "ITEM_5",
+    expectsEmptySlot: true,
+  });
 });
 
 it("drags an accessory only to its place and a pouch item only to the pouch", () => {
@@ -2085,6 +2090,10 @@ it("keeps a pouch list when its potion is sent to the empty accessory place", ()
   act(() => fireEvent.click(slotOf("ITEM_3")));
   expect(slotList("Pouch 2")).not.toBeNull();
   expect(slotOf("ITEM_3").getAttribute("aria-current")).toBe("true");
+  // The listed slot is also a target while the card points elsewhere.
+  act(() => fireEvent.click(slotOf("ITEM_2")));
+  expect(slotList("Pouch 2")).not.toBeNull();
+  expect(slotOf("ITEM_2").getAttribute("aria-current")).toBe("true");
   // Another pouch place still takes the list along.
   act(() => fireEvent.click(slotOf("ITEM_4")));
   expect(slotList("Pouch 3")).not.toBeNull();

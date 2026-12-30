@@ -296,10 +296,16 @@ export function ItemsWorkspace({
     if (equipInFlight.current) return;
     const item = userItems.find((ui) => ui.id === input.userItemId);
     if (!item) return;
+    // A free pouch or accessory place may have been filled in another tab.
+    const expectsEmptySlot = input.slot && itemSlots.freeSlots.includes(input.slot);
     equipInFlight.current = true;
     // Released by this equip alone; other actions settling must not open the guard.
     equip(
-      { ...input, expectedEquipped: item.equipped },
+      {
+        ...input,
+        expectedEquipped: item.equipped,
+        ...(expectsEmptySlot && { expectsEmptySlot }),
+      },
       {
         onSettled: () => {
           equipInFlight.current = false;
@@ -1420,8 +1426,9 @@ export function ItemsWorkspace({
       hotkeys={hotkeys.byAction}
       onSlotClick={(slot) => {
         if (isLook) return openView({ kind: "look", slot });
-        // A slot lists what fits it, the worn item first, and closes that list again.
-        if (slot === listedSlot) return closeView();
+        // A pouch list can stay open while its card targets the empty accessory place.
+        if (slot === listedSlot && (view.kind !== "item" || view.slot === slot))
+          return closeView();
         // While a card is open its fitting slots choose where it goes.
         if (
           inspected?.equipped === "NONE" &&

@@ -2523,6 +2523,7 @@ export const itemRouter = createTRPCRouter({
         userItemId: z.string(),
         slot: z.enum(ItemSlots).optional(),
         expectedEquipped: z.enum(ItemSlots).optional(),
+        expectsEmptySlot: z.boolean().optional(),
       }),
     )
     .output(
@@ -2543,8 +2544,10 @@ export const itemRouter = createTRPCRouter({
       if (!user) return errorResponse("User not found");
       // A stale slot can turn an unequip into a hand swap, or a repeated swap into an unequip.
       if (
-        input.expectedEquipped !== undefined &&
-        target[0]?.equipped !== input.expectedEquipped
+        (input.expectedEquipped !== undefined &&
+          target[0]?.equipped !== input.expectedEquipped) ||
+        (input.expectsEmptySlot &&
+          user.items.some((ui) => ui.equipped === input.slot && !ui.item?.hidden))
       ) {
         return {
           ...errorResponse("Your equipment changed. Check your gear and try again."),
