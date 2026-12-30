@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "bun:test";
 import { Container, Mesh, Texture } from "pixi.js";
 import { bloodrightArt } from "@/libs/bloodrightArt";
 import { BLOODRIGHT_PICTURES } from "@/libs/bloodrightLayout";
+import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import * as shadow from "@/libs/rendering/primitives/shadow";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
@@ -9,7 +10,7 @@ import { createBloodrightScene } from "@/libs/rendering/scenes/bloodright";
 
 afterEach(() => vi.restoreAllMocks());
 
-it("finishes an interrupted activation and repaints the light on every still frame", async () => {
+it("animates first-frame activations and finishes interrupted ones on still frames", async () => {
   const stage = new Container();
   const render = vi.fn();
   const setAnimating = vi.fn();
@@ -40,8 +41,8 @@ it("finishes an interrupted activation and repaints the light on every still fra
     onError: vi.fn(),
     frame: BLOODRIGHT_PICTURES.tall,
     art: bloodrightArt("example"),
-    optionIds: ["a"],
-    active: [],
+    optionIds: ["a", "b", "c", "d", "e"],
+    active: ["a", "b", "c", "d"],
   });
   try {
     const emblem = stage.children[0]?.children.find(
@@ -50,7 +51,20 @@ it("finishes an interrupted activation and repaints the light on every still fra
     const levels = emblem.shader!.resources.emblem.uniforms.uStages as Float32Array;
     const frame = (now: number, reducedMotion: boolean) =>
       update({ now, delta: 0, reducedMotion });
+    // A fifth activation can reach the scene while its artwork loads.
+    scene.setActive(["a", "b", "c", "d", "e"]);
+    frame(8000, false);
+    expect(levels[3 * 4]).toBe(1);
+    expect(levels[4 * 4]).toBe(0);
+    frame(9200, false);
+    const full = emblem.shader!.resources.emblem.uniforms.uFull;
+    expect(full).toBeGreaterThan(0);
+    expect(full).toBeLessThan(1);
+    scene.setActive([]);
+    frame(9900, true);
+    scene.setActive([]);
     frame(10000, false);
+    expect(setAnimating).toHaveBeenLastCalledWith(true, AMBIENT_FRAME_RATE);
     scene.setActive(["a"]);
     frame(11000, false);
     expect(levels[0]).toBe(0);

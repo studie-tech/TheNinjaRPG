@@ -179,9 +179,7 @@ export const createBloodrightScene = async (options: {
     const full = createLevel();
     const warmth = createLevel();
     let active = new Set<string>();
-    let requested: readonly string[] | null = options.active;
-    /** The first state shown is the player's saved one, not something to celebrate. */
-    let isFirst = true;
+    let requested: readonly string[] | null = null;
     let previewed: string | null = null;
     let flareFrom = Number.POSITIVE_INFINITY;
     let isBurstDue = false;
@@ -194,6 +192,7 @@ export const createBloodrightScene = async (options: {
     const apply = (ids: readonly string[], time: number, isInstant: boolean) => {
       // An active option missing from the ring still counts toward the emblem.
       const next = new Set(ids);
+      if (next.size === active.size && ids.every((id) => active.has(id))) return;
       const before = Math.min(active.size, BLOODRIGHT_STAGES);
       const after = Math.min(next.size, BLOODRIGHT_STAGES);
       const arrival = time + (isInstant ? 0 : RUN_SECONDS);
@@ -243,13 +242,14 @@ export const createBloodrightScene = async (options: {
       lightDrawnAt = Number.NEGATIVE_INFINITY;
     };
 
+    // Restore saved choices before the first frame can receive a new activation.
+    apply(options.active, 0, true);
     game.setUpdate((frame) => {
       const time = frame.now / 1000;
       const isStill = frame.reducedMotion || !game.visualEffects.spriteAnimations;
       if (requested) {
-        apply(requested, time, isFirst || isStill);
+        apply(requested, time, isStill);
         requested = null;
-        isFirst = false;
       }
       for (const [id, branch] of branches) {
         const isPreviewed = id === previewed && !active.has(id);
