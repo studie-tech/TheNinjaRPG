@@ -26,6 +26,15 @@ export const keepSheetOpenForClerk = (
   if (isClerkElement(event.target)) event.preventDefault();
 };
 
+/** The lesson dock sits outside the non-modal game menu and can focus a control inside it. */
+export const keepGameMenuOpenForTutorial = (
+  event: Pick<Event, "target" | "preventDefault">,
+) => {
+  if (event.target instanceof Element && event.target.closest("[data-activity-dock]"))
+    event.preventDefault();
+  else keepSheetOpenForClerk(event);
+};
+
 /**
  * Determines whether a click inside the right sidebar sheet should close it.
  *

@@ -10,7 +10,7 @@ import {
 } from "bun:test";
 import { readFileSync } from "node:fs";
 import * as clerk from "@clerk/nextjs";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import { ClassicGameLayout } from "@/components/layout/ClassicGameLayout";
@@ -36,7 +36,11 @@ import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { VISUAL_EFFECT_KEYS } from "@/libs/visualEffects";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as userContext from "@/utils/UserContext";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 
 const LAYOUT_STYLESHEETS = ["layout-themes.css", "layout-directions.css"];
 let stylesheet: HTMLStyleElement | undefined;
@@ -224,6 +228,52 @@ describe("sidebar sides in flex layouts", () => {
       expect(view.queryByText("World sidebar")).toBeNull();
       expect(view.queryByText("Strongest users")).toBeNull();
       expect(view.getByText("Page content")).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ["Classic", ClassicGameLayout, "default"],
+    ["Pixel", PixelGameLayout, "pixel"],
+  ] as const)(
+    "keeps the %s phone game menu open when the tutorial dock points into it",
+    async (_name, Layout, variant) => {
+      installBrowserGlobals({ resizeObserver: true });
+      mockFrameChrome();
+      setViewportWidth(390);
+      const onOpenChange = vi.fn();
+      const view = render(
+        <Layout
+          {...renderProps(variant)}
+          userData={
+            { tutorialOn: true, tutorialStep: 7 } as GameLayoutRenderProps["userData"]
+          }
+          rightSideBarOpen
+          onRightSideBarOpenChange={onOpenChange}
+        >
+          <aside data-activity-dock>
+            <button type="button">Open Notifications.</button>
+          </aside>
+        </Layout>,
+      );
+      // Radix begins listening for outside pointer presses on the next task.
+      await act(flushRadixFocus);
+      const prompt = view.getByText("Open Notifications.");
+      fireEvent.pointerDown(prompt);
+      prompt.focus();
+      fireEvent.click(prompt);
+      await act(flushRadixFocus);
+      expect(document.activeElement).toBe(prompt);
+      expect(onOpenChange).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(prompt, { key: "Escape" });
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      onOpenChange.mockClear();
+      fireEvent.pointerDown(document.body);
+      fireEvent.click(document.body);
+      await act(flushRadixFocus);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      view.unmount();
+      await flushRadixFocus();
     },
   );
 
