@@ -216,6 +216,7 @@ export const filterQuestTrackersForDbPersist = (
             tracker.goals.some((goal) => goal.id === objective.id && goal.done)) ||
           // Lifetime output and combat totals cannot be recovered from inventory or XP.
           ((objective.task === "herbs_gathered" ||
+            objective.task === "plants_harvested" ||
             objective.task === "items_crafted" ||
             isInArray(objective.task, CombatActivityTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.value > 0)) ||
