@@ -2,7 +2,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import type * as React from "react";
 
-import { ignoreToastInteractions } from "@/components/ui/outside-interaction";
+import { ignoreOverlaidInteractions } from "@/components/ui/outside-interaction";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import { dismissHeaderActionsOnEscape } from "@/hooks/useHeaderActionsFocus";
 import { cn } from "@/libs/shadui";
@@ -67,7 +67,7 @@ const DialogContent = ({
           onEscapeKeyDown?.(event);
           if (!event.defaultPrevented) dismissHeaderActionsOnEscape(event);
         }}
-        onInteractOutside={ignoreToastInteractions(onInteractOutside)}
+        onInteractOutside={ignoreOverlaidInteractions(onInteractOutside)}
       >
         {children}
         {showCloseButton && (

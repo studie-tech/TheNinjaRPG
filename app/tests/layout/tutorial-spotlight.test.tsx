@@ -3,6 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import * as image from "@/layout/Image";
 import {
   clipToHostedPage,
+  focusSpotlightControl,
   getDodgedPanelTop,
   getPanelPlaceOverDialog,
   getSpotlightPanel,
@@ -474,6 +475,16 @@ describe("pressing the highlight", () => {
     onClick.mockClear();
     row.querySelector<HTMLElement>("button:not(:disabled)")?.click();
     expect(onClick).toHaveBeenCalledTimes(row.querySelector("button:disabled") ? 0 : 1);
+  });
+
+  it.each([
+    '<button role="tab">Stats</button>',
+    "<button>Attack</button><button>Move</button>",
+  ])("does not focus an automatic tab or choose among controls in %s", (html) => {
+    const row = lit(html);
+    const before = document.activeElement;
+    focusSpotlightControl(row);
+    expect(document.activeElement).toBe(before);
   });
 
   it("leaves the element to itself when the spotlight only marks it", () => {

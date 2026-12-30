@@ -19,10 +19,13 @@ import {
 } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import type * as TutorialHooks from "@/hooks/tutorial";
+import { storyPointedIdAtom } from "@/hooks/useStoryGuidance";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
-import type { StoryDockCard } from "@/layout/StoryDock";
+import NavTabs from "@/layout/NavTabs";
+import { getStoryInstructionHandler, type StoryDockCard } from "@/layout/StoryDock";
+import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { dialogChoiceContentId } from "@/libs/objectives";
@@ -43,7 +46,11 @@ import { parseHtml } from "@/utils/parse";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import type { UserDeltaResponse } from "@/validators/userCache";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import { stubDialog } from "../setup/dialog";
 
@@ -58,6 +65,7 @@ mock.module("@/hooks/tutorial", () => tutorial);
 // The story card is driven here directly; its rules are covered by storyGuidance.test.ts.
 const storyDock: { card: StoryDockCard | null } = { card: null };
 mock.module("@/layout/StoryDock", () => ({
+  getStoryInstructionHandler,
   useStoryDockCard: () => storyDock.card,
   StorySpotlight: () => null,
 }));
@@ -109,6 +117,7 @@ const state = {
   checkRewards: vi.fn(),
   retryBattle: vi.fn(),
   setRightSideBarOpen: vi.fn(),
+  scrollIntoView: vi.fn(),
   streaks: undefined as unknown,
 };
 
@@ -146,7 +155,11 @@ beforeEach(() => {
     loadBattle: vi.fn(),
   });
   localStorage.clear();
-  installBrowserGlobals({ resizeObserver: true, animationFrame: () => 0 });
+  installBrowserGlobals({
+    resizeObserver: true,
+    animationFrame: () => 0,
+    scrollIntoView: state.scrollIntoView,
+  });
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
   getDefaultStore().set(sceneCharactersAtom, []);
   getDefaultStore().set(confirmedTravelHrefAtom, null);
@@ -299,6 +312,8 @@ beforeEach(() => {
 afterEach(() => {
   storyDock.card = null;
   cleanup();
+  getDefaultStore().set(storyPointedIdAtom, undefined);
+  getDefaultStore().set(guidedLessonAtom, null);
   vi.useRealTimers();
   for (const spy of spies.splice(0)) spy.mockRestore();
   restoreDialogs();
@@ -308,12 +323,13 @@ afterEach(() => {
 const assistant = (
   sidebarBreakpoint: number | null = 768,
   rightSideBarOpen = false,
+  rightSideBarRef: React.RefObject<HTMLDivElement | null> = { current: null },
 ) => (
   <TutorialAssistant
     sidebarBreakpoint={sidebarBreakpoint}
     rightSideBarOpen={rightSideBarOpen}
     setRightSideBarOpen={state.setRightSideBarOpen}
-    rightSideBarRef={{ current: null }}
+    rightSideBarRef={rightSideBarRef}
   />
 );
 
@@ -375,6 +391,9 @@ const lesson = (view: ReturnType<typeof render>, title: string) =>
 
 const overlay = () =>
   document.body.querySelector<HTMLElement>("div[data-battle-focus-layer].inset-0");
+
+const swell = () =>
+  overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
 
 describe("each tutorial step", () => {
   it("covers every defined step", () => {
@@ -789,6 +808,7 @@ describe("lessons that wait for Next", () => {
       (image.default as unknown as ReturnType<typeof vi.fn>).mockClear();
       act(() => vi.advanceTimersByTime(1));
       expect(nudged()?.contains(view.getByRole("button", { name: "Next" }))).toBe(true);
+      expect(document.activeElement).not.toBe(next);
       // One hand, on Next; the page keeps the lesson's highlight and no second dim.
       const hands = drawnHands();
       expect(hands.length).toBeGreaterThan(0);
@@ -1236,7 +1256,9 @@ describe("fight placement", () => {
     ).toBe(false);
     cleanup();
     const exam = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-proctor");
-    const instructed = show(exam, {}, "/combat");
+    const instructed = show(exam, {}, "/combat", <Target id="tutorial-combat-field" />);
+    const advice = instructed.getByText(TUTORIAL_STEPS[exam]!.action!);
+    expect(!!advice.closest("button")).toBe(false);
     expect(
       instructed
         .getByText(TUTORIAL_STEPS[exam]!.description as string)
@@ -1577,7 +1599,10 @@ describe("mobile game menu", () => {
       assign,
       { earnedExperience: 100 },
       "/profile/experience",
-      null,
+      <>
+        <Target id="tutorial-open-notifications" />
+        <Target id="tutorial-specialization-options" />
+      </>,
       4000,
     );
     const region = await waitFor(() => lesson(page, step.title));
@@ -1589,6 +1614,11 @@ describe("mobile game menu", () => {
     // The page is already open, so the lesson asks only for the spending.
     expect(region.textContent).toContain(step.onEntryPage!.action);
     expect(region.textContent).not.toContain(step.action!);
+    // The open form takes priority over a collapsed Notifications section.
+    expect(overlay()).toBeTruthy();
+    expect(page.getByRole("button", { name: /^Show me where:/ }).textContent).toContain(
+      step.onEntryPage!.action,
+    );
   });
 
   describe("on the experience page's form", () => {
@@ -1913,7 +1943,10 @@ describe("mobile game menu", () => {
         index,
         { ...returning, earnedExperience: 5000 },
         "/profile/experience",
-        <Target id="tutorial-specialization-options" />,
+        <>
+          <Target id="tutorial-open-notifications" />
+          <Target id="tutorial-specialization-options" />
+        </>,
         4000,
       );
       const region = await waitFor(() => lesson(view, step.title));
@@ -2167,6 +2200,8 @@ describe("a round without pointers", () => {
     vi.useFakeTimers();
     const lostMs = Math.ceil((lessonReadingSeconds(step) + 20) * 1000);
     show(index, { earnedExperience: 2000 }, "/profile", assignXp);
+    const target = document.getElementById("tutorial-unassigned-stats")!;
+    target.tabIndex = 0;
     act(() => vi.advanceTimersByTime(lostMs - 5_000));
     // Looking around the page counts as acting, and starts the wait again.
     fireEvent.pointerDown(document.body);
@@ -2174,6 +2209,7 @@ describe("a round without pointers", () => {
     expect(hole()).toBeFalsy();
     act(() => vi.advanceTimersByTime(1));
     expect(hole()).toBeTruthy();
+    expect(document.activeElement).not.toBe(target);
     vi.useRealTimers();
   });
 
@@ -2193,8 +2229,6 @@ describe("a round without pointers", () => {
 describe("a lesson pointing into the game menu", () => {
   const index = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-assign-notice");
   const dockNudge = () => document.body.querySelector("[data-tutorial-dock-highlight]");
-  const swell = () =>
-    overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
 
   it("swells the menu button's ring for a phone left idle", () => {
     vi.useFakeTimers();
@@ -2238,6 +2272,421 @@ describe("a lesson pointing into the game menu", () => {
     expect(swell()).toBeTruthy();
     expect(dockNudge()).toBeNull();
     vi.useRealTimers();
+  });
+});
+
+describe("a tap on the lesson's instruction", () => {
+  const indexOf = (id: string) => TUTORIAL_STEPS.findIndex((step) => step.id === id);
+  const instruction = (view: ReturnType<typeof render>) =>
+    view.getByRole("button", { name: /^Show me where:/ });
+  const measureButton = (element: HTMLButtonElement | null) => {
+    if (element) element.getBoundingClientRect = () => new DOMRect(40, 300, 160, 48);
+  };
+  const menuButton = (
+    <button type="button" id="tutorial-gameBtn" ref={measureButton}>
+      Open game menu
+    </button>
+  );
+  const pressed = vi.fn();
+  const hitTest = vi.fn<Document["elementsFromPoint"]>(() => []);
+  const scrollTo = vi.fn();
+  beforeEach(() => {
+    pressed.mockClear();
+    state.saveStep.mockClear();
+    state.setRightSideBarOpen.mockClear();
+    state.scrollIntoView.mockClear();
+    hitTest.mockReturnValue([]);
+    scrollTo.mockClear();
+    spies.push(
+      { mockRestore: swapProperty(document, "elementsFromPoint", hitTest) },
+      { mockRestore: swapProperty(window, "scrollTo", scrollTo) },
+    );
+    document.addEventListener("click", notePress, true);
+  });
+  afterEach(() => {
+    document.removeEventListener("click", notePress, true);
+  });
+  /** Records presses that land on a control of the game rather than on the lesson. */
+  const notePress = (event: MouseEvent) => {
+    const target = event.target as Element;
+    if (!target.closest("[data-activity-dock]")) pressed(target.id);
+  };
+  const expectNothingDone = () => {
+    expect(pressed).not.toHaveBeenCalled();
+    expect(state.saveStep).not.toHaveBeenCalled();
+    expect(state.setRightSideBarOpen).not.toHaveBeenCalledWith(true);
+  };
+
+  it("swells the ring around the control it names, each time, and presses nothing", async () => {
+    const view = show(
+      indexOf("combat-assign-notice"),
+      { earnedExperience: 100 },
+      "/profile",
+      <Target id="tutorial-unassigned-stats" />,
+    );
+    await waitFor(() => expect(overlay()).toBeTruthy());
+    expect(swell()).toBeFalsy();
+    fireEvent.click(instruction(view));
+    const first = swell();
+    expect(first).toBeTruthy();
+    expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+    // In view, the control keeps its place while its ring swells again.
+    hitTest.mockReturnValue([document.getElementById("tutorial-unassigned-stats")!]);
+    fireEvent.click(instruction(view));
+    expect(swell()).toBeTruthy();
+    expect(swell()).not.toBe(first);
+    expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+    expectNothingDone();
+  });
+
+  it("scrolls to and focuses the ringed card without an element id", () => {
+    getDefaultStore().set(guidedLessonAtom, {
+      id: "cards",
+      step: {
+        id: "first-card",
+        title: "First card",
+        action: "Tap the card.",
+        target: '[data-lesson-target="hand-card"][data-lesson-key="first"]',
+      },
+    });
+    const view = show(
+      0,
+      {},
+      "/kessen",
+      <button
+        type="button"
+        data-lesson-target="hand-card"
+        data-lesson-key="first"
+        ref={measureButton}
+      >
+        First card
+      </button>,
+    );
+    fireEvent.click(instruction(view));
+    expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "First card" }),
+    );
+    expectNothingDone();
+  });
+
+  it("focuses Assign XP in the open drawer past a hidden desktop copy", () => {
+    state.profile = makeProfile(indexOf("combat-assign-notice"), {
+      earnedExperience: 100,
+    });
+    const view = render(
+      <>
+        <Target id="tutorial-unassigned-stats" box={new DOMRect()} />
+        <button type="button" id="tutorial-unassigned-stats" ref={measureButton}>
+          Assign XP
+        </button>
+        {assistant(4000, true)}
+      </>,
+    );
+    const button = view.getByRole("button", { name: "Assign XP" });
+    hitTest.mockReturnValue([button]);
+    fireEvent.click(instruction(view));
+    expect(state.scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button);
+    expectNothingDone();
+  });
+
+  it("swells the ring around a phone's game menu button without opening the menu", async () => {
+    const view = show(
+      indexOf("combat-assign-notice"),
+      { earnedExperience: 100 },
+      "/profile",
+      menuButton,
+      4000,
+    );
+    await waitFor(() => expect(overlay()).toBeTruthy());
+    hitTest.mockReturnValue([
+      overlay()!.querySelector("button")!,
+      document.getElementById("tutorial-gameBtn")!,
+    ]);
+    fireEvent.click(instruction(view));
+    expect(swell()).toBeTruthy();
+    expect(state.scrollIntoView).not.toHaveBeenCalled();
+    expectNothingDone();
+  });
+
+  it.each([
+    ["arrival-welcome", "tutorial-map-target"],
+    ["mission-travel-to-pup", "tutorial-globe-target"],
+  ] as const)("keeps the %s marker in place unless a panel covers it", (step, id) => {
+    const view = show(
+      indexOf(step),
+      {},
+      "/travel",
+      <div data-spotlight-scene="">
+        <canvas />
+        <Target id={id} />
+        <aside />
+      </div>,
+    );
+    const marker = document.getElementById(id)!;
+    marker.style.pointerEvents = "none";
+    if (id === "tutorial-map-target") marker.dataset.spotlightShape = "hex";
+    const canvas = view.container.querySelector("canvas")!;
+    hitTest.mockReturnValue([canvas]);
+    fireEvent.click(instruction(view));
+    expect(swell()).toBeTruthy();
+    expect(state.scrollIntoView).not.toHaveBeenCalled();
+    hitTest.mockReturnValue([view.container.querySelector("aside")!, canvas]);
+    fireEvent.click(instruction(view));
+    expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+    expectNothingDone();
+  });
+
+  const showStoryAssignment = (id: string, target: ReactNode) => {
+    localStorage.setItem("activityDockOpen:actor", "true");
+    localStorage.setItem("activityDockTab:actor", JSON.stringify("tutorial"));
+    storyDock.card = {
+      id: "story-assign-xp",
+      title: "Assign XP",
+      eyebrow: "Chapter 8",
+      lead: <p>Choose your stats.</p>,
+      action: "Choose your stats.",
+    };
+    getDefaultStore().set(storyPointedIdAtom, id);
+    return show(TUTORIAL_STEPS_COUNT, { rank: "GENIN" }, "/profile/experience", target);
+  };
+
+  it.each([
+    ["tutorial-Global", 100],
+    ["tutorial-specialization-assign-tactics", -320],
+  ] as const)(
+    "uncovers %s above a story dock covering the screen's centre",
+    (id, top) => {
+      const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+      spies.push(scroll, { mockRestore: swapProperty(window, "innerHeight", 480) });
+      const view = showStoryAssignment(
+        id,
+        <button type="button" id={id} ref={measureButton}>
+          Control
+        </button>,
+      );
+      const target = document.getElementById(id)!;
+      target.getBoundingClientRect = () => new DOMRect(292, top, 44, 33);
+      const dock = view.container.querySelector("[data-activity-dock]")!;
+      dock.getBoundingClientRect = () => new DOMRect(12, 68, 366, 316);
+      if (top > 0) hitTest.mockReturnValue([dock, target]);
+      expect(dock.querySelector("[data-lead-folded]")).toBeNull();
+
+      fireEvent.click(instruction(view));
+      expect(dock.querySelector("[data-lead-folded]")).toBeTruthy();
+      expect(scroll).toHaveBeenCalledWith({ top: top - 64, behavior: "auto" });
+      expect(state.scrollIntoView).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(target);
+      expectNothingDone();
+
+      fireEvent.click(view.getByRole("button", { name: "Show all" }));
+      expect(dock.querySelector("[data-lead-folded]")).toBeNull();
+      fireEvent.click(instruction(view));
+      expect(dock.querySelector("[data-lead-folded]")).toBeTruthy();
+    },
+  );
+
+  it("keeps the combat choices in place and returns to them from the masteries", () => {
+    const id = "tutorial-specialization-options";
+    const box = new DOMRect(20, 64, 350, 1504);
+    const view = showStoryAssignment(id, <Target id={id} box={box} />);
+    const grid = document.getElementById(id)!;
+    const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    spies.push(scroll);
+    hitTest.mockImplementation((_, y) =>
+      y >= Math.max(0, box.top) && y < 600 ? [grid] : [],
+    );
+
+    fireEvent.click(instruction(view));
+    expect(scroll).not.toHaveBeenCalled();
+    expect(state.scrollIntoView).not.toHaveBeenCalled();
+    box.y = -330;
+    fireEvent.click(instruction(view));
+    expect(scroll).toHaveBeenCalledWith({ top: -330 - 64, behavior: "auto" });
+    expectNothingDone();
+  });
+
+  it("focuses the story's Simple button without switching away from Advanced", () => {
+    const view = showStoryAssignment(
+      "tutorial-Simple",
+      <NavTabs
+        current="Advanced"
+        options={["Simple", "Advanced"]}
+        onChange={pressed}
+      />,
+    );
+    const simple = view.getByRole("button", { name: "Simple" });
+    const box = new DOMRect(40, 300, 60, 40);
+    simple.parentElement!.getBoundingClientRect = () => box;
+    simple.getClientRects = () => [box] as never;
+    hitTest.mockReturnValue([simple]);
+    instruction(view).focus();
+    fireEvent.click(instruction(view));
+    expect(document.activeElement).toBe(simple);
+    expectNothingDone();
+  });
+
+  it.each([
+    "combat-assign-notice",
+    "tools-assign",
+    "mission-level-up",
+    "genin-level-up",
+  ])("points %s at collapsed Notifications, then Assign XP once opened", async (id) => {
+    const view = show(
+      indexOf(id),
+      { earnedExperience: 2000 },
+      "/profile",
+      <>
+        <button
+          type="button"
+          id="tutorial-open-notifications"
+          aria-controls="notifications"
+          aria-expanded="false"
+          ref={measureButton}
+        >
+          Notifications
+        </button>
+        <div id="notifications" inert>
+          <button type="button" id="tutorial-unassigned-stats" ref={measureButton}>
+            Assign XP
+          </button>
+        </div>
+      </>,
+    );
+    fireEvent.click(instruction(view));
+    const toggle = view.getByRole("button", { name: "Notifications" });
+    await waitFor(() => expect(document.activeElement?.id).toBe(toggle.id));
+    expect(instruction(view).textContent).toContain("Open Notifications.");
+    const assign = view.getByRole("button", { name: "Assign XP" });
+    toggle.removeAttribute("id");
+    toggle.setAttribute("aria-expanded", "true");
+    assign.parentElement!.removeAttribute("inert");
+    await waitFor(() =>
+      expect(instruction(view).textContent).not.toContain("Open Notifications."),
+    );
+    fireEvent.click(instruction(view));
+    expect(document.activeElement).toBe(assign);
+    expectNothingDone();
+  });
+
+  it("brings back faded pointers and focuses Assign XP", async () => {
+    const view = show(
+      indexOf("mission-level-up"),
+      { earnedExperience: 2000 },
+      "/profile",
+      <button type="button" id="tutorial-unassigned-stats" ref={measureButton}>
+        Assign XP
+      </button>,
+    );
+    expect(overlay()).toBeNull();
+    instruction(view).focus();
+    fireEvent.click(instruction(view));
+    await waitFor(() => expect(swell()).toBeTruthy());
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "Assign XP" }),
+    );
+    expect(view.getByText(/Let me show you the way once more/)).toBeTruthy();
+    expectNothingDone();
+  });
+
+  it.each(["mission-level-up", "genin-level-up"])(
+    "reveals Assign XP in a scrolled drawer on the first tap to restore %s pointers",
+    async (id) => {
+      state.profile = makeProfile(indexOf(id), { earnedExperience: 2000 });
+      const sidebar = { current: null };
+      const view = render(
+        <>
+          <div role="dialog" data-state="open" ref={sidebar}>
+            <a
+              id="tutorial-unassigned-stats"
+              href="/profile/experience"
+              ref={(link) => {
+                if (link)
+                  link.getBoundingClientRect = () => new DOMRect(40, -120, 160, 48);
+              }}
+            >
+              Assign XP
+            </a>
+          </div>
+          {assistant(4000, true, sidebar)}
+        </>,
+      );
+      expect(overlay()).toBeNull();
+      fireEvent.click(instruction(view));
+      await waitFor(() => expect(swell()).toBeTruthy());
+      expect(document.activeElement).toBe(
+        view.getByRole("link", { name: "Assign XP" }),
+      );
+      expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+      expectNothingDone();
+    },
+  );
+
+  it("leaves focus with the player when the restored target appears later", async () => {
+    const view = show(
+      indexOf("mission-level-up"),
+      { earnedExperience: 2000 },
+      "/profile",
+    );
+    fireEvent.click(instruction(view));
+    const collapse = view.getByRole("button", { name: "Collapse Activity" });
+    collapse.focus();
+    view.rerender(
+      <>
+        <button type="button" id="tutorial-unassigned-stats" ref={measureButton}>
+          Assign XP
+        </button>
+        {assistant()}
+      </>,
+    );
+    await waitFor(() => expect(swell()).toBeTruthy());
+    expect(document.activeElement).toBe(collapse);
+  });
+
+  it("brings back faded pointers and focuses the phone's game menu button", async () => {
+    const restoreMedia = swapProperty(window, "matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    spies.push({ mockRestore: restoreMedia });
+    const view = show(
+      indexOf("mission-level-up"),
+      { earnedExperience: 2000 },
+      "/profile",
+      menuButton,
+      4000,
+    );
+    instruction(view).focus();
+    fireEvent.click(instruction(view));
+    await waitFor(() => expect(swell()).toBeTruthy());
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "Open game menu" }),
+    );
+    expect(lesson(view, "Level 4").textContent).toContain(
+      "Tap the highlighted menu button.",
+    );
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+    expectNothingDone();
+  });
+
+  it("points at the lesson's Next for a call to press it", () => {
+    const step = indexOf("tools-energy");
+    const view = show(
+      step,
+      {},
+      undefined,
+      <Target id={TUTORIAL_STEPS[step]!.elementIds![0]!} />,
+    );
+    const marked = () => document.body.querySelector("[data-tutorial-dock-highlight]");
+    expect(marked()).toBeNull();
+    instruction(view).focus();
+    fireEvent.click(instruction(view));
+    const next = view.getByRole("button", { name: "Next" });
+    expect(marked()?.contains(next)).toBe(true);
+    expect(document.activeElement).toBe(next);
+    expectNothingDone();
   });
 });
 

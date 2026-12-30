@@ -399,7 +399,13 @@ describe("TutorialAssistant highlight activation", () => {
     phone.scrollIntoView = vi.fn();
     // Widening the window can expose the desktop copy while the menu stays open.
     view.container.querySelector<HTMLElement>("aside[hidden]")!.hidden = false;
-    fireEvent.click(view.getByText("Open Notifications."));
+    // The menu copy is offscreen. The newly visible desktop copy must not take focus.
+    const restore = swapProperty(document, "elementsFromPoint", () => []);
+    try {
+      fireEvent.click(view.getByText("Open Notifications."));
+    } finally {
+      restore();
+    }
     expect(phone.scrollIntoView).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(phone);
   });

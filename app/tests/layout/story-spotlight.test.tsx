@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
@@ -16,7 +16,9 @@ import {
 // Another suite replaces the story dock with a stub, and Bun keeps module mocks across
 // files; the query-suffixed import loads the real spotlight.
 const realStoryDockPath = "../../src/layout/StoryDock.tsx?real";
-const { StorySpotlight } = (await import(realStoryDockPath)) as typeof StoryDock;
+const { getStoryInstructionHandler, StorySpotlight } = (await import(
+  realStoryDockPath
+)) as typeof StoryDock;
 
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, animationFrame: true });
@@ -25,6 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -39,7 +42,10 @@ const ringTarget = ({
   parent = document.body,
   pathname = "/travel",
   item = null,
+  user,
   targets = ["story-target"],
+  points = "full",
+  isInGameMenu = false,
 }: {
   shape?: "hex";
   pin?: string;
@@ -49,7 +55,10 @@ const ringTarget = ({
   parent?: HTMLElement;
   pathname?: string;
   item?: StoryDockItem | null;
+  user?: Parameters<typeof getStoryGuides>[0];
   targets?: string[];
+  points?: "full" | "light";
+  isInGameMenu?: boolean;
 } = {}) => {
   const target = document.createElement("div");
   target.id = id;
@@ -57,16 +66,25 @@ const ringTarget = ({
   if (pin) target.setAttribute("data-spotlight-pin", pin);
   target.getBoundingClientRect = () => box;
   parent.append(target);
-  const guides = getStoryGuides(undefined, item, pathname);
+  const guides = getStoryGuides(user, item, pathname);
   if (!item)
-    guides.guidance = { depth: { points: "full" }, targets } as NonNullable<
-      typeof guides.guidance
-    >;
-  return render(
+    guides.guidance = {
+      depth: { points },
+      targets,
+      way: { isInGameMenu },
+    } as NonNullable<typeof guides.guidance>;
+  const spotlight = (nudge?: number) => (
     <Provider>
-      <StorySpotlight {...guides} isHidden={isHidden} />
-    </Provider>,
+      <StorySpotlight {...guides} isHidden={isHidden} nudge={nudge} />
+    </Provider>
   );
+  const view = render(spotlight());
+  return {
+    ...view,
+    guides,
+    target,
+    nudge: (count: number) => view.rerender(spotlight(count)),
+  };
 };
 
 describe("story spotlight", () => {
@@ -242,5 +260,102 @@ describe("story spotlight", () => {
       expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
     );
     expect(document.querySelector("[data-spotlight-keep] polygon")).toBeNull();
+  });
+
+  it("swells the ring for every tap on the instruction", async () => {
+    const swell = () =>
+      document.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
+    const view = ringTarget();
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
+    expect(swell()).toBeNull();
+    view.nudge(1);
+    const first = swell();
+    expect(first).not.toBeNull();
+    view.nudge(2);
+    expect(swell()).not.toBeNull();
+    expect(swell()).not.toBe(first);
+  });
+
+  it("replays the light ring on the Global map once its tab is open", () => {
+    vi.useFakeTimers();
+    const chapter = BLACKSTEEL_CHAPTERS[1];
+    const { questId } = chapter;
+    const item = {
+      kind: "chapterActive",
+      chapter,
+      questId,
+      navigation: chapter.navigation,
+    } as const;
+    const user = {
+      sector: 42,
+      village: { name: "Horizon", sector: 177 },
+      userQuests: [
+        {
+          questId,
+          quest: { content: { objectives: [{ id: "c1", task: "minutes_training" }] } },
+        },
+      ],
+      questData: [{ id: questId, goals: [] }],
+    } as unknown as Parameters<typeof getStoryGuides>[0];
+    const view = ringTarget({ item, user, id: "tutorial-Global" });
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(layer()).toBeFalsy();
+    const show = vi.fn();
+    const tap = getStoryInstructionHandler(view.guides, view.target.id, show);
+    tap?.();
+    expect(show).toHaveBeenLastCalledWith(view.target);
+    view.target.removeAttribute("id");
+    const map = document.body.appendChild(document.createElement("div"));
+    map.id = "tutorial-global-map";
+    map.getBoundingClientRect = () => new DOMRect(10, 100, 360, 360);
+    tap?.();
+    expect(show).toHaveBeenLastCalledWith(map);
+    view.nudge(1);
+    act(() => vi.advanceTimersByTime(100));
+    expect(layer()).toBeTruthy();
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(layer()).toBeFalsy();
+    expect(
+      getStoryGuides(user, { ...item, navigation: "G3" }, "/travel").guidance?.targets,
+    ).toEqual(["tutorial-Global"]);
+  });
+
+  it("finds a light pointer's target that loaded after tracking stopped", () => {
+    vi.useFakeTimers();
+    const view = ringTarget({ points: "light", id: "loading" });
+    act(() => vi.advanceTimersByTime(4_000));
+    const show = vi.fn();
+    const tap = getStoryInstructionHandler(view.guides, undefined, show);
+    view.target.id = "story-target";
+    tap?.();
+    expect(show).toHaveBeenCalledWith(view.target);
+  });
+
+  it("rings a light pointer's control again for a tap on the instruction", () => {
+    vi.useFakeTimers();
+    const ring = () => document.querySelector("[data-spotlight-keep]");
+    const menu = document.body.appendChild(document.createElement("button"));
+    menu.id = "tutorial-gameBtn";
+    menu.getBoundingClientRect = () => new DOMRect(300, -500, 48, 48);
+    const view = ringTarget({ points: "light", isInGameMenu: true });
+    act(() => vi.advanceTimersByTime(100));
+    expect(ring()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(ring()).toBeNull();
+    // Closing or opening the menu after tracking stops changes what a tap should reveal.
+    view.target.hidden = true;
+    const show = vi.fn();
+    getStoryInstructionHandler(view.guides, view.target.id, show)?.();
+    expect(show).toHaveBeenLastCalledWith(menu);
+    view.nudge(1);
+    act(() => vi.advanceTimersByTime(100));
+    expect(ring()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(ring()).toBeNull();
+    view.target.hidden = false;
+    getStoryInstructionHandler(view.guides, menu.id, show)?.();
+    expect(show).toHaveBeenLastCalledWith(view.target);
   });
 });

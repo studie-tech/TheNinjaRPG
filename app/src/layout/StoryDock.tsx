@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtomValue, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { ArrowRight, Check, Circle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { badgeVariants } from "@/components/ui/badge";
@@ -11,11 +11,12 @@ import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
   getFirstUsableHighlightElement,
+  getSpotlightAlignment,
   getSpotlightPin,
   getSpotlightShape,
+  getUsableHighlightElement,
   HOSTED_PAGE_SELECTOR,
   isSameBox,
-  POINTER_REACH_PX,
   Spotlight,
   type SpotlightBox,
   type SpotlightShape,
@@ -60,8 +61,8 @@ export type StoryDockCard = {
 export const useStoryDockCard = (
   { user, story }: ReturnType<typeof useStoryGuidance>,
   { item, guidance, levelGuide, pathname }: StoryGuides,
+  pointedId: string | undefined,
 ): StoryDockCard | null => {
-  const pointedId = useAtomValue(storyPointedIdAtom);
   const recap = useLapsedRecap(user?.userId, user?.lastActiveAt);
   useChapterUnlockToast(item);
   if (!user || !item || !story) return null;
@@ -104,8 +105,10 @@ export const StorySpotlight: React.FC<
   StoryGuides & {
     /** A dialog pauses the Academy ring but can contain the next objective or level control. */
     isHidden: boolean;
+    /** Replay the ring and restart a light pointer's timeout on each instruction tap. */
+    nudge?: number;
   }
-> = ({ isHidden, item, guidance, pathname, levelGuide }) => {
+> = ({ isHidden, nudge, item, guidance, pathname, levelGuide }) => {
   const pointing =
     !isHidden &&
     item?.kind === "chapterReady" &&
@@ -136,6 +139,7 @@ export const StorySpotlight: React.FC<
   const [isUnderDock, setIsUnderDock] = useState(false);
   const setPointedId = useSetAtom(storyPointedIdAtom);
   const scrolledTo = useRef<string>(undefined);
+  const lightNudge = isFull ? undefined : nudge;
   useEffect(() => {
     if (!idsKey) return;
     const ids = idsKey.split(",");
@@ -150,18 +154,12 @@ export const StorySpotlight: React.FC<
       if (isFull && element && !isInDialog && key !== scrolledTo.current) {
         scrolledTo.current = key;
         const rect = element.getBoundingClientRect();
-        const minTop = Math.max(
-          POINTER_REACH_PX,
-          dialog?.getBoundingClientRect().top ?? 0,
-        );
+        const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
         if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
-          // On phones the four combat choices fill two rows above the expanded dock.
-          const top =
-            element.id === "tutorial-specialization-options" &&
-            rect.height > window.innerHeight
-              ? minTop
-              : Math.max(minTop, window.innerHeight * 0.2);
-          (dialog ?? window).scrollBy({
+          const top = isTopAligned
+            ? minTop
+            : Math.max(minTop, window.innerHeight * 0.2);
+          (page ?? window).scrollBy({
             top: rect.top - top,
             behavior: getScrollBehavior(),
           });
@@ -190,7 +188,7 @@ export const StorySpotlight: React.FC<
       setBox(null);
       setPointedId(undefined);
     };
-  }, [isFull, idsKey, pathname, setPointedId]);
+  }, [isFull, idsKey, pathname, setPointedId, lightNudge]);
   return box ? (
     <Spotlight
       box={box}
@@ -199,6 +197,7 @@ export const StorySpotlight: React.FC<
       shape={shape}
       pin={pin}
       isUnderDock={isUnderDock}
+      nudge={nudge}
     />
   ) : null;
 };
@@ -212,6 +211,17 @@ const withGameMenu = (guide: {
   targets: string[];
   way?: { isInGameMenu: boolean };
 }) => [...guide.targets, ...(guide.way?.isInGameMenu ? [GAME_MENU_BUTTON_ID] : [])];
+
+/** Light pointers stop tracking after four seconds, even if the control is still loading. */
+export const getStoryInstructionHandler = (
+  { guidance }: StoryGuides,
+  pointedId: string | undefined,
+  showTarget: (target: HTMLElement | null) => void,
+) => {
+  if (guidance?.depth.points === "light" && guidance.targets.length > 0)
+    return () => showTarget(getFirstUsableHighlightElement(withGameMenu(guidance)));
+  if (pointedId) return () => showTarget(getUsableHighlightElement(pointedId));
+};
 
 /** Draw a partially covered target behind the dock. A fully hidden target needs its ring on top. */
 const reachesUnderDock = (rect: DOMRect) => {

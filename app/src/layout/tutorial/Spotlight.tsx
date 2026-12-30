@@ -549,6 +549,16 @@ export const getSpotlightPanel = (element: Element): SpotlightBox | null => {
 /** The page the Sector layout hosts over its map, which scrolls on its own. */
 export const HOSTED_PAGE_SELECTOR = ".sector-screen-dialog";
 
+/** On phones the two rows of combat choices sit above a long list of masteries. */
+export const getSpotlightAlignment = (element: Element, rect: DOMRect) => {
+  const page = element.closest(HOSTED_PAGE_SELECTOR);
+  const minTop = Math.max(POINTER_REACH_PX, page?.getBoundingClientRect().top ?? 0);
+  const isTopAligned =
+    element.id === "tutorial-specialization-options" &&
+    rect.height > window.innerHeight;
+  return { page, minTop, isTopAligned };
+};
+
 /** The part of a box its page shows, where the Sector layout hosts the page over its map. */
 export const clipToHostedPage = (element: Element, box: SpotlightBox): SpotlightBox => {
   const page = element.closest(HOSTED_PAGE_SELECTOR);
@@ -1018,6 +1028,14 @@ const getLoneControl = (element: Element) => {
   ).filter((each) => each.getClientRects().length > 0);
   if (!control || others.length > 0) return null;
   return control.matches("button:not(:disabled), a[href]") ? control : null;
+};
+
+/** Focus the control the spotlight would press, unless focus itself would activate a tab. */
+export const focusSpotlightControl = (element: HTMLElement) => {
+  const control = element.matches(PRESSABLE_SELECTOR)
+    ? element
+    : (getLoneControl(element) ?? element);
+  if (!control.matches('[role="tab"]')) control.focus({ preventScroll: true });
 };
 
 /** Set on the element under the spotlight's hole while it is lit. */

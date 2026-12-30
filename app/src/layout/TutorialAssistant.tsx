@@ -10,7 +10,7 @@ import {
   Settings2,
   Sparkles,
 } from "lucide-react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/app/_trpc/client";
 import { SIDEBAR_COLUMNS_SHOWN_QUERY } from "@/components/layout/shared/layoutUtils";
@@ -49,7 +49,7 @@ import {
 } from "@/hooks/tutorial";
 import { useTutorialFightNudge } from "@/hooks/tutorialFightNudge";
 import { characterStorageKey } from "@/hooks/useActivityDock";
-import { useStoryGuidance } from "@/hooks/useStoryGuidance";
+import { storyPointedIdAtom, useStoryGuidance } from "@/hooks/useStoryGuidance";
 import {
   spokenStepAtom,
   storyScenePlayingAtom,
@@ -61,7 +61,11 @@ import { SETTINGS_HREF } from "@/layout/GameSettings";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { OBJECTIVE_GRID, QuestObjectives, useCheckRewards } from "@/layout/Logbook";
-import { StorySpotlight, useStoryDockCard } from "@/layout/StoryDock";
+import {
+  getStoryInstructionHandler,
+  StorySpotlight,
+  useStoryDockCard,
+} from "@/layout/StoryDock";
 import {
   ExpressTrialsScreen,
   streakDaysAhead,
@@ -76,9 +80,11 @@ import {
 } from "@/layout/tutorial/guidedLesson";
 import {
   clipToHostedPage,
+  focusSpotlightControl,
   getDodgedPanelTop,
   getFirstUsableHighlightElement,
   getPanelPlaceOverDialog,
+  getSpotlightAlignment,
   getSpotlightPanel,
   getSpotlightPin,
   getSpotlightScene,
@@ -593,10 +599,11 @@ const PlayerTutorialAssistant: React.FC<
       });
   }, [arrivedStep, updateTutorialStep]);
 
-  const { currentStep, tripPhase } = usePlacedLesson(savedStep, userData, lessonWatch, {
-    pathname,
-    isSidebarShown: !usesGameMenuDrawer,
-  });
+  const { currentStep, tripPhase, canBringBackPointers, bringBackPointers } =
+    usePlacedLesson(savedStep, userData, lessonWatch, {
+      pathname,
+      isSidebarShown: !usesGameMenuDrawer,
+    });
 
   const { checkRewards, isCheckingRewards } = useCheckRewards();
 
@@ -648,7 +655,7 @@ const PlayerTutorialAssistant: React.FC<
     if (!userData || !isTutorialOn) return;
     if (isHeldForBattle) return navigateWithRetry(() => router.replace("/combat"));
     if (showGameMenuTutorial) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: getScrollBehavior() });
       return;
     }
     if (
@@ -750,6 +757,18 @@ const PlayerTutorialAssistant: React.FC<
       : (bondedStep ?? currentStep);
   const isModalDialogOpen = useIsModalDialogOpen();
   const foldScope = `${pathname}:${isModalDialogOpen ? "dialog" : "page"}`;
+  // Only an explicit request moves focus. Consume it on the first placement even if
+  // the control is missing, so a later layout change cannot take focus back.
+  const focusOnRestore = useRef(false);
+  const focusRestoredControl = (element: HTMLElement | null | undefined) => {
+    if (!focusOnRestore.current) return;
+    focusOnRestore.current = false;
+    if (!element) return;
+    // Automatic placement scrolls the page but leaves an open drawer where it is.
+    if (rightSideBarOpen && rightSideBarRef.current?.contains(element))
+      revealTutorialTarget(element);
+    else focusSpotlightControl(element);
+  };
   const { highlight, panelDodgesHighlight, panelCrowdsHighlight } =
     useHighlightPlacement({
       step: placedStep,
@@ -759,14 +778,17 @@ const PlayerTutorialAssistant: React.FC<
         userData?.tutorialOn !== false &&
         isAssistantVisible &&
         (!placedStep || isTutorialPageMatch(placedStep.page, pathname)),
-      find: (step) =>
-        findElementToHighlight(
+      find: (step) => {
+        const target = findElementToHighlight(
           step,
           rightSideBarRef,
           rightSideBarOpen,
           // A fight's field and action tiles stay in view also while nothing is pointed at.
           pathname === "/combat" ? "tutorial-combat-field" : step.revealId,
-        ),
+        );
+        focusRestoredControl(target?.element);
+        return target;
+      },
       // In a fight the field and the action bar must stay in view together.
       revealOnly: pathname === "/combat",
       pathname,
@@ -795,6 +817,7 @@ const PlayerTutorialAssistant: React.FC<
 
     return trackLayout(() => {
       const element = getUsableHighlightElement(GAME_MENU_BUTTON_ID);
+      focusRestoredControl(element);
       const rect = element?.getBoundingClientRect();
       if (rect) {
         const next = {
@@ -845,6 +868,7 @@ const PlayerTutorialAssistant: React.FC<
   // A lesson that only shows something waits for Next, and a player still idle once it
   // has been read is shown where Next is. A fight's lessons ride along the battle instead.
   const nudgesNext = offersNext && pathname !== "/combat";
+  const nextButtonRef = useRef<HTMLButtonElement>(null);
 
   // Enter or ArrowRight presses the step's Next button
   useEffect(() => {
@@ -956,7 +980,9 @@ const PlayerTutorialAssistant: React.FC<
     ...(story?.currentQuestId ? [story.currentQuestId] : []),
     ...(story?.activeLeadIds ?? []),
   ];
-  const storyCard = useStoryDockCard(storyState, guides);
+  const storyPointedId = useAtomValue(storyPointedIdAtom);
+  const storyCard = useStoryDockCard(storyState, guides, storyPointedId);
+  const [storyFold, setStoryFold] = useState<{ scope: string; key: string }>();
 
   // Dialog state for quest type ordering
   const [showOrderingDialog, setShowOrderingDialog] = useState(false);
@@ -1094,16 +1120,15 @@ const PlayerTutorialAssistant: React.FC<
   ]);
   // An entry of the game menu is easy to miss. A player still idle once the lesson
   // pointing into it has been read is shown it again, and again after every further wait.
+  // A tap on the instruction swells the same ring.
   const pointsIntoMenu = !!currentStep?.requiresGameMenu;
-  const [menuNudge, setMenuNudge] = useState<{ key: string; count: number }>();
-  const menuNudgeCount = menuNudge && menuNudge.key === lessonKey ? menuNudge.count : 0;
+  const { ringNudge, swellRing, showTarget } = useRingNudge(lessonKey ?? storyCard?.id);
   useEffect(() => {
     if (!lessonKey || !pointsIntoMenu || !(isOwnLessonShown || showGameMenuTutorial))
       return;
     const idleMs = SHORTCUT_IDLE_SECONDS * 1000;
-    const nudge = () => setMenuNudge({ key: lessonKey, count: menuNudgeCount + 1 });
-    return waitForIdle(idleMs, nudge, {
-      firstMs: menuNudgeCount ? idleMs : readingMs + idleMs,
+    return waitForIdle(idleMs, swellRing, {
+      firstMs: ringNudge ? idleMs : readingMs + idleMs,
       canEnd: () => !hasOpenModalDialog(),
     });
   }, [
@@ -1111,12 +1136,10 @@ const PlayerTutorialAssistant: React.FC<
     pointsIntoMenu,
     isOwnLessonShown,
     showGameMenuTutorial,
-    menuNudgeCount,
+    ringNudge,
+    swellRing,
     readingMs,
   ]);
-  // Each nudge swells the ring around the menu entry, or the menu button itself, again.
-  const menuRingNudge =
-    menuNudgeCount && !isModalDialogOpen ? menuNudgeCount : undefined;
   const isScenePlaying = useAtomValue(storyScenePlayingAtom);
   const spokenStep = useAtomValue(spokenStepAtom);
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
@@ -1253,7 +1276,7 @@ const PlayerTutorialAssistant: React.FC<
     if (gameMenuHighlight) {
       return (
         <>
-          <Spotlight box={gameMenuHighlight} nudge={menuRingNudge}>
+          <Spotlight box={gameMenuHighlight} nudge={ringNudge}>
             <button
               type="button"
               className="pointer-events-auto absolute inset-0 z-[2] cursor-pointer disabled:cursor-wait"
@@ -1272,6 +1295,7 @@ const PlayerTutorialAssistant: React.FC<
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
             action={GAME_MENU_ACTION}
+            onAction={() => showTarget(getUsableHighlightElement(GAME_MENU_BUTTON_ID))}
             isBusy={isDisablingTutorial}
             errorMessage={disableTutorialError}
             onOpenDisableModal={openDisableModal}
@@ -1377,15 +1401,22 @@ const PlayerTutorialAssistant: React.FC<
       storyCard.leads ||
       !showPostTutorialQuest)
   ) {
+    const scope = `${storyCard.id}:${foldScope}`;
+    const foldStory = () => setStoryFold({ scope, key: `${scope}:${ringNudge ?? 0}` });
     return (
       <>
-        <StorySpotlight {...guides} isHidden={isModalDialogOpen} />
+        <StorySpotlight {...guides} isHidden={isModalDialogOpen} nudge={ringNudge} />
         <AssistantDialog
           title={storyCard.title}
           eyebrow={storyCard.eyebrow}
           stepId={storyCard.id}
           lead={storyCard.lead}
           action={storyCard.action}
+          onAction={getStoryInstructionHandler(guides, storyPointedId, (element) =>
+            showTarget(element, foldStory),
+          )}
+          foldKey={storyFold?.scope === scope ? storyFold.key : undefined}
+          startFolded
           footer={storyCard.footer}
           onOpenDisableModal={openDisableModal}
           disableLabel={disableLabel}
@@ -1654,6 +1685,7 @@ const PlayerTutorialAssistant: React.FC<
         pointerClassName="right-1"
       >
         <Button
+          ref={isSkip ? undefined : nextButtonRef}
           size="lg"
           variant={isSkip ? "outline" : "default"}
           onClick={(e) => {
@@ -1671,6 +1703,30 @@ const PlayerTutorialAssistant: React.FC<
       </DockHighlight>
     </div>
   );
+
+  // Keep the instruction as plain text unless it can reveal a control or restore pointers.
+  const showInstructed = (() => {
+    if (sceneLead) return;
+    if (isHighlightNext) {
+      if (!nudgesNext || !lessonKey) return;
+      return () => {
+        setIdleKey(lessonKey);
+        nextButtonRef.current?.focus({ preventScroll: true });
+      };
+    }
+    // A fallback keeps the scene in view without marking a control.
+    if (highlight?.stepId === currentTutorialStep.id && !highlight.isRevealed)
+      return () => showTarget(highlight.element);
+    if (!canBringBackPointers || isHospitalized) return;
+    return () => {
+      focusOnRestore.current = true;
+      bringBackPointers();
+      swellRing();
+    };
+  })();
+
+  // Grows with every reason to swell the ring: a wrong press in a fight, a wait or a tap.
+  const swells = (fightNudge?.key ?? 0) + (ringNudge ?? 0);
 
   const hasFooter = (isShortcutShown && hasShortcut) || isHighlightNext || isSkipShown;
 
@@ -1743,7 +1799,7 @@ const PlayerTutorialAssistant: React.FC<
             pin={highlight.pin}
             holeClassName="pointer-events-none bg-transparent"
             onPress={isHighlightNext ? () => handleNextStep() : undefined}
-            nudge={fightNudge?.key ?? menuRingNudge}
+            nudge={swells > 0 ? swells : undefined}
           />
         )}
 
@@ -1768,21 +1824,7 @@ const PlayerTutorialAssistant: React.FC<
           }
           action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
           nudge={isQuestOverlay ? undefined : fightNudge}
-          // A call to press Next names the dock's own button, not the highlight.
-          onAction={
-            highlight &&
-            highlight.stepId === currentTutorialStep.id &&
-            !sceneLead &&
-            !isHighlightNext
-              ? () =>
-                  revealTutorialTarget(
-                    highlight.elementId,
-                    rightSideBarOpen && placedStep?.requiresGameMenu
-                      ? rightSideBarRef.current
-                      : null,
-                  )
-              : undefined
-          }
+          onAction={showInstructed}
           isBusy={isDisablingTutorial}
           errorMessage={disableTutorialError}
           onOpenDisableModal={openDisableModal}
@@ -1922,6 +1964,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
   }, [step.id, step.blocking]);
   const box = highlight?.stepId === step.id ? highlight : null;
   const marks = useGuidedMarks(step);
+  const { ringNudge, showTarget } = useRingNudge(step.id);
   return (
     <>
       {box && !step.blocking ? (
@@ -1932,6 +1975,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
           shape={box.shape}
           pin={box.pin}
           holeClassName="pointer-events-none bg-transparent"
+          nudge={ringNudge}
         />
       ) : null}
       {step.blocking
@@ -1960,7 +2004,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         // A blocking step waits for an answer to its text, which stays open.
         foldKey={step.blocking ? undefined : step.id}
         action={step.action}
-        onAction={box ? () => revealTutorialTarget(box.elementId) : undefined}
+        onAction={box ? () => showTarget(box.element) : undefined}
         lead={step.lead}
         dodgeHighlight={panelDodgesHighlight}
         startFolded={panelCrowdsHighlight}
@@ -2023,7 +2067,7 @@ const AssistantDialog: React.FC<{
   progress?: { position: number; total: number };
   stepId?: string;
   action?: string;
-  /** Shows the control the call to action names, when it has one. */
+  /** Shows the control the call to action names; see `CoachCard`. */
   onAction?: () => void;
   /** Why the player's last press did nothing; see `CoachCard`. */
   nudge?: { key: number; text: string };
@@ -2548,6 +2592,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
 }) => {
   const [highlight, setHighlight] = useState<{
     stepId: string;
+    /** Guided controls can lack an id, and the drawer can share one with the sidebar. */
+    element: HTMLElement;
     elementId: string;
     isRevealed: boolean;
     top: number;
@@ -2916,6 +2962,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
         (highlightInfo.isInPanel ? getSpotlightPanel(highlightInfo.element) : null);
       const next = {
         stepId: currentStepConfig.id,
+        element: highlightInfo.element,
         elementId: highlightInfo.element.id,
         isRevealed: !!highlightInfo.isRevealed,
         top: rect.top,
@@ -2929,6 +2976,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       setHighlight((prev) =>
         prev &&
         prev.stepId === next.stepId &&
+        prev.element === next.element &&
         prev.elementId === next.elementId &&
         prev.isRevealed === next.isRevealed &&
         prev.shape === next.shape &&
@@ -3105,10 +3153,17 @@ const usePlacedLesson = (
     awaitsStreakClaim && !!streaks && !streakDaysAhead(streaks).today;
   // Where the player is on the trip the lesson sends them on, which changes its words.
   const tripPhase = getTutorialTripPhase(savedStep, user);
-  const isLostInLesson = useIsLostInLesson(lessonWatch, user?.userId, savedStep, {
-    isWatching:
-      user?.tutorialOn !== false && user?.status === "AWAKE" && pathname !== "/combat",
-  });
+  const { isLost: isLostInLesson, markLost } = useIsLostInLesson(
+    lessonWatch,
+    user?.userId,
+    savedStep,
+    {
+      isWatching:
+        user?.tutorialOn !== false &&
+        user?.status === "AWAKE" &&
+        pathname !== "/combat",
+    },
+  );
   const needsPointers = hasSkippedTrials(user) || isLostInLesson;
   const hasUnassignedExperience = (user?.earnedExperience ?? 0) > 0;
   const level = user?.level ?? 1;
@@ -3146,7 +3201,13 @@ const usePlacedLesson = (
       level,
     ],
   );
-  return { currentStep, tripPhase };
+  return {
+    currentStep,
+    tripPhase,
+    canBringBackPointers:
+      !!savedStep?.fadedPointers && !needsPointers && pathname !== "/combat",
+    bringBackPointers: markLost,
+  };
 };
 
 /**
@@ -3264,8 +3325,9 @@ const navigateWithRetry = (navigate: () => void) => {
 
 /**
  * Whether the player shows they are lost on a round that faded its pointers out: off its
- * way, as `LessonRouteWatch` records, or idle on the lesson past its reading time and a
- * further wait. The watch lives in `TutorialAssistant`, so it outlasts the dock being
+ * way, as `LessonRouteWatch` records, idle on the lesson past its reading time and a
+ * further wait, or asking the way with a tap on the instruction, which calls the returned
+ * `markLost`. The watch lives in `TutorialAssistant`, so it outlasts the dock being
  * collapsed. Idling is not watched while `isWatching` says no.
  */
 const useIsLostInLesson = (
@@ -3278,21 +3340,42 @@ const useIsLostInLesson = (
   const isLost =
     !!stepId && watch?.stepId === stepId && watch.userId === userId && watch.isLost;
   const readingMs = step ? lessonReadingSeconds(step) * 1000 : 0;
+  const markLost = useCallback(
+    () =>
+      setWatch((current) =>
+        current && current.stepId === stepId && current.userId === userId
+          ? { ...current, isLost: true }
+          : current,
+      ),
+    [setWatch, stepId, userId],
+  );
   useEffect(() => {
     if (!stepId || isLost || !isWatching) return;
     const idleMs = LOST_IDLE_SECONDS * 1000;
-    const markLost = () =>
-      setWatch((current) =>
-        current?.stepId === stepId && current.userId === userId
-          ? { ...current, isLost: true }
-          : current,
-      );
     return waitForIdle(idleMs, markLost, {
       firstMs: readingMs + idleMs,
       canEnd: () => !hasOpenModalDialog(),
     });
-  }, [setWatch, userId, stepId, isLost, isWatching, readingMs]);
-  return isLost;
+  }, [markLost, stepId, isLost, isWatching, readingMs]);
+  return { isLost, markLost };
+};
+
+/** Each nudge replays the spotlight animation for the current lesson. */
+const useRingNudge = (key: string | undefined) => {
+  const [nudge, setNudge] = useState<{ key: string; count: number }>();
+  const swellRing = useCallback(() => {
+    if (key)
+      setNudge((last) => ({ key, count: last?.key === key ? last.count + 1 : 1 }));
+  }, [key]);
+  const showTarget = (element: HTMLElement | null, foldStory?: () => void) => {
+    revealTutorialTarget(element, foldStory);
+    swellRing();
+  };
+  return {
+    ringNudge: nudge?.key === key ? nudge?.count : undefined,
+    swellRing,
+    showTarget,
+  };
 };
 
 /** Pages a fight or a wound takes the player to, which do not show them lost. */
@@ -3389,22 +3472,43 @@ const subscribeToDialogs = (onChange: () => void) => {
 const useIsModalDialogOpen = () =>
   React.useSyncExternalStore(subscribeToDialogs, hasOpenModalDialog, () => false);
 
-/**
- * Bring a lesson's highlighted control into view and focus it, for a player who taps the
- * call to action instead of the control it names.
- */
-const revealTutorialTarget = (elementId: string, menu?: HTMLElement | null) => {
-  // Match the ring's menu preference even when a resize exposes the desktop copy.
-  const element =
-    (menu && getUsableHighlightElement(elementId, menu)) ??
-    getUsableHighlightElement(elementId);
-  if (!element) return;
-  element.scrollIntoView({
-    block: "center",
-    inline: "nearest",
-    behavior: getScrollBehavior(),
-  });
-  element.focus({ preventScroll: true });
+/** Show and focus the named control without moving it while the player can see it. */
+const revealTutorialTarget = (element: HTMLElement | null, foldStory?: () => void) => {
+  if (!element?.isConnected) return;
+  const rect = element.getBoundingClientRect();
+  const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
+  const { left, top, width, height } = rect;
+  // Look beneath the spotlight's menu button, but keep any other cover in the way.
+  const shown = document
+    .elementsFromPoint(left + width / 2, isTopAligned ? top : top + height / 2)
+    .find((hit) => !hit.closest("[data-spotlight-keep]"));
+  // Map markers let taps through to their scene's canvas.
+  const isMarkerVisible =
+    shown?.matches("canvas") &&
+    element.closest("[data-spotlight-scene]")?.contains(shown) &&
+    getComputedStyle(element).pointerEvents === "none";
+  if (!isMarkerVisible && !element.contains(shown ?? null)) {
+    const behavior = getScrollBehavior();
+    // A tall story dock can cover the centre of the page, even at its scroll limit.
+    // Leave dialogs to their own scrollers and fold the story only if space is tight.
+    const dock = foldStory && getAssistantPanelRect();
+    const dialog = element.closest('[role="dialog"],[role="alertdialog"]');
+    const needsRoom =
+      dock &&
+      (!dialog || dialog === page) &&
+      rect.left < dock.right &&
+      rect.right > dock.left &&
+      dock.top < (window.innerHeight + height) / 2;
+    if (
+      needsRoom &&
+      (minTop + height > dock.top || shown?.closest("[data-activity-dock]"))
+    )
+      foldStory?.();
+    if (isTopAligned || needsRoom)
+      (page ?? window).scrollBy({ top: top - minTop, behavior });
+    else element.scrollIntoView({ block: "center", inline: "nearest", behavior });
+  }
+  focusSpotlightControl(element);
 };
 
 /**

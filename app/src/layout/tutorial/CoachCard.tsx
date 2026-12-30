@@ -38,7 +38,7 @@ export const CoachCard = ({
   progress?: { position: number; total: number };
   /** The call to action, in the amber callout. */
   action?: string;
-  /** Makes the callout a button, for a call to action that names a control to show. */
+  /** Shows the control the call to action names, for a player who taps its words. */
   onAction?: () => void;
   /**
    * Why the player's last press did nothing, shown in the callout above the call to action
@@ -236,14 +236,19 @@ export const CoachCard = ({
                     key={nudge?.key}
                     type="button"
                     data-sidebar-keep-open="true"
+                    data-coach-instruction=""
                     onClick={onAction}
                     className={cn(
                       ACTION_CALLOUT,
-                      "w-full text-left hover:bg-amber-500/25",
+                      "w-full cursor-default text-left",
                       nudge && NUDGED_CALLOUT,
                     )}
                   >
-                    <ActionCalloutContent action={action} nudge={nudge?.text} />
+                    <ActionCalloutContent
+                      action={action}
+                      nudge={nudge?.text}
+                      showsControl
+                    />
                   </button>
                 ) : (
                   <p
@@ -266,9 +271,12 @@ export const CoachCard = ({
 const ActionCalloutContent = ({
   action,
   nudge,
+  showsControl = false,
 }: {
   action?: string;
   nudge?: string;
+  /** Tells a screen reader that the words point the control out rather than press it. */
+  showsControl?: boolean;
 }) => (
   <>
     <MousePointerClick
@@ -284,6 +292,7 @@ const ActionCalloutContent = ({
           {nudge}
         </span>
       )}
+      {showsControl && <span className="sr-only">Show me where: </span>}
       {action && <span className={cn(nudge && "font-medium")}>{action}</span>}
     </span>
   </>
@@ -311,9 +320,10 @@ export const isLeadInTheWay = (dock: Element, lead: HTMLElement) => {
   );
 };
 
-/** Height of a folded lead, in rem: the `max-h` of its folded class. */
+/** The quote-style border distinguishes instructions from game controls. */
 const ACTION_CALLOUT =
-  "flex items-start gap-2 rounded-lg border border-amber-500/70 bg-amber-500/15 px-3 py-2 text-base font-semibold @max-[34rem]/dock:py-1.5 @max-[34rem]/dock:text-lg @max-[34rem]/dock:leading-snug";
+  "flex items-start gap-2 border-l-4 border-amber-500/70 bg-amber-500/15 px-3 py-2 text-base font-semibold @max-[34rem]/dock:py-1.5 @max-[34rem]/dock:text-lg @max-[34rem]/dock:leading-snug";
+/** Height of a folded lead, in rem: the `max-h` of its folded class. */
 const FOLDED_LEAD_REM = 3.375;
 /** A callout answering a press: it shakes and glows, unless motion is reduced. */
 const NUDGED_CALLOUT =

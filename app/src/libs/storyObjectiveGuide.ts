@@ -182,9 +182,12 @@ export const getStoryGuides = (
           hasUnassignedExperience: false,
         });
   // A finished Mission Hall quest is claimed from its own entry, wherever the page lists it.
+  // Opening Global removes the tab's target. A light ring can replay on the map itself.
   const targets = focus.isClaimable
     ? [`logbook-entry-${focus.questId}`]
-    : (way?.elementIds ?? focus.guide?.targets ?? []);
+    : depth.points === "light" && way?.elementIds.includes("tutorial-Global")
+      ? [...way.elementIds, "tutorial-global-map"]
+      : (way?.elementIds ?? focus.guide?.targets ?? []);
   return { ...guides, guidance: { focus, depth, way, targets } };
 };
 
