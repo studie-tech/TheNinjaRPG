@@ -270,6 +270,29 @@ describe("showRewardToast", () => {
     },
   );
 
+  it("groups a final receipt under one heading without hiding choices or distinct updates", () => {
+    vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
+      <>{html}</>
+    ));
+    const updates = [
+      REWARD_CHOICE_READY_MESSAGE,
+      "The silk breaks.",
+      "The courier is free.",
+      "Energy reward: 100 (restored up to capacity).",
+    ];
+    actualShowRewardToast(updates, emptyRewards, "Finished", true, {
+      successDescription: "You return home.",
+    });
+    const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+    expect(markup.match(/Objective complete/g)).toHaveLength(1);
+    expect(markup.indexOf("Objective complete")).toBeGreaterThan(
+      markup.indexOf(REWARD_CHOICE_READY_MESSAGE),
+    );
+    for (const line of [...updates, "You return home."]) {
+      expect(markup.split(line)).toHaveLength(2);
+    }
+  });
+
   it.each([REWARD_CHOICE_NO_DROPS_MESSAGE, REWARD_CHOICE_READY_MESSAGE])(
     "renders reward-choice notice %p without an Objective complete heading",
     (notice) => {

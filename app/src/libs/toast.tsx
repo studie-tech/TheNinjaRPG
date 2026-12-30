@@ -340,6 +340,10 @@ export const showRewardToast = (
     resolved && !quest?.failed && quest?.successDescription
       ? notifications.filter((line) => line !== quest.successDescription)
       : notifications;
+  // A finished quest combines the story beats and their bonuses in one receipt.
+  const firstObjective = objectives.findIndex(
+    (line) => !REWARD_CHOICE_NOTICES.has(line),
+  );
   const message = (
     <div className="flex flex-col gap-2">
       {petRewards?.map((pet) => (
@@ -365,12 +369,13 @@ export const showRewardToast = (
               <div
                 key={`objective-success-${notificationIndex}-${description.slice(0, 20)}`}
               >
-                {!quest?.failed && (
-                  <>
-                    <b>Objective complete</b>
-                    <br />
-                  </>
-                )}
+                {!quest?.failed &&
+                  (!resolved || notificationIndex === firstObjective) && (
+                    <>
+                      <b>Objective complete</b>
+                      <br />
+                    </>
+                  )}
                 <i>
                   <LazyParsedHtml html={description} />
                 </i>
