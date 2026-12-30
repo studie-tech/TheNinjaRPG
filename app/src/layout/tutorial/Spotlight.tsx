@@ -700,6 +700,21 @@ export const getUsableHighlightElement = (
 };
 
 /**
+ * Try targets in order and stop at the first usable one. Looking up an unused
+ * fallback could open its collapsed panel.
+ */
+export const getFirstUsableHighlightElement = (
+  ids: readonly string[],
+  root: ParentNode = document,
+) => {
+  for (const id of ids) {
+    const element = getUsableHighlightElement(id, root);
+    if (element) return element;
+  }
+  return null;
+};
+
+/**
  * The toggle of the collapsed list an element is in. The list is clipped rather than
  * unmounted, so the element keeps its size; its content is `inert`, and its toggle names it.
  */

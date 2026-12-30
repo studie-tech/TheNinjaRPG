@@ -10,9 +10,9 @@ import { storyPointedIdAtom, type useStoryGuidance } from "@/hooks/useStoryGuida
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
+  getFirstUsableHighlightElement,
   getSpotlightPin,
   getSpotlightShape,
-  getUsableHighlightElement,
   HOSTED_PAGE_SELECTOR,
   isSameBox,
   POINTER_REACH_PX,
@@ -140,7 +140,7 @@ export const StorySpotlight: React.FC<
     if (!idsKey) return;
     const ids = idsKey.split(",");
     const stop = trackLayout(() => {
-      const element = getUsableHighlightElement(...ids);
+      const element = getFirstUsableHighlightElement(ids);
       // The Sector layout hosts the page in its own scrollable, non-modal dialog.
       const dialog = element?.closest('[role="dialog"],[role="alertdialog"]');
       const isInDialog = !!dialog && !dialog.matches(HOSTED_PAGE_SELECTOR);

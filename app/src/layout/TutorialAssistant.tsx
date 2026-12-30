@@ -77,6 +77,7 @@ import {
 import {
   clipToHostedPage,
   getDodgedPanelTop,
+  getFirstUsableHighlightElement,
   getPanelPlaceOverDialog,
   getSpotlightPanel,
   getSpotlightPin,
@@ -3665,25 +3666,17 @@ const findElementToHighlight = (
   revealId: string | undefined,
 ): HighlightTarget | null => {
   const ids = step.elementIds ?? [];
-  // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
-  const findIn = (root: ParentNode) => {
-    for (const id of ids) {
-      const match = getUsableHighlightElement(id, root);
-      if (match) return match;
-    }
-    return null;
-  };
 
   let element: HTMLElement | null = null;
   const sidebarElement = rightSideBarRef.current;
   if (sidebarElement && rightSideBarOpen && step.requiresGameMenu && ids.length) {
     // Try exact match first, then partial match if needed
     const foundElement =
-      findIn(sidebarElement) ??
+      getFirstUsableHighlightElement(ids, sidebarElement) ??
       Array.from(sidebarElement.querySelectorAll<HTMLElement>("[id]")).find(
         (el) =>
-          isUsableHighlightRect(el.getBoundingClientRect()) &&
-          ids.some((id) => id && el.id?.includes(id.replace("tutorial-", ""))),
+          ids.some((id) => id && el.id.includes(id.replace("tutorial-", ""))) &&
+          isUsableHighlightRect(el.getBoundingClientRect()),
       );
 
     if (foundElement && !isUnderModal(foundElement)) {
@@ -3691,7 +3684,7 @@ const findElementToHighlight = (
     }
   }
 
-  element ??= findIn(document);
+  element ??= getFirstUsableHighlightElement(ids);
   if (!element) {
     for (const id of ids) {
       const actions = findCombatActionsTab(id);
@@ -3701,12 +3694,6 @@ const findElementToHighlight = (
     return revealed && { element: revealed, isRevealed: true };
   }
 
-  const rect = element.getBoundingClientRect();
-  if (!isUsableHighlightRect(rect)) {
-    return null;
-  }
-
-  // Return the element reference along with its dimensions
   return {
     element,
     isInScene: step.isInScene || !!getSpotlightScene(element),
