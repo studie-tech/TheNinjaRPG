@@ -1,15 +1,12 @@
 import { createHmac } from "node:crypto";
-import { z } from "zod";
 import { constantTimeEquals } from "@/server/utils/constantTime";
 import { getIpHashSecret } from "@/server/utils/ipHash";
 import { encryptToken } from "@/server/utils/tokenEncryption";
 import { MINUTE_S, WEEK_S } from "@/utils/time";
-
-const payloadSchema = z.object({
-  algorithm: z.literal("HMAC-SHA256"),
-  user_id: z.string().regex(/^[1-9]\d{0,31}$/),
-  issued_at: z.number().int().positive(),
-});
+import {
+  type MetaDeletionPayload,
+  metaDeletionPayloadSchema,
+} from "@/validators/metaDeletion";
 
 /** Meta signs the encoded payload, including any fields this app does not consume. */
 export const verifyMetaDeletion = (signed: string, secret: string) => {
@@ -20,7 +17,7 @@ export const verifyMetaDeletion = (signed: string, secret: string) => {
   if (!constantTimeEquals(signature, expected)) return null;
 
   try {
-    const data = payloadSchema.parse(
+    const data = metaDeletionPayloadSchema.parse(
       JSON.parse(Buffer.from(body, "base64url").toString("utf8")),
     );
     // Bound replays even after receipt expiry. Allow delayed delivery and modest clock skew.
@@ -39,7 +36,7 @@ export const metaQueueKey = (code: string) =>
     .digest();
 
 /** Derive a stable receipt for duplicate deliveries and encrypt the pending provider ID. */
-export const prepareMetaDeletion = (data: z.infer<typeof payloadSchema>) => {
+export const prepareMetaDeletion = (data: MetaDeletionPayload) => {
   const code = createHmac("sha256", getIpHashSecret())
     .update(`meta-deletion:receipt:${data.issued_at}:${data.user_id}`)
     .digest("hex");

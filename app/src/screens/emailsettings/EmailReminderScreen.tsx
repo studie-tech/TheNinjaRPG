@@ -53,11 +53,14 @@ const EmailReminderContent: React.FC = () => {
     isFetching,
     refetch,
   } = query;
-  const deletion =
-    deleteMutation.variables?.email === email &&
-    deleteMutation.variables?.secret === secret
-      ? deleteMutation.data
-      : undefined;
+  const matchesLink = (variables: typeof deleteMutation.variables) =>
+    variables?.email === email && variables?.secret === secret;
+  const isPending =
+    (toggleMutation.isPending && matchesLink(toggleMutation.variables)) ||
+    (deleteMutation.isPending && matchesLink(deleteMutation.variables));
+  const deletion = matchesLink(deleteMutation.variables)
+    ? deleteMutation.data
+    : undefined;
 
   // Handle toggle
   const handleToggle = (disabled: boolean) => {
@@ -88,7 +91,7 @@ const EmailReminderContent: React.FC = () => {
 
   return (
     <>
-      {isReminderLoading || toggleMutation.isPending || deleteMutation.isPending ? (
+      {isReminderLoading || isPending ? (
         <EmailReminderSkeleton />
       ) : deletion?.success ? (
         <FeedbackAlert feedback={deletion} />

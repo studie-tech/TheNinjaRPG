@@ -157,35 +157,51 @@ it("rechecks the link if its cached revision changes during deletion", async () 
   expect(queryClient.getQueryData(reminderKey)).toBeNull();
 });
 
-it("applies a delayed deletion only to the original link", async () => {
-  const pending = deferred<typeof deleteResult>();
-  remove.mockReturnValueOnce(pending.promise);
-  const view = renderPage();
-  await confirmDelete(view);
-  const other = { ...link, secret: "another" };
-  vi.spyOn(navigation, "useSearchParams").mockReturnValue(
-    new URLSearchParams(other) as never,
-  );
-  view.rerender(page());
-  await waitFor(() => expect(readReminder).toHaveBeenCalledTimes(2));
-  const previousCursor = document.body.style.cursor;
-  try {
-    document.body.style.cursor = "progress";
-    pending.resolve(deleteResult);
-    expect(await view.findByRole("switch")).toBeTruthy();
-    expect(document.body.style.cursor).toBe("progress");
-  } finally {
-    document.body.style.cursor = previousCursor;
-  }
-  expect(view.queryByRole("status")).toBeNull();
-  expect(queryClient.getQueryData(reminderKey)).toBeNull();
-  expect(
-    queryClient.getQueryData(
-      getQueryKey(testApi.misc.getEmailReminder, other, "query"),
-    ),
-  ).toEqual(reminder);
-  expect(readReminder).toHaveBeenCalledTimes(2);
-});
+it.each(["toggle", "deletion"])(
+  "applies a delayed %s only to the original link",
+  async (action) => {
+    const isDeletion = action === "deletion";
+    const pending = deferred<typeof deleteResult>();
+    const view = renderPage();
+    if (isDeletion) {
+      remove.mockReturnValueOnce(pending.promise);
+      await confirmDelete(view);
+    } else {
+      toggleReminder.mockReturnValueOnce(pending.promise);
+      fireEvent.click(await view.findByRole("switch"));
+    }
+    expect(await view.findByText("Loading email reminder settings")).toBeTruthy();
+    const other = isDeletion
+      ? { ...link, secret: "another" }
+      : { ...link, email: "other@example.com" };
+    vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+      new URLSearchParams(other) as never,
+    );
+    view.rerender(page());
+    const previousCursor = document.body.style.cursor;
+    try {
+      document.body.style.cursor = "progress";
+      expect(await view.findByRole("switch")).toBeTruthy();
+      pending.resolve(isDeletion ? deleteResult : toggleResult);
+      await waitFor(() =>
+        expect(queryClient.getQueryData(reminderKey)).toEqual(
+          isDeletion ? null : { ...reminder, disabled: true },
+        ),
+      );
+      expect(document.body.style.cursor).toBe("progress");
+    } finally {
+      document.body.style.cursor = previousCursor;
+    }
+    expect(view.queryByRole("status")).toBeNull();
+    expect(view.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+    expect(
+      queryClient.getQueryData(
+        getQueryKey(testApi.misc.getEmailReminder, other, "query"),
+      ),
+    ).toEqual(reminder);
+    expect(readReminder).toHaveBeenCalledTimes(2);
+  },
+);
 
 it("keeps the reminder controls available after a rejected deletion", async () => {
   deleteResult = { success: false, message: "Failed to delete email reminder" };
