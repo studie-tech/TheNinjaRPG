@@ -2,6 +2,7 @@ import {
   BufferImageSource,
   Container,
   Geometry,
+  getMaxFragmentPrecision,
   Mesh,
   RenderTexture,
   Shader,
@@ -49,6 +50,9 @@ export const createBloodrightScene = async (options: {
   art: BloodrightArt;
   active: readonly string[];
 }) => {
+  // The branch animation exceeds mediump range. Let the picture show its still emblem.
+  if (getMaxFragmentPrecision() !== "highp")
+    throw new Error("Bloodright requires highp fragment precision");
   const { art, frame: picture, optionIds } = options;
   const { width, height, centerX, centerY } = picture;
   const hue = colorChannels(art.color);

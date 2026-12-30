@@ -11,6 +11,7 @@ import {
 } from "@/drizzle/constants";
 import type { Item } from "@/drizzle/schema";
 import { damageDerivedTagTypes, damageModifierTypes } from "@/libs/combat/constants";
+import { DAMAGE_TYPES, getEffectPowerUnit } from "@/libs/combat/power";
 import { getStatTypeLabels } from "@/libs/combat/util";
 import { EVOLUTION_STAT_FIELDS } from "@/libs/evolution";
 import {
@@ -121,14 +122,7 @@ export const effectRows = (
     const tag = withDefaults(effect as Partial<TagFields> & { type: string });
     const scale = isFlatHeal(tag) && !isBarredFromBattle(use) ? BATTLE_HEAL_SCALE : 1;
     const isDamage = DAMAGE_TYPES.includes(tag.type);
-    // Prevention and control effects read their power as a chance, whatever the calculation;
-    // damage takes it as points even where it is stored as a percentage.
-    const unit =
-      (tag.calculation === "percentage" && !isDamage) ||
-      tag.type.endsWith("prevent") ||
-      CHANCE_TYPES.includes(tag.type)
-        ? "%"
-        : "power";
+    const unit = getEffectPowerUnit(tag);
     // Percentages and chances end at 100; only regeneration counts in full beyond that.
     const isCapped =
       (unit === "%" || tag.calculation === "percentage") &&
@@ -1033,8 +1027,6 @@ const STAT_WORDS: Record<string, string> = {
   range: "range of basic actions",
 };
 
-const DAMAGE_TYPES = ["damage", "elementaldamage", "pierce"];
-
 /** Effects that raise generals, or act only on hits made with them. */
 const GENERAL_TYPES = [
   ...damageDerivedTagTypes,
@@ -1079,26 +1071,6 @@ const GRANT_TYPES = [
 
 /** Effects whose stored power is never read, so it says nothing to the player. */
 const POWERLESS_TYPES = [...GRANT_TYPES, "activatesagemode", "immunity", "move"];
-
-/** Effects whose power is the chance that they happen. */
-const CHANCE_TYPES = [
-  "clear",
-  "cleanse",
-  "disarm",
-  "elementalseal",
-  "finalstand",
-  "flee",
-  "onehitkill",
-  "puppet",
-  "rob",
-  "seal",
-  "shield",
-  "stealth",
-  "stun",
-  "timecompression",
-  "timedilation",
-  "weakness",
-];
 
 /** Effects that are neither good nor bad in themselves: it depends on how they are played. */
 const UNJUDGED_TYPES = [

@@ -12,7 +12,11 @@ import { useVisualEffects } from "@/hooks/visual-effects";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import { bloodrightArt } from "@/libs/bloodrightArt";
-import { bloodrightGains, isBloodrightCurrent } from "@/libs/bloodrightEffects";
+import {
+  type BloodrightGain,
+  bloodrightGains,
+  isBloodrightCurrent,
+} from "@/libs/bloodrightEffects";
 import {
   BLOODRIGHT_EMBLEM_EDGE,
   BLOODRIGHT_LIGHT_TRAVEL_MS,
@@ -27,6 +31,8 @@ import { cn } from "@/libs/shadui";
 import { groupBy } from "@/utils/grouping";
 
 type BloodrightOption = RouterOutputs["bloodright"]["get"]["options"][number];
+
+type PictureOption = BloodrightOption & { gains: BloodrightGain[] };
 
 interface BloodrightPictureProps {
   bloodline: { id: string; name: string; image: string };
@@ -82,7 +88,10 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
   const [previewId, setPreviewId] = useState<string | null>(null);
   // Options of one jutsu sit side by side.
   const options = useMemo(
-    () => [...groupBy(props.options, "jutsuId").values()].flat(),
+    () =>
+      [...groupBy(props.options, "jutsuId").values()]
+        .flat()
+        .map((option) => ({ ...option, gains: currentGains(option) })),
     [props.options],
   );
   const ring = useMemo(
@@ -130,7 +139,10 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
   const shown = options.find(({ id }) => id === (previewId ?? selectedId));
   const free = MAX_BLOODRIGHT_OPTIONS - activeIds.length;
   const used = activeIds.flatMap((id) => options.filter((option) => option.id === id));
-  const picks = Math.min(free, options.length - used.length);
+  const available = options.filter(
+    (option) => option.gains.length && !activeIds.includes(option.id),
+  );
+  const picks = Math.min(free, available.length);
   const prompt = picks ? `PICK UP TO ${picks}` : free ? "REVIEW" : "COMPLETE";
 
   return (
@@ -312,7 +324,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
 /** What the chosen option adds, and its one action. */
 const OptionCard: React.FC<
   BloodrightPictureProps & {
-    option: BloodrightOption;
+    option: PictureOption;
     isSelected: boolean;
     isActive: boolean;
     isWide: boolean;
@@ -320,7 +332,7 @@ const OptionCard: React.FC<
 > = (props) => {
   const { option, isSelected, isActive, isWide, activeIds, silver, isMutating } = props;
   const width = isWide ? 200 : 306;
-  const gains = currentGains(option);
+  const { gains } = option;
   const [only] = gains;
   const cost = option.seichiSilverCost;
   const obstacle =
@@ -451,7 +463,7 @@ const OptionCard: React.FC<
 
 /** The options in use: always beside a wide ring, and below a tall one until one is chosen. */
 const ActiveList: React.FC<{
-  options: BloodrightOption[];
+  options: PictureOption[];
   picks: number;
   isWide: boolean;
   silver: number;
@@ -466,7 +478,7 @@ const ActiveList: React.FC<{
       )}
     >
       {options.map((option) => {
-        const [gain] = currentGains(option);
+        const [gain] = option.gains;
         return (
           <li
             key={option.id}

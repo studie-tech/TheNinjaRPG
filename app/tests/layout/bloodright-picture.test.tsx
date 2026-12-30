@@ -224,6 +224,16 @@ describe("Bloodright picture", () => {
     expect(view.onRefund).toHaveBeenCalledWith("option-0");
   });
 
+  it("offers no picks when the only unowned option is outdated", () => {
+    const view = show({
+      options: [{ ...option(0, damage), changes: option(0, afterburn).changes }],
+    });
+    expect(view.getByText("REVIEW")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: /^Option 0,/ }));
+    expect(view.getByText("Awaiting a content update")).toBeTruthy();
+    expect(view.queryByRole("button", { name: /^Activate/ })).toBeNull();
+  });
+
   it.each([
     { name: "too little Silver", silver: 5, activeIds: [], text: /Costs 20 Silver/ },
     {
@@ -231,13 +241,6 @@ describe("Bloodright picture", () => {
       silver: 100,
       activeIds: options.slice(3).map(({ id }) => id),
       text: /All 5 are active/,
-    },
-    {
-      name: "an outdated option",
-      silver: 100,
-      activeIds: [],
-      options: [{ ...option(0, damage), changes: option(0, afterburn).changes }],
-      text: /Awaiting a content update/,
     },
   ])("explains why an option cannot be activated: $name", ({ text, ...props }) => {
     const view = show(props as Partial<Props>);

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
+import * as pixi from "pixi.js";
 import { Container, Mesh, Texture } from "pixi.js";
 import { bloodrightArt } from "@/libs/bloodrightArt";
 import { BLOODRIGHT_PICTURES } from "@/libs/bloodrightLayout";
@@ -10,7 +11,27 @@ import { createBloodrightScene } from "@/libs/rendering/scenes/bloodright";
 
 afterEach(() => vi.restoreAllMocks());
 
+const sceneOptions = () => ({
+  mount: document.createElement("div"),
+  signal: new AbortController().signal,
+  onError: vi.fn(),
+  frame: BLOODRIGHT_PICTURES.tall,
+  art: bloodrightArt("example"),
+  optionIds: ["a", "b", "c", "d", "e"],
+  active: ["a", "b", "c", "d"],
+});
+
+it("falls back before allocating a renderer without highp fragment support", async () => {
+  vi.spyOn(pixi, "getMaxFragmentPrecision").mockReturnValue("mediump");
+  const createRenderer = vi
+    .spyOn(runtime, "createGameRenderer")
+    .mockRejectedValue(new Error("Unexpected renderer"));
+  await expect(createBloodrightScene(sceneOptions())).rejects.toThrow("highp");
+  expect(createRenderer).not.toHaveBeenCalled();
+});
+
 it("animates first-frame activations and finishes interrupted ones on still frames", async () => {
+  vi.spyOn(pixi, "getMaxFragmentPrecision").mockReturnValue("highp");
   const stage = new Container();
   const render = vi.fn();
   const setAnimating = vi.fn();
@@ -36,15 +57,7 @@ it("animates first-frame activations and finishes interrupted ones on still fram
     },
     dispose: () => dispose(),
   } as unknown as GameRenderer);
-  const scene = await createBloodrightScene({
-    mount: document.createElement("div"),
-    signal: new AbortController().signal,
-    onError: vi.fn(),
-    frame: BLOODRIGHT_PICTURES.tall,
-    art: bloodrightArt("example"),
-    optionIds: ["a", "b", "c", "d", "e"],
-    active: ["a", "b", "c", "d"],
-  });
+  const scene = await createBloodrightScene(sceneOptions());
   try {
     expect(setAnimating).toHaveBeenCalledWith(false);
     expect(invalidate).toHaveBeenCalledTimes(1);

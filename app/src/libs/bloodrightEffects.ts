@@ -1,4 +1,5 @@
 import type { BloodrightOption, Jutsu } from "@/drizzle/schema";
+import { getEffectPowerUnit } from "@/libs/combat/power";
 import { TAG_LABELS } from "@/libs/combat/tagLabels";
 import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
 import type {
@@ -128,9 +129,7 @@ const gainLabel = (type: ZodAllTags["type"], field: string) => {
 
 const gainAmount = ({ tag, field, mode, value }: BloodrightChange) => {
   const isPercentage =
-    (field === "power" || field === "powerPerLevel") &&
-    "calculation" in tag &&
-    tag.calculation === "percentage";
+    (field === "power" || field === "powerPerLevel") && getEffectPowerUnit(tag) === "%";
   const amount = `+${value.toLocaleString("en-US", { maximumSignificantDigits: 15 })}`;
   const perLevel = field === "powerPerLevel" ? " per level" : "";
   // A percentage of a percentage would read as added points without saying so.

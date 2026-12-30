@@ -18,6 +18,7 @@ import type { ZodAllTags } from "@/validators/combat";
 import {
   AfterburnTag,
   DamageTag,
+  HealPreventTag,
   HealTag,
   ShieldTag,
   StunTag,
@@ -315,6 +316,20 @@ describe("Bloodright gains shown to players", () => {
       read({ tag: ShieldTag.parse({ health: 500 }), field: "health", value: 100 }),
     ).toBe("Shield +100 HP");
     expect(read({ field: "powerPerLevel", value: 0.2 })).toBe("Damage +0.2 per level");
+  });
+  it("shows chances as percentages even with a static calculation", () => {
+    const shield = ShieldTag.parse({ power: 40 });
+    expect(read({ tag: shield })).toBe("Shield +5%");
+    expect(read({ tag: shield, mode: "PERCENT" })).toBe("Shield +5% of its value");
+    expect(
+      read({ tag: StunTag.parse({ power: 30 }), field: "powerPerLevel", value: 0.5 }),
+    ).toBe("Stun +0.5% per level");
+    expect(read({ tag: HealPreventTag.parse({ power: 40 }) })).toBe("Heal Prevent +5%");
+  });
+  it("keeps direct damage in points even when stored as a percentage", () => {
+    const tag = DamageTag.parse({ calculation: "percentage", power: 40 });
+    expect(read({ tag })).toBe("Damage +5");
+    expect(read({ tag, mode: "PERCENT" })).toBe("Damage +5%");
   });
   it("tells a percentage increase apart from added percentage points", () => {
     expect(read({ mode: "PERCENT", value: 10 })).toBe("Damage +10%");
