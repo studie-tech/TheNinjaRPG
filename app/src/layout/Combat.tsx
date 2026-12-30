@@ -27,6 +27,7 @@ import {
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { refreshSettledRaid } from "@/hooks/useBattleCacheUpdate";
 import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
 import { useCombatLesson } from "@/hooks/useCombatLesson";
@@ -922,22 +923,9 @@ const Combat: React.FC<CombatProps> = (props) => {
             utils.clan.invalidate(),
           ]
         : []),
-      // RAID also covers Cypher bosses. The hunt ID stays private, so refresh
-      // cached notices and lobbies on their next visit.
-      ...(props.battleState.battle?.battleType === "RAID"
-        ? [
-            utils.profile.getDashboard.invalidate(),
-            utils.raids.getRaidDetails.invalidate(),
-            utils.raids.getAvailableRaids.invalidate(),
-            utils.raids.getRaidLeaderboard.invalidate(),
-            utils.war.getWarCypherNotices.invalidate(undefined, {
-              refetchType: "none",
-            }),
-            utils.war.getObjectiveWarInfo.invalidate(undefined, {
-              refetchType: "none",
-            }),
-          ]
-        : []),
+      props.battleState.battle?.battleType === "RAID"
+        ? refreshSettledRaid(utils)
+        : undefined,
     ]);
   }, [result, props.battleState.battle?.id]);
 

@@ -110,6 +110,7 @@ const mount = (
     heal?: () => Promise<{ success: boolean; message: string }>;
     start?: () => Promise<{ success: boolean; message: string; battleId?: string }>;
   } = {},
+  reactStrictMode = false,
 ) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -159,14 +160,26 @@ const mount = (
     loadingEvents.push(`assets:${ids.join(",")}`);
   });
   const fetchSceneCatalog = vi.fn();
+  const refreshRaids = vi.fn(async () => {});
+  const refreshRaidHistory = vi.fn(async () => {});
   const utils = {
+    raids: {
+      getRaidDetails: { invalidate: refreshRaids },
+      getAvailableRaids: { invalidate: vi.fn() },
+      getCompletedRaids: { invalidate: refreshRaidHistory },
+      getRaidLeaderboard: { invalidate: vi.fn() },
+      getActiveRaidTeams: { invalidate: vi.fn() },
+    },
     gameAsset: {
       getCharacterSceneCatalog: {
         fetch: fetchSceneCatalog,
         getData: vi.fn(),
       },
     },
-    profile: { getUser: { invalidate: refetchProfile } },
+    profile: {
+      getUser: { invalidate: refetchProfile },
+      getDashboard: { invalidate: vi.fn() },
+    },
     combat: {
       getBattle: {
         invalidate: vi.fn((input?: { battleId?: string }) =>
@@ -267,7 +280,7 @@ const mount = (
       </Suspense>
     </QueryClientProvider>
   );
-  const view = render(tree());
+  const view = render(tree(), { reactStrictMode });
   return {
     view,
     heal,
@@ -278,6 +291,8 @@ const mount = (
       view.rerender(tree());
     },
     refetchProfile,
+    refreshRaids,
+    refreshRaidHistory,
     push,
     toggleAutoCombat,
     queryClient,
@@ -797,24 +812,37 @@ it("keeps the requested battle while a profile refresh overtakes its initial res
   expect(read.mock.calls.every(([id]) => id === battle.id)).toBe(true);
 });
 
-it("offers raid progress when a teammate finishes the fight", async () => {
-  const battle = makeCompleteBattle({
-    id: "shared",
-    battleType: "RAID",
-    usersState: [makeUser({ userId: "player" })],
-  });
-  const { view, queryClient, changeProfile } = mount(
-    battle.id,
-    async () => ({ battle, result: null }) as unknown as Response,
-  );
-  await view.findByText(`Active battle ${battle.id}`);
-  changeProfile({ status: "AWAKE", battleId: null });
-  await act(async () => queryClient.setQueryData(["combat", battle.id], empty));
-  expect(
-    (await view.findByRole("link", { name: "View raids" })).getAttribute("href"),
-  ).toBe("/globalanbuhq");
-  expect(view.queryByText("You are not in an active battle.")).toBeNull();
-});
+it.each([true, false])(
+  "refreshes raid progress once when a teammate finishes the fight (Strict Mode %s)",
+  async (strict) => {
+    const battle = makeCompleteBattle({
+      id: "shared",
+      battleType: "RAID",
+      usersState: [makeUser({ userId: "player" })],
+    });
+    const { view, queryClient, changeProfile, refreshRaids, refreshRaidHistory } =
+      mount(
+        battle.id,
+        async () => ({ battle, result: null }) as unknown as Response,
+        {},
+        false,
+        {},
+        strict,
+      );
+    await view.findByText(`Active battle ${battle.id}`);
+    expect(refreshRaids).not.toHaveBeenCalled();
+    changeProfile({ status: "AWAKE", battleId: null });
+    await act(async () => queryClient.setQueryData(["combat", battle.id], empty));
+    expect(
+      (await view.findByRole("link", { name: "View raids" })).getAttribute("href"),
+    ).toBe("/globalanbuhq");
+    changeProfile({ status: "AWAKE", battleId: null });
+    expect(view.getByText(/Your team’s fight has ended/)).toBeDefined();
+    expect(refreshRaids).toHaveBeenCalledTimes(1);
+    expect(refreshRaidHistory).toHaveBeenCalledTimes(1);
+    expect(view.queryByText("You are not in an active battle.")).toBeNull();
+  },
+);
 
 it("preserves a newer shared battle snapshot when the rendered battle disappears", async () => {
   const battle = makeCompleteBattle({
@@ -838,7 +866,8 @@ it("preserves a newer shared battle snapshot when the rendered battle disappears
 
 it("offers a return path when the character has no battle, without querying", () => {
   const read = vi.fn(async () => empty);
-  const { view, refetchProfile } = mount(null, read);
+  const { view, refetchProfile, refreshRaids } = mount(null, read);
+  expect(refreshRaids).not.toHaveBeenCalled();
   expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined();
   expect(read).not.toHaveBeenCalled();
   expect(refetchProfile).not.toHaveBeenCalled();

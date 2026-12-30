@@ -22,7 +22,7 @@ import { loadCombat } from "@/hooks/combatEntry";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
-import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
+import { refreshSettledRaid, useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
 import { useBattleCameraKeys } from "@/hooks/useBattleCameraKeys";
 import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
@@ -349,6 +349,21 @@ export function CombatScreen() {
       }
     }
   }, [data]);
+
+  // Released teammates receive no personal result, so Combat's result handler cannot refresh their raid.
+  const releasedRaid =
+    !results &&
+    isBattleMissing &&
+    battle?.battleType === "RAID" &&
+    battle.id === requestedBattleId
+      ? battle.id
+      : null;
+  const refreshedRaidBattle = useRef<string | null>(null);
+  useEffect(() => {
+    if (!releasedRaid || refreshedRaidBattle.current === releasedRaid) return;
+    refreshedRaidBattle.current = releasedRaid;
+    void refreshSettledRaid(utils);
+  }, [releasedRaid, utils]);
 
   // A different client can settle combat while this profile still holds its ID.
   // Reconcile from the server without clearing held results or a newer battle.
@@ -1059,17 +1074,15 @@ export function CombatScreen() {
   if (!userData) return <Loader explanation="Loading userdata" />;
   if (userData.isBetweenPyramidBattles && !results) return <PyramidRun />;
   if (!results && (!requestedBattleId || isBattleMissing)) {
-    // A teammate can finish the raid fight before this client receives a result.
-    const raidEnded = battle?.battleType === "RAID" && battle.id === requestedBattleId;
     return (
       <ContentBox title="Combat">
         <p>
-          {raidEnded
+          {releasedRaid
             ? "Your team’s fight has ended. Check your damage and rewards at Global ANBU HQ."
             : "You are not in an active battle."}
         </p>
         <Button asChild id="return" className="mt-3">
-          {raidEnded ? (
+          {releasedRaid ? (
             <Link href="/globalanbuhq">View raids</Link>
           ) : (
             <Link href="/profile">Continue to Profile</Link>
