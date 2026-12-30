@@ -460,7 +460,6 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
                     "hidden w-16 shrink-0 rounded-lg @[22rem]:block @xl:w-full",
                     isDisabled && "opacity-50",
                   )}
-                  priority={true}
                 />
                 <div className="min-w-0">
                   {/* The reason below stays outside the fade, so it can be read. */}
