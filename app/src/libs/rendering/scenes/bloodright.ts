@@ -189,94 +189,93 @@ export const createBloodrightScene = async (options: {
 
     game.setResize((mountWidth) => root.scale.set(mountWidth / width));
 
-    const apply = (ids: readonly string[], time: number, isInstant: boolean) => {
+    const apply = (ids: readonly string[], time: number) => {
       // An active option missing from the ring still counts toward the emblem.
       const next = new Set(ids);
       const hasActivation = ids.some((id) => !active.has(id));
       if (!hasActivation && next.size === active.size) return;
       const before = Math.min(active.size, BLOODRIGHT_STAGES);
       const after = Math.min(next.size, BLOODRIGHT_STAGES);
-      const arrival = time + (isInstant ? 0 : RUN_SECONDS);
-      const burn = isInstant ? 0 : BURN_SECONDS;
-      const cool = isInstant ? 0 : COOL_SECONDS;
+      const arrival = time + RUN_SECONDS;
       for (const branch of branches) {
         const isOn = next.has(branch.id);
         if (isOn === active.has(branch.id)) continue;
         if (isOn) {
           moveLevel(branch.line, 1, time, 0);
-          moveLevel(branch.beam, 1, arrival, burn, isInstant ? 0 : 0.9);
-          branch.litAt = isInstant ? time - RUN_SECONDS : time;
-          branch.isArriving = !isInstant;
+          moveLevel(branch.beam, 1, arrival, BURN_SECONDS, 0.9);
+          branch.litAt = time;
+          branch.isArriving = true;
         } else {
-          moveLevel(branch.line, 0, time, cool * 0.8);
-          moveLevel(branch.beam, 0, time, cool);
+          moveLevel(branch.line, 0, time, COOL_SECONDS * 0.8);
+          moveLevel(branch.beam, 0, time, COOL_SECONDS);
           branch.isArriving = false;
         }
       }
       // The emblem grows by how many options are active, never by which ones.
       stages.forEach((stage, index) => {
         if (index >= before && index < after)
-          moveLevel(stage, 1, arrival, burn, isInstant ? 0 : 1.2);
-        else if (index >= after && index < before) moveLevel(stage, 0, time, cool);
+          moveLevel(stage, 1, arrival, BURN_SECONDS, 1.2);
+        else if (index >= after && index < before)
+          moveLevel(stage, 0, time, COOL_SECONDS);
       });
       if (after !== before)
         moveLevel(
           warmth,
           (after / BLOODRIGHT_STAGES) * 0.55,
           after > before ? arrival : time,
-          after > before ? burn : cool,
+          after > before ? BURN_SECONDS : COOL_SECONDS,
         );
       const isComplete = after === BLOODRIGHT_STAGES;
       if (isComplete && before < BLOODRIGHT_STAGES) {
-        moveLevel(full, 1, time + (isInstant ? 0 : FLARE_DELAY), isInstant ? 0 : 0.5);
-        if (!isInstant) {
-          flareFrom = time + FLARE_DELAY;
-          isBurstDue = true;
-        }
+        flareFrom = time + FLARE_DELAY;
+        moveLevel(full, 1, flareFrom, 0.5);
+        isBurstDue = true;
       } else if (!isComplete && before === BLOODRIGHT_STAGES) {
-        moveLevel(full, 0, time, cool);
+        moveLevel(full, 0, time, COOL_SECONDS);
         flareFrom = Number.POSITIVE_INFINITY;
         isBurstDue = false;
       }
       active = next;
       // A partial refund can overlap another branch's activation.
-      if (isInstant) quietFrom = time;
-      else if (hasActivation) quietFrom = time + 6;
+      if (hasActivation) quietFrom = time + 6;
       else
         quietFrom = Math.max(active.size ? quietFrom : 0, time + REFUND_FADE_SECONDS);
       lightDrawnAt = Number.NEGATIVE_INFINITY;
     };
 
+    const settleMotion = (time: number) => {
+      // Motion can stop between activation and arrival, with no change to the active set.
+      for (const level of [...stages, full, warmth])
+        moveLevel(level, level.to, time, 0);
+      for (const branch of branches) {
+        for (const level of [branch.line, branch.beam, branch.preview])
+          moveLevel(level, level.to, time, 0);
+        branch.litAt = time - RUN_SECONDS;
+        branch.isArriving = false;
+      }
+      flareFrom = Number.POSITIVE_INFINITY;
+      flashFrom = Number.NEGATIVE_INFINITY;
+      isBurstDue = false;
+      quietFrom = time;
+    };
+
     // Restore saved choices before the first frame can receive a new activation.
-    apply(options.active, 0, true);
+    apply(options.active, 0);
+    settleMotion(0);
     game.setUpdate((frame) => {
       const time = frame.now / 1000;
       const isStill = frame.reducedMotion || !game.visualEffects.spriteAnimations;
       if (requested) {
-        apply(requested, time, isStill);
+        apply(requested, time);
         requested = null;
       }
       for (const branch of branches) {
         const isPreviewed = branch.id === previewed && !active.has(branch.id);
         if (branch.preview.to === Number(isPreviewed)) continue;
-        moveLevel(branch.preview, Number(isPreviewed), time, isStill ? 0 : 0.25);
+        moveLevel(branch.preview, Number(isPreviewed), time, 0.25);
         quietFrom = Math.max(quietFrom, time + 0.4);
       }
-      if (isStill) {
-        // Motion can stop between activation and arrival, with no change to the active set.
-        for (const level of [...stages, full, warmth])
-          moveLevel(level, level.to, time, 0);
-        for (const branch of branches) {
-          for (const level of [branch.line, branch.beam, branch.preview])
-            moveLevel(level, level.to, time, 0);
-          branch.litAt = time - RUN_SECONDS;
-          branch.isArriving = false;
-        }
-        flareFrom = Number.POSITIVE_INFINITY;
-        flashFrom = Number.NEGATIVE_INFINITY;
-        isBurstDue = false;
-        quietFrom = time;
-      }
+      if (isStill) settleMotion(time);
       const complete = levelAt(full, time);
       const sinceFlare = time - flareFrom;
       const surge = sinceFlare < 0 ? 1 : 1 + 0.4 * Math.exp(-sinceFlare * 1.9);

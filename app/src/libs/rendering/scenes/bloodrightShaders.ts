@@ -73,6 +73,8 @@ void main() {
   float beams = 0.0;
   for (int i = 0; i < ${BLOODRIGHT_BEAMS}; i++) {
     vec4 beam = uBeams[i];
+    // Live beams are packed first, followed by zeroes.
+    if (beam.y == 0.0) break;
     float angle = acos(clamp(dot(direction, vec2(sin(beam.x), -cos(beam.x))), -1.0, 1.0));
     float width = 0.10 + 0.05 * fine + 0.018 * beam.z;
     float spread = angle * angle / (width * width);
