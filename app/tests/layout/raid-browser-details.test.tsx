@@ -11,6 +11,7 @@ import { mockUserContextValue } from "../setup/userContext";
 const settled = async (): Promise<void> => undefined;
 const claim = vi.fn();
 let claimPending = false;
+let bossHealth = 900;
 let participation:
   | { damageDealt: number; battleCount: number; rewardsClaimed: string[] }
   | undefined;
@@ -33,6 +34,7 @@ const participations = [
 beforeEach(() => {
   claim.mockClear();
   claimPending = false;
+  bossHealth = 900;
   participation = { damageDealt: 600, battleCount: 3, rewardsClaimed: ["t1"] };
   vi.spyOn(ContentBox, "default").mockImplementation(({ title, children }) => (
     <section>
@@ -65,7 +67,9 @@ beforeEach(() => {
             raid: {
               name: "Boss Raid",
               raidType: "open",
-              raidBossCurrentHealth: 900,
+              description: "<p>Watch the pass.</p>",
+              successDescription: "The pass is clear.",
+              raidBossCurrentHealth: bossHealth,
               raidBossMaxHealth: 1000,
               raidEndsAt: null,
               raidSector: 5,
@@ -98,6 +102,21 @@ const section = (view: ReturnType<typeof render>, heading: string) =>
   view.getByText(heading).closest("div.rounded-lg") as HTMLElement;
 
 describe("raid details", () => {
+  it("routes an active briefing to the field and keeps the ending for defeated bosses", () => {
+    const view = render(<RaidBrowser sectorFilter={5} viewOnly />);
+    expect(view.getByText("Watch the pass.")).toBeTruthy();
+    expect(view.queryByText(/The pass is clear/)).toBeNull();
+    expect(view.getByRole("link", { name: "Open sector 5" }).getAttribute("href")).toBe(
+      "/travel",
+    );
+
+    bossHealth = 0;
+    view.rerender(<RaidBrowser sectorFilter={5} viewOnly />);
+    expect(view.getByText(/The pass is clear/)).toBeTruthy();
+    expect(view.queryByText("Watch the pass.")).toBeNull();
+    expect(view.queryByRole("link", { name: "Open sector 5" })).toBeNull();
+  });
+
   it("lists damage thresholds by claim state and claims a met tier", () => {
     const view = render(<RaidBrowser sectorFilter={5} />);
     const tiers = [

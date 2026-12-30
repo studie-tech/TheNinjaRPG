@@ -290,6 +290,8 @@ export const raidsRouter = createTRPCRouter({
       return {
         raid: {
           ...toRaidSummary(raid, raidData),
+          successDescription:
+            (raid.raidBossCurrentHealth ?? 1) <= 0 ? raid.successDescription : null,
           raidChatConversationId: chatMembership ? raidChatConversationId : null,
         },
         participation,

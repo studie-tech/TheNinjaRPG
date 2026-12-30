@@ -27,6 +27,7 @@ import { ActiveTimedBuffs } from "@/layout/ActiveTimedBuffs";
 import AvatarImage from "@/layout/Avatar";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { TeamChatPanel } from "@/layout/TeamChatPanel";
 import { getRewardArray } from "@/libs/objectives";
@@ -34,8 +35,10 @@ import { cn } from "@/libs/shadui";
 import { subscribeSharedChannel } from "@/libs/sharedChannel";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
 import { calculatePercent } from "@/utils/math";
+import { stripHtmlPreview } from "@/utils/string";
 import { secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { getTravelHref } from "@/validators/travel";
 
 interface RaidBrowserProps {
   title?: string;
@@ -286,7 +289,11 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
 
   // Check if viewing a completed raid (from history)
   const selectedCompletedRaid = completedRaids.find((r) => r.id === selectedRaidId);
-  const isViewingCompletedRaid = viewMode === "history" || !!selectedCompletedRaid;
+  // A party can finish the last hit while the active raid is still selected.
+  const defeated = (raidDetails?.raidBossCurrentHealth ?? 1) <= 0;
+  const isViewingCompletedRaid =
+    defeated || viewMode === "history" || !!selectedCompletedRaid;
+  const onSite = raidDetails?.raidSector === userData.sector;
 
   // Hide raid selector when there's only one raid in sector-filtered mode
   const hideSelectorCard =
@@ -459,9 +466,9 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
             {/* Completed Raid Banner */}
             {isViewingCompletedRaid && (
               <div
-                className={`flex items-center gap-2 rounded-lg p-3 ${(raidDetails.raidBossCurrentHealth ?? 0) <= 0 ? "border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950" : "border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950"}`}
+                className={`flex items-center gap-2 rounded-lg p-3 ${defeated ? "border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950" : "border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950"}`}
               >
-                {(raidDetails.raidBossCurrentHealth ?? 0) <= 0 ? (
+                {defeated ? (
                   <>
                     <Skull className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                     <div>
@@ -469,8 +476,9 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                         Raid Completed - Boss Defeated!
                       </p>
                       <p className="text-emerald-700 text-sm dark:text-emerald-300">
-                        The raid boss was successfully defeated. Claim your rewards
-                        below!
+                        {stripHtmlPreview(raidDetails.successDescription) ||
+                          "The raid boss was successfully defeated."}{" "}
+                        Claim earned rewards below.
                       </p>
                     </div>
                   </>
@@ -489,6 +497,10 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                   </>
                 )}
               </div>
+            )}
+
+            {!isViewingCompletedRaid && raidDetails.description && (
+              <p className="text-sm">{stripHtmlPreview(raidDetails.description)}</p>
             )}
 
             {/* Boss Health Bar */}
@@ -566,16 +578,24 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
             {/* Raid Teams Display - Shows all active teams (only for active raids) */}
             {!isViewingCompletedRaid &&
               (viewOnly ? (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950">
-                  <div className="flex items-center gap-2 text-blue-900 dark:text-blue-100">
-                    <MapPin className="h-5 w-5" />
-                    <p className="text-sm">
-                      {raidDetails.raidSector !== null
-                        ? `Travel to sector ${raidDetails.raidSector} to join this raid.`
-                        : "This raid requires you to be in a specific sector to join."}
-                    </p>
-                  </div>
-                </div>
+                raidDetails.raidSector !== null ? (
+                  <Button asChild size="sm">
+                    <Link
+                      href={
+                        onSite
+                          ? "/travel"
+                          : getTravelHref({ sector: raidDetails.raidSector })
+                      }
+                    >
+                      <MapPin className="h-4 w-4" />
+                      {onSite ? "Open" : "Travel to"} sector {raidDetails.raidSector}
+                    </Link>
+                  </Button>
+                ) : (
+                  <p className="text-sm">
+                    This raid requires you to be in a specific sector to join.
+                  </p>
+                )
               ) : userInSelectedRaidQueue || isReadyToQueue ? (
                 <RaidTeamsDisplay
                   activeTeams={activeTeams}
