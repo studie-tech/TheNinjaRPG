@@ -140,12 +140,7 @@ export const StorySpotlight: React.FC<
     if (!idsKey) return;
     const ids = idsKey.split(",");
     const stop = trackLayout(() => {
-      // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
-      let element: HTMLElement | null = null;
-      for (const id of ids) {
-        element = getUsableHighlightElement(id);
-        if (element) break;
-      }
+      const element = getUsableHighlightElement(...ids);
       // The Sector layout hosts the page in its own scrollable, non-modal dialog.
       const dialog = element?.closest('[role="dialog"],[role="alertdialog"]');
       const isInDialog = !!dialog && !dialog.matches(HOSTED_PAGE_SELECTOR);

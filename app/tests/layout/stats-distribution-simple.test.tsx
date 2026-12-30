@@ -116,7 +116,9 @@ describe("simple experience presets", () => {
     const accept = vi.fn();
     const view = mount(accept);
     fireEvent.click(preset(view, "Mind"));
-    fireEvent.click(preset(view, "Tactics"));
+    fireEvent.click(
+      view.getByRole("button", { name: "Tactics Intelligence and speed" }),
+    );
     expect(preset(view, "Mind").getAttribute("aria-pressed")).toBe("false");
     expect(preset(view, "Tactics").getAttribute("aria-pressed")).toBe("true");
     expect(view.queryByRole("list", { name: "Mind split" })).toBeNull();
@@ -235,5 +237,35 @@ describe("opening mode", () => {
     fireEvent.click(view.getByRole("button", { name: "Simple" }));
     expect(target()).toBe("tutorial-specialization-options");
     expect(guide.getAction(target())).toContain("Tap Mind");
+  });
+
+  it.each([{ isRedistribution: true }, { advanceTutorial: false }])(
+    "keeps player XP targets off other allocations (%j)",
+    (props) => {
+      const view = render(
+        <DistributeStatsForm
+          {...props}
+          showWrapper={false}
+          userData={trainee}
+          availableStats={trainee.earnedExperience}
+          onAccept={vi.fn()}
+          isPending={false}
+        />,
+      );
+      if ("advanceTutorial" in props) {
+        fireEvent.click(preset(view, "Mind"));
+        expect(view.getByRole("button", { name: "Assign" })).toBeTruthy();
+      }
+      expect(view.container.querySelectorAll('[id^="tutorial-"]').length).toBe(0);
+    },
+  );
+
+  it("keeps the assignment lessons' target on the page on either tab", () => {
+    const view = open("Simple");
+    const target = () => view.container.querySelector("#tutorial-stats-distribution");
+    expect(target()?.contains(preset(view, "Mind"))).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "Advanced" }));
+    expect(preset(view, "Mind")).toBeUndefined();
+    expect(target()?.querySelector("form")).toBeTruthy();
   });
 });

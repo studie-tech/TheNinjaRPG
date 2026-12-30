@@ -147,8 +147,14 @@ export interface TutorialStepConfig {
   gameMenuLead?: string;
   /** The page the step's game-menu entry opens; there the step needs no menu. */
   gameMenuEntryPage?: string;
-  /** What Lemu says on `gameMenuEntryPage`, where the entry is already open. */
-  onEntryPage?: { description: string; action: string };
+  /**
+   * What Lemu says on `gameMenuEntryPage`, where the entry is already open, and the page's
+   * own controls to point at there.
+   */
+  onEntryPage?: { description: string; action: string } & Pick<
+    TutorialStepConfig,
+    "elementIds" | "elementActions" | "marks"
+  >;
   /**
    * What Lemu says once the player stands in the sector a trip-and-walk step sends them
    * to: only the walk is left, under its own shortcut label.
@@ -183,13 +189,12 @@ export interface TutorialStepConfig {
       | "gameMenuEntryPage"
       | "onEntryPage"
       | "sidebarDescription"
-      | "revealId"
     >;
     /**
      * What Lemu says once nothing is left to assign, with or without pointers: only the
      * level is.
      */
-    onceAssigned: Pick<TutorialStepConfig, "description" | "action">;
+    onceAssigned: Pick<TutorialStepConfig, "description" | "action" | "revealId">;
   };
   onCombatWin?: string;
   onCombatLoss?: string;
@@ -273,9 +278,15 @@ export const specializationElements = [
   ...specializationAssignIds,
   "tutorial-specialization-options",
 ];
-const assignElements = [
-  ...specializationElements,
-  "tutorial-unassigned-stats-contentbox",
+const assignElements = [...specializationElements, "tutorial-stats-distribution"];
+// What to do on the assignment form once a path is chosen, or Advanced is open.
+const assignActions = {
+  ...specializationAssignActions,
+  "tutorial-stats-distribution": "Place all your points, then tap Assign points.",
+};
+// The other paths stay lit beside the chosen one's Assign, to be compared by a tap.
+const assignMarks: GuidedLessonMark[] = [
+  { selector: "#tutorial-specialization-options", label: "" },
 ];
 // The same Level up button on the experience page, the profile and the dashboard, then the
 // confirmation it opens.
@@ -305,12 +316,21 @@ const assignAndLevelUpPointers = {
   pages: ["/profile", "/profile/experience"],
   wayPage: "/profile/experience",
 };
+// The controls such a round points at on the experience page while experience is left: a
+// level already earned, else the form's own.
+const assignPagePointers = {
+  elementActions: {
+    ...levelUpTarget.elementActions,
+    "tutorial-level-up-experience": "Tap Level up.",
+    ...assignActions,
+  },
+  marks: assignMarks,
+};
 // The way to Assign XP in such a round, while experience is left to assign.
 const assignExperienceWay = {
   requiresGameMenu: true,
   gameMenuLead: "Your experience waits under Assign XP in the game menu.",
   gameMenuEntryPage: "/profile/experience",
-  revealId: "tutorial-specialization-options",
 };
 
 /** The player's level of a step's `levelGoal`, and the levels still to take. */
@@ -469,9 +489,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       "How do you want to fight? Each path raises <b>Offence</b> (harder hits) and <b>Defence</b> (softer blows), plus two of the stats your techniques draw on. <b>Advanced</b> lets you place each point yourself later.",
     action: assignCombatStatsAction,
     elementIds: assignElements,
-    elementActions: specializationAssignActions,
-    // The other paths stay lit beside the chosen one's Assign, to be compared by a tap.
-    marks: [{ selector: "#tutorial-specialization-options", label: "" }],
+    elementActions: assignActions,
+    marks: assignMarks,
     page: "/profile/experience",
     advanceOn: "assignStats",
     needsUnassignedExperience: true,
@@ -648,9 +667,11 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     onEntryPage: {
       description:
         "Your call this time: a specialization again, or <b>Advanced</b> to place each point yourself.",
-      action: "Pick a specialization, or open Advanced.",
+      action: "Tap a specialization, then Assign. Or open Advanced.",
+      elementIds: assignElements,
+      elementActions: assignActions,
+      marks: assignMarks,
     },
-    revealId: "tutorial-specialization-options",
     advanceOn: "assignStats",
     needsUnassignedExperience: true,
   },
@@ -861,13 +882,16 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
           description:
             "Spend your experience as you see fit: a specialization, or <b>Advanced</b> to place each point yourself. Then take level 4.",
           action: "Assign your experience, then level up to level 4.",
+          ...assignPagePointers,
         },
       },
       onceAssigned: {
         description: "Experience spent. Let's take level 4.",
         action: "Tap Level up to take level 4.",
+        revealId: "tutorial-level-up-experience",
       },
     },
+    revealId: "tutorial-stats-distribution",
     page: TUTORIAL_ANY_PAGE,
     advanceOn: "levelUp",
   },
@@ -1006,13 +1030,16 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
         onEntryPage: {
           description: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Spend your experience first: a specialization, or <b>Advanced</b> to place each point yourself. Then tap <b>Level up</b> for each level.`,
           action: "Tap a specialization, then its Assign button.",
+          ...assignPagePointers,
         },
       },
       onceAssigned: {
         description: `Experience spent. On to level ${GENIN_EXAM_LEVEL}!`,
         action: `Tap Level up until you reach level ${GENIN_EXAM_LEVEL}.`,
+        revealId: "tutorial-level-up-experience",
       },
     },
+    revealId: "tutorial-stats-distribution",
     page: TUTORIAL_ANY_PAGE,
     advanceOn: "levelUp",
   },

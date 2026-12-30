@@ -40,7 +40,7 @@ const LevelUpBtn: React.FC<LevelUpBtnProps> = ({ id, className = "mt-2" }) => {
   const utils = api.useUtils();
 
   // Tutorial hook
-  const { completeTutorialAction } = useTutorialStep();
+  const { lessonStep, completeTutorialAction } = useTutorialStep();
 
   // Level-up mutation
   const { mutate: levelUp, isPending: isLevelling } = api.profile.levelUp.useMutation({
@@ -56,9 +56,12 @@ const LevelUpBtn: React.FC<LevelUpBtnProps> = ({ id, className = "mt-2" }) => {
           }),
           utils.profile.getDashboard.invalidate(),
         ]);
-        // A level-up lesson finishes once the experience covers no further level.
+        // A partial assignment can run out of levels before the lesson's goal.
         const level = data.userPatch?.level ?? userData.level + 1;
-        if (levelUpBlockMessage({ ...userData, level })) {
+        if (
+          (lessonStep?.levelGoal === undefined || level >= lessonStep.levelGoal) &&
+          levelUpBlockMessage({ ...userData, level })
+        ) {
           await completeTutorialAction("levelUp");
         }
         sendGTMEvent({

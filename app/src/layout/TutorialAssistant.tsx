@@ -744,9 +744,12 @@ const PlayerTutorialAssistant: React.FC<
     userData?.status === "HOSPITALIZED"
       ? TUTORIAL_HOSPITALIZED_STEP
       : (bondedStep ?? currentStep);
+  const isModalDialogOpen = useIsModalDialogOpen();
+  const foldScope = `${pathname}:${isModalDialogOpen ? "dialog" : "page"}`;
   const { highlight, panelDodgesHighlight, panelCrowdsHighlight } =
     useHighlightPlacement({
       step: placedStep,
+      foldScope,
       // A switched-off tutorial, a hidden lesson and a step on another page place nothing.
       enabled:
         userData?.tutorialOn !== false &&
@@ -758,8 +761,7 @@ const PlayerTutorialAssistant: React.FC<
           rightSideBarRef,
           rightSideBarOpen,
           // A fight's field and action tiles stay in view also while nothing is pointed at.
-          step.revealId ??
-            (pathname === "/combat" ? "tutorial-combat-field" : undefined),
+          pathname === "/combat" ? "tutorial-combat-field" : step.revealId,
         ),
       // In a fight the field and the action bar must stay in view together.
       revealOnly: pathname === "/combat",
@@ -1108,7 +1110,6 @@ const PlayerTutorialAssistant: React.FC<
     menuNudgeCount,
     readingMs,
   ]);
-  const isModalDialogOpen = useIsModalDialogOpen();
   // Each nudge swells the ring around the menu entry, or the menu button itself, again.
   const menuRingNudge =
     menuNudgeCount && !isModalDialogOpen ? menuNudgeCount : undefined;
@@ -1758,7 +1759,7 @@ const PlayerTutorialAssistant: React.FC<
             currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE &&
             !currentTutorialStep.elementIds?.some((id) => COMBAT_RESULT_IDS.has(id))
               ? undefined
-              : `${currentTutorialStep.id}:${pathname}:${isModalDialogOpen ? "dialog" : "page"}`
+              : `${currentTutorialStep.id}:${foldScope}`
           }
           action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
           nudge={isQuestOverlay ? undefined : fightNudge}
@@ -2520,7 +2521,9 @@ const useHighlightPlacement = <Step extends { id: string }>({
   find,
   revealOnly,
   pathname,
+  foldScope = pathname,
 }: {
+  foldScope?: string;
   step: Step | null | undefined;
   /** Off while the lesson is hidden or on another page: the last placement is kept. */
   enabled: boolean;
@@ -2549,6 +2552,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
   // decides where a highlight belongs, so scrolling never fights itself.
   const placementRef = React.useRef<{
     key: string;
+    /** The lesson, page, dialog layer and width shared by consecutive targets. */
+    stepKey: string;
     viewportHeight: number;
     attempts: number;
     settled: boolean;
@@ -2562,6 +2567,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     glide: ScrollGlide | null;
   }>({
     key: "",
+    stepKey: "",
     viewportHeight: 0,
     attempts: 0,
     settled: false,
@@ -2575,7 +2581,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
   // would say "no longer covered" and send it straight back.
   const [panelDodgesHighlight, setPanelDodgesHighlight] = useState<PanelDodge>(false);
   // Set while the open lesson leaves no room for the highlight above it, so its text folds.
-  // Latched per target like the dodge.
+  // Keep the fold between controls only on the same page and dialog layer.
   const [panelCrowdsHighlight, setPanelCrowdsHighlight] = useState(false);
 
   /** Moves the dock off a target it covers, which scrolling could not uncover. */
@@ -2635,14 +2641,17 @@ const useHighlightPlacement = <Step extends { id: string }>({
       // placed well from scrolling on every tick.
       // Width changes place the layout afresh. Height also follows a phone's toolbar
       // as the player scrolls, so it only reopens placement for an obstructed target.
-      const targetKey = `${currentStepConfig.id}:${highlightInfo.element.id}:${window.innerWidth}`;
+      const stepKey = `${currentStepConfig.id}:${foldScope}:${window.innerWidth}`;
+      const targetKey = `${stepKey}:${highlightInfo.element.id}`;
       const isNewTarget = placementRef.current.key !== targetKey;
       const isDockReturning =
         isNewTarget && !!document.querySelector('[data-dodge-highlight="true"]');
       if (isNewTarget) {
         placementRef.current.glide?.stop();
+        if (placementRef.current.stepKey !== stepKey) setPanelCrowdsHighlight(false);
         placementRef.current = {
           key: targetKey,
+          stepKey,
           viewportHeight: window.innerHeight,
           attempts: 0,
           settled: false,
@@ -2653,7 +2662,6 @@ const useHighlightPlacement = <Step extends { id: string }>({
         };
         document.documentElement.style.removeProperty(DODGE_TOP_PROPERTY);
         setPanelDodgesHighlight(false);
-        setPanelCrowdsHighlight(false);
       }
       const placement = placementRef.current;
       const hasHeightChanged = placement.viewportHeight !== window.innerHeight;
@@ -2955,7 +2963,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       document.documentElement.style.removeProperty(ACTIVITY_DOCK_WIDTH_PROPERTY);
       document.documentElement.style.removeProperty(DODGE_TOP_PROPERTY);
     };
-  }, [step, enabled, pathname, revealOnly]);
+  }, [step, enabled, pathname, revealOnly, foldScope]);
 
   return { highlight, panelDodgesHighlight, panelCrowdsHighlight };
 };
@@ -3090,24 +3098,42 @@ const usePlacedLesson = (
     isWatching:
       user?.tutorialOn !== false && user?.status === "AWAKE" && pathname !== "/combat",
   });
-  const currentStep = placeLesson(
-    isStreakClaimDone && savedStep?.afterAction
-      ? {
-          ...savedStep,
-          ...savedStep.afterAction,
-          elementIds: [],
-          advanceOn: undefined,
-          showNextButton: true,
-        }
-      : savedStep,
-    {
+  const needsPointers = hasSkippedTrials(user) || isLostInLesson;
+  const hasUnassignedExperience = (user?.earnedExperience ?? 0) > 0;
+  const level = user?.level ?? 1;
+  // Kept while its words stay the same: a new step starts the highlight's placement over,
+  // so a profile update would stop the page on its way to the target.
+  const currentStep = React.useMemo(
+    () =>
+      placeLesson(
+        isStreakClaimDone && savedStep?.afterAction
+          ? {
+              ...savedStep,
+              ...savedStep.afterAction,
+              elementIds: [],
+              advanceOn: undefined,
+              showNextButton: true,
+            }
+          : savedStep,
+        {
+          tripPhase,
+          pathname,
+          isSidebarShown,
+          needsPointers,
+          hasUnassignedExperience,
+          level,
+        },
+      ),
+    [
+      savedStep,
+      isStreakClaimDone,
       tripPhase,
       pathname,
       isSidebarShown,
-      needsPointers: hasSkippedTrials(user) || isLostInLesson,
-      hasUnassignedExperience: (user?.earnedExperience ?? 0) > 0,
-      level: user?.level ?? 1,
-    },
+      needsPointers,
+      hasUnassignedExperience,
+      level,
+    ],
   );
   return { currentStep, tripPhase };
 };
@@ -3629,8 +3655,7 @@ const findElementToHighlight = (
   rightSideBarOpen: boolean,
   revealId: string | undefined,
 ): HighlightTarget | null => {
-  let element: HTMLElement | null =
-    step.elementIds?.map((id) => getUsableHighlightElement(id)).find(Boolean) || null;
+  let element = getUsableHighlightElement(...(step.elementIds ?? []));
 
   // Check within the rightSideBarRef if available and open
   const sidebarElement = rightSideBarRef.current;

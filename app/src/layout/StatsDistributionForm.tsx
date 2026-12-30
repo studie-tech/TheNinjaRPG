@@ -52,7 +52,6 @@ import { type AssignableUserStats, createStatSchema } from "@/validators/combat"
 import { createAssignedExperienceSchema } from "@/validators/user";
 
 interface StatDistributionProps {
-  id?: string;
   userData: NonNullable<UserWithRelations>;
   availableStats: number;
   /** Absolute per-stat cap overrides; omitted stats retain their rank-based caps. */
@@ -86,7 +85,6 @@ interface StatDistributionProps {
 const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
   // Destructure
   const {
-    id,
     includeMasteries = false,
     initialTab,
     forceUseAll,
@@ -115,12 +113,14 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
 
   const [distributionError, setDistributionError] = useState<string>();
 
-  // Tutorial hook
   const { currentStep, completeTutorialAction } = useTutorialStep();
+
+  // Only spending the player's unused XP belongs to the assignment lessons.
+  const isPlayerXp = advanceTutorial && !isRedistribution;
 
   const handleAcceptWithTutorial = async (data: AssignableUserStats) => {
     setDistributionError(undefined);
-    const shouldAdvance = advanceTutorial && currentStep?.advanceOn === "assignStats";
+    const shouldAdvance = isPlayerXp && currentStep?.advanceOn === "assignStats";
     if (shouldAdvance) {
       const formSum = sumStatValues(data);
 
@@ -139,13 +139,14 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
   // The Simple/Advanced choice opens the form beside a line on what each mode does. In the
   // box header a long title would fold it into an unlabelled overflow menu on phones.
   // Redistribution always uses the advanced form, so it has no choice to show.
+  const isSimple = tab === "Simple" && !isRedistribution;
   const modeTabs = !isRedistribution ? (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 border-b">
       <p className="text-muted-foreground min-w-0 flex-1 basis-48 pb-2 text-sm">
-        {tab === "Simple"
+        {isSimple
           ? includeMasteries
-            ? "Pick a specialization to spread your points, or open Advanced to split them across stats, masteries and elements."
-            : "Pick a specialization to spread your points, or open Advanced to place each point yourself."
+            ? "Tap a specialization to see its split, then Assign. Or open Advanced to split your points across stats, masteries and elements."
+            : "Tap a specialization to see its split, then Assign. Or open Advanced to place each point yourself."
           : "Choose how many points go into each stat."}
       </p>
       <div
@@ -155,6 +156,7 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
       >
         <NavTabs
           id="stats-distribution-tab"
+          itemId={(option) => (isPlayerXp ? `tutorial-${option}` : undefined)}
           current={tab}
           options={["Simple", "Advanced"] as const}
           onChange={(value) => {
@@ -186,29 +188,36 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
           element in Combat Preferences.
         </p>
       )}
-      {tab === "Simple" && !isRedistribution ? (
-        <SimpleDistribution
-          includeMasteries={includeMasteries}
-          userData={userData}
-          statCaps={statCaps}
-          availableStats={availableStats}
-          onAccept={handleAcceptWithTutorial}
-          isPending={isPending}
-          pendingLabel={pendingLabel}
-        />
-      ) : (
-        <AdvancedDistribution
-          userData={userData}
-          statCaps={statCaps}
-          availableStats={availableStats}
-          onAccept={handleAcceptWithTutorial}
-          includeMasteries={includeMasteries}
-          forceUseAll={forceUseAll}
-          isRedistribution={isRedistribution}
-          isPending={isPending}
-          pendingLabel={pendingLabel}
-        />
-      )}
+      {/* What the open tab offers, which a lesson keeps clear of its panel on either tab. */}
+      <div
+        id={isPlayerXp ? "tutorial-stats-distribution" : undefined}
+        className={isSimple ? "@container" : undefined}
+      >
+        {isSimple ? (
+          <SimpleDistribution
+            isPlayerXp={isPlayerXp}
+            includeMasteries={includeMasteries}
+            userData={userData}
+            statCaps={statCaps}
+            availableStats={availableStats}
+            onAccept={handleAcceptWithTutorial}
+            isPending={isPending}
+            pendingLabel={pendingLabel}
+          />
+        ) : (
+          <AdvancedDistribution
+            userData={userData}
+            statCaps={statCaps}
+            availableStats={availableStats}
+            onAccept={handleAcceptWithTutorial}
+            includeMasteries={includeMasteries}
+            forceUseAll={forceUseAll}
+            isRedistribution={isRedistribution}
+            isPending={isPending}
+            pendingLabel={pendingLabel}
+          />
+        )}
+      </div>
     </fieldset>
   );
 
@@ -216,7 +225,6 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
   if (showWrapper) {
     return (
       <ContentBox
-        id={id}
         initialBreak={initialBreak}
         title={title}
         subtitle={subtitle}
@@ -235,6 +243,7 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
  * Simple Distribution Component - Image-based stat selection
  */
 interface SimpleDistributionProps {
+  isPlayerXp: boolean;
   includeMasteries?: boolean;
   userData: NonNullable<UserWithRelations>;
   availableStats: number;
@@ -248,6 +257,7 @@ interface SimpleDistributionProps {
 /** Presets only assign unused experience; redistribution always uses the advanced form. */
 const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
   const {
+    isPlayerXp,
     includeMasteries = false,
     userData,
     availableStats,
@@ -392,10 +402,13 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
   // Tapping a preset only chooses it. Its split and the Assign button open inside the
   // card, so presets are compared by tapping them in turn and the confirmation stays
   // where the player is looking. `items-start` keeps the neighbours at their own height.
+  // From @xl (432px at the default scale: the classic centre column, not a phone's page)
+  // four cards stand side by side with their art on top. In rows of two, show the art
+  // beside the name only from 22rem so "Intelligence" fits even with larger text.
   return (
     <div
-      id="tutorial-specialization-options"
-      className="grid grid-cols-2 items-start sm:grid-cols-4"
+      id={isPlayerXp ? "tutorial-specialization-options" : undefined}
+      className="grid grid-cols-2 items-start gap-2 @xl:grid-cols-4"
       aria-busy={isPending}
     >
       {specializationOptions.map((option) => {
@@ -416,8 +429,13 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
           <div
             key={option.id}
             className={cn(
-              "flex min-w-0 flex-col items-center rounded-lg border p-1 transition-colors",
-              isSelected ? "border-primary bg-primary/5" : "border-transparent",
+              "flex min-w-0 flex-col items-center rounded-lg border p-1 shadow-xs transition-colors",
+              isSelected
+                ? "border-primary bg-primary/5 ring-primary ring-1"
+                : cn(
+                    "border-border",
+                    !isLocked && "hover:border-primary hover:bg-accent",
+                  ),
             )}
           >
             <button
@@ -425,12 +443,12 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
               aria-pressed={isSelected}
               aria-disabled={isLocked}
               className={cn(
-                "focus-visible:ring-ring flex w-full flex-col items-center rounded-md focus-visible:ring-2 focus-visible:outline-hidden",
+                "focus-visible:ring-ring flex w-full items-center justify-center gap-2 rounded-md text-center focus-visible:ring-2 focus-visible:outline-hidden @[22rem]:justify-start @[22rem]:text-left @xl:flex-col @xl:gap-0 @xl:text-center",
                 isDisabled
-                  ? "cursor-not-allowed opacity-50"
+                  ? "cursor-not-allowed"
                   : isLocked
                     ? "cursor-default"
-                    : "cursor-pointer hover:opacity-70",
+                    : "cursor-pointer",
               )}
               onClick={() => {
                 if (!isLocked) setSelectedId(option.id);
@@ -438,29 +456,36 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
             >
               <Image
                 src={option.image}
-                alt={option.name}
+                alt=""
                 width={128}
                 height={128}
-                className="w-full rounded-lg"
-                priority={true}
+                className={cn(
+                  "hidden w-16 shrink-0 rounded-lg @[22rem]:block @xl:w-full",
+                  isDisabled && "opacity-50",
+                )}
               />
-              <p className="mt-2 text-center text-sm font-bold">{option.name}</p>
-              {!isSelected && (
-                <p className="text-muted-foreground mt-1 text-center text-xs">
-                  {option.description}
-                </p>
-              )}
-              {isDisabled && (
-                <p className="mt-1 text-center text-xs font-semibold text-red-500">
-                  {isInArray(option.id, BasicElementName)
-                    ? !canAttemptAwakeAction(userData)
-                      ? "Must be awake"
-                      : providedElements(userData).includes(option.id)
-                        ? "Already provided"
-                        : "Fully mastered"
-                    : "Stats maxed"}
-                </p>
-              )}
+              <div className="min-w-0">
+                {/* The reason below stays outside the fade, so it can be read. */}
+                <div className={isDisabled ? "opacity-50" : undefined}>
+                  <p className="text-sm font-bold @xl:mt-2">{option.name}</p>
+                  {!isSelected && (
+                    <p className="text-muted-foreground mt-1 text-sm @xl:text-xs">
+                      {option.description}
+                    </p>
+                  )}
+                </div>
+                {isDisabled && (
+                  <p className="mt-1 text-sm font-semibold text-red-500 @xl:text-xs">
+                    {isInArray(option.id, BasicElementName)
+                      ? !canAttemptAwakeAction(userData)
+                        ? "Must be awake"
+                        : providedElements(userData).includes(option.id)
+                          ? "Already provided"
+                          : "Fully mastered"
+                      : "Stats maxed"}
+                  </p>
+                )}
+              </div>
             </button>
             {isSelected && (
               <div className="mt-1 w-full px-1 pb-1 text-center text-xs">
@@ -486,9 +511,12 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
                   </p>
                 )}
                 <Button
-                  id={`tutorial-specialization-assign-${option.id}`}
-                  size="sm"
-                  className="mt-3 w-full"
+                  id={
+                    isPlayerXp
+                      ? `tutorial-specialization-assign-${option.id}`
+                      : undefined
+                  }
+                  className="mt-4 w-full"
                   disabled={isPending || pendingSpecialization !== null}
                   onClick={() => void handleAssign(option)}
                 >

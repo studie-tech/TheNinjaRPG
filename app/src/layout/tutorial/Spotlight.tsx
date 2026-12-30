@@ -673,20 +673,23 @@ export const isUnderModal = (element: Element) =>
   !!element.closest('[data-aria-hidden="true"]');
 
 /**
- * The first visible, usable element with this id, outside anything a modal covers. An
- * element inside collapsed content-box controls asks them to reveal themselves and is
- * skipped this time.
+ * Try ids in order and stop at the first usable match outside a modal's cover.
+ * Looking up a collapsed control can open its panel, so leave unused fallbacks alone.
  */
-export const getUsableHighlightElement = (id: string | undefined) => {
-  if (!id) return null;
-  const nodes = document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`);
-  for (const element of Array.from(nodes)) {
-    if (element.closest("[data-content-box-actions] [inert]")) {
-      element.dispatchEvent(new Event(REVEAL_CONTENT_BOX_CONTROLS, { bubbles: true }));
-      continue;
+export const getUsableHighlightElement = (...ids: (string | undefined)[]) => {
+  for (const id of ids) {
+    if (!id) continue;
+    const nodes = document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`);
+    for (const element of nodes) {
+      if (element.closest("[data-content-box-actions] [inert]")) {
+        element.dispatchEvent(
+          new Event(REVEAL_CONTENT_BOX_CONTROLS, { bubbles: true }),
+        );
+        continue;
+      }
+      if (!isRendered(element) || isUnderModal(element)) continue;
+      return element;
     }
-    if (!isRendered(element) || isUnderModal(element)) continue;
-    return element;
   }
   return null;
 };

@@ -83,7 +83,6 @@ export function AssignExperienceScreen() {
         includeMasteries={!isTutorialActive(userData)}
         // While the story walks the player to their next level, the presets lead.
         initialTab={isStoryLevelUp(userData, academyQuestIds) ? "Simple" : undefined}
-        id="tutorial-unassigned-stats-contentbox"
         userData={userData}
         onAccept={submitStats}
         availableStats={userData.earnedExperience}
