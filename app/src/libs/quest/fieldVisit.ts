@@ -107,10 +107,11 @@ export function stageFieldVisit(
   trackers: readonly QuestTrackerType[],
   covered: (tile: SectorCoordinate, check: "footing") => boolean,
   npcs: readonly SectorUser[] = [],
+  questId?: string,
 ) {
   for (const history of attempts) {
     const { quest } = history;
-    if (!quest.content.postDialogue) continue;
+    if (!quest.content.postDialogue || (questId && questId !== quest.id)) continue;
     const pending = fieldLetter(
       history,
       trackers.find((t) => t.id === quest.id),

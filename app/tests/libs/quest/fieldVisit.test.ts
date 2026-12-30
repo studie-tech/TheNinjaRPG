@@ -96,6 +96,17 @@ describe("private field readers", () => {
       npcInteractionType: "FRIENDLY",
     });
   });
+  it("opens the selected report when another quest has a reader in the same sector", () => {
+    const row = attempt[0]!;
+    const second = { ...row, questId: "other", quest: { ...row.quest, id: "other" } };
+    const saved = [...progress(), QuestTracker.parse({ id: second.questId, goals })];
+    const visit = stageFieldVisit(map, [row, second], saved, clear, [], second.questId);
+    expect(visit?.story.post).toBe("field:other");
+    expect(
+      stageFieldVisit(map, [row], saved, clear, [], second.questId),
+    ).toBeUndefined();
+  });
+
   it("follows the most recent selected stop and ignores stale coordinates on other branches", () => {
     const def = attempt[0]!.quest;
     const medical = (after: string[]) => ({

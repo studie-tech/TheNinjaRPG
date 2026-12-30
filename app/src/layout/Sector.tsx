@@ -3545,6 +3545,11 @@ const Sector = (props: SectorProps) => {
       travel.scene.current?.isTileCovered(sector, point, check) ?? false,
     [travel.scene, sector],
   );
+  // Multiple assignments can have a speaker here. Keep an explicit visit on its own quest.
+  const fieldQuestId =
+    encounter && typeof encounter === "object" && encounter.post.startsWith("field:")
+      ? encounter.selection?.questId
+      : undefined;
   const field = useMemo(
     () =>
       thirdPerson &&
@@ -3558,6 +3563,7 @@ const Sector = (props: SectorProps) => {
             questData,
             isMissionTileCovered,
             data?.overworldAis,
+            fieldQuestId,
           )
         : undefined,
     [
@@ -3569,6 +3575,7 @@ const Sector = (props: SectorProps) => {
       questData,
       isMissionTileCovered,
       data?.overworldAis,
+      fieldQuestId,
     ],
   );
   const reader = field?.story.reader;
