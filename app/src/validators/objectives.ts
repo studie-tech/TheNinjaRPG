@@ -1242,6 +1242,8 @@ export const QuestTracker = z.object({
   id: z.string(),
   startAt: z.iso.datetime().prefault(() => new Date().toISOString()),
   goals: z.array(ObjectiveTracker).prefault([]),
+  /** Revisiting a dialogue after a branch reset invalidates its earlier replies. */
+  speakerResets: z.number().int().nonnegative().optional(),
   /** A village battle can send the player back to the first post within the same assignment. */
   hasRetriedEncounter: z.literal(true).optional(),
   /** Shared reset epoch; contributions from older generations cannot advance the team. */

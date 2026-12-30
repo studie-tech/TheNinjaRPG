@@ -836,7 +836,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
     expect(await herbs()).toEqual({ "a-stored": 1 });
   });
 
-  const dialogChain = async (liveSpeaker = false) => {
+  const dialogChain = async (liveSpeaker = false, loop = false) => {
     const db = await getTestDatabase();
     await insertQuests([
       {
@@ -862,7 +862,19 @@ describeWithDatabase("overworld interaction profile updates", () => {
               description: "Second question",
               nextObjectiveId: [{ text: "I will help", nextObjectiveId: "train" }],
             }),
-            AllObjectives.parse({ id: "train", task: "stats_trained", value: 1000 }),
+            AllObjectives.parse(
+              loop
+                ? {
+                    id: "train",
+                    task: "reset_quest",
+                    resetObjectiveId: "greet",
+                  }
+                : {
+                    id: "train",
+                    task: "stats_trained",
+                    value: 1000,
+                  },
+            ),
           ],
           reward: ObjectiveReward.parse({}),
           sceneBackground: "",
@@ -876,6 +888,33 @@ describeWithDatabase("overworld interaction profile updates", () => {
       chance: 100,
     });
   };
+
+  it("rejects a delayed reply on returning to the same question after a reset", async () => {
+    await dialogChain(true, true);
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(overworldAiRouter, "npc-cache-actor", db);
+    const ask = (dialogContentId?: string, visit?: string) =>
+      caller.interactWithOverworldAi({
+        placementId: "cache-giver",
+        positionVersion: 0,
+        dialogContentId,
+        visit,
+      });
+    const first = (await ask()).dialog!.speaker!;
+    const second = (await ask("ask", first.visit)).dialog!.speaker!;
+    const repeated = (await ask("train", second.visit)).dialog!;
+    expect(repeated.objectiveId).toBe("greet");
+    expect(repeated.speaker!.at).toBe(first.at);
+    expect((await ask("ask", first.visit)).success).toBe(false);
+    expect((await ask("ask", repeated.speaker!.visit)).dialog?.objectiveId).toBe("ask");
+    const player = await db.query.userData.findFirst({
+      where: eq(userData.userId, "npc-cache-actor"),
+    });
+    expect(player?.dailyOverworldQuestRolls).toBe(1);
+    expect(
+      player?.questData?.find((t) => t.id === "cache-dialog-chain")?.speakerResets,
+    ).toBe(1);
+  });
 
   it("binds the speaker to one player, attempt, reply and tile through a long read", async () => {
     await dialogChain(true);

@@ -710,6 +710,18 @@ export const overworldAiRouter = createTRPCRouter({
           new Set([placement.id]),
         );
 
+        // A loop may revisit the same question within the same timed conversation.
+        // Carry its reset count through the existing tracker write.
+        if (
+          held &&
+          consequences.some(
+            (c) => c.type === "reset_quest" && c.ids.includes(bound.questId),
+          )
+        ) {
+          const tracker = trackers.find((t) => t.id === bound.questId);
+          if (tracker) tracker.speakerResets = (tracker.speakerResets ?? 0) + 1;
+        }
+
         const claim = await commitQuestObjectiveRewards({
           client: ctx.drizzle,
           userId: ctx.userId,
@@ -766,7 +778,7 @@ export const overworldAiRouter = createTRPCRouter({
           (!activeUser.questParty ||
             activeUser.questParty.questId !== nextBound.questId ||
             activeUser.questParty.leaderId === ctx.userId)
-            ? toNpcDialog(nextBound, visit)
+            ? toNpcDialog(nextBound, { ...visit, user: userForTrackers })
             : undefined;
         return actionReadinessResponse(
           {
@@ -873,6 +885,7 @@ const speakerTurn = (
     entry.previousAttempts,
     entry.startedAt,
     entry.quest.updatedAt,
+    user.questData?.find((tracker) => tracker.id === questId)?.speakerResets ?? 0,
     objectiveId,
   ]);
 };
