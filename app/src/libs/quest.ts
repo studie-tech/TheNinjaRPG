@@ -59,7 +59,12 @@ import {
 } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
 import type { EncounterWave } from "@/validators/coop";
-import { isFarmLesson, isVillageStop, readerArrivals } from "@/validators/encounter";
+import {
+  isFarmLesson,
+  isFixedBattleRoute,
+  isVillageStop,
+  readerArrivals,
+} from "@/validators/encounter";
 import type { CombatLesson } from "@/validators/objectives";
 import {
   type AllObjectivesType,
@@ -750,6 +755,20 @@ export const getNewTrackers = (
     // Evaluate each objective once, with predecessors first so their newly unlocked
     // consequences are included in this update regardless of content storage order.
     const objectives = quest.content.objectives;
+    // The combatant's coordinates are on the battlefield. Keep the original
+    // overworld mark even when this win unlocks another copy of the same AI.
+    const source = combatContext?.questBattleSource;
+    const battleMark =
+      quest.questType === "event" &&
+      quest.consecutiveObjectives &&
+      !quest.teamEnabled &&
+      !quest.content.encounter &&
+      tasks.some((task) => task.task === "defeat_opponents" && task.text) &&
+      isFixedBattleRoute(objectives)
+        ? source?.questId === quest.id
+          ? objectives.find((o) => o.id === source.objectiveId)
+          : getActiveObjective(quest, questTracker)
+        : undefined;
     const evaluationOrder = quest.consecutiveObjectives
       ? orderObjectivesByPrerequisites(objectives)
       : objectives;
@@ -1340,6 +1359,8 @@ export const getNewTrackers = (
               !killCounts ||
               (task === "start_battle" && objective.combatLesson) ||
               (requiresBattleSource && !matchesBattleSource) ||
+              (battleMark?.task === "defeat_opponents" &&
+                !isLocationObjective(battleMark, objective)) ||
               !opponentIds.includes(taskUpdate.contentId || "1337")
             )
               return;
