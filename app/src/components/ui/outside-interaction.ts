@@ -1,5 +1,8 @@
-/** Sonner renders toasts in this container, outside every dialog and sheet. */
-const TOASTER_SELECTOR = "[data-sonner-toaster]";
+/**
+ * What lies over every dialog and sheet, outside them: Sonner's container of toasts, and
+ * the instruction of a lesson, which points at its control, often one inside the overlay.
+ */
+const OVERLAID_SELECTOR = "[data-sonner-toaster], [data-coach-instruction]";
 
 type OutsideInteractionEvent = {
   target: EventTarget | null;
@@ -8,12 +11,13 @@ type OutsideInteractionEvent = {
 
 /**
  * Wraps a Radix `onInteractOutside` handler so pressing or focusing a toast, such as
- * its dismiss action, does not count as leaving the dialog or sheet underneath it.
+ * its dismiss action, or a lesson's instruction does not count as leaving the dialog or
+ * sheet underneath it.
  */
-export const ignoreToastInteractions =
+export const ignoreOverlaidInteractions =
   <E extends OutsideInteractionEvent>(handler?: (event: E) => void) =>
   (event: E) => {
-    if (event.target instanceof Element && event.target.closest(TOASTER_SELECTOR)) {
+    if (event.target instanceof Element && event.target.closest(OVERLAID_SELECTOR)) {
       event.preventDefault();
       return;
     }

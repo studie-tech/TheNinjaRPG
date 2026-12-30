@@ -10,7 +10,7 @@ import {
   Settings2,
   Sparkles,
 } from "lucide-react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/app/_trpc/client";
 import { SIDEBAR_COLUMNS_SHOWN_QUERY } from "@/components/layout/shared/layoutUtils";
@@ -49,7 +49,7 @@ import {
 } from "@/hooks/tutorial";
 import { useTutorialFightNudge } from "@/hooks/tutorialFightNudge";
 import { characterStorageKey } from "@/hooks/useActivityDock";
-import { useStoryGuidance } from "@/hooks/useStoryGuidance";
+import { storyPointedIdAtom, useStoryGuidance } from "@/hooks/useStoryGuidance";
 import {
   spokenStepAtom,
   storyScenePlayingAtom,
@@ -593,10 +593,11 @@ const PlayerTutorialAssistant: React.FC<
       });
   }, [arrivedStep, updateTutorialStep]);
 
-  const { currentStep, tripPhase } = usePlacedLesson(savedStep, userData, lessonWatch, {
-    pathname,
-    isSidebarShown: !usesGameMenuDrawer,
-  });
+  const { currentStep, tripPhase, canBringBackPointers, bringBackPointers } =
+    usePlacedLesson(savedStep, userData, lessonWatch, {
+      pathname,
+      isSidebarShown: !usesGameMenuDrawer,
+    });
 
   const { checkRewards, isCheckingRewards } = useCheckRewards();
 
@@ -1094,16 +1095,15 @@ const PlayerTutorialAssistant: React.FC<
   ]);
   // An entry of the game menu is easy to miss. A player still idle once the lesson
   // pointing into it has been read is shown it again, and again after every further wait.
+  // A tap on the instruction swells the same ring.
   const pointsIntoMenu = !!currentStep?.requiresGameMenu;
-  const [menuNudge, setMenuNudge] = useState<{ key: string; count: number }>();
-  const menuNudgeCount = menuNudge && menuNudge.key === lessonKey ? menuNudge.count : 0;
+  const { ringNudge, swellRing } = useRingNudge(lessonKey ?? storyCard?.id);
   useEffect(() => {
     if (!lessonKey || !pointsIntoMenu || !(isOwnLessonShown || showGameMenuTutorial))
       return;
     const idleMs = SHORTCUT_IDLE_SECONDS * 1000;
-    const nudge = () => setMenuNudge({ key: lessonKey, count: menuNudgeCount + 1 });
-    return waitForIdle(idleMs, nudge, {
-      firstMs: menuNudgeCount ? idleMs : readingMs + idleMs,
+    return waitForIdle(idleMs, swellRing, {
+      firstMs: ringNudge ? idleMs : readingMs + idleMs,
       canEnd: () => !hasOpenModalDialog(),
     });
   }, [
@@ -1111,12 +1111,11 @@ const PlayerTutorialAssistant: React.FC<
     pointsIntoMenu,
     isOwnLessonShown,
     showGameMenuTutorial,
-    menuNudgeCount,
+    ringNudge,
+    swellRing,
     readingMs,
   ]);
-  // Each nudge swells the ring around the menu entry, or the menu button itself, again.
-  const menuRingNudge =
-    menuNudgeCount && !isModalDialogOpen ? menuNudgeCount : undefined;
+  const storyPointedId = useAtomValue(storyPointedIdAtom);
   const isScenePlaying = useAtomValue(storyScenePlayingAtom);
   const spokenStep = useAtomValue(spokenStepAtom);
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
@@ -1247,13 +1246,19 @@ const PlayerTutorialAssistant: React.FC<
     topics: getTutorialTopicsAhead(TUTORIAL_STEPS, stepNumber),
   };
 
+  // A tap on the instruction shows its control and presses nothing.
+  const showTarget = (elementId: string) => {
+    revealTutorialTarget(elementId);
+    swellRing();
+  };
+
   // Keep the game-menu highlight on the viewport and its explanation in Activity.
   const renderGameMenuTutorial = () => {
     if (gameMenuHighlight === "covered") return null;
     if (gameMenuHighlight) {
       return (
         <>
-          <Spotlight box={gameMenuHighlight} nudge={menuRingNudge}>
+          <Spotlight box={gameMenuHighlight} nudge={ringNudge}>
             <button
               type="button"
               className="pointer-events-auto absolute inset-0 z-[2] cursor-pointer disabled:cursor-wait"
@@ -1272,6 +1277,7 @@ const PlayerTutorialAssistant: React.FC<
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
             action={GAME_MENU_ACTION}
+            onAction={() => showTarget(GAME_MENU_BUTTON_ID)}
             isBusy={isDisablingTutorial}
             errorMessage={disableTutorialError}
             onOpenDisableModal={openDisableModal}
@@ -1379,13 +1385,14 @@ const PlayerTutorialAssistant: React.FC<
   ) {
     return (
       <>
-        <StorySpotlight {...guides} isHidden={isModalDialogOpen} />
+        <StorySpotlight {...guides} isHidden={isModalDialogOpen} nudge={ringNudge} />
         <AssistantDialog
           title={storyCard.title}
           eyebrow={storyCard.eyebrow}
           stepId={storyCard.id}
           lead={storyCard.lead}
           action={storyCard.action}
+          onAction={storyPointedId ? () => showTarget(storyPointedId) : undefined}
           footer={storyCard.footer}
           onOpenDisableModal={openDisableModal}
           disableLabel={disableLabel}
@@ -1672,6 +1679,24 @@ const PlayerTutorialAssistant: React.FC<
     </div>
   );
 
+  // What a tap on the instruction shows: the dock's own button for a call to press Next, the
+  // ringed control, or on a round that faded its pointers out, those pointers.
+  const showInstructed = (() => {
+    if (sceneLead) return;
+    if (isHighlightNext)
+      return nudgesNext && lessonKey ? () => setIdleKey(lessonKey) : undefined;
+    if (highlight?.stepId === currentTutorialStep.id)
+      return () => showTarget(highlight.elementId);
+    if (!canBringBackPointers || isHospitalized) return;
+    return () => {
+      bringBackPointers();
+      swellRing();
+    };
+  })();
+
+  // Grows with every reason to swell the ring: a wrong press in a fight, a wait or a tap.
+  const swells = (fightNudge?.key ?? 0) + (ringNudge ?? 0);
+
   const hasFooter = (isShortcutShown && hasShortcut) || isHighlightNext || isSkipShown;
 
   // Render the tutorial overlay with highlight and assistant panel
@@ -1743,7 +1768,7 @@ const PlayerTutorialAssistant: React.FC<
             pin={highlight.pin}
             holeClassName="pointer-events-none bg-transparent"
             onPress={isHighlightNext ? () => handleNextStep() : undefined}
-            nudge={fightNudge?.key ?? menuRingNudge}
+            nudge={swells > 0 ? swells : undefined}
           />
         )}
 
@@ -1768,21 +1793,7 @@ const PlayerTutorialAssistant: React.FC<
           }
           action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
           nudge={isQuestOverlay ? undefined : fightNudge}
-          // A call to press Next names the dock's own button, not the highlight.
-          onAction={
-            highlight &&
-            highlight.stepId === currentTutorialStep.id &&
-            !sceneLead &&
-            !isHighlightNext
-              ? () =>
-                  revealTutorialTarget(
-                    highlight.elementId,
-                    rightSideBarOpen && placedStep?.requiresGameMenu
-                      ? rightSideBarRef.current
-                      : null,
-                  )
-              : undefined
-          }
+          onAction={showInstructed}
           isBusy={isDisablingTutorial}
           errorMessage={disableTutorialError}
           onOpenDisableModal={openDisableModal}
@@ -1922,6 +1933,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
   }, [step.id, step.blocking]);
   const box = highlight?.stepId === step.id ? highlight : null;
   const marks = useGuidedMarks(step);
+  const { ringNudge, swellRing } = useRingNudge(step.id);
   return (
     <>
       {box && !step.blocking ? (
@@ -1932,6 +1944,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
           shape={box.shape}
           pin={box.pin}
           holeClassName="pointer-events-none bg-transparent"
+          nudge={ringNudge}
         />
       ) : null}
       {step.blocking
@@ -1960,7 +1973,14 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         // A blocking step waits for an answer to its text, which stays open.
         foldKey={step.blocking ? undefined : step.id}
         action={step.action}
-        onAction={box ? () => revealTutorialTarget(box.elementId) : undefined}
+        onAction={
+          box
+            ? () => {
+                revealTutorialTarget(box.elementId);
+                swellRing();
+              }
+            : undefined
+        }
         lead={step.lead}
         dodgeHighlight={panelDodgesHighlight}
         startFolded={panelCrowdsHighlight}
@@ -2023,7 +2043,7 @@ const AssistantDialog: React.FC<{
   progress?: { position: number; total: number };
   stepId?: string;
   action?: string;
-  /** Shows the control the call to action names, when it has one. */
+  /** Shows the control the call to action names; see `CoachCard`. */
   onAction?: () => void;
   /** Why the player's last press did nothing; see `CoachCard`. */
   nudge?: { key: number; text: string };
@@ -3105,10 +3125,17 @@ const usePlacedLesson = (
     awaitsStreakClaim && !!streaks && !streakDaysAhead(streaks).today;
   // Where the player is on the trip the lesson sends them on, which changes its words.
   const tripPhase = getTutorialTripPhase(savedStep, user);
-  const isLostInLesson = useIsLostInLesson(lessonWatch, user?.userId, savedStep, {
-    isWatching:
-      user?.tutorialOn !== false && user?.status === "AWAKE" && pathname !== "/combat",
-  });
+  const { isLost: isLostInLesson, markLost } = useIsLostInLesson(
+    lessonWatch,
+    user?.userId,
+    savedStep,
+    {
+      isWatching:
+        user?.tutorialOn !== false &&
+        user?.status === "AWAKE" &&
+        pathname !== "/combat",
+    },
+  );
   const needsPointers = hasSkippedTrials(user) || isLostInLesson;
   const hasUnassignedExperience = (user?.earnedExperience ?? 0) > 0;
   const level = user?.level ?? 1;
@@ -3146,7 +3173,14 @@ const usePlacedLesson = (
       level,
     ],
   );
-  return { currentStep, tripPhase };
+  return {
+    currentStep,
+    tripPhase,
+    /** The round shows no pointers yet, which `bringBackPointers` brings back. */
+    canBringBackPointers:
+      !!savedStep?.fadedPointers && !needsPointers && pathname !== "/combat",
+    bringBackPointers: markLost,
+  };
 };
 
 /**
@@ -3264,8 +3298,9 @@ const navigateWithRetry = (navigate: () => void) => {
 
 /**
  * Whether the player shows they are lost on a round that faded its pointers out: off its
- * way, as `LessonRouteWatch` records, or idle on the lesson past its reading time and a
- * further wait. The watch lives in `TutorialAssistant`, so it outlasts the dock being
+ * way, as `LessonRouteWatch` records, idle on the lesson past its reading time and a
+ * further wait, or asking the way with a tap on the instruction, which calls the returned
+ * `markLost`. The watch lives in `TutorialAssistant`, so it outlasts the dock being
  * collapsed. Idling is not watched while `isWatching` says no.
  */
 const useIsLostInLesson = (
@@ -3278,21 +3313,37 @@ const useIsLostInLesson = (
   const isLost =
     !!stepId && watch?.stepId === stepId && watch.userId === userId && watch.isLost;
   const readingMs = step ? lessonReadingSeconds(step) * 1000 : 0;
+  const markLost = useCallback(
+    () =>
+      setWatch((current) =>
+        current && current.stepId === stepId && current.userId === userId
+          ? { ...current, isLost: true }
+          : current,
+      ),
+    [setWatch, stepId, userId],
+  );
   useEffect(() => {
     if (!stepId || isLost || !isWatching) return;
     const idleMs = LOST_IDLE_SECONDS * 1000;
-    const markLost = () =>
-      setWatch((current) =>
-        current?.stepId === stepId && current.userId === userId
-          ? { ...current, isLost: true }
-          : current,
-      );
     return waitForIdle(idleMs, markLost, {
       firstMs: readingMs + idleMs,
       canEnd: () => !hasOpenModalDialog(),
     });
-  }, [setWatch, userId, stepId, isLost, isWatching, readingMs]);
-  return isLost;
+  }, [markLost, stepId, isLost, isWatching, readingMs]);
+  return { isLost, markLost };
+};
+
+/**
+ * How often the ring of the lesson `key` was swelled, for a `Spotlight`'s `nudge`; the count
+ * starts again with the next lesson.
+ */
+const useRingNudge = (key: string | undefined) => {
+  const [nudge, setNudge] = useState<{ key: string; count: number }>();
+  const swellRing = useCallback(() => {
+    if (key)
+      setNudge((last) => ({ key, count: last?.key === key ? last.count + 1 : 1 }));
+  }, [key]);
+  return { ringNudge: nudge?.key === key ? nudge?.count : undefined, swellRing };
 };
 
 /** Pages a fight or a wound takes the player to, which do not show them lost. */
@@ -3390,8 +3441,9 @@ const useIsModalDialogOpen = () =>
   React.useSyncExternalStore(subscribeToDialogs, hasOpenModalDialog, () => false);
 
 /**
- * Bring a lesson's highlighted control into view and focus it, for a player who taps the
- * call to action instead of the control it names.
+ * Focuses a lesson's highlighted control, for a player who taps the call to action instead
+ * of the control it names, and brings it into view first unless it already is: scrolling a
+ * control the player can see would move it from under their eyes.
  */
 const revealTutorialTarget = (elementId: string, menu?: HTMLElement | null) => {
   // Match the ring's menu preference even when a resize exposes the desktop copy.
@@ -3399,11 +3451,15 @@ const revealTutorialTarget = (elementId: string, menu?: HTMLElement | null) => {
     (menu && getUsableHighlightElement(elementId, menu)) ??
     getUsableHighlightElement(elementId);
   if (!element) return;
-  element.scrollIntoView({
-    block: "center",
-    inline: "nearest",
-    behavior: getScrollBehavior(),
-  });
+  const { left, top, width, height } = element.getBoundingClientRect();
+  const shown = document.elementFromPoint(left + width / 2, top + height / 2);
+  if (!shown || !element.contains(shown)) {
+    element.scrollIntoView({
+      block: "center",
+      inline: "nearest",
+      behavior: getScrollBehavior(),
+    });
+  }
   element.focus({ preventScroll: true });
 };
 

@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
 import type * as React from "react";
 
-import { ignoreToastInteractions } from "@/components/ui/outside-interaction";
+import { ignoreOverlaidInteractions } from "@/components/ui/outside-interaction";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import { cn } from "@/libs/shadui";
 
@@ -79,7 +79,7 @@ const SheetContent = ({
           "overflow-y-auto overscroll-contain contain-strict",
         )}
         {...props}
-        onInteractOutside={ignoreToastInteractions(onInteractOutside)}
+        onInteractOutside={ignoreOverlaidInteractions(onInteractOutside)}
       >
         <div>
           {showCloseButton && (

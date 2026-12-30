@@ -109,6 +109,7 @@ const state = {
   checkRewards: vi.fn(),
   retryBattle: vi.fn(),
   setRightSideBarOpen: vi.fn(),
+  scrollIntoView: vi.fn(),
   streaks: undefined as unknown,
 };
 
@@ -328,7 +329,10 @@ const Target = ({
   <div
     id={id}
     ref={(element) => {
-      if (element) element.getBoundingClientRect = () => box;
+      if (!element) return;
+      element.getBoundingClientRect = () => box;
+      // Missing from the test DOM; a control named by the lesson is scrolled into view.
+      element.scrollIntoView = state.scrollIntoView;
     }}
   />
 );
@@ -2238,6 +2242,125 @@ describe("a lesson pointing into the game menu", () => {
     expect(swell()).toBeTruthy();
     expect(dockNudge()).toBeNull();
     vi.useRealTimers();
+  });
+});
+
+describe("a tap on the lesson's instruction", () => {
+  const indexOf = (id: string) => TUTORIAL_STEPS.findIndex((step) => step.id === id);
+  const swell = () =>
+    overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
+  const instruction = (view: ReturnType<typeof render>) =>
+    view.getByRole("button", { name: /^Show me where:/ });
+  const menuButton = (
+    <Target id="tutorial-gameBtn" box={new DOMRect(700, 10, 40, 40)} />
+  );
+  const pressed = vi.fn();
+  /** What stands on the screen where the control is; nothing while it is scrolled away. */
+  let shown: Element | null = null;
+  beforeEach(() => {
+    pressed.mockClear();
+    state.saveStep.mockClear();
+    state.setRightSideBarOpen.mockClear();
+    state.scrollIntoView.mockClear();
+    shown = null;
+    // Missing from the test DOM.
+    document.elementFromPoint = () => shown;
+    document.addEventListener("click", notePress, true);
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, "elementFromPoint");
+    document.removeEventListener("click", notePress, true);
+  });
+  /** Records presses that land on a control of the game rather than on the lesson. */
+  const notePress = (event: MouseEvent) => {
+    const target = event.target as Element;
+    if (!target.closest("[data-activity-dock]")) pressed(target.id);
+  };
+  const expectNothingDone = () => {
+    expect(pressed).not.toHaveBeenCalled();
+    expect(state.saveStep).not.toHaveBeenCalled();
+    expect(state.setRightSideBarOpen).not.toHaveBeenCalledWith(true);
+  };
+
+  it("swells the ring around the control it names, each time, and presses nothing", async () => {
+    const view = show(
+      indexOf("combat-assign-notice"),
+      { earnedExperience: 100 },
+      "/profile",
+      <Target id="tutorial-unassigned-stats" />,
+    );
+    await waitFor(() => expect(overlay()).toBeTruthy());
+    expect(swell()).toBeFalsy();
+    fireEvent.click(instruction(view));
+    const first = swell();
+    expect(first).toBeTruthy();
+    expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+    // In view, the control keeps its place while its ring swells again.
+    shown = document.getElementById("tutorial-unassigned-stats");
+    fireEvent.click(instruction(view));
+    expect(swell()).toBeTruthy();
+    expect(swell()).not.toBe(first);
+    expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
+    expectNothingDone();
+  });
+
+  it("swells the ring around a phone's game menu button without opening the menu", async () => {
+    const view = show(
+      indexOf("combat-assign-notice"),
+      { earnedExperience: 100 },
+      "/profile",
+      menuButton,
+      4000,
+    );
+    await waitFor(() => expect(overlay()).toBeTruthy());
+    fireEvent.click(instruction(view));
+    expect(swell()).toBeTruthy();
+    expectNothingDone();
+  });
+
+  it("brings back the pointers of a round that faded them out", async () => {
+    const view = show(
+      indexOf("mission-level-up"),
+      { earnedExperience: 2000 },
+      "/profile",
+      <Target id="tutorial-unassigned-stats" />,
+    );
+    expect(overlay()).toBeNull();
+    fireEvent.click(instruction(view));
+    await waitFor(() => expect(swell()).toBeTruthy());
+    expect(view.getByText(/Let me show you the way once more/)).toBeTruthy();
+    expectNothingDone();
+  });
+
+  it("brings them back through a phone's game menu button", async () => {
+    const view = show(
+      indexOf("mission-level-up"),
+      { earnedExperience: 2000 },
+      "/profile",
+      menuButton,
+      4000,
+    );
+    fireEvent.click(instruction(view));
+    await waitFor(() => expect(swell()).toBeTruthy());
+    expect(lesson(view, "Level 4").textContent).toContain(
+      "Tap the highlighted menu button.",
+    );
+    expectNothingDone();
+  });
+
+  it("points at the lesson's Next for a call to press it", () => {
+    const step = indexOf("tools-energy");
+    const view = show(
+      step,
+      {},
+      undefined,
+      <Target id={TUTORIAL_STEPS[step]!.elementIds![0]!} />,
+    );
+    const marked = () => document.body.querySelector("[data-tutorial-dock-highlight]");
+    expect(marked()).toBeNull();
+    fireEvent.click(instruction(view));
+    expect(marked()?.contains(view.getByRole("button", { name: "Next" }))).toBe(true);
+    expectNothingDone();
   });
 });
 

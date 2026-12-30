@@ -151,15 +151,21 @@ it("opens folded where the whole lesson would cover its target, until asked to s
   expect(folded()).toBeTruthy();
 });
 
-it("lets the call to action show the control it names", () => {
+it("lets the call to action show the control it names, and says that is all it does", () => {
   const onAction = vi.fn();
   const view = render(
     <CoachCard title="Item Shop" action="Tap Item shop." onAction={onAction} />,
   );
-  fireEvent.click(view.getByRole("button", { name: "Tap Item shop." }));
+  const words = view.getByRole("button", {
+    name: /^Show me where:\s*Tap Item shop\.$/,
+  });
+  // An open dialog or drawer holding the control stays open for the tap.
+  expect(words.matches("[data-coach-instruction]")).toBe(true);
+  fireEvent.click(words);
   expect(onAction).toHaveBeenCalledTimes(1);
   view.rerender(<CoachCard title="Item Shop" action="Tap Item shop." />);
-  expect(view.queryByRole("button", { name: "Tap Item shop." })).toBeNull();
+  expect(view.queryByRole("button")).toBeNull();
+  expect(view.queryByText(/Show me where/)).toBeNull();
 });
 
 describe("coach card nudge", () => {

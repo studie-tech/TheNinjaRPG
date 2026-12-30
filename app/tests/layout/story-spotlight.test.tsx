@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
@@ -40,6 +40,7 @@ const ringTarget = ({
   pathname = "/travel",
   item = null,
   targets = ["story-target"],
+  points = "full",
 }: {
   shape?: "hex";
   pin?: string;
@@ -50,6 +51,7 @@ const ringTarget = ({
   pathname?: string;
   item?: StoryDockItem | null;
   targets?: string[];
+  points?: "full" | "light";
 } = {}) => {
   const target = document.createElement("div");
   target.id = id;
@@ -59,14 +61,16 @@ const ringTarget = ({
   parent.append(target);
   const guides = getStoryGuides(undefined, item, pathname);
   if (!item)
-    guides.guidance = { depth: { points: "full" }, targets } as NonNullable<
+    guides.guidance = { depth: { points }, targets } as NonNullable<
       typeof guides.guidance
     >;
-  return render(
+  const spotlight = (nudge?: number) => (
     <Provider>
-      <StorySpotlight {...guides} isHidden={isHidden} />
-    </Provider>,
+      <StorySpotlight {...guides} isHidden={isHidden} nudge={nudge} />
+    </Provider>
   );
+  const view = render(spotlight());
+  return { ...view, nudge: (count: number) => view.rerender(spotlight(count)) };
 };
 
 describe("story spotlight", () => {
@@ -242,5 +246,37 @@ describe("story spotlight", () => {
       expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
     );
     expect(document.querySelector("[data-spotlight-keep] polygon")).toBeNull();
+  });
+
+  it("swells the ring for every tap on the instruction", async () => {
+    const swell = () =>
+      document.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
+    const view = ringTarget();
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
+    expect(swell()).toBeNull();
+    view.nudge(1);
+    const first = swell();
+    expect(first).not.toBeNull();
+    view.nudge(2);
+    expect(swell()).not.toBeNull();
+    expect(swell()).not.toBe(first);
+  });
+
+  it("rings a light pointer's control again for a tap on the instruction", () => {
+    vi.useFakeTimers();
+    const ring = () => document.querySelector("[data-spotlight-keep]");
+    const view = ringTarget({ points: "light" });
+    act(() => vi.advanceTimersByTime(100));
+    expect(ring()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(ring()).toBeNull();
+    view.nudge(1);
+    act(() => vi.advanceTimersByTime(100));
+    expect(ring()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(ring()).toBeNull();
+    vi.useRealTimers();
   });
 });

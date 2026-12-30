@@ -4,7 +4,7 @@ import { useAtom, useAtomValue } from "jotai";
 import dynamic from "next/dynamic";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { ignoreToastInteractions } from "@/components/ui/outside-interaction";
+import { ignoreOverlaidInteractions } from "@/components/ui/outside-interaction";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MESSAGING_MIN_LEVEL } from "@/drizzle/constants";
 import { useActivityDock } from "@/hooks/useActivityDock";
@@ -112,7 +112,7 @@ export function ChatPanel({ children, className }: ChatPanelProps) {
             side="top"
             align={swapSides ? "start" : "end"}
             collisionPadding={8}
-            onInteractOutside={ignoreToastInteractions()}
+            onInteractOutside={ignoreOverlaidInteractions()}
             className={cn(
               "flex h-[min(560px,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0",
               isWide

@@ -104,8 +104,10 @@ export const StorySpotlight: React.FC<
   StoryGuides & {
     /** A dialog pauses the Academy ring but can contain the next objective or level control. */
     isHidden: boolean;
+    /** Replay the ring and restart a light pointer's timeout on each instruction tap. */
+    nudge?: number;
   }
-> = ({ isHidden, item, guidance, pathname, levelGuide }) => {
+> = ({ isHidden, nudge, item, guidance, pathname, levelGuide }) => {
   const pointing =
     !isHidden &&
     item?.kind === "chapterReady" &&
@@ -136,6 +138,7 @@ export const StorySpotlight: React.FC<
   const [isUnderDock, setIsUnderDock] = useState(false);
   const setPointedId = useSetAtom(storyPointedIdAtom);
   const scrolledTo = useRef<string>(undefined);
+  const lightNudge = isFull ? undefined : nudge;
   useEffect(() => {
     if (!idsKey) return;
     const ids = idsKey.split(",");
@@ -190,7 +193,7 @@ export const StorySpotlight: React.FC<
       setBox(null);
       setPointedId(undefined);
     };
-  }, [isFull, idsKey, pathname, setPointedId]);
+  }, [isFull, idsKey, pathname, setPointedId, lightNudge]);
   return box ? (
     <Spotlight
       box={box}
@@ -199,6 +202,7 @@ export const StorySpotlight: React.FC<
       shape={shape}
       pin={pin}
       isUnderDock={isUnderDock}
+      nudge={nudge}
     />
   ) : null;
 };
