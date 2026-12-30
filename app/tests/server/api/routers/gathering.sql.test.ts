@@ -10,6 +10,7 @@ import {
   userBadge,
   userData,
   userItem,
+  userRaidBuff,
   warCamp,
 } from "@/drizzle/schema";
 import { fieldObjective, resourceProfile } from "@/libs/fieldResources";
@@ -26,6 +27,7 @@ import {
   getSectorTileType,
   invalidatePublishedMapCache,
 } from "@/server/utils/sectorMap";
+import { DecreaseGatheringTime } from "@/validators/combat";
 import { CollectItem, SimpleObjective } from "@/validators/objectives";
 import { QuestReward } from "@/validators/rewardPackages";
 import { insertItems, insertQuests, insertUsers } from "../../../setup/factories";
@@ -54,6 +56,7 @@ describeWithDatabase("personal gathering", () => {
   beforeEach(async () => {
     await resetTables(
       userItem,
+      userRaidBuff,
       item,
       questHistory,
       quest,
@@ -293,6 +296,37 @@ describeWithDatabase("personal gathering", () => {
       .set({ requiredVillage: "another-village" })
       .where(eq(quest.id, questId));
     expect(await editor.gathering.pinOptions({ sector })).toEqual([]);
+  });
+  it("holds the meal deadline until work stops and recalculates on restart", async () => {
+    const db = await getTestDatabase();
+    const now = new Date();
+    setSystemTime(now);
+    await db.insert(userRaidBuff).values({
+      id: `meal-${userId}`,
+      userId,
+      itemId: "pie",
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 5000),
+      effects: [DecreaseGatheringTime.parse({ power: 30 })],
+    });
+    const { caller, timer, site, finish } = await setup();
+    expect(site.seconds).toBe(12);
+    expect(timer.deadline - timer.start).toBe(9000);
+    setSystemTime(new Date(timer.deadline - 1));
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    const [active] = await caller.gathering.sources({ sector });
+    expect(active?.timer?.deadline).toBe(timer.deadline);
+    const stop = await caller.gathering.work({
+      ...site,
+      action: "cancel",
+      timerId: timer.id,
+    });
+    expect(stop.success).toBe(true);
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    expect(await db.query.userItem.findMany()).toEqual([]);
+    const again = await caller.gathering.work({ ...site, action: "start" });
+    if (!again.success || !again.timer) throw Error(again.message);
+    expect(again.timer.deadline - again.timer.start).toBe(12000);
   });
   it("projects confirmed work and cancellations with the same receipt and prior job count", async () => {
     const { db, caller, start, timer, finish } = await setup();
