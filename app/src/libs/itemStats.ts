@@ -35,6 +35,8 @@ import {
   formatConjunctionList,
   formatEnumLabel,
   humanizeIdentifier,
+  lowerFirst,
+  upperFirst,
 } from "@/utils/string";
 import { formatExactLength, formatHoursMinutes } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
@@ -59,7 +61,7 @@ export const effectLabel = (type: string) => {
     return `${match[1] === "increase" ? "Increase" : "Decrease"} ${what}`;
   }
   const name = type.replace(/prevent$/, " prevention");
-  return name.charAt(0).toUpperCase() + name.slice(1);
+  return upperFirst(name);
 };
 
 /** Item types that are of no use in battle. */
@@ -109,10 +111,11 @@ export const passiveGearEffects = <
 /**
  * One row per effect, as battles apply it: power at the item's level (power plus
  * powerPerLevel for each level), its unit, the default explanation of the tag and how many
- * rounds it lasts. Jutsu follow the same rules, with `itemType: "JUTSU"` as their use.
- * `stat` and `value` name the same in plain, neutral words: "Damage" and
+ * rounds it lasts. `stat` and `value` name the same in plain, neutral words: "Damage" and
  * "27 Fire", "Pool cost" and "+60%, 2 rounds". With `use`, effects a weapon or consumable
  * puts on its target are named as the opponent's. What neither says stands in `facts`.
+ * The effects of a jutsu get their numbers and facts here and their words from
+ * `compareJutsuEffects`.
  */
 export const effectRows = (
   effects: ZodAllTags[],
@@ -171,8 +174,8 @@ export const effectRows = (
         : [...scope.generalTypes, ...(isDamage ? [] : scope.elements)],
       stat: isOnOpponent ? `Opponent's ${lowerFirst(name)}` : name,
       amounts,
-      value: valueText(scope, power, unit, rounds, amounts, false, use?.locale),
-      fullValue: valueText(scope, power, unit, rounds, amounts, true, use?.locale),
+      value: valueText(scope, power, unit, rounds, amounts, false),
+      fullValue: valueText(scope, power, unit, rounds, amounts, true),
       counted: countedText(tag),
       facts: [...growth, ...facts],
       reach: [
@@ -332,8 +335,7 @@ const describe = (
     const highest =
       generals.includes("Highest") &&
       `${POSSESSIVES[bearer]} highest general is ${change}`;
-    if (highest && stats.length === 0)
-      return highest.charAt(0).toUpperCase() + highest.slice(1);
+    if (highest && stats.length === 0) return upperFirst(highest);
     const named = `${bearer === "you" ? "You have" : `The ${bearer} has`} ${change} ${
       stats.length > 0 ? formatConjunctionList(stats) : "stats"
     }`;
@@ -389,7 +391,6 @@ const effectFacts = (
   const isJutsu = use?.itemType === "JUTSU";
   const facts = [
     isUsed &&
-      !isJutsu &&
       tag.target === "SELF" &&
       use?.target !== "SELF" &&
       !namesBearer(tag.type) &&
@@ -790,7 +791,6 @@ const valueText = (
   rounds: number | undefined,
   amounts: string[],
   isFull: boolean,
-  locale?: string,
 ) => {
   const isDamage = DAMAGE_TYPES.includes(tag.type);
   const elements =
@@ -824,7 +824,7 @@ const valueText = (
       ? ""
       : isAdjustment(tag.type)
         ? signed(tag.type.startsWith("decrease") ? -power : power)
-        : power.toLocaleString(locale);
+        : power.toLocaleString();
   const main = [
     amount && `${amount}${unit === "%" ? "%" : ""}`,
     // "24 in 5 elements": an amount and a count never stand side by side.
@@ -874,7 +874,7 @@ const statName = (type: string) => {
   if (!isAdjustment(type)) return effectLabel(type);
   const what = type.replace(/^(increase|decrease)/, "");
   const word = STAT_WORDS[what] ?? EFFECT_WORDS[what] ?? what;
-  return word.charAt(0).toUpperCase() + word.slice(1);
+  return upperFirst(word);
 };
 
 /** Effects that raise or lower a stat, and so show a sign; those with own names do not. */
@@ -882,8 +882,6 @@ const isAdjustment = (type: string) =>
   /^(increase|decrease)/.test(type) && !(type in EFFECT_NAMES);
 
 const signed = (value: number) => (value < 0 ? `\u2212${-value}` : `+${value}`);
-
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 export const roundsText = (value: number) =>
   value <= 0 ? "None" : value === 1 ? "1 round" : `${value} rounds`;
@@ -1105,8 +1103,8 @@ const UNJUDGED_TYPES = [
   "weakness",
 ];
 
-/** Items and jutsu act on their target when used; worn gear acts on its wearer. */
-const USED_ITEM_TYPES: string[] = ["WEAPON", "CONSUMABLE", "OTHER", "JUTSU"];
+/** Items that act on their target when used; worn gear acts on its wearer. */
+const USED_ITEM_TYPES: string[] = ["WEAPON", "CONSUMABLE", "OTHER"];
 
 const OPPONENT_TARGETS: string[] = ["OPPONENT", "OTHER_USER"];
 
@@ -1272,16 +1270,16 @@ type ItemCosts = Pick<
   | "healthCostReducePerLvl"
 >;
 
-/** How an item or jutsu is used, which decides whose stats its effects touch. */
+/** How an item is used, which decides whose stats its effects touch. */
 type ItemUse = {
-  /** The type of the item, or "JUTSU". */
+  /** The type of the item, or "JUTSU" for the numbers and facts of a jutsu's effects. */
   itemType?: string;
   target?: string | null;
   /** Bars an item from being used in battle; worn gear and crystals act regardless. */
   preventBattleUsage?: boolean;
   /** The kind of item a crystal can be set in. */
   crystalTargetTypes?: string | null;
-  /** Whose way of writing numbers `amount` and `value` follow; the browser's without one. */
+  /** Whose way of writing numbers `amounts` follow; the browser's without one. */
   locale?: string;
 };
 

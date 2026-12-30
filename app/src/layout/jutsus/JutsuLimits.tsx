@@ -65,7 +65,7 @@ export function JutsuLimits({
                   pinned === key && "border-current/60",
                   next?.isTouched && "border-current/60",
                   count >= max &&
-                    "border-orange-900/50 font-bold text-orange-900 dark:border-warning/50 dark:text-warning",
+                    "dark:border-warning/50 dark:text-warning border-orange-900/50 font-bold text-orange-900",
                   count > max &&
                     "border-destructive bg-destructive/15 text-red-900 dark:text-red-300",
                 )}

@@ -11,7 +11,9 @@ import {
   humanizeConstant,
   humanizeIdentifier,
   indefiniteArticle,
+  lowerFirst,
   stripHtmlPreview,
+  upperFirst,
 } from "@/utils/string";
 
 describe("content indefinite articles", () => {
@@ -27,6 +29,12 @@ describe("content indefinite articles", () => {
   ])("describes %s content using %s", (word, article) => {
     expect(indefiniteArticle(word)).toBe(article);
   });
+});
+
+it("changes only the first letter", () => {
+  expect(upperFirst("scales with Strength")).toBe("Scales with Strength");
+  expect(lowerFirst("Area: PVP line")).toBe("area: PVP line");
+  expect([upperFirst(""), lowerFirst("")]).toEqual(["", ""]);
 });
 
 describe("stripHtmlPreview", () => {

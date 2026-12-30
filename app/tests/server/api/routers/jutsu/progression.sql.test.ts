@@ -98,7 +98,12 @@ describeWithDatabase("Elite Jonin jutsu progression", () => {
   it("transfers out of level 30 but never into a recipient past 25", async () => {
     const caller = await callerFor(jutsuRouter, USER);
     await caller.adjustUserJutsu({ userId: USER, jutsuId: "elite", level: 30 });
-    const input = { fromJutsuId: "elite", toJutsuId: "target", transferLevels: 1 };
+    const input = {
+      fromJutsuId: "elite",
+      toJutsuId: "target",
+      transferLevels: 1,
+      expectedCost: 0,
+    };
     expect((await caller.transferLevel(input)).success).toBe(true);
     expect((await caller.transferLevel(input)).success).toBe(false);
     expect((await caller.transferLevel({ ...input, toJutsuId: "elite" })).success).toBe(
@@ -117,7 +122,12 @@ describeWithDatabase("Elite Jonin jutsu progression", () => {
     const caller = await callerFor(jutsuRouter, USER);
     const results = await Promise.all(
       ["elite", "ordinary"].map((fromJutsuId) =>
-        caller.transferLevel({ fromJutsuId, toJutsuId: "target", transferLevels: 1 }),
+        caller.transferLevel({
+          fromJutsuId,
+          toJutsuId: "target",
+          transferLevels: 1,
+          expectedCost: 0,
+        }),
       ),
     );
     expect(results.filter((result) => result.success)).toHaveLength(1);

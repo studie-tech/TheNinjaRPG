@@ -12,23 +12,23 @@ import { cn } from "@/libs/shadui";
  */
 export function JutsuBarStatus({
   loadout,
-  training,
+  refusal,
+  outcome,
   chosen,
   targets,
-  openId,
 }: {
   loadout: JutsuLoadoutControl;
-  training: Pick<JutsuTraining, "outcome">;
+  /** Why the last change was not made, unless the details told it. */
+  refusal: JutsuLoadoutControl["refusal"];
+  /** What came of the last training, unless the details told it. */
+  outcome: JutsuTraining["outcome"];
   /** The jutsu a place is being chosen for. */
   chosen: UserJutsuWithRelations | undefined;
   /** The jutsu in the slots. */
   targets: UserJutsuWithRelations[];
-  /** The opened jutsu, whose details explain its refusals themselves. */
-  openId: string | null;
 }) {
-  const { refusal, equipped, maxEquip } = loadout;
-  // While a place is chosen the player looks here, not at the details.
-  if (refusal && (chosen || refusal.change.jutsuId !== openId))
+  const { equipped, maxEquip } = loadout;
+  if (refusal)
     return (
       <p
         role="alert"
@@ -37,9 +37,7 @@ export function JutsuBarStatus({
         {refusal.message}
       </p>
     );
-  const { outcome } = training;
-  if (outcome && !chosen && isToldOutside(outcome, openId))
-    return <TrainingOutcome outcome={outcome} />;
+  if (outcome && !chosen) return <TrainingOutcome outcome={outcome} />;
   return (
     <StatusText isQuestion={!!chosen}>
       {chosen
@@ -52,16 +50,10 @@ export function JutsuBarStatus({
 }
 
 /** The foot of a window without a loadout: a rim, and what became of a training. */
-export function JutsuTrainingFoot({
-  outcome,
-  openId,
-}: {
-  outcome: JutsuTraining["outcome"];
-  openId: string | null;
-}) {
+export function JutsuTrainingFoot({ outcome }: { outcome: JutsuTraining["outcome"] }) {
   return (
     <div className="shrink-0 px-[12px] py-[4px]">
-      {outcome && isToldOutside(outcome, openId) && (
+      {outcome && (
         <div className="py-[5px]">
           <TrainingOutcome outcome={outcome} />
         </div>
@@ -69,12 +61,6 @@ export function JutsuTrainingFoot({
     </div>
   );
 }
-
-/** The opened jutsu explains its refusals itself. */
-const isToldOutside = (
-  { success, jutsuId }: NonNullable<JutsuTraining["outcome"]>,
-  openId: string | null,
-) => success || jutsuId !== openId;
 
 function TrainingOutcome({
   outcome: { success, message },

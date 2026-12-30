@@ -161,7 +161,7 @@ describe("an opened jutsu", () => {
       selector: string,
     ) {
       return selector !== ":focus-visible" && matches.call(this, selector);
-    });
+    } as typeof matches);
     const panel = await openTile("Gale");
     expect(within(panel).getByRole("heading", { name: "Gale" })).toBeTruthy();
     expect(within(panel).getByText("Taijutsu")).toBeTruthy();
@@ -657,7 +657,7 @@ describe("the actions", () => {
   // The uploader needs more of a browser than the tests have.
   beforeEach(
     () =>
-      void vi.spyOn(uploadButton, "LazyUploadButton").mockImplementation(() => null),
+      void vi.spyOn(uploadButton, "LazyUploadButton").mockImplementation(() => <i />),
   );
 
   it("forgets a jutsu, closes its details and patches the list without a read", async () => {

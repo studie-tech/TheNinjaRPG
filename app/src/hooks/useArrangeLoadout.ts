@@ -41,9 +41,12 @@ export const useArrangeLoadout = (
     user: prepareUserUpdate(),
   });
 
-  /** An active loadout beyond the player's allowance is missing from the list. */
+  /**
+   * An active loadout beyond the player's allowance is missing from the list, which can only
+   * be told once that was read.
+   */
   const isListed = (loadoutId: string) =>
-    !!utils.jutsu.getLoadouts.getData()?.some(({ id }) => id === loadoutId);
+    utils.jutsu.getLoadouts.getData()?.some(({ id }) => id === loadoutId) ?? true;
 
   /**
    * Show an unconfirmed state over the caches as `at` captured them. A cache that was being

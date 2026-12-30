@@ -21,6 +21,14 @@ export const capitalizeFirstLetter = (string: string) => {
   return string.charAt(0).toUpperCase() + string.slice(1).toLowerCase();
 };
 
+/** The text with a capital first letter and the rest as it is. */
+export const upperFirst = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The text with a small first letter and the rest as it is. */
+export const lowerFirst = (text: string) =>
+  text.charAt(0).toLowerCase() + text.slice(1);
+
 /** Join items as English prose with an Oxford comma: "a", "a and b", "a, b, and c". */
 export const formatConjunctionList = (items: readonly string[]) => {
   if (items.length <= 2) return items.join(" and ");

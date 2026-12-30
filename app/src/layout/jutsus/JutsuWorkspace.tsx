@@ -106,7 +106,10 @@ export function JutsuWorkspace({
     userItems,
     priorities: arePrioritiesKnown
       ? {
-          favoriteIds: favorites.favoriteJutsuIds ?? [],
+          // The catalogue leaves out owned ones.
+          favoriteIds: (favorites.favoriteJutsuIds ?? []).filter(
+            (id) => !userJutsus.some((row) => row.jutsuId === id),
+          ),
           trainingIds: [
             ...getTrainingJutsuIds(userJutsus, training.waiting, training.serverNow),
           ],

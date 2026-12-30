@@ -23,6 +23,8 @@ const jutsuWith = (
   overrides: Partial<Jutsu> = {},
 ) => makeJutsu({ effects, target, ...overrides });
 
+type BattleType = keyof typeof JUTSU_EFFECTS;
+
 const valuesOf = (rows: Pick<JutsuEffectRow, "from" | "to" | "tone">[]) =>
   rows.map(({ from, to, tone }) => [from, to, tone]);
 
@@ -59,6 +61,42 @@ describe("the groups of an effect", () => {
     expect(getJutsuEffectGroups(jutsuWith([effect], jutsuTarget))).toEqual([...groups]);
   });
 
+  it.each([
+    ["with damage", "damage", undefined, "OTHER_USER", true],
+    ["with a harm for enemies only", "clear", "ENEMIES", "OTHER_USER", true],
+    ["for any character", "damage", undefined, "CHARACTER", true],
+    ["with a harm that does nothing", "stun", undefined, "OTHER_USER", false],
+    ["with another buff", "heal", undefined, "OTHER_USER", false],
+    ["for an ally", "damage", undefined, "ALLY", false],
+    ["on the ground", "damage", "ENEMIES", "GROUND", false],
+  ] as const)(
+    "tells whether a buff on the target %s is a drawback",
+    (_name, type, friendlyFire, target, isDrawback) => {
+      const buff = makeTag("increasedamagegiven", { power: 10, powerPerLevel: 1 });
+      const other = makeTag(type, { friendlyFire, target: "INHERIT", rounds: 0 });
+      const jutsu = jutsuWith([buff, other], target);
+      const [row] = compareJutsuEffects(jutsu, 1, 2);
+      expect(row).toMatchObject(
+        isDrawback
+          ? { mark: "Drawback", tone: "worse" }
+          : { mark: "Boost", tone: "better" },
+      );
+      expect(getJutsuEffectGroups(jutsu).includes("Boost")).toBe(!isDrawback);
+    },
+  );
+
+  it("keeps a buff on the player beside a harm for the target", () => {
+    const own = makeTag("increasestat", { target: "SELF" });
+    const jutsu = jutsuWith([own, makeTag("damage")], "OTHER_USER");
+    expect(getJutsuEffectGroups(jutsu)).toEqual(["Damage", "Boost"]);
+    // What the player suffers does not make the target an opponent.
+    const recoil = makeTag("recoil", { target: "SELF", rounds: 2 });
+    const given = makeTag("increasestat", { target: "INHERIT" });
+    expect(getJutsuEffectGroups(jutsuWith([recoil, given], "OTHER_USER"))).toEqual([
+      "Boost",
+    ]);
+  });
+
   it("follows who an area effect spares", () => {
     const onGround = (friendlyFire: "ENEMIES" | "FRIENDLY") =>
       getJutsuEffectGroups(
@@ -71,6 +109,39 @@ describe("the groups of an effect", () => {
     expect(getJutsuEffectGroups(jutsuWith([summon], "EMPTY_GROUND"))).toEqual([
       "Summon",
     ]);
+  });
+
+  it("puts each type in its group", () => {
+    const types = JUTSU_EFFECT_GROUPS.map((group) =>
+      getJutsuGroupEffectTypes(group).sort().join(" "),
+    );
+    expect(types).toEqual([
+      "damage elementaldamage onehitkill pierce",
+      "absorb barrier cleanse clearprevent consume debuffprevent decreaseaggro decreasedamagetaken diffuse finalstand heal immunity increaseaggro increaseheal onehitkillprevent parry reflect sealprevent shield siphon stealth stunprevent",
+      "activatesagemode copy curse decreasecooldown decreasepoolcost increasedamagegiven increasemastery increasemaxpools increasepotency increaserange increasestat injectjutsus lifesteal timedilation vamp",
+      "afterburn buffprevent cleanseprevent clear decreasedamagegiven decreaseheal decreasemastery decreasemaxpools decreasepotency decreasestat drain healprevent increasecooldown increasedamagetaken increasepoolcost mirror poison recoil seal weakness wound",
+      "disarm elementalseal fleeprevent moveprevent puppet redirection stun summonprevent swap timecompression",
+      "clone summon",
+    ]);
+  });
+
+  it("knows on which side each type is a drawback", () => {
+    const drawbacks = (target: "SELF" | "INHERIT") =>
+      Object.keys(SENTENCES)
+        .filter((type) => {
+          const effect = makeTag(type as BattleType, { target } as never) as ZodAllTags;
+          return (
+            compareJutsuEffects(jutsuWith([effect]), 1, null)[0]?.mark === "Drawback"
+          );
+        })
+        .sort()
+        .join(" ");
+    expect(drawbacks("SELF")).toBe(
+      "afterburn buffprevent cleanseprevent clear damage decreasedamagegiven decreaseheal decreasemastery decreasemaxpools decreasepotency decreasestat disarm drain elementaldamage elementalseal fleeprevent healprevent increasecooldown increasedamagetaken increasepoolcost moveprevent onehitkill pierce poison puppet recoil redirection rob seal stun summonprevent timecompression weakness wound",
+    );
+    expect(drawbacks("INHERIT")).toBe(
+      "absorb activatesagemode cleanse clearprevent curse debuffprevent decreaseaggro decreasecooldown decreasedamagetaken decreasepoolcost diffuse finalstand flee heal immunity increaseaggro increasedamagegiven increaseheal increasemastery increasemaxpools increasepotency increaserange increasestat injectjutsus lifesteal onehitkillprevent parry reflect robprevent sealprevent shield siphon stealth stunprevent timedilation",
+    );
   });
 
   it("ignores stored effects of an unknown type", () => {
@@ -91,44 +162,450 @@ describe("the groups of an effect", () => {
   });
 });
 
+/** What each type says on the player and on a target, with the fields its words need. */
+const SENTENCES: Partial<
+  Record<BattleType, [you: string, target: string, fields?: Record<string, unknown>]>
+> = {
+  damage: [
+    "Deals damage to you with {n} power",
+    "Deals damage with {n} power",
+    { calculation: "formula" },
+  ],
+  elementaldamage: [
+    "Deals elemental damage to you with {n} power",
+    "Deals elemental damage with {n} power",
+    { calculation: "formula" },
+  ],
+  onehitkill: [
+    "{n} chance to defeat you at once",
+    "{n} chance to defeat the target at once",
+  ],
+  pierce: [
+    "Deals {n} piercing damage to you",
+    "Deals {n} piercing damage",
+    { calculation: "static" },
+  ],
+  absorb: [
+    "You recover {n} of the damage you take as health",
+    "The target recovers {n} of the damage they take as health",
+  ],
+  barrier: ["Raises a barrier of level {n}", "Raises a barrier of level {n}"],
+  cleanse: [
+    "{n} chance to remove negative effects from you",
+    "{n} chance to remove negative effects from the target",
+  ],
+  clearprevent: [
+    "{n} chance that your buffs cannot be cleared",
+    "{n} chance that the target's buffs cannot be cleared",
+  ],
+  consume: [
+    "Turns {n} of the damage you deal into a shield",
+    "Turns {n} of the damage you deal into a shield",
+  ],
+  debuffprevent: [
+    "{n} chance that new debuffs fail on you",
+    "{n} chance that new debuffs fail on the target",
+  ],
+  decreaseaggro: [
+    "The damage you deal creates {n} less enmity",
+    "The damage the target deals creates {n} less enmity",
+    { aggroMode: "GENERATION" },
+  ],
+  decreasedamagetaken: ["You take {n} less damage", "The target takes {n} less damage"],
+  diffuse: [
+    "Puts off {n} of the damage you take",
+    "Puts off {n} of the damage the target takes",
+  ],
+  finalstand: [
+    "{n} chance that you cannot fall below 1 health",
+    "{n} chance that the target cannot fall below 1 health",
+  ],
+  heal: [
+    "You recover {n} health",
+    "The target recovers {n} health",
+    { calculation: "static" },
+  ],
+  immunity: [
+    "New stun prevention has no effect on you",
+    "New stun prevention has no effect on the target",
+    { blocks: "stunprevent" },
+  ],
+  increaseaggro: [
+    "Raises your enmity by {n}",
+    "Raises the target's enmity by {n}",
+    { aggroMode: "ENMITY" },
+  ],
+  increaseheal: ["You heal for {n} more", "The target heals for {n} more"],
+  onehitkillprevent: [
+    "{n} chance that you cannot be killed in one hit",
+    "{n} chance that the target cannot be killed in one hit",
+  ],
+  parry: [
+    "You avoid {n} of the damage you take and send it back",
+    "The target avoids {n} of the damage they take and sends it back",
+  ],
+  reflect: [
+    "Sends back {n} of the damage you take",
+    "Sends back {n} of the damage the target takes",
+  ],
+  sealprevent: [
+    "{n} chance that your bloodline cannot be sealed",
+    "{n} chance that the target's bloodline cannot be sealed",
+  ],
+  shield: ["{n} chance to give you a shield", "{n} chance to give the target a shield"],
+  siphon: [
+    "Turns {n} of the damage you take into a shield",
+    "Turns {n} of the damage the target takes into a shield",
+  ],
+  stealth: ["{n} chance to hide you", "{n} chance to hide the target"],
+  stunprevent: [
+    "{n} chance that you cannot be stunned",
+    "{n} chance that the target cannot be stunned",
+  ],
+  activatesagemode: ["Puts you in sage mode", "Puts you in sage mode"],
+  copy: [
+    "{n} chance to copy up to 4 of the target's buffs to yourself",
+    "{n} chance to copy up to 4 of the target's buffs to yourself",
+  ],
+  curse: [
+    "Stores {n} of the damage you deal and take, and heals half of it at the end",
+    "Stores {n} of the damage the target deals and takes, and heals half of it at the end",
+  ],
+  decreasecooldown: [
+    "Lowers your clear cooldown by {n}",
+    "Lowers the target's clear cooldown by {n}",
+    { actionsAffected: ["clear"] },
+  ],
+  decreasepoolcost: [
+    "Your actions cost {n} less chakra",
+    "The target's actions cost {n} less chakra",
+    { poolsAffected: ["Chakra"] },
+  ],
+  increasedamagegiven: ["You deal {n} more damage", "The target deals {n} more damage"],
+  increasemastery: [
+    "Raises your Ninjutsu and Taijutsu mastery by {n}",
+    "Raises the target's Ninjutsu and Taijutsu mastery by {n}",
+    { masteryTypes: ["Ninjutsu", "Taijutsu"] },
+  ],
+  increasemaxpools: [
+    "Raises your maximum health by {n}",
+    "Raises the target's maximum health by {n}",
+  ],
+  increasepotency: [
+    "Strengthens damage effects of your jutsu by {n} power",
+    "Strengthens damage effects of the target's jutsu by {n} power",
+    { affectedTag: ["damage"] },
+  ],
+  increaserange: [
+    "Raises your basic attack and move range by {n}",
+    "Raises the target's basic attack and move range by {n}",
+    { actionsAffected: ["basicAttack", "move"] },
+  ],
+  increasestat: [
+    "Raises your offence and Speed by {n}",
+    "Raises the target's offence and Speed by {n}",
+    { direction: "offence", generalTypes: ["Speed"] },
+  ],
+  injectjutsus: [
+    "Gives you 2 more jutsu to use",
+    "Gives the target 2 more jutsu to use",
+    { jutsuIds: ["a", "b"] },
+  ],
+  lifesteal: [
+    "You heal for {n} of the damage you deal",
+    "The target heals for {n} of the damage they deal",
+  ],
+  timedilation: [
+    "{n} chance that your jutsu cost 10 AP less",
+    "{n} chance that the target's jutsu cost 10 AP less",
+  ],
+  vamp: [
+    "Heals you for {n} of the damage it deals",
+    "Heals you for {n} of the damage it deals",
+  ],
+  afterburn: [
+    "You take {n} of incoming damage again as afterburn",
+    "The target takes {n} of incoming damage again as afterburn",
+  ],
+  buffprevent: [
+    "{n} chance that new buffs fail on you",
+    "{n} chance that new buffs fail on the target",
+  ],
+  cleanseprevent: [
+    "{n} chance that you cannot be cleansed",
+    "{n} chance that the target cannot be cleansed",
+  ],
+  clear: ["{n} chance to clear your buffs", "{n} chance to clear the target's buffs"],
+  decreasedamagegiven: ["You deal {n} less damage", "The target deals {n} less damage"],
+  decreaseheal: ["You heal for {n} less", "The target heals for {n} less"],
+  decreasemastery: [
+    "Lowers your Sage mastery by {n}",
+    "Lowers the target's Sage mastery by {n}",
+    { masteryTypes: ["Sage"] },
+  ],
+  decreasemaxpools: [
+    "Lowers your maximum chakra and stamina by {n}",
+    "Lowers the target's maximum chakra and stamina by {n}",
+    { poolsAffected: ["Chakra", "Stamina"] },
+  ],
+  decreasepotency: [
+    "Weakens most effects of your jutsu by {n} power",
+    "Weakens most effects of the target's jutsu by {n} power",
+    { affectedTag: ["all"] },
+  ],
+  decreasestat: [
+    "Lowers your defence and two main generals by {n}",
+    "Lowers the target's defence and two main generals by {n}",
+    { direction: "defence", generalTypes: ["Highest"] },
+  ],
+  drain: [
+    "You lose {n} of your maximum chakra",
+    "The target loses {n} of their maximum chakra",
+    { poolsAffected: ["Chakra"], calculation: "percentage" },
+  ],
+  healprevent: [
+    "{n} chance that new healing fails on you",
+    "{n} chance that new healing fails on the target",
+  ],
+  increasecooldown: [
+    "Raises your basic attack cooldown by {n}",
+    "Raises the target's basic attack cooldown by {n}",
+    { actionsAffected: ["basicAttack"] },
+  ],
+  increasedamagetaken: ["You take {n} more damage", "The target takes {n} more damage"],
+  increasepoolcost: [
+    "Your actions cost {n} more chakra and stamina",
+    "The target's actions cost {n} more chakra and stamina",
+    { poolsAffected: ["Stamina", "Chakra"] },
+  ],
+  mirror: [
+    "{n} chance to copy up to 4 of your debuffs to the target",
+    "{n} chance to copy up to 4 of your debuffs to the target",
+  ],
+  poison: [
+    "You take {n} of the chakra and stamina you spend as damage",
+    "The target takes {n} of the chakra and stamina they spend as damage",
+  ],
+  recoil: [
+    "You are hurt by {n} of the damage you deal",
+    "The target is hurt by {n} of the damage they deal",
+  ],
+  seal: [
+    "{n} chance to seal your bloodline",
+    "{n} chance to seal the target's bloodline",
+  ],
+  weakness: [
+    "{n} chance that certain hits deal you 2 times the damage",
+    "{n} chance that certain hits deal the target 2 times the damage",
+    { dmgModifier: 2 },
+  ],
+  wound: [
+    "You take {n} of this jutsu's damage again",
+    "The target takes {n} of this jutsu's damage again",
+  ],
+  disarm: ["{n} chance to disarm you", "{n} chance to disarm the target"],
+  elementalseal: [
+    "{n} chance that you cannot use elemental jutsu that cost 60 AP",
+    "{n} chance that the target cannot use elemental jutsu that cost 60 AP",
+  ],
+  fleeprevent: [
+    "{n} chance that you cannot flee",
+    "{n} chance that the target cannot flee",
+  ],
+  moveprevent: [
+    "{n} chance to hold you in place",
+    "{n} chance to hold the target in place",
+  ],
+  puppet: [
+    "{n} chance to take control of you",
+    "{n} chance to take control of the target",
+  ],
+  redirection: [
+    "Pulls the target closer by up to {n} tiles",
+    "Pulls the target closer by up to {n} tiles",
+  ],
+  stun: [
+    "{n} chance to stun you",
+    "{n} chance to stun the target",
+    { apReduction: 20 },
+  ],
+  summonprevent: [
+    "{n} chance that you cannot summon",
+    "{n} chance that the target cannot summon",
+  ],
+  swap: [
+    "{n} chance to swap places with the target",
+    "{n} chance to swap places with the target",
+  ],
+  timecompression: [
+    "{n} chance that your jutsu cost 10 AP more",
+    "{n} chance that the target's jutsu cost 10 AP more",
+  ],
+  clone: [
+    "Creates a clone with {n} of your stats",
+    "Creates a clone with {n} of your stats",
+  ],
+  summon: [
+    "Summons an ally with {n} of its own stats",
+    "Summons an ally with {n} of its own stats",
+  ],
+  flee: [
+    "{n} chance to leave the battle",
+    "{n} chance that the target leaves the battle",
+  ],
+  move: ["Moves you across the battlefield", "Moves you across the battlefield"],
+  rob: ["{n} chance to rob your ryo", "{n} chance to rob the target's ryo"],
+  robprevent: [
+    "{n} chance that you cannot be robbed",
+    "{n} chance that the target cannot be robbed",
+  ],
+};
+
+/** The same types with other fields, where those change the words. */
+const VARIANTS: [BattleType, Record<string, unknown>, string][] = [
+  ["damage", { calculation: "static" }, "Deals {n} damage"],
+  ["elementaldamage", { calculation: "static" }, "Deals {n} elemental damage"],
+  ["pierce", { calculation: "formula" }, "Deals piercing damage with {n} power"],
+  [
+    "increaseaggro",
+    { aggroMode: "GENERATION" },
+    "The damage the target deals creates {n} more enmity",
+  ],
+  ["decreaseaggro", { aggroMode: "ENMITY" }, "Lowers the target's enmity by {n}"],
+  ["redirection", { direction: "push" }, "Pushes the target away by up to {n} tiles"],
+  [
+    "heal",
+    { calculation: "percentage", poolsAffected: ["Stamina", "Health"] },
+    "The target recovers {n} of their maximum health and stamina",
+  ],
+  [
+    "heal",
+    { calculation: "static", poolsAffected: ["Stamina", "Health"] },
+    "The target recovers {n} each of health and stamina",
+  ],
+  [
+    "drain",
+    { calculation: "static", poolsAffected: ["Health"] },
+    "The target loses {n} health",
+  ],
+  [
+    "absorb",
+    { poolsAffected: ["Chakra", "Stamina"] },
+    "The target recovers {n} of the damage they take, split into chakra and stamina",
+  ],
+  [
+    "increasestat",
+    { direction: "both", generalTypes: [] },
+    "Raises the target's offence and defence by {n}",
+  ],
+  [
+    "increasestat",
+    {
+      direction: "none",
+      generalTypes: ["Willpower", "Strength", "Speed", "Intelligence"],
+    },
+    "Raises the target's generals by {n}",
+  ],
+  [
+    "decreasestat",
+    { direction: "both", generalTypes: ["Speed", "Highest"] },
+    "Lowers the target's offence, defence, Speed, and two main generals by {n}",
+  ],
+  [
+    "decreasestat",
+    {
+      direction: "offence",
+      generalTypes: ["Strength", "Highest", "Intelligence", "Willpower", "Speed"],
+    },
+    "Lowers the target's offence and generals by {n}, the two main ones twice",
+  ],
+  [
+    "increasepotency",
+    { affectedTag: ["damage"], affectedElements: ["Fire"], calculation: "percentage" },
+    "Strengthens damage effects of the target's Fire jutsu by {n}",
+  ],
+  ["increasepoolcost", { poolsAffected: [] }, "Does nothing in battle"],
+  ["weakness", { dmgModifier: 1 }, "Does nothing in battle"],
+  ["injectjutsus", { jutsuIds: [] }, "Does nothing in battle"],
+];
+
 describe("the sentences of the effects", () => {
-  it("make a whole sentence for every effect, on the player as on a target", () => {
-    const types = Object.keys(JUTSU_EFFECTS) as (keyof typeof JUTSU_EFFECTS)[];
-    for (const type of types) {
-      if (JUTSU_EFFECTS[type].isOutsideBattle) continue;
-      for (const target of ["SELF", "INHERIT"] as const) {
-        const [row] = compareJutsuEffects(jutsuWith([makeTag(type, { target })]), 1, 2);
-        const text = row ? fillJutsuSentence(row) : "";
-        expect(text, type).toMatch(/^[A-Z0-9].* .*[^.]$/);
-        expect(text, type).not.toContain("{");
-      }
-    }
+  const sentenceWith = (
+    type: BattleType,
+    fields: Record<string, unknown>,
+    target: "SELF" | "INHERIT",
+  ) => {
+    const effect = makeTag(type, { ...fields, target } as never) as ZodAllTags;
+    return compareJutsuEffects(jutsuWith([effect]), 1, null)[0]?.sentence;
+  };
+
+  it("cover every type that does something in battle", () => {
+    const inBattle = tagTypes.filter(
+      (type) => !JUTSU_EFFECTS[type as BattleType].isOutsideBattle,
+    );
+    expect(Object.keys(SENTENCES).sort()).toEqual([...inBattle].sort());
   });
 
-  it("say whom an effect touches and set its strength in", () => {
-    const effects = [
-      makeTag("decreasedamagetaken", { target: "SELF", power: 20 }),
-      makeTag("increasedamagetaken", { power: 20, rounds: 2 }),
-      makeTag("recoil", { target: "SELF", power: 10 }),
-      makeTag("increasestat", {
-        target: "SELF",
-        power: 25,
+  it.each(Object.entries(SENTENCES))("%s", (type, [you, target, fields = {}]) => {
+    expect(sentenceWith(type as BattleType, fields, "SELF")).toBe(you);
+    expect(sentenceWith(type as BattleType, fields, "INHERIT")).toBe(target);
+  });
+
+  it.each(VARIANTS)("%s with %j", (type, fields, sentence) => {
+    expect(sentenceWith(type, fields, "INHERIT")).toBe(sentence);
+  });
+
+  it("name whom an effect on the ground takes", () => {
+    const rowFor = (friendlyFire: "ALL" | "FRIENDLY" | "ENEMIES" | undefined) => {
+      const effect = makeTag("decreasestat", {
         direction: "offence",
-        generalTypes: ["Strength"],
-      }),
-      makeTag("damage", { calculation: "static", power: 50, powerPerLevel: 0 }),
-    ];
-    const rows = compareJutsuEffects(jutsuWith(effects), 1, null);
-    expect(
-      rows.map(fillJutsuSentence).map((text) => text.replace(/[\d.]+/, "N")),
-    ).toEqual([
-      "You take N% less damage",
-      "The target takes N% more damage",
-      "You are hurt by N% of the damage you deal",
-      "Raises your offence and Strength by N%",
-      "Deals N damage",
+        generalTypes: [],
+        friendlyFire,
+        rounds: 1,
+      });
+      return compareJutsuEffects(jutsuWith([effect], "GROUND"), 1, null)[0];
+    };
+    expect(rowFor("FRIENDLY")?.sentence).toBe("Lowers each ally's offence by {n}");
+    expect(rowFor("FRIENDLY")?.facts).toContain("You count as an ally");
+    expect(rowFor("ENEMIES")?.sentence).toBe("Lowers each opponent's offence by {n}");
+    expect(rowFor("ENEMIES")?.facts).not.toContain("You count as an ally");
+    for (const friendlyFire of ["ALL", undefined] as const)
+      expect(rowFor(friendlyFire)?.sentence).toBe("Lowers everyone's offence by {n}");
+    expect(rowFor("ALL")?.notes).toEqual([
+      "This round and the next, on the tiles it hits",
     ]);
-    expect(rows[1]?.notes).toEqual(["For the next 2 rounds"]);
+  });
+
+  it("explain the main generals once, where they come first", () => {
+    const damage = makeTag("damage", {
+      calculation: "formula",
+      generalTypes: ["Highest"],
+      powerPerLevel: 0,
+    });
+    const idle = makeTag("increasestat", { generalTypes: ["Highest"], rounds: 0 });
+    const rows = compareJutsuEffects(
+      // The first names them as well, but does nothing.
+      jutsuWith([idle, damage, { ...damage }]),
+      1,
+      null,
+    );
+    expect(rows.map(({ facts }) => facts)).toEqual([
+      [],
+      [
+        "The main generals are the two chosen in the battle settings, or else the highest",
+      ],
+      [],
+    ]);
+  });
+
+  it("take in the strength of their level", () => {
+    const effect = makeTag("decreasedamagetaken", {
+      target: "SELF",
+      power: 20,
+      powerPerLevel: 1,
+    });
+    const [row] = compareJutsuEffects(jutsuWith([effect]), 5, null);
+    expect(row && fillJutsuSentence(row)).toBe("You take 25% less damage");
   });
 
   it("offer no better level and nothing more to say for an effect that does nothing", () => {
@@ -151,25 +628,6 @@ describe("the sentences of the effects", () => {
       notes: [],
       changed: false,
     });
-  });
-
-  it("set one strength in for everything a stat change moves", () => {
-    const texts = [
-      makeTag("decreasestat", {
-        power: 10,
-        direction: "both",
-        generalTypes: ["Speed", "Highest"],
-      }),
-      makeTag("increasestat", {
-        power: 10,
-        direction: "none",
-        generalTypes: ["Strength", "Speed", "Willpower", "Intelligence"],
-      }),
-    ].map((effect) => compareJutsuEffects(jutsuWith([effect]), 1, null)[0]?.sentence);
-    expect(texts).toEqual([
-      "Lowers the target's offence, defence, Speed, and two highest generals by {n}",
-      "Raises the target's generals by {n}",
-    ]);
   });
 
   it("name the damage a modifier is limited to", () => {
@@ -265,13 +723,12 @@ describe("comparing two levels", () => {
     ]);
   });
 
-  it("gives every row its own key and the full effect at the first level", () => {
+  it("gives every row its own key and its type", () => {
     const twice = jutsuWith([makeTag("damage"), makeTag("damage")]);
     const rows = compareJutsuEffects(twice, 3, 4);
     expect(new Set(rows.map(({ key }) => key)).size).toBe(2);
     const [pierce] = compareJutsuEffects(thunderboltSpear, 2, 4);
-    expect(pierce?.effect?.power).toBe(38.8);
-    expect(pierce?.effect?.description).toBe("Deals piercing damage to target");
+    expect(pierce).toMatchObject({ type: "pierce", from: "38.8" });
   });
 
   it("calls growth worse where the effect works against the player", () => {

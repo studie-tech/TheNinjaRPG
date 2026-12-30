@@ -216,6 +216,26 @@ describe("where training starts", () => {
     await waitFor(() => expect(screen.queryByText(/^In training/)).toBeNull());
   });
 
+  it("explains a refused removal of a level that cannot be trained from here", async () => {
+    server.grounds = { access: false, deniedMessage: "Travel there first." };
+    server.waiting = [wait("spark", 1)];
+    answers["jutsu.cancelQueuedTraining"] = () => ({
+      success: false,
+      message: "Training has begun",
+    });
+    await show();
+    press(/^Training queue|^In training|waiting/i);
+    const queue = await screen.findByRole("dialog", { name: "Training queue" });
+    press(/^Spark, level 1/, queue);
+    await waitFor(() => expect(!!details("Spark")).toBe(true));
+    press(/^Remove level 1 from the queue/, details("Spark")!);
+    await waitFor(() =>
+      expect(within(details("Spark")!).getByRole("alert").textContent).toBe(
+        "Training has begun",
+      ),
+    );
+  });
+
   it("waits without a reason while the place is being checked", async () => {
     server.grounds = { access: false };
     await showTrain();
@@ -491,6 +511,7 @@ describe("the list to learn", () => {
   });
 
   it("reads the catalogue only once it is shown, within the ranks in reach", async () => {
+    server.favorites = ["gale", "wave"];
     await show();
     expect(callsOf("jutsu.getAll")).toEqual([]);
     await showLearn({ isOpen: true });
@@ -498,7 +519,8 @@ describe("the list to learn", () => {
       {
         limit: 100,
         hideAi: true,
-        favoriteIds: ["gale"],
+        // Gale is a favorite as well, but owned.
+        favoriteIds: ["wave"],
         trainingIds: [],
         rank: ["STUDENT", "GENIN"],
         direction: "forward",
@@ -621,6 +643,26 @@ describe("the first-jutsu lesson", () => {
     );
     press("Owned");
     expect(marks()).toEqual(["tutorial-jutsu-learn"]);
+  });
+
+  it("leads back from another jutsu, which covers its own on phones", async () => {
+    setWidth(NARROW);
+    await show();
+    await waitFor(() => tile("Spark"));
+    await open("Spark");
+    expect(marks()).toContain("tutorial-jutsu-close");
+    fireEvent.click(document.getElementById("tutorial-jutsu-close")!);
+    expect(!!details("Spark")).toBe(false);
+    await open("Sonic Slash");
+    expect(marks()).not.toContain("tutorial-jutsu-close");
+  });
+
+  it("leads back to its own jutsu in Train when that is owned already", async () => {
+    setWidth(NARROW);
+    server.rows = [...server.rows, owned(TUTORIAL_JUTSU_ID, { name: "Sonic Slash" })];
+    await showTrain();
+    await open("Gale");
+    expect(marks()).toContain("tutorial-jutsu-close");
   });
 
   it("holds other jutsu back and closes once its own is learned", async () => {
