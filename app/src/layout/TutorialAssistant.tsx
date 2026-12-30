@@ -3664,25 +3664,26 @@ const findElementToHighlight = (
   rightSideBarOpen: boolean,
   revealId: string | undefined,
 ): HighlightTarget | null => {
+  const ids = step.elementIds ?? [];
+  // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
+  const findIn = (root: ParentNode) => {
+    for (const id of ids) {
+      const match = getUsableHighlightElement(id, root);
+      if (match) return match;
+    }
+    return null;
+  };
+
   let element: HTMLElement | null = null;
   const sidebarElement = rightSideBarRef.current;
-  if (
-    sidebarElement &&
-    rightSideBarOpen &&
-    step.requiresGameMenu &&
-    Array.isArray(step.elementIds)
-  ) {
+  if (sidebarElement && rightSideBarOpen && step.requiresGameMenu && ids.length) {
     // Try exact match first, then partial match if needed
     const foundElement =
-      step.elementIds
-        .map((id) => getUsableHighlightElement(id, sidebarElement))
-        .find(Boolean) ||
+      findIn(sidebarElement) ??
       Array.from(sidebarElement.querySelectorAll<HTMLElement>("[id]")).find(
         (el) =>
           isUsableHighlightRect(el.getBoundingClientRect()) &&
-          step.elementIds?.some(
-            (id) => id && el.id?.includes(id.replace("tutorial-", "")),
-          ),
+          ids.some((id) => id && el.id?.includes(id.replace("tutorial-", ""))),
       );
 
     if (foundElement && !isUnderModal(foundElement)) {
@@ -3690,13 +3691,12 @@ const findElementToHighlight = (
     }
   }
 
-  // A document lookup can measure duplicate controls and reveal collapsed page actions.
-  element ??=
-    step.elementIds?.map((id) => getUsableHighlightElement(id)).find(Boolean) ?? null;
-
+  element ??= findIn(document);
   if (!element) {
-    const actions = step.elementIds?.map(findCombatActionsTab).find(Boolean);
-    if (actions) return actions;
+    for (const id of ids) {
+      const actions = findCombatActionsTab(id);
+      if (actions) return actions;
+    }
     const revealed = getUsableHighlightElement(revealId);
     return revealed && { element: revealed, isRevealed: true };
   }
