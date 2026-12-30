@@ -232,11 +232,33 @@ export function fieldVisitUpdate(
   if (quest.hidden || hasEndDatePassed(quest.endsAt)) return;
   const step = getActiveObjective(quest, tracker);
   if (!field) {
+    if (!step || hasUnclaimedPredecessorReward(quest, tracker, step.id)) return;
+    if (quest.questType === "overworld" && step.task === "move_to_location") {
+      // Routes may converge. Only the reader whose answer started this leg can offer it.
+      const { objectives } = quest.content;
+      const { ids } = selectedObjectivePath(objectives, tracker);
+      const previous = objectives.find((o) => o.id === ids.at(-2));
+      if (
+        ids.at(-1) !== step.id ||
+        previous?.task !== "dialog" ||
+        previous.overworldPlacementId ||
+        !step.description
+      )
+        return;
+      const source = dialogueMeeting(quest, previous.id);
+      if (source?.readerQuestId && visit.post === `field:${source.readerQuestId}`)
+        return {
+          questId: quest.id,
+          title: quest.name,
+          message: step.description,
+          label: "Show route",
+        };
+      return;
+    }
     if (
-      step?.task !== "dialog" ||
+      step.task !== "dialog" ||
       step.overworldPlacementId ||
-      !step.nextObjectiveId?.length ||
-      hasUnclaimedPredecessorReward(quest, tracker, step.id)
+      !step.nextObjectiveId?.length
     )
       return;
     const next = dialogueMeeting(quest, step.id);

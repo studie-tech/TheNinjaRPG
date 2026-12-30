@@ -641,6 +641,61 @@ describe("private readers for item-started quests and events", () => {
         .letter.id,
     ).toBe("sail");
   });
+  it("offers a new overworld route only from the reader who sent the player", () => {
+    const speaker = { ...visit.meeting, objectives: ["depart"] };
+    const scene = { ...visit, meeting: { ...visit.meeting, speakers: [speaker] } };
+    const story = trackerQuest(
+      "chart",
+      [
+        question("terms", "depart"),
+        question("depart", "walk"),
+        {
+          id: "walk",
+          task: "move_to_location",
+          description: "Follow the cook through the gate.",
+          nextObjectiveId: "end",
+        },
+        { id: "end", task: "win_quest" },
+      ],
+      "overworld",
+      { consecutiveObjectives: true, content: { postDialogue: scene } },
+    );
+    const history = trackerUser([story]).userQuests;
+    const arrived = { id: "terms", done: true, selectedNextObjectiveId: "depart" };
+    const tracker = QuestTracker.parse({ id: "chart", goals: [arrived] });
+    const first = stageFieldVisit(shore, history, trackers, clear)!.story;
+    const second = stageFieldVisit(shore, history, [tracker], clear)!.story;
+    const saved = [
+      QuestTracker.parse({
+        id: "chart",
+        goals: [arrived, { id: "depart", done: true, selectedNextObjectiveId: "walk" }],
+      }),
+    ];
+    expect(fieldVisitUpdate(second, history, saved)).toMatchObject({
+      questId: "chart",
+      message: "Follow the cook through the gate.",
+      label: "Show route",
+    });
+    expect(fieldVisitUpdate(first, history, saved)).toBeUndefined();
+    expect(
+      fieldVisitUpdate({ ...second, returnToCard: true }, history, saved),
+    ).toBeUndefined();
+    expect(
+      fieldVisitUpdate(second, [{ ...history[0]!, id: "retry" }], saved),
+    ).toBeUndefined();
+    expect(
+      fieldVisitUpdate(second, history, [{ ...saved[0]!, failed: true }]),
+    ).toBeUndefined();
+    const def = history[0]!.quest;
+    const objectives = def.content.objectives.map((o) =>
+      o.id === "depart" ? { ...o, reward_money: 30 } : o,
+    );
+    const pending = { ...def, content: { ...def.content, objectives } };
+    expect(
+      fieldVisitUpdate(second, [{ ...history[0]!, quest: pending }], saved),
+    ).toBeUndefined();
+  });
+
   it("hands a saved story choice to a new speaker and closes the old shot", () => {
     const speaker = {
       ...visit.meeting,
