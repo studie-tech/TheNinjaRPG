@@ -19,7 +19,7 @@ export const WorldWarEndButton = ({
         aria-haspopup="dialog"
         variant="outline"
         size="sm"
-        className="border-amber-700 text-amber-600 hover:bg-amber-700/10"
+        className="text-warning border-amber-700 hover:bg-amber-700/10"
         disabled={adminEnd.isPending}
         onClick={() => adminEnd.setShowDialog(true)}
       >

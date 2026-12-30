@@ -375,7 +375,7 @@ export const WorldWarPanel = ({
                   key={p.id}
                   className={`rounded-lg border p-3 ${
                     isViewer ? "border-primary bg-primary/5" : "bg-popover"
-                  } ${isEliminated ? "opacity-60" : ""}`}
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -540,9 +540,7 @@ export const WorldWarPanel = ({
                     return (
                       <div
                         key={`${obj.villageId}-${obj.sector}`}
-                        className={`bg-popover rounded-lg border p-3 text-xs ${
-                          obj.destroyed ? "opacity-60" : ""
-                        }`}
+                        className="bg-popover rounded-lg border p-3 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           <span className="text-sm font-semibold">
