@@ -77,6 +77,8 @@ jobs:
       - name: Build next.js app
         run: ./node_modules/.bin/next build
         env:
+          # Leave room for Next.js while the native TypeScript compiler runs.
+          GOMEMLIMIT: 10GiB
           CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
 
