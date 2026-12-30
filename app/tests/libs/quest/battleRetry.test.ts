@@ -163,7 +163,7 @@ describe("start_battle loss and retry eligibility", () => {
       const result = getNewTrackers(
         user,
         [{ task: "start_battle", text, contentId: AI_ID }],
-        { questBattleSource: source },
+        { inWarTornSector: false, isWarParticipant: false, questBattleSource: source },
       );
       user.questData = structuredClone(result.trackers);
       const idle = getNewTrackers(user, [{ task: "any" }]);
