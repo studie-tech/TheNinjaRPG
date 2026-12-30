@@ -535,13 +535,24 @@ export function isParallelRecord(quest: EncounterQuest) {
 /** A home briefing can introduce field assignments without relocating their objectives. */
 export function supportsResidentBriefing(quest: EncounterQuest) {
   const { objectives } = quest.content;
+  // At a public lair the party shares the battle, never a choice or a trip home.
+  if (quest.teamEnabled)
+    return (
+      quest.questType === "event" &&
+      quest.consecutiveObjectives &&
+      !!quest.publicLocations &&
+      !quest.content.encounter &&
+      objectives.length === 1 &&
+      !!objectives[0]?.structureAssetId &&
+      !objectives[0].nextObjectiveId &&
+      isFixedBattle(objectives[0])
+    );
   return (
     quest.questType === "starter" ||
     quest.questType === "anbu" ||
     isParallelRecord(quest) ||
     (quest.questType === "event" &&
       quest.consecutiveObjectives &&
-      !quest.teamEnabled &&
       !quest.content.encounter &&
       (isFixedBattleRoute(objectives) ||
         (objectives.length === 1 && objectives[0]?.task === "pvp_kills")))
@@ -623,11 +634,16 @@ export function encounterProblem(quest: EncounterQuest) {
       return "Optional visits belong to starters, stories, events, ANBU assignments, medical and PvP missions, achievements, tiers and dailies without an assigned route.";
     const allowsGreetings =
       LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) && !isParallelRecord(quest);
-    if (allowsGreetings && (!quest.consecutiveObjectives || quest.teamEnabled))
-      return "Local greetings require a solo quest with consecutive objectives.";
+    const canBrief = supportsResidentBriefing(quest);
     if (
       allowsGreetings &&
-      !supportsResidentBriefing(quest) &&
+      (!quest.consecutiveObjectives ||
+        (quest.teamEnabled && !(visit.briefing && canBrief)))
+    )
+      return "Choose a consecutive solo quest or brief a team on one public battle.";
+    if (
+      allowsGreetings &&
+      !canBrief &&
       (visit.briefing || visit.ending || !visit.topics.length)
     )
       return "Choose local greetings without a separate briefing or ending.";

@@ -46,14 +46,20 @@ export function residentVillage(user: NonNullable<UserWithRelations>, quest?: Qu
 
 /** A local briefing can supply the story when the author leaves every illustrated scene empty. */
 export function hasBriefingNotes(
-  quest: Pick<Quest, "questType" | "consecutiveObjectives" | "teamEnabled" | "content">,
+  quest: Pick<
+    Quest,
+    | "questType"
+    | "consecutiveObjectives"
+    | "teamEnabled"
+    | "publicLocations"
+    | "content"
+  >,
 ) {
   const { content } = quest;
   return (
     !!content.postDialogue?.briefing &&
     supportsResidentBriefing(quest) &&
     quest.consecutiveObjectives &&
-    !quest.teamEnabled &&
     !content.encounter &&
     !content.sceneBackground &&
     !content.sceneCharacters?.length &&

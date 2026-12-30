@@ -146,6 +146,42 @@ describe("Optional resident posts", () => {
     run.content.sceneCharacters = ["watchman"];
     expect(hasBriefingNotes(run)).toBe(false);
   });
+  it("keeps a team’s public fight at its mark while each member can visit home", () => {
+    const route = trackerQuest(
+      quest.id,
+      [
+        {
+          id: "spar",
+          task: "defeat_opponents",
+          completionOutcome: "Win",
+          sectorType: "specific",
+          locationType: "specific",
+          sector: 51,
+          longitude: 6,
+          latitude: 7,
+          structureAssetId: "lair",
+        },
+      ],
+      "event",
+      {
+        consecutiveObjectives: true,
+        teamEnabled: true,
+        publicLocations: true,
+        content: { postDialogue: { ...visit, topics: visit.topics.slice(0, 1) } },
+      },
+    );
+    const run = trackerUser([route]).userQuests[0]!.quest;
+    expect(encounterProblem(run)).toBeUndefined();
+    expect(hasBriefingNotes(run)).toBe(true);
+    expect(residentStory(home, run, attempt, fresh)?.label).toBe("Practice");
+    expect(residentStory(home, run, receipt)?.label).toBe("Results");
+    expect(hasFieldNotes(run)).toBe(false);
+    expect(encounterProblem({ ...run, publicLocations: false })).toBeDefined();
+    run.content.objectives[0]!.structureAssetId = "";
+    expect(encounterProblem(run)).toBeDefined();
+    expect(hasBriefingNotes(run)).toBe(false);
+  });
+
   it("keeps a PvP report on the current assignment and preserves its win rules", () => {
     const report = trackerQuest(
       quest.id,
