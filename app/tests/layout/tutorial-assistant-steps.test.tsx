@@ -1597,6 +1597,8 @@ describe("mobile game menu", () => {
     const options = "tutorial-specialization-options";
     const form = "tutorial-stats-distribution";
     const ring = () => overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg");
+    const waitForRing = (transform: string) =>
+      waitFor(() => expect(ring()?.style.transform).toBe(transform));
     /** Shows a lesson at the form, with experience to spend. */
     const showForm = (id: string, extra: ReactNode, values: Partial<Profile> = {}) => {
       const index = TUTORIAL_STEPS.findIndex((step) => step.id === id);
@@ -1607,7 +1609,15 @@ describe("mobile game menu", () => {
         extra,
         4000,
       );
-      return { view, region: () => lesson(view, TUTORIAL_STEPS[index]!.title) };
+      const rerender = (controls: ReactNode) =>
+        view.rerender(
+          <>
+            {controls}
+            {assistant(4000)}
+          </>,
+        );
+      const region = () => lesson(view, TUTORIAL_STEPS[index]!.title);
+      return { view, rerender, region };
     };
     // Express Trials are the round that points from its start.
     const express = { level: 1, playedBefore: true, petAcquisitions: 0 };
@@ -1620,32 +1630,32 @@ describe("mobile game menu", () => {
     it.each(rounds)(
       "points %s at the choice, its Assign and Advanced",
       async (id, values) => {
-        const choosing = showForm(id, <Target id={options} />, values);
-        await waitFor(() => expect(ring()).toBeTruthy());
-        expect(choosing.region().textContent).toContain("Advanced");
-        cleanup();
-        const chosen = showForm(
-          id,
+        const page = (stage: "choosing" | "chosen" | "advanced") => (
           <>
-            <Target id={options} box={new DOMRect(40, 100, 320, 200)} />
-            <Target id={assignId} box={new DOMRect(200, 260, 150, 30)} />
-          </>,
-          values,
+            <Target id={form} box={new DOMRect(30, 90, 340, 220)} />
+            {stage !== "advanced" && (
+              <Target id={options} box={new DOMRect(40, 100, 320, 200)} />
+            )}
+            {stage === "chosen" && (
+              <Target id={assignId} box={new DOMRect(200, 260, 150, 30)} />
+            )}
+          </>
         );
-        await waitFor(() =>
-          expect(ring()?.style.transform).toBe("translate(192px, 252px)"),
-        );
-        expect(chosen.region().textContent).toContain(
+        const { region, rerender } = showForm(id, page("choosing"), values);
+        await waitForRing("translate(32px, 92px)");
+        expect(region().textContent).toContain("Advanced");
+
+        rerender(page("chosen"));
+        await waitForRing("translate(192px, 252px)");
+        expect(region().textContent).toContain(
           "Tap Assign, or tap another path to compare.",
         );
-        cleanup();
-        const advanced = showForm(id, <Target id={form} />, values);
-        await waitFor(() =>
-          expect(advanced.region().textContent).toContain(
-            "Place all your points, then tap Assign points.",
-          ),
+
+        rerender(page("advanced"));
+        await waitForRing("translate(22px, 82px)");
+        expect(region().textContent).toContain(
+          "Place all your points, then tap Assign points.",
         );
-        expect(ring()).toBeTruthy();
       },
     );
 
@@ -1685,15 +1695,10 @@ describe("mobile game menu", () => {
       });
       try {
         const target = <Target id={options} box={new DOMRect(40, 700, 320, 120)} />;
-        const { view } = showForm("genin-level-up", target, express);
+        const { rerender } = showForm("genin-level-up", target, express);
         await waitFor(() => expect(glide).toHaveBeenCalledTimes(1));
         state.profile = { ...state.profile };
-        view.rerender(
-          <>
-            {target}
-            {assistant(4000)}
-          </>,
-        );
+        rerender(target);
         expect(stop).not.toHaveBeenCalled();
         expect(glide).toHaveBeenCalledTimes(1);
       } finally {
@@ -1722,9 +1727,7 @@ describe("mobile game menu", () => {
                 document.body,
               ),
         );
-        await waitFor(() =>
-          expect(ring()?.style.transform).toBe("translate(192px, 292px)"),
-        );
+        await waitForRing("translate(192px, 292px)");
         expect(folded()).toBe(host === "page");
       },
     );
@@ -1740,7 +1743,7 @@ describe("mobile game menu", () => {
             {!isAdvanced && <Target id={options} box={box} />}
           </>
         );
-        const { view } = showForm(id, page(false));
+        const { view, rerender } = showForm(id, page(false));
         const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
         dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
         const folded = () => dock.querySelector("[data-lead-folded]");
@@ -1748,12 +1751,7 @@ describe("mobile game menu", () => {
         expect(folded()).toBeTruthy();
         expect(ring()).toBeFalsy();
         // Advanced takes the choices off the page.
-        view.rerender(
-          <>
-            {page(true)}
-            {assistant(4000)}
-          </>,
-        );
+        rerender(page(true));
         expect(document.getElementById(options)).toBeNull();
         act(() => vi.advanceTimersByTime(1_000));
         expect(folded()).toBeTruthy();
