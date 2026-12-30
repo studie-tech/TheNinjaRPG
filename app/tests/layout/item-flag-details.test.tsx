@@ -59,8 +59,8 @@ it.each([
 
 it("lists only the content flags that are set, each as yes", () => {
   const flags = {
-    canBeHunted: "Can be Hunted",
-    canBeGathered: "Can be Gathered",
+    canBeHunted: "Hunting material",
+    canBeGathered: "Gathering material",
     canBeTraded: "Can be Traded",
     canBeCrafted: "Can be Crafted",
     onInitialBattleField: "On battlefield",

@@ -677,12 +677,12 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
               )}
               {"canBeHunted" in item && item.canBeHunted && (
                 <p>
-                  <b>Can be Hunted</b>: yes
+                  <b>Hunting material</b>: yes
                 </p>
               )}
               {"canBeGathered" in item && item.canBeGathered && (
                 <p>
-                  <b>Can be Gathered</b>: yes
+                  <b>Gathering material</b>: yes
                 </p>
               )}
               {"canBeTraded" in item && item.canBeTraded && (
