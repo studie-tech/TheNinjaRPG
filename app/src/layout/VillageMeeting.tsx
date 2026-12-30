@@ -38,8 +38,10 @@ export function useVillageMeeting(title: string) {
     else setOpenedHere({ letter: visit?.selection?.letter ? visit : undefined });
   };
   const openVisit = (visit: ResidentVisit) => {
-    setStage(visit);
-    showMap(visit);
+    const next: ResidentVisit =
+      !world && visit.selection?.letter ? { ...visit, returnToCard: true } : visit;
+    setStage(next);
+    showMap(next);
   };
   const openMeeting = (
     questId: string | undefined,

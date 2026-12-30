@@ -18,6 +18,8 @@ export const missionFocusAtom = atom<string | undefined>(undefined);
 export type ResidentVisit = {
   post: string;
   selection?: { questId: string; attempt: string; letter?: boolean };
+  /** A temporary map closes onto the quest card that already shows the next route. */
+  returnToCard?: true;
   /** History already loaded the quest. Only its owner can reopen this ending. */
   replay?: { receiptId: string; quest: Quest };
   topic?: string;

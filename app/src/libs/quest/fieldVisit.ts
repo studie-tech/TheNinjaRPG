@@ -190,7 +190,7 @@ export function fieldVisitUpdate(
   trackers?: readonly QuestTrackerType[] | null,
 ) {
   const selected = visit.selection;
-  if (!selected?.letter) return;
+  if (!selected?.letter || visit.returnToCard) return;
   const entry = attempts.find(
     (q) => q.questId === selected.questId && !q.completed && !q.endAt,
   );

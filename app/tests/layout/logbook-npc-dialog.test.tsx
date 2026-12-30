@@ -1005,7 +1005,7 @@ describe("quest update travel", () => {
     fireEvent.click(screen.getByText("Read the letter"));
     expect(screen.getByText("Village map")).toBeTruthy();
     const visit = store.get(missionEncounterAtom);
-    expect(visit).toMatchObject({ selection: { letter: true } });
+    expect(visit).toMatchObject({ selection: { letter: true }, returnToCard: true });
     first.unmount();
     expect(store.get(missionEncounterAtom)).toBeNull();
 

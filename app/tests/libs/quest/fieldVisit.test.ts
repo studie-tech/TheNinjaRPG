@@ -185,6 +185,9 @@ describe("private field readers", () => {
       message: "Inspect the samples.",
     });
     expect(
+      fieldVisitUpdate({ ...visit, returnToCard: true }, current, saved),
+    ).toBeUndefined();
+    expect(
       fieldVisitUpdate({ ...visit, post: "other" }, current, saved),
     ).toBeUndefined();
     expect(
