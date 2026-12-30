@@ -160,7 +160,7 @@ export function PyramidMode() {
                 <ClimbRules
                   climb={activeClimb}
                   hasCompanion={hasCompanion}
-                  isolated={activeQuest.isolated}
+                  isolated={!!activeQuest.isolated}
                 />
               )}
               {activeTracker && (
