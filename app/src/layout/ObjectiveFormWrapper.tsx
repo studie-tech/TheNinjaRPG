@@ -39,6 +39,7 @@ import type { AllObjectivesType } from "@/validators/objectives";
 import {
   arrivalProps,
   collectionProps,
+  deliveryProps,
   getObjectiveSchema,
   InstantTasks,
   ProtectAllyObjective,
@@ -430,21 +431,23 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
               ? "Let the quest giver ask this on the map (also in the Logbook)"
               : "Talk to the placed NPC on the map",
         };
-      if (String(value) === "deliveryProp")
+      const field = String(value);
+      if (
+        field === "deliveryProp" ||
+        field === "collectProp" ||
+        field === "arrivalProp"
+      ) {
+        const marker = {
+          deliveryProp: ["Delivery marker", deliveryProps],
+          collectProp: ["Collection prop", collectionProps],
+          arrivalProp: ["Arrival marker", arrivalProps],
+        } as const;
+        const [label, choices] = marker[field];
         return {
           id: value,
           type: "db_values",
-          label: "Delivery marker (optional)",
-          values: [{ id: "mooringBuoy", name: villageScenery.mooringBuoy.label }],
-          resetButton: true,
-        };
-      if (String(value) === "collectProp" || String(value) === "arrivalProp") {
-        const arrival = String(value) === "arrivalProp";
-        return {
-          id: value,
-          type: "db_values",
-          label: arrival ? "Arrival marker (optional)" : "Collection prop (optional)",
-          values: (arrival ? arrivalProps : collectionProps).map((id) => ({
+          label: `${label} (optional)`,
+          values: choices.map((id) => ({
             id,
             name: villageScenery[id].label,
           })),

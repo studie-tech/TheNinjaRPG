@@ -858,6 +858,7 @@ export const collectionProps = [
   "resonantFork",
   "inkCase",
   "ledgerPacket",
+  "sealedCargo",
   "oilFlask",
 ] as const;
 
@@ -878,12 +879,13 @@ export const CollectItem = z.object({
   ...complexObjectiveFields,
 });
 
+export const deliveryProps = ["mooringBuoy", "letterCrate"] as const;
 export const DeliverItem = z.object({
   ...baseObjectiveFields,
   task: z.literal("deliver_item"),
   item_name: z.string().min(3).prefault("Secret scroll"),
   deliverItemIds: z.array(z.string()).prefault([]),
-  deliveryProp: z.enum(["", "mooringBuoy"]).optional(),
+  deliveryProp: z.enum(["", ...deliveryProps]).optional(),
   delete_on_complete: z.coerce.boolean().prefault(true),
   ...complexObjectiveFields,
 });

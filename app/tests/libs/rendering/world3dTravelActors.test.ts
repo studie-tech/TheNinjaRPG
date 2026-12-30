@@ -654,7 +654,7 @@ it.each([
   expect(actors.landmark(key)).toBeUndefined();
 });
 
-it.each(["mooringBuoy", ...arrivalProps] as const)(
+it.each(["mooringBuoy", "letterCrate", ...arrivalProps] as const)(
   "shows %s beside its active marker until the objective is complete",
   (prop) => {
     const { actors, snapshot } = fixture(true);
@@ -667,7 +667,7 @@ it.each(["mooringBuoy", ...arrivalProps] as const)(
       latitude: 2,
     };
     const objective =
-      prop === "mooringBuoy"
+      prop === "mooringBuoy" || prop === "letterCrate"
         ? DeliverItem.parse({
             ...position,
             task: "deliver_item",
