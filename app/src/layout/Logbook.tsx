@@ -816,12 +816,19 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       ? questProgressBlockedMessage(userData?.status)
       : null;
   // The scene shows the current text itself; without it, keep what was said readable.
-  const [latestDialogue, ...earlierDialogue] =
+  const dialogue =
     showScene || (allDone && tierOrDaily && quest.content.postDialogue)
       ? []
       : getSeenQuestDialogue(quest, tracker)
           .filter((entry) => !liveDialog || entry.objectiveId !== activeObjective.id)
           .reverse();
+  const latest = dialogue[0];
+  const victory =
+    allDone && latest ? terminalVictory(quest, tracker, latest.objectiveId) : undefined;
+  const latestDialogue = victory
+    ? { objectiveId: victory.id, text: victory.successDescription?.trim() ?? "" }
+    : latest;
+  const earlierDialogue = victory ? dialogue : dialogue.slice(1);
   const assetIds: string[] = [];
   let shownText = quest.description;
   if (quest.consecutiveObjectives) {
@@ -1366,7 +1373,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           />
         )}
         {!illustratedLetter && illustration}
-        {latestDialogue && (
+        {latestDialogue?.text && (
           <section aria-label={fieldNotes ? "Field notes" : "Quest dialogue"}>
             <h3 className="font-bold">{fieldNotes ? "Field notes" : "Dialogue"}</h3>
             <QuestDialogueText entry={latestDialogue} />
@@ -1475,6 +1482,28 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     </Post>
   );
 };
+
+// A won fight belongs in history at claim time. Only its outcome is current,
+// and only when victory ends the route directly or via an explicit win step.
+function terminalVictory(
+  quest: UserQuest["quest"],
+  tracker: QuestTrackerType,
+  id: string,
+) {
+  if (tracker.failed || !quest.consecutiveObjectives) return;
+  const { objectives } = quest.content;
+  const battle = objectives.find((o) => o.id === id);
+  if (battle?.task !== "defeat_opponents" || battle.completionOutcome !== "Win") return;
+  const goal = tracker.goals.find((g) => g.id === id);
+  if (!goal?.done || goal.recentlyDied) return;
+  const next = battle.nextObjectiveId;
+  if (!next)
+    return !goal.selectedNextObjectiveId && !battle.failObjectiveId
+      ? battle
+      : undefined;
+  if (goal.selectedNextObjectiveId !== next || battle.failObjectiveId === next) return;
+  if (objectives.find((o) => o.id === next)?.task === "win_quest") return battle;
+}
 
 /**
  * The quest's briefing and the dialogue before the latest one, each folded behind a link

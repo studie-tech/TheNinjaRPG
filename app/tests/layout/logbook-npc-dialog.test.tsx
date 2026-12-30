@@ -1187,6 +1187,67 @@ describe("quest update travel", () => {
     });
   });
 
+  it.each(["direct", "linked", "active", "any", "loss", "missing link"] as const)(
+    "archives the fight order only for a confirmed terminal victory (%s)",
+    (route) => {
+      vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+        testRouter("guards") as never,
+      );
+      const linked = ["linked", "loss", "missing link"].includes(route);
+      const quest = trackerQuest(
+        "guards",
+        [
+          {
+            id: "fight",
+            task: "defeat_opponents",
+            description: "Win the fight.",
+            completionOutcome: route === "any" ? "Any" : "Win",
+            successDescription: route === "linked" ? "" : "The guard bows.",
+            ...(linked && { nextObjectiveId: "win", failObjectiveId: "loss" }),
+          },
+          ...(linked
+            ? [
+                { id: "win", task: "win_quest" },
+                { id: "loss", task: "fail_quest" },
+              ]
+            : []),
+        ],
+        "event",
+        { consecutiveObjectives: true },
+      );
+      const selectedNextObjectiveId =
+        route === "linked" ? "win" : route === "loss" ? "loss" : undefined;
+      const user = trackerUser(
+        [quest],
+        [
+          {
+            id: quest.id,
+            goals: [
+              { id: "fight", done: route !== "active", selectedNextObjectiveId },
+              ...(selectedNextObjectiveId
+                ? [{ id: selectedNextObjectiveId, done: true }]
+                : []),
+            ],
+          },
+        ],
+        { status: "AWAKE", tutorialOn: false },
+      );
+      mockUserContextValue({ data: user });
+      render(
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+        />,
+      );
+      expect(!!screen.queryByText("The guard bows.")).toBe(route === "direct");
+      if (route === "linked" || route === "direct") {
+        expect(screen.queryByText("Win the fight.")).toBeNull();
+        fireEvent.click(screen.getByText("Show dialogue (1)"));
+      }
+      expect(screen.getByText("Win the fight.")).toBeTruthy();
+    },
+  );
+
   it.each(["notes", "quest", "stop"])(
     "uses a field briefing or its authored %s scene",
     (art) => {
