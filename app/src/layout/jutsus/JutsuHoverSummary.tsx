@@ -7,16 +7,12 @@ import { usePortalContainer } from "@/components/ui/portal-container";
 import type { Jutsu } from "@/drizzle/schema";
 import { useJutsuDrag } from "@/hooks/useJutsuDrag";
 import { DARK_SURFACE } from "@/layout/items/controls";
-import { JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
-import { getJutsuUse } from "@/libs/jutsuDetails";
-import { compareJutsuEffects, fillJutsuSentence } from "@/libs/jutsuDisplay";
-import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { cn } from "@/libs/shadui";
 import { clamp } from "@/utils/math";
 import { stripHtmlPreview } from "@/utils/string";
 
 /**
- * The jutsu the mouse rests on in a few words, right under its picture and so mostly over
+ * Name and description of the jutsu the mouse rests on, right under its picture and so mostly over
  * its own name. It is gone as soon as the mouse goes on, so it is never in the way of the
  * next one. The keyboard and touch have the details, so only a mouse opens it.
  */
@@ -29,7 +25,7 @@ export function JutsuHoverSummary({
   frameRef: RefObject<HTMLElement | null>;
   /** The opened jutsu, whose details say the same. */
   openId: string | null;
-  find: (jutsuId: string) => SummarizedJutsu | undefined;
+  find: (jutsuId: string) => Jutsu | undefined;
 }) {
   const container = usePortalContainer();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -58,6 +54,7 @@ export function JutsuHoverSummary({
   });
 
   if (!shown) return null;
+  const description = stripHtmlPreview(shown.description);
   return createPortal(
     <div
       ref={boxRef}
@@ -67,39 +64,14 @@ export function JutsuHoverSummary({
         "animate-in fade-in-0 pointer-events-none fixed z-50 w-max max-w-[230px] rounded-[10px] border px-[10px] py-[8px] shadow-lg motion-reduce:animate-none",
       )}
     >
-      <Summary {...shown} />
+      <p className="text-scaled-13/17 font-bold">{shown.name}</p>
+      {description && (
+        <p className="text-scaled-12/16 mt-[2px] line-clamp-6 text-white/85">
+          {description}
+        </p>
+      )}
     </div>,
     container ?? document.body,
-  );
-}
-
-function Summary({ jutsu, level, lock }: SummarizedJutsu) {
-  const effects = compareJutsuEffects(jutsu, level || 1, null);
-  return (
-    <div className="text-scaled-12/16 flex flex-col gap-[3px]">
-      <p className="text-scaled-13/17 font-bold">{jutsu.name}</p>
-      {effects.map((row) => {
-        const Icon = JUTSU_MARK_ICONS[row.mark];
-        return (
-          <p key={row.key} className="flex items-start gap-[6px]">
-            <Icon
-              className="mt-[2px] h-[12px] w-[12px] shrink-0 text-white/70"
-              aria-hidden
-            />
-            {fillJutsuSentence(row)}
-          </p>
-        );
-      })}
-      {effects.length === 0 && (
-        <p className="line-clamp-2">{stripHtmlPreview(jutsu.description)}</p>
-      )}
-      <p className="text-white/65">
-        {getJutsuUse(jutsu)
-          .map(({ value }) => value)
-          .join(" · ")}
-      </p>
-      {lock && <p className="font-semibold text-amber-300">{lock.warning}</p>}
-    </div>
   );
 }
 
@@ -162,14 +134,16 @@ const placeUnder = (frame: HTMLElement, target: HTMLElement, box: HTMLElement) =
   const { offsetWidth: width, offsetHeight: height } = box;
   const slots = target.closest("[data-jutsu-bar] ul")?.getBoundingClientRect();
   const hasSlotsBelow = !!slots && slots.bottom - tile.bottom > tile.height / 2;
-  const isAbove = hasSlotsBelow || below + height > window.innerHeight;
+  // Lying a little over its own picture is better than over another row.
+  const lowest = window.innerHeight - height - SPACE;
+  const isAbove = hasSlotsBelow || below - lowest > tile.height / 3;
   return {
     left: clamp(
       tile.left + (tile.width - width) / 2,
       outer.left + SPACE,
       Math.max(outer.left + SPACE, outer.right - width - SPACE),
     ),
-    top: isAbove ? tile.top - height - SPACE : below,
+    top: isAbove ? tile.top - height - SPACE : Math.min(below, lowest),
   };
 };
 
@@ -179,10 +153,3 @@ const REST_MS = 450;
 const SPACE = 6;
 
 type Pointed = { jutsuId: string; target: HTMLElement };
-
-type SummarizedJutsu = {
-  jutsu: Jutsu;
-  /** Undefined while it is not learned. */
-  level: number | undefined;
-  lock: JutsuRequirementFailure | undefined;
-};

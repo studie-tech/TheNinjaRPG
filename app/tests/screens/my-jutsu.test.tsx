@@ -401,9 +401,8 @@ describe("the summary under the mouse", () => {
   const point = (target: HTMLElement, pointerType = "mouse") =>
     fireEvent.pointerOver(target, { pointerType });
 
-  it("tells what the jutsu does once the mouse rests, and goes with it", async () => {
+  it("describes the jutsu once the mouse rests, and goes with it", async () => {
     const { jutsu } = server.rows.find((row) => row.jutsuId === "gale")!;
-    jutsu.effects = [];
     jutsu.description = "<p>A cutting wind.</p>";
     await show();
     await waitFor(() => tile("Gale"));
@@ -411,7 +410,7 @@ describe("the summary under the mouse", () => {
     // It waits until the mouse rests.
     expect(screen.queryByRole("tooltip")).toBeNull();
     const summary = await screen.findByRole("tooltip");
-    expect(summary.textContent).toContain("A cutting wind.");
+    expect(summary.textContent).toBe("GaleA cutting wind.");
     // It is out of the way at once and comes back where the mouse rests again.
     point(tile("Mend"));
     expect(screen.queryByRole("tooltip")).toBeNull();
