@@ -102,7 +102,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
-import { DAY_S, secondsFromDate } from "@/utils/time";
+import { DAY_S, hasEndDatePassed, secondsFromDate } from "@/utils/time";
 import type { ArrayElement } from "@/utils/typeutils";
 import {
   useRequiredUserDataSelector,
@@ -409,7 +409,17 @@ export const LogbookHistory: React.FC = () => {
                 )}
               </>
             ) : (
-              <p className="text-red-500">Not Completed</p>
+              <>
+                <p className="text-red-500">Not Completed</p>
+                {e.completed === 0 &&
+                  !e.endAt &&
+                  e.questType === "event" &&
+                  e.quest.questType === "event" &&
+                  !e.quest.hidden &&
+                  e.quest.requiredBloodlineId && (
+                    <EventBloodlineRequirement quest={e.quest} />
+                  )}
+              </>
             )}
           </div>
         ),
@@ -440,6 +450,32 @@ export const LogbookHistory: React.FC = () => {
     </div>
   );
 };
+
+/** An unequipped bloodline hides an open event from Active. Show only its public listing. */
+function EventBloodlineRequirement({ quest }: Pick<UserQuest, "quest">) {
+  const { data: equipped, timeDiff } = useUserDataSelector((u) => u.bloodlineId);
+  const [timestamp, setTimestamp] = useState(Date.now);
+  useRefreshAt(
+    [quest.startsAt, quest.endsAt],
+    () => setTimestamp(Date.now()),
+    timeDiff,
+  );
+  const now = new Date(timestamp - timeDiff);
+  if (
+    equipped === undefined ||
+    !quest.description ||
+    quest.requiredBloodlineId === equipped ||
+    (quest.startsAt && new Date(quest.startsAt) > now) ||
+    hasEndDatePassed(quest.endsAt, now)
+  )
+    return null;
+  return (
+    <details>
+      <summary className="cursor-pointer font-semibold">Bloodline not equipped</summary>
+      {parseHtml(quest.description)}
+    </details>
+  );
+}
 
 interface LogbookEntryProps {
   userQuest: UserQuest;

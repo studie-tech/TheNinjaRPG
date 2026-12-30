@@ -904,6 +904,51 @@ it.each(["default", "sector"] as const)(
   },
 );
 
+it("shows only the public listing of an open event missing its equipped bloodline", () => {
+  const quest = trackerQuest(
+    "archive",
+    [{ id: "private", task: "dialog", description: "Sealed reply" }],
+    "event",
+    { requiredBloodlineId: "astral", description: "Equip Astral to return." },
+  );
+  const open = {
+    id: "open",
+    questId: quest.id,
+    questType: quest.questType,
+    completed: 0,
+    startedAt: new Date(0),
+    quest,
+  };
+  mockEncounter([
+    open,
+    { ...open, completed: 1 },
+    { ...open, endAt: new Date(0) },
+    { ...open, questType: "mission" },
+    { ...open, quest: { ...quest, questType: "mission" } },
+    { ...open, quest: { ...quest, hidden: true } },
+    { ...open, quest: { ...quest, description: null } },
+    { ...open, quest: { ...quest, requiredBloodlineId: null } },
+    { ...open, quest: { ...quest, startsAt: "2099-01-01" } },
+    { ...open, quest: { ...quest, endsAt: "2000-01-01" } },
+  ]);
+  vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => {});
+  const user = trackerUser([]);
+  mockUserContextValue({ data: user, timeDiff: 0 });
+  const history = () => (
+    <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <Logbook.LogbookHistory />
+    </LayoutContextProvider>
+  );
+  const view = render(history());
+  fireEvent.click(view.getByText("Bloodline not equipped"));
+  expect(view.getByText("Equip Astral to return.")).toBeTruthy();
+  expect(view.queryByText("Sealed reply")).toBeNull();
+  user.bloodlineId = "astral";
+  view.rerender(history());
+  expect(view.queryByText("Bloodline not equipped")).toBeNull();
+  expect(view.queryByText("Equip Astral to return.")).toBeNull();
+});
+
 it("replays a claimed starter ending from History without requesting a starter catalogue", () => {
   const quest = trackerQuest(
     "chapter",
