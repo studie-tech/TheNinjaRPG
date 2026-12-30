@@ -670,6 +670,7 @@ export const createChaseCamera = (
       target: { x: number; y: number; z: number },
       actors?: Iterable<{ root: { position: Vector3; visible: boolean } }>,
       scenery?: (target: Vector3, eye: Vector3) => number,
+      trailhead = false,
     ) => {
       const dx = hunter.x - target.x,
         dz = hunter.z - target.z;
@@ -684,6 +685,12 @@ export const createChaseCamera = (
       // Choose a clear shoulder once. Nearby players keep their actual footing.
       if (actors || cameraLimit || scenery) {
         const pivot = new Vector3(hunter.x, hunter.y + 1.25 * scale, hunter.z);
+        // A visible trailhead needs no adjustment before the player starts tracking.
+        if (
+          trailhead &&
+          (cameraLimit?.(orbit.target, camera.position, true) ?? 1) >= 0.999
+        )
+          return;
         const shot = (turn: number) => {
           const view = new Vector3()
             .setFromSphericalCoords(
@@ -692,14 +699,20 @@ export const createChaseCamera = (
               bearing + turn,
             )
             .add(pivot);
-          const subject = new Vector3(target.x, target.y + 0.9 * scale, target.z);
+          const subject = new Vector3(
+            target.x,
+            trailhead ? target.y : target.y + 0.9 * scale,
+            target.z,
+          );
           // Test both sightlines against the same walls and crowns as a conversation.
           const clearance = (point: Vector3) =>
             Math.min(
               cameraLimit?.(point, view, true) ?? 1,
               scenery?.(point, view) ?? 1,
             );
-          const subjectView = clearance(subject);
+          // A footprint is on the ground, below the crown. The hunter needs the full clearance.
+          const subjectView =
+            trailhead && cameraLimit ? cameraLimit(subject, view) : clearance(subject);
           const visible = Math.min(clearance(pivot), subjectView);
           return {
             turn,
@@ -737,6 +750,7 @@ export const createChaseCamera = (
             }
           }
         }
+        if (trailhead && shots.every((shot) => shot.visible < 1)) return;
         const body = new Vector3();
         const nearest = new Vector3();
         for (const { root } of actors ?? []) {

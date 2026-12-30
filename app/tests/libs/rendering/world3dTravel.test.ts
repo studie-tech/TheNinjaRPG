@@ -331,6 +331,44 @@ it.each([true, false])(
   },
 );
 
+it.each([true, false])(
+  "faces a first footprint only through a clear opening and respects manual turns (pine %s)",
+  async (pine) => {
+    const f = stillMap();
+    f.state.thirdPerson = true;
+    f.state.col = 3;
+    f.state.huntSign = { sector: 724, track: { x: 3, y: 4 }, target: { x: 2, y: 4 } };
+    const scene = await createWorldTravelScene(f.options);
+    const { grid, model } = scene.sectors.get(724)!;
+    const tile = grid.getHex({ col: 3, row: 4 })!;
+    const { x, z } = worldGroundPoint(tile, tile.width);
+    const y = worldGroundHeight(tile);
+    const trunks = model.scenery.trunks;
+    if (pine) trunks.add([new Matrix4().makeTranslation(x + 0.78, y, z + 0.83)], 5.76);
+    const marker = document.createElement("span");
+    scene.setNorthMarker(marker);
+    const angle = () => Number.parseFloat(marker.style.getPropertyValue("--north"));
+    f.advance(1000);
+    const camera = f.game.setPerspective.mock.lastCall![0] as PerspectiveCamera;
+    f.advance(1050);
+    expect(trunks.cameraLimit(new Vector3(x, y + 1.25, z), camera.position, true)).toBe(
+      1,
+    );
+    if (pine) expect(angle()).toBeGreaterThan(1);
+    else expect(angle()).toBeCloseTo(0);
+    const first = angle();
+    scene.walker.key("q");
+    f.advance(1200);
+    f.advance(1300);
+    scene.walker.stop();
+    const manual = angle();
+    expect(manual).not.toBeCloseTo(first);
+    f.advance(1400);
+    expect(angle()).toBeCloseTo(manual);
+    scene.dispose();
+  },
+);
+
 it("keeps north on the stick aligned with steering at street and overhead zoom", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;

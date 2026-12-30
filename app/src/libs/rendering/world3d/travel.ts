@@ -1086,7 +1086,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         clearMapSightLine(game.controls, own, actor, cameraLimit);
       framedActor = actor;
       // Turn once on arrival. Manual orbit remains free while the hunter inspects the scene.
-      const quarry = snapshot.quarry;
+      const sign =
+        !manualCamera &&
+        !snapshot.routeTarget?.readerQuestId &&
+        snapshot.huntSign?.sector === snapshot.sector
+          ? snapshot.huntSign
+          : undefined;
+      const quarry = snapshot.quarry ?? sign;
       if (!quarry) {
         const reader =
           snapshot.routeTarget?.readerQuestId &&
@@ -1124,11 +1130,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         !viewer?.speed &&
         !snapshot.travelling
       ) {
-        const { track, approach, target } = quarry;
+        const { track, target } = quarry;
+        const approach = snapshot.quarry?.approach;
         const stop =
           snapshot.col === track.x && snapshot.row === track.y
-            ? track
-            : snapshot.col === approach.x && snapshot.row === approach.y
+            ? snapshot.quarry
+              ? track
+              : target
+            : approach && snapshot.col === approach.x && snapshot.row === approach.y
               ? approach
               : undefined;
         if (stop && framedSign !== stop) {
@@ -1138,7 +1147,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               destination.x += actors.quarryOffset.x;
               destination.z += actors.quarryOffset.z;
             }
-            chase.faceQuarry(own, destination, actors.records.values());
+            chase.faceQuarry(
+              own,
+              destination,
+              actors.records.values(),
+              undefined,
+              !snapshot.quarry,
+            );
             framedSign = stop;
           }
         }
@@ -1963,6 +1978,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.bracketFilter,
       snapshot.motionSteps,
       snapshot.cameraFocus,
+      snapshot.huntSign,
       snapshot.quarry,
       snapshot.speaker,
       snapshot.unmarkedObjectiveIds,

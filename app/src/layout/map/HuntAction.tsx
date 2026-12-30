@@ -1,5 +1,5 @@
 import { ChevronRight, Footprints, PawPrint, Swords, X } from "lucide-react";
-import { useId, useState } from "react";
+import { type RefObject, useId, useLayoutEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useHuntingActions } from "@/hooks/useHuntingActions";
 import { huntDestination, type LocalHunt } from "@/hooks/useHuntTrails";
@@ -8,6 +8,7 @@ import { MapAnchored } from "@/layout/map/MapAnchored";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { huntingAllowanceLabel } from "@/libs/hunting/contracts";
 import { type MapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
+import type { TravelSnapshot } from "@/libs/rendering/scenes/travel";
 import type { SectorCoordinate } from "@/libs/sector-map/types";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -17,11 +18,13 @@ export function HuntAction({
   trails,
   walk,
   moving,
+  signRef,
 }: {
   sector: number;
   trails: LocalHunt[];
   walk: (point: SectorCoordinate) => void;
   moving: () => boolean;
+  signRef: RefObject<TravelSnapshot["huntSign"]>;
 }) {
   const { data: position } = useUserDataSelector((u) =>
     u.sector === sector && canAttemptAwakeAction(u)
@@ -42,6 +45,14 @@ export function HuntAction({
       ? underfoot
       : (selectedHunt ?? trails[0]);
   const onSite = underfoot === hunt;
+  // Only the visible Track prompt can open a view down the first stretch of trail.
+  useLayoutEffect(() => {
+    if (!onSite || !hunt || hunt.session?.readyAt || !hunt.path[0]) return;
+    signRef.current = { sector, track: hunt.track, target: hunt.path[0] };
+    return () => {
+      signRef.current = undefined;
+    };
+  }, [signRef, onSite, hunt, sector]);
   if (!hunt || !position) return null;
   const { session, claim, name, remaining, sign, preparationSeconds } = hunt;
   const allowance = huntingAllowanceLabel(hunt.rank, remaining);

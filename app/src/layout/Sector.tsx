@@ -374,6 +374,7 @@ const Sector = (props: SectorProps) => {
   });
   const movePendingRef = useRef(false);
   const moveTargetRef = useRef<TravelSnapshot["routeTarget"]>(null);
+  const huntSign = useRef<TravelSnapshot["huntSign"]>(undefined);
   const movePathRef = useRef<TerrainHex[] | undefined>(undefined);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -3107,6 +3108,7 @@ const Sector = (props: SectorProps) => {
             ),
             cameraFocus: cameraFocusRef.current,
             quarry: quarry?.sector === sectorRef.current ? quarry.focus : undefined,
+            huntSign: huntSign.current,
             col: animatedPositionRef.current?.x ?? userRef.current?.longitude ?? 0,
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,
             window: travelWindow.current,
@@ -3805,6 +3807,7 @@ const Sector = (props: SectorProps) => {
         {hunts.trails?.length && !hasForegroundDialog && !props.showSorrounding ? (
           <HuntAction
             key={sector}
+            signRef={huntSign}
             sector={sector}
             trails={hunts.trails}
             walk={setTarget}

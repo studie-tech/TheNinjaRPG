@@ -17,7 +17,7 @@ import type {
 } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
-import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import { clamp } from "@/utils/math";
 import type { MapLocation } from "@/validators/mapLocation";
 
@@ -108,6 +108,8 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   mapAssets: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
   /** Kept in view with the viewer: the camera follows the point halfway between them. */
   cameraFocus?: MapAnchor | null;
+  /** A track underfoot and its first step, before the animal appears. */
+  huntSign?: { sector: number; track: SectorCoordinate; target: SectorCoordinate };
   /** Physical object under the player's hands during a timed collection. */
   pickup?: { key: string; start: number; deadline: number };
 };
