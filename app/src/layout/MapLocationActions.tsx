@@ -23,7 +23,18 @@ export const MapLocationActions = ({
 }) => {
   const arrivedIds = new Set(arrived.map((location) => location.id));
   const locations = [
-    ...arrived,
+    // Inspect opens every description on this tile. Shared sites need just one
+    // entry for visitors, but each active assignment keeps its own action.
+    ...arrived.filter(
+      (site, index) =>
+        site.active ||
+        !arrived.some(
+          (other, i) =>
+            (other.active || i < index) &&
+            other.assetId === site.assetId &&
+            other.name === site.name,
+        ),
+    ),
     ...(hovered && !arrivedIds.has(hovered.id) ? [hovered] : []),
   ];
   if (!locations.length) return null;

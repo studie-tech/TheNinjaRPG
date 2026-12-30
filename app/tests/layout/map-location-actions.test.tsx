@@ -38,6 +38,27 @@ it("shows visitors Inspect without offering or triggering quest actions", () => 
   expect(view.queryByRole("button", { name: /^Quest$/ })).toBeNull();
 });
 
+it("shares one inspection across event tiers without hiding the active quest", () => {
+  const active = { ...tower, id: "hard", active: true, questId: "hunt" };
+  const onInspect = vi.fn();
+  const onQuest = vi.fn();
+  const view = render(
+    <MapLocationActions
+      arrived={[active, tower]}
+      hovered={tower}
+      onInspect={onInspect}
+      onQuest={onQuest}
+      onGoTo={vi.fn()}
+    />,
+  );
+  const inspect = view.getByRole("button", { name: "Inspect" });
+  fireEvent.click(inspect);
+  expect(onInspect).toHaveBeenCalledWith(active, inspect);
+  fireEvent.click(view.getByRole("button", { name: "Quest" }));
+  expect(onQuest).toHaveBeenCalledWith("hunt");
+  expect(view.queryByText("Go to Old Watchtower")).toBeNull();
+});
+
 it("keeps a selected destination accessible while standing at another landmark", () => {
   const hut = { ...tower, id: "hut", name: "Herbalist Hut", longitude: 9 };
   const onGoTo = vi.fn();
