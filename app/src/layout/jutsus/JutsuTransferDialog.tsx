@@ -159,12 +159,15 @@ function TransferWindow(
                 label="Levels to move"
                 value={levels}
                 max={maxLevels}
+                isDisabled={isPending}
                 onChange={setWantedLevels}
               >
                 <Button
                   variant="outline"
-                  aria-disabled={levels >= maxLevels}
-                  onClick={() => maxLevels > 0 && setWantedLevels(maxLevels)}
+                  aria-disabled={isPending || levels >= maxLevels}
+                  onClick={() =>
+                    !isPending && maxLevels > 0 && setWantedLevels(maxLevels)
+                  }
                   className="bg-card text-scaled-13 ml-[4px] h-[36px] rounded-[10px] px-[12px] font-bold aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px]"
                 >
                   {maxLevels > 0 ? `Max ${maxLevels}` : "Max"}
@@ -204,6 +207,7 @@ function TransferWindow(
                         level={reached(userJutsu)}
                         block={block}
                         isChosen={userJutsu.jutsuId === receiver?.jutsuId}
+                        isSaving={isPending}
                         onChoose={() => setReceiverId(userJutsu.jutsuId)}
                       />
                     </li>
@@ -360,6 +364,7 @@ function Target({
   level,
   block,
   isChosen,
+  isSaving,
   onChoose,
 }: {
   userJutsu: UserJutsuWithRelations;
@@ -367,6 +372,8 @@ function Target({
   level: number;
   block: string | undefined;
   isChosen: boolean;
+  /** The choice was sent, so another one waits. */
+  isSaving: boolean;
   onChoose: () => void;
 }) {
   const name = [jutsu.name, `level ${level}`, equipped && "equipped", block];
@@ -376,13 +383,15 @@ function Target({
       aria-label={name.filter(Boolean).join(", ")}
       aria-pressed={isChosen}
       disabled={!!block}
-      onClick={onChoose}
-      className="group flex w-full min-w-0 cursor-pointer flex-col text-left outline-none disabled:cursor-default"
+      // Kept focusable, so the keyboard does not lose its place while saving.
+      aria-disabled={isSaving}
+      onClick={() => !isSaving && onChoose()}
+      className="group flex w-full min-w-0 cursor-pointer flex-col text-left outline-none disabled:cursor-default aria-disabled:cursor-default"
     >
       <span
         className={cn(
           "bg-muted group-focus-visible:ring-ring relative block aspect-square w-full overflow-hidden rounded-[10px] shadow-sm group-focus-visible:ring-4",
-          !block && "group-hover:ring-ring group-hover:ring-2",
+          !block && !isSaving && "group-hover:ring-ring group-hover:ring-2",
           isChosen && "ring-ring ring-4",
         )}
       >

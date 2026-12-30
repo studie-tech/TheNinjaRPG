@@ -19,7 +19,8 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
  * handling. `feedback` holds the last outcome of a transfer or evolution, whose result is
  * worth reading, `evolved` that of an evolution that was done; the others only speak up when
  * they are refused. Only one of them runs at a time: pressing again before it is done does
- * nothing. What they touch is read again when one gets no answer, before the next can run.
+ * nothing. Both outcomes are over once the next one starts. What they touch is read
+ * again when one gets no answer, before the next can run.
  * @param userJutsus - every owned jutsu, to tell which one is forgotten
  */
 export const useJutsuActions = (
@@ -32,12 +33,18 @@ export const useJutsuActions = (
   const { prepareJutsuUpdate, updateJutsuRows } = useJutsuCacheUpdate();
   const recover = useJutsuRecovery();
   const flight = useSingleFlight();
+  const clearFeedback = () => {
+    feedback.clear();
+    evolution.clear();
+  };
   // A second press in the same moment would be refused by the server, which would hide
   // that the first one went through.
   const once =
     <Args extends unknown[]>(mutate: (...args: Args) => void) =>
     (...args: Args) => {
-      if (flight.claim()) mutate(...args);
+      if (!flight.claim()) return;
+      clearFeedback();
+      mutate(...args);
     };
   const onSettled = async (_result: unknown, error: unknown) => {
     // It may have been done all the same.
@@ -198,10 +205,7 @@ export const useJutsuActions = (
     feedback: feedback.feedback,
     /** An evolution that was done, whose jutsu is gone with its details. */
     evolved: evolution.feedback,
-    clearFeedback: () => {
-      feedback.clear();
-      evolution.clear();
-    },
+    clearFeedback,
     /** One of them is saving; the loadout and the other actions wait for it. */
     isPending: [
       unequipAll,
