@@ -314,7 +314,7 @@ describe("a target in a collapsed list", () => {
       toggle.setAttribute("aria-expanded", String(!collapsed));
       content.toggleAttribute("inert", collapsed);
     };
-    return { toggle, target, box, setCollapsed };
+    return { toggle, target, list, box, setCollapsed };
   };
 
   it("gives way to the list's toggle until the list opens", () => {
@@ -323,6 +323,12 @@ describe("a target in a collapsed list", () => {
     expect(getUsableHighlightElement("assign")).toBe(toggle);
     setCollapsed(false);
     expect(getUsableHighlightElement("assign")).toBe(target);
+  });
+
+  it("skips a collapsed link when its toggle is outside the search root", () => {
+    const { list, setCollapsed } = collapsible();
+    setCollapsed(true);
+    expect(getUsableHighlightElement("assign", list)).toBeNull();
   });
 
   it("gives way to a copy of itself in plain view first", () => {

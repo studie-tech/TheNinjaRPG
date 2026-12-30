@@ -3684,6 +3684,7 @@ const findElementToHighlight = (
       Array.from(sidebarElement.querySelectorAll<HTMLElement>("[id]")).find(
         (el) =>
           ids.some((id) => id && el.id.includes(id.replace("tutorial-", ""))) &&
+          !el.closest("[inert]") &&
           isUsableHighlightRect(el.getBoundingClientRect()),
       );
 

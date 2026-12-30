@@ -690,11 +690,11 @@ export const getUsableHighlightElement = (
       element.dispatchEvent(new Event(REVEAL_CONTENT_BOX_CONTROLS, { bubbles: true }));
       continue;
     }
-    const toggle = getCollapsedToggle(element);
-    const control = toggle ?? element;
-    if (!isRendered(control) || isUnderModal(control)) continue;
-    if (!toggle) return element;
-    collapsedToggle ??= toggle;
+    const inert = element.closest("[inert]");
+    const control = inert ? getCollapsedToggle(inert, root) : element;
+    if (!control || !isRendered(control) || isUnderModal(control)) continue;
+    if (!inert) return element;
+    collapsedToggle ??= control;
   }
   return collapsedToggle;
 };
@@ -718,10 +718,10 @@ export const getFirstUsableHighlightElement = (
  * The toggle of the collapsed list an element is in. The list is clipped rather than
  * unmounted, so the element keeps its size; its content is `inert`, and its toggle names it.
  */
-const getCollapsedToggle = (element: Element) => {
-  const listId = element.closest("[inert]")?.closest("[id]")?.id;
+const getCollapsedToggle = (inert: Element, root: ParentNode) => {
+  const listId = inert.closest("[id]")?.id;
   return listId
-    ? document.querySelector<HTMLElement>(
+    ? root.querySelector<HTMLElement>(
         `[aria-controls="${CSS.escape(listId)}"][aria-expanded="false"]`,
       )
     : null;

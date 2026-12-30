@@ -305,20 +305,23 @@ describe("TutorialAssistant highlight activation", () => {
   });
 
   it("keeps a confirmation's words lit in a browser without :has()", () => {
-    // Own properties on the document, since a spy does not take on it.
-    const restores = (["querySelector", "querySelectorAll"] as const).map((name) => {
-      const original: (selector: string) => unknown = document[name].bind(document);
-      return swapProperty(document, name, (selector: string) => {
-        if (selector.includes(":has("))
-          throw new DOMException(
-            `'${selector}' is not a valid selector`,
-            "SyntaxError",
-          );
-        return original(selector);
-      });
-    });
+    // The modal lookup starts on the document and searches inside each candidate.
+    const restores = [document, Element.prototype].flatMap((root) =>
+      (["querySelector", "querySelectorAll"] as const).map((name) => {
+        const original: (selector: string) => unknown = root[name];
+        return swapProperty(root, name, function (this: ParentNode, selector: string) {
+          if (selector.includes(":has("))
+            throw new DOMException(
+              `'${selector}' is not a valid selector`,
+              "SyntaxError",
+            );
+          return original.call(this, selector);
+        });
+      }),
+    );
     try {
       expect(() => document.querySelectorAll("div:has(i)")).toThrow();
+      expect(() => document.body.querySelector("div:has(i)")).toThrow();
       mocks.step = { ...mocks.step, elementIds: ["lesson-control"] };
       const modal = (box: DOMRect) => ({
         "data-modal": "",
