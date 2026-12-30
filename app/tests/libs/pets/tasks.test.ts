@@ -77,7 +77,7 @@ describe("companion profession task contracts", () => {
 
   it("summarizes requirements with the companion rank range the owner's rank allows", () => {
     expect(petTaskRequirementsText("CHUNIN")).toBe(
-      "Requirements: Hunter or Gatherer job, awake and out of combat, companion rank 5, appearance ready.",
+      "Sending a companion requires an awake Hunter or Gatherer out of combat, companion rank 5, and a finished appearance.",
     );
     expect(petTaskRequirementsText("JONIN")).toContain("companion rank 5-7");
     expect(petTaskRequirementsText("GENIN")).toContain(
