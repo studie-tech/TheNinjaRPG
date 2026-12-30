@@ -220,8 +220,9 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
               }}
               onPointerLeave={() => setPreviewId(null)}
               onFocus={(event) => {
+                // Keep the selected action in the tab order while crossing the ring.
                 if (event.currentTarget.matches(":focus-visible"))
-                  setPreviewId(option.id);
+                  setPreviewId(selectedId ? null : option.id);
               }}
               onBlur={() => setPreviewId(null)}
               className={cn(

@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type React from "react";
+import * as client from "@/app/_trpc/client";
 import * as gameScene from "@/hooks/game-scene";
 import * as media from "@/hooks/useMediaQuery";
+import { Bloodright } from "@/layout/Bloodright";
 import { BloodrightPicture } from "@/layout/BloodrightPicture";
 import type { ZodAllTags } from "@/validators/combat";
 import { AfterburnTag, DamageTag } from "@/validators/combat";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
+import { mockUserContextValue } from "../setup/userContext";
 
 const damage = DamageTag.parse({ power: 40 });
 const afterburn = AfterburnTag.parse({ power: 35, calculation: "percentage" });
@@ -68,6 +73,7 @@ describe("Bloodright picture", () => {
   });
   afterEach(() => {
     cleanup();
+    localStorage.removeItem("bloodrightView");
     setActive.mockClear();
     setPreview.mockClear();
     vi.restoreAllMocks();
@@ -97,6 +103,60 @@ describe("Bloodright picture", () => {
     expect(view.queryByRole("button", { name: /^Activate/ })).toBeNull();
     fireEvent.pointerLeave(circle);
     expect(view.queryByRole("heading", { name: "Option 2" })).toBeNull();
+  });
+
+  it("keeps the selected action in the tab order through the rest of the ring", () => {
+    const view = show();
+    const first = view.getByRole("button", { name: /^Option 0,/ });
+    const last = view.getByRole("button", { name: /^Option 7,/ });
+    act(() => first.focus());
+    expect(view.getByRole("heading", { name: "Option 0" })).toBeTruthy();
+    fireEvent.click(first);
+    const activate = view.getByRole("button", { name: /^Activate/ });
+    act(() => last.focus());
+    expect(view.getByRole("button", { name: /^Activate/ })).toBe(activate);
+    act(() => activate.focus());
+    expect(document.activeElement).toBe(activate);
+    fireEvent.click(activate);
+    expect(view.onActivate).toHaveBeenCalledWith("option-0");
+  });
+
+  it("clears a refused activation when the player refunds another option", async () => {
+    Object.assign(vi.spyOn(client, "api" as never), {
+      bloodright: testApi.bloodright,
+      useUtils: testApi.useUtils,
+    });
+    mockUserContextValue({
+      data: {
+        userId: "me",
+        seichiSilver: 100,
+        bloodline: { id: "bloodline", name: "Taiyo Kami", image: "/bloodline.webp" },
+      },
+    });
+    const trpcClient = fakeTrpcClient((path) => {
+      if (path === "bloodright.get")
+        return { options, purchased: [{ optionId: "option-1", cost: 20 }], spent: 20 };
+      if (path === "bloodright.purchase")
+        return { success: false, message: "Refund another option first." };
+      if (path === "bloodright.refund")
+        return { success: true, userPatch: { bloodright: [] } };
+      throw new Error(`Unexpected procedure ${path}`);
+    });
+    const queryClient = new QueryClient();
+    const view = render(
+      <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+        <Bloodright />
+      </TrpcTestProviders>,
+    );
+    fireEvent.click(await view.findByRole("button", { name: /^Option 0,/ }));
+    fireEvent.click(view.getByRole("button", { name: /^Activate/ }));
+    expect(await view.findByText("Refund another option first.")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: /^Option 1,/ }));
+    fireEvent.click(view.getByRole("button", { name: "Refund" }));
+    fireEvent.click(view.getByRole("button", { name: "Proceed" }));
+    expect(await view.findByRole("button", { name: /^Activate/ })).toBeTruthy();
+    expect(view.queryByText("Refund another option first.")).toBeNull();
+    queryClient.clear();
   });
 
   it("never redirects a focused activation to a mouse preview", () => {

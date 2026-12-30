@@ -93,6 +93,7 @@
     animation: bloodright-tap 0.6s ease-out;
   }
   .bloodright-tapped::after {
+    pointer-events: none;
     position: absolute;
     inset: 0;
     border: calc(var(--spacing) * 3) solid #fff0e8;

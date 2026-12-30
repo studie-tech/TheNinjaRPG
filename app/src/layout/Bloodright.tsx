@@ -53,6 +53,14 @@ export const Bloodright = () => {
       ),
     ).values(),
   ];
+  const activateOption = (optionId: string) => {
+    refund.reset();
+    purchase.mutate({ optionId });
+  };
+  const refundOption = (optionId: string) => {
+    purchase.reset();
+    refund.mutate({ optionId });
+  };
   const errors = (
     <>
       {[purchase.data, refund.data].map((result, index) =>
@@ -187,8 +195,8 @@ export const Bloodright = () => {
                 activeIds={purchased.map(({ optionId }) => optionId)}
                 silver={user.seichiSilver}
                 isMutating={isMutating}
-                onActivate={(optionId) => purchase.mutate({ optionId })}
-                onRefund={(optionId) => refund.mutate({ optionId })}
+                onActivate={activateOption}
+                onRefund={refundOption}
               />
             )}
             {summary}
@@ -232,7 +240,7 @@ export const Bloodright = () => {
                   Refund option
                 </Button>
               }
-              onAccept={() => refund.mutate({ optionId: selected.id })}
+              onAccept={() => refundOption(selected.id)}
             >
               Remove this option and refund its original Seichi Silver cost?
             </Confirm>
@@ -244,7 +252,7 @@ export const Bloodright = () => {
                 user.seichiSilver < selected.seichiSilverCost ||
                 purchased.length >= MAX_BLOODRIGHT_OPTIONS
               }
-              onClick={() => purchase.mutate({ optionId: selected.id })}
+              onClick={() => activateOption(selected.id)}
             >
               {current ? "Activate option" : "Awaiting content update"}
             </Button>
@@ -265,7 +273,7 @@ export const Bloodright = () => {
                 Refund unavailable option ({entry.cost} Silver)
               </Button>
             }
-            onAccept={() => refund.mutate({ optionId: entry.optionId })}
+            onAccept={() => refundOption(entry.optionId)}
           >
             Refund this option at its original purchase cost?
           </Confirm>
