@@ -788,6 +788,7 @@ export const emailReminder = mysqlTable(
   (table) => {
     return {
       userIdIdx: index("EmailReminder_userId_idx").on(table.userId),
+      secretIdx: index("EmailReminder_secret_idx").on(table.secret),
     };
   },
 );
@@ -8381,6 +8382,29 @@ export const guideArticleRelations = relations(guideArticle, ({ one }) => ({
     references: [jutsu.id],
   }),
 }));
+
+// Meta requests remove Facebook data independently of game-account deletion.
+// The encrypted app-scoped ID is discarded as soon as the worker finishes.
+export const metaDeletion = mysqlTable(
+  "MetaDeletion",
+  {
+    code: varchar("code", { length: 64 }).primaryKey().notNull(),
+    encryptedId: varchar("encryptedId", { length: 191 }),
+    issuedAt: datetime("issuedAt", { mode: "date", fsp: 3 }).notNull(),
+    nextAttemptAt: datetime("nextAttemptAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+    leaseId: varchar("leaseId", { length: 32 }),
+    attempts: int("attempts").default(0).notNull(),
+    completedAt: datetime("completedAt", { mode: "date", fsp: 3 }),
+  },
+  (table) => ({
+    pendingIdx: index("MetaDeletion_pending_idx").on(
+      table.completedAt,
+      table.nextAttemptAt,
+    ),
+  }),
+);
 
 // A durable deletion request survives removal of both the character and Clerk identity.
 // Never store email addresses, verification codes or credentials in this queue.

@@ -154,6 +154,12 @@ const config = {
         headers: securityHeaders,
       },
       {
+        // Receipt links contain a private code. Override the catch-all policy here
+        // because Next applies configured headers ahead of the route response.
+        source: "/api/webhooks/meta/data-deletion",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      {
         // Next marks its chunks `crossorigin`, so cross-origin delivery needs this.
         // Vercel already sends it for static files; stating it keeps the zone correct
         // wherever the app is hosted.

@@ -58,6 +58,12 @@ describe("next.config with a pull zone configured", () => {
     expect(headerValue("/:path*", "Content-Security-Policy")).toContain(assetPrefix);
   });
 
+  it("keeps the private Meta receipt URL out of referrers", () => {
+    expect(headerValue("/api/webhooks/meta/data-deletion", "Referrer-Policy")).toBe(
+      "no-referrer",
+    );
+  });
+
   it("lets the browser use the cross-origin chunks Next marks `crossorigin`", () => {
     expect(headerValue("/_next/static/:path*", "Access-Control-Allow-Origin")).toBe(
       "*",

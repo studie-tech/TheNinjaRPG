@@ -160,7 +160,7 @@ export const registerRouter = createTRPCRouter({
         findVillageForCreateCharacter(ctx.drizzle),
         findUserById(ctx.drizzle, ctx.userId),
         findUserDataForCreateCharacter2(ctx.drizzle, input),
-        findUserEmailReminder(ctx.drizzle, ctx),
+        findUserEmailReminder(ctx.drizzle, ctx, "signup"),
         fetchBloodline(ctx.drizzle, input.bloodlineId),
         checkForBadWords(input.username),
         findStoreUserIdAlias(ctx.drizzle, ctx.userId),

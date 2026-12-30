@@ -224,6 +224,36 @@ it("finds the graphics controls in the profile catalog by quality and performanc
   }
 });
 
+it("hides the cached email address and settings link when a reminder recheck fails", () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/profile?tab=edit&settings=privacy&setting=email",
+  );
+  mockUserContextValue({
+    data: { userId: "actor", role: "USER", rank: "JONIN" },
+    updateUser: vi.fn(),
+  });
+  const reminder = {
+    data: { email: "actor@example.com", secret: "test" },
+    isError: false,
+  };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    misc: { getPersonalEmailReminder: { useQuery: () => reminder } },
+    discord: { getStatus: { useQuery: () => ({}) } },
+  });
+  vi.spyOn(navigation, "useRouter").mockReturnValue({} as never);
+  const view = render(<ProfileEdit />);
+  expect(view.getByText(reminder.data.email)).toBeTruthy();
+  expect(view.getByRole("link", { name: "Manage Email Settings" })).toBeTruthy();
+
+  reminder.isError = true;
+  view.rerender(<ProfileEdit />);
+  expect(view.queryByText(reminder.data.email)).toBeNull();
+  expect(view.queryByRole("link", { name: "Manage Email Settings" })).toBeNull();
+  expect(view.getByRole("navigation", { name: "Connections & privacy" })).toBeTruthy();
+});
+
 it("offers a recovery action when a search has no results", () => {
   const view = mount();
   fireEvent.change(view.getByRole("searchbox"), {

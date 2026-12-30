@@ -42,6 +42,7 @@ import {
   COST_TAVERN_COLOR_CHANGE,
   DIAMOND_BLOODLINE_RANKS,
 } from "@/drizzle/constants";
+import { emailReminderQueryOptions } from "@/hooks/useEmailReminder";
 import ActivityStreakPanel from "@/layout/ActivityStreakPanel";
 import { ResetBloodright } from "@/layout/Bloodright";
 import ContentBox from "@/layout/ContentBox";
@@ -96,7 +97,11 @@ import { useRequiredUserData } from "@/utils/UserContext";
 export function ProfileEdit() {
   const { data: userData, updateUser } = useRequiredUserData();
   const cookieSetting = useCookieSetting();
-  const { data: emailReminder } = api.misc.getPersonalEmailReminder.useQuery();
+  const { data: emailReminder, isError: isEmailReminderError } =
+    api.misc.getPersonalEmailReminder.useQuery(undefined, {
+      ...emailReminderQueryOptions,
+      staleTime: 0,
+    });
   const { data: discordStatus } = api.discord.getStatus.useQuery();
 
   if (!userData) return <Loader explanation="Loading profile page..." />;
@@ -402,7 +407,7 @@ export function ProfileEdit() {
               },
             ]
           : []),
-        ...(emailReminder
+        ...(emailReminder && !isEmailReminderError
           ? [
               {
                 id: "email",

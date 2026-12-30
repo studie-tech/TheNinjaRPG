@@ -4,7 +4,6 @@ import { format } from "date-fns";
 import { AlertCircle, Mail, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,11 +16,11 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useEmailReminder } from "@/hooks/useEmailReminder";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
-import { showMutationToast } from "@/libs/toast";
 
 /** Render the emailsettings screen independently of its route adapter. */
 export function EmailReminderScreen() {
@@ -37,71 +36,36 @@ export function EmailReminderScreen() {
   );
 }
 
-// Component that uses useSearchParams
+/** Keep pending and success states tied to the link that started the mutation. */
 const EmailReminderContent: React.FC = () => {
   const searchParams = useSearchParams();
-  const email = searchParams.get("email");
-  const secret = searchParams.get("secret");
-
-  // Get email reminder data
+  const link = {
+    email: searchParams.get("email") ?? "",
+    secret: searchParams.get("secret") ?? "",
+  };
+  const { query, toggleMutation, deleteMutation, isValidLink } = useEmailReminder(link);
   const {
     data: reminderData,
     isLoading: isReminderLoading,
+    isError,
+    isFetching,
     refetch,
-  } = api.misc.getEmailReminder.useQuery(
-    { email: email || "", secret: secret || "" },
-    { enabled: !!email && !!secret },
-  );
+  } = query;
+  const matchesLink = (variables: typeof link | undefined) =>
+    variables?.email === link.email && variables.secret === link.secret;
+  const isPending =
+    (toggleMutation.isPending && matchesLink(toggleMutation.variables)) ||
+    (deleteMutation.isPending && matchesLink(deleteMutation.variables));
+  const deletion = matchesLink(deleteMutation.variables)
+    ? deleteMutation.data
+    : undefined;
 
-  // Toggle email reminder mutation
-  const toggleMutation = api.misc.toggleEmailReminder.useMutation({
-    onMutate: () => {
-      document.body.style.cursor = "wait";
-    },
-    onSettled: () => {
-      document.body.style.cursor = "default";
-    },
-    onSuccess: (data) => {
-      showMutationToast(data, { hideSuccess: true });
-      if (data.success) {
-        void refetch();
-      }
-    },
-  });
-
-  // Delete email reminder mutation
-  const deleteMutation = api.misc.deleteEmailReminder.useMutation({
-    onMutate: () => {
-      document.body.style.cursor = "wait";
-    },
-    onSettled: () => {
-      document.body.style.cursor = "default";
-    },
-    onSuccess: (data) => {
-      showMutationToast(data, { hideSuccess: true });
-      if (data.success) {
-        void refetch();
-      }
-    },
-  });
-
-  // Handle toggle
   const handleToggle = (disabled: boolean) => {
-    if (!email || !secret) return;
-    toggleMutation.mutate({
-      email,
-      secret,
-      disabled,
-    });
+    if (isValidLink) toggleMutation.mutate({ ...link, disabled });
   };
 
-  // Handle delete
   const handleDelete = () => {
-    if (!email || !secret) return;
-    deleteMutation.mutate({
-      email,
-      secret,
-    });
+    if (isValidLink) deleteMutation.mutate(link);
   };
 
   const isDisabled = reminderData?.disabled ?? false;
@@ -114,11 +78,11 @@ const EmailReminderContent: React.FC = () => {
 
   return (
     <>
-      {isReminderLoading || toggleMutation.isPending || deleteMutation.isPending ? (
+      {isReminderLoading || isPending ? (
         <EmailReminderSkeleton />
-      ) : deleteMutation.data?.success ? (
-        <FeedbackAlert feedback={deleteMutation.data} />
-      ) : !reminderData ? (
+      ) : deletion?.success ? (
+        <FeedbackAlert feedback={deletion} />
+      ) : isError || !reminderData ? (
         <Card className="border-destructive">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -129,7 +93,22 @@ const EmailReminderContent: React.FC = () => {
               There was a problem loading your email reminder settings
             </CardDescription>
           </CardHeader>
-          <CardContent>This email is not registered for email reminders.</CardContent>
+          <CardContent>
+            {!isValidLink ? (
+              <p role="alert">This email reminder link is invalid.</p>
+            ) : isError ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+              >
+                Retry
+              </Button>
+            ) : (
+              <p role="alert">This email is not registered for email reminders.</p>
+            )}
+          </CardContent>
         </Card>
       ) : (
         <Card>
@@ -138,13 +117,15 @@ const EmailReminderContent: React.FC = () => {
               <Mail className="h-5 w-5" />
               Email Reminder Settings
             </CardTitle>
-            <CardDescription>Manage notification settings for {email}</CardDescription>
+            <CardDescription>
+              Manage notification settings for {link.email}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="font-medium text-sm">Email</p>
-                <p className="text-muted-foreground text-sm">{email}</p>
+                <p className="text-muted-foreground text-sm">{link.email}</p>
               </div>
               <div>
                 <p className="font-medium text-sm">Created</p>
@@ -181,6 +162,7 @@ const EmailReminderContent: React.FC = () => {
             </p>
 
             <Confirm
+              key={reminderData.id}
               title="Delete Email Reminder"
               button={
                 <Button
@@ -208,7 +190,7 @@ const EmailReminderContent: React.FC = () => {
 
 const EmailReminderSkeleton: React.FC = () => {
   return (
-    <Skeleton className="flex h-[400px] w-full items-start justify-center">
+    <Skeleton className="flex h-[400px] w-full cursor-wait items-start justify-center">
       <Loader explanation="Loading email reminder settings" />
     </Skeleton>
   );

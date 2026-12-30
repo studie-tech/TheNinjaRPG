@@ -38,13 +38,13 @@ import {
   revokeToken,
 } from "@/server/utils/discord/rest";
 import { evaluateDiscordLink } from "@/server/utils/discord/rules";
-import { encryptToken } from "@/server/utils/discord/secrets";
 import {
   errorText,
   releaseDiscordMember,
   syncDiscordMember,
 } from "@/server/utils/discord/sync";
 import type { SanctionIdentity } from "@/server/utils/sanctionTombstone";
+import { encryptToken } from "@/server/utils/tokenEncryption";
 
 export type DiscordLinkOutcome = {
   result: DiscordLinkResult;

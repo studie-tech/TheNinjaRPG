@@ -47,9 +47,9 @@ import {
   setNickname,
   unbanMember,
 } from "@/server/utils/discord/rest";
-import { decryptToken } from "@/server/utils/discord/secrets";
 import { clientErrorMessage } from "@/server/utils/mysqlErrors";
 import { logDatabaseFailure } from "@/server/utils/sentry";
+import { decryptToken } from "@/server/utils/tokenEncryption";
 
 /**
  * Discord side of a link: Linked Roles metadata, server membership, nickname, village and

@@ -29,13 +29,13 @@ import {
   insertDiscordLink,
   loadLinkCandidate,
 } from "@/server/utils/discord/links";
-import { encryptToken } from "@/server/utils/discord/secrets";
 import {
   fetchLinksNeedingSync,
   reconcileDiscordLinks,
   syncDiscordMember,
 } from "@/server/utils/discord/sync";
 import { recordSanctionTombstone } from "@/server/utils/sanctionTombstone";
+import { encryptToken } from "@/server/utils/tokenEncryption";
 import { restoreEnvAfterEach } from "../../../setup/env";
 import { insertUsers } from "../../../setup/factories";
 import { rateLimitResponse } from "../../../setup/rateLimit";

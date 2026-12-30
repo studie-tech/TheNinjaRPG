@@ -2,11 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { randomBytes } from "node:crypto";
 import {
   createLinkState,
-  decryptToken,
-  encryptToken,
   LINK_STATE_TTL_MS,
   verifyLinkState,
 } from "@/server/utils/discord/secrets";
+import { decryptToken, encryptToken } from "@/server/utils/tokenEncryption";
 
 const SECRET = "client-secret";
 

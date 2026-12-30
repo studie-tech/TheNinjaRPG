@@ -36,7 +36,7 @@ import {
 } from "@/drizzle/schema";
 import { DiscordRankRoleKeys, discordRankRoleId } from "@/libs/discordLink";
 import type { DrizzleClient } from "@/server/db";
-import { encryptToken } from "@/server/utils/discord/secrets";
+import { encryptToken } from "@/server/utils/tokenEncryption";
 import { clampActionLogText } from "@/utils/actionLog";
 
 /** Build the `discordLink` lookup for `getStatus`, using predicates on `userId`. */
