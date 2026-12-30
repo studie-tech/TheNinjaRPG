@@ -1582,7 +1582,7 @@ export const useCheckRewards = (automatic = false) => {
         }
         // If there is a userQuest, show the rewards
         if (data.userQuest && data.rewards) {
-          const { rewards, userQuest, resolved } = data;
+          const { rewards, userQuest, resolved, failed } = data;
           const notifications = [
             ...(data.notifications ?? []),
             ...(data.actionNotice ? [data.actionNotice] : []),
@@ -1590,15 +1590,25 @@ export const useCheckRewards = (automatic = false) => {
           const badges = data.badges ?? [];
           const quest = userQuest.quest;
           const showToast =
+            failed ||
             notifications.length > 0 ||
             (resolved && quest.successDescription) ||
             hasAnyRewardValue(rewards);
           // Show toast
-          const message = resolved
-            ? `Finished: ${quest.name}`
-            : `Reward from ${quest.name}`;
+          const message = failed
+            ? quest.name
+            : resolved
+              ? `Finished: ${quest.name}`
+              : `Reward from ${quest.name}`;
           if (resolved || showToast)
-            showRewardToast(notifications, rewards, message, resolved, quest, badges);
+            showRewardToast(
+              notifications,
+              rewards,
+              message,
+              resolved,
+              { ...quest, failed },
+              badges,
+            );
         }
         if (data.success && !(data.userQuest && data.rewards))
           showActionReadinessToast(data);

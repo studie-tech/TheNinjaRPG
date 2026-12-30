@@ -293,12 +293,12 @@ const BloodlineHistoryNotice = ({
 };
 
 /**
- * Show a success toast listing collected rewards, then trigger confetti
+ * Display earned rewards, including consolation rewards on a failed quest.
  * @param notifications - Objective descriptions and reward-choice notices to show
  * @param rewards - The rewards that were collected
  * @param title - The toast title
  * @param resolved - Whether the quest was resolved, which shows its success description
- * @param quest - The quest that was completed
+ * @param quest - The confirmed quest outcome and its completion text
  * @param badges - Badges to show with their images
  * @param cacheRewards - Cache rewards to show
  * @param petRewards - Pets with a link to generate their appearance
@@ -308,7 +308,7 @@ export const showRewardToast = (
   rewards: PostProcessedRewards,
   title: string,
   resolved?: boolean,
-  quest?: Pick<Quest, "successDescription">,
+  quest?: Pick<Quest, "successDescription"> & { failed?: boolean },
   badges?: { id: string; name: string; image: string }[],
   cacheRewards?: CacheRewardDisplay[],
   petRewards?: { id: string; name: string }[],
@@ -325,6 +325,7 @@ export const showRewardToast = (
           Generate {pet.name}'s appearance
         </Link>
       ))}
+      {quest?.failed && <b>Quest failed</b>}
       {notifications.length > 0 && (
         <div className="flex flex-col gap-2">
           {notifications.map((description, notificationIndex) =>
@@ -338,8 +339,12 @@ export const showRewardToast = (
               <div
                 key={`objective-success-${notificationIndex}-${description.slice(0, 20)}`}
               >
-                <b>Objective complete</b>
-                <br />
+                {!quest?.failed && (
+                  <>
+                    <b>Objective complete</b>
+                    <br />
+                  </>
+                )}
                 <i>
                   <LazyParsedHtml html={description} />
                 </i>
@@ -514,7 +519,7 @@ export const showRewardToast = (
   );
   // Show the toast
   showMutationToast({
-    success: true,
+    success: !quest?.failed,
     message: message,
     title: title,
     id: bloodlineToastId,
@@ -523,5 +528,5 @@ export const showRewardToast = (
   });
 
   // Trigger confetti animation (intentionally not awaited; ignore unavailable canvas)
-  void triggerConfetti().catch(() => undefined);
+  if (!quest?.failed) void triggerConfetti().catch(() => undefined);
 };

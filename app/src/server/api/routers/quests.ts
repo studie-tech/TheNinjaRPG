@@ -1674,6 +1674,8 @@ export const questsRouter = createTRPCRouter({
       userDeltaResponseSchema.extend({
         // Only a newly committed Genin graduation carries a conversion receipt.
         tutorialCompletionId: z.string().optional(),
+        // Failure is an outcome of a successful claim and may itself pay rewards.
+        failed: z.literal(true).optional(),
         // Confirmed counters are optional; absent projections retain the full refetch path.
         questCacheUpdate: z
           .object({
@@ -1956,6 +1958,12 @@ export const questsRouter = createTRPCRouter({
               }
             : null,
           resolved,
+          ...(!resolved &&
+          consequences.some(
+            (c) => c.type === "fail_quest" && c.ids.includes(input.questId),
+          )
+            ? { failed: true as const }
+            : {}),
           badges: claim.badges,
           ...(resolved && userQuest?.questId === TUTORIAL_GENIN_EXAM_QUEST_ID
             ? { tutorialCompletionId: userQuest.id }

@@ -273,6 +273,29 @@ describe("showRewardToast", () => {
     },
   );
 
+  it.each([0, 150])(
+    "shows a failed quest without a victory or confetti (ryo: %p)",
+    (money) => {
+      vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
+        <>{html}</>
+      ));
+      actualShowRewardToast(
+        ["The ferry leaves."],
+        { ...emptyRewards, reward_money: money },
+        "The case",
+        false,
+        { failed: true, successDescription: "The ferry returns." },
+      );
+      const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+      expect(markup).toContain("Quest failed");
+      expect(markup).toContain("The ferry leaves.");
+      expect(markup).not.toContain("Objective complete");
+      expect(markup).not.toContain("The ferry returns.");
+      expect(markup.includes("Money:")).toBe(money > 0);
+      expect(particleOverlay.ensureParticleOverlayCanvas).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps the Objective complete heading for objective descriptions alongside reward-choice notices", () => {
     const markup = renderNotifications([
       "You defeated the bandit leader.",

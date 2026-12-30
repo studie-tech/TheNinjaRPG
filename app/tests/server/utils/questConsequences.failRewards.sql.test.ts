@@ -181,6 +181,39 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
     await insertFailStoryQuest("story-fail", "Doomed Story", sparseFailObjective);
   });
 
+  it.each([false, true])(
+    "confirms only the selected failure of a claim (paid: %p)",
+    async (paid) => {
+      const questId = paid ? "story-fail" : "story-loss";
+      if (!paid) {
+        await insertFailStoryQuest(questId, "Lost", {
+          id: "fail-obj",
+          task: "fail_quest",
+          description: "The ferry leaves.",
+        } as AllObjectivesType);
+      }
+      await openStoryAttempt("attempt-answer", questId);
+      const api = await callerFor(questsRouter, playerId);
+      const progress = await api.checkRewards({ questId });
+      expect(progress.success).toBe(true);
+      expect(progress.failed).toBeUndefined();
+      const result = await api.checkRewards({ questId, nextObjectiveId: "fail-obj" });
+      expect(result.success).toBe(true);
+      expect(result.resolved).toBe(false);
+      expect(result.failed).toBe(true);
+      expect(result.notifications).toContain(
+        paid ? sparseFailObjective.description : "The ferry leaves.",
+      );
+      if (paid)
+        expect(result.notifications).toContain("Received: Failure Badge, 150 ryo");
+      const db = await getTestDatabase();
+      const user = await db.query.userData.findFirst({
+        where: eq(userData.userId, playerId),
+      });
+      expect(user?.money).toBe(paid ? 250 : 100);
+    },
+  );
+
   it("closes the quest, pays sparse fail_quest badge and ryo, and appends Received notification", async () => {
     const db = await getTestDatabase();
     await openStoryAttempt("attempt-open", "story-fail", "fail-obj");
