@@ -215,6 +215,7 @@ export const filterQuestTrackersForDbPersist = (
       achievement.content?.objectives.some(
         (objective) =>
           ((objective.task === "bloodline_collection" ||
+            objective.task === "days_as_kage" ||
             isInArray(objective.task, CompletionTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.done)) ||
           // Lifetime output and combat totals cannot be recovered from inventory or XP.
@@ -1423,9 +1424,10 @@ export const getNewTrackers = (
         });
       if ("value" in objective && status.value >= objective.value) {
         status.done = true;
-        // Latch an earned completion before content retires or the player rejoins a village.
+        // Latch an earned completion before the source content or village role changes.
         // Goals already done return above, so passive reads request this write once.
         if (
+          task === "days_as_kage" ||
           isInArray(task, CompletionTasks) ||
           (canCountOutlawCrimes(objective, user.isOutlaw) &&
             user.missionsD < objective.value)
