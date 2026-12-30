@@ -19,7 +19,7 @@ import {
   within,
 } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import { type ImgHTMLAttributes, type ReactNode, useMemo } from "react";
+import { createRef, type ImgHTMLAttributes, type ReactNode, useMemo } from "react";
 import * as client from "@/app/_trpc/client";
 import { CollapsibleNotifications } from "@/components/layout/shared/LayoutNotifications";
 import * as dialogComponents from "@/components/ui/dialog";
@@ -348,13 +348,16 @@ describe("TutorialAssistant highlight activation", () => {
       ...mocks.step,
       action: "Tap Assign XP.",
       elementIds: ["tutorial-unassigned-stats"],
+      requiresGameMenu: true,
     };
+    const menu = createRef<HTMLDivElement>();
+    const measureDesktop = vi.fn(() => new DOMRect());
     // The desktop sidebar is hidden on phones. The clipped list in the menu
     // still gives its rows a size.
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      if (this.closest("[hidden]")) return new DOMRect();
+      if (this.closest("[hidden]")) return measureDesktop();
       return this.id === "tutorial-open-notifications"
         ? new DOMRect(1115, 267, 178, 30)
         : new DOMRect(1115, 297, 178, 24);
@@ -374,10 +377,16 @@ describe("TutorialAssistant highlight activation", () => {
     const view = render(
       <>
         <aside hidden>{notifications}</aside>
-        {notifications}
-        {assistantElement()}
+        <div ref={menu}>{notifications}</div>
+        <TutorialAssistant
+          sidebarBreakpoint={null}
+          rightSideBarOpen
+          setRightSideBarOpen={() => {}}
+          rightSideBarRef={menu}
+        />
       </>,
     );
+    expect(measureDesktop).not.toHaveBeenCalled();
     const hole = document.body.querySelector<HTMLElement>(
       "div[data-battle-focus-layer] .absolute.rounded-lg",
     );

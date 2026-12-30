@@ -3655,9 +3655,8 @@ const findGuidedTarget = (selector: string): HighlightTarget | null => {
 };
 
 /**
- * The element a main-tutorial step highlights: the first usable of its ids,
- * or a match in the open game menu for a step that needs it. With none on screen,
- * `revealId` is brought into view.
+ * Prefer the open game menu for a step that needs it, then the first usable target
+ * on the page. With none on screen, `revealId` is brought into view.
  */
 const findElementToHighlight = (
   step: Pick<TutorialStepConfig, "elementIds" | "requiresGameMenu" | "isInScene">,
@@ -3665,9 +3664,7 @@ const findElementToHighlight = (
   rightSideBarOpen: boolean,
   revealId: string | undefined,
 ): HighlightTarget | null => {
-  let element = getUsableHighlightElement(...(step.elementIds ?? []));
-
-  // Check within the rightSideBarRef if available and open
+  let element: HTMLElement | null = null;
   const sidebarElement = rightSideBarRef.current;
   if (
     sidebarElement &&
@@ -3692,6 +3689,10 @@ const findElementToHighlight = (
       element = foundElement;
     }
   }
+
+  // A document lookup can measure duplicate controls and reveal collapsed page actions.
+  element ??=
+    step.elementIds?.map((id) => getUsableHighlightElement(id)).find(Boolean) ?? null;
 
   if (!element) {
     const actions = step.elementIds?.map(findCombatActionsTab).find(Boolean);
