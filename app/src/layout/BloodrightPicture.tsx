@@ -395,7 +395,10 @@ const OptionCard: React.FC<
           </p>
         </>
       ) : (
-        <ul className="absolute inset-x-14 top-61 flex h-59 flex-col gap-[.3em] overflow-y-auto text-[max(12px,calc(16*var(--spacing)))] leading-tight">
+        <ul
+          key={option.id}
+          className="absolute inset-x-14 top-61 flex h-59 flex-col gap-[.3em] overflow-y-auto text-[max(12px,calc(16*var(--spacing)))] leading-tight"
+        >
           {gains.map(({ label, amount }, index) => (
             <li key={index} className="shrink-0 first:mt-auto last:mb-auto">
               {label}{" "}
