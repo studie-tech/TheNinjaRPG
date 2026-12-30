@@ -202,6 +202,29 @@ describe("Optional resident posts", () => {
     expect(encounterProblem(run)).toBeDefined();
   });
 
+  it("reads a solo PvP event at the counter without imposing a mission sector", () => {
+    const event = trackerQuest(
+      quest.id,
+      [{ id: "fight", task: "pvp_kills", value: 1 }],
+      "event",
+      {
+        consecutiveObjectives: true,
+        content: { postDialogue: { ...visit, topics: visit.topics.slice(2) } },
+      },
+    );
+    const actor = trackerUser([event]);
+    const run = actor.userQuests[0]!.quest;
+    expect(encounterProblem(run)).toBeUndefined();
+    expect(residentStory(home, run, attempt, fresh)?.label).toBe("Battle");
+    const result = getNewTrackers(actor, [{ task: "pvp_kills", increment: 1 }], {
+      inWarTornSector: false,
+      isWarParticipant: false,
+    });
+    const complete = result.trackers.find((t) => t.id === run.id);
+    expect(residentStory(home, run, attempt, complete)?.label).toBe("Results");
+    expect(residentStory(home, run, receipt)?.dialogue).toEqual(visit.ending);
+  });
+
   it("keeps the later event lesson after a smaller victory reward is collected", () => {
     const event = trackerQuest(
       quest.id,

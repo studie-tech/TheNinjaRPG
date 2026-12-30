@@ -531,6 +531,7 @@ export function isParallelRecord(quest: EncounterQuest) {
 
 /** A home briefing can introduce field assignments without relocating their objectives. */
 export function supportsResidentBriefing(quest: EncounterQuest) {
+  const { objectives } = quest.content;
   return (
     quest.questType === "starter" ||
     quest.questType === "anbu" ||
@@ -539,7 +540,8 @@ export function supportsResidentBriefing(quest: EncounterQuest) {
       quest.consecutiveObjectives &&
       !quest.teamEnabled &&
       !quest.content.encounter &&
-      isFixedBattleRoute(quest.content.objectives))
+      (isFixedBattleRoute(objectives) ||
+        (objectives.length === 1 && objectives[0]?.task === "pvp_kills")))
   );
 }
 
