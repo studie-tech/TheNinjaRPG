@@ -190,7 +190,7 @@ export function fieldVisitUpdate(
   trackers?: readonly QuestTrackerType[] | null,
 ) {
   const selected = visit.selection;
-  if (!selected?.letter || visit.post !== `field:${selected.questId}`) return;
+  if (!selected?.letter) return;
   const entry = attempts.find(
     (q) => q.questId === selected.questId && !q.completed && !q.endAt,
   );
@@ -207,6 +207,23 @@ export function fieldVisitUpdate(
   if (!field) return;
   const step = getActiveObjective(quest, tracker);
   if (!step || (step.task !== "dialog" && step.task !== "move_to_location")) return;
+  if (visit.post !== `field:${selected.questId}`) {
+    // A letter at home can send the player to the reader's first stop.
+    if (step.task !== "move_to_location" || !readerArrivals(field).includes(step.id))
+      return;
+    const previous = selectedObjectivePath(quest.content.objectives, tracker).ids.at(
+      -2,
+    );
+    const topic = quest.content.postDialogue?.topics.find(
+      (t) => t.objectiveId === previous,
+    );
+    if (
+      !topic ||
+      !("greetings" in topic) ||
+      !topic.greetings.some((g) => g.anchor === visit.post)
+    )
+      return;
+  }
   const reset =
     step.task === "dialog"
       ? quest.content.objectives.find(

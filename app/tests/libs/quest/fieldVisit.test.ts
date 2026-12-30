@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { placementToSectorUser } from "@/libs/overworldAi";
-import { stageFieldVisit } from "@/libs/quest/fieldVisit";
+import { fieldVisitUpdate, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import { villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { getNeighborCoordinates, postCells } from "@/libs/sector-map/validation";
@@ -166,6 +166,36 @@ describe("private field readers", () => {
     expect(anchors.map(({ x, y }) => ({ x, y }))).not.toContainEqual(actor);
     expect(saved).toEqual(before);
     expect(stageFieldVisit(village, attempt, saved, () => true)).toBeUndefined();
+  });
+
+  it("offers travel after a home letter introduces a reader on this attempt", () => {
+    const current = structuredClone(attempt);
+    const row = current[0]!;
+    row.quest.content.objectives[1]!.description = "Inspect the samples.";
+    const selection = {
+      questId: row.questId,
+      attempt: `${row.id}:${row.startedAt?.getTime()}`,
+      letter: true,
+    };
+    const saved = progress();
+    saved[0]!.goals[1]!.done = false;
+    const visit = { post: "home", selection };
+    expect(fieldVisitUpdate(visit, current, saved)).toMatchObject({
+      label: "Show route",
+      message: "Inspect the samples.",
+    });
+    expect(
+      fieldVisitUpdate({ ...visit, post: "other" }, current, saved),
+    ).toBeUndefined();
+    expect(
+      fieldVisitUpdate(
+        { ...visit, selection: { ...selection, attempt: "past" } },
+        current,
+        saved,
+      ),
+    ).toBeUndefined();
+    row.quest.content.postDialogue!.field = { after: "find", resident };
+    expect(fieldVisitUpdate(visit, current, saved)).toBeUndefined();
   });
 
   it("keeps a reader on clear ground even if trees block the travelling camera", () => {
