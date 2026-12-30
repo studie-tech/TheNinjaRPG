@@ -281,6 +281,38 @@ it.each(["default", "sector"] as const)(
   },
 );
 
+it("restores management Activity after Escape without dismissing a newer visit or changing preferences", () => {
+  user.tutorialOn = false;
+  vi.spyOn(layout, "useActiveLayout").mockReturnValue("default");
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+  const key = `activityDockOpen:${user.userId}`;
+  localStorage.setItem(key, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  const store = getDefaultStore();
+  const first = {
+    post: "academy.tutor",
+    selection: { questId: "letter", attempt: "1", letter: true },
+  };
+  const next = { ...first, post: "rice.merchant" };
+  try {
+    act(() => store.set(missionEncounterAtom, first));
+    act(() => store.set(missionEncounterAtom, next));
+    expect(view.queryByRole("complementary", { name: "Activity" })).toBeNull();
+    const modal = document.createElement("dialog");
+    document.body.append(modal);
+    fireEvent.keyDown(modal, { key: "Escape" });
+    modal.remove();
+    expect(store.get(missionEncounterAtom)).toBe(next);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(store.get(missionEncounterAtom)).toBeNull();
+    expect(view.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+    expect(localStorage.getItem(key)).toBe("true");
+  } finally {
+    act(() => store.set(missionEncounterAtom, null));
+  }
+});
+
 it("leaves an open quest log behind during an unguided fight and restores it on return", () => {
   user.tutorialOn = false;
   const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");

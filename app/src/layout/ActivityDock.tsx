@@ -53,6 +53,7 @@ import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { getQuestsTabLesson, type QuestsTabLesson } from "@/libs/questsTabLesson";
 import { cn } from "@/libs/shadui";
 import { getDockAttentionKey } from "@/libs/storyGuidance";
+import { isTravelKeyBlocked } from "@/libs/travel";
 import {
   isUsableHighlightRect,
   TUTORIAL_ANY_PAGE,
@@ -150,7 +151,18 @@ export function ActivityDock({
   const travelVisit = pathname === "/travel" ? visit : null;
   useEffect(() => {
     if (!travelVisit) return;
-    return () => setEncounter((current) => (current === travelVisit ? null : current));
+    const leave = () =>
+      setEncounter((current) => (current === travelVisit ? null : current));
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.repeat || isTravelKeyBlocked(event)) return;
+      event.preventDefault();
+      leave();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      leave();
+    };
   }, [travelVisit, setEncounter]);
   // Leave the playfield clear without changing the player's usual dock preference.
   const inMinigame = useAtomValue(minigameRunningAtom);
@@ -360,7 +372,7 @@ export function ActivityDock({
   }, [isOpenLessonRaised]);
   if (!user && !guided) return null;
   // A live letter owns its replies. Do not mount a second copy in the log or fetch portraits.
-  if (world && visit?.selection?.letter) return null;
+  if ((world || travelVisit) && visit?.selection?.letter) return null;
 
   return (
     <aside

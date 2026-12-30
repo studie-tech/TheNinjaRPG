@@ -12,19 +12,21 @@ import {
   selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import { useActiveLayout } from "@/utils/LayoutContext";
+import { usePublicPathname } from "@/utils/routing";
 
 const TravelScreen = dynamic(
   () => import("@/screens/travel/TravelScreen").then((m) => m.TravelScreen),
   { ssr: false },
 );
 
-/** World players reuse the live sector. Only the management panel that requested a visit mounts a map. */
+/** Only a management panel away from Travel needs a temporary map for a conversation. */
 export function useVillageMeeting(title: string) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const focus = useSetAtom(selectMissionAtom);
   const [openedHere, setOpenedHere] = useState<{ letter?: ResidentVisit }>();
   const letter = openedHere?.letter;
   const world = useActiveLayout() === "sector";
+  const onTravel = usePublicPathname() === "/travel";
   const router = useNavigationRouter();
 
   // Back can unmount the panel without dismissing its dialog. Leave any newer visit alone.
@@ -34,13 +36,17 @@ export function useVillageMeeting(title: string) {
   }, [letter, setStage]);
   if (openedHere && (!stage || (letter && letter !== stage))) setOpenedHere(undefined);
   const showMap = (visit?: ResidentVisit) => {
+    if (onTravel) return;
     if (world) void router.push("/travel");
     else setOpenedHere({ letter: visit?.selection?.letter ? visit : undefined });
   };
-  const openVisit = (visit: ResidentVisit) => {
+  const openVisit = (visit: ResidentVisit, closeUpdate?: () => void) => {
     const next: ResidentVisit =
-      !world && visit.selection?.letter ? { ...visit, returnToCard: true } : visit;
+      !world && !onTravel && visit.selection?.letter
+        ? { ...visit, returnToCard: true }
+        : visit;
     setStage(next);
+    if (onTravel) closeUpdate?.();
     showMap(next);
   };
   const openMeeting = (

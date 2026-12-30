@@ -493,11 +493,13 @@ function ResidentVisitButton({
   tracker,
   withQuestName,
   alternative,
+  closeUpdate,
 }: {
   userQuest: UserQuest;
   tracker?: QuestTrackerType;
   withQuestName?: boolean;
   alternative?: React.ReactNode;
+  closeUpdate?: () => void;
 }) {
   const { data: user } = useRequiredUserDataSelector((u) => ({
     home: residentHome(u),
@@ -534,14 +536,17 @@ function ResidentVisitButton({
         variant="outline"
         className={style}
         onClick={() =>
-          openVisit({
-            post: story.post,
-            selection: story.selection,
-            replay:
-              userQuest.completed && userQuest.quest.questType === "starter"
-                ? { receiptId: userQuest.id, quest: userQuest.quest }
-                : undefined,
-          })
+          openVisit(
+            {
+              post: story.post,
+              selection: story.selection,
+              replay:
+                userQuest.completed && userQuest.quest.questType === "starter"
+                  ? { receiptId: userQuest.id, quest: userQuest.quest }
+                  : undefined,
+            },
+            closeUpdate,
+          )
         }
       >
         <MessagesSquare aria-hidden="true" className="mr-2 size-4 shrink-0" />
@@ -1348,6 +1353,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             userQuest={userQuest}
             tracker={tracker}
             alternative={illustratedLetter}
+            closeUpdate={props.showScene ? onTravel : undefined}
           />
         )}
         {!illustratedLetter && illustration}

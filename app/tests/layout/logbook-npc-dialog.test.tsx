@@ -23,6 +23,7 @@ import {
 } from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
+import * as routing from "@/utils/routing";
 import { DAY_S } from "@/utils/time";
 import {
   activeDutyUser,
@@ -1039,6 +1040,24 @@ describe("quest update travel", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
       view.unmount();
     }
+  });
+
+  it("opens a management letter in the existing Travel map and clears the covering quest update", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+    vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);
+    const { store, quest } = letterEntry("default");
+    const onClose = vi.fn();
+    render(
+      <LayoutContextProvider value="default" isPixelLanding={false}>
+        <logbook.QuestUpdateModal questId={quest.id} onClose={onClose} />
+      </LayoutContextProvider>,
+    );
+    fireEvent.click(screen.getByText("Read the letter"));
+    expect(screen.queryByText("Village map")).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const visit = store.get(missionEncounterAtom);
+    expect(visit).toMatchObject({ selection: { letter: true } });
+    expect(visit).not.toHaveProperty("returnToCard");
   });
 
   it("releases only the management panel's own letter when leaving the page", () => {
