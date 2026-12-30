@@ -189,6 +189,7 @@ const landmarkPlacement: Partial<
 
 /** Keep the collection visible beside the player while they stand on the target. */
 const COLLECTION_OFFSET = 0.88;
+const PIN_HEIGHT = 2;
 
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {
@@ -594,8 +595,8 @@ export const createWorldTravelActors = (options: {
           material,
         );
         proxy.position.y = 0.95;
-        // A spectate pin is square. Keep its hit area on the pin as the camera moves.
-        if (placement.battleId) {
+        // A map pin is square. Keep its hit area on the pin as the camera moves.
+        if (isMapPin(placement)) {
           const { height, width } = markerProxyGeometry.parameters;
           proxy.scale.set(height / width, 1, height / width);
         }
@@ -1205,10 +1206,9 @@ export const createWorldTravelActors = (options: {
           walking && !air && !reducedMotion && record.model?.groundPose
             ? sprintSweep(record.sweep, record.speed, delta)
             : 0;
-        // Lift the spectate shortcut above nearby players.
-        const battlePin = !!placement.battleId;
-        record.root.position.set(x, battlePin ? y + 2 : y, z);
-        const centre = { x, y: battlePin ? y + 2 : y + 1, z };
+        const pin = isMapPin(placement);
+        record.root.position.set(x, pin ? y + PIN_HEIGHT : y, z);
+        const centre = { x, y: pin ? y + PIN_HEIGHT : y + 1, z };
 
         // Keep the speaker loading even when the previous camera cannot see the post.
         const speaking = speaker?.key === placement.key;
@@ -1224,10 +1224,17 @@ export const createWorldTravelActors = (options: {
         if (!near) record.poseFrame = undefined;
         // Keep the pin and its pick volume readable independently of model resolution.
         const density =
-          options.pixelsPerMetre?.(centre, record.upright, battlePin) ?? Infinity;
-        if (battlePin && Number.isFinite(density) && density > 0) {
+          options.pixelsPerMetre?.(centre, record.upright, pin) ?? Infinity;
+        if (pin && Number.isFinite(density) && density > 0) {
           const projected = 1.8 * density;
           record.root.scale.setScalar(MathUtils.clamp(projected, 24, 40) / projected);
+        }
+        if (pin && placement.objective) {
+          // A player standing underneath can reopen the objective by tapping their tile.
+          const lift = PIN_HEIGHT / record.root.scale.y;
+          const { height } = markerProxyGeometry.parameters;
+          record.proxy.scale.y = 1 + lift / height;
+          record.proxy.position.y = (height - lift) / 2;
         }
         const height = 1.8 * record.root.scale.y * density;
         // Request the close-up tier once instead of aborting each intermediate
@@ -1486,6 +1493,10 @@ export const createWorldTravelActors = (options: {
     },
   };
 };
+
+/** Only image pins float above the crowd. Physical quest props stay on their tile. */
+const isMapPin = (placement: TravelActorPlacement) =>
+  !!placement.battleId || (!!placement.objective && !placement.objective.hasProp);
 
 /** Keep picks and markers current between samples of a distant idle pose. */
 const configureActorTransforms = (record: Actor) => {

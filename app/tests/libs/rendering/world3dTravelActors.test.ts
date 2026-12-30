@@ -2249,14 +2249,23 @@ it("picks an objective through the viewer standing on its tile", async () => {
     viewer: viewerWithRescueQuest(f.snapshot, 2, 2),
   });
   f.visible("near");
+  f.pixels(150);
   f.update(1000);
   await settle();
   const viewer = f.actors.records.get("user:viewer")!;
   expect(viewer.model).toBeDefined();
+  const pin = f.actors.records.get("quest:rescue:ridge")!;
+  expect(pin.root.position.y).toBeGreaterThan(1.8);
+  expect(pin.root.scale.y * 1.8 * 150).toBeCloseTo(40);
+  expect(f.pickAt(pin.proxy)?.questId).toBe("rescue");
   expect(f.pickAt(viewer.proxy)).toMatchObject({
     type: "questMarker",
     questId: "rescue",
   });
+  f.pixels(6);
+  f.update(1100);
+  expect(pin.root.scale.y * 1.8 * 6).toBeCloseTo(24);
+  expect(f.pickAt(pin.proxy)?.questId).toBe("rescue");
 });
 
 it("keeps the viewer loaded while the camera is panned away", async () => {
