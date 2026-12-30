@@ -473,7 +473,11 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     expect(await fight.stored()).toMatchObject({ active: "hero", row: { round: 2 } });
   });
 
-  const equipOpener = async (actionCostPerc: number, cooldown: number) => {
+  const equipOpener = async (
+    actionCostPerc: number,
+    cooldown: number,
+    chakraCost = 0,
+  ) => {
     await insertDefaultAiProfile({
       rules: [
         AiRule.parse({ conditions: [], action: { type: "use_highest_power_jutsu" } }),
@@ -488,6 +492,7 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
         id: "free-hit",
         actionCostPerc,
         cooldown,
+        chakraCost,
         range: 3,
         target: "OTHER_USER",
         effects: [makeTag("damage", { power: 1, rounds: 0 })],
@@ -501,10 +506,15 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     });
   };
 
-  it.each([0, COMBAT_SECONDS])(
-    "follows a free opener on cooldown with a basic attack after %i seconds",
-    async (delay) => {
-      await equipOpener(TEMPORAL_AP_DELTA, 2);
+  it.each([
+    [0, 2, 0],
+    [COMBAT_SECONDS, 2, 0],
+    [0, 0, 3000],
+    [COMBAT_SECONDS, 0, 3000],
+  ] as const)(
+    "follows a free opener with a basic attack after %i seconds (cooldown %i, chakra %i)",
+    async (delay, cooldown, chakraCost) => {
+      await equipOpener(TEMPORAL_AP_DELTA, cooldown, chakraCost);
       // Auto combat limits playback to one action per request.
       const fight = await startFight({ hero: { isAutoCombat: true } });
       const { opponent } = await fight.stored();

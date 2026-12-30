@@ -1052,7 +1052,7 @@ export const combatRouter = createTRPCRouter({
           /* PERFORM AI ACTION */
           const isOverdue =
             secondsPassed(newBattle.roundStartAt, 0, false) >= COMBAT_SECONDS;
-          const actionPointsBefore = actor.actionPoints;
+          let repeatedFreeAction = false;
           try {
             const aiState = performAIaction(newBattle, grid, actor.userId);
             newBattle = aiState.nextBattle;
@@ -1061,6 +1061,7 @@ export const combatRouter = createTRPCRouter({
             actionEffects.push(...aiState.nextActionEffects);
             battleDescriptions.push(...aiState.aiDescriptions);
             performedActionId = aiState.nextActionId;
+            repeatedFreeAction = aiState.repeatedFreeAction;
             replayAction = aiState.replayAction;
           } catch (error) {
             let notification = "Unknown Error";
@@ -1084,15 +1085,9 @@ export const combatRouter = createTRPCRouter({
               battleDescriptions.push(`${actor.username} stands and does nothing`);
               idleUserId = actor.userId;
             }
-            // A free opener on cooldown leaves AP for a follow-up. Stop a repeatable
-            // free action so the same overdue turn cannot run indefinitely.
-            isAiTurnOver =
-              !performedActionId ||
-              (newBattle.usersState.find((u) => u.userId === actor.userId)
-                ?.actionPoints === actionPointsBefore &&
-                availableUserActions(newBattle, actor.userId, true, true).some(
-                  (action) => action.id === performedActionId,
-                ));
+            // A free opener can lead to a different combo step or exhaust a pool.
+            // Stop only an actual repeat in this round, even across playback requests.
+            isAiTurnOver = !performedActionId || repeatedFreeAction;
           }
         }
 
