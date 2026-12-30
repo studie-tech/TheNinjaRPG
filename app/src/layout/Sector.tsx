@@ -3990,7 +3990,7 @@ const Sector = (props: SectorProps) => {
           )}
         {retryResources && !hasForegroundDialog && !props.showSorrounding && (
           <Button
-            className="pointer-events-auto h-auto max-w-full whitespace-normal any-pointer-coarse:min-h-[44px]"
+            className="pointer-events-auto h-auto min-h-10 max-w-full whitespace-normal any-pointer-coarse:min-h-[44px]"
             size="sm"
             onClick={retryResources}
           >

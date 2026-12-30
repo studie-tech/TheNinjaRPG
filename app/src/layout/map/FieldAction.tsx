@@ -109,7 +109,7 @@ export function FieldAction({
             aria-describedby={resourceId}
             title={stop}
             disabled={pending}
-            className="size-10 any-pointer-coarse:size-[44px]"
+            className="size-10 shrink-0 any-pointer-coarse:size-[44px]"
             onClick={() => action("cancel")}
           >
             <X aria-hidden className="size-5" />
