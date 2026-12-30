@@ -380,7 +380,7 @@ export const getReward = (
               )
             : undefined;
         const epilogue = quest.content.postDialogue
-          ? [ending?.description, quest.successDescription]
+          ? [...new Set([ending?.description, quest.successDescription])]
               .filter(Boolean)
               .join("<br><br>")
           : undefined;

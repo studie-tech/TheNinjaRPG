@@ -439,6 +439,11 @@ describe("getReward with a reward choice", () => {
     expect(getReward(user, "q1", "out").rewardChoice?.epilogue).toBe(
       result.rewardChoice?.epilogue,
     );
+    // A single ending can also serve as the quest's success message.
+    quest.successDescription = "The lamp stays lit.";
+    expect(getReward(user, "q1", "in").rewardChoice?.epilogue).toBe(
+      "The lamp stays lit.",
+    );
   });
 
   it("withholds the pickable rewards and freezes them as an offer", () => {
