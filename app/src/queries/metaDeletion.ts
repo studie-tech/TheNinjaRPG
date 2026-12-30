@@ -25,7 +25,7 @@ export const lookupMetaReceipt = (db: DrizzleClient, code: string) =>
 /** Only unfinished requests can still have a Facebook login awaiting review. */
 export const listPendingMetaIdentifiers = (db: DrizzleClient) =>
   db.query.metaDeletion.findMany({
-    columns: { code: true, encryptedId: true },
+    columns: { code: true, encryptedId: true, issuedAt: true },
     where: isNull(metaDeletion.completedAt),
   });
 

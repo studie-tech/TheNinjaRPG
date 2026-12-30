@@ -170,8 +170,15 @@ describe("daily-emails-sync cron", () => {
     execute.mockResolvedValue({ rowsAffected: 0 });
     const signup = (id: string, strategy: string) => ({
       id,
+      createdAt: 1000,
+      raw: { external_accounts: [{ id: "idn_fb", created_at: 1000 }] },
       externalAccounts: [
-        { provider: "oauth_facebook", providerUserId: id, externalAccountId: "eac_fb" },
+        {
+          id: "idn_fb",
+          provider: "oauth_facebook",
+          providerUserId: id,
+          externalAccountId: "eac_fb",
+        },
       ],
       primaryEmailAddress: {
         emailAddress: `${id}@example.com`,
@@ -199,6 +206,55 @@ describe("daily-emails-sync cron", () => {
       { userId: "125", email: "125@example.com" },
       { userId: "126", email: "", validated: false },
     ]);
+  });
+
+  it("keeps a Facebook login created during or after the pending request second", async () => {
+    const values = vi.fn().mockResolvedValue(undefined);
+    insert.mockReturnValue({ values });
+    execute.mockResolvedValue({ rowsAffected: 0 });
+    const issued = 1_000_000;
+    const signup = (id: string, createdAt: number, linkedAt?: number) => ({
+      id,
+      createdAt,
+      raw: {
+        external_accounts: [
+          { id: "other", created_at: createdAt },
+          { id: "fb", created_at: linkedAt },
+        ],
+      },
+      externalAccounts: [{ id: "fb", provider: "facebook", providerUserId: id }],
+      primaryEmailAddress: {
+        emailAddress: `${id}@example.com`,
+        verification: { strategy: "oauth_facebook" },
+      },
+    });
+    const users = [
+      signup("123", 1000, issued - 1),
+      signup("124", 1000, issued),
+      signup("125", 1000, issued + 500),
+      signup("126", issued + 2000),
+      signup("127", 1000),
+    ];
+    clerkUsers(users);
+    pending.mockResolvedValue(
+      users.map(({ id }) =>
+        prepareMetaDeletion({
+          user_id: id,
+          issued_at: issued / 1000,
+          algorithm: "HMAC-SHA256",
+        }),
+      ),
+    );
+
+    expect((await GET(cronRequest())).status).toBe(200);
+    // An older user without a link timestamp must wait for a reliable snapshot.
+    expect(values.mock.calls[0]?.[0]).toMatchObject([
+      { userId: "123", email: "", validated: false },
+      { userId: "124", email: "124@example.com" },
+      { userId: "125", email: "125@example.com" },
+      { userId: "126", email: "126@example.com" },
+    ]);
+    expect(pending.mock.calls[0]?.[0].columns).toMatchObject({ issuedAt: true });
   });
 
   it("defers only uncertain Facebook signups when a pending ID is unreadable", async () => {

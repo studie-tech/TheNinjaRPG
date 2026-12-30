@@ -340,20 +340,17 @@ describeWithDatabase("durable Meta requests", () => {
     const a = await accept();
     await a.run();
     expect(calls).toHaveBeenCalledTimes(1);
-    const [row] = await db.select().from(emailReminder);
-    expect(row).toMatchObject({
-      userId: user.id,
-      email: "",
-      validated: false,
-      disabled: false,
-    });
+    const rows = await db.select().from(emailReminder);
+    expect(rows).toMatchObject([
+      { userId: user.id, email: "", validated: false, disabled: false },
+    ]);
     expect(await (await GET(a.link)).text()).toContain("Received");
 
     setSystemTime(secondsFromNow(DAY_S + MINUTE_S));
     await processMetaDeletions();
     expect(calls).toHaveBeenCalledTimes(2);
     expect(await (await GET(a.link)).text()).toContain("Complete.");
-    expect(await db.select().from(emailReminder)).toEqual([row]);
+    expect(await db.select().from(emailReminder)).toEqual(rows);
   });
   it("scrubs a late daily sync insert before unlinking and completing the receipt", async () => {
     const db = await getTestDatabase();

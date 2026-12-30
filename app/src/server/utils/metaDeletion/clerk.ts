@@ -12,6 +12,8 @@ import { metaQueueKey } from "@/server/utils/metaDeletion/request";
 import { decryptToken } from "@/server/utils/tokenEncryption";
 import { MINUTE_S, secondsFromNow } from "@/utils/time";
 
+const linkTimestamp = z.number().int().positive();
+
 // The SDK's user list lacks provider_user_id filtering. The raw account also
 // includes created_at, needed to protect a subsequent Facebook authorization.
 const userSchema = z.object({
@@ -39,7 +41,7 @@ const userSchema = z.object({
       identification_id: z.string().nullish(),
       provider: z.string(),
       provider_user_id: z.string(),
-      created_at: z.number().int().positive(),
+      created_at: linkTimestamp,
       email_address: z.string().nullish(),
       first_name: z.string().nullish(),
       last_name: z.string().nullish(),
@@ -73,6 +75,10 @@ const clerkRequest = async (
   return response;
 };
 
+// Meta gives only the second. A link from that same second may be a reconnection.
+const predatesRequest = (createdAt: number, issuedAt: Date) =>
+  createdAt < issuedAt.getTime();
+
 /** Only match the Facebook authorization covered by this deletion request. */
 const lookup = async (id: string, issuedAt: Date) => {
   const query = new URLSearchParams({
@@ -92,8 +98,7 @@ const lookup = async (id: string, issuedAt: Date) => {
   );
   const account = matches[0];
   if (!account || matches.length !== 1) throw new Error("Unexpected Clerk match");
-  // Meta gives only the second. A link from that same second may be a reconnection.
-  if (account.created_at >= issuedAt.getTime()) return null;
+  if (!predatesRequest(account.created_at, issuedAt)) return null;
   return { user, account };
 };
 
@@ -115,7 +120,7 @@ const dependsOnFacebook = (
 
 /** First sync can occur during review, before a reminder exists to scrub. */
 export const facebookReminderDecisions = async (users: User[]) => {
-  const candidates = new Map<string, string>();
+  const candidates = new Map<string, { user: User; accountId: string }>();
   for (const user of users) {
     const mail = user.primaryEmailAddress;
     if (!mail) continue;
@@ -128,27 +133,43 @@ export const facebookReminderDecisions = async (users: User[]) => {
           account.externalAccountId,
         ])
       )
-        candidates.set(account.providerUserId, user.id);
+        candidates.set(account.providerUserId, { user, accountId: account.id });
     }
   }
 
   const decisions = new Map<string, "scrub" | "defer">();
   let unreadable = false;
   if (candidates.size) {
-    for (const { code, encryptedId } of await listPendingMetaIdentifiers(drizzleDB)) {
+    const pending = await listPendingMetaIdentifiers(drizzleDB);
+    for (const { code, encryptedId, issuedAt } of pending) {
+      let providerId: string;
       try {
         if (!encryptedId) throw new Error("Missing pending ID");
-        const userId = candidates.get(decryptToken(encryptedId, metaQueueKey(code)));
-        if (userId) decisions.set(userId, "scrub");
+        providerId = decryptToken(encryptedId, metaQueueKey(code));
       } catch {
         // The worker reports unreadable jobs. Retry only uncertain signups
         // next sync instead of permanently suppressing unrelated addresses.
         unreadable = true;
+        continue;
+      }
+      const candidate = candidates.get(providerId);
+      if (!candidate || !predatesRequest(candidate.user.createdAt, issuedAt)) continue;
+      const { user, accountId } = candidate;
+      // Clerk exposes the link timestamp only on the raw account. An older
+      // user can reconnect, so the user's creation date alone cannot justify a scrub.
+      const raw = user.raw?.external_accounts?.find(({ id }) => id === accountId);
+      const linked = linkTimestamp.safeParse(
+        raw && "created_at" in raw && raw.created_at,
+      );
+      if (!linked.success) {
+        if (!decisions.has(user.id)) decisions.set(user.id, "defer");
+      } else if (predatesRequest(linked.data, issuedAt)) {
+        decisions.set(user.id, "scrub");
       }
     }
     if (unreadable) {
-      for (const userId of candidates.values())
-        if (!decisions.has(userId)) decisions.set(userId, "defer");
+      for (const { user } of candidates.values())
+        if (!decisions.has(user.id)) decisions.set(user.id, "defer");
     }
   }
   return decisions;
