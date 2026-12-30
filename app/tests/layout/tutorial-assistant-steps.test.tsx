@@ -46,7 +46,11 @@ import { parseHtml } from "@/utils/parse";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import type { UserDeltaResponse } from "@/validators/userCache";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import { stubDialog } from "../setup/dialog";
 
@@ -1247,7 +1251,9 @@ describe("fight placement", () => {
     ).toBe(false);
     cleanup();
     const exam = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-proctor");
-    const instructed = show(exam, {}, "/combat");
+    const instructed = show(exam, {}, "/combat", <Target id="tutorial-combat-field" />);
+    const advice = instructed.getByText(TUTORIAL_STEPS[exam]!.action!);
+    expect(!!advice.closest("button")).toBe(false);
     expect(
       instructed
         .getByText(TUTORIAL_STEPS[exam]!.description as string)
@@ -2509,6 +2515,13 @@ describe("a tap on the lesson's instruction", () => {
   });
 
   it("brings back faded pointers and focuses the phone's game menu button", async () => {
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const restoreMedia = swapProperty(window, "matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    spies.push(scroll, { mockRestore: restoreMedia });
     const view = show(
       indexOf("mission-level-up"),
       { earnedExperience: 2000 },
@@ -2525,6 +2538,7 @@ describe("a tap on the lesson's instruction", () => {
     expect(lesson(view, "Level 4").textContent).toContain(
       "Tap the highlighted menu button.",
     );
+    expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
     expectNothingDone();
   });
 

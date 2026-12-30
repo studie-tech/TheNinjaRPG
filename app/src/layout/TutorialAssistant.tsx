@@ -655,7 +655,7 @@ const PlayerTutorialAssistant: React.FC<
     if (!userData || !isTutorialOn) return;
     if (isHeldForBattle) return navigateWithRetry(() => router.replace("/combat"));
     if (showGameMenuTutorial) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: getScrollBehavior() });
       return;
     }
     if (
@@ -1710,7 +1710,11 @@ const PlayerTutorialAssistant: React.FC<
         nextButtonRef.current?.focus({ preventScroll: true });
       };
     }
-    if (highlight?.stepId === currentTutorialStep.id)
+    // The implicit battlefield fallback keeps the fight in view during unmarked advice.
+    if (
+      highlight?.stepId === currentTutorialStep.id &&
+      (!highlight.isRevealed || currentTutorialStep.revealId)
+    )
       return () => showTarget(highlight.element);
     if (!canBringBackPointers || isHospitalized) return;
     return () => {
