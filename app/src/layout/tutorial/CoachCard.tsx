@@ -320,7 +320,7 @@ export const isLeadInTheWay = (dock: Element, lead: HTMLElement) => {
   );
 };
 
-/** Barred down its side like a quote rather than boxed, so it reads as words, not a button. */
+/** The quote-style border distinguishes instructions from game controls. */
 const ACTION_CALLOUT =
   "flex items-start gap-2 border-l-4 border-amber-500/70 bg-amber-500/15 px-3 py-2 text-base font-semibold @max-[34rem]/dock:py-1.5 @max-[34rem]/dock:text-lg @max-[34rem]/dock:leading-snug";
 /** Height of a folded lead, in rem: the `max-h` of its folded class. */

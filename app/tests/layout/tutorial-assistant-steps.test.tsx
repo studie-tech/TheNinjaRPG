@@ -155,7 +155,11 @@ beforeEach(() => {
     loadBattle: vi.fn(),
   });
   localStorage.clear();
-  installBrowserGlobals({ resizeObserver: true, animationFrame: () => 0 });
+  installBrowserGlobals({
+    resizeObserver: true,
+    animationFrame: () => 0,
+    scrollIntoView: state.scrollIntoView,
+  });
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
   getDefaultStore().set(sceneCharactersAtom, []);
   getDefaultStore().set(confirmedTravelHrefAtom, null);
@@ -339,10 +343,7 @@ const Target = ({
   <div
     id={id}
     ref={(element) => {
-      if (!element) return;
-      element.getBoundingClientRect = () => box;
-      // Missing from the test DOM; a control named by the lesson is scrolled into view.
-      element.scrollIntoView = state.scrollIntoView;
+      if (element) element.getBoundingClientRect = () => box;
     }}
   />
 );
@@ -2268,9 +2269,7 @@ describe("a tap on the lesson's instruction", () => {
   const instruction = (view: ReturnType<typeof render>) =>
     view.getByRole("button", { name: /^Show me where:/ });
   const measureButton = (element: HTMLButtonElement | null) => {
-    if (!element) return;
-    element.getBoundingClientRect = () => new DOMRect(40, 300, 160, 48);
-    element.scrollIntoView = state.scrollIntoView;
+    if (element) element.getBoundingClientRect = () => new DOMRect(40, 300, 160, 48);
   };
   const menuButton = (
     <button type="button" id="tutorial-gameBtn" ref={measureButton}>
@@ -2278,20 +2277,22 @@ describe("a tap on the lesson's instruction", () => {
     </button>
   );
   const pressed = vi.fn();
-  /** What stands on the screen where the control is; nothing while it is scrolled away. */
-  let shown: Element[] = [];
+  const hitTest = vi.fn<Document["elementsFromPoint"]>(() => []);
+  const scrollTo = vi.fn();
   beforeEach(() => {
     pressed.mockClear();
     state.saveStep.mockClear();
     state.setRightSideBarOpen.mockClear();
     state.scrollIntoView.mockClear();
-    shown = [];
-    // Missing from the test DOM.
-    document.elementsFromPoint = () => shown;
+    hitTest.mockReturnValue([]);
+    scrollTo.mockClear();
+    spies.push(
+      { mockRestore: swapProperty(document, "elementsFromPoint", hitTest) },
+      { mockRestore: swapProperty(window, "scrollTo", scrollTo) },
+    );
     document.addEventListener("click", notePress, true);
   });
   afterEach(() => {
-    Reflect.deleteProperty(document, "elementsFromPoint");
     document.removeEventListener("click", notePress, true);
   });
   /** Records presses that land on a control of the game rather than on the lesson. */
@@ -2319,7 +2320,7 @@ describe("a tap on the lesson's instruction", () => {
     expect(first).toBeTruthy();
     expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
     // In view, the control keeps its place while its ring swells again.
-    shown = [document.getElementById("tutorial-unassigned-stats")!];
+    hitTest.mockReturnValue([document.getElementById("tutorial-unassigned-stats")!]);
     fireEvent.click(instruction(view));
     expect(swell()).toBeTruthy();
     expect(swell()).not.toBe(first);
@@ -2372,7 +2373,7 @@ describe("a tap on the lesson's instruction", () => {
       </>,
     );
     const button = view.getByRole("button", { name: "Assign XP" });
-    shown = [button];
+    hitTest.mockReturnValue([button]);
     fireEvent.click(instruction(view));
     expect(state.scrollIntoView).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(button);
@@ -2388,10 +2389,10 @@ describe("a tap on the lesson's instruction", () => {
       4000,
     );
     await waitFor(() => expect(overlay()).toBeTruthy());
-    shown = [
+    hitTest.mockReturnValue([
       overlay()!.querySelector("button")!,
       document.getElementById("tutorial-gameBtn")!,
-    ];
+    ]);
     fireEvent.click(instruction(view));
     expect(swell()).toBeTruthy();
     expect(state.scrollIntoView).not.toHaveBeenCalled();
@@ -2410,11 +2411,12 @@ describe("a tap on the lesson's instruction", () => {
       </div>,
     );
     document.getElementById("tutorial-map-target")!.dataset.spotlightShape = "hex";
-    shown = [view.container.querySelector("canvas")!];
+    const canvas = view.container.querySelector("canvas")!;
+    hitTest.mockReturnValue([canvas]);
     fireEvent.click(instruction(view));
     expect(swell()).toBeTruthy();
     expect(state.scrollIntoView).not.toHaveBeenCalled();
-    shown.unshift(view.container.querySelector("aside")!);
+    hitTest.mockReturnValue([view.container.querySelector("aside")!, canvas]);
     fireEvent.click(instruction(view));
     expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
     expectNothingDone();
@@ -2441,8 +2443,9 @@ describe("a tap on the lesson's instruction", () => {
     const grid = document.getElementById(id)!;
     const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
     spies.push(scroll);
-    document.elementsFromPoint = (_, y) =>
-      y >= Math.max(0, box.top) && y < 600 ? [grid] : [];
+    hitTest.mockImplementation((_, y) =>
+      y >= Math.max(0, box.top) && y < 600 ? [grid] : [],
+    );
 
     fireEvent.click(instruction(view));
     expect(scroll).not.toHaveBeenCalled();
@@ -2466,7 +2469,7 @@ describe("a tap on the lesson's instruction", () => {
     const box = new DOMRect(40, 300, 60, 40);
     simple.parentElement!.getBoundingClientRect = () => box;
     simple.getClientRects = () => [box] as never;
-    shown = [simple];
+    hitTest.mockReturnValue([simple]);
     instruction(view).focus();
     fireEvent.click(instruction(view));
     expect(document.activeElement).toBe(simple);
@@ -2515,13 +2518,12 @@ describe("a tap on the lesson's instruction", () => {
   });
 
   it("brings back faded pointers and focuses the phone's game menu button", async () => {
-    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     const restoreMedia = swapProperty(window, "matchMedia", (query: string) => ({
       matches: query === "(prefers-reduced-motion: reduce)",
       addEventListener() {},
       removeEventListener() {},
     }));
-    spies.push(scroll, { mockRestore: restoreMedia });
+    spies.push({ mockRestore: restoreMedia });
     const view = show(
       indexOf("mission-level-up"),
       { earnedExperience: 2000 },
@@ -2538,7 +2540,7 @@ describe("a tap on the lesson's instruction", () => {
     expect(lesson(view, "Level 4").textContent).toContain(
       "Tap the highlighted menu button.",
     );
-    expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
     expectNothingDone();
   });
 

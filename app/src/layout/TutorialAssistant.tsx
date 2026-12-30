@@ -976,7 +976,8 @@ const PlayerTutorialAssistant: React.FC<
     ...(story?.currentQuestId ? [story.currentQuestId] : []),
     ...(story?.activeLeadIds ?? []),
   ];
-  const storyCard = useStoryDockCard(storyState, guides);
+  const storyPointedId = useAtomValue(storyPointedIdAtom);
+  const storyCard = useStoryDockCard(storyState, guides, storyPointedId);
 
   // Dialog state for quest type ordering
   const [showOrderingDialog, setShowOrderingDialog] = useState(false);
@@ -1116,7 +1117,7 @@ const PlayerTutorialAssistant: React.FC<
   // pointing into it has been read is shown it again, and again after every further wait.
   // A tap on the instruction swells the same ring.
   const pointsIntoMenu = !!currentStep?.requiresGameMenu;
-  const { ringNudge, swellRing } = useRingNudge(lessonKey ?? storyCard?.id);
+  const { ringNudge, swellRing, showTarget } = useRingNudge(lessonKey ?? storyCard?.id);
   useEffect(() => {
     if (!lessonKey || !pointsIntoMenu || !(isOwnLessonShown || showGameMenuTutorial))
       return;
@@ -1134,7 +1135,6 @@ const PlayerTutorialAssistant: React.FC<
     swellRing,
     readingMs,
   ]);
-  const storyPointedId = useAtomValue(storyPointedIdAtom);
   const isScenePlaying = useAtomValue(storyScenePlayingAtom);
   const spokenStep = useAtomValue(spokenStepAtom);
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
@@ -1263,12 +1263,6 @@ const PlayerTutorialAssistant: React.FC<
   const skipLoss = {
     lessonsLeft: TUTORIAL_STEPS.length - stepNumber,
     topics: getTutorialTopicsAhead(TUTORIAL_STEPS, stepNumber),
-  };
-
-  // A tap on the instruction shows its control and presses nothing.
-  const showTarget = (element: HTMLElement | null) => {
-    revealTutorialTarget(element);
-    swellRing();
   };
 
   // Keep the game-menu highlight on the viewport and its explanation in Activity.
@@ -1699,8 +1693,7 @@ const PlayerTutorialAssistant: React.FC<
     </div>
   );
 
-  // What a tap on the instruction shows: the dock's own button for a call to press Next, the
-  // ringed control, or on a round that faded its pointers out, those pointers.
+  // Keep the instruction as plain text unless it can reveal a control or restore pointers.
   const showInstructed = (() => {
     if (sceneLead) return;
     if (isHighlightNext) {
@@ -1963,7 +1956,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
   }, [step.id, step.blocking]);
   const box = highlight?.stepId === step.id ? highlight : null;
   const marks = useGuidedMarks(step);
-  const { ringNudge, swellRing } = useRingNudge(step.id);
+  const { ringNudge, showTarget } = useRingNudge(step.id);
   return (
     <>
       {box && !step.blocking ? (
@@ -2003,14 +1996,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         // A blocking step waits for an answer to its text, which stays open.
         foldKey={step.blocking ? undefined : step.id}
         action={step.action}
-        onAction={
-          box
-            ? () => {
-                revealTutorialTarget(box.element);
-                swellRing();
-              }
-            : undefined
-        }
+        onAction={box ? () => showTarget(box.element) : undefined}
         lead={step.lead}
         dodgeHighlight={panelDodgesHighlight}
         startFolded={panelCrowdsHighlight}
@@ -3210,7 +3196,6 @@ const usePlacedLesson = (
   return {
     currentStep,
     tripPhase,
-    /** The round shows no pointers yet, which `bringBackPointers` brings back. */
     canBringBackPointers:
       !!savedStep?.fadedPointers && !needsPointers && pathname !== "/combat",
     bringBackPointers: markLost,
@@ -3367,17 +3352,22 @@ const useIsLostInLesson = (
   return { isLost, markLost };
 };
 
-/**
- * How often the ring of the lesson `key` was swelled, for a `Spotlight`'s `nudge`; the count
- * starts again with the next lesson.
- */
+/** Each nudge replays the spotlight animation for the current lesson. */
 const useRingNudge = (key: string | undefined) => {
   const [nudge, setNudge] = useState<{ key: string; count: number }>();
   const swellRing = useCallback(() => {
     if (key)
       setNudge((last) => ({ key, count: last?.key === key ? last.count + 1 : 1 }));
   }, [key]);
-  return { ringNudge: nudge?.key === key ? nudge?.count : undefined, swellRing };
+  const showTarget = (element: HTMLElement | null) => {
+    revealTutorialTarget(element);
+    swellRing();
+  };
+  return {
+    ringNudge: nudge?.key === key ? nudge?.count : undefined,
+    swellRing,
+    showTarget,
+  };
 };
 
 /** Pages a fight or a wound takes the player to, which do not show them lost. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtomValue, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { ArrowRight, Check, Circle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { badgeVariants } from "@/components/ui/badge";
@@ -61,8 +61,8 @@ export type StoryDockCard = {
 export const useStoryDockCard = (
   { user, story }: ReturnType<typeof useStoryGuidance>,
   { item, guidance, levelGuide, pathname }: StoryGuides,
+  pointedId: string | undefined,
 ): StoryDockCard | null => {
-  const pointedId = useAtomValue(storyPointedIdAtom);
   const recap = useLapsedRecap(user?.userId, user?.lastActiveAt);
   useChapterUnlockToast(item);
   if (!user || !item || !story) return null;
@@ -219,17 +219,8 @@ export const getStoryInstructionHandler = (
   showTarget: (target: HTMLElement | null) => void,
 ) => {
   if (guidance?.depth.points === "light" && guidance.targets.length > 0)
-    return () => showTarget(getStoryTarget(withGameMenu(guidance)));
+    return () => showTarget(getUsableHighlightElement(...withGameMenu(guidance)));
   if (pointedId) return () => showTarget(getUsableHighlightElement(pointedId));
-};
-
-const getStoryTarget = (ids: string[]) => {
-  // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
-  for (const id of ids) {
-    const element = getUsableHighlightElement(id);
-    if (element) return element;
-  }
-  return null;
 };
 
 /** Draw a partially covered target behind the dock. A fully hidden target needs its ring on top. */

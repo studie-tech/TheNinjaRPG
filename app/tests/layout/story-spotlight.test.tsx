@@ -27,6 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -284,7 +285,6 @@ describe("story spotlight", () => {
     view.target.id = "story-target";
     tap?.();
     expect(show).toHaveBeenCalledWith(view.target);
-    vi.useRealTimers();
   });
 
   it("rings a light pointer's control again for a tap on the instruction", () => {
@@ -311,6 +311,5 @@ describe("story spotlight", () => {
     view.target.hidden = false;
     getStoryInstructionHandler(view.guides, menu.id, show)?.();
     expect(show).toHaveBeenLastCalledWith(view.target);
-    vi.useRealTimers();
   });
 });
