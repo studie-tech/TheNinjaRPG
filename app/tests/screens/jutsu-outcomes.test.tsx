@@ -59,7 +59,7 @@ const focused = () => {
 
 /** Opens the dialog from the details and moves one level from Gale to Mend. */
 const transferOneLevel = async (beforePress = () => {}) => {
-  press("Transfer levels", await openTile("Gale"));
+  press("Transfer levels", details("Gale") ?? (await openTile("Gale")));
   const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
   press(/^Mend, level 3/, dialog);
   await waitOutSecondPress();
@@ -198,6 +198,33 @@ describe("what is told of a transfer or evolution", () => {
     expect(isTold("Too late")).toBe(false);
     await act(async () => answer.resolve({ success: false, message: "No" }));
   });
+
+  it.each([
+    ["loadout", "Owned", /^Equip/, "jutsu.arrangeLoadout"],
+    ["training", "Train", /^Train to level/, "jutsu.startTraining"],
+  ] as const)(
+    "takes the place of a refused change of the %s",
+    async (_case, mode, button, path) => {
+      ownTwoToTransfer();
+      server.user.money = 100_000;
+      answers[path] = refusing("Not now");
+      const answer = deferred<{ success: boolean; message: string }>();
+      answers["jutsu.transferLevel"] = () => answer.promise;
+      await show();
+      press(mode);
+      const panel = await openTile("Gale");
+      fireEvent.click(
+        await waitFor(() => within(panel).getByRole("button", { name: button })),
+      );
+      await waitFor(() => within(panel).getByText("Not now"));
+      // Up to the press the refusal stays to be read.
+      await transferOneLevel(() => expect(isTold("Not now", panel)).toBe(true));
+      await waitFor(() => expect(isTold("Not now")).toBe(false));
+      await act(async () => answer.resolve({ success: false, message: "Too late" }));
+      await waitFor(() => within(details("Gale")!).getByText("Too late"));
+      expect(isTold("Not now")).toBe(false);
+    },
+  );
 
   it("leaves its place above the list once something else is done", async () => {
     server.rows = [owned("gale", { level: 25 }), owned("mend")];

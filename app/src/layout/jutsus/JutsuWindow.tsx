@@ -1,7 +1,7 @@
 "use client";
 
 import { BookOpen, GraduationCap, Plus } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -119,6 +119,14 @@ export function JutsuWindow({
     queue.clearOutcome();
     actions.clearFeedback();
   };
+  // The actions end only their own messages as they start.
+  const onActionStart = useEffectEvent(() => {
+    loadout.clearRefusal();
+    queue.clearOutcome();
+  });
+  useEffect(() => {
+    if (actions.isPending) onActionStart();
+  }, [actions.isPending]);
   const opened = useOpenedJutsu({
     rootRef,
     listRef,

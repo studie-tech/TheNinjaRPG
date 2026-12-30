@@ -5,7 +5,8 @@ import { useEffect, useRef } from "react";
  * Gives a button its focus back after its own request: while that runs the button is
  * disabled, which drops the focus to the page. Call `expect` with the press; a focus that
  * has gone elsewhere meanwhile stays there.
- * @param isPending - true for as long as the button stays disabled after the press
+ * @param isPending - true while the request runs; without a fallback, for as long as the
+ *   button is disabled
  * @param fallback - takes the focus when the button is gone or stays disabled
  */
 export const useFocusAfterPending = (
