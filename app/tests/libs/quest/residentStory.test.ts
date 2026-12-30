@@ -146,6 +146,74 @@ describe("Optional resident posts", () => {
     run.content.sceneCharacters = ["watchman"];
     expect(hasBriefingNotes(run)).toBe(false);
   });
+  it("offers a home briefing for one random village delivery without changing its destination", () => {
+    const route = trackerQuest(
+      quest.id,
+      [
+        {
+          id: "spar",
+          task: "move_to_location",
+          sectorType: "user_village",
+          locationType: "random",
+        },
+      ],
+      "event",
+      {
+        requiredVillage: home.id,
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            ...visit,
+            briefing: { ...line, anchor: "hall" },
+            topics: [visit.topics[0]],
+          },
+        },
+      },
+    );
+    const run = trackerUser([route]).userQuests[0]!.quest;
+    const saved = QuestTracker.parse({
+      ...fresh,
+      goals: [
+        {
+          id: "spar",
+          done: false,
+          sector: 1,
+          longitude: 8,
+          latitude: 7,
+          locationChecked: true,
+        },
+      ],
+    });
+    expect(encounterProblem(run)).toBeUndefined();
+    expect(hasBriefingNotes(run)).toBe(true);
+    expect(residentStory(home, run, attempt, saved)?.label).toBe("Practice");
+    expect(residentStory(home, run, receipt)?.label).toBe("Results");
+    expect(
+      residentStory(home, { ...run, hidden: true }, attempt, saved),
+    ).toBeUndefined();
+    expect(saved.goals[0]).toMatchObject({
+      sector: 1,
+      longitude: 8,
+      latitude: 7,
+      done: false,
+    });
+    expect(encounterProblem({ ...run, teamEnabled: true })).toBeDefined();
+    for (const override of [
+      { sectorType: "specific" },
+      { locationType: "specific" },
+      { nextObjectiveId: "spar" },
+      { failObjectiveId: "spar" },
+      { resetObjectiveId: "spar" },
+      { overworldPlacementId: "village" },
+      { hideLocation: true },
+      { attackers: [{}] },
+    ]) {
+      const changed = structuredClone(run);
+      Object.assign(changed.content.objectives[0]!, override);
+      expect(encounterProblem(changed)).toBeDefined();
+    }
+  });
+
   it("keeps each stop on a solo survey available without requiring a visit", () => {
     const location = {
       sector: 51,

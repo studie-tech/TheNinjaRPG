@@ -2101,7 +2101,7 @@ export const snapQuestTargetsToReachable = (
     number,
     Pick<NormalizedSectorMap, "width" | "height" | "tiles" | "anchors">
   >,
-  canFightAtHome?: (position: SectorCoordinate) => boolean,
+  canStandAtHome?: (position: SectorCoordinate) => boolean,
 ) => {
   let changed = false;
   for (const { goal, objective, anchor, tutorialAnchor } of getLocatedGoalsToCheck(
@@ -2134,12 +2134,16 @@ export const snapQuestTargetsToReachable = (
               x: goal.longitude as number,
               y: goal.latitude as number,
             },
-            objective.task === "defeat_opponents" &&
+            (objective.task === "defeat_opponents" ||
+              (objective.task === "move_to_location" &&
+                objective.locationType === "random" &&
+                !key &&
+                !isTutorialActive(user))) &&
               objective.sectorType === "user_village" &&
               goal.sector === user.village?.sector &&
               !goal.done &&
               !goal.collected
-              ? canFightAtHome
+              ? canStandAtHome
               : undefined,
           )
         : null);

@@ -17,7 +17,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { getSectorTileType } from "@/server/utils/sectorMap";
 import type { QuestTrackerType } from "@/validators/objectives";
 
-/** Check village fights against the same entrances and rotations as travel. The
+/** Check home targets against the same entrances and rotations as travel. The
  * shared quest evaluator also runs on clients without the settlement planner. */
 export const checkQuestTargets = (
   user: NonNullable<UserWithRelations>,
@@ -27,17 +27,17 @@ export const checkQuestTargets = (
   const home = user.village;
   const map = home && maps.get(home.sector);
   let covered: Set<string> | undefined;
-  const canFight = (tile: SectorCoordinate) => {
+  const canStand = (tile: SectorCoordinate) => {
     if (!map || !home?.structures?.length) return true;
     // A movement projection can omit the structure definitions. The next full
     // profile rechecks the current sector with its complete village snapshot.
     const structures = home.structures;
     if (!structures.every((s): s is VillageStructure => s.hasPage !== undefined))
       return true;
-    covered ??= battleCoverage(map, structures, home.type);
+    covered ??= buildingCoverage(map, structures, home.type);
     return !covered.has(getSectorTileKey(tile.x, tile.y));
   };
-  return snapQuestTargetsToReachable(user, trackers, maps, canFight);
+  return snapQuestTargetsToReachable(user, trackers, maps, canStand);
 };
 
 // The published map and village definitions are already version-checked on read.
@@ -46,7 +46,7 @@ const coverage = new WeakMap<
   NormalizedSectorMap,
   { layout: string; cells: Set<string> }
 >();
-const battleCoverage = (
+const buildingCoverage = (
   map: NormalizedSectorMap,
   structures: VillageStructure[],
   villageType: string,
@@ -66,14 +66,14 @@ const battleCoverage = (
   ]);
   const current = coverage.get(map);
   if (current?.layout === layout) return current.cells;
-  const cells = coveredBattleTiles(map, structures, villageType);
+  const cells = coveredTiles(map, structures, villageType);
   coverage.set(map, { layout, cells });
   return cells;
 };
 
 /** A building can cover the centre while leaving room to step aside within the
  * same hex. Move a target only if travel's shortest exit leaves that hex. */
-const coveredBattleTiles = (
+const coveredTiles = (
   map: NormalizedSectorMap,
   structures: VillageStructure[],
   villageType: string,

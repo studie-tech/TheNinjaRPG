@@ -547,6 +547,24 @@ export function isSurveyRoute(objectives: EncounterQuest["content"]["objectives"
   );
 }
 
+/** A home delivery stays on its rolled village tile, independent of the optional speaker. */
+function isHomeDelivery(objectives: EncounterQuest["content"]["objectives"]) {
+  const [stop] = objectives;
+  return (
+    objectives.length === 1 &&
+    stop?.task === "move_to_location" &&
+    stop.sectorType === "user_village" &&
+    stop.locationType === "random" &&
+    !stop.overworldPlacementId &&
+    !stop.structureAssetId &&
+    !stop.nextObjectiveId &&
+    !stop.failObjectiveId &&
+    !stop.resetObjectiveId &&
+    !stop.hideLocation &&
+    !stop.attackers?.length
+  );
+}
+
 /** Solo events and stories can track victories in parallel, even with editor links. */
 export function isParallelRecord(quest: EncounterQuest) {
   const { objectives } = quest.content;
@@ -594,6 +612,7 @@ export function supportsResidentBriefing(quest: EncounterQuest) {
       !quest.content.encounter &&
       (isFixedBattleRoute(objectives) ||
         isSurveyRoute(objectives) ||
+        isHomeDelivery(objectives) ||
         (objectives.length === 1 && objectives[0]?.task === "pvp_kills")))
   );
 }
