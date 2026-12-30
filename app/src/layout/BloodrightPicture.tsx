@@ -56,7 +56,12 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
   useLayoutEffect(() => {
     const element = outer.current;
     if (!element) return;
-    const measure = () => setFrame(bloodrightFrame(element.clientWidth));
+    // Safari 15.4 needs a measured width to scale the picture without container units.
+    const measure = () => {
+      const width = element.clientWidth;
+      element.style.setProperty("--bloodright-width", `${width}px`);
+      setFrame(bloodrightFrame(width));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -139,183 +144,181 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
   const prompt = picks ? `PICK UP TO ${picks}` : free ? "REVIEW" : "COMPLETE";
 
   return (
-    <div className="@container">
+    <div
+      className="bloodright-picture relative isolate overflow-hidden bg-(--bloodright-ground)"
+      style={
+        {
+          aspectRatio: frame.width / frame.height,
+          "--spacing": `calc(var(--bloodright-width) / ${frame.width})`,
+          "--bloodright": art.color,
+          "--bloodright-hit-inset": `calc(-${ring.hitPadding} * var(--spacing))`,
+        } as React.CSSProperties
+      }
+    >
+      <div ref={mount} className="pointer-events-none absolute inset-0" aria-hidden />
+      {error && (
+        <StillEmblem
+          image={bloodline.image}
+          frame={frame}
+          ring={ring}
+          active={activeCount}
+        />
+      )}
       <div
-        className="bloodright-picture relative isolate overflow-hidden bg-(--bloodright-ground)"
+        className={cn(
+          "pointer-events-none absolute inset-0",
+          isWide ? "bloodright-shade-wide" : "bloodright-shade",
+        )}
+      />
+      <h3
+        title={bloodline.name}
+        className="bloodright-title absolute top-18 left-14.75 line-clamp-2 w-205 -translate-y-1/2 text-balance wrap-anywhere"
         style={
-          {
-            aspectRatio: frame.width / frame.height,
-            "--spacing": `calc(100cqw / ${frame.width})`,
-            "--bloodright": art.color,
-            "--bloodright-hit-inset": `calc(-${ring.hitPadding} * var(--spacing))`,
-          } as React.CSSProperties
+          // A long name takes two smaller lines.
+          bloodline.name.length > 18
+            ? { fontSize: "max(12px, calc(15 * var(--spacing)))" }
+            : fitText(bloodline.name, 25.3, 205)
         }
       >
-        <div ref={mount} className="pointer-events-none absolute inset-0" aria-hidden />
-        {error && (
-          <StillEmblem
-            image={bloodline.image}
-            frame={frame}
-            ring={ring}
-            active={activeCount}
-          />
-        )}
-        <div
-          className={cn(
-            "pointer-events-none absolute inset-0",
-            isWide ? "bloodright-shade-wide" : "bloodright-shade",
-          )}
-        />
-        <h3
-          title={bloodline.name}
-          className="bloodright-title absolute top-18 left-14.75 line-clamp-2 w-205 -translate-y-1/2 text-balance wrap-anywhere"
-          style={
-            // A long name takes two smaller lines.
-            bloodline.name.length > 18
-              ? { fontSize: "max(12px, calc(15 * var(--spacing)))" }
-              : fitText(bloodline.name, 25.3, 205)
-          }
+        {bloodline.name}
+      </h3>
+      <div
+        role="img"
+        aria-label={`${activeCount} of ${MAX_BLOODRIGHT_OPTIONS} active`}
+        className="absolute top-18 right-12 flex -translate-y-1/2 items-center gap-6.5"
+      >
+        <svg
+          viewBox={`0 0 ${MAX_BLOODRIGHT_OPTIONS * 17.33} 18`}
+          className="h-18"
+          aria-hidden
         >
-          {bloodline.name}
-        </h3>
-        <div
-          role="img"
-          aria-label={`${activeCount} of ${MAX_BLOODRIGHT_OPTIONS} active`}
-          className="absolute top-18 right-12 flex -translate-y-1/2 items-center gap-6.5"
-        >
-          <svg
-            viewBox={`0 0 ${MAX_BLOODRIGHT_OPTIONS * 17.33} 18`}
-            className="h-18"
-            aria-hidden
-          >
-            {Array.from({ length: MAX_BLOODRIGHT_OPTIONS }, (_, index) => (
-              <g key={index} transform={`translate(${(index + 0.5) * 17.33} 9)`}>
-                <path
-                  d="M0-7.33 7.33 0 0 7.33-7.33 0Z"
-                  className="fill-[#12070a] stroke-(--bloodright-hot) stroke-[1.33px]"
-                />
-                <g
-                  className={cn(
-                    "motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(.34,1.8,.6,1)]",
-                    index >= activeCount && "scale-0",
-                  )}
-                >
-                  <path d="M0-6.2 6.2 0 0 6.2-6.2 0Z" className="fill-(--bloodright)" />
-                  <path d="M0-2.8 2.8 0 0 2.8-2.8 0Z" className="fill-[#ffe8dc]" />
-                </g>
-              </g>
-            ))}
-          </svg>
-          <span
-            key={activeCount}
-            className="bloodright-count text-[calc(20*var(--spacing))] font-extrabold"
-          >
-            {activeCount}/{MAX_BLOODRIGHT_OPTIONS}
-          </span>
-        </div>
-        {options.map((option, index) => {
-          const place = ring.places[index];
-          if (!place) return null;
-          const isActive = activeIds.includes(option.id);
-          const isSelected = option.id === selectedId;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={isSelected}
-              aria-label={[
-                option.name,
-                option.jutsu?.name,
-                isActive && purchaseStatus(option).toLowerCase(),
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              onClick={() => setSelectedId(isSelected ? null : option.id)}
-              onPointerEnter={(event) => {
-                if (event.pointerType === "mouse") setPreviewId(option.id);
-              }}
-              onPointerLeave={() => setPreviewId(null)}
-              onFocus={(event) => {
-                // Keep the selected action in the tab order while crossing the ring.
-                if (event.currentTarget.matches(":focus-visible"))
-                  setPreviewId(selectedId ? null : option.id);
-              }}
-              onBlur={() => setPreviewId(null)}
-              className={cn(
-                "absolute aspect-square -translate-1/2 rounded-full",
-                "before:absolute before:inset-(--bloodright-hit-inset) before:rounded-full",
-                "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-white",
-              )}
-              style={{
-                left: `${(place.x / frame.width) * 100}%`,
-                top: `${(place.y / frame.height) * 100}%`,
-                width: `${((ring.radius * 2) / frame.width) * 100}%`,
-              }}
-            >
-              <span
+          {Array.from({ length: MAX_BLOODRIGHT_OPTIONS }, (_, index) => (
+            <g key={index} transform={`translate(${(index + 0.5) * 17.33} 9)`}>
+              <path
+                d="M0-7.33 7.33 0 0 7.33-7.33 0Z"
+                className="fill-[#12070a] stroke-(--bloodright-hot) stroke-[1.33px]"
+              />
+              <g
                 className={cn(
-                  "absolute inset-0 rounded-full motion-safe:transition-shadow motion-safe:duration-100",
-                  isSelected && "bloodright-tapped",
-                  isActive
-                    ? "shadow-[0_0_0_calc(2.67*var(--spacing))_var(--bloodright-lit)]"
-                    : isSelected
-                      ? "shadow-[0_0_0_calc(2.67*var(--spacing))_#ffe8dc]"
-                      : "shadow-[0_0_0_calc(2*var(--spacing))_var(--bloodright-idle)]",
+                  "motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(.34,1.8,.6,1)]",
+                  index >= activeCount && "scale-0",
                 )}
               >
-                <JutsuIcon option={option} />
-                <span
-                  className={cn(
-                    "absolute inset-0 isolate rounded-full motion-safe:transition-opacity motion-safe:duration-150",
-                    isActive
-                      ? "opacity-0"
-                      : (isSelected || option.id === previewId) && "opacity-45",
-                  )}
-                >
-                  <JutsuIcon option={option} className="grayscale" />
-                  <span className="absolute inset-0 rounded-full bg-(--bloodright-dim) mix-blend-multiply" />
-                </span>
-              </span>
-            </button>
-          );
-        })}
-        {shown ? (
-          <OptionCard
-            {...props}
-            option={shown}
-            isSelected={shown.id === selectedId}
-            isActive={activeIds.includes(shown.id)}
-            isWide={isWide}
-          />
-        ) : (
-          (isWide || !activeCount) && (
-            <div
+                <path d="M0-6.2 6.2 0 0 6.2-6.2 0Z" className="fill-(--bloodright)" />
+                <path d="M0-2.8 2.8 0 0 2.8-2.8 0Z" className="fill-[#ffe8dc]" />
+              </g>
+            </g>
+          ))}
+        </svg>
+        <span
+          key={activeCount}
+          className="bloodright-count text-[calc(20*var(--spacing))] font-extrabold"
+        >
+          {activeCount}/{MAX_BLOODRIGHT_OPTIONS}
+        </span>
+      </div>
+      {options.map((option, index) => {
+        const place = ring.places[index];
+        if (!place) return null;
+        const isActive = activeIds.includes(option.id);
+        const isSelected = option.id === selectedId;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={isSelected}
+            aria-label={[
+              option.name,
+              option.jutsu?.name,
+              isActive && purchaseStatus(option).toLowerCase(),
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            onClick={() => setSelectedId(isSelected ? null : option.id)}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") setPreviewId(option.id);
+            }}
+            onPointerLeave={() => setPreviewId(null)}
+            onFocus={(event) => {
+              // Keep the selected action in the tab order while crossing the ring.
+              if (event.currentTarget.matches(":focus-visible"))
+                setPreviewId(selectedId ? null : option.id);
+            }}
+            onBlur={() => setPreviewId(null)}
+            className={cn(
+              "absolute aspect-square -translate-1/2 rounded-full",
+              "before:absolute before:inset-(--bloodright-hit-inset) before:rounded-full",
+              "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-white",
+            )}
+            style={{
+              left: `${(place.x / frame.width) * 100}%`,
+              top: `${(place.y / frame.height) * 100}%`,
+              width: `${((ring.radius * 2) / frame.width) * 100}%`,
+            }}
+          >
+            <span
               className={cn(
-                "absolute text-center",
-                isWide ? "top-108 right-12 w-224" : "inset-x-12 top-344.25",
+                "absolute inset-0 rounded-full motion-safe:transition-shadow motion-safe:duration-100",
+                isSelected && "bloodright-tapped",
+                isActive
+                  ? "shadow-[0_0_0_calc(2.67*var(--spacing))_var(--bloodright-lit)]"
+                  : isSelected
+                    ? "shadow-[0_0_0_calc(2.67*var(--spacing))_#ffe8dc]"
+                    : "shadow-[0_0_0_calc(2*var(--spacing))_var(--bloodright-idle)]",
               )}
             >
-              <p
-                className="bloodright-title"
-                style={fitText(prompt, 39.3, isWide ? 190 : 336)}
+              <JutsuIcon option={option} />
+              <span
+                className={cn(
+                  "absolute inset-0 isolate rounded-full motion-safe:transition-opacity motion-safe:duration-150",
+                  isActive
+                    ? "opacity-0"
+                    : (isSelected || option.id === previewId) && "opacity-45",
+                )}
               >
-                {prompt}
-              </p>
-              <p className="mt-8 text-[calc(14.7*var(--spacing))] text-(--bloodright-muted)">
-                Select an upgrade to see its effects
-              </p>
-            </div>
-          )
-        )}
-        {(isWide || (!shown && !!activeCount)) && (
-          <ActiveList
-            options={used}
-            picks={picks}
-            isWide={isWide}
-            silver={props.silver}
-          />
-        )}
-      </div>
+                <JutsuIcon option={option} className="grayscale" />
+                <span className="absolute inset-0 rounded-full bg-(--bloodright-dim) mix-blend-multiply" />
+              </span>
+            </span>
+          </button>
+        );
+      })}
+      {shown ? (
+        <OptionCard
+          {...props}
+          option={shown}
+          isSelected={shown.id === selectedId}
+          isActive={activeIds.includes(shown.id)}
+          isWide={isWide}
+        />
+      ) : (
+        (isWide || !activeCount) && (
+          <div
+            className={cn(
+              "absolute text-center",
+              isWide ? "top-108 right-12 w-224" : "inset-x-12 top-344.25",
+            )}
+          >
+            <p
+              className="bloodright-title"
+              style={fitText(prompt, 39.3, isWide ? 190 : 336)}
+            >
+              {prompt}
+            </p>
+            <p className="mt-8 text-[calc(14.7*var(--spacing))] text-(--bloodright-muted)">
+              Select an upgrade to see its effects
+            </p>
+          </div>
+        )
+      )}
+      {(isWide || (!shown && !!activeCount)) && (
+        <ActiveList
+          options={used}
+          picks={picks}
+          isWide={isWide}
+          silver={props.silver}
+        />
+      )}
     </div>
   );
 };
