@@ -45,6 +45,7 @@ import { ExamVillageButton } from "@/layout/VillageChooser";
 import { useVillageMeeting } from "@/layout/VillageMeeting";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { trackConversion } from "@/libs/conversionTracking";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
@@ -962,6 +963,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       : undefined;
   const [illustratedId, setIllustratedId] = useState<string>();
   const showFieldScene = !!fieldSceneId && illustratedId === fieldSceneId;
+  const setOpenJournals = useSetAtom(openActivityJournalsAtom);
+  const reading = !!(props.compact && journal && showFieldScene);
+  useEffect(() => {
+    if (!reading) return;
+    setOpenJournals((count) => count + 1);
+    return () => setOpenJournals((count) => count - 1);
+  }, [reading, setOpenJournals]);
 
   const { background, assets: gameAssets } = useQuestSceneAssets(
     sceneBackground,

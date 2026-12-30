@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { ReactNode } from "react";
@@ -16,6 +23,7 @@ import * as navigation from "@/hooks/navigation";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
+import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import {
@@ -1928,6 +1936,8 @@ it.each([true, false])(
       />
     );
     const view = render(entry([]));
+    const journals = () => getDefaultStore().get(openActivityJournalsAtom);
+    expect(journals()).toBe(0);
     expect(screen.queryByAltText("SceneBackground")).toBeNull();
     fireEvent.click(screen.getByText("View illustrations"));
     expect(await screen.findByLabelText("Loading illustration")).toBeTruthy();
@@ -1941,5 +1951,14 @@ it.each([true, false])(
       "harbour",
     );
     expect(screen.getByText("Read on").closest("details")).toBeNull();
+    expect(journals()).toBe(compact ? 1 : 0);
+    if (compact) {
+      fireEvent.click(screen.getByText("View illustrations"));
+      await waitFor(() => expect(journals()).toBe(0));
+      fireEvent.click(screen.getByText("View illustrations"));
+      await waitFor(() => expect(journals()).toBe(1));
+    }
+    view.unmount();
+    expect(journals()).toBe(0);
   },
 );

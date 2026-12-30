@@ -3,6 +3,9 @@ import { atom } from "jotai";
 /** The active playfield needs the space normally occupied by the open dock. */
 export const minigameRunningAtom = atom(false);
 
+/** Several quest cards can have their illustrated journals open at the same time. */
+export const openActivityJournalsAtom = atom(0);
+
 /** The mounted dock reports its state so mobile navigation can control the same panel. */
 export const activityDockStateAtom = atom<{
   userId: string | null;
