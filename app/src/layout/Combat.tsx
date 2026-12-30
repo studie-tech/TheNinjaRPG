@@ -515,7 +515,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       // there is nothing to branch on here.
       if (data.result) {
         void haptics.notify(data.result.outcome === "Won" ? "SUCCESS" : "ERROR");
-      } else if (data.updateClient && data.battleUpdate) {
+      } else if (data.updateClient && data.battleUpdate && data.logEntries?.length) {
         void haptics.impact("LIGHT");
       }
       // Notifications (if any)

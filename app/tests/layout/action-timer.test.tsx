@@ -182,6 +182,14 @@ describe("ActionTimer turn label", () => {
     });
   const label = `${formatSecondsLeft(COMBAT_SECONDS - 1.1)}s`;
 
+  it("shows an overdue AI turn before the action is submitted", () => {
+    const battle = countdownBattle((COMBAT_SECONDS + 1) * 1000);
+    battle.activeUserId = "p2";
+    battle.usersState[1]!.isAi = true;
+    const { getByText } = renderTimer(battle);
+    expect(getByText("AI turn")).toBeTruthy();
+  });
+
   it("names a teammate's turn as the ally's", () => {
     const { getByText, queryByText } = renderTimer(teamBattle("ally"));
     act(() => vi.advanceTimersByTime(100));
