@@ -37,20 +37,8 @@ export function JutsuBarStatus({
       </p>
     );
   const { outcome } = training;
-  if (outcome && !chosen && (outcome.success || outcome.jutsuId !== openId))
-    return outcome.success ? (
-      // The window's own status line speaks it.
-      <p aria-hidden className="text-scaled-13/16 line-clamp-2">
-        {outcome.message}
-      </p>
-    ) : (
-      <p
-        role="alert"
-        className="text-scaled-13/16 text-destructive line-clamp-2 font-semibold dark:text-red-300"
-      >
-        {outcome.message}
-      </p>
-    );
+  if (outcome && !chosen && isToldOutside(outcome, openId))
+    return <TrainingOutcome outcome={outcome} />;
   return (
     <StatusText isQuestion={!!chosen}>
       {chosen
@@ -59,6 +47,51 @@ export function JutsuBarStatus({
           ? `${equipped.length} of ${maxEquip} equipped`
           : `Room for ${maxEquip} jutsu`}
     </StatusText>
+  );
+}
+
+/** The foot of a window without a loadout: a rim, and what became of a training. */
+export function JutsuTrainingFoot({
+  outcome,
+  openId,
+}: {
+  outcome: JutsuTraining["outcome"];
+  openId: string | null;
+}) {
+  return (
+    <div className="shrink-0 px-[12px] py-[4px]">
+      {outcome && isToldOutside(outcome, openId) && (
+        <div className="py-[5px]">
+          <TrainingOutcome outcome={outcome} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The opened jutsu explains its refusals itself. */
+const isToldOutside = (
+  { success, jutsuId }: NonNullable<JutsuTraining["outcome"]>,
+  openId: string | null,
+) => success || jutsuId !== openId;
+
+function TrainingOutcome({
+  outcome: { success, message },
+}: {
+  outcome: NonNullable<JutsuTraining["outcome"]>;
+}) {
+  return success ? (
+    // The window's own status line speaks it.
+    <p aria-hidden className="text-scaled-13/16 line-clamp-2">
+      {message}
+    </p>
+  ) : (
+    <p
+      role="alert"
+      className="text-destructive text-scaled-13/16 line-clamp-2 font-semibold dark:text-red-300"
+    >
+      {message}
+    </p>
   );
 }
 

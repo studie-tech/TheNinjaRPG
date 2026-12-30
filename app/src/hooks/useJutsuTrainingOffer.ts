@@ -69,8 +69,8 @@ export const useJutsuTrainingOffer = ({
     !isKnown || (!!refusal && refusal.kind !== "ryo" && refusal.kind !== "lesson");
   const time = plan && formatMinutes(plan.durationMs);
   return {
-    /** Jutsu trained to the end have nothing to offer. */
-    isOffered: level < JUTSU_LEVEL_CAP,
+    /** Jutsu trained to the end have nothing to offer, nor has a place without training. */
+    isOffered: level < JUTSU_LEVEL_CAP && isTrainingShown(trainingAccess, lesson),
     label: getTrainLabel(plan, !!userJutsu),
     /** Time and price, or why there is no level to buy; undefined while it is unknown. */
     detail:
@@ -117,6 +117,15 @@ const getTrainLabel = (plan: JutsuTrainingPlan | undefined, isOwned: boolean) =>
 export type JutsuTrainingOffer = ReturnType<typeof useJutsuTrainingOffer>;
 
 export const QUEUE_FAILED = "Your training queue could not be read.";
+
+/**
+ * Whether a page offers training at all: where it can be started, also while that is still
+ * being checked. The lesson keeps it anywhere and says where to go.
+ */
+export const isTrainingShown = (
+  { isAllowed, deniedMessage }: JutsuTrainingPlace,
+  lesson: Pick<JutsuLesson, "isOn">,
+) => isAllowed || !deniedMessage || lesson.isOn;
 
 /** Whether levels can be started where the player stands; neither while that is checked. */
 export type JutsuTrainingPlace = { isAllowed: boolean; deniedMessage?: string };

@@ -62,8 +62,8 @@ export function JutsuLists({
   onOpen: (jutsuId: string) => void;
   /** The entries of a jutsu's right-click menu. */
   menuOf: (jutsu: Jutsu, userJutsu?: UserJutsuWithRelations) => JutsuMenu;
-  /** Leads to the jutsu that can be learned. */
-  onLearn: () => void;
+  /** Leads to the jutsu that can be learned; undefined where none can. */
+  onLearn: (() => void) | undefined;
   onClear: () => void;
 }) {
   const { mode, category, isNarrowed } = view;

@@ -11,6 +11,7 @@ import { cn } from "@/libs/shadui";
 
 /**
  * The window's header: which list it shows, the running training, then search and filter.
+ * Where nothing can be trained there is only the list of the owned ones.
  * In narrow windows the search field gets a line of its own.
  */
 export function JutsuHeader({
@@ -24,7 +25,7 @@ export function JutsuHeader({
   onFilter,
 }: {
   modes: readonly ModeOption<JutsuMode>[];
-  view: Pick<JutsuListView, "mode" | "filter" | "filterCount">;
+  view: Pick<JutsuListView, "mode" | "canTrain" | "filter" | "filterCount">;
   search: JutsuSearch;
   chip: React.ReactNode;
   filterToolRef: RefObject<HTMLButtonElement | null>;
@@ -37,7 +38,17 @@ export function JutsuHeader({
   const { isSearching, fieldRef, toolRef } = search;
   return (
     <div className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-[4px] px-[6px] @min-[600px]:min-h-[56px] @min-[600px]:flex-nowrap @min-[600px]:px-[10px]">
-      <ModeSwitch modes={modes} mode={view.mode} onChange={onMode} isShort isOnFrame />
+      {view.canTrain ? (
+        <ModeSwitch
+          modes={modes}
+          mode={view.mode}
+          onChange={onMode}
+          isShort
+          isOnFrame
+        />
+      ) : (
+        <h2 className="text-scaled-15/20 px-[8px] font-bold">Owned jutsu</h2>
+      )}
       <span className="flex min-w-0 flex-1 justify-end">{chip}</span>
       {isSearching && (
         <input

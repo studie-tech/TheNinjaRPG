@@ -243,7 +243,7 @@ export function TrainingScreen() {
                   <Eye aria-hidden="true" className="h-4 w-4" />
                 ),
               }}
-              className="min-h-11 whitespace-nowrap px-3 py-2.5 text-sm sm:text-base"
+              className="min-h-11 px-3 py-2.5 text-sm whitespace-nowrap sm:text-base"
             />
           </div>
         </div>
@@ -262,7 +262,7 @@ export function TrainingScreen() {
           <JutsuWorkspace
             userData={userData}
             timeDiff={timeDiff}
-            startMode="train"
+            isTrainingOnly
             trainingAccess={{ isAllowed: true }}
             initialBreak
           />
@@ -645,7 +645,7 @@ const TRAINING_SPEED_LABELS = Object.fromEntries(
     speed,
     <span key={speed} className="flex flex-col leading-tight">
       <span>{speed}</span>
-      <span className="font-normal text-muted-foreground text-xs">
+      <span className="text-muted-foreground text-xs font-normal">
         {trainEfficiency({ trainingSpeed: speed })}%
         <span className="sr-only"> efficiency</span>
       </span>
@@ -1048,7 +1048,7 @@ const StatsTraining: React.FC<
             </p>
           )}
           {userData.status === "ASLEEP" && (
-            <p className="mb-4 text-muted-foreground text-sm">
+            <p className="text-muted-foreground mb-4 text-sm">
               Actions can wake you up when automatic waking is enabled. Existing queues
               continue while asleep.
             </p>
@@ -1312,7 +1312,7 @@ const StatsTraining: React.FC<
                         />
                         <Medal className={iconClassName} />
                         {label}
-                        <div className="font-normal text-xs">
+                        <div className="text-xs font-normal">
                           {isElement && providedElements(userData).includes(stat)
                             ? "Already provided · "
                             : masteryRank && `${capitalizeFirstLetter(masteryRank)} · `}
@@ -1484,12 +1484,12 @@ const CovertTraining: React.FC<TrainingProps> = (props) => {
       <div className="space-y-6">
         {/* Training Overlay - shown when training is in progress */}
         {isTraining && trainingFinishAt && (
-          <div className="relative rounded-lg border bg-background p-6">
+          <div className="bg-background relative rounded-lg border p-6">
             <div className="flex flex-col items-center justify-center space-y-4 text-center">
-              <div className="font-semibold text-lg">
+              <div className="text-lg font-semibold">
                 Training {trainingType === "stealth" ? "Stealth" : "Sensory"}
               </div>
-              <div className="font-bold text-3xl">
+              <div className="text-3xl font-bold">
                 <Countdown targetDate={trainingFinishAt} timeDiff={timeDiff} />
               </div>
               {trainingGain && (
@@ -1539,9 +1539,9 @@ const CovertTraining: React.FC<TrainingProps> = (props) => {
           ))}
 
         {/* Info Box */}
-        <div className="rounded-lg border border-border bg-muted p-4 text-sm">
+        <div className="border-border bg-muted rounded-lg border p-4 text-sm">
           <h4 className="mb-2 font-bold">How Covert Operations Work</h4>
-          <ul className="list-inside list-disc space-y-1 text-muted-foreground">
+          <ul className="text-muted-foreground list-inside list-disc space-y-1">
             <li>
               <b>Stealth:</b> Go undetected in enemy territory. Higher stat = longer
               duration and better chance to stay hidden when performing actions.
@@ -1599,10 +1599,10 @@ const TrainingCaptchaGate: React.FC<{
       className={cn("bg-card rounded-xl border p-4 text-center shadow-sm", className)}
     >
       <div className="flex items-center justify-center gap-2">
-        <ShieldCheck className="h-5 w-5 text-primary" />
+        <ShieldCheck className="text-primary h-5 w-5" />
         <p className="font-semibold">Quick check</p>
       </div>
-      <p className="mt-1 text-muted-foreground text-sm">
+      <p className="text-muted-foreground mt-1 text-sm">
         Type the characters below to keep training. One check covers the next{" "}
         {TRAINING_CAPTCHA_SOLVED_GRACE_MINUTES} minutes.
       </p>
@@ -1610,7 +1610,7 @@ const TrainingCaptchaGate: React.FC<{
         {/* biome-ignore lint/performance/noImgElement: SVG captcha requires img element for data URI */}
         <img
           alt="Captcha: type these characters into the field below"
-          className="h-auto min-w-0 max-w-full rounded-lg border"
+          className="h-auto max-w-full min-w-0 rounded-lg border"
           src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`}
         />
         <Button
@@ -1636,7 +1636,7 @@ const TrainingCaptchaGate: React.FC<{
         <Input
           aria-label="Captcha answer"
           placeholder="Your answer"
-          className="text-center font-mono uppercase tracking-[0.3em] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal"
+          className="text-center font-mono tracking-[0.3em] uppercase placeholder:font-sans placeholder:tracking-normal placeholder:normal-case"
           autoCapitalize="none"
           autoComplete="off"
           autoCorrect="off"

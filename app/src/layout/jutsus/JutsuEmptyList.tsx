@@ -58,11 +58,14 @@ export function NoJutsuMatches({ onClear }: { onClear: () => void }) {
   );
 }
 
-/** A player without any jutsu is led to those they can learn. */
-export function NoJutsuOwned({ onLearn }: { onLearn: () => void }) {
+/** A player without any jutsu is led to those they can learn, where they can train. */
+export function NoJutsuOwned({ onLearn }: { onLearn: (() => void) | undefined }) {
   return (
-    <JutsuEmptyList action={{ label: "See what you can learn", onClick: onLearn }}>
+    <JutsuEmptyList
+      action={onLearn && { label: "See what you can learn", onClick: onLearn }}
+    >
       You have not learned any jutsu yet.
+      {!onLearn && " The Training Grounds of your village teach you."}
     </JutsuEmptyList>
   );
 }
