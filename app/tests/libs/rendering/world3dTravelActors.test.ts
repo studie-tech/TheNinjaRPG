@@ -1141,6 +1141,8 @@ it("frames a low speaking creature above the replies, measuring its pose only on
     const centre = mesh.position.clone().project(chase.camera);
     expect(centre.y).toBeGreaterThan(0.29);
     expect(centre.y).toBeLessThan(0.65);
+    expect(chase.obscuresSpeaker(foot)).toBe(true);
+    expect(chase.obscuresSpeaker(foot.clone().add(new Vector3(3, 0, 0)))).toBe(false);
     for (const z of [-0.84, 0.84]) {
       const tip = mesh.position
         .clone()

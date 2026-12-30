@@ -642,7 +642,7 @@ export const createChaseCamera = (
     /** Keep other bodies out of the close-up without changing their world positions. */
     obscuresSpeaker: (foot: Vector3) => {
       if (framingSpeaker < 0.8) return false;
-      chest.copy(foot).y += 1.45;
+      chest.copy(foot).y += lowSpeaker?.height ?? 1.45;
       dialogueSightline.closestPointToPoint(chest, true, closest);
       return chest.distanceToSquared(closest) < 0.55 ** 2;
     },
@@ -1085,7 +1085,7 @@ export const createChaseCamera = (
         if (speakerYaw !== yaw || !face.equals(probe) || speakerAspect !== aspect) {
           speakerAspect = aspect;
           const range = lowSpeaker
-            ? Math.max(2.02, (1.18 * lowSpeaker.length) / aspect)
+            ? Math.max(2.02, (1.65 * lowSpeaker.length) / aspect)
             : 2.02;
           const rise = lowSpeaker ? lowSpeaker.height + range * 0.38 : 1.65;
           speakerYaw = yaw;
