@@ -515,14 +515,13 @@ export const combatRouter = createTRPCRouter({
             color: "red",
           }),
         );
-        if (
+        const stateChanged =
           changedActor ||
           changedController ||
           freedPuppets.length > 0 ||
           spawnedWave ||
-          awayDefense
-        )
-          userBattle.version = userBattle.version + 1;
+          !!awayDefense;
+        if (stateChanged) userBattle.version = userBattle.version + 1;
         advanceEncounterWave(userBattle, !!dungeonBattleOutcome(userBattle));
 
         if (!actionRounds.includes(actionRound)) {
@@ -629,14 +628,7 @@ export const combatRouter = createTRPCRouter({
             });
         }
 
-        const shouldSave =
-          !!awayDefense ||
-          result ||
-          progressRound ||
-          changedActor ||
-          changedController ||
-          freedPuppets.length > 0 ||
-          spawnedWave;
+        const shouldSave = stateChanged || result || progressRound;
         // alignBattle stamps every poll. Preserve the actor's real activity on
         // settlement-only saves and on protection reads so both server and driver
         // recognize an idle turn by updatedAt <= roundStartAt.

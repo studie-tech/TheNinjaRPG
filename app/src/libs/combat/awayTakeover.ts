@@ -1,4 +1,3 @@
-import type { BattleType } from "@/drizzle/constants";
 import {
   AWAY_TAKEOVER_SECONDS,
   AWAY_TURN_RESTARTS,
@@ -11,26 +10,24 @@ import type {
   BattleUserState,
   CompleteBattle,
   ReturnedBattle,
+  ReturnedUserState,
 } from "@/libs/combat/types";
-
-/** Battles a player can be pulled into without agreeing to fight. */
-const UNANNOUNCED_BATTLE_TYPES: readonly BattleType[] = ["COMBAT"];
 
 /**
  * Whether a player's AI takes over once their turn runs idle: they were attacked, choose their
  * own moves, and neither confirmed the lobby nor did anything since.
  */
-export const isDefendedWhileAway = <T extends CompleteBattle | ReturnedBattle>(
-  battle: T,
-  user: T["usersState"][number],
+export const isDefendedWhileAway = (
+  battle: ReturnedBattle,
+  user: ReturnedUserState,
 ) => {
-  if (!UNANNOUNCED_BATTLE_TYPES.includes(battle.battleType)) return false;
+  // A player can be pulled into combat without agreeing to fight.
+  if (battle.battleType !== "COMBAT") return false;
   const { combatLesson, kageMatch, tournamentAiOnly } = battle.extraState;
   if (combatLesson || kageMatch || tournamentAiOnly) return false;
   if (user.isAi || user.isSummon || user.isAutoCombat) return false;
   if (user.iAmHere || user.isPresent) return false;
-  const usersState: T["usersState"][number][] = battle.usersState;
-  const attacker = usersState.find((u) => u.isAggressor);
+  const attacker = battle.usersState.find((u) => u.isAggressor);
   return !!attacker && !areBattleAllies(attacker, user);
 };
 
