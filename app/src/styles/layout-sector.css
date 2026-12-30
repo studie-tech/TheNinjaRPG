@@ -493,11 +493,11 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
     right: -2px;
   }
 }
-/* Until a 72rem Profile has room for Chat on either side, keep its last controls
-   above the launcher. Each side needs the 44px button and its inset. */
+/* Until a 72rem Profile or Jobs panel has room for Chat on either side, keep
+   its last row above the launcher. Each side needs the 44px button and its inset. */
 @container (max-width: calc(75rem + 88px)) {
   .sector-game:has(.sector-chat-launcher .sector-tool)
-    .sector-screen-frame:has(#tutorial-profile) {
+    .sector-screen-frame:has(#tutorial-profile, [data-occupation-tabs]) {
     --corner-room: calc(var(--sector-chat-space) + 0.5rem);
   }
 }

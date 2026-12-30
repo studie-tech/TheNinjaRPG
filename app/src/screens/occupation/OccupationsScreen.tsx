@@ -128,7 +128,7 @@ function OccupationTabs() {
     return () => cancelAnimationFrame(frame);
   }, [tab]);
   const navigation = (
-    <div ref={navigationRef}>
+    <div ref={navigationRef} data-occupation-tabs>
       <NavTabs
         listClassName="flex-wrap justify-center"
         current={active.label}
