@@ -98,9 +98,11 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
             : "You"
           : actorPuppeted && actor.userId === viewerId
             ? "Puppeted"
-            : self && areBattleAllies(actor, self)
-              ? "Ally"
-              : "Opponent";
+            : actor.userId === viewerId && actor.isAwayTakeover
+              ? "Your AI"
+              : self && areBattleAllies(actor, self)
+                ? "Ally"
+                : "Opponent";
         let info =
           isUntimedTurn && !isAITurn
             ? `${inform}: no time limit`

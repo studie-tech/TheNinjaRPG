@@ -222,6 +222,16 @@ describe("ActionTimer turn label", () => {
     ).toBeTruthy();
   });
 
+  it("identifies the viewer's AI during an away takeover", () => {
+    const battle = countdownBattle();
+    battle.usersState = [
+      makeBattleUser("p1", { isAutoCombat: true, isAwayTakeover: true }),
+      makeBattleUser("attacker"),
+    ];
+    const { getByText } = renderTimer(battle);
+    expect(getByText(`Your AI: ${label}`)).toBeTruthy();
+  });
+
   it("names a teammate's turn as the ally's", () => {
     const { getByText, queryByText } = renderTimer(teamBattle("ally"));
     act(() => vi.advanceTimersByTime(100));
