@@ -3655,12 +3655,7 @@ const findElementToHighlight = (
   rightSideBarOpen: boolean,
   revealId: string | undefined,
 ): HighlightTarget | null => {
-  // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
-  let element: HTMLElement | null = null;
-  for (const id of step.elementIds ?? []) {
-    element = getUsableHighlightElement(id);
-    if (element) break;
-  }
+  let element = getUsableHighlightElement(...(step.elementIds ?? []));
 
   // Check within the rightSideBarRef if available and open
   const sidebarElement = rightSideBarRef.current;

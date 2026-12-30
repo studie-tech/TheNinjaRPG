@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
 import { type ReactNode, useMemo } from "react";
+import { createPortal } from "react-dom";
 import * as client from "@/app/_trpc/client";
 import * as sortableList from "@/components/ui/sortable-list";
 import {
@@ -1700,53 +1701,33 @@ describe("mobile game menu", () => {
       }
     });
 
-    it("stays folded from the choice to its Assign on a crowded screen", async () => {
-      const form = <Target id={options} box={new DOMRect(20, 100, 320, 420)} />;
-      const { view } = showForm("tools-assign", form);
-      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
-      dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
-      const folded = () => dock.querySelector("[data-lead-folded]");
-      await waitFor(() => expect(folded()).toBeTruthy(), { timeout: 3000 });
-      view.rerender(
-        <>
-          {form}
-          <Target id={assignId} box={new DOMRect(200, 300, 150, 30)} />
-          {assistant(4000)}
-        </>,
-      );
-      await waitFor(() =>
-        expect(ring()?.style.transform).toBe("translate(192px, 292px)"),
-      );
-      expect(folded()).toBeTruthy();
-    });
+    it.each(["page", "dialog"])(
+      "keeps the lesson folded unless Assign opens in a dialog (target on %s)",
+      async (host) => {
+        const choices = <Target id={options} box={new DOMRect(20, 100, 320, 420)} />;
+        const { view } = showForm("tools-assign", choices);
+        const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+        dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
+        const folded = () => !!dock.querySelector("[data-lead-folded]");
+        await waitFor(() => expect(folded()).toBe(true), { timeout: 3000 });
 
-    it("opens a crowded lesson when the target moves into a dialog", async () => {
-      const { view } = showForm(
-        "tools-assign",
-        <Target id={options} box={new DOMRect(20, 100, 320, 420)} />,
-      );
-      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
-      dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
-      const folded = () => !!dock.querySelector("[data-lead-folded]");
-      await waitFor(() => expect(folded()).toBeTruthy(), { timeout: 3000 });
-
-      const dialog = document.createElement("div");
-      dialog.setAttribute("role", "dialog");
-      dialog.setAttribute("data-state", "open");
-      const button = document.createElement("button");
-      button.id = assignId;
-      button.getBoundingClientRect = () => new DOMRect(200, 300, 150, 30);
-      dialog.append(button);
-      try {
-        await act(async () => document.body.append(dialog));
+        const assign = <Target id={assignId} box={new DOMRect(200, 300, 150, 30)} />;
+        render(
+          host === "page"
+            ? assign
+            : createPortal(
+                <div role="dialog" data-state="open">
+                  {assign}
+                </div>,
+                document.body,
+              ),
+        );
         await waitFor(() =>
           expect(ring()?.style.transform).toBe("translate(192px, 292px)"),
         );
-        expect(folded()).toBe(false);
-      } finally {
-        await act(async () => dialog.remove());
-      }
-    });
+        expect(folded()).toBe(host === "page");
+      },
+    );
 
     it.each(["mission-level-up", "genin-level-up"])(
       "clears the form of the lesson in %s, a round without pointers",
