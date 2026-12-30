@@ -328,6 +328,7 @@ export const activeDutyUser = () => {
     "starter",
     {
       consecutiveObjectives: true,
+      updatedAt: new Date(),
       successDescription: "You traced the detours.",
       content: { reward: { reward_exp: 5250, reward_money: 13000 } },
     },

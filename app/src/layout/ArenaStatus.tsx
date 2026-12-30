@@ -10,7 +10,7 @@ export const MinigamePlayerContext = createContext<ArenaPlayer | null>(null);
 /** Sector portrait and name with the resources of the active encounter. */
 export function ArenaStatus({
   player,
-  level = player.level,
+  level: levelOverride,
   extra,
   children,
 }: {
@@ -19,6 +19,7 @@ export function ArenaStatus({
   extra?: ReactNode;
   children: ReactNode;
 }) {
+  const level = levelOverride ?? player.level;
   return (
     <span className="arena-status">
       <span className="player-status-avatar">

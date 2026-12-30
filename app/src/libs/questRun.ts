@@ -1,6 +1,5 @@
 import type { UserRole } from "@/drizzle/constants";
 import type { UserData, UserQuest } from "@/drizzle/schema";
-import { orderObjectivesByPrerequisites } from "@/libs/objectives";
 import { canPlayHiddenQuests } from "@/utils/permissions";
 import type { QuestContentType, QuestTrackerType } from "@/validators/objectives";
 
@@ -20,82 +19,6 @@ export const isOpenPyramidRun = (entry: {
   completed?: number | null;
   endAt?: Date | string | null;
 }) => entry.questType === "battlepyramid" && entry.endAt === null && !entry.completed;
-
-/**
- * A fixed series of fights may advertise its length and shared terms without sending
- * opponents or dialogue in the listing. Branches and checkpoints keep their own rules.
- */
-export const getPyramidClimb = (
-  quest: Pick<UserQuest["quest"], "content" | "consecutiveObjectives">,
-  tracker?: QuestTrackerType,
-) => {
-  if (!quest.consecutiveObjectives) return;
-  const { objectives } = quest.content;
-  // Editor storage order need not match the route through the floors.
-  if (new Set(objectives.map((o) => o.id)).size !== objectives.length) return;
-  const steps = orderObjectivesByPrerequisites(
-    objectives.filter((o) => o.task !== "reset_quest"),
-  );
-  if (steps.at(-1)?.task !== "win_quest") return;
-  const fights = steps.filter((o) => o.task === "start_battle");
-  if (!fights.length) return;
-  for (const [index, step] of steps.slice(0, -1).entries()) {
-    const next = steps[index + 1]?.id;
-    if (step.task === "dialog") {
-      if (
-        step.nextObjectiveId.length !== 1 ||
-        step.nextObjectiveId[0]?.nextObjectiveId !== next
-      )
-        return;
-    } else if (
-      step.task !== "start_battle" ||
-      step.completionOutcome !== "Win" ||
-      step.nextObjectiveId !== next ||
-      (step.failObjectiveId &&
-        !objectives.some(
-          (o) => o.task === "reset_quest" && o.id === step.failObjectiveId,
-        ))
-    )
-      return;
-  }
-  const restart = fights.every((fight) =>
-    objectives.some(
-      (o) =>
-        o.task === "reset_quest" &&
-        o.id === fight.failObjectiveId &&
-        (!o.resetObjectiveId || o.resetObjectiveId === steps[0]?.id),
-    ),
-  );
-  const petXP = fights[0]?.reward_pet_experience;
-  // A done goal can lead to either the next floor or a reset. Older trackers
-  // without a saved choice only establish the total number of fights.
-  let cleared: number | undefined = tracker ? 0 : undefined;
-  if (tracker) {
-    for (const fight of fights) {
-      const goal = tracker.goals.find((g) => g.id === fight.id);
-      if (!goal?.done) continue;
-      if (!goal.selectedNextObjectiveId) {
-        cleared = undefined;
-        break;
-      }
-      if (goal.selectedNextObjectiveId === fight.nextObjectiveId)
-        cleared = (cleared ?? 0) + 1;
-    }
-  }
-  return {
-    total: fights.length,
-    cleared,
-    restart,
-    petXP:
-      petXP &&
-      fights.every(
-        (fight) =>
-          fight.reward_pet_experience === petXP && !fight.reward_packages?.length,
-      )
-        ? petXP
-        : undefined,
-  };
-};
 
 /** A run's saved tracker; without one it renders from the first objective. */
 export const getPyramidRunTracker = (

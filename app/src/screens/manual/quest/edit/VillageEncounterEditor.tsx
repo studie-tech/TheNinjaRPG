@@ -1,7 +1,8 @@
 import { nanoid } from "nanoid";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { NumberInput } from "@/components/ui/number-input";
 import {
   FIELD_READER_QUEST_TYPES,
   isPetTaskQuestType,
@@ -82,6 +83,7 @@ export function VillageEncounterEditor({
   const [preview, showPreview] = useState(false);
   const [tab, setTab] = useState("briefing");
   const [question, setQuestion] = useState<number>();
+  const secondsId = useId();
   const [locationId, chooseLocation] = useState("");
   const fields = fieldBattles(objectives);
   const sectors = [...new Set(fields.flatMap((f) => f.sectors))].filter(
@@ -558,15 +560,15 @@ export function VillageEncounterEditor({
                       Collection · {pickup}s
                     </span>
                   ) : (
-                    <label className="w-24">
+                    <label className="w-24" htmlFor={secondsId}>
                       Seconds
-                      <input
+                      <NumberInput
+                        id={secondsId}
                         className={field}
-                        type="number"
                         min={0}
                         max={300}
                         value={step.seconds}
-                        onChange={(e) => update({ seconds: Number(e.target.value) })}
+                        onValueChange={(seconds) => update({ seconds })}
                       />
                     </label>
                   )}
@@ -1638,6 +1640,7 @@ function SpeakerFields({
   meeting: ReaderVisit;
   update: (patch: Partial<ReaderVisit>) => void;
 }) {
+  const speakerId = useId();
   const { reader } = meeting;
   return (
     <>
@@ -1652,19 +1655,18 @@ function SpeakerFields({
       </label>
       <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
         {(["sector", "longitude", "latitude", "side"] as const).map((key) => (
-          <label key={key} className="capitalize">
+          <label key={key} className="capitalize" htmlFor={`${speakerId}-${key}`}>
             {key}
-            <input
-              type="number"
-              step={1}
+            <NumberInput
+              id={`${speakerId}-${key}`}
               min={0}
               className={field}
               value={key === "side" ? reader.side : meeting[key]}
-              onChange={(e) =>
+              onValueChange={(value) =>
                 update(
                   key === "side"
-                    ? { reader: { ...reader, side: Number(e.target.value) } }
-                    : { [key]: Number(e.target.value) },
+                    ? { reader: { ...reader, side: value } }
+                    : { [key]: value },
                 )
               }
             />

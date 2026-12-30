@@ -53,6 +53,7 @@ import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   dialogChoiceContentId,
   getActiveObjective,
+  getPyramidClimb,
   getRewardArray,
   getRewardClaimLabel,
   getSeenQuestDialogue,
@@ -89,7 +90,6 @@ import { isReducedMissionReward } from "@/libs/quest/rewards";
 import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import {
   getIsolatedPyramid,
-  getPyramidClimb,
   getPyramidRunTracker,
   hasQuestContentChanged,
   isBetweenPyramidBattles,
@@ -1145,11 +1145,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             "Could not abandon this quest. Check your connection and try again.",
           );
         }
-      } finally {
-        // A lost response can also have closed the timer or released a legacy contract.
-        if (quest.questType === "gathering") await resetFieldSites(utils);
       }
     });
+    // A lost response can also have closed the timer or released a legacy contract.
+    if (quest.questType === "gathering") await resetFieldSites(utils);
   };
 
   const showAbandonControl = !isAbandoned && !props.compact && !!questStartedAt;

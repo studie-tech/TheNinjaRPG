@@ -42,7 +42,11 @@ import {
 } from "@/libs/contentReview/outdate";
 import { standardResourceName } from "@/libs/fieldResources";
 import { isQuestPresentationOnlyChange } from "@/libs/mapLocations";
-import { canRetryQuestBattle, hasUnclaimedPredecessorReward } from "@/libs/objectives";
+import {
+  canRetryQuestBattle,
+  getPyramidClimb,
+  hasUnclaimedPredecessorReward,
+} from "@/libs/objectives";
 import {
   deriveOverworldOpponents,
   validateFriendlyPlacementBindings,
@@ -101,7 +105,6 @@ import { verifyQuestContentForSave } from "@/libs/quest/validation";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
-  getPyramidClimb,
   getQuestEntryStock,
   ISOLATED_PYRAMID_MESSAGE,
   isBetweenPyramidBattles,

@@ -14,12 +14,11 @@ import Loader from "@/layout/Loader";
 import { LogbookEntry } from "@/layout/Logbook";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { orderTowers, type TowerState, towerState } from "@/libs/battleArena";
-import { getRewardOptions } from "@/libs/objectives";
+import { getPyramidClimb, getRewardOptions } from "@/libs/objectives";
 import { hasPendingQuestTimer } from "@/libs/quest";
 import { getQuestMaxLevel } from "@/libs/quest/availability";
 import {
   formatQuestEntryCost,
-  getPyramidClimb,
   getPyramidRunTracker,
   isQuestAttemptPaused,
 } from "@/libs/questRun";

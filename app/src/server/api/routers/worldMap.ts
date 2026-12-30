@@ -150,7 +150,7 @@ export const worldMapRouter = createTRPCRouter({
    * the SectorMap_sector_status_idx index.
    */
   encounterPosts: protectedProcedure
-    .input(z.object({ sectors: z.array(sectorSchema) }).optional())
+    .input(z.object({ sectors: z.array(sectorSchema) }).nullish())
     .query(async ({ ctx, input }) => {
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       if (user.isBanned || !canChangeContent(user.role))
@@ -184,7 +184,7 @@ export const worldMapRouter = createTRPCRouter({
           sector: sectorSchema.optional(),
           status: sectorMapStatusSchema.optional(),
         })
-        .optional(),
+        .nullish(),
     )
     .query(async ({ ctx, input }) => {
       // Conditions come only from input, so the metadata-only listing runs in

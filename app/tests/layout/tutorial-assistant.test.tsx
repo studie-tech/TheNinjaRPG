@@ -354,8 +354,7 @@ describe("TutorialAssistant highlight activation", () => {
 
   it("labels History beside the button on a narrow battlefield", () => {
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
-    const width = window.innerWidth;
-    window.innerWidth = 390;
+    const restoreWidth = swapProperty(window, "innerWidth", 390);
     try {
       getDefaultStore().set(guidedLessonAtom, {
         id: "lesson",
@@ -385,7 +384,7 @@ describe("TutorialAssistant highlight activation", () => {
       expect(label?.textContent).toBe("Timeline");
       expect(label?.classList.contains("left-full")).toBe(true);
     } finally {
-      window.innerWidth = width;
+      restoreWidth();
     }
   });
 

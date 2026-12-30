@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import type { UserQuest } from "@/drizzle/schema";
+import { getPyramidClimb } from "@/libs/objectives";
 import { getNewTrackers } from "@/libs/quest";
 import {
   findConsecutiveQuestId,
   getIsolatedPyramid,
-  getPyramidClimb,
   getQuestEntryRequirements,
   getQuestEntryStock,
   hasQuestContentChanged,
