@@ -1165,6 +1165,11 @@ export const createChaseCamera = (
         }
       }
       if (framingSpeaker) camera.position.lerp(eye, framingSpeaker);
+      // A speaker can stand inside a crown on every shoulder. Clear leaves only
+      // along the final close-up, never across the flight to a distant post.
+      camera.userData.speakerDepth = speaker
+        ? eye.distanceTo(face) * MathUtils.smoothstep(framingSpeaker, 0.7, 1)
+        : 0;
       camera.lookAt(
         framingSpeaker
           ? aim.copy(orbit.target).lerp(face, framingSpeaker)

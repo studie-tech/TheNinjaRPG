@@ -106,15 +106,17 @@ export const configureWorldFoliage = (
         value: broadleaf && canopy ? new Vector3(...canopy) : new Vector3(),
       },
       worldNeedles: { value: needles },
+      worldSpeakerDepth: { value: 0 },
       worldPalm: { value: palm },
       worldPineSnow: { value: profile.startsWith("tree.snow.pine") },
       worldShrub: { value: shrub },
       worldDryBush: { value: profile === "camp.bush-desert" },
       worldBerries: { value: winter && profile.startsWith("woodland.flower-bush-") },
     };
-    // Keep fragment cutouts out of the opaque shader on basic devices.
-    // The program changes only when the material setting changes.
+    // Keep ordinary travel opaque on basic devices. A close-up needs just
+    // the foreground fade, without the detailed branches or shadow pattern.
     let cutout = false;
+    let fadeOnly = false;
     const depth = broadleaf ? object.customDepthMaterial : undefined;
     if (depth) {
       const wind = depth.onBeforeCompile,
@@ -160,6 +162,19 @@ ${shader.fragmentShader}`.replace(
       const render = material.onBeforeRender;
       material.onBeforeRender = (renderer, scene, camera, geometry, mesh, group) => {
         render.call(material, renderer, scene, camera, geometry, mesh, group);
+        // The reflection can alternate with this camera on every frame.
+        // Leave the main view's program in place while drawing the lake.
+        if (camera.userData.worldReflection) {
+          uniforms.worldSpeakerDepth.value = 0;
+          return;
+        }
+        uniforms.worldSpeakerDepth.value = camera.userData.speakerDepth ?? 0;
+        const fade =
+          !uniforms.worldSurfaceClose.value && uniforms.worldSpeakerDepth.value > 0;
+        if (fadeOnly !== fade) {
+          fadeOnly = fade;
+          material.needsUpdate = true;
+        }
         if (cutout !== uniforms.worldSurfaceClose.value) {
           cutout = uniforms.worldSurfaceClose.value;
           material.needsUpdate = true;
@@ -176,10 +191,15 @@ ${shader.fragmentShader}`.replace(
         "#include <worldpos_vertex>",
         `#include <worldpos_vertex>\n${coordinates}`,
       );
-      const crown = cutout ? "#define WORLD_LEAF_EDGES\n" : "";
+      const crown = cutout
+        ? "#define WORLD_LEAF_EDGES\n"
+        : fadeOnly
+          ? "#define WORLD_SPEAKER_FADE\n"
+          : "";
       shader.fragmentShader = `${crown}${varyings}\n${worldGrainUniforms}
         uniform bool worldHigh;
         uniform vec4 worldViewTarget;
+        uniform float worldSpeakerDepth;
         uniform bool worldNeedles;
         uniform bool worldPalm;
         uniform vec3 worldBlossom;
@@ -265,7 +285,7 @@ ${shader.fragmentShader}`.replace(
         );
     };
     material.customProgramCacheKey = () =>
-      `${key}/world-foliage${cutout ? "/leaves" : ""}`;
+      `${key}/world-foliage${cutout ? "/leaves" : fadeOnly ? "/speaker" : ""}`;
   });
 };
 
@@ -427,13 +447,16 @@ const foliage = `
   bool cedar = worldNeedles && !worldPineSnow;
   bool cedarSpray = cedar && vSpray.y > 0.;
   float needleTip = pigment.r * (255. / 32.);
-  #ifdef WORLD_LEAF_EDGES
-  // Soften only leaves brushing the lens. Bark, distant branches and the
-  // shadow pass keep the tree's full silhouette.
-  if (!bark && worldViewTarget.w > 0. && vViewPosition.z < 1.65) {
-    float coverage = smoothstep(.75, 1.65, vViewPosition.z);
+  #if defined(WORLD_LEAF_EDGES) || defined(WORLD_SPEAKER_FADE)
+  // Bark stays solid. In dialogue, clear through the speaker's face and
+  // soften the transition back to full leaves behind them.
+  float clearDepth = max(.75, worldSpeakerDepth);
+  if (!bark && worldViewTarget.w > 0. && vViewPosition.z < clearDepth + .9) {
+    float coverage = smoothstep(clearDepth, clearDepth + .9, vViewPosition.z);
     if (rand(gl_FragCoord.xy) >= coverage) discard;
   }
+  #endif
+  #ifdef WORLD_LEAF_EDGES
   // Local coordinates describe the centre blade and both flanking leaves.
   // Discard the gaps before any surface reads, preserving the opaque base.
   float crownLight = 0.;

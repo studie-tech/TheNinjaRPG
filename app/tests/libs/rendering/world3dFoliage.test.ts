@@ -187,6 +187,30 @@ it("uses the scene's single grain sampler and live material settings across mult
     detailed = false;
     render();
     expect(shader.uniforms.worldSurfaceClose?.value).toBe(false);
+    expect(shader.uniforms.worldSpeakerDepth?.value).toBe(0);
+    camera.userData.speakerDepth = 2.04;
+    render();
+    const closeup = compile(f.colour);
+    expect(closeup.fragmentShader.includes("#define WORLD_SPEAKER_FADE")).toBe(cutout);
+    expect(closeup.fragmentShader).not.toContain("#define WORLD_LEAF_EDGES");
+    expect(closeup.uniforms.worldSpeakerDepth?.value).toBe(cutout ? 2.04 : 0);
+    expect(depth.customProgramCacheKey()).toBe(opaque);
+    expect(compile(depth).fragmentShader).not.toContain("worldSpeakerDepth");
+    const closeupVersion = f.colour.version;
+    camera.userData.worldReflection = true;
+    render();
+    expect(closeup.uniforms.worldSpeakerDepth?.value).toBe(0);
+    expect(f.colour.version).toBe(closeupVersion);
+    camera.userData.worldReflection = false;
+    camera.userData.speakerDepth = 2.08;
+    render();
+    expect(f.colour.version).toBe(closeupVersion);
+    camera.userData.speakerDepth = 0;
+    render();
+    expect(f.colour.customProgramCacheKey()).toBe(plain);
+    expect(compile(f.colour).fragmentShader).not.toContain(
+      "#define WORLD_SPEAKER_FADE",
+    );
     await surface.ready();
     detailed = true;
     render();
@@ -196,6 +220,15 @@ it("uses the scene's single grain sampler and live material settings across mult
     expect(leaves.includes("#define WORLD_LEAF_EDGES")).toBe(cutout);
     if (cutout) {
       expect(leaves).toContain("!bark && worldViewTarget.w > 0.");
+      expect(leaves).toContain("max(.75, worldSpeakerDepth)");
+      const version = f.colour.version;
+      camera.userData.speakerDepth = 2.04;
+      render();
+      expect(shader.uniforms.worldSpeakerDepth?.value).toBe(2.04);
+      expect(f.colour.version).toBe(version);
+      camera.userData.speakerDepth = 0;
+      render();
+      expect(shader.uniforms.worldSpeakerDepth?.value).toBe(0);
       expect(compile(depth).fragmentShader).not.toContain("worldViewTarget");
     }
     // Transmitted sunlight shares the shadowed direct sample. It must still

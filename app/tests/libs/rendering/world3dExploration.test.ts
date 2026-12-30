@@ -382,12 +382,16 @@ it("frames dialogue from the listener's side and clears the sightline only durin
     expect(fromSpeaker.clone().normalize().dot(offset.normalize())).toBeGreaterThan(
       0.9,
     );
+    expect(chase.camera.userData.speakerDepth).toBeCloseTo(
+      chase.camera.position.distanceTo(speaker.clone().setY(1.37)),
+    );
     const blocker = speaker.clone().addScaledVector(fromSpeaker, 0.5);
     expect(chase.obscuresSpeaker(blocker)).toBeTrue();
     expect(chase.obscuresSpeaker(listener)).toBeFalse();
     expect(chase.obscuresSpeaker(speaker.clone().sub(fromSpeaker))).toBeFalse();
     chase.follow(listener, 200, undefined, true);
     expect(chase.obscuresSpeaker(blocker)).toBeFalse();
+    expect(chase.camera.userData.speakerDepth).toBe(0);
   }
   chase.dispose();
 });
