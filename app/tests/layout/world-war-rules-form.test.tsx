@@ -10,6 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { WorldWarAdminControls, WorldWarRulesForm } from "@/layout/WorldWarRulesForm";
 import * as toast from "@/libs/toast";
 import { defaultWorldWarRules, type WorldWarRules } from "@/validators/war";
@@ -227,6 +228,49 @@ describe("WorldWarRulesForm", () => {
 });
 
 describe("WorldWarAdminControls", () => {
+  for (const [name, activeWorldWarId] of [
+    ["Trigger World War", null],
+    ["End World War", "ww-1"],
+  ] as const) {
+    for (const nested of [false, true]) {
+      it.each(["Escape", "Close"])(
+        `returns focus to ${name} after %s${nested ? " in Battle Config" : ""}`,
+        async (dismissal) => {
+          previewData = { ...previewData!, activeWorldWarId };
+          const parentChange = vi.fn();
+          const controls = () =>
+            nested ? (
+              <Dialog open onOpenChange={parentChange}>
+                <DialogContent>
+                  <DialogTitle>Battle Config</DialogTitle>
+                  <WorldWarAdminControls />
+                </DialogContent>
+              </Dialog>
+            ) : (
+              <WorldWarAdminControls />
+            );
+          const view = render(controls());
+          const opener = view.getByRole("button", { name });
+          opener.focus();
+          fireEvent.click(opener);
+          previewStatus = "idle";
+          view.rerender(controls());
+          const dialog = view.getByRole("dialog", { name: /World War/ });
+          waitOutSecondPress();
+          if (dismissal === "Escape")
+            fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+          else
+            fireEvent.click(within(dialog).getByText("Close", { selector: "button" }));
+          await flushRadixFocus();
+          expect(dialog.isConnected).toBe(false);
+          expect(parentChange).not.toHaveBeenCalled();
+          expect(document.activeElement === opener).toBe(true);
+          expect(opener.getAttribute("aria-haspopup")).toBe("dialog");
+        },
+      );
+    }
+  }
+
   it("keeps Battle Config available to the account role in player view", () => {
     mockUserContextValue({ data: { role: "OWNER", playsAsPlayer: true } });
     const view = render(<WorldWarAdminControls />);

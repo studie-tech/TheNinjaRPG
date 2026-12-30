@@ -137,6 +137,7 @@ export const WorldWarAdminControls = ({
     activeWorldWarId: u.activeWorldWarId,
   }));
   const isAllowed = !!user && canTriggerWorldWar(user.role);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const { isPending, showDialog, setShowDialog, triggerWorldWar } =
     useTriggerWorldWar();
   const {
@@ -208,6 +209,8 @@ export const WorldWarAdminControls = ({
           />
         ) : (
           <Button
+            ref={triggerRef}
+            aria-haspopup="dialog"
             variant="destructive"
             size="sm"
             disabled={isPending || eligibleCount < 2}
@@ -226,6 +229,7 @@ export const WorldWarAdminControls = ({
         title="Trigger World War?"
         isOpen={showDialog}
         setIsOpen={setShowDialog}
+        returnFocusRef={triggerRef}
         proceed_label="Trigger World War"
         proceed_loading_label="Triggering..."
         confirmClassName="bg-destructive text-destructive-foreground hover:bg-destructive/90"
