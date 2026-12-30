@@ -22,8 +22,10 @@ import {
   huntingSessionStage,
 } from "@/libs/hunting/contracts";
 import { nativeTracking } from "@/libs/hunting/quarry";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { getScrollBehavior } from "@/utils/dom";
-import type { HuntingReceipt } from "@/validators/hunting";
+import { useUserDataSelector } from "@/utils/UserContext";
+import type { HuntingContract, HuntingReceipt } from "@/validators/hunting";
 import { getTravelHref } from "@/validators/travel";
 
 /**
@@ -44,6 +46,9 @@ export function HuntingBoard({
   sessionOnly?: boolean;
 }) {
   const router = useRouter();
+  const { data: fieldEnabled } = useUserDataSelector(
+    (profile) => profile.occupation === "HUNTER" && !isTutorialActive(profile),
+  );
   const { message, accept, action, start, pending, pusher, timeDiff } =
     useHuntingActions(onStarted);
   const [habitatId, setHabitatId] = useState("");
@@ -59,6 +64,11 @@ export function HuntingBoard({
   const data = board.data;
   const session = data?.session;
   const user = data?.user;
+  const showTrails =
+    fieldEnabled &&
+    !session &&
+    user?.status === "AWAKE" &&
+    user.occupation === "HUNTER";
   const activeHabitat = session?.content;
   const active = activeHabitat?.contracts.find((c) => c.id === session?.contractId);
   const progress = data?.progress.find((p) => p.contractId === active?.id);
@@ -302,10 +312,11 @@ export function HuntingBoard({
         {!sessionOnly && (showSelector || !session) && (
           <>
             <div ref={selector} tabIndex={-1} className="space-y-2">
-              {!session &&
-                user?.occupation === "HUNTER" &&
-                data?.habitats.some((h) =>
-                  h.content.contracts.some((c) => nativeTracking(c)),
+              {showTrails &&
+                filteredHabitats.some((h) =>
+                  h.content.contracts.some((c) =>
+                    singleNativeTrail(c, h.content.sectors),
+                  ),
                 ) && (
                   <p className="text-sm">
                     If several trails are nearby, tap the arrow to change targets. Use
@@ -395,19 +406,9 @@ export function HuntingBoard({
                           !pending &&
                           !available.cooling &&
                           available.remaining > 0;
-                        // Only a free hunter can see unclaimed signs. Existing sessions
-                        // and custom ranges continue through the contract controls.
-                        const native =
-                          !session && !c.tracking && c.sectors.length === 1
-                            ? nativeTracking(c)
-                            : undefined;
                         const trail =
-                          native &&
-                          native.sector === c.sectors[0] &&
-                          h.content.sectors.includes(native.sector) &&
-                          user?.status === "AWAKE" &&
-                          canStart
-                            ? native
+                          showTrails && canStart
+                            ? singleNativeTrail(c, h.content.sectors)
                             : undefined;
                         const contractAction = (
                           <Button
@@ -532,24 +533,15 @@ export function HuntingBoard({
   );
 }
 
-/** The combat receipt can stay visible after finishing or switching its session. */
-function BoardReceipt({
-  receipt,
-  board,
-}: {
-  receipt: HuntingReceipt;
-  board?: RouterOutputs["hunting"]["getBoard"];
-}) {
-  const session = board?.session;
-  const art = board?.materialArt;
-  const [source, setSource] = useState({ sessionId: session?.id, art });
-  // A refresh of this receipt can remove art. A replacement contract cannot.
+/** A single native range can be visited directly. Custom tracking and
+ * multi-sector assignments need the contract's own destination. */
+const singleNativeTrail = (contract: HuntingContract, sectors: readonly number[]) => {
+  if (contract.tracking || contract.sectors.length !== 1) return;
+  const native = nativeTracking(contract);
   if (
-    session &&
-    (session.lastResult || !source.sessionId || session.id === source.sessionId) &&
-    (session.id !== source.sessionId || art !== source.art)
-  ) {
-    setSource({ sessionId: session.id, art });
-  }
-  return <HuntingRewards receipt={receipt} materialArt={source.art} />;
-}
+    native &&
+    native.sector === contract.sectors[0] &&
+    sectors.includes(native.sector)
+  )
+    return native;
+};

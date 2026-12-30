@@ -17,7 +17,7 @@ import * as toast from "@/libs/toast";
 import { optimisticGlobalTravelStart } from "@/libs/travel";
 import { pushToCombat } from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
-import type { HuntingReceipt } from "@/validators/hunting";
+import type { HuntingContract, HuntingReceipt } from "@/validators/hunting";
 import type { UserDeltaResponse } from "@/validators/userCache";
 import {
   huntingBattleState,
@@ -51,6 +51,7 @@ let user: {
   status: string;
   huntingExperience?: number;
   hasAdventure?: boolean;
+  tutorialOn?: boolean;
 };
 let currentSession: typeof session | null;
 let boardSession: (typeof session & { lastResult?: HuntingReceipt }) | null;
@@ -188,8 +189,9 @@ afterEach(() => {
 });
 
 it("shows native signs and directions without reserving or replacing a hunt", () => {
+  user.tutorialOn = false;
   const native = quarry[0];
-  const contract = {
+  const contract: HuntingContract = {
     ...huntingContract(),
     id: native.contractId,
     aiId: native.aiId,
@@ -199,7 +201,7 @@ it("shows native signs and directions without reserving or replacing a hunt", ()
     id: "native",
     content: {
       ...huntingHabitatContent(),
-      sectors: [native.sector],
+      sectors: [native.sector, quarry[1].sector],
       contracts: [contract],
     },
   };
@@ -224,6 +226,25 @@ it("shows native signs and directions without reserving or replacing a hunt", ()
       .getAttribute("href"),
   ).toBe(`/travel?sector=${native.sector}`);
   expect(board.getByText("Accept contract").closest("details")).not.toBeNull();
+  expect(board.getByText(/several trails/)).toBeDefined();
+  const checkContractOnly = () => {
+    board.rerender(<HuntingBoard />);
+    expect(board.queryByText(native.sign)).toBeNull();
+    expect(board.queryByText(/several trails/)).toBeNull();
+    expect(board.getByText("Accept contract").closest("details")).toBeNull();
+  };
+  user.tutorialOn = true;
+  checkContractOnly();
+  user.tutorialOn = false;
+  contract.tracking = { sign: "A branch snaps", behavior: "guard" };
+  checkContractOnly();
+  contract.tracking = undefined;
+  contract.sectors.push(quarry[1].sector);
+  checkContractOnly();
+  contract.sectors.pop();
+  habitat.content.sectors = [];
+  checkContractOnly();
+  habitat.content.sectors = [native.sector];
   user.sector = native.sector;
   board.rerender(<HuntingBoard />);
   expect(board.getByRole("link", { name: "Find tracks" }).getAttribute("href")).toBe(
