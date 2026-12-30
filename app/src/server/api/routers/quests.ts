@@ -2456,6 +2456,7 @@ export const questsRouter = createTRPCRouter({
       // Handle consequences
       const {
         notifications: finalNotification,
+        claimed,
         battleAttempted,
         inventoryChanges,
         failRewardsGranted: locationFailRewardsGranted,
@@ -2469,6 +2470,19 @@ export const questsRouter = createTRPCRouter({
           rollObjectiveAttackers: true,
         },
       );
+      // Another action may have handed in the parcel or changed its route. Neither
+      // the proposed tracker nor its delivery message describes that saved outcome.
+      if (
+        !claimed &&
+        consequences.some((entry) => entry.type === "remove_item" && entry.ids.length)
+      ) {
+        return {
+          success: true,
+          requiresUserRefresh: true,
+          itemsChanged: true,
+          notifications: [],
+        };
+      }
       const failRewardsGranted = Boolean(
         profileFailRewardsGranted || locationFailRewardsGranted,
       );

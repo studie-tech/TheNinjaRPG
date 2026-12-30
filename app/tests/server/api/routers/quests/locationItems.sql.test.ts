@@ -24,8 +24,10 @@ import {
   insertUserItems,
   insertUsers,
 } from "../../../../setup/factories";
+import { beforeStatements } from "../../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   recordQueries,
@@ -159,7 +161,7 @@ describeWithDatabase("location quest inventory recovery", () => {
     },
   );
 
-  it("projects a confirmed delivery against the canonical inventory", async () => {
+  const prepareDelivery = async () => {
     const db = await getTestDatabase();
     const user = (await db.query.userData.findFirst({
       where: eq(userData.userId, userId),
@@ -189,6 +191,55 @@ describeWithDatabase("location quest inventory recovery", () => {
     await insertUserItems([
       { id: "delivery-stack", userId, itemId: "merge-herb", quantity: 3 },
     ]);
+    return db;
+  };
+
+  it("refreshes the saved route and inventory when another action won the delivery snapshot", async () => {
+    const db = await prepareDelivery();
+    const competing = await callerFor(questsRouter, userId);
+    let deliveries = 0;
+    const raced = beforeStatements(
+      db,
+      userData,
+      [
+        async () => {
+          const winner = await competing.checkLocationQuest();
+          expect(winner.inventoryChanges).toEqual([
+            {
+              id: "delivery-stack",
+              itemId: "merge-herb",
+              beforeQuantity: 3,
+              quantity: 2,
+            },
+          ]);
+          deliveries++;
+        },
+      ],
+      { when: (set) => "questData" in set },
+    );
+    const result = await callerForDatabase(
+      questsRouter,
+      userId,
+      raced,
+    ).checkLocationQuest();
+    expect(deliveries).toBe(1);
+    expect(result).toMatchObject({
+      success: true,
+      itemsChanged: true,
+      requiresUserRefresh: true,
+      notifications: [],
+    });
+    expect(result.questData).toBeUndefined();
+    expect(result.questIdsUpdated).toBeUndefined();
+    expect(result.inventoryChanges).toBeUndefined();
+    const saved = await db.query.userItem.findFirst({
+      where: eq(userItem.id, "delivery-stack"),
+    });
+    expect(saved?.quantity).toBe(2);
+  });
+
+  it("projects a confirmed delivery against the canonical inventory", async () => {
+    await prepareDelivery();
     const items = await callerFor(itemRouter, userId),
       before = await items.getUserItems();
     const result = await (await callerFor(questsRouter, userId)).checkLocationQuest();
