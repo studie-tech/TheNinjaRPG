@@ -7,10 +7,6 @@ import { CombatActivityTasks } from "@/validators/objectives";
 /** Tasks emitted by combat settlement; the emitters use this union to keep preload complete. */
 export const COMBAT_QUEST_TASKS = [
   ...CombatActivityTasks,
-  "pvp_kills",
-  "arena_kills",
-  "random_encounter_wins",
-  "spars_won",
   "defeat_opponents",
   "start_battle",
   "protect_ally",

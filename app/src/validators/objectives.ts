@@ -149,6 +149,10 @@ export const CombatActivityTasks = [
   "ranked_participated",
   "overworld_ai_fought",
   "creatures_hunted",
+  "pvp_kills",
+  "arena_kills",
+  "random_encounter_wins",
+  "spars_won",
 ] as const;
 
 /** Quest claims that contribute to lifetime completion objectives. */
@@ -234,8 +238,6 @@ export const SimpleTasks = [
   "sabotage",
   "siege_operation",
   "combined_mission_effort",
-  "pvp_kills",
-  "arena_kills",
   "minutes_passed",
   "days_as_kage",
   "errands_total",
@@ -253,8 +255,6 @@ export const SimpleTasks = [
   "jutsus_mastered",
   "user_level",
   "reputation_points",
-  "random_encounter_wins",
-  "spars_won",
   "medical_experience",
   "medical_experience_gained",
   "crafting_experience",

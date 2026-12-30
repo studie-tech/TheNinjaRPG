@@ -71,6 +71,26 @@ describe("combat quest snapshot", () => {
     expect(questData[0]!.goals[0]).toHaveProperty("sector", 2);
   });
 
+  it.each(["arena_kills", "pvp_kills", "spars_won", "random_encounter_wins"] as const)(
+    "retains an unclaimed %s win across combat settlement and profile hydration",
+    (task) => {
+      const battle = makeCompleteBattle({
+        usersState: [makeBattleUser("hero", { role: "USER", level: 50 })],
+        extraState: {
+          userQuests: { hero: filterCombatQuests([achievement("wins", task)]) },
+          questData: { hero: [] },
+        },
+      });
+      const user = hydrateUserForQuests(battle, battle.usersState[0]!) as Parameters<
+        typeof getNewTrackers
+      >[0];
+      const { trackers } = getNewTrackers(user, [{ task, increment: 1 }]);
+      user.questData = filterQuestTrackersForDbPersist(trackers, user, true);
+      const refreshed = getNewTrackers(user, [{ task: "any" }]);
+      expect(refreshed.trackers[0]?.goals[0]).toMatchObject({ value: 1, done: false });
+    },
+  );
+
   it("preserves omitted progress while settling loaded counters and stripping unearned mock trackers", () => {
     const quests = [
       achievement("combat", "pvp_participated"),
