@@ -95,6 +95,9 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     );
     expect(started.success, started.message).toBe(true);
     const battleId = started.battleId!;
+    /** Persist only the fields this scenario changes on its own battle. */
+    const save = (changes: Partial<typeof battle.$inferInsert>) =>
+      db.update(battle).set(changes).where(eq(battle.id, battleId));
     const stored = async () => {
       const row = await db.query.battle.findFirst({ where: eq(battle.id, battleId) });
       if (!row) throw new Error("missing battle");
@@ -111,20 +114,18 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     Object.assign(self, { longitude: 4, latitude: 4, initiative: 20 }, hero);
     Object.assign(opponent, { longitude: 5, latitude: 4, initiative: 10 }, foe);
     let now = Date.now();
-    await db
-      .update(battle)
-      .set({
-        usersState: row.usersState,
-        groundEffects: [],
-        activeUserId: active === "hero" ? HERO : opponent.userId,
-        createdAt: new Date(now - COMBAT_SECONDS * 1000),
-        roundStartAt: new Date(now),
-        updatedAt: new Date(now),
-      })
-      .where(eq(battle.id, battleId));
+    await save({
+      usersState: row.usersState,
+      groundEffects: [],
+      activeUserId: active === "hero" ? HERO : opponent.userId,
+      createdAt: new Date(now - COMBAT_SECONDS * 1000),
+      roundStartAt: new Date(now),
+      updatedAt: new Date(now),
+    });
     setSystemTime(new Date(now));
     return {
       battleId,
+      save,
       stored,
       caller: await callerFor(combatRouter, HERO),
       pass: (seconds: number) => {
@@ -245,14 +246,11 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
         );
         row.activeUserId = opponent.userId;
       }
-      await (await getTestDatabase())
-        .update(battle)
-        .set({
-          activeUserId: row.activeUserId,
-          usersState: row.usersState,
-          usersEffects: row.usersEffects,
-        })
-        .where(eq(battle.id, fight.battleId));
+      await fight.save({
+        activeUserId: row.activeUserId,
+        usersState: row.usersState,
+        usersEffects: row.usersEffects,
+      });
       fight.pass(COMBAT_SECONDS);
       const input = { battleId: fight.battleId, enabled: true };
       expect((await fight.caller.toggleAutoCombat(input)).success).toBe(false);
@@ -264,10 +262,7 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     await insertDefaultAiProfile();
     const fight = await startFight({ active: "hero" });
     const { row } = await fight.stored();
-    await (await getTestDatabase())
-      .update(battle)
-      .set({ extraState: { ...row.extraState, tutorialGuided: true } })
-      .where(eq(battle.id, fight.battleId));
+    await fight.save({ extraState: { ...row.extraState, tutorialGuided: true } });
     fight.pass(COMBAT_SECONDS);
     const input = { battleId: fight.battleId, enabled: true };
     expect((await fight.caller.toggleAutoCombat(input)).success).toBe(true);
@@ -322,10 +317,7 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
       });
       const { row } = await fight.stored();
       row.extraState.dungeon = dungeonBattleState({ lastActionRound: { [HERO]: 0 } });
-      await (await getTestDatabase())
-        .update(battle)
-        .set({ extraState: row.extraState })
-        .where(eq(battle.id, fight.battleId));
+      await fight.save({ extraState: row.extraState });
       fight.pass(COMBAT_SECONDS);
       await fight.caller.performAction({ battleId: fight.battleId });
       expect(await fight.log()).toMatchObject([{ actionId: "wait", userId: HERO }]);
@@ -352,12 +344,8 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
       actionPoints: 100,
       longitude: 7,
     };
-    const db = await getTestDatabase();
-    await db
-      .update(battle)
-      // A new battle starts in random order; the third player must follow the AI
-      .set({ usersState: [self, opponent, third] })
-      .where(eq(battle.id, fight.battleId));
+    // A new battle starts in random order. The third player must follow the AI.
+    await fight.save({ usersState: [self, opponent, third] });
     // Nobody can act for the third player, but the reader must learn whose turn it is
     expect(await fight.caller.performAction({ battleId: fight.battleId })).toEqual({
       updateClient: true,
@@ -387,19 +375,16 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
         longitude: 3,
       };
       const players = nextPlayer === HERO ? [self, teammate] : [teammate, self];
-      await (await getTestDatabase())
-        .update(battle)
-        .set({
-          usersState: [opponent, stunned, ...players],
-          usersEffects: [
-            makeEffect(
-              "stun",
-              { rounds: 2, apReduction: 100 },
-              { creatorId: HERO, targetId: stunned.userId },
-            ),
-          ],
-        })
-        .where(eq(battle.id, fight.battleId));
+      await fight.save({
+        usersState: [opponent, stunned, ...players],
+        usersEffects: [
+          makeEffect(
+            "stun",
+            { rounds: 2, apReduction: 100 },
+            { creatorId: HERO, targetId: stunned.userId },
+          ),
+        ],
+      });
       fight.pass(COMBAT_SECONDS);
       await fight.caller.performAction({
         battleId: fight.battleId,
@@ -441,10 +426,7 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     // A second opponent acts after the first one.
     const broken = { ...structuredClone(opponent), userId: "broken", longitude: 3 };
     broken.controllerId = broken.userId;
-    await (await getTestDatabase())
-      .update(battle)
-      .set({ usersState: [self, opponent, broken] })
-      .where(eq(battle.id, fight.battleId));
+    await fight.save({ usersState: [self, opponent, broken] });
     const perform = ai.performAIaction;
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(ai, "performAIaction").mockImplementation((...args) => {
@@ -525,18 +507,15 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
       // Auto combat limits playback to one action per request.
       const fight = await startFight({ hero: { isAutoCombat: true } });
       const { opponent } = await fight.stored();
-      await (await getTestDatabase())
-        .update(battle)
-        .set({
-          usersEffects: [
-            makeEffect(
-              "timedilation",
-              { rounds: 2 },
-              { creatorId: opponent.userId, targetId: opponent.userId },
-            ),
-          ],
-        })
-        .where(eq(battle.id, fight.battleId));
+      await fight.save({
+        usersEffects: [
+          makeEffect(
+            "timedilation",
+            { rounds: 2 },
+            { creatorId: opponent.userId, targetId: opponent.userId },
+          ),
+        ],
+      });
       fight.pass(delay);
       await fight.caller.performAction({ battleId: fight.battleId });
       const opened = await fight.stored();

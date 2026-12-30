@@ -945,13 +945,9 @@ export const combatRouter = createTRPCRouter({
             (beforeAction.changedActor || beforeAction.progressRound));
         if (settleProtectionTurn && !actionPerformed) return { updateClient: true };
 
-        // Only allow action if it is the users turn (piloted summons & puppets are human-driven)
+        // Manual input belongs to the controller, including for piloted summons and puppets.
         const control = getTurnControl(actor, suid, newBattle);
         const wasPuppetedBefore = isActorPuppeted(newBattle, actor.userId);
-        const isUserTurn =
-          !battle.extraState.tournamentAiOnly &&
-          !battle.extraState.kageMatch?.ai &&
-          control.isUserTurn;
         const isAITurn =
           !!battle.extraState.tournamentAiOnly ||
           !!battle.extraState.kageMatch?.ai ||
@@ -959,7 +955,7 @@ export const combatRouter = createTRPCRouter({
         // Skipping a stunned AI mid-batch can hand control to any player.
         // Save the batch and leave that turn for a fresh request.
         const needsPlayerInput = !actionPerformed && !settleProtectionTurn && !isAITurn;
-        if (needsPlayerInput && !isUserTurn) {
+        if (needsPlayerInput && !control.isUserTurn) {
           if (alignChangedBefore) {
             return {
               updateClient: true,
@@ -995,7 +991,6 @@ export const combatRouter = createTRPCRouter({
           }
         } else if (
           needsPlayerInput &&
-          isUserTurn &&
           input.longitude !== undefined &&
           input.latitude !== undefined &&
           input.actionId
@@ -1059,8 +1054,6 @@ export const combatRouter = createTRPCRouter({
           try {
             const aiState = performAIaction(newBattle, grid, actor.userId);
             newBattle = aiState.nextBattle;
-            // An empty rule set leaves the turn idle. Keep any handoff that started its clock.
-            actionPerformed ||= aiState.aiDescriptions.length > 0;
             actionEffects.push(...aiState.nextActionEffects);
             battleDescriptions.push(...aiState.aiDescriptions);
             performedActionId = aiState.nextActionId;
@@ -1080,10 +1073,9 @@ export const combatRouter = createTRPCRouter({
             console.error("AI turn failed:", error);
           }
           if (isOverdue) {
-            if (!battleDescriptions.some(Boolean)) {
+            if (!battleDescriptions.length) {
               const idle = applyEffects(newBattle, actor.userId);
               newBattle = idle.newBattle;
-              actionPerformed = true;
               actionEffects.push(...idle.actionEffects);
               battleDescriptions.push(`${actor.username} stands and does nothing`);
               idleUserId = actor.userId;
@@ -1092,6 +1084,8 @@ export const combatRouter = createTRPCRouter({
             // Stop only an actual repeat in this round, even across playback requests.
             isAiTurnOver = !performedActionId || repeatedFreeAction;
           }
+          // An idle AI before its deadline must preserve any earlier action in this batch.
+          actionPerformed ||= battleDescriptions.length > 0;
         }
 
         if (
