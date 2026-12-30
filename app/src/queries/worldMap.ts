@@ -355,6 +355,33 @@ export const listFieldPosts = (client: DrizzleClient, sectors: number[]) =>
     .from(sectorMap)
     .where(and(inArray(sectorMap.sector, sectors), eq(sectorMap.status, "PUBLISHED")));
 
+/** Only the tower listing needs directions. Keep unrelated posts and dialogue on their maps. */
+export const listPyramidContacts = (client: DrizzleClient) =>
+  client
+    .select({
+      questId: sql<string>`contact.questId`,
+      name: sql<string>`contact.resident`,
+      village: village.name,
+      sector: sectorMap.sector,
+      longitude: sql<number>`contact.x`.mapWith(Number),
+      latitude: sql<number>`contact.y`.mapWith(Number),
+    })
+    .from(village)
+    .innerJoin(
+      sectorMap,
+      and(eq(sectorMap.sector, village.sector), eq(sectorMap.status, "PUBLISHED")),
+    )
+    .innerJoin(
+      sql`JSON_TABLE(${sectorMap.normalizedJson}, '$.anchors[*]' COLUMNS(
+      x INT PATH '$.x', y INT PATH '$.y',
+      questId VARCHAR(191) PATH '$.post.pyramid.questId',
+      resident VARCHAR(100) PATH '$.post.resident.name'
+    )) AS contact`,
+      sql`contact.questId IS NOT NULL AND contact.resident IS NOT NULL`,
+    )
+    .where(inArray(village.type, ["VILLAGE", "OUTLAW"]))
+    .orderBy(sectorMap.sector);
+
 /** Editor-only inventory. Avoid downloading whole sector maps to check named posts. */
 export const listVillagePosts = (client: DrizzleClient) =>
   client

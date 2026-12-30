@@ -2,13 +2,14 @@ import "../styles/mission-encounter.css";
 
 import { useAtom, useSetAtom, useStore } from "jotai";
 import { ChevronLeft, ChevronRight, MapPin, PawPrint, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
 import type { Quest } from "@/drizzle/schema";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { useBattlePyramid } from "@/hooks/useBattlePyramid";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { useResidentStories } from "@/hooks/useResidentStories";
@@ -25,6 +26,7 @@ import {
   getObjectiveActionGuide,
   hasUnclaimedPredecessorReward,
 } from "@/libs/objectives";
+import { hasPendingQuestTimer } from "@/libs/quest";
 import {
   encounterJourney,
   getVillageEncounter,
@@ -48,6 +50,7 @@ import {
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import { pushToCombat } from "@/utils/routing";
@@ -57,6 +60,7 @@ import {
   isFarmLesson,
   postResident,
   type VillageEncounter,
+  type VillagePost,
 } from "@/validators/encounter";
 import type { ObjectiveTrackerType, QuestTrackerType } from "@/validators/objectives";
 import { getTravelHref } from "@/validators/travel";
@@ -142,7 +146,7 @@ export function MissionEncounter(props: Props) {
   return <MissionDialogue key={quest?.id} {...props} />;
 }
 
-/** Only a nearby reader or a companion contract for this player offers a shortcut. */
+/** Offer a tower contact at the exact post. An active reader still takes priority. */
 export function NearbyMissionPost({
   reader,
   posts,
@@ -161,6 +165,7 @@ export function NearbyMissionPost({
     sector: u.sector,
     occupation: u.occupation,
     away: u.petTask?.questId,
+    tutorial: isTutorialActive(u),
   }));
   if (!user || user.sector !== sector) return null;
   const distance = (point: { x: number; y: number }) =>
@@ -169,7 +174,9 @@ export function NearbyMissionPost({
   const nearest =
     nearbyReader ??
     posts
-      .filter(({ post }) => {
+      .filter((point) => {
+        const { post } = point;
+        if (post?.pyramid && !user.tutorial && distance(point) === 0) return true;
         const task = post?.companion;
         if (!task || !post.resident) return false;
         return user.away
@@ -189,7 +196,7 @@ export function NearbyMissionPost({
         else walk({ x: nearest.x, y: nearest.y });
       }}
     >
-      {nearbyReader ? (
+      {nearbyReader || nearest.post?.pyramid ? (
         <MapPin className="size-4 shrink-0" aria-hidden />
       ) : (
         <PawPrint className="size-4 shrink-0" aria-hidden />
@@ -203,7 +210,17 @@ export function NearbyMissionPost({
 
 /** Only a resident conversation reads optional topics. Keep them out of the movement loop. */
 function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisit }) {
-  const resident = props.map?.anchors.find((a) => a.key === visit.post)?.post?.resident;
+  const anchor = props.map?.anchors.find((a) => a.key === visit.post);
+  const resident = anchor?.post?.resident;
+  const { data: atTowerPost, canReadAccount } = useRequiredUserDataSelector(
+    (u) =>
+      !!anchor?.post?.pyramid &&
+      u.status === "AWAKE" &&
+      u.sector === props.sector &&
+      u.longitude === anchor.x &&
+      u.latitude === anchor.y &&
+      !isTutorialActive(u),
+  );
   const setStage = useSetAtom(missionEncounterAtom);
   const pulseDock = useSetAtom(storyDockPulseAtom);
   const greeting = useResidentStories(
@@ -239,7 +256,133 @@ function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisi
     });
   }, [finished, visit, setStage, pulseDock, update, openQuest]);
   if (finished) return null;
+  const contact = anchor?.post?.pyramid;
+  if (
+    contact &&
+    atTowerPost &&
+    canReadAccount &&
+    props.map?.sector === props.sector &&
+    resident &&
+    !resident.onVisit
+  )
+    return <TowerConversation {...props} contact={contact} greeting={greeting} />;
   return <MissionDialogue {...props} greeting={greeting} />;
+}
+
+/** Entry stays optional. The arena owns confirmations for team, isolated and paid climbs. */
+function TowerConversation({
+  contact,
+  greeting,
+  ...props
+}: Props & {
+  contact: NonNullable<VillagePost["pyramid"]>;
+  greeting: ReturnType<typeof useResidentStories>;
+}) {
+  const { userData, towers, activeQuest, startQuest, startError, isPending, listing } =
+    useBattlePyramid();
+  const router = useNavigationRouter();
+  const setStage = useSetAtom(missionEncounterAtom);
+  const { questId } = contact;
+  const tower = towers?.find((row) => row.id === questId);
+  const active = activeQuest?.questId === questId ? activeQuest : undefined;
+  const receipt = userData?.completedQuests?.find(
+    (row) =>
+      row.questId === questId && (!row.questType || row.questType === "battlepyramid"),
+  );
+  const returned =
+    !!receipt?.completed ||
+    !!receipt?.previousCompletes ||
+    !!active?.previousCompletes ||
+    !!tower?.previousCompletes;
+  const { visit } = greeting;
+  const topics = returned ? (["ending", "briefing"] as const) : (["briefing"] as const);
+  const stories =
+    tower || active || returned
+      ? topics.map((part) => {
+          const { label, line, prompt, answer } = contact[part];
+          return {
+            post: visit.post,
+            name: tower?.name ?? active?.quest.name ?? "Battle Pyramid",
+            label,
+            selection: { questId, attempt: part },
+            dialogue: { line, questions: [{ prompt, answer }] },
+            letter: undefined,
+            topics: [],
+          };
+        })
+      : [];
+  const selected = stories.find(
+    (story) =>
+      story.selection.questId === visit.selection?.questId &&
+      story.selection.attempt === visit.selection?.attempt,
+  );
+  const href = "/battlearena#Battle%20Pyramid";
+  const leave = () => setStage((stage) => (stage === visit ? null : stage));
+  const action = selected?.selection.attempt === "briefing" && (
+    <>
+      {startError && <p role="alert">{startError.message}</p>}
+      {tower?.climb?.petXP && (
+        <p>
+          Only a battle-ready active companion earns pet XP.{" "}
+          {!activeQuest?.isolated && (
+            <Link className="underline" href="/profile?tab=pet" onNavigate={leave}>
+              Check companion
+            </Link>
+          )}
+        </p>
+      )}
+      {tower &&
+      !activeQuest &&
+      !tower.teamEnabled &&
+      !tower.entryRequirements.length &&
+      !tower.content.isolated ? (
+        <button
+          type="button"
+          className="mission-choice"
+          disabled={isPending}
+          onClick={() => {
+            if (props.moving()) return;
+            startQuest(
+              { questId, userSector: props.sector, supportsAnnouncements: true },
+              {
+                onSuccess: (result) => {
+                  if (result.success) {
+                    leave();
+                    void router.push(href);
+                  }
+                },
+              },
+            );
+          }}
+        >
+          <ChevronRight size={16} /> {isPending ? "Please wait…" : "Climb tower"}
+        </button>
+      ) : (
+        <Link className="mission-choice" href={href} onNavigate={leave}>
+          <ChevronRight size={16} /> {active ? "Resume climb" : "Battle Pyramid"}
+        </Link>
+      )}
+    </>
+  );
+  return (
+    <MissionDialogue
+      {...props}
+      towerAction={action}
+      greeting={{
+        ...greeting,
+        stories: [...greeting.stories, ...stories],
+        story: greeting.story ?? selected,
+        pending: greeting.pending || listing.isLoading,
+        retry:
+          greeting.retry ??
+          (listing.isError
+            ? () => {
+                void listing.refetch();
+              }
+            : undefined),
+      }}
+    />
+  );
 }
 
 /** Topics and answers only navigate the conversation. Only the quest card pays a reward. */
@@ -267,7 +410,7 @@ function ResidentTopics({
       {!topic &&
         choices.map(({ label, next }) => (
           <button
-            key={next.topic ?? next.selection?.questId}
+            key={next.topic ?? `${next.selection?.questId}:${next.selection?.attempt}`}
             type="button"
             className="mission-choice min-w-0 wrap-anywhere"
             disabled={disabled}
@@ -314,7 +457,9 @@ function MissionDialogue({
   moving,
   greeting,
   field: linkedField,
+  towerAction,
 }: Props & {
+  towerAction?: ReactNode;
   greeting?: ReturnType<typeof useResidentStories>;
 }) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
@@ -342,6 +487,11 @@ function MissionDialogue({
     sector: u.sector,
     longitude: u.longitude,
     latitude: u.latitude,
+    canApproachTower:
+      !!post?.pyramid &&
+      !isTutorialActive(u) &&
+      u.status === "AWAKE" &&
+      !hasPendingQuestTimer(u.questData),
     expedition:
       commission &&
       (u.petTask?.questId === commission.questId
@@ -514,12 +664,12 @@ function MissionDialogue({
         : stage === "followUp"
           ? previous?.anchor
           : step?.anchor;
+  const anchors = map?.anchors ?? [];
   const anchor = officer
-    ? officerPost(map?.anchors ?? [])
-    : map?.anchors.find((a) => a.key === targetKey);
+    ? officerPost(anchors)
+    : anchors.find((a) => a.key === targetKey);
   const resident =
-    postResident(anchor?.post, map?.anchors ?? []) ??
-    (officer ? dutyOfficer : undefined);
+    postResident(anchor?.post, anchors) ?? (officer ? dutyOfficer : undefined);
   const linked =
     greeting && linkedField?.post === greeting.visit.post ? linkedField : undefined;
   const npc = linked?.meeting?.npc;
@@ -957,6 +1107,24 @@ function MissionDialogue({
           {greeting && !letter && resident && questionIndex === undefined && (
             <ResidentTopics greeting={greeting} disabled={busy || !ready} />
           )}
+          {ready && !busy && towerAction}
+          {user.canApproachTower &&
+            !commission &&
+            anchor &&
+            user.sector === sector &&
+            (user.longitude !== anchor.x || user.latitude !== anchor.y) && (
+              <button
+                type="button"
+                className="mission-choice"
+                disabled={busy || !ready}
+                onClick={() => {
+                  leave();
+                  walk(anchor);
+                }}
+              >
+                <MapPin size={16} /> Approach
+              </button>
+            )}
           {commission &&
             anchor &&
             !user.greeting &&

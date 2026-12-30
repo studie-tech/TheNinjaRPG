@@ -714,6 +714,31 @@ describe("Village encounters", () => {
       expect(actors[0]).not.toMatchObject({ longitude: 2, latitude: 2 });
     }
   });
+  it("keeps the introduction and completed climb on a permanent resident", () => {
+    const briefing = {
+      label: "The letter",
+      line: "Send help.",
+      prompt: "Where?",
+      answer: "The first floor.",
+    };
+    const pyramid = {
+      questId: "tower",
+      briefing,
+      ending: { ...briefing, label: "Safely home", line: "They all came back." },
+    };
+    const post = villagePost.parse({ side: 1, resident: dutyOfficer, pyramid });
+    const map = sectorMap(6, 6);
+    map.anchors.push({ key: "door", x: 2, y: 3, post });
+    expect(unpackSectorMap(packSectorMap(map)).anchors.at(-1)?.post?.pyramid).toEqual(
+      pyramid,
+    );
+    for (const resident of [undefined, { ...dutyOfficer, onVisit: true }])
+      expect(villagePost.safeParse({ ...post, resident }).success).toBeFalse();
+    expect(
+      villagePost.safeParse({ ...post, pyramid: { ...pyramid, ending: undefined } })
+        .success,
+    ).toBeFalse();
+  });
   it("packs companion assignments only with permanent residents", () => {
     const companion = {
       questId: "cargo",

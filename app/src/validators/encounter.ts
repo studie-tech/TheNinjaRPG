@@ -97,6 +97,13 @@ export const villageScenery = {
 const scenery = z.enum(objectKeys(villageScenery));
 const npcPortrait = z.url({ protocol: /^https$/ }).max(191);
 
+const pyramidConversation = z.strictObject({
+  label,
+  line,
+  prompt: label,
+  answer: line,
+});
+
 /** The anchor is where the player stands. The resident and scenery occupy the adjacent post. */
 export const villagePost = z
   .object({
@@ -104,6 +111,14 @@ export const villagePost = z
     prop: scenery.optional(),
     visitorFrom: anchor.optional(),
     propOnVisit: z.literal(true).optional(),
+    // Place the optional visit on the map without revising a player's accepted climb.
+    pyramid: z
+      .strictObject({
+        questId: anchor,
+        briefing: pyramidConversation,
+        ending: pyramidConversation,
+      })
+      .optional(),
     // The local story can change without revising a companion's accepted terms.
     companion: z
       .strictObject({
@@ -135,6 +150,9 @@ export const villagePost = z
   })
   .refine((post) => !(post.visitorFrom && post.resident), {
     message: "Choose a resident or a visiting character for this post.",
+  })
+  .refine((post) => !post.pyramid || (post.resident && !post.resident.onVisit), {
+    message: "Pyramid visits need a permanent resident.",
   })
   .refine((post) => !post.companion || (post.resident && !post.resident.onVisit), {
     message: "Companion tasks need a permanent resident.",

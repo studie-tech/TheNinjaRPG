@@ -193,6 +193,7 @@ import {
   updateUserQuestData,
 } from "@/queries/quests";
 import { fetchSectorVillage } from "@/queries/village";
+import { listPyramidContacts } from "@/queries/worldMap";
 import { fetchUserItems } from "@/routers/item";
 import {
   fetchPublishedAchievements,
@@ -484,13 +485,16 @@ export const questsRouter = createTRPCRouter({
         return [];
       }
       // Query
-      const [user, quests, inventory] = await Promise.all([
+      const [user, quests, inventory, contacts] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchQuestDiscoveryCandidates(ctx.drizzle, ctx.userId, {
           questTypes: [input.questType],
           level: input.level,
         }),
         listCarriedItemsForQuestEntry(ctx.drizzle, ctx),
+        input.questType === "battlepyramid"
+          ? listPyramidContacts(ctx.drizzle)
+          : undefined,
       ]);
       const available = quests.filter((entry) => {
         const first = entry.content.objectives[0];
@@ -533,6 +537,9 @@ export const questsRouter = createTRPCRouter({
           : {}),
         ...(entry.questType === "battlepyramid" && {
           climb: getPyramidClimb(entry),
+          pyramidContact: !isTutorialActive(user)
+            ? contacts?.find((contact) => contact.questId === entry.id)
+            : undefined,
         }),
         ...toQuestListing(entry),
         entryRequirements: getQuestEntryStock(entry.content, inventory, named),

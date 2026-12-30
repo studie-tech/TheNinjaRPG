@@ -318,3 +318,27 @@ it("makes no entrance reset promise on towers with a checkpoint", () => {
   expect(screen.getByText("3 fights")).toBeDefined();
   expect(screen.queryByText(/loss returns you to the entrance/)).toBeNull();
 });
+
+it("offers an optional tower visit without sending the player away from a timed pickup", () => {
+  Object.assign(towers[0]!, {
+    pyramidContact: {
+      name: "Keeper",
+      village: "North",
+      sector: 5,
+      longitude: 3,
+      latitude: 7,
+    },
+  });
+  const view = render(<PyramidMode />);
+  const contact = () =>
+    screen.queryByRole("link", { name: /Keeper.*North.*Optional visit/ });
+  expect(contact()?.getAttribute("href")).toBe(
+    "/travel?sector=5&longitude=3&latitude=7",
+  );
+  expect(startQuest).not.toHaveBeenCalled();
+  questData = [{ goals: [{ timestamp: "2026-01-01", done: false }] }];
+  view.rerender(<PyramidMode />);
+  expect(contact()).toBeNull();
+  fireEvent.click(climbButton("t-open"));
+  expect(startQuest).toHaveBeenCalledTimes(1);
+});

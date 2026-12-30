@@ -1513,6 +1513,7 @@ export function VillagePostEditor({
 }) {
   const [person, enablePerson] = useState(!!post?.resident);
   const [tasks, enableTasks] = useState(!!post?.companion);
+  const [tower, enableTower] = useState(!!post?.pyramid);
   const [problem, report] = useState("");
   const { data } = api.worldMap.encounterPosts.useQuery();
   const dependencies = data?.routes
@@ -1527,11 +1528,25 @@ export function VillagePostEditor({
         e.preventDefault();
         const values = new FormData(e.currentTarget);
         const read = (key: string) => String(values.get(key) ?? "").trim();
+        const conversation = (part: string) => ({
+          label: read(`${part}-label`),
+          line: read(`${part}-line`),
+          prompt: read(`${part}-prompt`),
+          answer: read(`${part}-answer`),
+        });
         const parsed = villagePost.safeParse({
           side: Number(read("side")),
           prop: read("prop") || undefined,
           propOnVisit: read("prop") && read("propOnVisit") ? true : undefined,
           visitorFrom: read("visitorFrom") || undefined,
+          pyramid:
+            person && tower
+              ? {
+                  questId: read("tower"),
+                  briefing: conversation("briefing"),
+                  ending: conversation("ending"),
+                }
+              : undefined,
           companion:
             person && tasks
               ? {
@@ -1690,6 +1705,15 @@ export function VillagePostEditor({
             Offer a companion task
           </label>
           {tasks && <CompanionTaskEditor task={post?.companion} />}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={tower}
+              onChange={(e) => enableTower(e.target.checked)}
+            />
+            Introduce a Battle Pyramid
+          </label>
+          {tower && <PyramidVisitEditor visit={post?.pyramid} />}
           <ResidentOutfit
             portrait={resident?.npcPortrait}
             field={field}
@@ -1743,6 +1767,68 @@ export function VillagePostEditor({
 }
 
 /** Keep an unavailable assignment visible so editing a greeting cannot silently replace it. */
+function PyramidVisitEditor({ visit }: { visit?: VillagePost["pyramid"] }) {
+  const [id, choose] = useState(visit?.questId ?? "");
+  const names = api.quests.getAllNames.useQuery();
+  const choices = names.data?.filter((q) => q.questType === "battlepyramid");
+  return (
+    <fieldset className="space-y-2 border border-white/15 p-2">
+      <legend>Optional tower visit</legend>
+      <p className="text-xs text-slate-300">
+        Village posts give directions from Battle Pyramid. The return story requires a
+        completed climb.
+      </p>
+      <label>
+        Tower
+        <select
+          required
+          name="tower"
+          value={id}
+          onChange={(e) => choose(e.target.value)}
+          className={field}
+        >
+          <option value="">Choose a tower</option>
+          {visit && !choices?.some((q) => q.id === visit.questId) && (
+            <option value={visit.questId}>{visit.questId}</option>
+          )}
+          {choices?.map((q) => (
+            <option key={q.id} value={q.id}>
+              {q.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {names.isError && <p role="alert">Could not load the towers.</p>}
+      {(["briefing", "ending"] as const).map((part) => (
+        <fieldset key={part}>
+          <legend>
+            {part === "briefing" ? "Introduction" : "After a successful climb"}
+          </legend>
+          {(
+            [
+              ["label", "Topic"],
+              ["line", "Resident’s words"],
+              ["prompt", "Player’s question"],
+              ["answer", "Resident’s answer"],
+            ] as const
+          ).map(([name, label]) => (
+            <label key={name}>
+              {label}
+              <textarea
+                name={`${part}-${name}`}
+                className={field}
+                defaultValue={visit?.[part][name]}
+                required
+                maxLength={name === "prompt" || name === "label" ? 100 : 1200}
+              />
+            </label>
+          ))}
+        </fieldset>
+      ))}
+    </fieldset>
+  );
+}
+
 function CompanionTaskEditor({ task }: { task?: VillagePost["companion"] }) {
   const [id, choose] = useState(task?.questId ?? "");
   const names = api.quests.getAllNames.useQuery();

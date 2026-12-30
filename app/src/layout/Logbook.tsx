@@ -59,7 +59,7 @@ import {
   type QuestDialogueEntry,
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
-import { acceptsQuickPvp, timedPickup } from "@/libs/quest";
+import { acceptsQuickPvp, hasPendingQuestTimer, timedPickup } from "@/libs/quest";
 import { getQuestMaxLevel, getUnscaledLevel } from "@/libs/quest/availability";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
@@ -465,12 +465,7 @@ function ResidentVisitButton({
   const { data: user } = useRequiredUserDataSelector((u) => ({
     home: residentHome(u),
     sector: u.sector,
-    // Leaving the tile cancels a timed pickup, even when it belongs to another quest.
-    hasPendingTimer: u.questData?.some(
-      (t) =>
-        !t.failed &&
-        (!!t.fieldWork?.timer || t.goals.some((g) => g.timestamp && !g.done)),
-    ),
+    hasPendingTimer: hasPendingQuestTimer(u.questData),
   }));
   const { openVisit, viewport, isMeetingOpen } = useVillageMeeting(
     userQuest.quest.name,

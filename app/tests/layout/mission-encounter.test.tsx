@@ -12,6 +12,7 @@ import * as client from "@/app/_trpc/client";
 import * as notices from "@/components/ui/use-toast";
 import * as combat from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
+import * as pyramid from "@/hooks/useBattlePyramid";
 import * as inventory from "@/hooks/useInventoryCacheUpdate";
 import * as random from "@/hooks/useRandomMission";
 import { useResidentStories } from "@/hooks/useResidentStories";
@@ -395,6 +396,153 @@ function renderCopiesEncounter(active: "arrival" | "ask") {
     ask,
   };
 }
+
+it.each(["default", "sector"] as const)(
+  "offers a free climb at the post and keeps the return tied to an earned clear in %s",
+  (layout) => {
+    vi.useFakeTimers();
+    const { interact, checkRewards, push } = mockEncounter();
+    const walk = vi.fn();
+    const user = trackerUser([], [], {
+      sector: 1,
+      longitude: 4,
+      latitude: 3,
+      status: "AWAKE",
+      tutorialOn: false,
+    });
+    mockUserContextValue(() => ({ data: { ...user } }) as never);
+    const startQuest = vi.fn(
+      (_input: object, _options: { onSuccess: (r: { success: boolean }) => void }) =>
+        undefined,
+    );
+    const tower = {
+      id: "tower",
+      name: "Red Kennel",
+      teamEnabled: false,
+      entryRequirements: [],
+      content: { isolated: false },
+      climb: { petXP: 900 },
+    };
+    const info = {
+      userData: user,
+      towers: [tower],
+      listing: {},
+      startQuest,
+      activeQuest: undefined,
+    };
+    const listing = vi
+      .spyOn(pyramid, "useBattlePyramid")
+      .mockImplementation(() => info as never);
+    const frame: MissionFrame = {};
+    const map = sectorMap(8, 8);
+    const briefing = {
+      label: "Two sandals",
+      line: "A lead.",
+      prompt: "How?",
+      answer: "Offer a hand.",
+    };
+    const ending = {
+      label: "Home again?",
+      line: "A full kennel.",
+      prompt: "Both shoes?",
+      answer: "One pup.",
+    };
+    map.anchors.push({
+      key: "kennel",
+      x: 2,
+      y: 3,
+      post: {
+        side: 1,
+        resident: { ...dutyOfficer, name: "Keeper" },
+        pyramid: { questId: tower.id, briefing, ending },
+      },
+    });
+    const setup = () => (
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <NearbyMissionPost
+          greet={(id) => frame.greet?.(id)}
+          posts={map.anchors}
+          walk={walk}
+          sector={1}
+          moving={() => false}
+        />
+        <MissionEncounter
+          active
+          sector={1}
+          map={map}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={(changes) => Object.assign(frame, changes)}
+          walk={walk}
+        />
+      </LayoutContextProvider>
+    );
+    const ready = () => {
+      act(() => frame.dialogue?.speaker?.onFramed?.());
+      act(() => vi.advanceTimersByTime(430));
+    };
+    const view = render(setup());
+
+    expect(view.queryByText("Talk to Keeper")).toBeNull();
+    act(() => {
+      frame.greet?.(storyPlacementId("post:kennel"));
+    });
+    ready();
+    expect(view.queryByText(briefing.label)).toBeNull();
+    expect(listing).not.toHaveBeenCalled();
+    fireEvent.click(view.getByText("Approach"));
+    expect(walk).toHaveBeenLastCalledWith(expect.objectContaining({ x: 2, y: 3 }));
+    Object.assign(user, { longitude: 2 });
+    view.rerender(setup());
+    fireEvent.click(view.getByText("Talk to Keeper"));
+    ready();
+    expect(view.queryByText(ending.label)).toBeNull();
+    fireEvent.click(view.getByText(briefing.label));
+    expect(view.getByText(briefing.line)).toBeTruthy();
+    fireEvent.click(view.getByText(briefing.prompt));
+    expect(view.getByText(briefing.answer)).toBeTruthy();
+    fireEvent.click(view.getByText("Back"));
+    expect(view.getByText(/Only a battle-ready/)).toBeTruthy();
+    expect(startQuest).not.toHaveBeenCalled();
+    Object.assign(tower, { teamEnabled: true });
+    view.rerender(setup());
+    expect(view.queryByText("Climb tower")).toBeNull();
+    expect(view.getByText("Battle Pyramid")).toBeTruthy();
+    Object.assign(tower, { teamEnabled: false });
+    view.rerender(setup());
+    fireEvent.click(view.getByText("Climb tower"));
+    expect(startQuest).toHaveBeenCalledWith(
+      { questId: tower.id, userSector: 1, supportsAnnouncements: true },
+      expect.anything(),
+    );
+    act(() => startQuest.mock.calls[0]?.[1].onSuccess({ success: true }));
+    expect(push).toHaveBeenCalledWith("/battlearena#Battle%20Pyramid");
+    Object.assign(info, {
+      activeQuest: { questId: tower.id, previousCompletes: 1, quest: tower },
+    });
+    view.rerender(setup());
+    fireEvent.click(view.getByText("Talk to Keeper"));
+    ready();
+    fireEvent.click(view.getByText(ending.label));
+    expect(view.getByText(ending.line)).toBeTruthy();
+    expect(view.queryByText("Climb tower")).toBeNull();
+    fireEvent.click(view.getByText(ending.prompt));
+    expect(view.getByText(ending.answer)).toBeTruthy();
+    fireEvent.click(view.getByText("Back"));
+    fireEvent.click(view.getByText("Back to greeting"));
+    Object.assign(user, { completedQuests: [{ questId: tower.id, completed: 1 }] });
+    Object.assign(info, { activeQuest: undefined, towers: [] });
+    view.rerender(setup());
+    expect(view.getByText(ending.label)).toBeTruthy();
+    fireEvent.click(view.getByText("Farewell"));
+    Object.assign(user, { tutorialOn: true, tutorialStep: 0 });
+    view.rerender(setup());
+    expect(view.queryByText("Talk to Keeper")).toBeNull();
+    expect(startQuest).toHaveBeenCalledTimes(1);
+    expect(interact).not.toHaveBeenCalled();
+    expect(checkRewards).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["default", "sector"] as const)(
   "approaches a nearby companion contact before dispatch and reads the return in %s",

@@ -3249,8 +3249,8 @@ const Sector = (props: SectorProps) => {
       ]),
     [questLocations, lessonDialogIds, showsPup],
   );
-  const companionPosts = useMemo(
-    () => sectorMap?.anchors.filter((a) => a.post?.companion),
+  const residentPosts = useMemo(
+    () => sectorMap?.anchors.filter((a) => a.post?.companion || a.post?.pyramid),
     [sectorMap?.anchors],
   );
   const hunts = useHuntTrails(
@@ -3783,7 +3783,7 @@ const Sector = (props: SectorProps) => {
             <Countdown timeDiff={timeDiff} targetDate={new Date(pickup.deadline)} />
           </div>
         )}
-        {(reader || companionPosts?.length) &&
+        {(reader || residentPosts?.length) &&
         props.isActive &&
         travel.isReady &&
         thirdPerson &&
@@ -3799,7 +3799,7 @@ const Sector = (props: SectorProps) => {
             greet={(id) => missionFrame.current.greet?.(id)}
             sector={sector}
             reader={reader}
-            posts={companionPosts ?? []}
+            posts={residentPosts ?? []}
             walk={setTarget}
             moving={() => movePendingRef.current || walkAnimatingRef.current}
           />

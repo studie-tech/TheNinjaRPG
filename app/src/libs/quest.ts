@@ -236,6 +236,14 @@ const placeholderStartAt = (row: { startedAt?: Date | string | null }) => {
     : undefined;
 };
 
+/** Leaving a tile interrupts a timed pickup, even when it belongs to another quest. */
+export const hasPendingQuestTimer = (trackers?: QuestTrackerType[] | null) =>
+  trackers?.some(
+    (t) =>
+      !t.failed &&
+      (!!t.fieldWork?.timer || t.goals.some((g) => g.timestamp && !g.done)),
+  ) ?? false;
+
 /** Only unbound scenery on the player's tile can finish while the logbook is closed. */
 export const timedPickup = (user: NonNullable<UserWithRelations>) => {
   if (user.status !== "AWAKE" || hasLiveMinigameProtection(user)) return;
