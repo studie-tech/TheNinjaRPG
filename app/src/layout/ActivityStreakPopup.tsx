@@ -1,6 +1,6 @@
 "use client";
 
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { useLocalStorage } from "@/hooks/localstorage";
@@ -8,6 +8,7 @@ import { useActivityStreaks } from "@/hooks/useActivityStreaks";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSplash } from "@/hooks/useSplash";
 import { loadActivityStreakPanel, WelcomeDialog } from "@/layout/WelcomeDialog";
+import { minigameRunningAtom } from "@/libs/activityDock";
 import {
   isActivityStreakPopupBlocking,
   resolveActivityStreakDateLatches,
@@ -22,9 +23,13 @@ import { blockingPopupOpenAtom, useUserDataSelector } from "@/utils/UserContext"
 
 const ActivityStreakPopup: React.FC = () => {
   const pathname = usePublicPathname();
+  const inMinigame = useAtomValue(minigameRunningAtom);
   // Browser authentication must keep its account confirmation reachable without
   // claiming or dismissing rewards that remain eligible in the game.
   const isSuppressedRoute =
+    // A UTC rollover can unlock rewards mid-turn. Defer the board until play ends.
+    inMinigame ||
+    pathname === "/combat" ||
     // The announcement editor owns its preview so the automatic dialog cannot cover it.
     pathname === "/manual/splash" ||
     pathname === "/merch" ||

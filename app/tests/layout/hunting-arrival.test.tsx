@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { useState } from "react";
 import * as client from "@/app/_trpc/client";
@@ -9,6 +16,7 @@ import ActivityStreakPopup from "@/layout/ActivityStreakPopup";
 import { HuntingArrival } from "@/layout/HuntingArrival";
 import * as HuntingBoard from "@/layout/HuntingBoard";
 import * as Modal from "@/layout/Modal";
+import { minigameRunningAtom } from "@/libs/activityDock";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import { activityPanel } from "../setup/activityStreakPanel";
@@ -120,7 +128,7 @@ const shell = (blocked = false) => (
   </Provider>
 );
 
-it.each(["/native-sign-in", "/native-sign-in/"])(
+it.each(["/native-sign-in", "/native-sign-in/", "/combat"])(
   "clears an open reward blocker on %s without dismissing eligibility",
   async (pathname) => {
     const route = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
@@ -153,6 +161,22 @@ it.each(["/native-sign-in", "/native-sign-in/"])(
     expect(streakQuery.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
   },
 );
+
+it("waits for the minigame to end before opening newly available rewards", async () => {
+  store.set(minigameRunningAtom, true);
+  const view = render(
+    <Provider store={store}>
+      <ActivityStreakPopup />
+    </Provider>,
+  );
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(streakQuery.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+
+  act(() => {
+    store.set(minigameRunningAtom, false);
+  });
+  await view.findByRole("dialog", { name: "Daily Activity Rewards" });
+});
 
 it.each([false, true])(
   "opens hunting after daily rewards close (initial loading: %s)",
