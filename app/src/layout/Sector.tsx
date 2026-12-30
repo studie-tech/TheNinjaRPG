@@ -1049,11 +1049,19 @@ const Sector = (props: SectorProps) => {
       // let's see if we should show a modal with new objective for consecutive quests.
       // The tutorial presents its own quest's dialogs in the assistant panel.
       if (result.questIdsUpdated && !isTutorialActive(userData)) {
+        // The map and CollectionWatcher own the live countdown. Keep movement available
+        // to interrupt it without covering the animation with another quest card.
+        const current = userRef.current;
+        const mapPickup =
+          current && result.success && result.questData
+            ? timedPickup({ ...current, questData: result.questData })
+            : undefined;
         const questId = findConsecutiveQuestId(
           userData?.userQuests,
           inExam
             ? result.questIdsUpdated.filter((id) => id !== TUTORIAL_GENIN_EXAM_QUEST_ID)
             : result.questIdsUpdated,
+          mapPickup?.questId,
         );
         if (questId && questId !== liveQuestId) setLogbookModalQuestId(questId);
       }

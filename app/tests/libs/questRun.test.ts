@@ -219,6 +219,16 @@ describe("findConsecutiveQuestId", () => {
     expect(findConsecutiveQuestId(userQuests, ["a", "b"])).toBe("a");
   });
 
+  it("keeps other arrivals visible while a pickup has a countdown on the map", () => {
+    const quests = [entry("pick", true), entry("talk", true), entry("plain", false)];
+    expect(findConsecutiveQuestId(quests, ["pick"], "pick")).toBeUndefined();
+    expect(findConsecutiveQuestId(quests, ["talk", "pick", "plain"], "pick")).toBe(
+      "talk",
+    );
+    expect(findConsecutiveQuestId(quests, ["pick"], "other")).toBe("pick");
+    expect(findConsecutiveQuestId(quests, ["pick"])).toBe("pick");
+  });
+
   it("finds nothing for unknown or plain quests", () => {
     expect(findConsecutiveQuestId([entry("b", false)], ["b", "z"])).toBeUndefined();
     expect(findConsecutiveQuestId(undefined, ["a"])).toBeUndefined();

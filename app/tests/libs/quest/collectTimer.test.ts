@@ -76,6 +76,22 @@ describe("getNewTrackers — timed collect_item", () => {
     expect(timedPickup({ ...user, longitude: 2 })).toBeUndefined();
   });
 
+  it("allows an ordinary update outside an active map pickup", () => {
+    const user = makeCollectUser(0.5);
+    const objective = user.userQuests[0]!.quest.content.objectives[0]!;
+    if (objective.task !== "collect_item") throw Error("missing collectible");
+    const { result } = evaluate(user);
+    user.questData = result.trackers;
+    expect(timedPickup(user)).toBeUndefined();
+    objective.collectProp = "oilFlask";
+    expect(timedPickup(user)?.questId).toBe("timed-collect-quest");
+    objective.overworldPlacementId = "bound";
+    expect(timedPickup(user)).toBeUndefined();
+    objective.overworldPlacementId = undefined;
+    user.userQuests[0]!.completed = 1;
+    expect(timedPickup(user)).toBeUndefined();
+  });
+
   it("starts the timer on first arrival instead of granting the item", () => {
     const { goal, granted, result } = evaluate(makeCollectUser(0.5));
     expect(goal?.done).toBeUndefined();
