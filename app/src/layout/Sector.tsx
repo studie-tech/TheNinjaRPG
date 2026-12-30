@@ -932,6 +932,10 @@ const Sector = (props: SectorProps) => {
     entries.some((l) => l.id === inspectLocationId),
   );
 
+  const hasDistinctLocations = inspectedLocations?.some(
+    (location) => location.name !== inspectedLocations[0]?.name,
+  );
+
   // Router for forwarding
   const router = useNavigationRouter();
 
@@ -3779,7 +3783,11 @@ const Sector = (props: SectorProps) => {
       </div>
       {inspectedLocations && (
         <Modal
-          title={inspectedLocations[0]?.name ?? "Location"}
+          title={
+            hasDistinctLocations
+              ? "Locations"
+              : (inspectedLocations[0]?.name ?? "Location")
+          }
           isOpen={!!inspectLocationId}
           returnFocusRef={inspectTriggerRef}
           setIsOpen={(open) => {
@@ -3789,7 +3797,7 @@ const Sector = (props: SectorProps) => {
         >
           {inspectedLocations.map((location) => (
             <div key={location.id} className="space-y-2">
-              {inspectedLocations.length > 1 && (
+              {hasDistinctLocations && (
                 <h3 className="font-semibold">{location.name}</h3>
               )}
               <p className="whitespace-pre-wrap">{location.description}</p>
