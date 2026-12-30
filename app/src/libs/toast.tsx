@@ -335,7 +335,11 @@ export const showRewardToast = (
   cacheRewards?: CacheRewardDisplay[],
   petRewards?: { id: string; name: string }[],
 ) => {
-  const bloodlineToastId = rewards.reward_bloodlines.length > 0 ? nanoid() : undefined;
+  // A final objective may use the same farewell as the quest completion.
+  const objectives =
+    resolved && !quest?.failed && quest?.successDescription
+      ? notifications.filter((line) => line !== quest.successDescription)
+      : notifications;
   const message = (
     <div className="flex flex-col gap-2">
       {petRewards?.map((pet) => (
@@ -348,9 +352,9 @@ export const showRewardToast = (
         </Link>
       ))}
       {quest?.failed && <b>Quest failed</b>}
-      {notifications.length > 0 && (
+      {objectives.length > 0 && (
         <div className="flex flex-col gap-2">
-          {notifications.map((description, notificationIndex) =>
+          {objectives.map((description, notificationIndex) =>
             REWARD_CHOICE_NOTICES.has(description) ? (
               <p
                 key={`reward-choice-notice-${notificationIndex}-${description.slice(0, 20)}`}
