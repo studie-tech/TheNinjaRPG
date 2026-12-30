@@ -799,6 +799,7 @@ describe("lessons that wait for Next", () => {
       (image.default as unknown as ReturnType<typeof vi.fn>).mockClear();
       act(() => vi.advanceTimersByTime(1));
       expect(nudged()?.contains(view.getByRole("button", { name: "Next" }))).toBe(true);
+      expect(document.activeElement).not.toBe(next);
       // One hand, on Next; the page keeps the lesson's highlight and no second dim.
       const hands = drawnHands();
       expect(hands.length).toBeGreaterThan(0);
@@ -2177,6 +2178,8 @@ describe("a round without pointers", () => {
     vi.useFakeTimers();
     const lostMs = Math.ceil((lessonReadingSeconds(step) + 20) * 1000);
     show(index, { earnedExperience: 2000 }, "/profile", assignXp);
+    const target = document.getElementById("tutorial-unassigned-stats")!;
+    target.tabIndex = 0;
     act(() => vi.advanceTimersByTime(lostMs - 5_000));
     // Looking around the page counts as acting, and starts the wait again.
     fireEvent.pointerDown(document.body);
@@ -2184,6 +2187,7 @@ describe("a round without pointers", () => {
     expect(hole()).toBeFalsy();
     act(() => vi.advanceTimersByTime(1));
     expect(hole()).toBeTruthy();
+    expect(document.activeElement).not.toBe(target);
     vi.useRealTimers();
   });
 
@@ -2257,8 +2261,15 @@ describe("a tap on the lesson's instruction", () => {
     overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
   const instruction = (view: ReturnType<typeof render>) =>
     view.getByRole("button", { name: /^Show me where:/ });
+  const measureButton = (element: HTMLButtonElement | null) => {
+    if (!element) return;
+    element.getBoundingClientRect = () => new DOMRect(40, 300, 160, 48);
+    element.scrollIntoView = state.scrollIntoView;
+  };
   const menuButton = (
-    <Target id="tutorial-gameBtn" box={new DOMRect(700, 10, 40, 40)} />
+    <button type="button" id="tutorial-gameBtn" ref={measureButton}>
+      Open game menu
+    </button>
   );
   const pressed = vi.fn();
   /** What stands on the screen where the control is; nothing while it is scrolled away. */
@@ -2309,12 +2320,6 @@ describe("a tap on the lesson's instruction", () => {
     expect(state.scrollIntoView).toHaveBeenCalledTimes(1);
     expectNothingDone();
   });
-
-  const measureButton = (element: HTMLButtonElement | null) => {
-    if (!element) return;
-    element.getBoundingClientRect = () => new DOMRect(40, 300, 160, 48);
-    element.scrollIntoView = state.scrollIntoView;
-  };
 
   it("scrolls to and focuses the ringed card without an element id", () => {
     getDefaultStore().set(guidedLessonAtom, {
@@ -2441,21 +2446,48 @@ describe("a tap on the lesson's instruction", () => {
     expectNothingDone();
   });
 
-  it("brings back the pointers of a round that faded them out", async () => {
+  it("brings back faded pointers and focuses Assign XP", async () => {
     const view = show(
       indexOf("mission-level-up"),
       { earnedExperience: 2000 },
       "/profile",
-      <Target id="tutorial-unassigned-stats" />,
+      <button type="button" id="tutorial-unassigned-stats" ref={measureButton}>
+        Assign XP
+      </button>,
     );
     expect(overlay()).toBeNull();
+    instruction(view).focus();
     fireEvent.click(instruction(view));
     await waitFor(() => expect(swell()).toBeTruthy());
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "Assign XP" }),
+    );
     expect(view.getByText(/Let me show you the way once more/)).toBeTruthy();
     expectNothingDone();
   });
 
-  it("brings them back through a phone's game menu button", async () => {
+  it("leaves focus with the player when the restored target appears later", async () => {
+    const view = show(
+      indexOf("mission-level-up"),
+      { earnedExperience: 2000 },
+      "/profile",
+    );
+    fireEvent.click(instruction(view));
+    const collapse = view.getByRole("button", { name: "Collapse Activity" });
+    collapse.focus();
+    view.rerender(
+      <>
+        <button type="button" id="tutorial-unassigned-stats" ref={measureButton}>
+          Assign XP
+        </button>
+        {assistant()}
+      </>,
+    );
+    await waitFor(() => expect(swell()).toBeTruthy());
+    expect(document.activeElement).toBe(collapse);
+  });
+
+  it("brings back faded pointers and focuses the phone's game menu button", async () => {
     const view = show(
       indexOf("mission-level-up"),
       { earnedExperience: 2000 },
@@ -2463,8 +2495,12 @@ describe("a tap on the lesson's instruction", () => {
       menuButton,
       4000,
     );
+    instruction(view).focus();
     fireEvent.click(instruction(view));
     await waitFor(() => expect(swell()).toBeTruthy());
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "Open game menu" }),
+    );
     expect(lesson(view, "Level 4").textContent).toContain(
       "Tap the highlighted menu button.",
     );
@@ -2481,8 +2517,11 @@ describe("a tap on the lesson's instruction", () => {
     );
     const marked = () => document.body.querySelector("[data-tutorial-dock-highlight]");
     expect(marked()).toBeNull();
+    instruction(view).focus();
     fireEvent.click(instruction(view));
-    expect(marked()?.contains(view.getByRole("button", { name: "Next" }))).toBe(true);
+    const next = view.getByRole("button", { name: "Next" });
+    expect(marked()?.contains(next)).toBe(true);
+    expect(document.activeElement).toBe(next);
     expectNothingDone();
   });
 });

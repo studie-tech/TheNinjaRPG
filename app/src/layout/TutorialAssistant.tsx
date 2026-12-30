@@ -756,6 +756,14 @@ const PlayerTutorialAssistant: React.FC<
       : (bondedStep ?? currentStep);
   const isModalDialogOpen = useIsModalDialogOpen();
   const foldScope = `${pathname}:${isModalDialogOpen ? "dialog" : "page"}`;
+  // Only an explicit request moves focus. Consume it on the first placement even if
+  // the control is missing, so a later layout change cannot take focus back.
+  const focusOnRestore = useRef(false);
+  const focusRestoredControl = (element: HTMLElement | null | undefined) => {
+    if (!focusOnRestore.current) return;
+    focusOnRestore.current = false;
+    if (element) focusSpotlightControl(element);
+  };
   const { highlight, panelDodgesHighlight, panelCrowdsHighlight } =
     useHighlightPlacement({
       step: placedStep,
@@ -765,14 +773,17 @@ const PlayerTutorialAssistant: React.FC<
         userData?.tutorialOn !== false &&
         isAssistantVisible &&
         (!placedStep || isTutorialPageMatch(placedStep.page, pathname)),
-      find: (step) =>
-        findElementToHighlight(
+      find: (step) => {
+        const target = findElementToHighlight(
           step,
           rightSideBarRef,
           rightSideBarOpen,
           // A fight's field and action tiles stay in view also while nothing is pointed at.
           pathname === "/combat" ? "tutorial-combat-field" : step.revealId,
-        ),
+        );
+        focusRestoredControl(target?.element);
+        return target;
+      },
       // In a fight the field and the action bar must stay in view together.
       revealOnly: pathname === "/combat",
       pathname,
@@ -801,6 +812,7 @@ const PlayerTutorialAssistant: React.FC<
 
     return trackLayout(() => {
       const element = getUsableHighlightElement(GAME_MENU_BUTTON_ID);
+      focusRestoredControl(element);
       const rect = element?.getBoundingClientRect();
       if (rect) {
         const next = {
@@ -851,6 +863,7 @@ const PlayerTutorialAssistant: React.FC<
   // A lesson that only shows something waits for Next, and a player still idle once it
   // has been read is shown where Next is. A fight's lessons ride along the battle instead.
   const nudgesNext = offersNext && pathname !== "/combat";
+  const nextButtonRef = useRef<HTMLButtonElement>(null);
 
   // Enter or ArrowRight presses the step's Next button
   useEffect(() => {
@@ -1666,6 +1679,7 @@ const PlayerTutorialAssistant: React.FC<
         pointerClassName="right-1"
       >
         <Button
+          ref={isSkip ? undefined : nextButtonRef}
           size="lg"
           variant={isSkip ? "outline" : "default"}
           onClick={(e) => {
@@ -1688,12 +1702,18 @@ const PlayerTutorialAssistant: React.FC<
   // ringed control, or on a round that faded its pointers out, those pointers.
   const showInstructed = (() => {
     if (sceneLead) return;
-    if (isHighlightNext)
-      return nudgesNext && lessonKey ? () => setIdleKey(lessonKey) : undefined;
+    if (isHighlightNext) {
+      if (!nudgesNext || !lessonKey) return;
+      return () => {
+        setIdleKey(lessonKey);
+        nextButtonRef.current?.focus({ preventScroll: true });
+      };
+    }
     if (highlight?.stepId === currentTutorialStep.id)
       return () => showTarget(highlight.element);
     if (!canBringBackPointers || isHospitalized) return;
     return () => {
+      focusOnRestore.current = true;
       bringBackPointers();
       swellRing();
     };
