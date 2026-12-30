@@ -4,7 +4,11 @@ import { fieldVisitUpdate, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import { villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { getNeighborCoordinates, postCells } from "@/libs/sector-map/validation";
-import { encounterProblem, postDialogue } from "@/validators/encounter";
+import {
+  dialogueMeeting,
+  encounterProblem,
+  postDialogue,
+} from "@/validators/encounter";
 import { QuestTracker } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 import { sectorMap } from "../../setup/sectorMap";
@@ -586,6 +590,68 @@ describe("private readers for item-started quests and events", () => {
   const attempts = trackerUser([intro]).userQuests;
   const trackers = [QuestTracker.parse({ id: "chart", goals: [] })];
   const shore = sectorMap(5, 5);
+  it("hands a saved story choice to a new speaker and closes the old shot", () => {
+    const speaker = {
+      ...visit.meeting,
+      sector: 2,
+      label: "Meet the custodian",
+      reader: { side: 1, resident: { ...resident, name: "Custodian" } },
+      objectives: ["sail"],
+    };
+    const scene = { ...visit, meeting: { ...visit.meeting, speakers: [speaker] } };
+    const story = {
+      ...attempts[0]!.quest,
+      questType: "story" as const,
+      content: { ...attempts[0]!.quest.content, postDialogue: scene },
+    };
+    const history = [{ ...attempts[0]!, quest: story }];
+    expect(postDialogue.parse(scene)).toEqual(scene);
+    expect(encounterProblem(story)).toBeUndefined();
+    const first = stageFieldVisit(shore, history, trackers, clear)!.story;
+    const saved = [
+      QuestTracker.parse({
+        id: "chart",
+        goals: [{ id: "terms", done: true, selectedNextObjectiveId: "sail" }],
+      }),
+    ];
+    expect(first.reader?.key).toBe("field:chart");
+    expect(stageFieldVisit(shore, history, saved, clear)).toBeUndefined();
+    const second = stageFieldVisit(
+      { ...shore, sector: 2 },
+      history,
+      saved,
+      clear,
+    )!.story;
+    expect(second.reader?.post.resident.name).toBe("Custodian");
+    expect(second.post).toBe(`field:${dialogueMeeting(story, "sail")?.readerQuestId}`);
+    expect(second.post).not.toBe(first.post);
+    expect(fieldVisitUpdate(first, history, saved)?.message).toBe(speaker.label);
+    expect(fieldVisitUpdate(second, history, saved)).toBeUndefined();
+    const unsettled = {
+      ...story,
+      content: {
+        ...story.content,
+        objectives: story.content.objectives.map((o) =>
+          o.id === "terms" ? { ...o, reward_money: 30 } : o,
+        ),
+      },
+    };
+    const pending = [{ ...attempts[0]!, quest: unsettled }];
+    expect(fieldVisitUpdate(first, pending, saved)).toBeUndefined();
+    expect(
+      stageFieldVisit({ ...shore, sector: 2 }, pending, saved, clear),
+    ).toBeUndefined();
+    for (const ids of [["terms", "sail"], ["sail", "sail"], ["claim"], ["deleted"]]) {
+      const meeting = { ...scene.meeting, speakers: [{ ...speaker, objectives: ids }] };
+      expect(
+        encounterProblem({
+          ...story,
+          content: { ...story.content, postDialogue: { ...visit, meeting } },
+        }),
+      ).toContain("choice");
+    }
+  });
+
   it("keeps a reader at the same post between choices without changing the saved map", () => {
     expect(postDialogue.parse(visit)).toEqual(visit);
     expect(encounterProblem(attempts[0]!.quest)).toBeUndefined();

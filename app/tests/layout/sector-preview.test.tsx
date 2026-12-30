@@ -471,6 +471,44 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
   expect(checkbox()).toBeNull();
 });
 
+it("assigns a second story speaker without changing the original post", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+    profile: { getAllAiNames: { useQuery: () => ({ data: [] }) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const change = vi.fn();
+  const entry = (postDialogue?: PostDialogue) => {
+    const quest = trackerQuest(
+      "story",
+      ["dock", "council"].map((id) => ({
+        id,
+        task: "dialog",
+        nextObjectiveId: [{ text: "Yes", nextObjectiveId: "end" }],
+      })),
+      "story",
+      { consecutiveObjectives: true, content: { postDialogue } },
+    ) as unknown as ZodQuestFormType;
+    return <PostDialogueEditor quest={quest} disabled={false} change={change} />;
+  };
+  const view = render(entry());
+  fireEvent.click(view.getByText("Add private speaker"));
+  const first = change.mock.calls[0]?.[0];
+  view.rerender(entry(first));
+  fireEvent.click(view.getByText("Add another speaker"));
+  const pair = change.mock.calls.at(-1)?.[0];
+  expect(pair.meeting.speakers[0].objectives).toEqual(["council"]);
+  view.rerender(entry(pair));
+  fireEvent.change(view.getAllByLabelText(/Reader name/)[1]!, {
+    target: { value: "Archivist" },
+  });
+  const edited = change.mock.calls.at(-1)?.[0].meeting;
+  expect(edited.reader).toEqual(first.meeting.reader);
+  expect(edited.speakers[0].reader.resident.name).toBe("Archivist");
+  fireEvent.click(view.getByText("Return choices to main speaker"));
+  expect(change.mock.calls.at(-1)?.[0]).toEqual(first);
+});
+
 it("offers an event's private speaker as an alternative to an existing character", () => {
   Object.assign(vi.spyOn(client, "api" as never), {
     worldMap: { encounterPosts: { useQuery: () => ({}) } },

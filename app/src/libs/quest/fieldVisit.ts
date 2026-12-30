@@ -15,7 +15,11 @@ import {
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { hasEndDatePassed } from "@/utils/time";
-import { isReaderVictory, readerArrivals } from "@/validators/encounter";
+import {
+  dialogueMeeting,
+  isReaderVictory,
+  readerArrivals,
+} from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /** The saved arrival, including a random tile, fixes a private speaker's position until the letters end. */
@@ -28,14 +32,14 @@ export function stageFieldVisit(
 ) {
   for (const history of attempts) {
     const { quest } = history;
-    const { field, meeting } = quest.content.postDialogue ?? {};
+    const { field, meeting: base } = quest.content.postDialogue ?? {};
     if (
-      (!field && !meeting) ||
+      (!field && !base) ||
       history.completed ||
       history.endAt ||
       quest.hidden ||
       hasEndDatePassed(quest.endsAt) ||
-      (meeting ? meeting.sector !== map.sector : !hasFieldNotes(quest))
+      (!base && !hasFieldNotes(quest))
     )
       continue;
     const tracker = trackers.find((t) => t.id === quest.id);
@@ -53,7 +57,9 @@ export function stageFieldVisit(
       attempt: `${history.id}:${history.startedAt?.getTime()}`,
       letter: true,
     };
-    const key = `field:${quest.id}`;
+    const meeting = dialogueMeeting(quest, letter.id);
+    if (meeting && meeting.sector !== map.sector) continue;
+    const key = `field:${meeting?.readerQuestId ?? quest.id}`;
     if (meeting) {
       const story = {
         post: key,
@@ -215,8 +221,26 @@ export function fieldVisitUpdate(
     return;
   const { quest } = entry;
   const field = quest.content.postDialogue?.field;
-  if (!field || quest.hidden || hasEndDatePassed(quest.endsAt)) return;
+  if (quest.hidden || hasEndDatePassed(quest.endsAt)) return;
   const step = getActiveObjective(quest, tracker);
+  if (!field) {
+    if (
+      step?.task !== "dialog" ||
+      step.overworldPlacementId ||
+      !step.nextObjectiveId?.length ||
+      hasUnclaimedPredecessorReward(quest, tracker, step.id)
+    )
+      return;
+    const next = dialogueMeeting(quest, step.id);
+    if (next?.readerQuestId && visit.post !== `field:${next.readerQuestId}`)
+      return {
+        questId: quest.id,
+        title: quest.name,
+        message: next.label,
+        label: "Show route",
+      };
+    return;
+  }
   const { objectives } = quest.content;
   const stops = readerArrivals(field);
   if (

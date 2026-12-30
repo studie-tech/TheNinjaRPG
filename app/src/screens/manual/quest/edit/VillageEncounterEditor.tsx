@@ -32,6 +32,7 @@ import {
   postDialogue,
   postPickupSeconds,
   postResident,
+  type ReaderVisit,
   readerArrivals,
   supportsResidentBriefing,
   usesEncounterPosts,
@@ -911,7 +912,14 @@ export function PostDialogueEditor({
     refetchOnWindowFocus: "always",
   });
   if (quest.questType === "special" || scene?.meeting?.reader)
-    return <PrivateReader scene={scene} disabled={disabled} change={change} />;
+    return (
+      <PrivateReader
+        objectives={objectives}
+        scene={scene}
+        disabled={disabled}
+        change={change}
+      />
+    );
   if (
     scene?.meeting ||
     (quest.questType === "event" && !scene && !supportsResidentBriefing(quest))
@@ -930,6 +938,14 @@ export function PostDialogueEditor({
             Let players visit a resident for optional conversations. Progress and
             rewards stay on the quest card.
           </p>
+          {quest.questType === "story" &&
+            quest.consecutiveObjectives &&
+            !quest.teamEnabled &&
+            objectives.some(isReaderChoice) && (
+              <Button disabled={disabled} onClick={() => change(newReader())}>
+                Add private speaker
+              </Button>
+            )}
           {quest.questType !== "story" && quest.questType !== "medical" && (
             <Button
               disabled={disabled || !topics.length}
@@ -1443,118 +1459,221 @@ function ReaderDetails({
   );
 }
 
-function newReader(): PostDialogue {
+function isReaderChoice(o: AllObjectivesType) {
+  return o.task === "dialog" && !o.overworldPlacementId && !!o.nextObjectiveId?.length;
+}
+
+function newSpeaker(): ReaderVisit {
   return {
-    topics: [],
-    meeting: {
-      label: "Visit the speaker",
-      sector: 1,
-      longitude: 10,
-      latitude: 10,
-      reader: {
-        side: 0,
-        resident: {
-          ...dutyOfficer,
-          name: "Guide",
-          role: "Guide",
-          greeting: "What have you learned?",
-        },
+    label: "Visit the speaker",
+    sector: 1,
+    longitude: 10,
+    latitude: 10,
+    reader: {
+      side: 0,
+      resident: {
+        ...dutyOfficer,
+        name: "Guide",
+        role: "Guide",
+        greeting: "What have you learned?",
       },
     },
   };
 }
 
-/** A private reader belongs to the current attempt, at the same post between encounters. */
+function newReader(): PostDialogue {
+  return { topics: [], meeting: newSpeaker() };
+}
+
+/** Branches share the main speaker until the author assigns a choice to a different post. */
 function PrivateReader({
+  objectives,
   scene,
   disabled,
   change,
 }: {
+  objectives: AllObjectivesType[];
   scene?: PostDialogue;
   disabled: boolean;
   change: (scene?: PostDialogue) => void;
 }) {
   const meeting = scene?.meeting;
-  const reader = meeting?.reader;
+  const speakers = meeting?.speakers ?? [];
+  const choices = objectives.filter(isReaderChoice);
+  const free = choices.filter(
+    (o) => !speakers.some((s) => s.objectives.includes(o.id)),
+  );
+  const last = free.at(-1);
   const update = (patch: Partial<NonNullable<PostDialogue["meeting"]>>) => {
     if (meeting) change({ topics: [], meeting: { ...meeting, ...patch } });
   };
   return (
     <ContentBox title="Map conversation" initialBreak>
-      <fieldset disabled={disabled} className="p-3">
-        <p>
-          Let players answer in the Logbook or visit a private speaker between fights.
-        </p>
-        {!meeting || !reader ? (
+      <fieldset disabled={disabled} className="space-y-3 p-3">
+        <p>Players can answer in the Logbook or visit the speaker on the map.</p>
+        {!meeting?.reader ? (
           <Button onClick={() => change(newReader())}>Add speaker</Button>
         ) : (
           <>
-            <label className="block">
-              Visit button
-              <input
-                className={field}
-                maxLength={100}
-                value={meeting.label}
-                onChange={(e) => update({ label: e.target.value })}
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
-              {(["sector", "longitude", "latitude", "side"] as const).map((key) => (
-                <label key={key} className="capitalize">
-                  {key}
-                  <input
-                    type="number"
-                    step={1}
-                    min={0}
-                    className={field}
-                    value={key === "side" ? reader.side : meeting[key]}
-                    onChange={(e) =>
-                      update(
-                        key === "side"
-                          ? { reader: { ...reader, side: Number(e.target.value) } }
-                          : { [key]: Number(e.target.value) },
-                      )
+            <SpeakerFields
+              meeting={{ ...meeting, reader: meeting.reader }}
+              update={update}
+            />
+            {speakers.map((speaker, i) => {
+              const replace = (patch: Partial<typeof speaker>) =>
+                update({
+                  speakers: speakers.map((s, j) => (j === i ? { ...s, ...patch } : s)),
+                });
+              return (
+                <details key={i} className="border-t pt-2">
+                  <summary className="cursor-pointer font-semibold">
+                    {speaker.reader.resident.name} · {speaker.label} (
+                    {speaker.objectives.length})
+                  </summary>
+                  <p>
+                    Choose the conversations at this post. Leave the rest with{" "}
+                    {meeting.reader?.resident.name}.
+                  </p>
+                  {choices.map((o) => {
+                    const assigned = speaker.objectives.includes(o.id);
+                    return (
+                      <label key={o.id} className="flex items-center gap-2 py-1">
+                        <input
+                          type="checkbox"
+                          checked={assigned}
+                          disabled={
+                            !assigned && (!free.includes(o) || free.length <= 1)
+                          }
+                          onChange={() =>
+                            replace({
+                              objectives: assigned
+                                ? speaker.objectives.filter((id) => id !== o.id)
+                                : [...speaker.objectives, o.id],
+                            })
+                          }
+                        />
+                        <span className="truncate">
+                          {o.id} · {stripHtmlPreview(o.description ?? "")}
+                        </span>
+                      </label>
+                    );
+                  })}
+                  <SpeakerFields meeting={speaker} update={replace} />
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      update({
+                        speakers:
+                          speakers.length > 1
+                            ? speakers.filter((_, j) => j !== i)
+                            : undefined,
+                      })
                     }
-                  />
-                </label>
-              ))}
-            </div>
-            <label className="block">
-              At the speaker’s side
-              <select
-                className={field}
-                value={reader.prop ?? ""}
-                onChange={(e) =>
+                  >
+                    Return choices to main speaker
+                  </Button>
+                </details>
+              );
+            })}
+            {last && free.length > 1 && speakers.length < 20 && (
+              <Button
+                variant="outline"
+                onClick={() =>
                   update({
-                    reader: {
-                      ...reader,
-                      prop: (e.target.value || undefined) as VillagePost["prop"],
-                    },
+                    speakers: [
+                      ...speakers,
+                      {
+                        ...newSpeaker(),
+                        sector: meeting.sector,
+                        objectives: [last.id],
+                      },
+                    ],
                   })
                 }
               >
-                <option value="">No prop</option>
-                {Object.entries(villageScenery).map(([id, p]) => (
-                  <option key={id} value={id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <ReaderDetails
-              resident={reader.resident}
-              edit={(patch) =>
-                update({
-                  reader: { ...reader, resident: { ...reader.resident, ...patch } },
-                })
-              }
-            />
+                Add another speaker
+              </Button>
+            )}
             <Button variant="outline" onClick={() => change()}>
-              Remove speaker
+              {speakers.length ? "Remove all speakers" : "Remove speaker"}
             </Button>
           </>
         )}
       </fieldset>
     </ContentBox>
+  );
+}
+
+function SpeakerFields({
+  meeting,
+  update,
+}: {
+  meeting: ReaderVisit;
+  update: (patch: Partial<ReaderVisit>) => void;
+}) {
+  const { reader } = meeting;
+  return (
+    <>
+      <label className="block">
+        Visit button
+        <input
+          className={field}
+          maxLength={100}
+          value={meeting.label}
+          onChange={(e) => update({ label: e.target.value })}
+        />
+      </label>
+      <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
+        {(["sector", "longitude", "latitude", "side"] as const).map((key) => (
+          <label key={key} className="capitalize">
+            {key}
+            <input
+              type="number"
+              step={1}
+              min={0}
+              className={field}
+              value={key === "side" ? reader.side : meeting[key]}
+              onChange={(e) =>
+                update(
+                  key === "side"
+                    ? { reader: { ...reader, side: Number(e.target.value) } }
+                    : { [key]: Number(e.target.value) },
+                )
+              }
+            />
+          </label>
+        ))}
+      </div>
+      <label className="block">
+        At the speaker’s side
+        <select
+          className={field}
+          value={reader.prop ?? ""}
+          onChange={(e) =>
+            update({
+              reader: {
+                ...reader,
+                prop: (e.target.value || undefined) as VillagePost["prop"],
+              },
+            })
+          }
+        >
+          <option value="">No prop</option>
+          {Object.entries(villageScenery).map(([id, p]) => (
+            <option key={id} value={id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <ReaderDetails
+        resident={reader.resident}
+        edit={(patch) =>
+          update({
+            reader: { ...reader, resident: { ...reader.resident, ...patch } },
+          })
+        }
+      />
+    </>
   );
 }

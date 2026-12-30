@@ -115,7 +115,11 @@ import {
   useUserDataSelector,
   useUserInfo,
 } from "@/utils/UserContext";
-import { isFarmLesson, supportsResidentBriefing } from "@/validators/encounter";
+import {
+  dialogueMeeting,
+  isFarmLesson,
+  supportsResidentBriefing,
+} from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasAnyRewardValue, hasReward } from "@/validators/rewards";
@@ -743,7 +747,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
   const activeObjective = getActiveObjective(quest, tracker);
   const briefingNotes = hasBriefingNotes(quest);
-  const meeting = quest.content.postDialogue?.meeting;
+  const meeting = dialogueMeeting(quest, activeObjective?.id);
   const fieldNotes = hasFieldNotes(quest) || briefingNotes;
   const showScene =
     props.showScene &&
@@ -1423,13 +1427,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           !isAnsweredInLesson &&
           meeting && (
             <Button asChild variant="outline" className="w-full">
-              <Link
-                href={getTravelHref({
-                  ...meeting,
-                  readerQuestId: meeting.reader ? quest.id : undefined,
-                })}
-                onNavigate={() => onTravel?.()}
-              >
+              <Link href={getTravelHref(meeting)} onNavigate={() => onTravel?.()}>
                 {meeting.label} · Sector {meeting.sector}
               </Link>
             </Button>

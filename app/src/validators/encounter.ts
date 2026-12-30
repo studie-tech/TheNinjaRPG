@@ -208,23 +208,34 @@ const greetingTopic = z.strictObject({
     .min(1)
     .max(50),
 });
+const readerVisit = z.strictObject({
+  sector: z.int().refine(isValidSectorId),
+  longitude: sectorLongitudeSchema,
+  latitude: sectorLatitudeSchema,
+  label,
+  reader: z.strictObject({
+    side: villagePost.shape.side,
+    resident: villagePost.shape.resident.unwrap(),
+    prop: scenery.optional(),
+  }),
+});
+export type ReaderVisit = z.infer<typeof readerVisit>;
 export const postDialogue = z
   .strictObject({
     // The Logbook can also be answered at a public character or a private reader.
-    meeting: z
-      .strictObject({
+    meeting: readerVisit
+      .extend({
         placementId: anchor.optional(),
-        reader: z
-          .strictObject({
-            side: villagePost.shape.side,
-            resident: villagePost.shape.resident.unwrap(),
-            prop: scenery.optional(),
-          })
+        reader: readerVisit.shape.reader.optional(),
+        speakers: z
+          .array(
+            readerVisit.extend({
+              objectives: z.array(objectiveId).min(1).max(50),
+            }),
+          )
+          .min(1)
+          .max(20)
           .optional(),
-        sector: z.int().refine(isValidSectorId),
-        longitude: sectorLongitudeSchema,
-        latitude: sectorLatitudeSchema,
-        label,
         prop: z.literal("campfire").optional(),
       })
       .refine(
@@ -234,7 +245,7 @@ export const postDialogue = z
               !m.prop &&
               !m.reader.resident.isDutyOfficer &&
               !m.reader.resident.onVisit
-            : !!m.placementId,
+            : !!m.placementId && !m.speakers,
         "Choose one permanent character or private reader.",
       )
       .optional(),
@@ -256,6 +267,27 @@ export const postDialogue = z
     "Add at least one conversation topic.",
   );
 export type PostDialogue = z.infer<typeof postDialogue>;
+
+/** Use the same actor key for navigation and staging. A change of speaker closes the old camera shot. */
+export function dialogueMeeting(
+  quest: { id: string; content: { postDialogue?: PostDialogue } },
+  id?: string,
+) {
+  const base = quest.content.postDialogue?.meeting;
+  if (!base) return;
+  if (id && base.speakers) {
+    for (const [index, speaker] of base.speakers.entries()) {
+      if (speaker.objectives.includes(id))
+        return {
+          ...speaker,
+          readerQuestId: `${quest.id}:${index + 1}`,
+          placementId: undefined,
+          prop: undefined,
+        };
+    }
+  }
+  return { ...base, readerQuestId: base.reader ? quest.id : undefined };
+}
 
 /** A single stop keeps its original scalar ID in authored content. */
 export function readerArrivals(field: PostDialogue["field"]) {
@@ -485,6 +517,13 @@ export function supportsResidentBriefing(quest: EncounterQuest) {
 export function encounterProblem(quest: EncounterQuest) {
   const { encounter, objectives, postDialogue: visit } = quest.content;
   if (visit?.meeting) {
+    const choices = objectives.filter(
+      (o) =>
+        o.task === "dialog" &&
+        !o.overworldPlacementId &&
+        Array.isArray(o.nextObjectiveId) &&
+        o.nextObjectiveId.length,
+    );
     if (
       encounter ||
       visit.field ||
@@ -492,18 +531,23 @@ export function encounterProblem(quest: EncounterQuest) {
       visit.ending ||
       visit.topics.length ||
       (quest.questType !== "event" &&
-        !(quest.questType === "special" && visit.meeting.reader)) ||
+        !(
+          (quest.questType === "special" || quest.questType === "story") &&
+          visit.meeting.reader
+        )) ||
       quest.teamEnabled ||
       !quest.consecutiveObjectives ||
-      !objectives.some(
-        (o) =>
-          o.task === "dialog" &&
-          !o.overworldPlacementId &&
-          Array.isArray(o.nextObjectiveId) &&
-          o.nextObjectiveId.length,
-      )
+      !choices.length
     )
-      return "A map conversation needs a solo, consecutive event or Special quest with a choice in the Logbook.";
+      return "A map conversation needs a solo, consecutive story, event or Special quest with a choice in the Logbook.";
+    const available = new Set(choices.map((o) => o.id));
+    for (const speaker of visit.meeting.speakers ?? []) {
+      if (speaker.reader.resident.isDutyOfficer || speaker.reader.resident.onVisit)
+        return "Choose a private speaker for each conversation.";
+      if (speaker.objectives.some((id) => !available.delete(id)))
+        return "Assign each Logbook choice to one speaker and remove missing choices.";
+    }
+    if (!available.size) return "Keep at least one choice for the main speaker.";
     return;
   }
   if (visit) {
