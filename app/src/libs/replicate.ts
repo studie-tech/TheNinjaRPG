@@ -151,11 +151,15 @@ type FastTxt2imgConfig = {
   output_quality?: number;
   mega_pixels?: "0.25" | "1";
   signal?: AbortSignal;
+  /** How long flux-schnell may take before p-image gets the rest of the caller's deadline. */
+  fluxTimeoutMs?: number;
 };
 
 /**
  * Run fast text-to-image generation on Replicate (flux-schnell with prunaai/p-image fallback)
- * and return the provider's output file handle without uploading it.
+ * and return the provider's output file handle without uploading it. Replicate holds a
+ * prediction's request open for up to a minute while the model starts, so a caller whose
+ * deadline is that short sets `fluxTimeoutMs` to leave time for the fallback.
  */
 const runFastTxt2imgReplicate = async (
   config: FastTxt2imgConfig,
@@ -168,8 +172,15 @@ const runFastTxt2imgReplicate = async (
     output_quality = 50,
     mega_pixels = "0.25",
     signal,
+    fluxTimeoutMs,
   } = config;
   const replicate = await getReplicateInstance();
+  const fluxTimeout =
+    fluxTimeoutMs === undefined ? undefined : AbortSignal.timeout(fluxTimeoutMs);
+  const fluxSignal =
+    signal && fluxTimeout
+      ? AbortSignal.any([signal, fluxTimeout])
+      : (signal ?? fluxTimeout);
 
   // Try flux-schnell first
   let output: ReplicateFile | undefined;
@@ -189,14 +200,15 @@ const runFastTxt2imgReplicate = async (
       () =>
         replicate.run("black-forest-labs/flux-schnell", {
           input: fluxInput,
-          ...(signal ? { signal } : {}),
+          ...(fluxSignal ? { signal: fluxSignal } : {}),
         }),
-      signal,
+      fluxSignal,
     );
     output = toReplicateFile(outputs, signal, maxBytes);
   } catch (fluxError) {
     signal?.throwIfAborted();
     if (
+      !fluxTimeout?.aborted &&
       fluxError instanceof Error &&
       ["AbortError", "TimeoutError"].includes(fluxError.name)
     )

@@ -546,6 +546,43 @@ describe("Replicate outputs that are not FileOutputs", () => {
     expect(run.mock.calls[1]![0]).toBe("prunaai/p-image");
   });
 
+  it("gives a stalled flux-schnell run's remaining time to prunaai/p-image", async () => {
+    const expected = Buffer.from("fallback-bytes");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(expected));
+    const run = vi
+      .spyOn(Replicate.prototype, "run")
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce("https://replicate.delivery/p-image.png" as never);
+    const bytes = await generateFastImageReplicate({
+      prompt: "A ninja",
+      signal: AbortSignal.timeout(4000),
+      fluxTimeoutMs: 10,
+    });
+    expect(bytes.equals(expected)).toBe(true);
+    expect(run.mock.calls.map(([model]) => model)).toEqual([
+      "black-forest-labs/flux-schnell",
+      "prunaai/p-image",
+    ]);
+    // The SDK cancels the abandoned run on its own signal; the fallback keeps the caller's.
+    expect(run.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    expect(run.mock.calls[1]?.[1].signal?.aborted).toBe(false);
+  });
+
+  it("starts no fallback once the caller's own deadline has passed", async () => {
+    const run = vi
+      .spyOn(Replicate.prototype, "run")
+      .mockImplementation(() => new Promise(() => {}));
+    await expect(
+      generateFastImageReplicate({
+        prompt: "A ninja",
+        signal: AbortSignal.timeout(10),
+        fluxTimeoutMs: 4000,
+      }),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("propagates the caller signal to the Replicate output download and cancels oversized streams", async () => {
     const controller = new AbortController();
     const expected = Buffer.from("bounded-bytes");

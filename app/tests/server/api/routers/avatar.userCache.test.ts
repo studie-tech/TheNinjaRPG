@@ -220,7 +220,8 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     ).createAvatar();
     expect(result).toEqual({
       success: false,
-      message: "Failed to create avatar",
+      message:
+        "Your portrait could not be finished, and you were not charged. Please try again.",
       userDelta: {},
     });
     expect(counted.getReads()).toBe(1);
@@ -324,6 +325,40 @@ describeWithDatabase("Avatar cache reconciliation", () => {
         where: eq(historicalAvatar.userId, userId),
       }),
     ).toEqual([]);
+  });
+
+  it("refunds a provider timeout and answers with a message the player can act on", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ reputationPoints: 1 })
+      .where(eq(userData.userId, userId));
+    stubGeneration();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(replicate, "generateFastImageReplicate")
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockResolvedValueOnce(generatedBytes);
+    const caller = callerForDatabase(avatarRouter, userId, database);
+    expect(await caller.createAvatar()).toEqual({
+      success: false,
+      message:
+        "Your portrait could not be finished, and you were not charged. Please try again.",
+      userDelta: {},
+    });
+    expect(avatarImages.publishAvatarWithThumbnail).not.toHaveBeenCalled();
+    expect(
+      await database.query.userData.findFirst({
+        columns: { avatar: true, reputationPoints: true },
+        where: eq(userData.userId, userId),
+      }),
+    ).toEqual({ avatar: null, reputationPoints: 1 });
+    // The refunded point pays for the next try.
+    expect((await caller.createAvatar()).success).toBe(true);
+    expect(
+      await database.query.historicalAvatar.findMany({
+        where: eq(historicalAvatar.userId, userId),
+      }),
+    ).toHaveLength(1);
   });
 
   it("returns the saved avatar and thumbnail together without generating either", async () => {

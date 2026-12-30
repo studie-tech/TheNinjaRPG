@@ -81,7 +81,9 @@ export const avatarRouter = createTRPCRouter({
       if (!avatarUrl) {
         await refundUserReputationPoints(ctx.drizzle, COST_GENERATE_AVATAR, ctx.userId);
         return {
-          ...errorResponse("Failed to create avatar"),
+          ...errorResponse(
+            "Your portrait could not be finished, and you were not charged. Please try again.",
+          ),
           ...getUnchargedAvatarUserUpdate(),
         };
       }
@@ -202,6 +204,8 @@ const isHistoricalAvatarOffLimits = (
   (!canChangeContent(role) && avatar.status === "content-success");
 
 const AVATAR_GENERATION_TIMEOUT_MS = 60_000;
+/** Portraits take seconds; past this the fallback model gets the rest of the time. */
+const AVATAR_FLUX_TIMEOUT_MS = 25_000;
 
 /**
  * Create a user avatar
@@ -209,7 +213,8 @@ const AVATAR_GENERATION_TIMEOUT_MS = 60_000;
  * @param user - The user to create the avatar for.
  * @param disable_safety_checker - Whether to disable Replicate's safety checker.
  * @param preloadedAttributes - Optional already-loaded user attributes for the prompt.
- * @returns The avatar URL and thumbnail URL.
+ * @returns The avatar URL and thumbnail URL, or no avatar URL when the provider ran out of
+ * time or the upload was refused.
  */
 export const createUserAvatar = async (
   client: DrizzleClient,
@@ -223,6 +228,12 @@ export const createUserAvatar = async (
     disable_safety_checker,
     aspect_ratio: "1:1",
     signal: AbortSignal.timeout(AVATAR_GENERATION_TIMEOUT_MS),
+    fluxTimeoutMs: AVATAR_FLUX_TIMEOUT_MS,
+  }).catch((error: unknown) => {
+    if (!(error instanceof Error && error.name === "TimeoutError")) throw error;
+    console.warn("Avatar generation timed out");
+    return undefined;
   });
+  if (!imageBytes) return { avatarUrl: undefined, thumbnailUrl: null };
   return publishAvatarWithThumbnail(imageBytes);
 };
