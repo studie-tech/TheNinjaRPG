@@ -3376,7 +3376,13 @@ const Sector = (props: SectorProps) => {
     void handoff
       .run(true, async () => {
         const result = await checkQuest();
-        if (!result.success) showMutationToast(result);
+        if (!result.success)
+          showMutationToast({
+            success: false,
+            message:
+              result.message ||
+              "Could not confirm the delivery. Check your Logbook and try again.",
+          });
       })
       .catch(() => undefined);
   };
