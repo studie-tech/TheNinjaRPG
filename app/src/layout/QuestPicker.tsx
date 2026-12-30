@@ -42,6 +42,8 @@ interface QuestPickerProps {
   completed?: boolean;
   defaultBackHref?: string;
   introduction?: string;
+  /** A board with a fixed home can be read anywhere. Only a new assignment needs a visit. */
+  startAt?: { sector: number; name: string };
   unavailableText?: string;
   initialBreak?: boolean;
   activeQuestId?: string;
@@ -409,22 +411,32 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                                 </Link>
                               </Button>
                             )}
-                            <TakeQuestButton
-                              quest={quest}
-                              replayLesson={replayLesson}
-                              entryCost={entryStock}
-                              disabled={entryStock.some(
-                                (required) => required.owned < required.quantity,
-                              )}
-                              onStart={() =>
-                                startQuest({
-                                  questId: quest.id,
-                                  ...(replayLesson ? { replayLesson } : {}),
-                                  userSector: userData.sector,
-                                  supportsAnnouncements: true,
-                                })
-                              }
-                            />
+                            {props.startAt &&
+                            userData.sector !== props.startAt.sector ? (
+                              <Button asChild className="min-h-[44px] sm:min-h-9">
+                                <Link href={getTravelHref(props.startAt)}>
+                                  <MapPin className="size-4" aria-hidden />
+                                  Travel to {props.startAt.name}
+                                </Link>
+                              </Button>
+                            ) : (
+                              <TakeQuestButton
+                                quest={quest}
+                                replayLesson={replayLesson}
+                                entryCost={entryStock}
+                                disabled={entryStock.some(
+                                  (required) => required.owned < required.quantity,
+                                )}
+                                onStart={() =>
+                                  startQuest({
+                                    questId: quest.id,
+                                    ...(replayLesson ? { replayLesson } : {}),
+                                    userSector: userData.sector,
+                                    supportsAnnouncements: true,
+                                  })
+                                }
+                              />
+                            )}
                             <QuestTeams
                               questId={quest.id}
                               teamEnabled={quest.teamEnabled}

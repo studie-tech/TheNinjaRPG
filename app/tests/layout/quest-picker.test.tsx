@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
+import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as tutorial from "@/hooks/tutorial";
 import * as questStartCache from "@/hooks/useQuestStartCacheUpdate";
@@ -10,6 +11,8 @@ import * as Accordion from "@/layout/Accordion";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
 import QuestPicker from "@/layout/QuestPicker";
+import * as teams from "@/layout/QuestTeams";
+import { StoryMissionPicker } from "@/layout/StoryMissionPicker";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { letterQuest, trackerUser } from "../setup/quest";
@@ -118,6 +121,28 @@ it.each([
     else expect(store.get(missionEncounterAtom)).toBe(previous);
   },
 );
+
+it("directs visitors to Wake Island only for new Global ANBU assignments", () => {
+  vi.spyOn(Accordion, "default").mockImplementation(({ children }) => <>{children}</>);
+  vi.spyOn(ItemWithEffects, "default").mockImplementation(({ footer }) => (
+    <>{footer}</>
+  ));
+  vi.spyOn(teams, "QuestTeams").mockReturnValue(null);
+  const player = { level: 80, sector: 34, questData: [], userQuests: [] };
+  mockUserContextValue({ data: player });
+  const board = render(<StoryMissionPicker />);
+  expect(
+    screen
+      .getAllByRole("link", { name: "Travel to Wake Island" })[0]
+      ?.getAttribute("href"),
+  ).toBe(`/travel?sector=${MAP_WAKE_ISLAND_SECTOR}`);
+  expect(screen.queryAllByText("Take Quest")).toHaveLength(0);
+  board.rerender(<QuestPicker questType="story" title="Academy" />);
+  expect(screen.getAllByText("Take Quest")).toHaveLength(2);
+  mockUserContextValue({ data: { ...player, sector: MAP_WAKE_ISLAND_SECTOR } });
+  board.rerender(<StoryMissionPicker />);
+  expect(screen.getAllByText("Take Quest")).toHaveLength(2);
+});
 
 it("opens a shown quest when the active quest of that type is filtered out", () => {
   mockUserContextValue({
