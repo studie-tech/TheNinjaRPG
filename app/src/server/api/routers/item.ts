@@ -3430,6 +3430,17 @@ export const itemRouter = createTRPCRouter({
           throw error;
         });
       }
+      // A retry can reload a smaller stack after a lost response. Check the
+      // displayed ration count too, before the claim guards the loaded quantity.
+      if (
+        input.expectedQuantity !== undefined &&
+        input.expectedQuantity !== useritem.quantity &&
+        (processedRewards?.reward_pet_experience ?? 0) > 0
+      ) {
+        return errorResponse(
+          "Item quantity changed. Refresh your inventory and try again.",
+        );
+      }
       // Ordinary consumables use the guarded claim and parallel mutation path.
       const response = await commitConsumption(ctx.drizzle, false);
       return response.success
