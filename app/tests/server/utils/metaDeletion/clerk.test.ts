@@ -105,7 +105,10 @@ describe("Facebook login removal", () => {
           ...user,
           image_url: "custom",
           first_name: "Edited",
-          external_accounts: [account, { ...account, provider: "google" }],
+          external_accounts: [
+            account,
+            { id: "eac_google", provider: "google", provider_user_id: id },
+          ],
         },
       ]),
       Response.json({}),
@@ -193,12 +196,14 @@ describe("Facebook login removal", () => {
     );
     expect(execute).toHaveBeenCalledTimes(5);
   });
-  it("stops on ambiguous results or a mismatched identity", async () => {
+  it("stops on ambiguous results, a mismatched identity or an invalid Facebook link timestamp", async () => {
     const calls = mockClerkFetch();
     for (const result of [
       [user, user],
       [{ ...user, external_accounts: [{ ...account, provider: "discord" }] }],
       [{ ...user, external_accounts: [{ ...account, provider_user_id: "999" }] }],
+      [{ ...user, external_accounts: [{ ...account, created_at: undefined }] }],
+      [{ ...user, external_accounts: [{ ...account, created_at: 0 }] }],
     ]) {
       calls.mockResolvedValueOnce(Response.json(result));
       await expect(removeFacebookLogin(id, issued)).rejects.toThrow();
@@ -206,6 +211,7 @@ describe("Facebook login removal", () => {
     expect(calls.mock.calls.every(([, options]) => options?.method === "GET")).toBe(
       true,
     );
+    expect(execute).not.toHaveBeenCalled();
   });
   it("keeps the Facebook link available if reminder cleanup fails", async () => {
     const calls = mockClerkFetch(Response.json([user]), Response.json({}));

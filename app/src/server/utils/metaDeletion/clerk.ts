@@ -41,7 +41,7 @@ const userSchema = z.object({
       identification_id: z.string().nullish(),
       provider: z.string(),
       provider_user_id: z.string(),
-      created_at: linkTimestamp,
+      created_at: z.unknown().optional(),
       email_address: z.string().nullish(),
       first_name: z.string().nullish(),
       last_name: z.string().nullish(),
@@ -98,7 +98,7 @@ const lookup = async (id: string, issuedAt: Date) => {
   );
   const account = matches[0];
   if (!account || matches.length !== 1) throw new Error("Unexpected Clerk match");
-  if (!predatesRequest(account.created_at, issuedAt)) return null;
+  if (!predatesRequest(linkTimestamp.parse(account.created_at), issuedAt)) return null;
   return { user, account };
 };
 
