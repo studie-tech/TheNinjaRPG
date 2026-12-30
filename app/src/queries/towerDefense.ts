@@ -70,7 +70,6 @@ export const findTowerDefenseClaimant = (
       level: true,
       rank: true,
       villageId: true,
-      questData: true,
     },
     where: eq(userData.userId, ctx.userId),
   });

@@ -305,12 +305,13 @@ export const towerDefenseRouter = createTRPCRouter({
           reward.villageTokens,
           claimant.villageId,
         );
+      // Midnight can assign a daily before its first tracker exists. Check active
+      // quests on the day’s one paid duty, even when the player starts here.
       const questData = reward
         ? await recordOnboardingTask({
             client: ctx.drizzle,
             userId: ctx.userId,
             task: "tower_defense_duty",
-            questData: claimant.questData,
           })
         : undefined;
       const summary =
