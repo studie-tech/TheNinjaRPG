@@ -59,9 +59,10 @@ afterEach(() => {
 it.each([
   ["default", -100, 1],
   ["default", 12, 0],
+  ["default", 700, 0],
   ["sector", -100, 0],
 ] as const)(
-  "reveals a newly accepted medical letter in %s only if clipped at %i",
+  "reveals an accepted medical card in %s only when its heading is clipped at %i",
   async (layout, top, count) => {
     const scroll = vi.fn();
     installBrowserGlobals({ events: [], scrollIntoView: scroll });

@@ -58,7 +58,6 @@ import {
   missionHallStartBlockedMessage,
   questDailyQuota,
 } from "@/libs/quest/missionHall";
-import { residentHome, residentStory } from "@/libs/quest/residentStory";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
@@ -107,6 +106,8 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const tutorial = isTutorialActive(userData);
   const layout = useActiveLayout();
   const assignment = useRef<HTMLDivElement>(null);
+  const medicalId =
+    currentQuest?.quest.questType === "medical" ? currentQuest.questId : undefined;
   const liveAssignment =
     currentQuest && isVillageAssignment(currentQuest.quest, userData);
   const journey = liveAssignment
@@ -230,26 +231,16 @@ export default function MissionHall({ userData }: MissionHallProps) {
     ) {
       setCommittedStart((current) => (current === committedStart ? null : current));
       if (committedStartIsReflected && canBrief && liveAssignment) meet("briefing");
-      // A scrolled picker can leave a newly accepted letter above the management viewport.
+      // A scrolled picker can leave the new medical card's heading above the viewport.
       if (
         committedStartIsReflected &&
         layout === "default" &&
-        atHome &&
         "questId" in committedStart &&
-        currentQuest?.questId === committedStart.questId &&
-        currentQuest.quest.questType === "medical" &&
+        committedStart.questId === medicalId &&
         assignment.current &&
-        residentStory(
-          residentHome(userData),
-          currentQuest.quest,
-          currentQuest,
-          currentTracker,
-        )?.letter
-      ) {
-        const { top, bottom } = assignment.current.getBoundingClientRect();
-        if (top < 0 || bottom > window.innerHeight)
-          assignment.current.scrollIntoView({ block: "start", behavior: "instant" });
-      }
+        assignment.current.getBoundingClientRect().top < 0
+      )
+        assignment.current.scrollIntoView({ block: "start", behavior: "instant" });
     }
   }, [
     activeContext,
@@ -258,10 +249,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
     canBrief,
     liveAssignment,
     layout,
-    atHome,
-    currentQuest,
-    currentTracker,
-    userData,
+    medicalId,
   ]);
   const hasUnrefreshedCommittedStart =
     !!committedStart &&
