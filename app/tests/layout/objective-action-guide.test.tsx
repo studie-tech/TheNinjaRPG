@@ -65,6 +65,80 @@ describe("objective action guide", () => {
       />,
     );
 
+  it("offers a concealed search tile only during a visit to its sector", () => {
+    const player = {
+      userId: "scout",
+      role: "USER",
+      tutorialOn: false,
+      status: "AWAKE",
+      sector: 5,
+    };
+    const visit = (override: object = {}) =>
+      mockUserContextValue({
+        data: { ...player, ...override },
+        timeDiff: 0,
+      } as never);
+    const card = (goal: object, override: object = {}, grayedOut = false) => (
+      <Objective
+        objective={AllObjectives.parse({
+          id: "search",
+          task: "move_to_location",
+          sector: 5,
+          longitude: 3,
+          latitude: 8,
+          hideLocation: true,
+          ...override,
+        })}
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "search", ...goal }],
+        })}
+        checkRewards={vi.fn()}
+        grayedOut={grayedOut}
+      />
+    );
+    const tile = { sector: 5, longitude: 0, latitude: 14 };
+    visit({ sector: 7 });
+    const view = render(card(tile));
+    const hidden = () => {
+      expect(view.getByText("Location:")).toBeTruthy();
+      expect(view.queryByRole("link")).toBeNull();
+    };
+    hidden();
+    visit();
+    view.rerender(card(tile));
+    expect(view.getByRole("link", { name: "Take me there" }).getAttribute("href")).toBe(
+      "/travel?sector=5&longitude=0&latitude=14",
+    );
+    visit({ sector: 7 });
+    view.rerender(card(tile));
+    hidden();
+    for (const override of [{ status: "TRAVEL" }, { tutorialOn: true }]) {
+      visit(override);
+      view.rerender(card(tile));
+      hidden();
+    }
+    visit();
+    for (const goal of [
+      {},
+      { ...tile, done: true },
+      { ...tile, sector: undefined },
+      { ...tile, longitude: undefined },
+      { ...tile, latitude: undefined },
+      { ...tile, longitude: 1337 },
+      { ...tile, latitude: 1337 },
+    ]) {
+      view.rerender(card(goal));
+      hidden();
+    }
+    view.rerender(card(tile, {}, true));
+    hidden();
+    view.rerender(card(tile, { overworldPlacementId: "roamer" }));
+    hidden();
+    view.rerender(card(tile, { task: "collect_item" }));
+    hidden();
+  });
+
   it("names independent event goals from their topics and keeps objective details", () => {
     const duel = AllObjectives.parse({
       id: "guard",

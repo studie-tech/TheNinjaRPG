@@ -60,7 +60,11 @@ import { getObjectiveSchema } from "@/validators/objectives";
 import type { QuestRewardType } from "@/validators/rewardPackages";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasReward } from "@/validators/rewards";
-import { getTravelHref } from "@/validators/travel";
+import {
+  getTravelHref,
+  sectorLatitudeSchema,
+  sectorLongitudeSchema,
+} from "@/validators/travel";
 
 /**
  * Release a covering quest dialog or mobile dock when following an objective link.
@@ -98,6 +102,13 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
     role: u.role,
+    searchSector:
+      objective.task === "move_to_location" &&
+      objective.hideLocation &&
+      u.status === "AWAKE" &&
+      !isTutorialActive(u)
+        ? u.sector
+        : undefined,
     isOutlaw: u.isOutlaw,
     status: u.status,
     minigameRunId: u.minigameRunId,
@@ -165,7 +176,20 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   // Where this player finds the objective: the position rolled onto their tracker, else
   // the authored one, as the server resolves it.
   const resultOnly = parsed.task === "defeat_opponents" && parsed.battleResultOnly;
-  const hiddenLocation = "hideLocation" in parsed && parsed.hideLocation;
+  // Entering the right sector reveals the rolled search tile. Never route to
+  // authored placeholders, a moving resident, or a stale tile after departure.
+  const localSearch =
+    parsed.task === "move_to_location" &&
+    parsed.hideLocation &&
+    !parsed.overworldPlacementId &&
+    !props.grayedOut &&
+    !done &&
+    status?.sector !== undefined &&
+    status.sector === userData?.searchSector &&
+    sectorLongitudeSchema.safeParse(status.longitude).success &&
+    sectorLatitudeSchema.safeParse(status.latitude).success;
+  const hiddenLocation =
+    "hideLocation" in parsed && parsed.hideLocation && !localSearch;
   const located =
     "sector" in parsed
       ? {
