@@ -1768,7 +1768,15 @@ const instantiateGoalLocation = (
     if (status.longitude !== undefined) objective.longitude = status.longitude;
     if (status.latitude !== undefined) objective.latitude = status.latitude;
     if (status.sector !== undefined) objective.sector = status.sector;
-    if ("locationType" in objective) {
+    // Keep the authored kind of home deliveries. The coordinates live on the
+    // tracker, but building checks and optional briefings still need to tell a
+    // rolled destination from a fixed stop after hydration.
+    if (
+      "locationType" in objective &&
+      !(
+        objective.task === "move_to_location" && objective.sectorType === "user_village"
+      )
+    ) {
       objective.locationType = "specific";
     }
   }

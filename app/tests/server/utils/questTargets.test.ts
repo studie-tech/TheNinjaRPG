@@ -35,6 +35,9 @@ it.each(["defeat_opponents", "move_to_location"] as const)(
           {
             id: "fight",
             task,
+            sector: 0,
+            longitude: 0,
+            latitude: 0,
             sectorType: "user_village",
             locationType,
             ...(task === "defeat_opponents"
