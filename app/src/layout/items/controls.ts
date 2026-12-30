@@ -1,4 +1,4 @@
-/** The main actions of the item and jutsu pages: tall, rounded and labelled, a finger high on touch. */
+/** The main actions of the item and jutsu pages: tall and labelled, a finger high on touch. */
 export const MAIN_ACTION =
   "h-[36px] gap-[7px] rounded-[10px] px-[12px] font-bold text-scaled-13 pointer-coarse:h-[44px]";
 
@@ -25,8 +25,8 @@ export const CHAT_ROOM =
   "[--chat-room:0px] in-data-[game-layout=sector]:[--chat-room:68px] md:in-data-[game-layout=default]:[--chat-room:76px] md:in-data-[game-layout=pixel]:[--chat-room:76px]";
 
 /**
- * The windows of those pages (filter, sale, transfer): a dialog that on phones is a sheet at the bottom edge.
- * Their middle part scrolls between a heading and a row of buttons.
+ * The windows of those pages (filter, sale, transfer): a dialog that on phones is a sheet
+ * at the bottom edge. Their middle part scrolls between a heading and a row of buttons.
  */
 export const WINDOW = `${CHAT_ROOM} flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-[16px] sm:rounded-[16px] bg-card p-[16px] pt-[14px] text-card-foreground sm:max-w-[440px] md:max-w-[440px] max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(var(--chat-room),calc(16px+env(safe-area-inset-bottom)))] max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=closed]:slide-out-to-bottom`;
 

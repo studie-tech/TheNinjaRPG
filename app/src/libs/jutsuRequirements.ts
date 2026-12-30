@@ -40,6 +40,15 @@ export const checkJutsuRank = (rank: JutsuRank | undefined, userrank: UserRank) 
   return availableJutsuLetterRanks(userrank).includes(rank);
 };
 
+/** The rank a player needs for a jutsu, which its own rank asks for as well. */
+export const getNeededRank = ({
+  requiredRank,
+  jutsuRank,
+}: Pick<Jutsu, "requiredRank" | "jutsuRank">) =>
+  USER_RANK_ORDER.find(
+    (rank) => hasRequiredRank(rank, requiredRank) && checkJutsuRank(jutsuRank, rank),
+  ) ?? requiredRank;
+
 /** Enforce village ownership, allowing Syndicate jutsu for outlaws. */
 export const checkJutsuVillage = (jutsu: Jutsu | undefined, userdata: UserData) => {
   if (!jutsu) return false;
@@ -139,9 +148,9 @@ export const isJutsuTrainToLearnRestricted = (jutsuType: Jutsu["jutsuType"]) =>
 
 /**
  * Every requirement for using a jutsu, paired with the message shown when it fails and a
- * short reason for places where the message does not fit. Single
- * source of truth for `canUseJutsu` and for the requirement labels and section grouping on
- * /jutsus, so a new requirement is one row here rather than three lists that can drift.
+ * short reason for places where the message does not fit. Single source of truth for
+ * `canUseJutsu` and for the requirement labels and section grouping on /jutsus, so a new
+ * requirement is one row here rather than three lists that can drift.
  */
 const jutsuRequirementChecks = (
   jutsu: Jutsu,

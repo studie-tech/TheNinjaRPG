@@ -39,8 +39,7 @@ export const JUTSU_EFFECT_GROUPS = [
 export type JutsuEffectGroup = (typeof JUTSU_EFFECT_GROUPS)[number];
 
 /** What stands for an effect in the window: its group, or what it does instead. */
-const JUTSU_EFFECT_MARKS = [...JUTSU_EFFECT_GROUPS, "Move", "Ryo", "Drawback"] as const;
-export type JutsuEffectMark = (typeof JUTSU_EFFECT_MARKS)[number];
+export type JutsuEffectMark = JutsuEffectGroup | "Move" | "Ryo" | "Drawback";
 
 /**
  * The groups a jutsu belongs to, each once and in display order. An effect that works
@@ -79,11 +78,15 @@ export const compareJutsuEffects = (
     if (!mark) return [];
     // Numbers are written like the ryo and XP beside them.
     const use = { itemType: "JUTSU", locale: "en-US" };
-    const [now] = effectRows([effect], from, use);
-    const [next] = to === null ? [] : effectRows([effect], to, use);
+    const sentence = sentenceOf(effect, jutsu);
+    // A strength that stands in no sentence does nothing, at a higher level as well.
+    const shown = sentence.includes(STRENGTH_PLACE)
+      ? effect
+      : ({ ...effect, powerPerLevel: 0 } as ZodAllTags);
+    const [now] = effectRows([shown], from, use);
+    const [next] = to === null ? [] : effectRows([shown], to, use);
     if (!now) return [];
     const growth = (next?.power ?? 0) - (now.power ?? 0);
-    const sentence = sentenceOf(effect, jutsu);
     const idle = sentence && idleNote(effect, jutsu);
     const works = !!sentence && !idle;
     const strength = strengthText(now);
@@ -200,7 +203,13 @@ const sentenceOf = (effect: ZodAllTags, jutsu: EffectSource) => {
   const receiver = receiverOf(effect, jutsu);
   if (receiver === "you") return text.you;
   if (!isOnGround(effect, jutsu)) return text.target;
-  return upperFirst(text.target.replace(/the target/gi, GROUND_RECEIVERS[receiver]));
+  const target = UNROLLED_GROUND_TYPES.includes(effect.type)
+    ? text.target
+        .replace(`${STRENGTH_PLACE} chance to stun`, "Stuns")
+        .replace(`${STRENGTH_PLACE} chance to seal`, "Seals")
+        .replace(`${STRENGTH_PLACE} chance that `, "")
+    : text.target;
+  return upperFirst(target.replace(/the target/gi, GROUND_RECEIVERS[receiver]));
 };
 
 /** What stands under the sentence of an effect that works. */
@@ -1012,6 +1021,12 @@ const NEVER_INSTANT_TYPES: string[] = [
     (type) => type !== "disarm" && type !== "moveprevent" && type !== "summonprevent",
   ),
 ];
+
+/**
+ * Effects whose chance battles roll only on a fighter: from the ground they always work,
+ * whatever strength is stored.
+ */
+const UNROLLED_GROUND_TYPES: string[] = ["seal", "stun", "weakness"];
 
 /** Conversions that count only the hit of a cast and hits from the ground. */
 const DIRECT_HIT_TYPES: string[] = [

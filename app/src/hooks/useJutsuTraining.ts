@@ -3,6 +3,7 @@
 import { sendGTMEvent } from "@next/third-parties/google";
 import { useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { getSettledJutsuTrainingQueue } from "@/deltas/jutsu";
 import { TUTORIAL_JUTSU_ID } from "@/drizzle/constants";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
@@ -74,13 +75,21 @@ export const useJutsuTraining = ({
 
   // The jutsu read together with the queue may not show a level that this read started.
   const startedAt = queue.data?.hasStarted ? queue.dataUpdatedAt : 0;
+  const hasOwned = !!userJutsus;
   useEffect(() => {
-    if (!startedAt) return;
+    // A first read still under way may be older than the start, so it is waited for.
+    if (!startedAt || !hasOwned) return;
     // A refresh that is already under way reads them after the queue.
     const options = { cancelRefetch: false };
     void utils.jutsu.getUserJutsus.invalidate(undefined, undefined, options);
     void utils.profile.getSidebarTimers.invalidate(undefined, undefined, options);
-  }, [startedAt, utils]);
+    // Another page with the queue has nothing to read again for it.
+    utils.jutsu.getTrainingQueue.setData(
+      undefined,
+      (current) => current && getSettledJutsuTrainingQueue(current),
+      { updatedAt: startedAt },
+    );
+  }, [startedAt, hasOwned, utils]);
 
   const isSuccess = !!outcome?.success;
   useEffect(() => {

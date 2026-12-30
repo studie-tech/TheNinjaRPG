@@ -7,6 +7,7 @@ import {
   getUnchangedJutsuTrainingQueue,
 } from "@/deltas/jutsu";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { refetchAfter } from "@/utils/queryRecovery";
 
 /** Bind confirmed single-level training to ownership, waiting jobs and sidebar timers. */
 export const useJutsuTrainingCacheUpdate = () => {
@@ -26,17 +27,17 @@ export const useJutsuTrainingCacheUpdate = () => {
     queue: queue.prepareUpdate(),
     timers: timers.prepareUpdate(),
   });
-  /** Settle successors before refreshing ownership and timers; resolves to whether they answered. */
+  /**
+   * Settle successors before refreshing ownership and timers. Resolves to whether the queue
+   * could be read.
+   */
   const refreshTraining = async () => {
     // serial-invalidation-ok: the queue read starts successors before dependent recovery.
-    const isReached = await utils.jutsu.getTrainingQueue
-      .invalidate(undefined, undefined, { throwOnError: true })
-      .then(
-        () => true,
-        () => false,
-      );
-    // Each read that fails says so, and one is enough: the others are left for later.
-    const refetch = { refetchType: isReached ? "active" : "none" } as const;
+    const { isReached, refetch } = await refetchAfter(
+      utils.jutsu.getTrainingQueue.invalidate(undefined, undefined, {
+        throwOnError: true,
+      }),
+    );
     // The jutsu catalogue holds no ownership, so its pages stay as they are.
     await Promise.all([
       utils.jutsu.getUserJutsus.invalidate(undefined, refetch),

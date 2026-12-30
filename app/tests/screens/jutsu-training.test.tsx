@@ -155,7 +155,9 @@ describe("the list to train", () => {
     server.rows.find((row) => row.jutsuId === "gale")!.level = JUTSU_LEVEL_CAP - 1;
     await again();
     fireEvent.click(within(queueRow()).getByRole("button", { name: /^Gale, level/ }));
-    expect(trainButton().textContent).toContain(`Queued to level ${JUTSU_LEVEL_CAP}`);
+    expect(trainButton().textContent).toContain(
+      `Already set to reach level ${JUTSU_LEVEL_CAP}`,
+    );
   });
 
   it("offers no training at the cap", async () => {

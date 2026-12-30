@@ -14,9 +14,9 @@ import { cn } from "@/libs/shadui";
 /**
  * One jutsu of the list: its whole picture with element, star and level, its name and how
  * far the next level is; what it does is told while the mouse rests on it. A small line
- * above the name says why it cannot be used or how long its next level trains. An owned one can be dragged into the loadout; one
- * that is not learned has no level. The name comes after everything of a fixed height, so
- * pictures stand in line whatever their names.
+ * above the name says why it cannot be used or how long its next level trains. An owned one
+ * can be dragged into the loadout; one that is not learned has no level. The name comes
+ * after everything of a fixed height, so pictures stand in line whatever their names.
  */
 export function JutsuTile({
   jutsu,

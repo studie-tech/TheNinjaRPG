@@ -177,8 +177,8 @@ export const getTrainJutsuSections = <
 
 /**
  * The jutsu a player can learn, from the pages of the catalogue loaded so far: favorites
- * first, then those waiting in the queue, then in the catalogue's order. The
- * catalogue holds owned ones as well, which are left out here.
+ * first, then those waiting in the queue, then in the catalogue's order. The catalogue
+ * holds owned ones as well, which are left out here.
  */
 export const getLearnJutsuSections = <T extends Jutsu>({
   jutsus,

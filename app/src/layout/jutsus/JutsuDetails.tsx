@@ -171,9 +171,10 @@ export function JutsuDetails({
                   aria-label="Favorite"
                   aria-pressed={isFavorite}
                   aria-busy={favorites.isSaving}
+                  aria-disabled={favorites.isSaving}
                   disabled={!favorites.favoriteJutsuIds}
                   onClick={() => favorites.toggleFavorite(jutsuId)}
-                  className="text-foreground h-[32px] w-[36px] rounded-[10px] pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
+                  className="text-foreground h-[32px] w-[36px] rounded-[10px] aria-disabled:cursor-default aria-disabled:opacity-50 pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
                 >
                   <Star
                     className={cn(

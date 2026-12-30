@@ -62,6 +62,13 @@ it("says how a jutsu is used, with a range only where it leaves the player", () 
 });
 
 describe("everything else about a jutsu", () => {
+  it("asks for the rank that its own rank needs as well", () => {
+    const needs = (jutsu: Parameters<typeof makeJutsu>[0]) =>
+      rowsOf(makeJutsu(jutsu), NAMES)["Needs rank"];
+    expect(needs({ jutsuRank: "A", requiredRank: "STUDENT" })).toBe("Chunin");
+    expect(needs({ jutsuRank: "D", requiredRank: "JONIN" })).toBe("Jonin");
+  });
+
   it("leaves out what does not apply", () => {
     const rows = rowsOf(
       makeJutsu({

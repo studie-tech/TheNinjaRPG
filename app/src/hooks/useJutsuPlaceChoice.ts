@@ -62,8 +62,11 @@ export const useJutsuPlaceChoice = ({
     // A place that is refused says why and leaves the others to choose from.
     if (loadout.preview(change)?.refusal) return void loadout.submit(change);
     end();
-    const isDone = await loadout.submit(change);
-    setFocus(isDone ? { on: "slot", jutsuId: change.jutsuId } : { on: "starter" });
+    // The change shows before its answer and takes the pressed slot away. The answer can move
+    // the slots once more.
+    const placed = { on: "slot", jutsuId: change.jutsuId } as const;
+    setFocus(placed);
+    setFocus((await loadout.submit(change)) ? { ...placed } : { on: "starter" });
   };
 
   useEffect(() => {
