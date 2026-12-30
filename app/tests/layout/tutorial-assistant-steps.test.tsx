@@ -2452,6 +2452,41 @@ describe("a tap on the lesson's instruction", () => {
     return show(TUTORIAL_STEPS_COUNT, { rank: "GENIN" }, "/profile/experience", target);
   };
 
+  it.each([
+    ["tutorial-Global", 100],
+    ["tutorial-specialization-assign-tactics", -320],
+  ] as const)(
+    "uncovers %s above a story dock covering the screen's centre",
+    (id, top) => {
+      const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+      spies.push(scroll, { mockRestore: swapProperty(window, "innerHeight", 480) });
+      const view = showStoryAssignment(
+        id,
+        <button type="button" id={id} ref={measureButton}>
+          Control
+        </button>,
+      );
+      const target = document.getElementById(id)!;
+      target.getBoundingClientRect = () => new DOMRect(292, top, 44, 33);
+      const dock = view.container.querySelector("[data-activity-dock]")!;
+      dock.getBoundingClientRect = () => new DOMRect(12, 68, 366, 316);
+      if (top > 0) hitTest.mockReturnValue([dock, target]);
+      expect(dock.querySelector("[data-lead-folded]")).toBeNull();
+
+      fireEvent.click(instruction(view));
+      expect(dock.querySelector("[data-lead-folded]")).toBeTruthy();
+      expect(scroll).toHaveBeenCalledWith({ top: top - 64, behavior: "auto" });
+      expect(state.scrollIntoView).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(target);
+      expectNothingDone();
+
+      fireEvent.click(view.getByRole("button", { name: "Show all" }));
+      expect(dock.querySelector("[data-lead-folded]")).toBeNull();
+      fireEvent.click(instruction(view));
+      expect(dock.querySelector("[data-lead-folded]")).toBeTruthy();
+    },
+  );
+
   it("keeps the combat choices in place and returns to them from the masteries", () => {
     const id = "tutorial-specialization-options";
     const box = new DOMRect(20, 64, 350, 1504);

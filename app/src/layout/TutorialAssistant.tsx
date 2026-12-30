@@ -982,6 +982,7 @@ const PlayerTutorialAssistant: React.FC<
   ];
   const storyPointedId = useAtomValue(storyPointedIdAtom);
   const storyCard = useStoryDockCard(storyState, guides, storyPointedId);
+  const [storyFold, setStoryFold] = useState<{ scope: string; key: string }>();
 
   // Dialog state for quest type ordering
   const [showOrderingDialog, setShowOrderingDialog] = useState(false);
@@ -1400,6 +1401,8 @@ const PlayerTutorialAssistant: React.FC<
       storyCard.leads ||
       !showPostTutorialQuest)
   ) {
+    const scope = `${storyCard.id}:${foldScope}`;
+    const foldStory = () => setStoryFold({ scope, key: `${scope}:${ringNudge ?? 0}` });
     return (
       <>
         <StorySpotlight {...guides} isHidden={isModalDialogOpen} nudge={ringNudge} />
@@ -1409,7 +1412,11 @@ const PlayerTutorialAssistant: React.FC<
           stepId={storyCard.id}
           lead={storyCard.lead}
           action={storyCard.action}
-          onAction={getStoryInstructionHandler(guides, storyPointedId, showTarget)}
+          onAction={getStoryInstructionHandler(guides, storyPointedId, (element) =>
+            showTarget(element, foldStory),
+          )}
+          foldKey={storyFold?.scope === scope ? storyFold.key : undefined}
+          startFolded
           footer={storyCard.footer}
           onOpenDisableModal={openDisableModal}
           disableLabel={disableLabel}
@@ -3360,8 +3367,8 @@ const useRingNudge = (key: string | undefined) => {
     if (key)
       setNudge((last) => ({ key, count: last?.key === key ? last.count + 1 : 1 }));
   }, [key]);
-  const showTarget = (element: HTMLElement | null) => {
-    revealTutorialTarget(element);
+  const showTarget = (element: HTMLElement | null, foldStory?: () => void) => {
+    revealTutorialTarget(element, foldStory);
     swellRing();
   };
   return {
@@ -3466,7 +3473,7 @@ const useIsModalDialogOpen = () =>
   React.useSyncExternalStore(subscribeToDialogs, hasOpenModalDialog, () => false);
 
 /** Show and focus the named control without moving it while the player can see it. */
-const revealTutorialTarget = (element: HTMLElement | null) => {
+const revealTutorialTarget = (element: HTMLElement | null, foldStory?: () => void) => {
   if (!element?.isConnected) return;
   const rect = element.getBoundingClientRect();
   const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
@@ -3482,7 +3489,23 @@ const revealTutorialTarget = (element: HTMLElement | null) => {
     getComputedStyle(element).pointerEvents === "none";
   if (!isMarkerVisible && !element.contains(shown ?? null)) {
     const behavior = getScrollBehavior();
-    if (isTopAligned) (page ?? window).scrollBy({ top: top - minTop, behavior });
+    // A tall story dock can cover the centre of the page, even at its scroll limit.
+    // Leave dialogs to their own scrollers and fold the story only if space is tight.
+    const dock = foldStory && getAssistantPanelRect();
+    const dialog = element.closest('[role="dialog"],[role="alertdialog"]');
+    const needsRoom =
+      dock &&
+      (!dialog || dialog === page) &&
+      rect.left < dock.right &&
+      rect.right > dock.left &&
+      dock.top < (window.innerHeight + height) / 2;
+    if (
+      needsRoom &&
+      (minTop + height > dock.top || shown?.closest("[data-activity-dock]"))
+    )
+      foldStory?.();
+    if (isTopAligned || needsRoom)
+      (page ?? window).scrollBy({ top: top - minTop, behavior });
     else element.scrollIntoView({ block: "center", inline: "nearest", behavior });
   }
   focusSpotlightControl(element);
