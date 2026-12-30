@@ -1498,6 +1498,20 @@ export const createWorldTravelActors = (options: {
 const isMapPin = (placement: TravelActorPlacement) =>
   !!placement.battleId || (!!placement.objective && !placement.objective.hasProp);
 
+/** Map guidance spans the ground under a floating image and its full visible height. */
+export const travelActorAnchor = ({
+  root,
+  placement,
+}: Pick<Actor, "root" | "placement">) => {
+  const lift = isMapPin(placement) ? PIN_HEIGHT : 0;
+  const { position } = root;
+  return {
+    foot: lift ? { x: position.x, y: position.y - lift, z: position.z } : position,
+    height: lift + 1.9 * root.scale.y,
+    tile: placement.tile,
+  };
+};
+
 /** Keep picks and markers current between samples of a distant idle pose. */
 const configureActorTransforms = (record: Actor) => {
   const { root, proxy } = record;

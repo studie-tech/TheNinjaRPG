@@ -1991,7 +1991,10 @@ it("keeps an objective's highlighted hex on its walk destination when the camera
     f.advance(1000 + index * 100);
     const point = anchors.pointOf("objective")!;
     expect(point.polygon).toHaveLength(6);
-    expect(point.polygon).toEqual(anchors.pointOf("tile")!.polygon);
+    const tile = anchors.pointOf("tile")!;
+    expect(point.polygon).toEqual(tile.polygon);
+    expect(point.foot).toBeCloseTo(tile.foot);
+    expect(point.top).toBeLessThan(tile.top);
     expect(anchors.pointOf("story")?.polygon).toEqual(point.polygon);
     const rect = anchoredRect(point, TILE_HEX_BOX);
     const ray = new Raycaster();

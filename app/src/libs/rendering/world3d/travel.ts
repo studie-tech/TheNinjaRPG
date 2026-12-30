@@ -83,6 +83,7 @@ import {
 import {
   createWorldTravelActors,
   type TravelFooting,
+  travelActorAnchor,
 } from "@/libs/rendering/world3d/travelActors";
 import { createTravelJump, stepRise } from "@/libs/rendering/world3d/travelJump";
 import {
@@ -603,12 +604,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         anchor.kind === "actor"
           ? actors.records.get(anchor.key)
           : [...actors.records.values()].find((entry) => entry.placement.questId);
-      if (!record) return null;
-      return {
-        foot: record.root.position,
-        height: 1.9 * record.root.scale.y,
-        tile: record.placement.tile,
-      };
+      return record ? travelActorAnchor(record) : null;
     }
     const foot = point(anchor.sector, anchor.x, anchor.y);
     return foot
