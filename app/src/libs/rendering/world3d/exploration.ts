@@ -1004,15 +1004,19 @@ export const createChaseCamera = (
         }
         lastBoom.copy(direction);
         // Lift above low terrain steps before shortening the camera arm.
-        for (const extra of [0.32, 0.65, 0.86]) {
-          if (clearance >= Math.min(3, length)) break;
-          const angle = Math.min(1.52, pitch + extra);
+        const highPitch = 1.52;
+        for (const extra of [0.32, 0.65, 0.86, highPitch]) {
+          // A tall wall right behind the player can leave only an overhead
+          // view. Check that sightline for roofs before lifting any higher.
+          const minimum = extra === highPitch ? 2 : 3;
+          if (clearance >= Math.min(minimum, length)) break;
+          const angle = Math.min(highPitch, pitch + extra);
           const free = freeDistance(angle, yaw);
           if (free > clearance) {
             clearance = free;
             desiredLift = angle - pitch;
           }
-          if (angle >= 1.52) break;
+          if (angle >= highPitch) break;
         }
       }
       lift =

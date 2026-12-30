@@ -460,6 +460,46 @@ it("rises beside a close facade and recovers the orbit when the view clears", ()
   chase.dispose();
 });
 
+it.each([390, 1360])(
+  "keeps a normal heading at a tall wall with a clear overhead view at %i px",
+  (width) => {
+    const canvas = document.createElement("canvas");
+    Object.defineProperties(canvas, {
+      clientWidth: { value: width },
+      clientHeight: { value: 844 },
+    });
+    const chase = createChaseCamera(canvas, 0, vi.fn());
+    const wall = new Mesh(new BoxGeometry(4, 8, 0.1), new MeshBasicMaterial());
+    wall.position.set(0, 4, 0.55);
+    wall.updateMatrixWorld();
+    const roof = new Mesh(new BoxGeometry(4, 0.1, 4), wall.material);
+    roof.position.y = 3;
+    roof.updateMatrixWorld();
+    const foot = { x: 0, y: 0, z: 0 };
+    const eye = chase.camera.position;
+    try {
+      chase.follow(foot, 100, () => []);
+      const start = eye.clone();
+      const yaw = chase.yaw();
+      chase.follow(foot, 600, () => [wall]);
+      expect(eye.z).toBeGreaterThan(0);
+      expect(eye.z).toBeLessThan(0.5);
+      expect(eye.y - chase.target.y).toBeGreaterThan(3);
+      expect(chase.yaw()).toBeCloseTo(yaw);
+      chase.follow(foot, 1100, () => [wall, roof], true);
+      expect(eye.y).toBeLessThan(2.95);
+      expect(eye.z).toBeLessThan(0.5);
+      chase.follow(foot, 1700, () => []);
+      expect(eye.distanceTo(start)).toBeLessThan(0.01);
+    } finally {
+      chase.dispose();
+      wall.geometry.dispose();
+      wall.material.dispose();
+      roof.geometry.dispose();
+    }
+  },
+);
+
 it("lifts the view over a low terrain step and restores the preferred angle on clear ground", () => {
   const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
   const wall = new Mesh(new BoxGeometry(4, 2.4, 0.25), new MeshBasicMaterial());
