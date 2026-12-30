@@ -2026,7 +2026,8 @@ export const executeUserPetForClaim = (
               SELECT 1 FROM ${questHistory}
               WHERE ${questHistory.userId} = ${ctx.userId}
                 AND ${questHistory.questId} = ${grantedQuest.id}
-                AND ${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL
+                AND ((${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL)
+                  OR ${questHistory.pendingRewardChoice} IS NOT NULL)
             ) AND EXISTS (
               SELECT 1 FROM ${quest} WHERE ${quest.id} = ${grantedQuest.id}
                 AND ${quest.questType} = 'special' AND ${quest.updatedAt} = ${grantedQuest.updatedAt}

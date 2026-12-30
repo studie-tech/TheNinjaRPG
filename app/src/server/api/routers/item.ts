@@ -2963,6 +2963,10 @@ export const itemRouter = createTRPCRouter({
         return errorResponse(
           "This item must grant an existing Special quest. Please contact staff.",
         );
+      if (grantedQuest && previousQuestAttempt?.pendingRewardChoice)
+        return replayOrReject(
+          `Choose your reward for ${grantedQuest.name} in the Logbook before starting again. No items were spent.`,
+        );
       if (
         grantedQuest &&
         previousQuestAttempt?.completed === 0 &&

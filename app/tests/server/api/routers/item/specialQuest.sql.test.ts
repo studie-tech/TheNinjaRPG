@@ -299,6 +299,67 @@ describeWithDatabase("item-only Special quest grants", () => {
     expect(await db.query.actionLog.findMany()).toHaveLength(0);
   });
 
+  it("protects a waiting choice through the debit and permits a restart after picking", async () => {
+    const db = await getTestDatabase();
+    const offer = {
+      id: "award",
+      pickCount: 1,
+      cards: [{ id: "money", field: "reward_money" as const, amount: 40 }],
+    };
+    await insertQuestHistory([
+      {
+        userId: "hero",
+        questId: "special",
+        questType: "special",
+        completed: 1,
+        previousAttempts: 1,
+        previousCompletes: 1,
+        endAt: new Date(),
+        pendingRewardChoice: offer,
+      },
+    ]);
+    const before = await db.query.userData.findFirst();
+    expect(await consume()).toMatchObject({
+      success: false,
+      message: expect.stringContaining("Logbook"),
+    });
+    // The pending choice may arrive between the initial read and the item claim.
+    const stale = overrideQuery(db, "questHistory", {
+      findFirst: async (read, ...args) => {
+        const row = await read(...args);
+        return args[0]?.columns || !row ? row : { ...row, pendingRewardChoice: null };
+      },
+    });
+    const retry = await callerForDatabase(itemRouter, "hero", stale).consume({
+      userItemId: "scroll-stack",
+      requestId: "quest-stale",
+    });
+    expect(retry.success).toBe(false);
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 5 });
+    expect(await db.query.userData.findFirst()).toMatchObject({ money: before!.money });
+    expect(await db.query.questHistory.findFirst()).toMatchObject({
+      completed: 1,
+      previousAttempts: 1,
+      pendingRewardChoice: offer,
+    });
+    const pick = await callerForDatabase(questsRouter, "hero", db).claimRewardChoice({
+      questId: "special",
+      choiceId: offer.id,
+      cardIds: ["money"],
+    });
+    expect(pick.success).toBe(true);
+    const started = await consume();
+    expect(started.success).toBe(true);
+    expect(await consume()).toEqual(started);
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
+    expect(await db.query.questHistory.findFirst()).toMatchObject({
+      completed: 0,
+      previousAttempts: 2,
+      previousCompletes: 1,
+      pendingRewardChoice: null,
+    });
+  });
+
   it("can complete and restart repeatedly in the same period despite zero caps", async () => {
     const db = await getTestDatabase();
     for (let i = 0; i < 3; i++) {
