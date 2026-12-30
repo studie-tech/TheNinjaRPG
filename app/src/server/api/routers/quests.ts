@@ -1756,10 +1756,11 @@ export const questsRouter = createTRPCRouter({
       )
         return errorResponse("The quest team leader chooses dialog branches");
 
+      const loadedAttempt = [...user.userQuests, ...progressionQuestCandidates].find(
+        (entry) => entry.questId === input.questId && !entry.endAt,
+      );
       const activeAttempt =
-        [...user.userQuests, ...progressionQuestCandidates].find(
-          (entry) => entry.questId === input.questId && !entry.endAt,
-        ) ??
+        loadedAttempt ??
         (questHistoryPrefetch?.quest &&
         !questHistoryPrefetch.endAt &&
         (!questHistoryPrefetch.completed ||
@@ -1776,8 +1777,11 @@ export const questsRouter = createTRPCRouter({
         !activeAttempt.completed &&
         (activeAttempt.questType === "battlepyramid" || activeAttempt.isolated)
       ) {
+        // The parallel history read contains visibility and revision only.
+        if (!loadedAttempt)
+          return errorResponse("This quest is currently unavailable.");
         const available = isAvailableUserQuests(
-          { ...activeAttempt.quest, ...activeAttempt },
+          { ...loadedAttempt.quest, ...loadedAttempt },
           user,
           true,
         );
