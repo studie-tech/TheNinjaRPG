@@ -1,4 +1,4 @@
-import type { Vector3Like } from "three";
+import type { Sprite, Vector3Like } from "three";
 import {
   Box3,
   BufferGeometry,
@@ -596,14 +596,37 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       ? new DOMRect(min.x, min.y, max.x - min.x, max.y - min.y)
       : null;
   };
+  const firstObjective = () => {
+    for (const actor of actors.records.values())
+      if (actor.placement.questId) return actor;
+  };
+  // Only the image under the lesson's spotlight can cover an intervening roof.
+  // Leave the standing tile, physical props and every other actor depth-tested.
+  let guided: { image: Sprite; proxy: Mesh } | undefined;
+  const guideObjective = (snapshot: TravelSnapshot) => {
+    const marker =
+      snapshot.cameraFocus?.kind === "objective" && sectors.has(snapshot.sector)
+        ? firstObjective()
+        : undefined;
+    const image = marker?.fallback?.sprite;
+    if (guided?.image === image) return;
+    if (guided) {
+      guided.image.material.depthTest = guided.image.material.depthWrite = true;
+      guided.image.renderOrder = 0;
+      guided = undefined;
+    }
+    if (marker && image) {
+      image.material.depthTest = image.material.depthWrite = false;
+      image.renderOrder = 10;
+      guided = { image, proxy: marker.proxy };
+    }
+  };
   /** Physical standing positions also drive speech, lessons and the conversation camera. */
   const anchorPose = (anchor: MapAnchor) => {
     if (anchor.kind === "structure") return null;
     if (anchor.kind !== "tile") {
       const record =
-        anchor.kind === "actor"
-          ? actors.records.get(anchor.key)
-          : [...actors.records.values()].find((entry) => entry.placement.questId);
+        anchor.kind === "actor" ? actors.records.get(anchor.key) : firstObjective();
       return record ? travelActorAnchor(record) : null;
     }
     const foot = point(anchor.sector, anchor.x, anchor.y);
@@ -701,9 +724,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const pick = (
     event: { clientX: number; clientY: number },
     ground: boolean,
+    snapshot: TravelSnapshot,
   ): TravelPick => {
     const ray = game.rayAt(event);
-    const proxies = actors.proxies();
+    const proxies = actors.proxies(snapshot.sector);
     for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
     const roots = [...sectors.values()].flatMap(({ model, markers, bounds }) => {
       // Markers are independent of the static landscape bounds.
@@ -725,13 +749,19 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       ];
     });
     const hits = ray.intersectObjects([...proxies, ...roots, resources.group], true);
+    // A turn or an arrival may have dismissed the spotlight since the last frame.
+    const pin = snapshot.cameraFocus?.kind === "objective" ? guided?.proxy : undefined;
     // Check the roster only for a masked player under the pointer. The next hit may be an entrance or objective.
-    const first = hits.find(({ object }) => {
-      const key = object.userData.actorKey;
-      if (!key) return true;
-      const user = actors.records.get(key)?.placement.user;
-      return !user?.isMasked || user.isNpc || options.canPickMaskedPlayer(user.userId);
-    })?.object;
+    const first =
+      (pin && hits.find(({ object }) => object === pin)?.object) ??
+      hits.find(({ object }) => {
+        const key = object.userData.actorKey;
+        if (!key) return true;
+        const user = actors.records.get(key)?.placement.user;
+        return (
+          !user?.isMasked || user.isNpc || options.canPickMaskedPlayer(user.userId)
+        );
+      })?.object;
     const resource = first?.userData.resource as
       | NonNullable<TravelSnapshot["resources"]>[number]
       | undefined;
@@ -757,7 +787,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       if (
         (structureId || locationId) &&
         node.userData.sector !== undefined &&
-        node.userData.sector !== options.getSnapshot().sector
+        node.userData.sector !== snapshot.sector
       ) {
         structureId = locationId = null;
         break;
@@ -787,10 +817,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
     return { tile, actor, structureId, locationId };
   };
-  const updateHover = (canPick: boolean) => {
+  const updateHover = (snapshot: TravelSnapshot, canPick: boolean) => {
     hovered =
       pointer && canPick && !suppressTap
-        ? pick(pointer, !chase || chase.clickToMove())
+        ? pick(pointer, !chase || chase.clickToMove(), snapshot)
         : undefined;
     options.onHover(
       hovered?.structureId ?? null,
@@ -1064,6 +1094,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         snapshot.weatherTime,
         pickup,
       );
+      guideObjective(snapshot);
       // Impulses and landings can occur without any horizontal movement.
       if (leap.pending()) walker.shareFooting(snapshot, now);
       const own =
@@ -1356,7 +1387,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       if (entry && refreshHover) {
         lastHover = now;
         // Keep the latest pointer position for the first pick after walking settles.
-        updateHover(snapshot.enabled && !(chase && driving));
+        updateHover(snapshot, snapshot.enabled && !(chase && driving));
         setRoute(snapshot);
       }
       game.renderNow(
@@ -1842,14 +1873,16 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       event.type === "pointerup" &&
       !suppressTap &&
       Math.hypot(event.clientX - start.x, event.clientY - start.y) <
-        mapTapRadius(start.look) &&
-      options.getSnapshot().enabled
+        mapTapRadius(start.look)
     ) {
-      // An interaction can still target a character, doorway or quest. Never
-      // fall through to its ground tile if either end was a camera gesture.
-      const hit = pick(event, !start.look && !mouseLook(event));
-      options.onActorHover(hit.actor?.key ?? null, event.pointerType);
-      options.onTap(hit);
+      const snapshot = options.getSnapshot();
+      if (snapshot.enabled) {
+        // An interaction can still target a character, doorway or quest. Never
+        // fall through to its ground tile if either end was a camera gesture.
+        const hit = pick(event, !start.look && !mouseLook(event), snapshot);
+        options.onActorHover(hit.actor?.key ?? null, event.pointerType);
+        options.onTap(hit);
+      }
     }
     if (!down.size && suppressTap) {
       suppressTap = false;

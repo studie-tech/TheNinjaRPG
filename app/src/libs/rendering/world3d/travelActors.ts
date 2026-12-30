@@ -1463,18 +1463,21 @@ export const createWorldTravelActors = (options: {
       return fullRate;
     },
     /** Cheap fixed-volume picks avoid testing every skinned triangle on pointer movement. */
-    proxies: () =>
-      [...records.values()]
-        .filter(
-          ({ root, placement: { user, objective }, model, fallback, marker }) =>
-            root.visible &&
-            // Story figures handle their own taps even when their interaction defaults to AMBIENT.
-            (user?.npcInteractionType !== "AMBIENT" || user.isStoryActor) &&
-            !(user?.isVillageDuty && user.isMasked) &&
-            (!snapshot?.viewer || user?.userId !== snapshot.viewer.userId) &&
-            (model || fallback || marker || objective?.hasProp),
-        )
-        .map((record) => record.proxy),
+    proxies: (sector = snapshot?.sector) =>
+      // A crossing can replace the active sector before the next cast is ready.
+      sector !== snapshot?.sector
+        ? []
+        : [...records.values()]
+            .filter(
+              ({ root, placement: { user, objective }, model, fallback, marker }) =>
+                root.visible &&
+                // Story figures handle their own taps even when their interaction defaults to AMBIENT.
+                (user?.npcInteractionType !== "AMBIENT" || user.isStoryActor) &&
+                !(user?.isVillageDuty && user.isMasked) &&
+                (!snapshot?.viewer || user?.userId !== snapshot.viewer.userId) &&
+                (model || fallback || marker || objective?.hasProp),
+            )
+            .map((record) => record.proxy),
     hit: (object: Object3D): TravelActorHit | null => {
       const record = records.get(object.userData.actorKey);
       if (!record) return null;

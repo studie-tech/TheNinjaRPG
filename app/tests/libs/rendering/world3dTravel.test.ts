@@ -2011,6 +2011,69 @@ it("keeps an objective's highlighted hex on its walk destination when the camera
   expect(anchors.pointOf("objective")).toBeNull();
 });
 
+it("keeps the guided image above a roof for the same taps as its highlight", async () => {
+  const f = stillMap();
+  f.state.viewer = viewerWithRescueQuest(f.state, 6, 4);
+  const scene = await createWorldTravelScene(f.options);
+  f.game.camera.lookAt(f.game.controls.target);
+  f.advance(1000);
+  await Promise.resolve();
+  f.advance(1200);
+  const marker = f.game.scene
+    .getObjectsByProperty("isMesh", true)
+    .find((mesh) => mesh.userData.actorKey === "quest:rescue:ridge")!;
+  const image = marker.parent!.children.find((child) => child instanceof Sprite)!;
+  const roof = new Group();
+  roof.userData.structureId = "hall";
+  const ray = new Raycaster();
+  const entrance = { object: roof, distance: 1, point: new Vector3() };
+  const pin = { object: marker, distance: 2, point: new Vector3() };
+  const hit = vi
+    .spyOn(ray, "intersectObjects")
+    .mockImplementation((objects) =>
+      objects.includes(marker) ? [entrance, pin] : [entrance],
+    );
+  f.game.rayAt.mockReturnValue(ray);
+  const tap = () => {
+    for (const type of ["pointerdown", "pointerup"])
+      f.game.canvas.dispatchEvent(
+        Object.assign(new MouseEvent(type), { pointerId: 1, pointerType: "touch" }),
+      );
+    return f.options.onTap.mock.lastCall?.[0];
+  };
+  const normal = () => {
+    expect(image.material.depthTest).toBe(true);
+    expect(image.material.depthWrite).toBe(true);
+    expect(image.renderOrder).toBe(0);
+    expect(tap()).toMatchObject({ actor: null, structureId: "hall" });
+  };
+  normal();
+  f.state.cameraFocus = { kind: "objective" };
+  scene.recenter();
+  f.advance(1400);
+  expect(image.material.depthTest).toBe(false);
+  expect(image.material.depthWrite).toBe(false);
+  expect(image.renderOrder).toBeGreaterThan(roof.renderOrder);
+  expect(tap()).toMatchObject({ actor: { questId: "rescue" }, structureId: null });
+  hit.mockReturnValueOnce([entrance]);
+  expect(tap()).toMatchObject({ actor: null, structureId: "hall" });
+  f.state.cameraFocus = { kind: "tile", sector: 724, x: 6, y: 4 };
+  scene.recenter();
+  f.advance(1600);
+  normal();
+  f.state.cameraFocus = { kind: "objective" };
+  scene.recenter();
+  f.advance(1800);
+  expect(image.material.depthTest).toBe(false);
+  f.state.sector = 725;
+  expect(tap()).toMatchObject({ actor: null, structureId: "hall" });
+  scene.recenter();
+  f.advance(2000);
+  normal();
+  expect(hit.mock.lastCall?.[0]).not.toContain(marker);
+  scene.dispose();
+});
+
 it("checks physical scenery in front of a standing character rather than an aggregate cell box", async () => {
   const f = fixture();
   const scene = await createWorldTravelScene(f.options);
