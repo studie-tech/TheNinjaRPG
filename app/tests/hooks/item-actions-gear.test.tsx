@@ -99,30 +99,18 @@ const gearChanges = [
 ] as const;
 
 it.each(gearChanges)(
-  "notes %s no later than the new gear shows",
-  async (_, start, changes) => {
-    const { view, renders } = renderActions(1, {
-      success: true,
-      message: "",
-      ...changes,
-    });
-    act(() => start(view.result.current));
-    await waitFor(() => expect(renders.at(-1)).toBe("gone, potion noted"));
-    expect(renders).not.toContain("gone, not noted");
-  },
-);
-
-it.each(gearChanges)(
-  "notes what was there when %s was sent, not when it was answered",
+  "shows the gear captured at the start of %s by the first render after removal",
   async (_, start, changes) => {
     const answer = deferred<object>();
     let now = "at the start";
     const { view, renders, respond } = renderActions(1, answer.promise, () => now);
     act(() => start(view.result.current));
     await waitFor(() => expect(respond).toHaveBeenCalled());
+    expect(renders.at(-1)).toBe("worn, not noted");
     now = "at the answer";
     answer.resolve({ success: true, message: "", ...changes });
     await waitFor(() => expect(renders.at(-1)).toBe("gone, potion at the start"));
+    expect(renders).not.toContain("gone, not noted");
   },
 );
 

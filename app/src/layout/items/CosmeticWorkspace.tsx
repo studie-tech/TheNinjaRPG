@@ -948,16 +948,14 @@ const sortCosmetics = <
   );
 };
 
-/** Where a cosmetic goes by itself: an accessory's in the accessory place, others beside it. */
+/** Default ITEM cosmetics to the accessory slot or the pouch until a slot is chosen. */
 const defaultSlots = (
   slots: ItemSlot[],
   itemType: ItemType,
-  { accessorySlot }: ItemSlotLayout,
+  { accessorySlot, pouchSlots }: ItemSlotLayout,
 ) => {
   if (!accessorySlot || !slots.includes(accessorySlot)) return slots;
-  return itemType === "ACCESSORY"
-    ? [accessorySlot]
-    : slots.filter((slot) => slot !== accessorySlot);
+  return itemType === "ACCESSORY" ? [accessorySlot] : pouchSlots;
 };
 
 /** The gear worn in a slot, without which its cosmetic is saved but not in view. */

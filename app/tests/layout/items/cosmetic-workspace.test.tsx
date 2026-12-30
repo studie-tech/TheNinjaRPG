@@ -571,19 +571,19 @@ const saveForReal = (refuse: (input: Save) => string | null = () => null) => {
 };
 
 /** The Look page's parts around the bar, as the workspace places them. */
-const renderLook = (picker = false) => {
+const renderLook = (picker = false, user = wearer([hood])) => {
   const page = (isPickerOpen: boolean) => (
     <div data-items-page>
       <section aria-label="Equipped">
-        <LookActions user={wearer([hood])} />
+        <LookActions user={user} />
       </section>
       <LookSlotMenu slot="HEAD" onChoose={vi.fn()}>
         <button type="button">Head slot</button>
       </LookSlotMenu>
       <section aria-label="Cosmetics panel">
-        <CosmeticCollection user={wearer([hood])} onOpen={vi.fn()} />
+        <CosmeticCollection user={user} onOpen={vi.fn()} />
         {isPickerOpen && (
-          <CosmeticSlotPicker slot="HEAD" user={wearer([hood])} onClose={vi.fn()} />
+          <CosmeticSlotPicker slot="HEAD" user={user} onClose={vi.fn()} />
         )}
       </section>
     </div>
@@ -901,6 +901,7 @@ const orb = {
   variants: [],
 } as Wardrobe["owned"][number]["item"];
 const bomb = { ...orb, id: "bomb", name: "Smoke Bomb", slot: "ITEM" } as typeof orb;
+const amulet = { ...bomb, id: "amulet", name: "Amulet", itemType: "ACCESSORY" };
 const inPouch = { ...hood, id: "pills", equipped: "ITEM_6" } as UserItemWithRelations;
 
 const blade: typeof helmet = {
@@ -1079,7 +1080,6 @@ it("says a cosmetic is saved, not shown, while its slot has no gear", async () =
 
 it("avoids the old pouch number when saving an accessory on an empty slot", async () => {
   saveForReal();
-  const amulet = { ...bomb, id: "amulet", name: "Amulet", itemType: "ACCESSORY" };
   state.wardrobe.data!.owned = [{ item: amulet }] as Wardrobe["owned"];
   const view = renderLook();
   fireEvent.contextMenu(screen.getByRole("button", { name: "Amulet, Accessory" }), {
@@ -1091,7 +1091,6 @@ it("avoids the old pouch number when saving an accessory on an empty slot", asyn
 });
 
 it("names the place of an accessory's cosmetic on its card", () => {
-  const amulet = { ...bomb, id: "amulet", name: "Amulet", itemType: "ACCESSORY" };
   state.wardrobe.data!.owned = [{ item: bomb }, { item: amulet }] as Wardrobe["owned"];
   for (const [itemId, place] of [
     ["bomb", "Battle pouch"],
@@ -1111,7 +1110,6 @@ it("names the place of an accessory's cosmetic on its card", () => {
 });
 
 it("puts a pouch cosmetic in the pouch and an accessory's in the accessory place", async () => {
-  const amulet = { ...bomb, id: "amulet", name: "Amulet", itemType: "ACCESSORY" };
   const mutateAsync = saveForReal();
   state.wardrobe.data!.owned = [{ item: bomb }, { item: amulet }] as Wardrobe["owned"];
   const ring = {
@@ -1120,26 +1118,18 @@ it("puts a pouch cosmetic in the pouch and an accessory's in the accessory place
     equipped: "ITEM_4",
     item: { ...hood.item, itemType: "ACCESSORY", slot: "ITEM" },
   } as UserItemWithRelations;
-  const user = wearer([ring]);
-  const page = () => (
-    <div data-items-page>
-      <LookActions user={user} />
-      <CosmeticCollection user={user} onOpen={vi.fn()} />
-    </div>
-  );
-  const view = render(page());
-  const update = () => view.rerender(page());
+  const view = renderLook(false, wearer([ring]));
   // Only the accessory is worn, yet the bomb waits for a pouch place.
-  await press({ update }, screen.getByRole("button", { name: "Smoke Bomb, Pouch 1" }));
+  await press(view, screen.getByRole("button", { name: "Smoke Bomb, Pouch 1" }));
   expect(mutateAsync).toHaveBeenLastCalledWith({
     slot: "ITEM_1",
     itemId: "bomb",
     variantId: null,
   });
   expect(barText()).toBe("Smoke Bomb saved. Equip gear in that slot to show it.Undo");
-  await press({ update }, screen.getByRole("button", { name: "Amulet, Accessory" }));
+  await press(view, screen.getByRole("button", { name: "Amulet, Accessory" }));
   expect(barText()).toBe("Amulet shown on AccessoryUndo");
-  await press({ update }, screen.getByRole("button", { name: "Remove all cosmetics" }));
+  await press(view, screen.getByRole("button", { name: "Remove all cosmetics" }));
   expect(barText()).toContain("Accessory");
   expect(barText()).toContain("Pouch 1");
 });
