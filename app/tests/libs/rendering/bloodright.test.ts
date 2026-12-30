@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "bun:test";
 import { Container, Mesh, Texture } from "pixi.js";
 import { bloodrightArt } from "@/libs/bloodrightArt";
 import { BLOODRIGHT_PICTURES } from "@/libs/bloodrightLayout";
-import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import { AMBIENT_FRAME_RATE, MAX_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import * as shadow from "@/libs/rendering/primitives/shadow";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
@@ -14,6 +14,7 @@ it("animates first-frame activations and finishes interrupted ones on still fram
   const stage = new Container();
   const render = vi.fn();
   const setAnimating = vi.fn();
+  const invalidate = vi.fn();
   let update: (frame: GameFrame) => void = () => {};
   let dispose = () => {};
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -26,7 +27,7 @@ it("animates first-frame activations and finishes interrupted ones on still fram
     isDisposed: () => false,
     setResize: vi.fn(),
     setAnimating,
-    invalidate: vi.fn(),
+    invalidate,
     setUpdate: (callback: typeof update) => {
       update = callback;
     },
@@ -45,6 +46,8 @@ it("animates first-frame activations and finishes interrupted ones on still fram
     active: ["a", "b", "c", "d"],
   });
   try {
+    expect(setAnimating).toHaveBeenCalledWith(false);
+    expect(invalidate).toHaveBeenCalledTimes(1);
     const emblem = stage.children[0]?.children.find(
       (child) => child instanceof Mesh && child.shader?.resources.emblem,
     ) as Mesh;
@@ -62,11 +65,27 @@ it("animates first-frame activations and finishes interrupted ones on still fram
     expect(full).toBeLessThan(1);
     scene.setActive([]);
     frame(9900, true);
-    scene.setActive([]);
+    // The empty ring redraws on context restore and waits for interaction.
+    render.mockClear();
     frame(10000, false);
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(setAnimating.mock.calls.at(-1)?.[0]).toBe(false);
+    invalidate.mockClear();
+    scene.setPreview("a");
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    frame(10010, false);
+    expect(setAnimating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
+    frame(10420, false);
     expect(setAnimating).toHaveBeenLastCalledWith(true, AMBIENT_FRAME_RATE);
+    scene.setPreview(null);
+    frame(10430, false);
+    frame(10900, false);
+    expect(setAnimating.mock.calls.at(-1)?.[0]).toBe(false);
+    invalidate.mockClear();
     scene.setActive(["a"]);
+    expect(invalidate).toHaveBeenCalledTimes(1);
     frame(11000, false);
+    expect(setAnimating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
     expect(levels[0]).toBe(0);
     frame(11200, true);
     expect(levels[0]).toBe(1);

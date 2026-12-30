@@ -123,7 +123,7 @@ const BLOODRIGHT_ART: Record<string, BloodrightArt> = {
   wasIGmDuczwD9PB89gML6: {
     crest: `${CDN}mMfscqUKfNcpOqRJhoPET.webp`,
     star: `${CDN}9SUEY8pnEt_x-Fh18NDn0.webp`,
-    color: "#8d45f5",
+    color: "#9958f6",
   },
   // Shadow Weaver
   d0WYPbbsVx7Y_i0fddwxc: {

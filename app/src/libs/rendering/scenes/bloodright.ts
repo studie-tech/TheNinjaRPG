@@ -62,6 +62,7 @@ export const createBloodrightScene = async (options: {
     // The picture scrolls with its page.
     touchAction: "auto",
   });
+  game.setAnimating(false);
   try {
     const [crest, star] = await Promise.all([
       game.assets.texture(art.crest, 0),
@@ -276,6 +277,7 @@ export const createBloodrightScene = async (options: {
       const sinceFlare = time - flareFrom;
       const surge = sinceFlare < 0 ? 1 : 1 + 0.4 * Math.exp(-sinceFlare * 1.9);
       const isBusy = time < quietFrom;
+      const isAnimating = !isStill && (isBusy || active.size > 0 || previewed !== null);
 
       let beam = 0;
       light.uniforms.uBeams.fill(0);
@@ -311,7 +313,7 @@ export const createBloodrightScene = async (options: {
           sparks.add(branch.angle, "run");
       }
       // A restored context has an empty light texture. A still scene gets only one frame.
-      if (isStill || isBusy || time - lightDrawnAt > LIGHT_REFRESH_SECONDS) {
+      if (!isAnimating || isBusy || time - lightDrawnAt > LIGHT_REFRESH_SECONDS) {
         lightDrawnAt = time;
         light.uniforms.uFull = complete;
         light.uniforms.uWarmth = levelAt(warmth, time);
@@ -354,8 +356,9 @@ export const createBloodrightScene = async (options: {
           sparks.add(Math.random() * Math.PI * 2, "flare");
       }
       sparks.update(isStill ? Number.POSITIVE_INFINITY : frame.delta);
-      game.setAnimating(!isStill, isBusy ? MAX_FRAME_RATE : AMBIENT_FRAME_RATE);
+      game.setAnimating(isAnimating, isBusy ? MAX_FRAME_RATE : AMBIENT_FRAME_RATE);
     });
+    game.invalidate();
 
     return {
       dispose: game.dispose,
