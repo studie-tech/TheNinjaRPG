@@ -27,7 +27,6 @@ import Link from "@/layout/Link";
 import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
 import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
-import { isTutorialActive } from "@/libs/tutorialStatus";
 import { type GameFrameProps, GameLayout } from "./GameLayout";
 import { LayoutBackground } from "./shared/LayoutBackground";
 import {
@@ -39,7 +38,7 @@ import { MobileNotificationsPopover } from "./shared/LayoutNotifications";
 import { StrongestUsersBanner } from "./shared/LayoutSidebars";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import {
-  keepGameMenuOpenForTutorial,
+  keepGameMenuOpen,
   keepSheetOpenForClerk,
   SIDEBAR_COLUMNS_HIDDEN_QUERY,
   SIDEBAR_COLUMNS_SHOWN_QUERY,
@@ -72,7 +71,6 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
   variantClasses,
 }) => {
   const { swapSides } = useActivityDock();
-  const isGuidedTutorial = isTutorialActive(userData);
   const areSidebarColumnsHidden = useMediaQuery(SIDEBAR_COLUMNS_HIDDEN_QUERY);
   const areSidebarColumnsShown = useMediaQuery(SIDEBAR_COLUMNS_SHOWN_QUERY);
   const navbarMenuItemsLeft = navbarMenuItems.slice(0, 3);
@@ -383,11 +381,7 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
               )}
             </LowerRightHelpBtn>
           </div>
-          <Sheet
-            open={rightSideBarOpen}
-            onOpenChange={onRightSideBarOpenChange}
-            modal={!isGuidedTutorial}
-          >
+          <Sheet open={rightSideBarOpen} onOpenChange={onRightSideBarOpenChange}>
             {isSignedInLayout ? (
               <SheetTrigger aria-label="Open game menu" id="tutorial-gameBtn">
                 <Earth className={cn(variantClasses.yellowButton)} />
@@ -401,11 +395,7 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
                 Sign in
               </SheetTrigger>
             )}
-            <SheetContent
-              onInteractOutside={
-                isGuidedTutorial ? keepGameMenuOpenForTutorial : keepSheetOpenForClerk
-              }
-            >
+            <SheetContent onInteractOutside={keepGameMenuOpen}>
               <VisuallyHidden.Root>
                 <SheetTitle>Game Menu</SheetTitle>
               </VisuallyHidden.Root>

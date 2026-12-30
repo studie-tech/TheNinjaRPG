@@ -21,7 +21,6 @@ import Loader from "@/layout/Loader";
 import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
 import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
-import { isTutorialActive } from "@/libs/tutorialStatus";
 import { type GameFrameProps, GameLayout } from "./GameLayout";
 import { LayoutBackground } from "./shared/LayoutBackground";
 import {
@@ -32,7 +31,7 @@ import {
 import { MobileNotificationsPopover } from "./shared/LayoutNotifications";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import {
-  keepGameMenuOpenForTutorial,
+  keepGameMenuOpen,
   keepSheetOpenForClerk,
   SIDEBAR_COLUMNS_HIDDEN_QUERY,
 } from "./shared/layoutUtils";
@@ -66,7 +65,6 @@ export const PixelGameLayout: React.FC<GameLayoutRenderProps> = ({
   variantClasses,
 }) => {
   const { swapSides } = useActivityDock();
-  const isGuidedTutorial = isTutorialActive(userData);
   const areSidebarColumnsHidden = useMediaQuery(SIDEBAR_COLUMNS_HIDDEN_QUERY);
   const isAnonymousLayout = !isSignedInLayout;
   return (
@@ -208,7 +206,6 @@ export const PixelGameLayout: React.FC<GameLayoutRenderProps> = ({
                   <Sheet
                     open={rightSideBarOpen}
                     onOpenChange={onRightSideBarOpenChange}
-                    modal={!isGuidedTutorial}
                   >
                     <SheetTrigger
                       className={PIXEL_MOBILE_HEADER_BUTTON_STYLE}
@@ -220,11 +217,7 @@ export const PixelGameLayout: React.FC<GameLayoutRenderProps> = ({
                     <SheetContent
                       data-reading-surface
                       className="w-[min(88vw,360px)] border-sky-200/20 bg-slate-950/95 p-4 text-slate-50 backdrop-blur-md"
-                      onInteractOutside={
-                        isGuidedTutorial
-                          ? keepGameMenuOpenForTutorial
-                          : keepSheetOpenForClerk
-                      }
+                      onInteractOutside={keepGameMenuOpen}
                     >
                       <VisuallyHidden.Root>
                         <SheetTitle>Game menu</SheetTitle>

@@ -27,6 +27,7 @@ import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
 import * as Image from "@/layout/Image";
 import * as HelpButton from "@/layout/LowerRightHelpBtn";
 import * as QueueNotice from "@/layout/QueueNotice";
+import { CoachCard } from "@/layout/tutorial/CoachCard";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
 import {
   SWAP_SIDEBARS_ATTRIBUTE,
@@ -247,25 +248,38 @@ describe("sidebar sides in flex layouts", () => {
           userData={
             { tutorialOn: true, tutorialStep: 7 } as GameLayoutRenderProps["userData"]
           }
+          rightSideBar={
+            <button type="button" id="notifications">
+              Notifications
+            </button>
+          }
           rightSideBarOpen
           onRightSideBarOpenChange={onOpenChange}
         >
+          <button type="button">Specialization</button>
           <aside data-activity-dock>
-            <button type="button">Open Notifications.</button>
+            <CoachCard
+              title="Game menu"
+              action="Open Notifications."
+              onAction={() => document.getElementById("notifications")?.focus()}
+            />
           </aside>
         </Layout>,
       );
       // Radix begins listening for outside pointer presses on the next task.
       await act(flushRadixFocus);
       const prompt = view.getByText("Open Notifications.");
+      const menu = view.getByRole("dialog");
+      const target = within(menu).getByRole("button", { name: "Notifications" });
+      expect(view.queryByRole("button", { name: "Specialization" })).toBeNull();
+      expect(document.activeElement).not.toBe(target);
       fireEvent.pointerDown(prompt);
-      prompt.focus();
       fireEvent.click(prompt);
       await act(flushRadixFocus);
-      expect(document.activeElement).toBe(prompt);
+      expect(document.activeElement).toBe(target);
       expect(onOpenChange).not.toHaveBeenCalled();
 
-      fireEvent.keyDown(prompt, { key: "Escape" });
+      fireEvent.keyDown(target, { key: "Escape" });
       expect(onOpenChange).toHaveBeenCalledWith(false);
       onOpenChange.mockClear();
       fireEvent.pointerDown(document.body);

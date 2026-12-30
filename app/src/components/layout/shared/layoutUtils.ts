@@ -26,13 +26,13 @@ export const keepSheetOpenForClerk = (
   if (isClerkElement(event.target)) event.preventDefault();
 };
 
-/** The lesson dock sits outside the non-modal game menu and can focus a control inside it. */
-export const keepGameMenuOpenForTutorial = (
-  event: Pick<Event, "target" | "preventDefault">,
-) => {
-  if (event.target instanceof Element && event.target.closest("[data-activity-dock]"))
-    event.preventDefault();
-  else keepSheetOpenForClerk(event);
+const shouldKeepSidebarOpen = (target: EventTarget | null) =>
+  (target instanceof Element && target.closest("[data-sidebar-keep-open]")) ||
+  isClerkElement(target);
+
+/** The lesson callout can point into the game menu from outside its sheet. */
+export const keepGameMenuOpen = (event: Pick<Event, "target" | "preventDefault">) => {
+  if (shouldKeepSidebarOpen(event.target)) event.preventDefault();
 };
 
 /**
@@ -43,8 +43,7 @@ export const keepGameMenuOpenForTutorial = (
  * clicks are allowed to close the sheet unless they belong to a tab control.
  */
 export const shouldCloseRightSidebar = (target: HTMLElement) => {
-  const shouldKeepOpen =
-    target.closest("[data-sidebar-keep-open]") || isClerkElement(target);
+  const shouldKeepOpen = shouldKeepSidebarOpen(target);
   const isTabElement =
     target.closest('[role="tab"]') ||
     target.closest("[data-radix-tabs-trigger]") ||
