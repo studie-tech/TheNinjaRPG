@@ -843,10 +843,22 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     }
   }
 
+  // A traveling reader supplies the words, but an illustrated stop can also show the scene.
+  const fieldSceneId =
+    props.showScene &&
+    fieldNotes &&
+    quest.questType === "event" &&
+    quest.content.postDialogue?.field &&
+    (activeObjective?.sceneBackground || activeObjective?.sceneCharacters?.length)
+      ? activeObjective.id
+      : undefined;
+  const [illustratedId, setIllustratedId] = useState<string>();
+  const showFieldScene = !!fieldSceneId && illustratedId === fieldSceneId;
+
   // Query to fetch the assets
   const { data: gameAssets } = api.gameAsset.getSceneAssets.useQuery(
     { assetIds },
-    { enabled: !!showScene && assetIds.length > 0 },
+    { enabled: (!!showScene || showFieldScene) && assetIds.length > 0 },
   );
 
   // Defaults for the scene
@@ -1344,6 +1356,22 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             <h3 className="font-bold">{fieldNotes ? "Field notes" : "Dialogue"}</h3>
             <QuestDialogueText entry={latestDialogue} />
           </section>
+        )}
+        {fieldSceneId && (
+          <details
+            key={fieldSceneId}
+            open={showFieldScene}
+            onToggle={(e) =>
+              setIllustratedId(e.currentTarget.open ? fieldSceneId : undefined)
+            }
+          >
+            <summary className="cursor-pointer font-semibold">
+              View illustration
+            </summary>
+            {showFieldScene && (
+              <QuestDialogScene background={background} characters={characters} />
+            )}
+          </details>
         )}
         {progressBlockedMessage && (
           <p

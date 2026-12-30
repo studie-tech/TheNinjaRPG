@@ -1116,6 +1116,28 @@ describe("quest update travel", () => {
     },
   );
 
+  it.each(["sector", "default"] as const)(
+    "offers the field event illustration without folding its reply in %s",
+    async (layout) => {
+      const quest = letterQuest();
+      const visit = "postDialogue" in quest.content && quest.content.postDialogue;
+      if (!visit) throw new Error("Missing local letter");
+      Object.assign(visit, { field: { after: "work" } });
+      Object.assign(quest.content.objectives[0]!, { sceneCharacters: ["cook"] });
+      const { entry } = letterEntry(layout, { ...quest, questType: "event" });
+      render(entry());
+      expect(screen.getByText("Field notes")).toBeTruthy();
+      expect(screen.getByText("Read the letter")).toBeTruthy();
+      expect(screen.getByText("Turn it over").closest("details")).toBeNull();
+      const summary = screen.getByText("View illustration");
+      expect(screen.queryByAltText("SceneBackground")).toBeNull();
+      fireEvent.click(summary);
+      expect(await screen.findByAltText("SceneBackground")).toBeTruthy();
+      expect(screen.getAllByText("Turn it over")).toHaveLength(1);
+      expect(screen.getByText("your eyes only")).toBeTruthy();
+    },
+  );
+
   it("reopens a home letter and keeps its notes and answer available away from home", () => {
     const checkRewards = vi.fn();
     vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
