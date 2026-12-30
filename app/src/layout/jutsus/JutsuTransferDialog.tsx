@@ -1,31 +1,42 @@
 "use client";
 
-import { ArrowRightLeft } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Lock, Minus, Plus, X } from "lucide-react";
 import type React from "react";
-import { useRef, useState } from "react";
-import { NumberInput } from "@/components/ui/number-input";
+import { useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
-  JUTSU_TRANSFER_COST,
-  JUTSU_TRANSFER_MAX_LEVEL,
-  JUTSU_TRANSFER_MINIMUM_LEVEL,
-} from "@/drizzle/constants";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { JUTSU_TRANSFER_MAX_LEVEL } from "@/drizzle/constants";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
-import { ActionSelector } from "@/layout/CombatActions";
+import Image from "@/layout/Image";
 import { CardActionButton } from "@/layout/items/CardAction";
-import Loader from "@/layout/Loader";
-import Modal from "@/layout/Modal";
+import {
+  GROUP_TITLE,
+  TRAY,
+  WINDOW,
+  WINDOW_BODY,
+  WINDOW_FOOT,
+} from "@/layout/items/controls";
 import type { getJutsuTransferAllowance } from "@/libs/jutsu";
-import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
-import { isJutsuInTraining } from "@/libs/train";
-
-/** Whether levels of a jutsu can be moved to another one at all. */
-export const canGiveJutsuLevels = ({ level, jutsu }: UserJutsuWithRelations) =>
-  level >= JUTSU_TRANSFER_MINIMUM_LEVEL && !jutsu.parentJutsuId;
+import {
+  getJutsuTransferBlock,
+  getJutsuTransferCost,
+  getJutsuTransferTargets,
+  getMaxTransferLevels,
+} from "@/libs/jutsuTransfer";
+import { cn } from "@/libs/shadui";
+import { formatAmount, formatEnumLabel } from "@/utils/string";
 
 /**
- * Moves levels of the opened jutsu to another one of its type and rank: first which jutsu
- * receives them, then how many. Closing forgets both.
+ * Moves levels of the opened jutsu to another one of its type and rank. One window shows
+ * both with their levels before and after, and below them who can receive. Closing it
+ * forgets the choice.
  */
 export function JutsuTransferDialog(props: JutsuTransferProps) {
   const [isOpen, setIsOpen] = useState(!!props.startsOpen);
@@ -36,13 +47,13 @@ export function JutsuTransferDialog(props: JutsuTransferProps) {
         ref={triggerRef}
         icon={ArrowRightLeft}
         label="Transfer"
-        aria-label="Transfer Level"
+        aria-label="Transfer levels"
         aria-haspopup="dialog"
         disabled={props.isDisabled}
         onClick={() => setIsOpen(true)}
       />
       {isOpen && (
-        <TransferSteps
+        <TransferWindow
           {...props}
           onClose={() => setIsOpen(false)}
           triggerRef={triggerRef}
@@ -52,11 +63,13 @@ export function JutsuTransferDialog(props: JutsuTransferProps) {
   );
 }
 
-function TransferSteps({
-  userJutsu,
+function TransferWindow({
+  userJutsu: giver,
   userJutsus,
   serverNow,
+  queuedJutsuIds,
   allowance,
+  reputation,
   isFree,
   transferLevel,
   onClose,
@@ -65,147 +78,362 @@ function TransferSteps({
   onClose: () => void;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
 }) {
-  const [targetId, setTargetId] = useState<string | null>(null);
-  const [levels, setLevels] = useState(1);
+  const id = useId();
+  const [receiverId, setReceiverId] = useState<string | null>(null);
+  const [wantedLevels, setWantedLevels] = useState(1);
+  const { isPending } = transferLevel;
 
-  // Jutsu that can receive levels from this one. Ones in training stay listed but greyed
-  // out: the server refuses the transfer until the training ends.
-  const candidates = userJutsus.filter(
-    (row) =>
-      row.jutsu.jutsuType === userJutsu.jutsu.jutsuType &&
-      row.jutsu.jutsuRank === userJutsu.jutsu.jutsuRank &&
-      row.id !== userJutsu.id &&
-      !row.jutsu.parentJutsuId &&
-      row.level < JUTSU_TRANSFER_MAX_LEVEL,
-  );
-  const inTrainingIds = candidates
-    .filter((row) => isJutsuInTraining(row, serverNow))
-    .map((row) => row.id);
-  // A receiver that starts training or fills up meanwhile is no longer one.
-  const target = candidates.find(
-    (row) => row.id === targetId && !inTrainingIds.includes(row.id),
-  );
-  const { name } = userJutsu.jutsu;
-  const cost = isFree ? 0 : JUTSU_TRANSFER_COST;
+  const training = { serverNow, queuedJutsuIds };
+  const giverBlock = getJutsuTransferBlock(giver, training);
+  const targets = getJutsuTransferTargets(giver, userJutsus, training);
+  // One that starts training or fills up meanwhile can no longer receive.
+  const receiver = targets.find(
+    ({ userJutsu, block }) => userJutsu.jutsuId === receiverId && !block,
+  )?.userJutsu;
+  const maxLevels = receiver ? getMaxTransferLevels(giver, receiver) : 0;
+  const levels = Math.min(wantedLevels, maxLevels);
+  const cost = getJutsuTransferCost(allowance, isFree);
+  const missing = Math.max(0, cost - reputation);
+  const kind = `${formatEnumLabel(giver.jutsu.jutsuType).toLowerCase()} jutsu of rank ${giver.jutsu.jutsuRank}`;
 
   return (
-    <Modal
-      title="Transfer Level"
-      isOpen
-      setIsOpen={onClose}
-      returnFocusRef={triggerRef}
-      proceed_label={target ? "Confirm Transfer" : null}
-      proceedDisabled={!Number.isFinite(levels)}
-      isLoading={transferLevel.isPending}
-      keepOpenOnAccept
-      onAccept={(event) => {
-        event.preventDefault();
-        if (!target) return;
-        transferLevel.mutate(
-          {
-            fromJutsuId: userJutsu.jutsuId,
-            toJutsuId: target.jutsuId,
-            transferLevels: levels,
-          },
-          // The outcome is reported beside the jutsu.
-          { onSettled: onClose },
-        );
-      }}
-    >
-      {transferLevel.isPending ? (
-        // The levels move in the lists before the dialog closes.
-        <Loader explanation="Processing" />
-      ) : target ? (
-        <>
-          <p>
-            Transfer{" "}
-            <NumberInput
-              aria-label="Levels to transfer"
-              min={1}
-              max={Math.min(
-                userJutsu.level - 1,
-                JUTSU_TRANSFER_MAX_LEVEL - target.level,
-              )}
-              value={levels}
-              onValueChange={setLevels}
-              style={{
-                width: "50px",
-                margin: "0 5px",
-                backgroundColor: "white",
-                color: "black",
-                border: "1px solid #ccc",
-                padding: "2px 4px",
-              }}
-            />{" "}
-            level(s) from {name} to {target.jutsu.name}?
-          </p>
-          {Number.isFinite(levels) ? (
-            <p>
-              This will subtract {levels} level{levels > 1 ? "s" : ""} from {name} (new
-              level: {userJutsu.level - levels}) and add {levels} level
-              {levels > 1 ? "s" : ""} to {target.jutsu.name} (new level:{" "}
-              {target.level + levels}).
-            </p>
-          ) : (
-            <p>Enter a valid number of levels.</p>
-          )}
-          <p>
-            Cost:{" "}
-            {allowance.used < allowance.free
-              ? `Free (${Math.max(0, allowance.free - allowance.used)} remaining)`
-              : `${cost} reputation points`}
-          </p>
-        </>
-      ) : isJutsuInTraining(userJutsu, serverNow) ? (
-        <p>
-          {name} is in training. Finish or cancel the training in the Training Grounds
-          before transferring its levels.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <p>
-            Select a jutsu to transfer the level to. Transfers can raise a jutsu to
-            level {JUTSU_TRANSFER_MAX_LEVEL}.
-          </p>
-          <ActionSelector
-            gridClassNameOverwrite="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]"
-            items={candidates.map((row) => ({
-              id: row.id,
-              name: row.jutsu.name,
-              image: row.jutsu.image,
-              effects: row.jutsu.effects,
-              type: "jutsu" as const,
-              warning: inTrainingIds.includes(row.id)
-                ? TRANSFER_TRAINING_REASON
-                : undefined,
-            }))}
-            greyedIds={inTrainingIds}
-            counts={candidates.map((row) => ({
-              id: row.id,
-              quantity: getTrainedJutsuLevel(row, serverNow),
-            }))}
-            labelSingles={true}
-            showBgColor={false}
-            showLabels={true}
-            onClick={(id) => {
-              // The server refuses transfers into a jutsu in training.
-              if (!inTrainingIds.includes(id)) setTargetId(id);
-            }}
-          />
-          {inTrainingIds.length > 0 && (
-            <p className="text-muted-foreground text-sm">
-              Greyed-out jutsu are in training. {TRANSFER_TRAINING_REASON}
-            </p>
-          )}
+    <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
+      <DialogContent
+        className={cn(WINDOW, "sm:max-w-[500px] md:max-w-[500px]")}
+        showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          triggerRef.current?.focus();
+        }}
+        // The window itself takes the focus, so no choice opens with a focus ring.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
+      >
+        <div className="flex h-[32px] shrink-0 items-center">
+          <DialogTitle className="text-scaled-18/22 font-bold tracking-normal">
+            Transfer levels
+          </DialogTitle>
+          <DialogClose asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Close"
+              className="text-foreground -mr-[12px] ml-auto h-[44px] w-[44px] rounded-[12px]"
+            >
+              <X className="h-[20px] w-[20px]" aria-hidden />
+            </Button>
+          </DialogClose>
         </div>
-      )}
-    </Modal>
+        <DialogDescription className="sr-only">
+          Choose a jutsu that receives levels of {giver.jutsu.name}.
+        </DialogDescription>
+
+        <div
+          className={cn(
+            TRAY,
+            "mt-[10px] flex shrink-0 items-stretch gap-[4px] p-[8px]",
+          )}
+        >
+          <Side
+            title="Gives"
+            userJutsu={giver}
+            level={giver.level - levels}
+            tone="worse"
+          />
+          <ArrowRight
+            className="text-muted-foreground h-[20px] w-[20px] shrink-0 self-center"
+            aria-hidden
+          />
+          <Side
+            title="Receives"
+            userJutsu={receiver}
+            level={(receiver?.level ?? 0) + levels}
+            tone="better"
+          />
+        </div>
+        {!giverBlock && targets.length > 0 && (
+          // Also before the choice, so that choosing moves nothing.
+          <LevelStepper
+            levels={levels}
+            maxLevels={maxLevels}
+            onChange={setWantedLevels}
+          />
+        )}
+
+        {giverBlock ? (
+          <Notice>
+            {giver.jutsu.name} is{" "}
+            {giverBlock === "In training" ? "in training" : "in the training queue"}.
+            Finish or cancel that before you move its levels.
+          </Notice>
+        ) : targets.length === 0 ? (
+          <Notice>
+            None of your jutsu can receive these levels. It has to be another {kind},
+            below level {JUTSU_TRANSFER_MAX_LEVEL} and not evolved.
+          </Notice>
+        ) : (
+          <>
+            <h3 id={`${id}-targets`} className={cn(GROUP_TITLE, "mb-[2px] shrink-0")}>
+              Who receives them?
+            </h3>
+            <p className="text-muted-foreground text-scaled-12/16 mb-[4px] shrink-0">
+              Only {kind}, up to level {JUTSU_TRANSFER_MAX_LEVEL}.
+            </p>
+            <div className={cn(WINDOW_BODY, "pb-[14px]")}>
+              <ul
+                aria-labelledby={`${id}-targets`}
+                className="grid grid-cols-[repeat(auto-fill,minmax(calc(76px*var(--font-scale,1)),1fr))] gap-x-[9px] gap-y-[10px] pt-[5px]"
+              >
+                {targets.map(({ userJutsu, block }) => (
+                  <li key={userJutsu.jutsuId} className="min-w-0">
+                    <Target
+                      userJutsu={userJutsu}
+                      block={block}
+                      isChosen={userJutsu.jutsuId === receiver?.jutsuId}
+                      onChoose={() => setReceiverId(userJutsu.jutsuId)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
+
+        <div className={cn(WINDOW_FOOT, "items-center")}>
+          <p className="text-scaled-13/17 min-w-0 flex-1" aria-live="polite">
+            {cost === 0 ? (
+              <>
+                <b>Free</b>
+                {!isFree && (
+                  <span className="text-muted-foreground block">
+                    {allowance.free - allowance.used} of {allowance.free} free left
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <b>{cost} reputation</b>
+                <span
+                  className={cn(
+                    "block",
+                    missing > 0
+                      ? "text-destructive font-semibold dark:text-red-400"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {missing > 0
+                    ? `You need ${formatAmount(missing)} more`
+                    : `You have ${formatAmount(reputation)}`}
+                </span>
+              </>
+            )}
+          </p>
+          <Button
+            loading={isPending}
+            disabled={!receiver || levels < 1 || missing > 0 || !!giverBlock}
+            onClick={() =>
+              receiver &&
+              transferLevel.mutate(
+                {
+                  fromJutsuId: giver.jutsuId,
+                  toJutsuId: receiver.jutsuId,
+                  transferLevels: levels,
+                },
+                // The outcome is reported beside the jutsu.
+                { onSettled: onClose },
+              )
+            }
+          >
+            {receiver
+              ? `Transfer ${levels} ${levels === 1 ? "level" : "levels"}`
+              : "Choose a jutsu"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-/** Why a jutsu in training cannot take part in a level transfer. */
-const TRANSFER_TRAINING_REASON =
-  "Finish or cancel training in the Training Grounds first.";
+/** One of the two jutsu with its level now and after the transfer. */
+function Side({
+  title,
+  userJutsu,
+  level,
+  tone,
+}: {
+  title: string;
+  /** Undefined until one is chosen. */
+  userJutsu: UserJutsuWithRelations | undefined;
+  /** After the transfer. */
+  level: number;
+  tone: "better" | "worse";
+}) {
+  const isChanged = !!userJutsu && level !== userJutsu.level;
+  return (
+    <section
+      aria-label={title}
+      className="bg-card flex min-w-0 flex-1 items-center gap-[10px] rounded-[10px] p-[8px]"
+    >
+      {userJutsu ? (
+        <Image
+          src={userJutsu.jutsu.image}
+          alt=""
+          width={128}
+          height={128}
+          className="h-[60px] w-[60px] shrink-0 rounded-[9px] object-cover"
+        />
+      ) : (
+        <span
+          aria-hidden
+          className="border-muted-foreground/50 h-[60px] w-[60px] shrink-0 rounded-[9px] border border-dashed"
+        />
+      )}
+      <p className="min-w-0 flex-1">
+        <span className="text-muted-foreground text-scaled-11.5/14 block">{title}</span>
+        <b className="text-scaled-13/16 line-clamp-2 break-words">
+          {userJutsu ? userJutsu.jutsu.name : "Choose below"}
+        </b>
+        {userJutsu && (
+          <span className="text-scaled-13/17 mt-[2px] block tabular-nums">
+            Lv {userJutsu.level}
+            {isChanged && (
+              <>
+                <span aria-hidden> → </span>
+                <span className="sr-only"> becomes </span>
+                <b
+                  className={
+                    tone === "better"
+                      ? "text-success"
+                      : "text-destructive dark:text-red-400"
+                  }
+                >
+                  {level}
+                </b>
+              </>
+            )}
+          </span>
+        )}
+      </p>
+    </section>
+  );
+}
+
+/** How many levels move, one at a time or all that can. */
+function LevelStepper({
+  levels,
+  maxLevels,
+  onChange,
+}: {
+  levels: number;
+  maxLevels: number;
+  onChange: (levels: number) => void;
+}) {
+  const step = (by: 1 | -1) => ({
+    // Kept focusable at either end, so the keyboard does not lose its place there.
+    "aria-disabled": by === 1 ? levels >= maxLevels : levels <= 1,
+    onClick: () =>
+      maxLevels > 0 && onChange(Math.min(maxLevels, Math.max(1, levels + by))),
+    className:
+      "text-foreground h-[36px] w-[36px] rounded-[10px] aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px] pointer-coarse:w-[44px]",
+  });
+  return (
+    <fieldset
+      aria-label="Levels to move"
+      className="text-scaled-13/17 mt-[8px] flex shrink-0 items-center justify-between"
+    >
+      <span aria-hidden>Levels to move</span>
+      <span className="flex items-center gap-[4px]">
+        <Button variant="ghost" size="icon" aria-label="One level less" {...step(-1)}>
+          <Minus className="h-[17px] w-[17px]" aria-hidden />
+        </Button>
+        <b
+          aria-live="polite"
+          className="text-scaled-15/18 min-w-[24px] text-center tabular-nums"
+        >
+          {levels}
+        </b>
+        <Button variant="ghost" size="icon" aria-label="One level more" {...step(1)}>
+          <Plus className="h-[17px] w-[17px]" aria-hidden />
+        </Button>
+        <Button
+          variant="outline"
+          aria-disabled={levels >= maxLevels}
+          onClick={() => maxLevels > 0 && onChange(maxLevels)}
+          className="bg-card text-scaled-13 ml-[4px] h-[36px] rounded-[10px] px-[12px] font-bold aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-[44px]"
+        >
+          {maxLevels > 0 ? `Max ${maxLevels}` : "Max"}
+        </Button>
+      </span>
+    </fieldset>
+  );
+}
+
+/** One that can receive levels, or has to wait until its training is over. */
+function Target({
+  userJutsu: { jutsu, level, equipped },
+  block,
+  isChosen,
+  onChoose,
+}: {
+  userJutsu: UserJutsuWithRelations;
+  block: string | undefined;
+  isChosen: boolean;
+  onChoose: () => void;
+}) {
+  const name = [jutsu.name, `level ${level}`, equipped && "equipped", block];
+  return (
+    <button
+      type="button"
+      aria-label={name.filter(Boolean).join(", ")}
+      aria-pressed={isChosen}
+      disabled={!!block}
+      onClick={onChoose}
+      className="group flex w-full min-w-0 cursor-pointer flex-col text-left outline-none disabled:cursor-default"
+    >
+      <span
+        className={cn(
+          "bg-muted group-focus-visible:ring-ring relative block aspect-square w-full overflow-hidden rounded-[10px] shadow-sm group-focus-visible:ring-4",
+          !block && "group-hover:ring-ring group-hover:ring-2",
+          isChosen && "ring-ring ring-4",
+        )}
+      >
+        <Image
+          src={jutsu.image}
+          alt=""
+          width={128}
+          height={128}
+          className={cn("h-full w-full object-cover", block && "grayscale")}
+        />
+        {block && (
+          <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
+            <Lock className="h-[20px] w-[20px]" aria-hidden />
+          </span>
+        )}
+        <span className="text-scaled-12/15 absolute right-0 bottom-0 rounded-tl-[8px] bg-black/75 px-[6px] py-[2px] font-bold text-white tabular-nums">
+          {level}
+        </span>
+      </span>
+      <span className="text-scaled-12/15 mt-[4px] line-clamp-2 font-bold break-words">
+        {jutsu.name}
+      </span>
+      {(block || equipped) && (
+        <span className="text-muted-foreground text-scaled-11.5/14 truncate">
+          {block ?? "Equipped"}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="text-muted-foreground text-scaled-13/18 px-[6px] py-[24px] text-center">
+      {children}
+    </p>
+  );
+}
 
 interface JutsuTransferProps {
   /** It was asked for before its button was there. */
@@ -215,7 +443,11 @@ interface JutsuTransferProps {
   /** Every owned jutsu, among them those that can receive. */
   userJutsus: UserJutsuWithRelations[];
   serverNow: number;
+  /** Jutsu with levels waiting to be trained. */
+  queuedJutsuIds: ReadonlySet<string>;
   allowance: ReturnType<typeof getJutsuTransferAllowance>;
+  /** The player's reputation points. */
+  reputation: number;
   /** The player pays no reputation, whatever is left of the free transfers. */
   isFree: boolean;
   transferLevel: JutsuActions["transferLevel"];

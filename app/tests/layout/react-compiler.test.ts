@@ -158,7 +158,7 @@ const targets = [
   ["hooks/useRenameJutsuLoadout.ts", ["useRenameJutsuLoadout"]],
   ["hooks/useArrangeLoadout.ts", ["useArrangeLoadout"]],
   ["layout/jutsus/JutsuFilterWindow.tsx", ["JutsuFilterWindow", "MoreFilters"]],
-  ["layout/jutsus/JutsuTransferDialog.tsx", ["JutsuTransferDialog", "TransferSteps"]],
+  ["layout/jutsus/JutsuTransferDialog.tsx", ["JutsuTransferDialog", "TransferWindow"]],
   [
     "layout/jutsus/JutsuReskinDialog.tsx",
     ["JutsuReskinDialog", "JutsuRemoveReskinDialog", "ReskinSteps"],

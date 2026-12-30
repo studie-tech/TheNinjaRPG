@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { JUTSU_TRANSFER_FREE } from "@/drizzle/constants";
 import { flushRadixFocus } from "../setup/browserGlobals";
 import { makeTag } from "../setup/combat";
 import { deferred } from "../setup/deferred";
@@ -578,15 +579,24 @@ describe("the actions", () => {
     });
     await show();
     const panel = await openTile("Gale");
-    press("Transfer Level", panel);
-    const dialog = await screen.findByRole("dialog", { name: "Transfer Level" });
-    expect(within(dialog).queryByAltText("Rare")).toBeNull();
+    press("Transfer levels", panel);
+    const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
+    expect(within(dialog).queryByRole("button", { name: /^Rare/ })).toBeNull();
+    const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
+      name: "Choose a jutsu",
+    });
+    expect(confirm.disabled).toBe(true);
+    press(/^Mend, level 3/, dialog);
+    const side = (name: string) => within(dialog).getByRole("region", { name });
+    expect(side("Gives").textContent).toEndWith("Lv 12 →  becomes 11");
+    expect(side("Receives").textContent).toEndWith("Lv 3 →  becomes 4");
+    press("Max 11", dialog);
+    expect(side("Gives").textContent).toEndWith("becomes 1");
     expect(
-      within(dialog).queryByRole("button", { name: "Confirm Transfer" }),
-    ).toBeNull();
-    fireEvent.click(within(dialog).getByAltText("Mend"));
-    expect(within(dialog).getByText(/new level: 11/)).toBeTruthy();
-    pressTwice("Confirm Transfer", dialog);
+      within(dialog).getByRole("button", { name: "Transfer 11 levels" }),
+    ).toBeTruthy();
+    for (let step = 0; step < 10; step++) press("One level less", dialog);
+    pressTwice("Transfer 1 level", dialog);
     await waitFor(() => screen.getByText("Levels moved"));
     expect(callsOf("jutsu.transferLevel")).toEqual([
       { fromJutsuId: "gale", toJutsuId: "mend", transferLevels: 1 },
@@ -602,19 +612,35 @@ describe("the actions", () => {
     server.rows = ["gale", "mend", "storm"].map((id) => owned(id, { level: 12 }));
     server.jutsuIds = [];
     await show();
-    press("Transfer Level", await openTile("Gale"));
-    fireEvent.click(
-      within(
-        await screen.findByRole("dialog", { name: "Transfer Level" }),
-      ).getByAltText("Mend"),
+    press("Transfer levels", await openTile("Gale"));
+    press(
+      /^Mend, level 12/,
+      await screen.findByRole("dialog", { name: "Transfer levels" }),
     );
     pressEscape();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    press("Transfer Level", await openTile("Storm"));
-    const dialog = await screen.findByRole("dialog", { name: "Transfer Level" });
+    press("Transfer levels", await openTile("Storm"));
+    const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
+    expect(within(dialog).getByText("Choose below")).toBeTruthy();
+  });
+
+  it("says why no levels can be moved, and what is missing to pay for it", async () => {
+    server.rows = [owned("gale", { level: 12 })];
+    server.jutsuIds = [];
+    server.user.reputationPoints = 5;
+    answers["jutsu.getRecentTransfers"] = () =>
+      Array.from({ length: JUTSU_TRANSFER_FREE.NONE }, () => ({
+        changes: ["Used free transfer."],
+        createdAt: new Date(),
+      }));
+    await show();
+    press("Transfer levels", await openTile("Gale"));
+    const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
     expect(
-      within(dialog).getByText(/^Select a jutsu to transfer the level to/),
+      within(dialog).getByText(/^None of your jutsu can receive these levels/),
     ).toBeTruthy();
+    expect(within(dialog).getByText("20 reputation")).toBeTruthy();
+    expect(within(dialog).getByText("You need 15 more")).toBeTruthy();
   });
 
   it("evolves a jutsu whose details then close, and says so above the list", async () => {
