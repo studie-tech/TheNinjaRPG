@@ -458,11 +458,14 @@ type EncounterQuest = {
   publicLocations?: boolean;
   content: {
     encounter?: VillageEncounter;
+    isolated?: boolean;
+    entryItems?: readonly unknown[];
     postDialogue?: PostDialogue;
     objectives: readonly {
       id: string;
       task: string;
       liveSpeaker?: boolean;
+      battleResultOnly?: boolean;
       combatLesson?: string;
       collect_time_minutes?: number;
       sectorType?: string;
@@ -569,6 +572,21 @@ export function isHuntingAdventure(quest: EncounterQuest & { hidden: boolean }) 
 /** Keep location resolution and progression unambiguous. Other quest graphs keep their own rules. */
 export function encounterProblem(quest: EncounterQuest) {
   const { encounter, objectives, postDialogue: visit } = quest.content;
+  if (
+    objectives.some(
+      (o) =>
+        o.battleResultOnly &&
+        (quest.questType !== "achievement" ||
+          encounter ||
+          quest.content.isolated ||
+          quest.content.entryItems?.length ||
+          o.hideLocation ||
+          o.overworldPlacementId ||
+          o.structureAssetId ||
+          o.attackers?.length),
+    )
+  )
+    return "Battle results alone require an achievement without a placed encounter or ambush.";
   if (visit?.meeting) {
     const choices = objectives.filter(isReaderChoice);
     if (

@@ -154,6 +154,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
 
   // Where this player finds the objective: the position rolled onto their tracker, else
   // the authored one, as the server resolves it.
+  const resultOnly = parsed.task === "defeat_opponents" && parsed.battleResultOnly;
+  const hiddenLocation = "hideLocation" in parsed && parsed.hideLocation;
   const located =
     "sector" in parsed
       ? {
@@ -322,7 +324,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             {titlePrefix}
             {title}
           </p>
-          {objective.description && objective.description !== "" && (
+          {!resultOnly && objective.description && (
             <>
               <button
                 type="button"
@@ -387,7 +389,10 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           {located && (
             <div className="flex flex-row items-center gap-2 pr-3">
               <div className="grow">
-                {!("hideLocation" in parsed && parsed.hideLocation) && (
+                {resultOnly && (
+                  <div data-reading-text>{parseHtml(parsed.description)}</div>
+                )}
+                {!resultOnly && !hiddenLocation && (
                   <>
                     <div>
                       <b>Sector: </b>{" "}
@@ -428,7 +433,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                     )}
                   </>
                 )}
-                {!topic && "hideLocation" in parsed && parsed.hideLocation && (
+                {!resultOnly && !topic && hiddenLocation && (
                   <div>
                     <b>Location:</b> hidden
                   </div>

@@ -892,6 +892,8 @@ export const DefeatOpponents = z.object({
   ...baseObjectiveFields,
   ...battleObjectiveFields,
   task: z.literal("defeat_opponents"),
+  // The target belongs to another encounter. Only its settlement awards credit.
+  battleResultOnly: z.boolean().optional(),
   allyAIs: allyAIsField,
   opponentAIs: idsWithNumberField,
   ...complexObjectiveFields,

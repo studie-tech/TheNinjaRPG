@@ -319,6 +319,7 @@ export const getActiveObjectives = (
       if (tracker && !isQuestObjectiveAvailable(quest, tracker, i)) {
         return;
       }
+      if (objective.task === "defeat_opponents" && objective.battleResultOnly) return;
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal && goal.done === false) {
         // A random objective starts with authored placeholders. Neither a sign nor
@@ -400,6 +401,7 @@ export const isLocationObjective = (
   location: { latitude: number; longitude: number; sector: number },
   objective: AllObjectivesType,
 ) => {
+  if (objective.task === "defeat_opponents" && objective.battleResultOnly) return false;
   if ("sector" in objective) {
     if (
       location.sector === Number(objective.sector) &&
@@ -1524,9 +1526,11 @@ const instantiateGoalLocation = (
   // commissioning village, so a fixed post follows the published sector even for them.
   const scene = quest.content.encounter;
   const post = scene?.steps.some((s) => s.objectiveId === objective.id);
-  // Field notes, counters and automatic wins never inherit the instructor's tile,
-  // even when an existing attempt still has coordinates from a published stop.
-  if (scene && !post && isFarmLesson(quest)) {
+  // A result earned elsewhere must not inherit a destination from a saved attempt.
+  if (
+    (scene && !post && isFarmLesson(quest)) ||
+    (objective.task === "defeat_opponents" && objective.battleResultOnly)
+  ) {
     if (
       status.sector !== undefined ||
       status.longitude !== undefined ||

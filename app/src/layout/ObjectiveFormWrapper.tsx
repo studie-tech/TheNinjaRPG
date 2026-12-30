@@ -231,6 +231,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   // Attributes on this tag, each of which we should show a form field for
   type Attribute = keyof AllObjectivesType;
   const attributes = fields as Attribute[];
+  const resultOnly = watchTask === "defeat_opponents" && watchAll.battleResultOnly;
 
   const sectorType = "sectorType" in watchAll ? watchAll.sectorType : undefined;
   const locationType = "locationType" in watchAll ? watchAll.locationType : undefined;
@@ -334,6 +335,21 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       );
     })
     .filter((value) => {
+      if (String(value) === "battleResultOnly")
+        return props.quest.questType === "achievement";
+      if (
+        resultOnly &&
+        [
+          "sectorType",
+          "locationType",
+          "sector",
+          "latitude",
+          "longitude",
+          "sectorList",
+          "hideLocation",
+        ].includes(value)
+      )
+        return false;
       return (
         !sectorType ||
         (sectorType === "specific" && !["sectorList"].includes(value)) ||
@@ -397,6 +413,12 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       const innerType = unwrapFieldSchema(objectiveSchema.shape[value]);
       const rewardCatalogEntry = rewardCatalogFormEntry(value, rewardCatalogs);
       if (rewardCatalogEntry) return rewardCatalogEntry;
+      if (String(value) === "battleResultOnly")
+        return {
+          id: value,
+          type: "boolean",
+          label: "Count battle results without starting a fight on the map",
+        };
       if (String(value) === "liveSpeaker")
         return {
           id: value,
