@@ -85,13 +85,7 @@ import { SelectAction, SelectPanel } from "@/layout/items/SelectPanel";
 import { SlotPicker } from "@/layout/items/SlotPicker";
 import { UnequipDrop } from "@/layout/items/UnequipDrop";
 import { useKessenMotion } from "@/layout/kessen/useKessenMotion";
-import {
-  applyActiveVariant,
-  calcItemSellingPrice,
-  findFreeEquipSlot,
-  isHandSwap,
-} from "@/libs/item";
-import { toggleTick } from "@/libs/itemSelection";
+import { applyActiveVariant } from "@/libs/item";
 import {
   bulkSellBlockReason,
   bulkSellTotals,
@@ -103,11 +97,7 @@ import {
   equipLimitReason,
   fittingSlots,
   isNewItem,
-  isPouchOnly,
-  itemSlotLayout,
-  needsPouchPick,
-  offeredSlots,
-  secondAccessoryReason,
+  isStackDrop,
   slotName,
   sortBackpack,
 } from "@/libs/itemsPage";
@@ -507,15 +497,22 @@ export function ItemsWorkspace({
   // Stacks sold elsewhere or in another bag leave the selection.
   const selectedItems = listItems.filter((ui) => tickedIds.includes(ui.id));
   const selectedIds = selectedItems.map((ui) => ui.id);
-  // One selection serves both actions, so each takes the stacks it can and leaves the rest.
-  const sellableItems = selectedItems.filter((ui) => !sellBlock(ui));
-  const saleTotals = bulkSellTotals(
-    sellableItems.map(forSale),
-    userData,
-    userData.village?.structures,
+  const sellBlockedReason = selectedItems
+    .map((ui) => {
+      const reason = sellBlock(ui);
+      return reason ? `${applyActiveVariant(ui).name} ${reason}` : undefined;
+    })
+    .find(Boolean);
+  const saleItems = selectedItems.map(forSale);
+  // Cards always sell; the drop wording is kept for selections that can drop something.
+  const canDrop = saleItems.some((ui) =>
+    isStackDrop(ui, userData, userData.village?.structures),
   );
-  // One request takes a limited number of stacks, and so does a selection. Each toggle
-  // builds on the one before: a card's stacks in the sale's review toggle in one go.
+  const canStoreSelection =
+    isHome ||
+    (bag !== "cards" && !selectedItems.some((ui) => ui.item.itemType === "CARD"));
+  // One request takes a limited number of stacks; a larger selection is trimmed first.
+  const isOverLimit = selectedItems.length > MAX_BULK_SELL_ITEMS;
   const toggleTicked = (userItemId: string) =>
     setTickedIds((ids) =>
       toggleTick(

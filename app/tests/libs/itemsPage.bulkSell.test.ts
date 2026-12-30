@@ -7,7 +7,8 @@ import {
   bulkSellBlockReason,
   bulkSellMessage,
   bulkSellTotals,
-  bulkSellVerb,
+  isStackDrop,
+  toggleRarityPick,
   warnedItems,
 } from "@/libs/itemsPage";
 import { DEFAULT_CARD_DATA } from "@/validators/itemCard";
@@ -176,10 +177,31 @@ describe("bulkSellMessage", () => {
   });
 });
 
-describe("bulkSellVerb", () => {
-  it("says drop only when a stack brings nothing", () => {
-    expect(bulkSellVerb({ sellCount: 2, dropCount: 0 })).toBe("Sell");
-    expect(bulkSellVerb({ sellCount: 2, dropCount: 1 })).toBe("Sell or drop");
-    expect(bulkSellVerb({ sellCount: 0, dropCount: 1 })).toBe("Drop");
+it("uses the field stack's rounded quote including village discounts", () => {
+  const hall = [
+    {
+      level: 5,
+      temporaryLevelBonus: 0,
+      temporaryLevelBonusExpiresAt: null,
+      raidBoostExpiresAt: null,
+      itemDiscountPerLvl: 3,
+    },
+  ] as unknown as NonNullable<Parameters<typeof isStackDrop>[2]>;
+  const herbs = row(
+    "Sunroot",
+    { quantity: 5 },
+    { itemType: "MATERIAL", canBeGathered: true, inShop: false, cost: 1 },
+  );
+  expect(isStackDrop(herbs, user, undefined)).toBe(false);
+  expect(isStackDrop(herbs, user, hall)).toBe(true);
+  const stack = { ...herbs, quantity: 20 };
+  expect(isStackDrop(stack, user, hall)).toBe(false);
+  expect(bulkSellTotals([herbs, stack], user, hall)).toEqual({
+    ryo: 1,
+    sellCount: 1,
+    dropCount: 1,
   });
+  expect(
+    isStackDrop({ ...stack, item: { ...stack.item, isEventItem: true } }, user, hall),
+  ).toBe(true);
 });

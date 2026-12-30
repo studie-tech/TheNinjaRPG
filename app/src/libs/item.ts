@@ -1024,6 +1024,11 @@ export const isUnsellableCard = (
   (item.itemType === "CARD" &&
     (item.cardData?.kind === "LEADER" || item.cardData?.variant === "FORBIDDEN"));
 
+/** Default drop policy before quoting a stack. Cards can sell by rarity outside shops. */
+export const isDropOnlyItem = (
+  item: Pick<Item, "itemType" | "isEventItem" | "inShop">,
+) => item.itemType !== "CARD" && (item.isEventItem || !item.inShop);
+
 /** Why `isUnsellableCard` goods cannot be sold, as a phrase after the item name. */
 export const UNSELLABLE_CARD_REASON =
   "cannot be sold; leaders, Forbidden cards and the First Bundle stay in your collection";

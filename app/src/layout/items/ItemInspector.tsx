@@ -85,39 +85,13 @@ import {
   applyActiveVariant,
   calcItemSellingPrice,
   cosmeticSlotsForItem,
-  finishedImbuementItems,
-  isHandSwap,
   isUnsellableCard,
   nonCombatConsume,
   partitionImbuementsForItemTransfer,
   showsItemLevelBadge,
 } from "@/libs/item";
 import { getItemConsumeInput } from "@/libs/itemConsumption";
-import type { ComparedStat, EffectRow } from "@/libs/itemStats";
-import {
-  effectRows,
-  effectText,
-  fortificationRows,
-  isGoodsItem,
-  isNonCombatItem,
-  itemDetailRows,
-  shownEffectRows,
-  showsDurability,
-  wornComparisons,
-} from "@/libs/itemStats";
-import {
-  canSetItemHotkey,
-  cardTargetSlot,
-  characterSlotName,
-  fittingSlots,
-  inSlot,
-  isPouchOnly,
-  itemPlaceName,
-  itemSlotsName,
-  needsPouchPick,
-  offeredSlots,
-  slotName,
-} from "@/libs/itemsPage";
+import { fittingSlots, isStackDrop, slotName } from "@/libs/itemsPage";
 import {
   auctionListingHref,
   canListAtAuction,
@@ -301,8 +275,7 @@ export function ItemInspector({
     { ...useritem, quantity: sellQuantity },
     structures,
   );
-  // What sells for nothing is dropped, as the server does.
-  const isDropOnly = sellPrice <= 0;
+  const isDropOnly = isStackDrop(useritem, userData, structures, sellPrice);
   const packPrice = calcItemSellingPrice(
     userData,
     { ...useritem, quantity: 1 },

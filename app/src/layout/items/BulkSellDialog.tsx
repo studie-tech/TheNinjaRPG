@@ -12,23 +12,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { UserItemWithRelations } from "@/drizzle/schema";
-import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
-import { WINDOW, WINDOW_BODY, WINDOW_FOOT } from "@/layout/items/controls";
-import {
-  FavoriteMark,
-  ItemArt,
-  rarityDotClass,
-  rarityLabel,
-  rarityTextClass,
-} from "@/layout/items/ItemCard";
-import { RyoAmount } from "@/layout/items/RyoAmount";
+import ContentImage from "@/layout/ContentImage";
+import { rarityLabel, rarityTextClass } from "@/layout/items/ItemCard";
 import { applyActiveVariant, calcItemSellingPrice } from "@/libs/item";
-import {
-  bulkSellTotals,
-  bulkSellVerb,
-  rarityCounts,
-  warnedItems,
-} from "@/libs/itemsPage";
+import { bulkSellTotals, isStackDrop, warnedItems } from "@/libs/itemsPage";
 import { surplusCopiesLabel } from "@/libs/kessen/cardSale";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
@@ -61,7 +48,10 @@ export function BulkSellDialog({
   const isRareStep = rareIds !== null;
   const secondPressGuard = useSecondPressGuard(isRareStep);
   const confirm = () => onConfirm(ticked.map((ui) => ui.id));
-  const verb = bulkSellVerb(totals);
+  // Keep the heading stable while individual stacks are unticked.
+  const verb = items.some((ui) => isStackDrop(ui, userData, structures))
+    ? "Sell or drop"
+    : "Sell";
   const hasCards = items.some((ui) => ui.item.itemType === "CARD");
   const noun = items.every((ui) => ui.item.itemType === "CARD") ? "card stack" : "item";
 
