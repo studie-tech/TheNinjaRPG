@@ -354,8 +354,8 @@ it.each([true, false])(
     expect(trunks.cameraLimit(new Vector3(x, y + 1.25, z), camera.position, true)).toBe(
       1,
     );
-    if (pine) expect(angle()).toBeGreaterThan(1);
-    else expect(angle()).toBeCloseTo(0);
+    // The nearer shoulder leaves the hunter's face under the same branches.
+    expect(angle()).toBeCloseTo(pine ? (-2 * Math.PI) / 3 : 0);
     const first = angle();
     scene.walker.key("q");
     f.advance(1200);

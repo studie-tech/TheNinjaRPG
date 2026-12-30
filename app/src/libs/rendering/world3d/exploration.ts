@@ -713,7 +713,12 @@ export const createChaseCamera = (
           // A footprint is on the ground, below the crown. The hunter needs the full clearance.
           const subjectView =
             trailhead && cameraLimit ? cameraLimit(subject, view) : clearance(subject);
-          const visible = Math.min(clearance(pivot), subjectView);
+          // A crown beside the hunter can hang across their face even though
+          // its trunk is behind them. Allow a metre beyond a stationary sign.
+          const behind = trailhead
+            ? new Vector3().subVectors(pivot, view).setY(0).setLength(scale).add(pivot)
+            : pivot;
+          const visible = Math.min(clearance(behind), subjectView);
           return {
             turn,
             visible,
@@ -750,7 +755,12 @@ export const createChaseCamera = (
             }
           }
         }
-        if (trailhead && shots.every((shot) => shot.visible < 1)) return;
+        if (trailhead && shots.every((shot) => shot.visible < 1)) {
+          // No animal is present yet. Look back across the sign from either adjoining hex.
+          const side = (2 * Math.PI) / 3;
+          shots.push(shot(side), shot(-side));
+          if (shots.every((shot) => shot.visible < 1)) return;
+        }
         const body = new Vector3();
         const nearest = new Vector3();
         for (const { root } of actors ?? []) {
@@ -780,7 +790,7 @@ export const createChaseCamera = (
         }).turn;
         // A wide shoulder can put a tall creature outside a portrait frame.
         // Aim between the two figures without moving the eye back into foliage.
-        if (narrow && Math.abs(offset) > Math.abs(shoulderAngle(1.05))) {
+        if (!trailhead && narrow && Math.abs(offset) > Math.abs(shoulderAngle(1.05))) {
           const angle = Math.atan2(
             range * Math.sin(offset),
             orbit.getDistance() * scale + range * Math.cos(offset),
