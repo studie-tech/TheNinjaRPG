@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import * as nextServer from "next/server";
+import { TEMPORAL_AP_DELTA } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
@@ -17,6 +18,7 @@ import { Pusher } from "@/libs/pusher";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import { AiRule } from "@/validators/ai";
 import { makeEffect, makeTag } from "../../../../setup/combat";
+import { dungeonBattleState } from "../../../../setup/dungeon";
 import {
   insertDefaultAiProfile,
   insertJutsus,
@@ -298,6 +300,36 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     ]);
   });
 
+  it.each(["timeout", "end_turn"] as const)(
+    "credits dungeon activity only for a chosen wait in auto combat (%s)",
+    async (reason) => {
+      await insertDefaultAiProfile({
+        rules: [AiRule.parse({ conditions: [], action: { type: "end_turn" } })],
+      });
+      const fight = await startFight({
+        active: "hero",
+        hero: {
+          isAutoCombat: true,
+          aiProfileId: reason === "timeout" ? null : "Default",
+        },
+      });
+      const { row } = await fight.stored();
+      row.extraState.dungeon = dungeonBattleState({ lastActionRound: { [HERO]: 0 } });
+      await (await getTestDatabase())
+        .update(battle)
+        .set({ extraState: row.extraState })
+        .where(eq(battle.id, fight.battleId));
+      fight.pass(COMBAT_SECONDS);
+      await fight.caller.performAction({ battleId: fight.battleId });
+      expect(await fight.log()).toMatchObject([{ actionId: "wait", userId: HERO }]);
+      const after = await fight.stored();
+      expect(after.active).toBe("foe");
+      expect(after.row.extraState.dungeon?.lastActionRound[HERO]).toBe(
+        reason === "timeout" ? 0 : row.round,
+      );
+    },
+  );
+
   it("moves on to an absent player when the AI has nothing left to spend", async () => {
     await insertDefaultAiProfile();
     const fight = await startFight({
@@ -390,17 +422,21 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     expect(await fight.stored()).toMatchObject({ active: "hero", row: { round: 2 } });
   });
 
-  it("does not repeat a free action forever", async () => {
+  const equipOpener = async (actionCostPerc: number, cooldown: number) => {
     await insertDefaultAiProfile({
       rules: [
         AiRule.parse({ conditions: [], action: { type: "use_highest_power_jutsu" } }),
+        AiRule.parse({
+          conditions: [],
+          action: { type: "use_basic_action", actionId: "basicAttack" },
+        }),
       ],
     });
     await insertJutsus([
       {
         id: "free-hit",
-        actionCostPerc: 0,
-        cooldown: 0,
+        actionCostPerc,
+        cooldown,
         range: 3,
         target: "OTHER_USER",
         effects: [makeTag("damage", { power: 1, rounds: 0 })],
@@ -412,6 +448,42 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
       jutsuId: "free-hit",
       equipped: true,
     });
+  };
+
+  it.each([0, COMBAT_SECONDS])(
+    "follows a free opener on cooldown with a basic attack after %i seconds",
+    async (delay) => {
+      await equipOpener(TEMPORAL_AP_DELTA, 2);
+      // Auto combat limits playback to one action per request.
+      const fight = await startFight({ hero: { isAutoCombat: true } });
+      const { opponent } = await fight.stored();
+      await (await getTestDatabase())
+        .update(battle)
+        .set({
+          usersEffects: [
+            makeEffect(
+              "timedilation",
+              { rounds: 2 },
+              { creatorId: opponent.userId, targetId: opponent.userId },
+            ),
+          ],
+        })
+        .where(eq(battle.id, fight.battleId));
+      fight.pass(delay);
+      await fight.caller.performAction({ battleId: fight.battleId });
+      const opened = await fight.stored();
+      expect(opened.active).toBe("foe");
+      expect(opened.opponent.actionPoints).toBe(100);
+      await fight.caller.performAction({ battleId: fight.battleId });
+      expect((await fight.log()).map((entry) => entry.actionId)).toEqual([
+        "free-hit",
+        "basicAttack",
+      ]);
+    },
+  );
+
+  it("does not repeat a free action forever", async () => {
+    await equipOpener(0, 0);
     const fight = await startFight();
     await fight.caller.performAction({ battleId: fight.battleId });
     const during = await fight.stored();

@@ -977,7 +977,7 @@ export const combatRouter = createTRPCRouter({
         const battleDescriptions: string[] = [];
         const actionEffects: ActionEffect[] = [...beforeAction.expiredEffects];
         let performedActionId: string | undefined;
-        let performedByUserId: string | undefined;
+        let idleUserId: string | undefined;
         let replayAction: BattleReplayAction | undefined;
         let isAiTurnOver = false;
         if (settleProtectionTurn) {
@@ -985,8 +985,7 @@ export const combatRouter = createTRPCRouter({
           if (skipped && beforeAction.idleEffects) {
             actionEffects.push(...beforeAction.idleEffects);
             battleDescriptions.push(`${skipped.username} stands and does nothing.`);
-            performedActionId = "wait";
-            performedByUserId = skipped.userId;
+            idleUserId = skipped.userId;
           }
         } else if (
           !isAITurn &&
@@ -1009,7 +1008,6 @@ export const combatRouter = createTRPCRouter({
           if (!action)
             return { notification: `Action not valid anymore. Try something else` };
           performedActionId = action.id;
-          performedByUserId = actor.userId;
           replayAction = captureBattleReplayAction(
             action,
             getActionPointCost(actor.userId, newBattle, action),
@@ -1062,8 +1060,7 @@ export const combatRouter = createTRPCRouter({
             actionPerformed ||= aiState.aiDescriptions.length > 0;
             actionEffects.push(...aiState.nextActionEffects);
             battleDescriptions.push(...aiState.aiDescriptions);
-            performedActionId = aiState.nextActionId ?? performedActionId;
-            performedByUserId = actor.userId;
+            performedActionId = aiState.nextActionId;
             replayAction = aiState.replayAction;
           } catch (error) {
             let notification = "Unknown Error";
@@ -1085,13 +1082,17 @@ export const combatRouter = createTRPCRouter({
               actionPerformed = true;
               actionEffects.push(...idle.actionEffects);
               battleDescriptions.push(`${actor.username} stands and does nothing`);
-              performedActionId = "wait";
-              performedByUserId = actor.userId;
+              idleUserId = actor.userId;
             }
-            // Action points only go down within a turn, so an overdue one always ends.
+            // A free opener on cooldown leaves AP for a follow-up. Stop a repeatable
+            // free action so the same overdue turn cannot run indefinitely.
             isAiTurnOver =
-              newBattle.usersState.find((u) => u.userId === actor.userId)
-                ?.actionPoints === actionPointsBefore;
+              !performedActionId ||
+              (newBattle.usersState.find((u) => u.userId === actor.userId)
+                ?.actionPoints === actionPointsBefore &&
+                availableUserActions(newBattle, actor.userId, true, true).some(
+                  (action) => action.id === performedActionId,
+                ));
           }
         }
 
@@ -1178,13 +1179,13 @@ export const combatRouter = createTRPCRouter({
             appliedEffects: actionEffects,
             description: description || "Battlefield effects expire.",
             battleVersion: newBattle.version + nActions,
-            actionId: performedActionId ?? "unknown",
-            userId: performedByUserId ?? actor.userId,
+            actionId: performedActionId ?? (idleUserId ? "wait" : "unknown"),
+            userId: idleUserId ?? actor.userId,
           });
           playback.record(
             newBattle,
             newBattle.version + nActions,
-            performedByUserId ?? actor.userId,
+            idleUserId ?? actor.userId,
             actionEffects,
             replayAction,
             actionRound,
