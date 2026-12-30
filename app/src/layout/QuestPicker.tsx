@@ -151,7 +151,8 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
       if (
         data.success &&
         !variables.replayLesson &&
-        LOCAL_GREETING_QUEST_TYPES.includes(props.questType)
+        (LOCAL_GREETING_QUEST_TYPES.includes(props.questType) ||
+          props.questType === "anbu")
       )
         setAccepted(variables.questId);
     },
@@ -174,7 +175,8 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
       const home = residentVillage(userData, run.quest);
       if (home?.sector !== userData.sector) return;
       const story = residentStory(home, run.quest, run, tracker);
-      if (story?.letter) openVisit({ post: story.post, selection: story.selection });
+      if (story && (story.letter || run.quest.questType === "anbu"))
+        openVisit({ post: story.post, selection: story.selection });
     }
   }, [accepted, userData, openMeeting, openVisit, isMeetingOpen]);
 

@@ -559,7 +559,7 @@ export function encounterProblem(quest: EncounterQuest) {
   }
   if (visit) {
     if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
-      return "Optional visits belong to starters, stories, events, medical missions, achievements, tiers and dailies without an assigned route.";
+      return "Optional visits belong to starters, stories, events, ANBU assignments, medical missions, achievements, tiers and dailies without an assigned route.";
     const allowsGreetings = LOCAL_GREETING_QUEST_TYPES.includes(quest.questType);
     if (allowsGreetings && (!quest.consecutiveObjectives || quest.teamEnabled))
       return "Local greetings require a solo quest with consecutive objectives.";

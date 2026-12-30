@@ -77,6 +77,26 @@ const done = QuestTracker.parse({
 const receipt = { ...attempt, id: "paid", completed: 1, endAt: new Date(1) };
 
 describe("Optional resident posts", () => {
+  it("keeps squad briefings bound to the current assignment and its published commander", () => {
+    const orders = {
+      ...quest,
+      questType: "anbu" as const,
+      consecutiveObjectives: true,
+    };
+    expect(encounterProblem(orders)).toBeUndefined();
+    expect(residentStory(home, orders, attempt, midway)).toMatchObject({
+      post: "hall",
+      label: "Battle",
+      topics: [{ objectiveId: "fight" }],
+    });
+    const settled = {
+      ...midway,
+      goals: [...midway.goals, { ...done.goals[2]!, done: true }],
+    };
+    expect(residentStory(home, orders, attempt, settled)?.label).toBe("Results");
+    expect(residentStory(home, orders, attempt, fresh)?.label).toBe("Practice");
+  });
+
   it("uses a home briefing for fixed solo event victories and keeps earlier credit", () => {
     const duel = {
       task: "defeat_opponents",

@@ -79,7 +79,7 @@ export function useResidentStories(
     for (const quest of definitions.values()) {
       if (!quest.content.postDialogue) continue;
       const history =
-        quest.questType === "daily"
+        quest.questType === "daily" || quest.questType === "anbu"
           ? active.get(quest.id)
           : (earned.get(quest.id) ?? active.get(quest.id));
       if (!history) continue;

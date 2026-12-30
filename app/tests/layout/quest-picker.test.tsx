@@ -15,7 +15,7 @@ import * as teams from "@/layout/QuestTeams";
 import { StoryMissionPicker } from "@/layout/StoryMissionPicker";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
-import { letterQuest, trackerUser } from "../setup/quest";
+import { letterQuest, trackerQuest, trackerUser } from "../setup/quest";
 import { mockUserContextValue } from "../setup/userContext";
 
 const quest = (id: string) => ({
@@ -71,6 +71,9 @@ afterEach(() => {
 });
 
 it.each([
+  ["anbu", "home"],
+  ["anbu", "away"],
+  ["anbu", "busy"],
   ["starter", "home"],
   ["starter", "away"],
   ["starter", "busy"],
@@ -79,9 +82,26 @@ it.each([
   ["story", "busy"],
   ["story", "no letter"],
 ] as const)(
-  "opens a %s letter on an idle home map only (%s)",
+  "opens the %s conversation on an idle home map only (%s)",
   async (questType, place) => {
-    const letter = { ...letterQuest(), questType };
+    const line = { line: "Count the guards.", questions: [] };
+    const orders = {
+      briefing: { ...line, anchor: "archive.command" },
+      topics: [{ ...line, objectiveId: "drop", label: "One more bowl" }],
+      ending: { ...line, label: "At dusk" },
+    };
+    const letter =
+      questType === "anbu"
+        ? trackerQuest(
+            "infiltrate",
+            [{ id: "drop", task: "move_to_location" }],
+            "anbu",
+            {
+              consecutiveObjectives: true,
+              content: { postDialogue: orders },
+            },
+          )
+        : { ...letterQuest(), questType };
     if (place === "no letter")
       Object.assign(letter.content, { postDialogue: undefined });
     const user = trackerUser([letter], [{ id: letter.id, goals: [] }], {
@@ -115,8 +135,11 @@ it.each([
     );
     if (place === "home")
       expect(store.get(missionEncounterAtom)).toMatchObject({
-        post: "academy.tutor",
-        selection: { questId: letter.id, letter: true },
+        post: questType === "anbu" ? "archive.command" : "academy.tutor",
+        selection: {
+          questId: letter.id,
+          ...(questType === "anbu" ? {} : { letter: true }),
+        },
       });
     else expect(store.get(missionEncounterAtom)).toBe(previous);
   },
