@@ -151,6 +151,14 @@ afterEach(() => {
 });
 
 describe("staff item economy editor", () => {
+  it("describes material flags without promising an available source", () => {
+    const { result } = renderHook(() => useItemEditForm(data, async () => undefined));
+    const label = (id: string) =>
+      result.current.formData.find((field) => field.id === id)?.label;
+    expect(label("canBeHunted")).toBe("Hunting material");
+    expect(label("canBeGathered")).toBe("Gathering material");
+  });
+
   it("saves ordinary items after the page converts nullable fields to empty strings", async () => {
     const pageData = { ...data, furnitureData: null };
     setNullsToEmptyStrings(pageData);

@@ -3,6 +3,7 @@
 import { ExternalLink, HelpCircle, Info } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { type Control, useWatch } from "react-hook-form";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type {
   ZodAllTags,
   ZodBloodlineType,
+  ZodItemInput,
   ZodItemType,
   ZodJutsuType,
   ZodSkillTreeType,
@@ -43,7 +45,7 @@ export interface QuestHelperProps {
 }
 
 export interface ItemHelperProps {
-  item: DeepPartial<ZodItemType>;
+  control: Control<ZodItemInput, unknown, ZodItemType>;
 }
 
 export interface JutsuHelperProps {
@@ -83,7 +85,7 @@ export const QuestHelper: React.FC<QuestHelperProps> = (props) => {
 };
 
 export const ItemHelper: React.FC<ItemHelperProps> = (props) => {
-  const { item } = props;
+  const item = useWatch({ control: props.control }) as DeepPartial<ZodItemType>;
   const itemId = (item as { id?: string })?.id ?? "";
   const { data: itemRelations } = api.item.getItemRelations.useQuery(
     { itemId },
@@ -224,6 +226,7 @@ const HelperSheet: React.FC<HelperSheetProps> = (props) => {
       <Sheet open={isOpen} onOpenChange={setIsOpen} modal={false}>
         <SheetTrigger asChild>
           <Button
+            aria-label={title}
             className="flex items-center gap-2"
             variant={isOpen ? "default" : "outline"}
           >
@@ -527,7 +530,8 @@ const renderHuntingTips = () => {
             <code className="rounded bg-green-100 px-1">reward_hunter_items_ids</code>{" "}
             to reward randomly from a list of specific items. If{" "}
             <code className="rounded bg-green-100 px-1">reward_hunter_items_ids</code>{" "}
-            is not set, items will be selected from all hunter materials.
+            is empty, every Hunting material enters the roll, including hidden items.
+            Rank and rarity determine the chance of each drop.
           </p>
         </div>
 
@@ -592,7 +596,8 @@ const renderGatheringTips = () => {
             <code className="rounded bg-green-100 px-1">
               reward_gathering_items_ids
             </code>{" "}
-            is not set, items will be selected from all gathering materials.
+            is empty, every Gathering material enters the roll, including hidden items.
+            Rank and rarity determine the chance of each drop.
           </p>
         </div>
 
@@ -1032,18 +1037,33 @@ const renderRaidTips = (quest: DeepPartial<ZodQuestFormType>) => {
 const renderItemTips = (item: DeepPartial<ZodItemType>) => {
   const warnings = [];
 
-  // Craftable or gatherable items should usually be tradeable
-  if ((item.canBeCrafted || item.canBeGathered) && !item.canBeTraded) {
+  if (item.canBeHunted || item.canBeGathered) {
     warnings.push({
-      type: "warning",
-      title: "Trading Recommendation",
-      message:
-        "Items that can be crafted or gathered should typically also be tradeable. Consider enabling 'canBeTraded' for better item economy.",
+      title: "Field materials",
+      message: [
+        "Material flags let rank rewards roll this item, even when hidden. Set the reward’s item list to limit the pool.",
+        item.canBeHunted &&
+          "For a hunt, add the drop to a contract in a hunting habitat.",
+        item.canBeGathered &&
+          "For a plant or deposit, create a solo gathering quest with one timed collect_item objective and choose a World source.",
+      ]
+        .filter(Boolean)
+        .join(" "),
       color: "orange",
     });
   }
 
-  // Warning for inShop with other acquisition methods
+  if (!item.canBeCrafted && item.craftingRequirements?.length) {
+    warnings.push({
+      title: "Saved ingredients",
+      message:
+        item.itemType === "MEAL"
+          ? "Cooking is off. Check that players can obtain every recipe ingredient before enabling this meal."
+          : "Crafting is off. Select Can Be Crafted to review Crafting Requirements. Check that players can obtain every ingredient before saving an active recipe.",
+      color: "orange",
+    });
+  }
+
   if (
     item.inShop &&
     (item.isEventItem ||
@@ -1052,17 +1072,10 @@ const renderItemTips = (item: DeepPartial<ZodItemType>) => {
       item.canBeCrafted ||
       item.canBeTraded)
   ) {
-    const enabledMethods = [];
-    if (item.isEventItem) enabledMethods.push("Event Item");
-    if (item.canBeHunted) enabledMethods.push("Hunting");
-    if (item.canBeGathered) enabledMethods.push("Gathering");
-    if (item.canBeCrafted) enabledMethods.push("Crafting");
-    if (item.canBeTraded) enabledMethods.push("Trading");
-
     warnings.push({
-      type: "warning",
-      title: "Shop Availability Question",
-      message: `This item is available in the shop but also obtainable through: ${enabledMethods.join(", ")}. Consider if shop availability is necessary when other acquisition methods exist.`,
+      title: "Shop availability",
+      message:
+        "Check that the shop price and purchase limits fit any other ways players can obtain this item.",
       color: "yellow",
     });
   }

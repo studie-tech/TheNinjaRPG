@@ -214,9 +214,7 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
         title={heading}
         subtitle="Item Management"
         defaultBackHref="/manual/item"
-        topRightContent={
-          <ItemHelper item={form.getValues() as unknown as ZodItemType} />
-        }
+        topRightContent={<ItemHelper control={form.control} />}
       >
         {props.canSave && <PublicChangeNote {...changeNote} disabled={isUpdating} />}
         <EditContent

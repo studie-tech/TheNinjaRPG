@@ -149,8 +149,8 @@ const itemFilteringSchema = defineFilteringSchema({
       type: "tri-state",
       defaultValue: undefined,
       triStateLabels: {
-        labelActive: "Huntable",
-        labelInactive: "Not Huntable",
+        labelActive: "Hunting material",
+        labelInactive: "Non-hunting item",
         labelAll: "All Hunting",
       },
     },
@@ -160,8 +160,8 @@ const itemFilteringSchema = defineFilteringSchema({
       type: "tri-state",
       defaultValue: undefined,
       triStateLabels: {
-        labelActive: "Gatherable",
-        labelInactive: "Not Gatherable",
+        labelActive: "Gathering material",
+        labelInactive: "Non-gathering item",
         labelAll: "All Gathering",
       },
     },
