@@ -136,6 +136,7 @@ describe("inventory pages", () => {
       "prepareConsumptionUpdate",
       "updateConsumption",
       "inventoryQuery",
+      "prepareGearChange",
       `return (${callbacks});`,
     )(
       {
@@ -278,6 +279,7 @@ describe("inventory pages", () => {
           "updateUser",
           "prepareConsumptionUpdate",
           "updateConsumption",
+          "prepareGearChange",
           `return (${callbacks});`,
         )(
           toast,
@@ -345,6 +347,7 @@ describe("inventory pages", () => {
         "updateUser",
         "prepareConsumptionUpdate",
         "updateConsumption",
+        "prepareGearChange",
         `return (${callbacks});`,
       )(
         utils,
@@ -418,6 +421,7 @@ describe("inventory pages", () => {
         "updateUser",
         "prepareConsumptionUpdate",
         "updateConsumption",
+        "prepareGearChange",
         `return (${callbacks});`,
       )(
         utils,

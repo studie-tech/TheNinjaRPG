@@ -13,16 +13,7 @@ import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as spriteWardrobe from "@/hooks/useSpriteWardrobe";
 import * as contentImage from "@/layout/ContentImage";
 import * as image from "@/layout/Image";
-import {
-  autoCosmetics,
-  CosmeticCard,
-  CosmeticCollection,
-  CosmeticSlotPicker,
-  LookActions,
-  LookExtras,
-  LookSlotMenu,
-  planLookActions,
-} from "@/layout/items/CosmeticWorkspace";
+import * as look from "@/layout/items/CosmeticWorkspace";
 import { SHEET_HEAD } from "@/layout/items/controls";
 import * as toast from "@/libs/toast";
 import { defaultSpriteWardrobe } from "@/validators/spriteWardrobe";
@@ -33,6 +24,16 @@ import {
 } from "../../setup/browserGlobals";
 import { mockCosmetics } from "../../setup/cosmetics";
 import { deferred } from "../../setup/deferred";
+import { withItemSlots } from "../../setup/itemSlots";
+
+const { autoCosmetics, LookExtras, planLookActions } = look;
+const carriedOf = (props: { user: { items: UserItemWithRelations[] } }) =>
+  props.user.items;
+const CosmeticCard = withItemSlots(look.CosmeticCard, carriedOf);
+const CosmeticCollection = withItemSlots(look.CosmeticCollection, carriedOf);
+const CosmeticSlotPicker = withItemSlots(look.CosmeticSlotPicker, carriedOf);
+const LookActions = withItemSlots(look.LookActions, carriedOf);
+const LookSlotMenu = withItemSlots(look.LookSlotMenu, () => []);
 
 type Wardrobe = RouterOutputs["cosmetic"]["get"];
 type Wearer = Parameters<typeof CosmeticSlotPicker>[0]["user"];
@@ -570,19 +571,19 @@ const saveForReal = (refuse: (input: Save) => string | null = () => null) => {
 };
 
 /** The Look page's parts around the bar, as the workspace places them. */
-const renderLook = (picker = false) => {
+const renderLook = (picker = false, user = wearer([hood])) => {
   const page = (isPickerOpen: boolean) => (
     <div data-items-page>
       <section aria-label="Equipped">
-        <LookActions user={wearer([hood])} />
+        <LookActions user={user} />
       </section>
       <LookSlotMenu slot="HEAD" onChoose={vi.fn()}>
         <button type="button">Head slot</button>
       </LookSlotMenu>
       <section aria-label="Cosmetics panel">
-        <CosmeticCollection user={wearer([hood])} onOpen={vi.fn()} />
+        <CosmeticCollection user={user} onOpen={vi.fn()} />
         {isPickerOpen && (
-          <CosmeticSlotPicker slot="HEAD" user={wearer([hood])} onClose={vi.fn()} />
+          <CosmeticSlotPicker slot="HEAD" user={user} onClose={vi.fn()} />
         )}
       </section>
     </div>
@@ -900,6 +901,7 @@ const orb = {
   variants: [],
 } as Wardrobe["owned"][number]["item"];
 const bomb = { ...orb, id: "bomb", name: "Smoke Bomb", slot: "ITEM" } as typeof orb;
+const amulet = { ...bomb, id: "amulet", name: "Amulet", itemType: "ACCESSORY" };
 const inPouch = { ...hood, id: "pills", equipped: "ITEM_6" } as UserItemWithRelations;
 
 const blade: typeof helmet = {
@@ -988,9 +990,9 @@ it("lists keystone and pouch cosmetics in one group, to show and take off again"
       .getAllByRole("button")
       .map((entry) => entry.getAttribute("aria-label"));
   // A pouch cosmetic goes where gear is worn, so it has something to show over.
-  expect(names()).toEqual(["Smoke Bomb, Pouch 6", "Spirit Orb, Keystone"]);
+  expect(names()).toEqual(["Smoke Bomb, Pouch 5", "Spirit Orb, Keystone"]);
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Smoke Bomb, Pouch 6" }));
+    fireEvent.click(screen.getByRole("button", { name: "Smoke Bomb, Pouch 5" }));
   });
   expect(mutateAsync).toHaveBeenLastCalledWith({
     slot: "ITEM_6",
@@ -1033,10 +1035,11 @@ it("shows and stops showing a pouch cosmetic slot by slot from its tile's menu",
     });
     return names;
   };
-  expect(await choose("Show on Pouch 6")).toEqual([
+  expect(await choose("Show on Pouch 5")).toEqual([
+    "Show on Accessory",
     "Show on Pouch 1",
     "Stop showing on Pouch 2",
-    ...[3, 4, 5, 6].map((index) => `Show on Pouch ${index}`),
+    ...[3, 4, 5].map((index) => `Show on Pouch ${index}`),
     "Inspect",
   ]);
   expect(mutateAsync).toHaveBeenLastCalledWith({
@@ -1073,6 +1076,62 @@ it("says a cosmetic is saved, not shown, while its slot has no gear", async () =
   await press({ update }, undoButton());
   await press({ update }, screen.getByRole("button", { name: "Auto equip cosmetics" }));
   expect(barText()).toBe("Cosmetics saved for Head: equip gear there to show themUndo");
+});
+
+it("avoids the old pouch number when saving an accessory on an empty slot", async () => {
+  saveForReal();
+  state.wardrobe.data!.owned = [{ item: amulet }] as Wardrobe["owned"];
+  const view = renderLook();
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Amulet, Accessory" }), {
+    clientX: 10,
+    clientY: 10,
+  });
+  await press(view, screen.getByRole("menuitem", { name: "Show on Pouch 2" }));
+  expect(barText()).toBe("Amulet saved. Equip gear in that slot to show it.Undo");
+});
+
+it("names the place of an accessory's cosmetic on its card", () => {
+  state.wardrobe.data!.owned = [{ item: bomb }, { item: amulet }] as Wardrobe["owned"];
+  for (const [itemId, place] of [
+    ["bomb", "Battle pouch"],
+    ["amulet", "Accessory"],
+  ] as const) {
+    render(
+      <CosmeticCard
+        itemId={itemId}
+        variantId={null}
+        user={wearer()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(place)).toBeDefined();
+    cleanup();
+  }
+});
+
+it("puts a pouch cosmetic in the pouch and an accessory's in the accessory place", async () => {
+  const mutateAsync = saveForReal();
+  state.wardrobe.data!.owned = [{ item: bomb }, { item: amulet }] as Wardrobe["owned"];
+  const ring = {
+    ...hood,
+    id: "ring",
+    equipped: "ITEM_4",
+    item: { ...hood.item, itemType: "ACCESSORY", slot: "ITEM" },
+  } as UserItemWithRelations;
+  const view = renderLook(false, wearer([ring]));
+  // Only the accessory is worn, yet the bomb waits for a pouch place.
+  await press(view, screen.getByRole("button", { name: "Smoke Bomb, Pouch 1" }));
+  expect(mutateAsync).toHaveBeenLastCalledWith({
+    slot: "ITEM_1",
+    itemId: "bomb",
+    variantId: null,
+  });
+  expect(barText()).toBe("Smoke Bomb saved. Equip gear in that slot to show it.Undo");
+  await press(view, screen.getByRole("button", { name: "Amulet, Accessory" }));
+  expect(barText()).toBe("Amulet shown on AccessoryUndo");
+  await press(view, screen.getByRole("button", { name: "Remove all cosmetics" }));
+  expect(barText()).toContain("Accessory");
+  expect(barText()).toContain("Pouch 1");
 });
 
 it("marks the chosen cosmetic of a slot without gear as saved in its list", () => {

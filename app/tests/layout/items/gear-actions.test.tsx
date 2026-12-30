@@ -1,11 +1,18 @@
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
 import * as loadoutCache from "@/hooks/useItemLoadoutCacheUpdate";
 import * as itemLoadout from "@/layout/ItemLoadoutSelector";
-import type { GearActions as GearActionsComponent } from "@/layout/items/GearActions";
+import { GearActions } from "@/layout/items/GearActions";
 import { ItemsMenu } from "@/layout/items/ItemsMenu";
 import {
   flushRadixFocus,
@@ -25,31 +32,26 @@ const mutation = (name?: string) => ({
     return { mutate: vi.fn(), isPending: false };
   },
 });
+const invalidate = vi.fn();
 const updateInventory = vi.fn(async () => undefined);
 const updateUser = vi.fn(async () => undefined);
 const updateClearedLoadout = vi.fn(async () => undefined);
-let GearActions: typeof GearActionsComponent;
 
 const mockClient = () =>
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({}),
+    useUtils: () => ({ item: { getUserItemsWithVariants: { invalidate } } }),
     item: {
       autoEquipOptimal: mutation("autoEquipOptimal"),
       mergeAllStacks: mutation(),
-      useRepairAll: mutation(),
+      useRepairAll: mutation("useRepairAll"),
       repairAll: mutation(),
       unequipAllItems: mutation("unequipAllItems"),
     },
   });
 
-beforeAll(async () => {
-  // The component binds its kit repair procedure when the module loads.
-  mockClient();
-  ({ GearActions } = await import("@/layout/items/GearActions"));
-});
-
 beforeEach(() => {
   installBrowserGlobals();
+  invalidate.mockClear();
   for (const fn of [updateInventory, updateUser, updateClearedLoadout]) fn.mockClear();
   mockClient();
   mockUserContextValue({
@@ -307,6 +309,45 @@ it("closes the repair confirmation when inventory leaves nothing to repair", () 
 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+it.each([
+  ["depleted despite a larger preview", true, [{ id: "kit", quantity: 0 }], true],
+  ["partly used", true, [{ id: "kit", quantity: 1 }], false],
+  ["another kit depleted", true, [{ id: "other", quantity: 0 }], false],
+  ["rejected", false, undefined, false],
+] as const)(
+  "keeps the pouch layout only for a consumed Repair all kit (%s)",
+  async (_, success, inventoryChanges, keepsPlace) => {
+    const kit = kunai("kit", 2);
+    kit.equipped = "ITEM_3";
+    kit.item.destroyOnUse = true;
+    kit.item.effects = [{ type: "repair", power: 100 }] as typeof kit.item.effects;
+    const keepPlace = vi.fn(() => expect(invalidate).not.toHaveBeenCalled());
+    const prepareGearChange = vi.fn(() => keepPlace);
+    render(
+      <GearActions
+        place="panel"
+        userData={player("NONE")}
+        userItems={[sword(40), kit]}
+        prepareGearChange={prepareGearChange}
+      />,
+    );
+    const options = captured.useRepairAll!;
+    const snapshot = options.onMutate();
+    if (keepsPlace)
+      expect(prepareGearChange).toHaveBeenCalledWith({ userItemId: "kit" });
+    expect(keepPlace).not.toHaveBeenCalled();
+    await act(() =>
+      options.onSuccess(
+        { success, message: "Repair", inventoryChanges },
+        undefined,
+        snapshot,
+      ),
+    );
+    expect(keepPlace).toHaveBeenCalledTimes(keepsPlace ? 1 : 0);
+    expect(invalidate).toHaveBeenCalledTimes(success ? 1 : 0);
+  },
+);
 
 it("places auto-equipped gear from the confirmed slots without reading the inventory", async () => {
   render(<GearActions place="panel" userData={player("NONE")} userItems={[]} />);

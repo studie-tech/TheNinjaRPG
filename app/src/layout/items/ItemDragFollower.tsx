@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePortalContainer } from "@/components/ui/portal-container";
-import type { ItemSlot } from "@/drizzle/constants";
+import { type ItemSlot, ItemSlots } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import {
   endItemDrag,
@@ -11,10 +11,10 @@ import {
   updateItemDrag,
   useItemDrag,
 } from "@/hooks/useItemDrag";
-import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
+import { useItemSlots } from "@/hooks/useItemSlots";
 import { DARK_SURFACE, ItemArt } from "@/layout/items/ItemCard";
 import { applyActiveVariant, isHandSwap } from "@/libs/item";
-import { slotName } from "@/libs/itemsPage";
+import { type ItemSlotLayout, inSlot, isPouchOnly } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -37,7 +37,9 @@ export function ItemDragFollower({
   const pointRef = useRef<Point>({ x: 0, y: 0 });
   // What the follower last showed, kept while it fades out.
   const [shown, setShown] = useState<Shown | null>(null);
-  const effect = dragged && dropEffect(dragged, place, dropTargets ?? [], userItems);
+  const itemSlots = useItemSlots();
+  const effect =
+    dragged && dropEffect(dragged, place, dropTargets ?? [], userItems, itemSlots);
   if (
     dragged &&
     hasPicture &&
@@ -164,11 +166,20 @@ const dropEffect = (
   place: ItemDragPlace | null,
   dropTargets: ItemSlot[],
   userItems: UserItemWithRelations[],
+  itemSlots: ItemSlotLayout,
 ) => {
   if (place === "backpack") return "Unequip";
   if (!place || !dropTargets.includes(place)) return null;
   const worn = userItems.find((ui) => ui.equipped === place);
-  if (!worn) return `Equip in ${slotName(place)}`;
+  if (!worn) {
+    // An accessory makes any ITEM slot its place, and a full pouch takes the empty
+    // accessory place as one more of its own.
+    if (dragged.item.itemType === "ACCESSORY" && isPouchOnly([place]))
+      return "Equip as accessory";
+    return place === itemSlots.accessorySlot
+      ? "Add to pouch"
+      : `Equip ${inSlot(place, itemSlots)}`;
+  }
   const { name } = applyActiveVariant(worn);
   // A weapon from the other hand trades places instead of sending this one to the bag.
   return isHandSwap(dragged.equipped, place)
@@ -180,7 +191,7 @@ const placeOf = (target: EventTarget | null): ItemDragPlace | null => {
   const element = elementOf(target);
   if (element?.closest("[data-unequip-drop]")) return "backpack";
   const slot = element?.closest<HTMLElement>("[data-slot]")?.dataset.slot;
-  return EQUIPMENT_LAYOUT.find((entry) => entry.slot === slot)?.slot ?? null;
+  return ItemSlots.find((entry) => entry === slot) ?? null;
 };
 
 /** Firefox reports text nodes as drag targets. */

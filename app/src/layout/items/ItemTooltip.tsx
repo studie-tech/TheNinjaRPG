@@ -12,7 +12,7 @@ import {
   showsItemLevelBadge,
 } from "@/libs/item";
 import { shownEffectRows, showsDurability, wornComparisons } from "@/libs/itemStats";
-import { fittingSlots, slotName } from "@/libs/itemsPage";
+import { characterSlotName, fittingSlots, itemPlaceName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -71,8 +71,9 @@ export function ItemTooltip({ userItem, carried, sellPrice }: ItemTooltipProps) 
             </span>{" "}
             <span className="text-white/85">{kindLabel(userItem)}</span>
           </span>
-          {isPlaced && (
-            <span className="shrink-0 text-white/60">{slotName(item.slot)}</span>
+          {/* The kind of an accessory or keystone already says where it goes. */}
+          {isPlaced && itemPlaceName(item) !== kindLabel(userItem) && (
+            <span className="shrink-0 text-white/60">{itemPlaceName(item)}</span>
           )}
         </p>
       </div>
@@ -109,7 +110,7 @@ export function ItemTooltip({ userItem, carried, sellPrice }: ItemTooltipProps) 
               {applyActiveVariant(worn).name}
             </strong>
             <span className="text-scaled-10.5 rounded-[6px] bg-white/10 px-[6px] leading-4 font-semibold">
-              {slotName(slot)}
+              {characterSlotName(slot)}
             </span>
           </p>
           {/* Every difference shows, losses too: what the worn item gives, then this one. */}

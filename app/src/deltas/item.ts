@@ -117,22 +117,26 @@ export const getMergedStacksUserUpdate = (
 };
 
 /**
- * Apply confirmed repairs to matching equipment snapshots and debit their cost. A stale
- * repair baseline omits the projection; queued energy work withholds equipment and balance
- * changes.
+ * Report confirmed stack debits even when a stale equipment snapshot or queued energy
+ * prevents projecting repaired gear and its cost.
  */
 export const getRepairedEquipmentUpdate = (
   user: EquipmentSnapshot,
   changes: {
     before: Pick<
       UserItem,
-      "id" | "durability" | "quantity" | "equipped" | "level" | "experience"
+      "id" | "itemId" | "durability" | "quantity" | "equipped" | "level" | "experience"
     >;
     durability?: number;
     quantity?: number;
   }[],
   cost = 0,
 ) => {
+  const inventoryChanges = changes.flatMap(({ before, quantity }) =>
+    quantity === undefined
+      ? []
+      : getInventoryQuantityChanges([before], [{ id: before.id, quantity }]),
+  );
   if (
     changes.some(({ before }) => {
       const original = user.items.find((entry) => entry.id === before.id);
@@ -145,7 +149,7 @@ export const getRepairedEquipmentUpdate = (
         : before.equipped !== "NONE";
     })
   )
-    return {};
+    return { inventoryChanges };
   const items = user.items.flatMap((entry) => {
     const updated = { ...entry };
     for (const change of changes) {
@@ -157,6 +161,7 @@ export const getRepairedEquipmentUpdate = (
   });
   const userPatch = getUserEquipmentPatch({ ...user, items });
   return {
+    inventoryChanges,
     userPatch,
     userDelta: userPatch ? { money: cost > 0 ? -cost : 0 } : undefined,
   };
@@ -651,6 +656,12 @@ export const getSelectedVariantUserPatch = <
 
 /** Credit the ryo a confirmed single or bulk sale paid for the stacks it removed. */
 export const getSaleUserUpdate = (ryo: number) => ({ userDelta: { money: ryo } });
+
+/** Only a withheld change list leaves depletion unknown. An empty list confirms no debit. */
+export const isStackDepleted = (
+  changes: InventoryQuantityChange[] | undefined,
+  userItemId: string,
+) => changes?.some(({ id, quantity }) => id === userItemId && quantity === 0);
 
 /** Describe committed stack writes using a matching loaded baseline for every target. */
 export const getInventoryQuantityChanges = (

@@ -2523,6 +2523,7 @@ export const itemRouter = createTRPCRouter({
         userItemId: z.string(),
         slot: z.enum(ItemSlots).optional(),
         expectedEquipped: z.enum(ItemSlots).optional(),
+        expectsEmptySlot: z.boolean().optional(),
       }),
     )
     .output(
@@ -2543,8 +2544,10 @@ export const itemRouter = createTRPCRouter({
       if (!user) return errorResponse("User not found");
       // A stale slot can turn an unequip into a hand swap, or a repeated swap into an unequip.
       if (
-        input.expectedEquipped !== undefined &&
-        target[0]?.equipped !== input.expectedEquipped
+        (input.expectedEquipped !== undefined &&
+          target[0]?.equipped !== input.expectedEquipped) ||
+        (input.expectsEmptySlot &&
+          user.items.some((ui) => ui.equipped === input.slot && !ui.item?.hidden))
       ) {
         return {
           ...errorResponse("Your equipment changed. Check your gear and try again."),
@@ -3734,12 +3737,6 @@ export const itemRouter = createTRPCRouter({
               durability: newDurability,
             },
           ],
-          inventoryChanges: repairUserItem.item.destroyOnUse
-            ? getInventoryQuantityChanges(
-                [repairUserItem],
-                [{ id: repairUserItem.id, quantity: repairUserItem.quantity - 1 }],
-              )
-            : [],
           message: `Repaired ${targetUserItem.item.name} by ${actualRepair} durability using ${repairUserItem.item.name}`,
         },
         readiness,
@@ -3749,7 +3746,11 @@ export const itemRouter = createTRPCRouter({
   // Use repair items to repair all items
   useRepairAll: protectedProcedure
     .meta({ mcp: { description: "Use repair kits to fix all items" } })
-    .output(userDeltaResponseSchema)
+    .output(
+      userDeltaResponseSchema.extend({
+        inventoryChanges: z.array(inventoryQuantityChangeSchema).optional(),
+      }),
+    )
     .mutation(async ({ ctx }) => {
       // Query
       const [initialUser, useritems, settings] = await Promise.all([

@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as contentImage from "@/layout/ContentImage";
-import { SlotPicker } from "@/layout/items/SlotPicker";
+import { SlotPicker as SlotPickerPart } from "@/layout/items/SlotPicker";
+import { withItemSlots } from "../../setup/itemSlots";
+
+const SlotPicker = withItemSlots(SlotPickerPart, (props) => props.userItems);
 
 beforeEach(() => {
   vi.spyOn(contentImage, "default").mockImplementation(({ alt }) => (
@@ -328,4 +331,46 @@ it("lists the potions a pouch slot takes with what they do", () => {
   expect(rowText("Full Potion")).toContain("Heal 50%");
   fireEvent.click(screen.getByRole("button", { name: "Equip Full Potion" }));
   expect(onEquip).toHaveBeenCalledWith("Full Potion", "ITEM_3");
+});
+
+const inPouch = (id: string, itemType: string, equipped: ItemSlot = "NONE") => {
+  const base = gear(id, "RARE", 50, equipped);
+  return {
+    ...base,
+    item: { ...base.item, itemType, slot: "ITEM" },
+  } as UserItemWithRelations;
+};
+
+it("explains how to use the last free place from the backpack when a pouch item fits", () => {
+  const pouch = ([1, 2, 3, 4, 5] as const).map((place) =>
+    inPouch(`Pill ${place}`, "CONSUMABLE", `ITEM_${place}`),
+  );
+  const userItems = [...pouch, inPouch("Potion", "CONSUMABLE")];
+  renderPicker({ slot: "ITEM_6", userItems });
+  expect(screen.getByText(/No accessories in your bags/)).toBeDefined();
+  expect(screen.getByText(/equip a pouch item here from your backpack/)).toBeDefined();
+  expect(screen.queryByText("0 items fit")).toBeNull();
+  expect(screen.queryByRole("list")).toBeNull();
+  cleanup();
+  renderPicker({ slot: "ITEM_6", userItems, getBlockedReason: () => "Needs a skill" });
+  expect(screen.getByText("No accessories in your bags.")).toBeDefined();
+  expect(screen.queryByText(/pouch item/)).toBeNull();
+});
+
+it("lists only accessories in the accessory's place, wherever that lies", () => {
+  const userItems = [
+    inPouch("Moon Ring", "ACCESSORY", "ITEM_4"),
+    inPouch("Sun Ring", "ACCESSORY"),
+    inPouch("Pill", "CONSUMABLE"),
+  ];
+  renderPicker({ slot: "ITEM_4", userItems });
+  expect(screen.getByRole("heading", { name: "Change Accessory" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Unequip" })).toBeDefined();
+  expect(screen.getByText("1 item fits")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Equip Sun Ring" })).toBeDefined();
+  cleanup();
+  renderPicker({ slot: "ITEM_5", userItems });
+  expect(screen.getByRole("heading", { name: "Change Pouch 4" })).toBeDefined();
+  expect(screen.getByText("1 item fits")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Equip Pill" })).toBeDefined();
 });

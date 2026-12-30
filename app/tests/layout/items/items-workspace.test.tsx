@@ -47,9 +47,15 @@ import { mockItemsWorkspaceExtras } from "../../setup/itemsWorkspace";
 
 let equip: ReturnType<typeof vi.fn>;
 let settle: () => void;
+/** What the page hands the actions of its own, and those of the open card. */
+let prepareGearChange: PrepareGearChange;
+let prepareCardChange: PrepareGearChange;
 let inspectorEquip: ReturnType<typeof vi.fn>;
 let merge: ReturnType<typeof vi.fn>;
 let sell: ReturnType<typeof vi.fn>;
+type PrepareGearChange = NonNullable<
+  Parameters<typeof itemActions.useItemActions>[0]["prepareGearChange"]
+>;
 let isEquipping = false;
 let containerWidth = 1000;
 let reportWidths: (() => void)[] = [];
@@ -100,7 +106,10 @@ beforeEach(() => {
   vi.spyOn(itemActions, "useItemActions").mockImplementation(((options: {
     useritem?: UserItemWithRelations;
     onDone: () => void;
+    prepareGearChange: PrepareGearChange;
   }) => {
+    if (options.useritem) prepareCardChange = options.prepareGearChange;
+    else prepareGearChange = options.prepareGearChange;
     if (!options.useritem) settle = options.onDone;
     return {
       equip: options.useritem ? inspectorEquip : equip,
@@ -256,6 +265,7 @@ it("shows gear on the doll and cosmetics in Look mode, on the doll and the chara
         name: "Cosmetic Axe",
         image: "https://example.com/axe.png",
         slot: "HAND",
+        itemType: "WEAPON",
         characterProfile: null,
         characterColor: null,
         characterMaterialColors: null,
@@ -1616,7 +1626,7 @@ it.each([
     "a second accessory",
     typed(gear("Old Ring", "HAND", "HAND_2"), { itemType: "ACCESSORY" }),
     typed(gear("New Ring", "HAND"), { itemType: "ACCESSORY" }),
-    "You can only equip one accessory",
+    "Unequip Old Ring first",
   ],
   [
     "a second bloodline item",
@@ -1715,16 +1725,395 @@ it("takes off or changes hands with a worn weapon that is never equipped anew", 
 
 it("counts neither the moved item nor a change of hands as a second one", () => {
   useRealInspector();
-  const ring = typed(gear("Ring", "ITEM", "ITEM_1"), { itemType: "ACCESSORY" });
+  const bomb = typed(gear("Bomb", "ITEM", "ITEM_1"), { itemType: "CONSUMABLE" });
   const shield = typed(gear("Shield", "HAND", "HAND_1"), { itemType: "ARMOR" });
-  renderWorkspace({ userItems: [ring, shield] });
+  renderWorkspace({ userItems: [bomb, shield] });
   const canMove = (slot: ItemSlot, name: string) => {
     act(() => fireEvent.click(slotOf(slot)));
     const button = screen.getByRole("button", { name: `Equip ${name}` });
     return !(button as HTMLButtonElement).disabled;
   };
-  expect(canMove("ITEM_2", "Ring")).toBe(true);
+  expect(canMove("ITEM_3", "Bomb")).toBe(true);
   expect(canMove("HAND_2", "Shield")).toBe(true);
+});
+
+const accessory = (id: string, equipped: ItemSlot = "NONE") =>
+  typed(gear(id, "ITEM", equipped), { itemType: "ACCESSORY" });
+const pouchItem = (place: number) =>
+  typed(gear(`Pill ${place}`, "ITEM", `ITEM_${place}` as ItemSlot), {
+    itemType: "CONSUMABLE",
+  });
+const nameOf = (slot: ItemSlot) => slotOf(slot).getAttribute("aria-label");
+
+it("keeps the accessory's place and the pouch in order when the accessory comes off", () => {
+  const worn = [1, 3, 5].map(pouchItem);
+  const { rerender } = renderWorkspace({
+    userItems: [...worn, accessory("Moon Ring", "ITEM_4")],
+  });
+  openChange("ITEM_4");
+  expect(slotList("Accessory")).not.toBeNull();
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Unequip" })));
+  expect(equipped()).toEqual([
+    { userItemId: "Moon Ring", expectedEquipped: "ITEM_4", slot: "ITEM_4" },
+  ]);
+  answerEquip();
+  rerender({ userItems: [...worn, accessory("Moon Ring")] });
+  // Another ITEM slot is free too, yet the list and every tile stay what they were.
+  expect(slotList("Accessory")).not.toBeNull();
+  expect(nameOf("ITEM_4")).toBe("Accessory slot, empty");
+  expect(nameOf("ITEM_5")).toBe("Pouch 4: Pill 5");
+  // A pouch place that empties does not become the accessory's either.
+  rerender({ userItems: [pouchItem(3), pouchItem(5), accessory("Moon Ring")] });
+  expect(nameOf("ITEM_1")).toBe("Pouch 1 slot, empty");
+});
+
+it("equips into a saved accessory look's free slot when reopening Items", () => {
+  const ring = accessory("Moon Ring");
+  const look = accessory("Sun Ring");
+  cosmeticState.wardrobe.data.slots = [
+    {
+      userId: "user-1",
+      slot: "ITEM_4",
+      itemId: look.itemId,
+      variantId: null,
+      item: look.item,
+      variant: null,
+    },
+  ];
+  renderWorkspace({ userItems: [...[1, 3, 5].map(pouchItem), ring] });
+  expect(nameOf("ITEM_4")).toBe("Accessory slot, empty");
+  openChange("ITEM_4");
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Equip Moon Ring" })));
+  expect(equipped()[0]).toMatchObject({ userItemId: "Moon Ring", slot: "ITEM_4" });
+});
+
+it("equips from the accessory's list and with E into the slot shown for it", () => {
+  const ring = accessory("Moon Ring");
+  renderWorkspace({ userItems: [pouchItem(1), ring, pill] });
+  openChange("ITEM_6");
+  const list = within(slotList("Accessory")!);
+  expect(list.queryByRole("button", { name: "Equip Chakra Pill" })).toBeNull();
+  act(() => fireEvent.click(list.getByRole("button", { name: "Equip Moon Ring" })));
+  const equipRing = {
+    userItemId: "Moon Ring",
+    expectedEquipped: "NONE",
+    slot: "ITEM_6",
+    expectsEmptySlot: true,
+  };
+  expect(equipped()).toEqual([equipRing]);
+  act(() => equip.mock.calls[0]?.[1]?.onSettled?.());
+  openChange("ITEM_3");
+  const pouch = within(slotList("Pouch 3")!);
+  expect(pouch.queryByRole("button", { name: "Equip Moon Ring" })).toBeNull();
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Close Change item" })));
+  act(() => card("Moon Ring").focus());
+  pressKey("e");
+  expect(equipped()[1]).toEqual(equipRing);
+  act(() => equip.mock.calls[1]?.[1]?.onSettled?.());
+  act(() => card("Chakra Pill").focus());
+  pressKey("e");
+  expect(equipped()[2]).toMatchObject({
+    userItemId: "Chakra Pill",
+    slot: "ITEM_5",
+    expectsEmptySlot: true,
+  });
+});
+
+it("drags an accessory only to its place and a pouch item only to the pouch", () => {
+  renderWorkspace({ userItems: [pouchItem(1), accessory("Moon Ring"), pill] });
+  const isLit = (slot: ItemSlot) => slotOf(slot).className.includes("ring-green-600");
+  const drag = (name: string) =>
+    act(() => {
+      fireEvent.dragStart(card(name), {
+        dataTransfer: { setData: vi.fn(), effectAllowed: "" },
+      });
+    });
+  drag("Moon Ring");
+  expect([isLit("ITEM_1"), isLit("ITEM_6"), isLit("ITEM_3")]).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  act(() => void fireEvent.dragEnd(card("Moon Ring")));
+  drag("Chakra Pill");
+  expect([isLit("ITEM_1"), isLit("ITEM_6"), isLit("ITEM_3")]).toEqual([
+    true,
+    false,
+    true,
+  ]);
+});
+
+const sixPills = [1, 2, 3, 4, 5, 6].map(pouchItem);
+/** Everything the six wear but the third, whose potion is back in the bag. */
+const withoutThird = sixPills.map((ui) =>
+  ui.id === "Pill 3" ? { ...ui, equipped: "NONE" as const } : ui,
+);
+const inThird = (id: string) => (ui: UserItemWithRelations) =>
+  ui.id === id ? { ...ui, equipped: "ITEM_3" as const } : ui;
+
+it("keeps the pouch list after unequipping until Auto equip fills it with an accessory", () => {
+  const ring = accessory("Moon Ring");
+  const { rerender } = renderWorkspace({ userItems: [...sixPills, ring] });
+  openChange("ITEM_3");
+  unequipListed();
+  const free = [...withoutThird, ring];
+  rerender({ userItems: free });
+  const list = () => within(slotList("Pouch 3")!);
+  expect(nameOf("ITEM_3")).toBe("Pouch 3 slot, empty");
+  expect(nameOf("ITEM_6")).toBe("Pouch 6: Pill 6");
+  // Both kinds go in the free place, each with the shown slot.
+  for (const name of ["Pill 3", "Moon Ring"]) {
+    act(() => fireEvent.click(list().getByRole("button", { name: `Equip ${name}` })));
+    expect(equipped().at(-1)).toMatchObject({ userItemId: name, slot: "ITEM_3" });
+    answerEquip(false);
+  }
+  rerender({ userItems: free.map(inThird("Pill 3")) });
+  expect(nameOf("ITEM_3")).toBe("Pouch 3: Pill 3");
+  rerender({ userItems: free });
+  expect(slotList("Pouch 3")).not.toBeNull();
+  // Auto equip changes the slot outside the open list.
+  rerender({ userItems: free.map(inThird("Moon Ring")) });
+  expect(nameOf("ITEM_3")).toBe("Accessory: Moon Ring");
+  expect(itemPanel()).toBeNull();
+  expect(nameOf("ITEM_6")).toBe("Pouch 5: Pill 6");
+});
+
+/** The server's answer to the last equip: it goes on, or it refuses. */
+const answerEquip = (isAccepted = true) => {
+  const [input, options] = equip.mock.calls.at(-1)!;
+  act(() => {
+    if (isAccepted) prepareGearChange(input)();
+    options?.onSettled?.();
+  });
+};
+const onLoadout = (itemLoadout: string) =>
+  ({ ...(player as object), itemLoadout }) as never;
+/** Presses Unequip in the open list and lets the server answer. */
+const unequipListed = (isAccepted = true) => {
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Unequip" })));
+  answerEquip(isAccepted);
+};
+/** The first potions of the six still worn, the others in the bag. */
+const firstPills = (count: number) =>
+  sixPills.map((ui, index) =>
+    index < count ? ui : { ...ui, equipped: "NONE" as const },
+  );
+
+it("follows fresh gear after opening on cached gear", () => {
+  const { rerender } = renderWorkspace({ userItems: sixPills });
+  rerender({ userItems: withoutThird });
+  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+  rerender({ userItems: [accessory("Moon Ring", "ITEM_2")] });
+  expect(nameOf("ITEM_2")).toBe("Accessory: Moon Ring");
+});
+
+it.each(["the plain list", "a list beside a card"])(
+  "closes %s of a pouch place with a loadout switch, whose gear comes later",
+  (kind) => {
+    const { rerender } = renderWorkspace({
+      userItems: [...sixPills, pill],
+      userData: onLoadout("one"),
+    });
+    openChange("ITEM_3");
+    const hasCard = kind !== "the plain list";
+    if (hasCard)
+      act(() =>
+        fireEvent.click(screen.getByRole("button", { name: "Details of Chakra Pill" })),
+      );
+    rerender({ userItems: [...sixPills, pill], userData: onLoadout("two") });
+    rerender({ userItems: [...withoutThird, pill], userData: onLoadout("two") });
+    expect(slotList("Pouch 3")).toBeNull();
+    expect(slotList("Accessory")).toBeNull();
+    expect(!!itemPanel()).toBe(hasCard);
+    expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+    // Going back does not bring the list back.
+    rerender({ userItems: [...sixPills, pill], userData: onLoadout("one") });
+    expect(slotList("Pouch 3")).toBeNull();
+  },
+);
+
+it("keeps six pouch places when a potion leaves by its card, for this loadout alone", () => {
+  useRealInspector();
+  const { rerender } = renderWorkspace({
+    userItems: sixPills,
+    userData: onLoadout("one"),
+  });
+  rerender({ userData: onLoadout("two") });
+  openChange("ITEM_3");
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Details of Pill 3" })));
+  act(() => prepareCardChange({ userItemId: "Pill 3" })());
+  const left = sixPills.filter((ui) => ui.id !== "Pill 3");
+  rerender({ userItems: left, userData: onLoadout("two") });
+  expect(slotList("Pouch 3")).not.toBeNull();
+  expect(nameOf("ITEM_3")).toBe("Pouch 3 slot, empty");
+  expect(nameOf("ITEM_6")).toBe("Pouch 6: Pill 6");
+  // Another loadout with the same gear, and this one again.
+  for (const loadout of ["one", "two"]) {
+    rerender({ userItems: left, userData: onLoadout(loadout) });
+    expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+  }
+});
+
+it("closes the list of an accessory equipped from it once its slot is pouch again", () => {
+  const ring = accessory("Moon Ring");
+  const { rerender } = renderWorkspace({ userItems: [...sixPills, ring] });
+  openChange("ITEM_3");
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Equip Moon Ring" })));
+  answerEquip();
+  rerender({ userItems: [...withoutThird, ring].map(inThird("Moon Ring")) });
+  expect(slotList("Accessory")).not.toBeNull();
+  // Everything unequipped puts the accessory place elsewhere.
+  rerender({ userItems: [...firstPills(0), ring] });
+  expect(nameOf("ITEM_3")).toBe("Pouch 3 slot, empty");
+  expect(itemPanel()).toBeNull();
+});
+
+it("remembers an unequip only for the loadout it was sent in", () => {
+  const { rerender } = renderWorkspace({
+    userItems: sixPills,
+    userData: onLoadout("one"),
+  });
+  openChange("ITEM_3");
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Unequip" })));
+  const accept = prepareGearChange(equip.mock.calls.at(-1)![0]);
+  rerender({ userData: onLoadout("two") });
+  act(() => accept());
+  rerender({ userItems: withoutThird, userData: onLoadout("two") });
+  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+});
+
+it("remembers nothing when a loose item is sold beside six worn ones", () => {
+  useRealInspector();
+  const { rerender } = renderWorkspace({ userItems: [...sixPills, pill] });
+  act(() => fireEvent.click(card("Chakra Pill")));
+  act(() => prepareCardChange({ userItemId: "Chakra Pill" })());
+  rerender({ userItems: withoutThird });
+  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+});
+
+it.each(["shown", "hidden"])(
+  "leaves focus and scroll alone when a loadout switch closes the list beside a card, character %s",
+  (character) => {
+    const scrollIntoView = vi.fn();
+    const restoreScroll = swapProperty(
+      HTMLElement.prototype,
+      "scrollIntoView",
+      scrollIntoView,
+    );
+    try {
+      const { rerender } = renderWorkspace({
+        userItems: [...sixPills, pill],
+        userData: onLoadout("one"),
+        renderGearActions: (_place, toggle) => (
+          <>
+            <button type="button">Loadout</button>
+            {toggle}
+          </>
+        ),
+      });
+      if (character === "hidden")
+        act(() =>
+          fireEvent.click(screen.getByRole("button", { name: "Hide character panel" })),
+        );
+      openChange("ITEM_3");
+      act(() =>
+        fireEvent.click(screen.getByRole("button", { name: "Details of Chakra Pill" })),
+      );
+      const loadout = screen.getByRole("button", { name: "Loadout" });
+      act(() => loadout.focus());
+      scrollIntoView.mockClear();
+      rerender({ userData: onLoadout("two") });
+      expect(slotList("Pouch 3")).toBeNull();
+      expect(
+        screen.getByRole("region", { name: "Inspecting Chakra Pill" }),
+      ).toBeDefined();
+      expect(document.activeElement === loadout).toBe(true);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      restoreScroll();
+    }
+  },
+);
+
+it("has an accessory place again once everything is unequipped, down from any number", () => {
+  const { rerender } = renderWorkspace({ userItems: sixPills });
+  for (const left of [5, 4, 3, 2, 1]) {
+    openChange(`ITEM_${left + 1}` as ItemSlot);
+    unequipListed();
+    rerender({ userItems: firstPills(left) });
+    act(() =>
+      fireEvent.click(screen.getByRole("button", { name: "Close Change item" })),
+    );
+  }
+  expect(nameOf("ITEM_6")).toBe("Pouch 6 slot, empty");
+  rerender({ userItems: firstPills(0) });
+  expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
+  // And keeps it with the next potion.
+  rerender({ userItems: firstPills(1) });
+  expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
+});
+
+it("closes the pouch list on a remote gear change after a refused unequip", () => {
+  const { rerender } = renderWorkspace({ userItems: sixPills });
+  openChange("ITEM_3");
+  unequipListed(false);
+  expect(slotList("Pouch 3")).not.toBeNull();
+  expect(nameOf("ITEM_3")).toBe("Pouch 3: Pill 3");
+  // Gear changed elsewhere is laid out as on opening the page.
+  rerender({ userItems: withoutThird });
+  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+  expect(itemPanel()).toBeNull();
+});
+
+it("keeps the list of a slot an accessory was put in when that comes off again", () => {
+  const ring = accessory("Moon Ring");
+  const free = [...withoutThird, ring];
+  const { rerender } = renderWorkspace({ userItems: [...sixPills, ring] });
+  openChange("ITEM_3");
+  unequipListed();
+  rerender({ userItems: free });
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Equip Moon Ring" })));
+  answerEquip();
+  rerender({ userItems: free.map(inThird("Moon Ring")) });
+  expect(slotList("Accessory")).not.toBeNull();
+  unequipListed();
+  rerender({ userItems: free });
+  expect(slotList("Accessory")).not.toBeNull();
+  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+});
+
+it("keeps a pouch list when its potion is sent to the empty accessory place", () => {
+  const five = sixPills.filter((ui) => ui.id !== "Pill 3");
+  renderWorkspace({ userItems: [...five, pill, accessory("Moon Ring")] });
+  openChange("ITEM_2");
+  act(() =>
+    fireEvent.click(screen.getByRole("button", { name: "Details of Chakra Pill" })),
+  );
+  act(() => fireEvent.click(slotOf("ITEM_3")));
+  expect(slotList("Pouch 2")).not.toBeNull();
+  expect(slotOf("ITEM_3").getAttribute("aria-current")).toBe("true");
+  // The listed slot is also a target while the card points elsewhere.
+  act(() => fireEvent.click(slotOf("ITEM_2")));
+  expect(slotList("Pouch 2")).not.toBeNull();
+  expect(slotOf("ITEM_2").getAttribute("aria-current")).toBe("true");
+  // Another pouch place still takes the list along.
+  act(() => fireEvent.click(slotOf("ITEM_4")));
+  expect(slotList("Pouch 3")).not.toBeNull();
+});
+
+it("lets the player pick what an accessory replaces among six other items", () => {
+  useRealInspector();
+  const full = [1, 2, 3, 4, 5, 6].map(pouchItem);
+  renderWorkspace({ userItems: [...full, accessory("Moon Ring")] });
+  expect(document.querySelector("[aria-label^=Accessory]")).toBeNull();
+  expect(nameOf("ITEM_6")).toBe("Pouch 6: Pill 6");
+  act(() => fireEvent.click(card("Moon Ring")));
+  expect(screen.getByText(/Pick the slot this should replace/)).toBeDefined();
+  act(() => fireEvent.click(slotOf("ITEM_3")));
+  act(() => document.querySelector<HTMLElement>('[data-card-action="equip"]')?.click());
+  expect(equipped()).toEqual([
+    { userItemId: "Moon Ring", expectedEquipped: "NONE", slot: "ITEM_3" },
+  ]);
 });
 
 it("returns the focus to a cosmetic's tile after inspecting it from its menu", async () => {
@@ -2477,16 +2866,18 @@ it(
       act(() => fireEvent.click(card("Chakra Pill")));
       const slots = [...wornStrip()!.querySelectorAll<HTMLElement>("[data-slot]")];
       expect(slots.map((slot) => slot.dataset.slot)).toEqual([
+        "ITEM_6",
         "ITEM_1",
         "ITEM_2",
         "ITEM_3",
         "ITEM_4",
         "ITEM_5",
-        "ITEM_6",
       ]);
-      for (const slot of slots) expect(slot.className).toContain("ring-green-600");
-      // The free place the card fills, as a purchase or key would.
-      expect(stripSlot("ITEM_6").getAttribute("aria-current")).toBe("true");
+      // The first place is the accessory's; the pill goes in the pouch beside it.
+      for (const [index, slot] of slots.entries())
+        expect(slot.className.includes("ring-green-600")).toBe(index > 0);
+      // The last free pouch place, which the card fills.
+      expect(stripSlot("ITEM_5").getAttribute("aria-current")).toBe("true");
     }),
   20_000,
 );

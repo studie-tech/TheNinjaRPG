@@ -35,6 +35,7 @@ export const cosmeticSlotRelation = {
         name: true,
         image: true,
         slot: true,
+        itemType: true,
         characterProfile: true,
         characterColor: true,
         characterMaterialColors: true,

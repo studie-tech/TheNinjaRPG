@@ -12,11 +12,17 @@ import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import type { HotkeyTarget } from "@/layout/HotkeyControls";
 import { HotkeyCaptureDialog } from "@/layout/HotkeyControls";
-import { ItemContextMenu } from "@/layout/items/ItemContextMenu";
+import { ItemContextMenu as ItemContextMenuPart } from "@/layout/items/ItemContextMenu";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { withItemSlots } from "../../setup/itemSlots";
+
+const ItemContextMenu = withItemSlots(
+  ItemContextMenuPart,
+  (props) => props.allUserItems,
+);
 
 const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
 
@@ -157,7 +163,6 @@ it("offers the backpack actions an item supports", () => {
     "Pouch 3 Empty",
     "Pouch 4 Empty",
     "Pouch 5 Empty",
-    "Pouch 6 Empty",
     "Merge stacks",
     "Split stack…",
     "Variants…",
@@ -192,6 +197,47 @@ it("equip in a chosen slot calls equip with that slot", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Pouch 2 Empty" }));
   });
   expect(onEquip).toHaveBeenCalledWith("Healing Salve", "ITEM_2");
+});
+
+it("names the accessory's empty place for a potion whose pouch is full", () => {
+  const pouch = ([1, 2, 3, 4, 5] as const).map((place) =>
+    userItem({ id: `Pill ${place}`, equipped: `ITEM_${place}` }),
+  );
+  const { onEquip } = renderMenu(salve, { allUserItems: [salve, ...pouch] });
+  openMenu("Healing Salve");
+  expect(menuItems()).toContain("Pouch 5 Replaces");
+  act(() => {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Empty accessory slot" }));
+  });
+  expect(onEquip).toHaveBeenCalledWith("Healing Salve", "ITEM_6");
+});
+
+it("offers an accessory its one place, taken or not", () => {
+  const ring = userItem({ id: "Ring", itemType: "ACCESSORY" });
+  const { onEquip } = renderMenu(ring);
+  openMenu("Ring");
+  expect(screen.getByText("Equip as")).toBeDefined();
+  expect(menuItems()).toEqual(["Inspect", "Accessory Empty", "Sell…"]);
+  act(() => {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Accessory Empty" }));
+  });
+  expect(onEquip).toHaveBeenCalledWith("Ring", "ITEM_6");
+  cleanup();
+  const necklace = userItem({
+    id: "Necklace",
+    itemType: "ACCESSORY",
+    equipped: "ITEM_4",
+  });
+  renderMenu(ring, {
+    allUserItems: [ring, necklace, ...worn],
+    getBlockedReason: () => "Unequip Necklace first",
+  });
+  openMenu("Ring");
+  const entry = screen.getByRole("menuitem", {
+    name: "Accessory Unequip Necklace first",
+  });
+  expect(within(entry).getByText("Unequip Necklace first")).toBeDefined();
+  expect(entry.getAttribute("aria-disabled")).toBe("true");
 });
 
 it.each([

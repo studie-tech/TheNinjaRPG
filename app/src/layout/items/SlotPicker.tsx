@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
+import { useItemSlots } from "@/hooks/useItemSlots";
 import DurabilityBar from "@/layout/DurabilityBar";
 import { CHOSEN, SHEET_HEAD } from "@/layout/items/controls";
 import { ART_LABEL, FavoriteMark, ItemArt, NEW_TAG } from "@/layout/items/ItemCard";
@@ -23,7 +24,7 @@ import {
   shortDifferences,
   shownEffectRows,
 } from "@/libs/itemStats";
-import { rankSlotCandidates, slotName } from "@/libs/itemsPage";
+import { inSlot, offeredSlots, rankSlotCandidates, slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -45,9 +46,20 @@ export function SlotPicker({
   onClose,
   isPending = false,
 }: SlotPickerProps) {
-  const label = slotName(slot);
+  const itemSlots = useItemSlots();
+  const label = slotName(slot, itemSlots);
   const current = userItems.find((ui) => ui.equipped === slot);
-  const candidates = rankSlotCandidates(userItems, slot, getBlockedReason);
+  const candidates = rankSlotCandidates(userItems, slot, getBlockedReason, itemSlots);
+  const noAccessories = slot === itemSlots.accessorySlot && candidates.length === 0;
+  const canEquipFromBackpack =
+    noAccessories &&
+    !current &&
+    userItems.some(
+      (ui) =>
+        ui.equipped === "NONE" &&
+        offeredSlots(ui.item, itemSlots).includes(slot) &&
+        !getBlockedReason(ui, slot),
+    );
 
   return (
     <section
@@ -59,9 +71,11 @@ export function SlotPicker({
         <h2 className="text-scaled-18/22 font-bold">
           <span className="sr-only">Change</span> {label}
         </h2>
-        <span className="text-muted-foreground text-scaled-13">
-          {candidates.length === 1 ? "1 item fits" : `${candidates.length} items fit`}
-        </span>
+        {!noAccessories && (
+          <span className="text-muted-foreground text-scaled-13">
+            {candidates.length === 1 ? "1 item fits" : `${candidates.length} items fit`}
+          </span>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -137,7 +151,7 @@ export function SlotPicker({
                 >
                   {equippedIn && (
                     <span className="text-muted-foreground">
-                      Worn in {slotName(equippedIn)}
+                      Worn {inSlot(equippedIn, itemSlots)}
                     </span>
                   )}
                   {isSwap ? (
@@ -160,7 +174,11 @@ export function SlotPicker({
         </ul>
       ) : (
         <p className="text-muted-foreground text-scaled-13/18 py-[16px] text-center">
-          Nothing in your bags fits this slot
+          {noAccessories
+            ? "No accessories in your bags."
+            : "Nothing in your bags fits this slot"}
+          {canEquipFromBackpack &&
+            " You can equip a pouch item here from your backpack."}
         </p>
       )}
     </section>

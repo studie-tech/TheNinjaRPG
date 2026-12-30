@@ -19,7 +19,7 @@ import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
 import { resolveItemSprite } from "@/libs/characterSprites/appearance";
 import { cosmeticSlotsForItem, findFreeEquipSlot } from "@/libs/item";
-import { slotName } from "@/libs/itemsPage";
+import { characterSlotName, itemPlaceName } from "@/libs/itemsPage";
 
 /** Try on the listed design without a purchase, unlock or change to the saved outfit. */
 export function ShopItemPreview({ item }: { item: PreviewItem }) {
@@ -87,7 +87,7 @@ function TryOnOutfit({ item }: { item: PreviewItem }) {
     <>
       <CharacterPreview
         className="w-full"
-        label={slotName(equipped)}
+        label={item.slot === "ITEM" ? itemPlaceName(item) : characterSlotName(equipped)}
         user={{
           ...user,
           items: [...(hideGear ? [] : otherGear), { equipped, item }],

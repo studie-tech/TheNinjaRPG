@@ -99,6 +99,12 @@ it("names a place only for an item that can be equipped", () => {
   expect(summaryOf({ ...scroll, maxEquips: 0 })).not.toContain("Pouch");
 });
 
+it("says once that an accessory is one", () => {
+  const text = summaryOf({ itemType: "ACCESSORY", effects: [], maxEquips: 1 });
+  expect(text?.match(/Accessory/g)).toHaveLength(1);
+  expect(text).not.toContain("Pouch");
+});
+
 it("calls a card pack by its name on the card", () => {
   const text = summaryOf({ id: KESSEN_PACK_IDS.paper, itemType: "CONSUMABLE" });
   expect(text).toContain("Card pack");

@@ -6,6 +6,7 @@ import { Fragment } from "react";
 import type { ItemRarity, ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
 import { useItemDrag } from "@/hooks/useItemDrag";
+import { useItemSlots } from "@/hooks/useItemSlots";
 import {
   ART_LABEL,
   DRAGGED_TILE,
@@ -13,16 +14,13 @@ import {
   USER_ITEM_DRAG_TYPE,
 } from "@/layout/items/ItemCard";
 import { SlotOutline } from "@/layout/items/SlotOutline";
-import {
-  applyActiveVariant,
-  compatibleEquipSlots,
-  showsItemLevelBadge,
-} from "@/libs/item";
-import { slotName } from "@/libs/itemsPage";
+import { applyActiveVariant, showsItemLevelBadge } from "@/libs/item";
+import { characterSlotName, type ItemSlotLayout, slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
- * The character with its nine gear slots and, below, the battle pouch, in five layouts:
+ * The character with its nine gear slots and, below, the battle pouch with the accessory in
+ * its first place, in five layouts:
  * - `doll`: armor down the left, hands, thrown and keystone down the right, the character
  *   in between;
  * - `board`: a small character with the slots beside it, for phones and wherever the figure
@@ -55,12 +53,15 @@ export function EquipmentFigure({
   const draggedId = useItemDrag((drag) => drag.sourceId);
   // The fitting slot under the dragged item stands out from the other fitting ones.
   const dropSlot = dropTargets?.find((slot) => slot === dragPlace);
+  const itemSlots = useItemSlots();
+  const itemEntries = itemSlotEntries(itemSlots);
   const slotTile = ({ slot, label }: SlotEntry, size: TileSize) => {
     const userItem = userItems.find((ui) => ui.equipped === slot);
     if (look) return lookTile({ slot, label }, size, userItem);
     const isTarget = dropTargets?.includes(slot) ?? false;
     const isFit = fitSlots?.includes(slot) ?? false;
     const isDimmed = !!dropTargets && !isTarget;
+    const isAccessory = slot === itemSlots.accessorySlot;
     const tile = (
       <button
         key={slot}
@@ -117,18 +118,23 @@ export function EquipmentFigure({
             hotkey={hotkeys?.[userItem.itemId]}
             warning={masteryWarning(userItem)}
             size={size}
+            isAccessory={isAccessory}
           />
         ) : (
           <>
             <SlotOutline
               slot={slot}
+              isAccessory={isAccessory}
               className={size === "pouch" ? "mb-[8px] h-[54%] w-[54%]" : undefined}
             />
             {size === "pouch" && (
               // The pouch has no names under its slots, so an empty one says its own.
               <span
                 aria-hidden
-                className="text-muted-foreground text-scaled-10 leading-scaled-11 absolute inset-x-0 bottom-[3px] text-center"
+                className={cn(
+                  "text-muted-foreground text-scaled-10 leading-scaled-11 absolute inset-x-0 bottom-[3px] text-center",
+                  isAccessory && LONG_NAME,
+                )}
               >
                 {label}
               </span>
@@ -253,9 +259,9 @@ export function EquipmentFigure({
   if (layout === "rail") {
     return (
       <div className="flex flex-1 flex-col items-center justify-between gap-[3px] pointer-coarse:gap-[8px]">
-        {[...ARMOR_SLOTS, ...HAND_SLOTS].map((entry) => slotTile(entry, "rail"))}
+        {CHARACTER_SLOTS.map((entry) => slotTile(entry, "rail"))}
         <span aria-hidden className="bg-input h-px w-[40px] shrink-0" />
-        {POUCH_SLOTS.map((entry) => slotTile(entry, "rail"))}
+        {itemEntries.map((entry) => slotTile(entry, "rail"))}
       </div>
     );
   }
@@ -263,7 +269,7 @@ export function EquipmentFigure({
     <section aria-label="Battle pouch" className="flex flex-col gap-[6px]">
       <h3 className="text-foreground text-scaled-13/16 font-bold">Battle pouch</h3>
       <div className="grid grid-cols-[repeat(6,minmax(0,56px))] justify-between gap-x-[6px]">
-        {POUCH_SLOTS.map((entry) => slotTile(entry, "pouch"))}
+        {itemEntries.map((entry) => slotTile(entry, "pouch"))}
       </div>
     </section>
   );
@@ -363,11 +369,14 @@ function EquippedTileContent({
   hotkey,
   warning,
   size,
+  isAccessory,
 }: {
   userItem: UserItemWithRelations;
   hotkey: string | undefined;
   warning: string | undefined;
   size: TileSize;
+  /** Worn in the accessory place, which a small ring marks among the pouch's items. */
+  isAccessory: boolean;
 }) {
   const { item } = userItem;
   const look = applyActiveVariant(userItem as UserItemWithVariants);
@@ -400,6 +409,20 @@ function EquippedTileContent({
       {size !== "pouch" && !isTiny && showsItemLevelBadge(item) && (
         <span className={cn(ART_LABEL, "bottom-[6px] left-[5px]")}>
           Lv {userItem.level}
+        </span>
+      )}
+      {isAccessory && !(isTiny && userItem.quantity > 1) && (
+        // The corner the pouch leaves free, as it shows no level. The rail's tiles have no
+        // room for it beside a stack size.
+        <span
+          data-accessory-mark
+          className="absolute bottom-[6px] left-[4px] z-10 flex h-[14px] w-[14px] items-center justify-center rounded-full bg-black/60"
+        >
+          <SlotOutline
+            slot={userItem.equipped}
+            isAccessory
+            className="h-[10px] w-[10px] fill-white/90"
+          />
         </span>
       )}
       {userItem.quantity > 1 && (
@@ -452,24 +475,41 @@ const slotNote = (userItem: UserItemWithRelations) => {
   return durability < 50 ? `durability ${durability}%` : "";
 };
 
-const slotEntry = (slot: ItemSlot): SlotEntry => ({ slot, label: slotName(slot) });
+const slotEntry = (slot: ItemSlot, itemSlots: ItemSlotLayout): SlotEntry => ({
+  slot,
+  label: slotName(slot, itemSlots),
+});
+
+const characterEntry = (slot: ItemSlot): SlotEntry => ({
+  slot,
+  label: characterSlotName(slot),
+});
 
 /** Armor, top to bottom. */
 const ARMOR_SLOTS = (["HEAD", "CHEST", "WAIST", "LEGS", "FEET"] as const).map(
-  slotEntry,
+  characterEntry,
 );
 
 /** Weapons, thrown item and keystone, top to bottom. */
-const HAND_SLOTS = (["HAND_1", "HAND_2", "THROWN", "KEYSTONE"] as const).map(slotEntry);
+const HAND_SLOTS = (["HAND_1", "HAND_2", "THROWN", "KEYSTONE"] as const).map(
+  characterEntry,
+);
 
-/** The battle pouch, in key order. */
-const POUCH_SLOTS = compatibleEquipSlots("ITEM").map(slotEntry);
+/** The nine slots around the character, in reading order. */
+export const CHARACTER_SLOTS: SlotEntry[] = [...ARMOR_SLOTS, ...HAND_SLOTS];
 
-/** Every slot with its label, in reading order: armor, hands, then the pouch. */
-export const EQUIPMENT_LAYOUT: SlotEntry[] = [
-  ...ARMOR_SLOTS,
-  ...HAND_SLOTS,
-  ...POUCH_SLOTS,
+/** The accessory place, while there is one, then the battle pouch, as they are shown. */
+const itemSlotEntries = (itemSlots: ItemSlotLayout): SlotEntry[] => {
+  const { accessorySlot, pouchSlots } = itemSlots;
+  return [...(accessorySlot ? [accessorySlot] : []), ...pouchSlots].map((slot) =>
+    slotEntry(slot, itemSlots),
+  );
+};
+
+/** Every slot with its label, in reading order: armor, hands, accessory, then the pouch. */
+export const equipmentLayout = (itemSlots: ItemSlotLayout): SlotEntry[] => [
+  ...CHARACTER_SLOTS,
+  ...itemSlotEntries(itemSlots),
 ];
 
 /** Every slot's button: the picture or outline fills it, rings mark it. */
@@ -479,6 +519,13 @@ const SLOT_TILE =
 /** The word across a slot's foot in Look mode: what the character shows there. */
 const LOOK_BAND =
   "absolute inset-x-0 bottom-0 z-10 bg-black/80 text-center text-scaled-11 leading-scaled-15 font-semibold text-white";
+
+/**
+ * "Accessory" in a pouch tile: set a little closer, and where large text leaves it no room
+ * it wraps out of its one line, so the outline stands alone instead of a cut word.
+ */
+const LONG_NAME =
+  "flex h-[calc(11px*var(--font-scale,1))] flex-wrap content-start justify-center overflow-hidden tracking-[-0.6px] before:h-full before:w-0 before:content-['']";
 
 const EMPTY_TILE = "bg-foreground/[0.08] hover:bg-foreground/[0.13]";
 

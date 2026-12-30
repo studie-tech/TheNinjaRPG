@@ -7,6 +7,7 @@ import {
   getInventoryDurabilities,
   getInventoryQuantities,
   getSoldInventory,
+  isStackDepleted,
 } from "@/deltas/item";
 import type { Item, UserItemWithRelations } from "@/drizzle/schema";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
@@ -28,13 +29,16 @@ import type { CardPackReveal } from "@/validators/weightedCache";
  * confirmed success, while actions with settlement handlers also dismiss after rejection.
  * Inventory reconciliation after confirmed writes runs in the background, so the pressed
  * control is released as soon as the server answers. `onPackReveal` receives the reveal
- * of an opened Kessen card pack in place of the reward toast.
+ * of an opened Kessen card pack in place of the reward toast. `prepareGearChange` is called
+ * when sending an equip, sale or item use. The callback runs before the inventory changes
+ * on a successful equip or sale, or when the stack runs out.
  */
 export const useItemActions = ({
   useritem,
   onDone,
   onPackReveal,
   onEvolutionResult,
+  prepareGearChange,
 }: {
   useritem: UserItemWithRelations | undefined;
   onDone: () => void;
@@ -42,6 +46,7 @@ export const useItemActions = ({
     result: MutationFeedback & { actionNotice?: string; announcements?: string[] },
   ) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
+  prepareGearChange?: PrepareGearChange;
 }) => {
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const utils = api.useUtils();
@@ -97,17 +102,20 @@ export const useItemActions = ({
     inventoryQuery: "getUserItemsWithVariants",
     onSettled,
     onPackReveal,
+    prepareGearChange,
   });
 
   const { mutate: sell, isPending: isSelling } = api.item.sellUserItem.useMutation({
-    onMutate: () => ({
+    onMutate: (input) => ({
       inventory: prepareInventoryUpdate(),
       user: prepareUserUpdate(),
       itemType: useritem?.item.itemType,
+      onAccepted: prepareGearChange?.(input),
     }),
     onSuccess: async (data, input, context) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
+        context.onAccepted?.();
         await Promise.all([
           updateInventory(
             (rows) => getSoldInventory(rows, input.userItemId),
@@ -136,13 +144,17 @@ export const useItemActions = ({
   });
 
   const { mutate: equip, isPending: isEquipping } = api.item.toggleEquip.useMutation({
-    onMutate: prepareInventoryUpdate,
+    onMutate: (input) => ({
+      inventory: prepareInventoryUpdate(),
+      onAccepted: prepareGearChange?.(input),
+    }),
     onSuccess: async (data, _input, context) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
+        context.onAccepted?.();
         await updateInventory(
           (rows) => getEquippedInventory(rows, data.equipmentChanges),
-          context,
+          context.inventory,
         );
       } else if (data.isInventoryStale) {
         await invalidateInventory();
@@ -176,15 +188,18 @@ export const useItemActions = ({
 
   const { mutate: repairWithKit, isPending: isUsingRepairItem } =
     repairWithKitProcedure.useMutation({
-      onMutate: () => ({
+      onMutate: ({ repairItemId }) => ({
         inventory: prepareInventoryUpdate(),
         user: prepareUserUpdate(),
+        onDepleted: prepareGearChange?.({ userItemId: repairItemId }),
       }),
-      onSuccess: async (data, _variables, context) => {
+      onSuccess: async (data, { repairItemId }, context) => {
         showMutationToast(data, { hideSuccess: true });
         if (data.userRecovery && !data.success)
           void updateUser(data, { revision: context.user });
         if (data.success) {
+          if (isStackDepleted(data.inventoryChanges, repairItemId))
+            context.onDepleted?.();
           onDone();
           await updateUser(data, { revision: context.user });
           void updateInventory(
@@ -304,12 +319,15 @@ export const useConsumeItem = ({
   onSettled,
   onHealingProfile,
   onPackReveal,
+  prepareGearChange,
 }: {
   useritem: { item: Pick<Item, "itemType" | "effects"> } | undefined;
   inventoryQuery: "getUserItems" | "getUserItemsWithVariants";
   onSettled: () => void;
   onHealingProfile?: (isCurrent: boolean) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
+  /** As for `useItemActions`, for a stack's last item. */
+  prepareGearChange?: PrepareGearChange;
 }) => {
   // Selecting the id alone keeps the travel map from rendering on every move.
   const {
@@ -326,9 +344,18 @@ export const useConsumeItem = ({
     onMutate: (variables) => ({
       userRevision: prepareUserUpdate(),
       consumption: prepareConsumptionUpdate(variables.userItemId),
+      onDepleted: prepareGearChange?.(variables),
     }),
     onSuccess: async (data, variables, context) => {
       finishItemConsumeRequest(userId ?? "", variables.userItemId);
+      // Another tab can change a stack between selection and consumption.
+      if (
+        data.success &&
+        context.onDepleted &&
+        (isStackDepleted(data.inventoryChanges, variables.userItemId) ??
+          variables.expectedQuantity === 1)
+      )
+        context.onDepleted();
       const packReveal = data.success ? data.kessenReveal : undefined;
       if (packReveal && onPackReveal) {
         onPackReveal(packReveal);
@@ -410,3 +437,6 @@ export const useConsumeItem = ({
 
 /** Subscribe item actions to account identity without observing unrelated profile fields. */
 const selectUserId = (user: NonNullable<UserWithRelations>) => user.userId;
+
+/** Capture the current slot layout for an item and apply it once its change is confirmed. */
+export type PrepareGearChange = (input: { userItemId: string }) => () => void;

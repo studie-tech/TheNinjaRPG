@@ -4,14 +4,16 @@ import { CircleDollarSign, Wrench, Zap } from "lucide-react";
 import type React from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { getEquippedInventory } from "@/deltas/item";
+import { getEquippedInventory, isStackDepleted } from "@/deltas/item";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import type { PrepareGearChange } from "@/hooks/useItemActions";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Confirm from "@/layout/Confirm";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import { MAIN_ACTION } from "@/layout/items/controls";
+import { isPouchOnly } from "@/libs/itemsPage";
 import { calcRepairAllCost, calculateKitsToUse, getRepairKits } from "@/libs/repair";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -25,7 +27,13 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
  * decides the shape: the head of the character panel, the loadout alone over the phone's
  * strip of slots, or everything in the page's top row beside the slot rail.
  */
-export function GearActions({ userData, userItems, place, toggle }: GearActionsProps) {
+export function GearActions({
+  userData,
+  userItems,
+  place,
+  toggle,
+  prepareGearChange,
+}: GearActionsProps) {
   const actionFeedback = useMutationFeedback();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const utils = api.useUtils();
@@ -45,13 +53,27 @@ export function GearActions({ userData, userItems, place, toggle }: GearActionsP
       },
     });
 
+  // Alias the procedure so its action name is not interpreted as a React hook.
+  const { useRepairAll: repairAllWithKits } = api.item;
   const { mutate: mutateRepairAll, isPending: isRepairingAll } =
     repairAllWithKits.useMutation({
-      onMutate: prepareUserUpdate,
-      onSuccess: async (data, _variables, revision) => {
+      onMutate: () => ({
+        revision: prepareUserUpdate(),
+        wornKits: repairKits
+          .filter(({ userItem }) => isPouchOnly([userItem.equipped]))
+          .map(({ userItem: { id } }) => ({
+            id,
+            onDepleted: prepareGearChange?.({ userItemId: id }),
+          })),
+      }),
+      onSuccess: async (data, _variables, { revision, wornKits }) => {
         actionFeedback.report(data);
         if (data.userRecovery && !data.success) void updateUser(data, { revision });
         if (data.success) {
+          // One depleted kit captures the layout shared by all worn kits.
+          wornKits
+            .find(({ id }) => isStackDepleted(data.inventoryChanges, id))
+            ?.onDepleted?.();
           await Promise.all([
             utils.item.getUserItemsWithVariants.invalidate(),
             updateUser(data, { revision }),
@@ -298,10 +320,6 @@ export function GearActions({ userData, userItems, place, toggle }: GearActionsP
   );
 }
 
-// Alias the procedure so its action name is not interpreted as a React hook. Optional
-// access lets the module load where tests replace the client without this router.
-const repairAllWithKits = api.item?.useRepairAll;
-
 interface GearActionsProps {
   userData: NonNullable<UserWithRelations>;
   /** Every carried item, for repair costs and kits. */
@@ -310,6 +328,7 @@ interface GearActionsProps {
   place: GearActionsPlace;
   /** Beside the loadout, the button that hides the character or brings it back. */
   toggle?: React.ReactNode;
+  prepareGearChange?: PrepareGearChange;
 }
 
 export type GearActionsPlace = "panel" | "strip" | "row";

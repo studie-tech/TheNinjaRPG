@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { ItemSlot, ItemType } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
-import type { InventorySlotRow } from "@/libs/item";
+import { compatibleEquipSlots, type InventorySlotRow } from "@/libs/item";
 import {
   backpackFilterChips,
   cardTargetSlot,
@@ -12,16 +12,24 @@ import {
   filterBackpack,
   fittingSlots,
   hasRarity,
+  inSlot,
   isInBag,
   isNewItem,
+  itemPlaceName,
+  itemSlotLayout,
+  needsPouchPick,
+  offeredSlots,
   overLimitNote,
   rankSlotCandidates,
   rarityCounts,
+  secondAccessoryReason,
   slotName,
   sortBackpack,
   toggleRarity,
   unlistedBagStacksNote,
 } from "@/libs/itemsPage";
+
+const NOTHING_WORN = itemSlotLayout([]);
 
 type Fixture = {
   id: string;
@@ -268,7 +276,9 @@ describe("slot rules", () => {
   it("keeps dedicated cosmetics out of normal equipment choices while exposing their filter", () => {
     const cosmetic = userItem({ id: "Mask", itemType: "COSMETIC", slot: "HEAD" });
     expect(fittingSlots(cosmetic.item)).toEqual([]);
-    expect(rankSlotCandidates([cosmetic], "HEAD", () => null)).toEqual([]);
+    expect(rankSlotCandidates([cosmetic], "HEAD", () => null, NOTHING_WORN)).toEqual(
+      [],
+    );
     expect(backpackFilterChips([cosmetic])).toContainEqual({
       value: "COSMETIC",
       label: "Cosmetics",
@@ -304,15 +314,22 @@ describe("slot rules", () => {
     };
     for (const slot of ["HAND", "ITEM", "HEAD"])
       expect(fittingSlots(never(slot).item)).toEqual([]);
-    expect(cardTargetSlot(never("ITEM").item, [])).toBeUndefined();
+    expect(cardTargetSlot(never("ITEM").item, NOTHING_WORN)).toBeUndefined();
     expect(fittingSlots(never("ITEM").item, "ITEM_1")).toEqual([]);
     const worn = never("HAND", "HAND_1");
     expect(fittingSlots(worn.item, worn.equipped)).toEqual(["HAND_1", "HAND_2"]);
-    expect(dropTargetsFor(worn, () => null)).toEqual(["HAND_2"]);
-    const listed = rankSlotCandidates([never("HAND"), worn], "HAND_2", () => null);
+    expect(dropTargetsFor(worn, () => null, NOTHING_WORN)).toEqual(["HAND_2"]);
+    const listed = rankSlotCandidates(
+      [never("HAND"), worn],
+      "HAND_2",
+      () => null,
+      NOTHING_WORN,
+    );
     expect(listed.map((entry) => entry.userItem.id)).toEqual([worn.id]);
     const pouch = [never("ITEM"), never("ITEM", "ITEM_1")];
-    expect(rankSlotCandidates(pouch, "ITEM_2", () => null)).toEqual([]);
+    expect(
+      rankSlotCandidates(pouch, "ITEM_2", () => null, itemSlotLayout(pouch)),
+    ).toEqual([]);
   });
 
   it("lists cards only in their own bag, not in All", () => {
@@ -351,8 +368,11 @@ describe("slot rules", () => {
         isFavorite: true,
       } as UserItemWithRelations,
     ];
-    const candidates = rankSlotCandidates(rows, "HAND_1", (ui) =>
-      ui.id === "EpicBlocked" ? "Needs 500 Taijutsu" : null,
+    const candidates = rankSlotCandidates(
+      rows,
+      "HAND_1",
+      (ui) => (ui.id === "EpicBlocked" ? "Needs 500 Taijutsu" : null),
+      NOTHING_WORN,
     );
     expect(candidates.map((c) => c.userItem.id)).toEqual([
       "FavoriteCommon",
@@ -371,42 +391,171 @@ describe("slot rules", () => {
 
   it("drops onto fitting slots other than its own and never onto blocked ones", () => {
     const worn = userItem({ id: "Katana", equipped: "HAND_1" });
-    expect(dropTargetsFor(worn, () => null)).toEqual(["HAND_2"]);
+    expect(dropTargetsFor(worn, () => null, NOTHING_WORN)).toEqual(["HAND_2"]);
     const loose = userItem({ id: "Tanto" });
     expect(
-      dropTargetsFor(loose, (_ui, slot) =>
-        slot === "HAND_2" ? "Needs 500 Bukijutsu" : null,
+      dropTargetsFor(
+        loose,
+        (_ui, slot) => (slot === "HAND_2" ? "Needs 500 Bukijutsu" : null),
+        NOTHING_WORN,
       ),
     ).toEqual(["HAND_1"]);
     expect(
       dropTargetsFor(
         userItem({ id: "Ore", itemType: "MATERIAL", slot: "NONE" }),
         () => null,
+        NOTHING_WORN,
       ),
     ).toEqual([]);
   });
 
   it("fills the picked slot, else the first hand or a free place in the pouch", () => {
     const blade = userItem({ id: "Tanto" }).item;
-    expect(cardTargetSlot(blade, [])).toBe("HAND_1");
-    expect(cardTargetSlot(blade, [], "HAND_2")).toBe("HAND_2");
-    expect(cardTargetSlot(blade, [], "HEAD")).toBe("HAND_1");
+    expect(cardTargetSlot(blade, NOTHING_WORN)).toBe("HAND_1");
+    expect(cardTargetSlot(blade, NOTHING_WORN, "HAND_2")).toBe("HAND_2");
+    expect(cardTargetSlot(blade, NOTHING_WORN, "HEAD")).toBe("HAND_1");
     const pill = userItem({ id: "Pill", itemType: "CONSUMABLE", slot: "ITEM" }).item;
-    expect(cardTargetSlot(pill, [{ equipped: "ITEM_6" }])).toBe("ITEM_5");
-    const full = ([1, 2, 3, 4, 5, 6] as const).map((place) => ({
-      equipped: `ITEM_${place}` as const,
-    }));
-    expect(cardTargetSlot(pill, full)).toBe("ITEM_6");
+    expect(cardTargetSlot(pill, itemSlotLayout(wornIn(6)))).toBe("ITEM_4");
+    expect(cardTargetSlot(pill, itemSlotLayout(wornIn(1, 2, 3, 4, 5, 6)))).toBe(
+      "ITEM_6",
+    );
     const ore = userItem({ id: "Ore", itemType: "MATERIAL", slot: "NONE" }).item;
-    expect(cardTargetSlot(ore, [])).toBeUndefined();
+    expect(cardTargetSlot(ore, NOTHING_WORN)).toBeUndefined();
   });
 
   it("names slots as players read them", () => {
-    expect(slotName("HAND")).toBe("Hand");
-    expect(slotName("ITEM")).toBe("Pouch");
-    expect(slotName("HAND_2")).toBe("Hand 2");
-    expect(slotName("ITEM_3")).toBe("Pouch 3");
-    expect(slotName("HEAD")).toBe("Head");
+    expect(slotName("HAND_2", NOTHING_WORN)).toBe("Hand 2");
+    expect(slotName("HEAD", NOTHING_WORN)).toBe("Head");
+    const placeOf = (slot: string, itemType: string) =>
+      itemPlaceName(userItem({ id: "Any", slot, itemType }).item);
+    expect(placeOf("HAND", "WEAPON")).toBe("Hand");
+    expect(placeOf("ITEM", "CONSUMABLE")).toBe("Pouch");
+    expect(placeOf("ITEM", "ARMOR")).toBe("Pouch");
+    expect(placeOf("ITEM", "ACCESSORY")).toBe("Accessory");
+  });
+
+  /** Potions worn in these ITEM slots. */
+  const wornIn = (...places: (1 | 2 | 3 | 4 | 5 | 6)[]) =>
+    places.map((place) =>
+      userItem({
+        id: `Pill ${place}`,
+        itemType: "CONSUMABLE",
+        slot: "ITEM",
+        equipped: `ITEM_${place}`,
+      }),
+    );
+  const ring = (equipped: ItemSlot = "NONE", id = "Ring") =>
+    userItem({ id, itemType: "ACCESSORY", slot: "ITEM", equipped });
+  const ITEM_SLOTS = compatibleEquipSlots("ITEM");
+  const namesOf = (layout: ReturnType<typeof itemSlotLayout>) =>
+    ITEM_SLOTS.map((slot) => slotName(slot, layout));
+
+  it("shows the worn accessory apart and numbers the other places as seen", () => {
+    const layout = itemSlotLayout([...wornIn(1, 5), ring("ITEM_4")]);
+    expect(layout.accessorySlot).toBe("ITEM_4");
+    expect(namesOf(layout)).toEqual([
+      "Pouch 1",
+      "Pouch 2",
+      "Pouch 3",
+      "Accessory",
+      "Pouch 4",
+      "Pouch 5",
+    ]);
+    expect(inSlot("ITEM_4", layout)).toBe("as accessory");
+    expect(inSlot("ITEM_5", layout)).toBe("in Pouch 4");
+  });
+
+  it("keeps an empty accessory place where it was while that stays free", () => {
+    // Like equipping without a slot, from the back.
+    expect(itemSlotLayout([]).accessorySlot).toBe("ITEM_6");
+    expect(itemSlotLayout(wornIn(1, 6)).accessorySlot).toBe("ITEM_5");
+    expect(itemSlotLayout(wornIn(1, 2), "ITEM_5").accessorySlot).toBe("ITEM_5");
+    expect(itemSlotLayout(wornIn(1, 5), "ITEM_5").accessorySlot).toBe("ITEM_6");
+    expect(itemSlotLayout([ring("ITEM_4")], "ITEM_5").accessorySlot).toBe("ITEM_4");
+  });
+
+  it("prefers a free saved accessory look after worn and remembered places", () => {
+    const saved = ["ITEM_1", "ITEM_4"];
+    const worn = wornIn(1, 3, 5);
+    expect(itemSlotLayout(worn, undefined, saved).accessorySlot).toBe("ITEM_4");
+    expect(itemSlotLayout(worn, "ITEM_2", saved).accessorySlot).toBe("ITEM_2");
+    expect(itemSlotLayout(worn, null, saved).accessorySlot).toBeUndefined();
+    expect(itemSlotLayout([ring("ITEM_3")], undefined, saved).accessorySlot).toBe(
+      "ITEM_3",
+    );
+    expect(itemSlotLayout(wornIn(1, 4), undefined, saved).accessorySlot).toBe("ITEM_6");
+  });
+
+  it("shows six other items as six pouch places without one for an accessory", () => {
+    const full = wornIn(1, 2, 3, 4, 5, 6);
+    const layout = itemSlotLayout(full, "ITEM_3");
+    expect(layout.accessorySlot).toBeUndefined();
+    expect(namesOf(layout)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Pouch ${n}`));
+    // An accessory can then replace any of them, picked by the player.
+    const offered = offeredSlots(ring().item, layout);
+    expect(offered).toEqual(ITEM_SLOTS);
+    expect(needsPouchPick(offered, layout)).toBe(true);
+    expect(cardTargetSlot(ring().item, layout, "ITEM_2")).toBe("ITEM_2");
+  });
+
+  it("keeps six pouch places once six other items left none for an accessory", () => {
+    const layout = itemSlotLayout(wornIn(1, 2, 4, 5, 6), null);
+    expect(layout.accessorySlot).toBeUndefined();
+    expect(slotName("ITEM_3", layout)).toBe("Pouch 3");
+    // Potions and accessories alike go in the free place, and nothing has to be picked.
+    const pill = userItem({ id: "Pill", itemType: "CONSUMABLE", slot: "ITEM" });
+    for (const { item } of [ring(), pill]) {
+      expect(cardTargetSlot(item, layout)).toBe("ITEM_3");
+      expect(needsPouchPick(offeredSlots(item, layout), layout)).toBe(false);
+    }
+    // Worn there, the accessory has a place.
+    expect(itemSlotLayout([ring("ITEM_3")], null).accessorySlot).toBe("ITEM_3");
+  });
+
+  it("offers the accessory place to accessories and the pouch to the rest", () => {
+    const pill = userItem({ id: "Pill", itemType: "CONSUMABLE", slot: "ITEM" });
+    const crest = userItem({ id: "Storm Crest", itemType: "ARMOR", slot: "ITEM" });
+    const carried = [pill, crest, ring(), ...wornIn(1)];
+    const layout = itemSlotLayout(carried);
+    const listed = (slot: ItemSlot) =>
+      rankSlotCandidates(carried, slot, () => null, layout).map((c) => c.userItem.id);
+    expect(layout.accessorySlot).toBe("ITEM_6");
+    expect(listed("ITEM_6")).toEqual(["Ring"]);
+    expect(listed("ITEM_3").sort()).toEqual(["Pill", "Pill 1", "Storm Crest"]);
+    expect(cardTargetSlot(ring().item, layout)).toBe("ITEM_6");
+    expect(cardTargetSlot(ring().item, layout, "ITEM_3")).toBe("ITEM_6");
+    expect(cardTargetSlot(pill.item, layout, "ITEM_6")).toBe("ITEM_5");
+    // Worn, an accessory has no other place to move to.
+    const worn = ring("ITEM_4");
+    expect(dropTargetsFor(worn, () => null, itemSlotLayout([worn]))).toEqual([]);
+  });
+
+  it("lets a full pouch take the empty accessory place, without listing it there", () => {
+    const pill = userItem({ id: "Pill", itemType: "CONSUMABLE", slot: "ITEM" });
+    const carried = [pill, ...wornIn(1, 2, 4, 5, 6)];
+    const layout = itemSlotLayout(carried);
+    expect(layout.accessorySlot).toBe("ITEM_3");
+    expect(cardTargetSlot(pill.item, layout)).toBe("ITEM_3");
+    expect(needsPouchPick(offeredSlots(pill.item, layout), layout)).toBe(false);
+    expect(rankSlotCandidates(carried, "ITEM_3", () => null, layout)).toEqual([]);
+    // Moving a worn potion there would only move the empty place.
+    expect(offeredSlots(pill.item, layout, "ITEM_1")).not.toContain("ITEM_3");
+    // With an accessory there the pouch has to give something up.
+    const taken = itemSlotLayout([...wornIn(1, 2, 4, 5, 6), ring("ITEM_3")]);
+    expect(offeredSlots(pill.item, taken)).not.toContain("ITEM_3");
+    expect(needsPouchPick(offeredSlots(pill.item, taken), taken)).toBe(true);
+    expect(needsPouchPick(offeredSlots(ring().item, taken), taken)).toBe(false);
+  });
+
+  it("names the accessory to take off before another, wherever it is worn", () => {
+    const next = ring("NONE", "Necklace");
+    expect(secondAccessoryReason(next, [next, ring("ITEM_2")])).toBe(
+      "Unequip Ring first",
+    );
+    expect(secondAccessoryReason(next, [next, ring()])).toBeNull();
+    expect(secondAccessoryReason(ring("ITEM_2"), [ring("ITEM_2")])).toBeNull();
+    const [pill] = wornIn(1);
+    expect(secondAccessoryReason(pill!, [pill!, ring("ITEM_2")])).toBeNull();
   });
 
   it("blocks gear already at its equip limit, as the server does", () => {
@@ -418,14 +567,18 @@ describe("slot rules", () => {
     const limitOne = (ui: UserItemWithRelations) =>
       ({ ...ui, item: { ...ui.item, maxEquips: 1 } }) as UserItemWithRelations;
     const all = [limitOne(worn), limitOne(copy)];
-    expect(equipLimitReason(all[0]!, all)).toBe("Unequip from Hand 1 first");
-    expect(equipLimitReason(all[1]!, all)).toBe("Already equipped in Hand 1");
+    expect(equipLimitReason(all[0]!, all, NOTHING_WORN)).toBe(
+      "Unequip from Hand 1 first",
+    );
+    expect(equipLimitReason(all[1]!, all, NOTHING_WORN)).toBe(
+      "Already equipped in Hand 1",
+    );
     const limitTwo = all.map(
       (ui) => ({ ...ui, item: { ...ui.item, maxEquips: 2 } }) as UserItemWithRelations,
     );
-    expect(equipLimitReason(limitTwo[1]!, limitTwo)).toBeNull();
+    expect(equipLimitReason(limitTwo[1]!, limitTwo, NOTHING_WORN)).toBeNull();
     const loose = limitOne(userItem({ id: "Tanto" }));
-    expect(equipLimitReason(loose, [loose])).toBeNull();
+    expect(equipLimitReason(loose, [loose], NOTHING_WORN)).toBeNull();
   });
 
   it("blocks an item no copy of which can be equipped, worn or not", () => {
@@ -435,7 +588,7 @@ describe("slot rules", () => {
         ...scroll,
         item: { ...scroll.item, maxEquips: 0 },
       } as UserItemWithRelations;
-      expect(equipLimitReason(never, [never])).toBe("Cannot be equipped");
+      expect(equipLimitReason(never, [never], NOTHING_WORN)).toBe("Cannot be equipped");
     }
   });
 });
