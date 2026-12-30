@@ -24,6 +24,7 @@ import * as image from "@/layout/Image";
 import * as itemLoadout from "@/layout/ItemLoadoutSelector";
 import * as jutsuLoadout from "@/layout/JutsuLoadoutSelector";
 import * as logbook from "@/layout/Logbook";
+import { AWAY_TAKEOVER_SECONDS } from "@/libs/combat/constants";
 import { maskBattle } from "@/libs/combat/masking";
 import type {
   BattleState,
@@ -515,6 +516,7 @@ describe("combat lobby", () => {
     expect(state.ready).toHaveBeenCalledTimes(1);
     const readyBattle = makeBattle(
       {
+        version: battle.version + 1,
         usersState: battle.usersState.map((user) =>
           user.userId === "player" ? { ...user, iAmHere: true } : user,
         ),
@@ -546,6 +548,18 @@ describe("combat lobby", () => {
     expect(view.getByRole("img", { name: "Player is ready" })).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Item loadout Item-current" }));
     expect(state.loadout).not.toHaveBeenCalled();
+  });
+
+  it("shows the idle time to an unready defender", () => {
+    const battle = makeBattle({}, true);
+    battle.usersState[0]!.direction = "left";
+    battle.usersState[1]!.isAggressor = true;
+    const { view } = mount({ battle, result: null, isPending: false });
+    expect(
+      view.getByText(
+        `Your AI defends you after ${AWAY_TAKEOVER_SECONDS} seconds idle on your turn.`,
+      ),
+    ).toBeTruthy();
   });
 
   it("reports an expired lobby and lets the player try again", async () => {
@@ -616,6 +630,40 @@ describe("combat lobby", () => {
     expect(state.setBattleState).not.toHaveBeenCalled();
     expect(state.invalidateBattle).not.toHaveBeenCalled();
   });
+
+  it.each(["equal version", "left battle", "defeated"] as const)(
+    "preserves the result when Ready arrives late (%s)",
+    async (scenario) => {
+      const ready = deferred<Response>();
+      state.ready.mockImplementationOnce(() => ready.promise);
+      const lobby = makeBattle({}, true);
+      const { view, rerender } = mount({
+        battle: lobby,
+        result: null,
+        isPending: false,
+      });
+      fireEvent.click(view.getByRole("button", { name: "I'm Ready" }));
+      await waitFor(() => expect(state.ready).toHaveBeenCalledTimes(1));
+
+      const settled = makeBattle({ version: lobby.version + 1 });
+      settled.usersState[0]!.leftBattle = true;
+      getDefaultStore().set(userBattleAtom, settled);
+      rerender({ battle: settled, result: result(), isPending: false });
+      const battle = makeBattle({
+        version: scenario === "equal version" ? settled.version : settled.version + 1,
+      });
+      const player = battle.usersState[0]!;
+      player.isPresent = true;
+      if (scenario === "left battle") player.leftBattle = true;
+      if (scenario === "defeated") player.curHealth = 0;
+      await act(async () =>
+        ready.resolve({ success: true, message: "Marked present", battle }),
+      );
+      expect(toasts).toHaveBeenCalled();
+      expect(state.setBattleState).not.toHaveBeenCalled();
+      expect(getDefaultStore().get(userBattleAtom)).toBe(settled);
+    },
+  );
 
   it("saves a loadout choice while holding readiness", async () => {
     const battle = makeBattle({}, true);

@@ -1093,6 +1093,53 @@ it("sends a confirmed PvP handover with the choice to remember it", async () => 
   expect(read).toHaveBeenCalledTimes(1);
 });
 
+it("discards a pending PvP confirmation when the AI takes over in focus mode", async () => {
+  vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(true);
+  vi.spyOn(combatSettings, "UserCombatSettings").mockReturnValue(null as never);
+  const player = makeUser({ userId: "player", isAutoCombat: false });
+  const battle = makeCompleteBattle({
+    id: "away",
+    battleType: "COMBAT",
+    usersState: [player],
+  });
+  const { view, queryClient, changeProfile, toggleAutoCombat } = mount(
+    battle.id,
+    async () => ({ battle, result: null }) as unknown as Response,
+    { battleFocus: true },
+  );
+  changeProfile({ tutorialOn: false } as never);
+  fireEvent.click(await view.findByRole("switch", { name: "Auto combat" }));
+  fireEvent.click(view.getByRole("checkbox", { name: /Also start future PvP/ }));
+  await act(async () =>
+    queryClient.setQueryData(["combat", battle.id], {
+      battle: {
+        ...battle,
+        version: battle.version + 1,
+        usersState: [{ ...player, isAutoCombat: true, isAwayTakeover: true }],
+      },
+      result: null,
+    }),
+  );
+  const takeControl = await view.findByRole("button", { name: "Take control" });
+  expect(view.queryByRole("button", { name: "Disable auto combat" })).toBeNull();
+  toggleAutoCombat.mockResolvedValueOnce({
+    success: true,
+    message: "",
+    battle: { ...battle, version: battle.version + 2 },
+  });
+  fireEvent.click(takeControl);
+  await waitFor(() =>
+    expect(!!view.queryByText("Your AI is fighting for you")).toBe(false),
+  );
+  expect(view.queryByText("Enable auto combat for this battle?")).toBeNull();
+  fireEvent.click(view.getByRole("switch", { name: "Auto combat" }));
+  expect(
+    view
+      .getByRole("checkbox", { name: /Also start future PvP/ })
+      .getAttribute("aria-checked"),
+  ).toBe("false");
+});
+
 it("keeps required AI matches read-only and removes the badge from finished battles", async () => {
   const battle = makeCompleteBattle({
     id: "required-auto",

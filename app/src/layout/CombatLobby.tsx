@@ -16,6 +16,8 @@ import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import Link from "@/layout/Link";
 import { isDefendedWhileAway } from "@/libs/combat/awayTakeover";
+import { AWAY_TAKEOVER_SECONDS } from "@/libs/combat/constants";
+import { stillInBattle } from "@/libs/combat/inBattle";
 import type { BattleState, ReturnedBattle } from "@/libs/combat/types";
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserDataSelector, userBattleAtom } from "@/utils/UserContext";
@@ -94,9 +96,14 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
         if (updated && (player?.iAmHere || player?.isPresent)) {
           setReadySettledBattleId(variables.battleId);
 
-          // A push can advance this fight while Ready is in flight.
+          // A push can advance the fight or settle this version while Ready is in flight.
           const current = battleRef.current;
-          if (current?.id === updated.id && current.version <= updated.version) {
+          if (
+            current?.id === updated.id &&
+            current.version < updated.version &&
+            !player.leftBattle &&
+            stillInBattle(player)
+          ) {
             battleRef.current = updated;
             setBattleAtom(updated);
             const next = { battle: updated, result: null, isPending: false };
@@ -360,7 +367,8 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
               !hasSettledReady &&
               isDefendedWhileAway(battle, battleSessionUser) && (
                 <p className="mt-2 text-xs text-white/80">
-                  If you stay idle on your turn, your AI defends you.
+                  Your AI defends you after {AWAY_TAKEOVER_SECONDS} seconds idle on your
+                  turn.
                 </p>
               )}
             {battleSessionUser && activePendingLoadout && (
