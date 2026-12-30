@@ -218,6 +218,36 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
       )?.name,
     ).toBe("Saved edit");
   });
+  it("accepts an ISO string revision from MCP clients and still refuses a stale one", async () => {
+    const db = await getTestDatabase();
+    await db.update(userData).set({ role: "OWNER" }).where(eq(userData.userId, userId));
+    const caller = callerForDatabase(bloodrightRouter, userId, db);
+    const loaded = await db.query.bloodrightOption.findFirst({
+      where: eq(bloodrightOption.id, "root"),
+    });
+    if (!loaded) throw new Error("Missing option");
+    const revision = loaded.updatedAt.toISOString();
+    const saved = await caller.save({
+      id: loaded.id,
+      updatedAt: revision,
+      data: { ...loaded, name: "MCP edit" },
+    });
+    expect(saved).toMatchObject({ success: true });
+    const stale = await caller.save({
+      id: loaded.id,
+      updatedAt: revision,
+      data: { ...loaded, name: "Stale MCP edit" },
+    });
+    expect(stale).toMatchObject({ success: false });
+    expect(stale.message).toContain("Refresh");
+    expect(
+      (
+        await db.query.bloodrightOption.findFirst({
+          where: eq(bloodrightOption.id, loaded.id),
+        })
+      )?.name,
+    ).toBe("MCP edit");
+  });
   it("keeps source jutsu while unowned or purchased options reference it", async () => {
     const db = await getTestDatabase();
     await db.update(userData).set({ role: "OWNER" }).where(eq(userData.userId, userId));

@@ -43,6 +43,7 @@ import {
   getContentRole,
 } from "@/utils/permissions";
 import { bloodrightOptionSchema } from "@/validators/bloodright";
+import { dateInputSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
 const optionIdSchema = z.object({ optionId: z.string().min(1) });
@@ -72,7 +73,7 @@ export const bloodrightRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().optional(),
-        updatedAt: z.date().optional(),
+        updatedAt: dateInputSchema.optional(),
         data: bloodrightOptionSchema,
       }),
     )
