@@ -3391,11 +3391,12 @@ const Sector = (props: SectorProps) => {
     thirdPerson &&
     profile?.sector === sector &&
     profile.occupation === "GATHERING";
-  const { data: resources } = api.gathering.sources.useQuery(
-    { sector },
-    { enabled: gathers },
-  );
-  const fieldSites = gathers ? resources : undefined;
+  const resources = api.gathering.sources.useQuery({ sector }, { enabled: gathers });
+  const fieldSites = gathers ? resources.data : undefined;
+  const retryResources =
+    gathers && resources.isError && !resources.isFetching && !fieldSites?.length
+      ? () => void resources.refetch()
+      : undefined;
   const inputs = {
     resources: fieldSites,
     pickup: pickup && {
@@ -3987,6 +3988,15 @@ const Sector = (props: SectorProps) => {
               Retry finding tracks
             </Button>
           )}
+        {retryResources && !hasForegroundDialog && !props.showSorrounding && (
+          <Button
+            className="pointer-events-auto h-auto max-w-full whitespace-normal any-pointer-coarse:min-h-[44px]"
+            size="sm"
+            onClick={retryResources}
+          >
+            Retry finding resources
+          </Button>
+        )}
         {fieldSites?.length && !hasForegroundDialog && !props.showSorrounding ? (
           <FieldAction
             key={sector}

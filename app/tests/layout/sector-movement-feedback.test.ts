@@ -1049,3 +1049,38 @@ it.each(["stealth", "departure"])(
     expect(test.scope.utils.travel.getSectorData.invalidate).not.toHaveBeenCalled();
   },
 );
+
+it("offers a manual resource retry only for a failed active lookup with no usable sites", () => {
+  const refetch = vi.fn();
+  const getRetry = (changes: object, thirdPerson = true) =>
+    runInScope(
+      `${block("const gathers =", "const inputs = {")}return retryResources;`,
+      {
+        props: { isActive: true },
+        sector: 42,
+        thirdPerson,
+        profile: { occupation: "GATHERING", sector: 42 },
+        api: {
+          gathering: {
+            sources: {
+              useQuery: () => ({
+                refetch,
+                isError: true,
+                isFetching: false,
+                ...changes,
+              }),
+            },
+          },
+        },
+      },
+    ) as (() => void) | undefined;
+
+  expect(getRetry({}, false)).toBeUndefined();
+  expect(getRetry({ isFetching: true })).toBeUndefined();
+  expect(getRetry({ data: [], isError: false })).toBeUndefined();
+  expect(getRetry({ data: [{ questId: "ore" }] })).toBeUndefined();
+  const retry = getRetry({});
+  expect(refetch).not.toHaveBeenCalled();
+  retry?.();
+  expect(refetch).toHaveBeenCalledTimes(1);
+});

@@ -116,6 +116,11 @@ export function FieldAction({
           </Button>
         </div>
       )}
+      {timer && at && !issue && (
+        <p className="px-1 text-center text-sm text-amber-100">
+          Stay until you collect.
+        </p>
+      )}
       {issue && (
         <p role="alert" className="mt-1 max-w-56 text-sm text-amber-100">
           {issue}

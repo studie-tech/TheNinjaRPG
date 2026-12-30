@@ -75,6 +75,7 @@ it("previews the collection duration at server time without sending a client dis
   );
   expect(interact).toHaveBeenCalledWith(site, "start");
   expect(site.seconds).toBe(12);
+  expect(view.queryByText("Stay until you collect.")).toBeNull();
   act(() => {
     vi.advanceTimersByTime(3100);
   });
@@ -103,6 +104,7 @@ it("limits the label to the saved duration while still waiting for the server de
       moving={() => false}
     />,
   );
+  expect(view.getByText("Stay until you collect.").closest("[aria-live]")).toBeNull();
   expect(view.getByText("Mining · 9s").closest("[aria-live]")).toBeNull();
   expect(
     view.getByRole("button", { name: "Stop mining", description: "Copper" }),
@@ -118,6 +120,7 @@ it("limits the label to the saved duration while still waiting for the server de
   expect(
     view.getByRole("button", { name: "Collect", description: "Copper" }),
   ).toBeTruthy();
+  expect(view.getByText("Stay until you collect.")).toBeTruthy();
 });
 
 it("exposes the nearby name for voice selection and labels the walk list", async () => {
