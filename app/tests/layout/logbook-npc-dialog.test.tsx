@@ -1218,6 +1218,57 @@ it("reconciles an open loyalty card once when the last membership day elapses", 
   }
 });
 
+it.each([
+  ["u1", "v1", 1],
+  ["someone-else", "v1", 0],
+  ["u1", "v2", 0],
+] as const)(
+  "reconciles Kage tenure only for the current matching leader (%s, %s)",
+  (kageId, requiredVillage, calls) => {
+    vi.useFakeTimers();
+    try {
+      const quest = trackerQuest(
+        "kage",
+        [{ id: "days", task: "days_as_kage", value: 7 }],
+        "achievement",
+        { requiredVillage },
+      );
+      const user = trackerUser(
+        [quest],
+        [{ id: quest.id, goals: [{ id: "days", value: 6, done: false }] }],
+        {
+          status: "AWAKE",
+          joinedVillageAt: new Date(Date.now() - 70 * DAY_S * 1000),
+          village: {
+            id: "v1",
+            kageId,
+            leaderUpdatedAt: new Date(Date.now() - 7 * DAY_S * 1000 + 5000),
+          },
+        },
+      );
+      const refreshUser = vi.fn(async () => true);
+      mockUserContextValue({ data: user, refreshUser, timeDiff: 2000 });
+      vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+        testRouter("profile") as never,
+      );
+      render(
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+        />,
+      );
+      act(() => vi.advanceTimersByTime(6000));
+      expect(refreshUser).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(2500));
+      expect(refreshUser).toHaveBeenCalledTimes(calls);
+      act(() => vi.advanceTimersByTime(60000));
+      expect(refreshUser).toHaveBeenCalledTimes(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 describe("quest update travel", () => {
   const letterEntry = (layout: "default" | "sector", quest = letterQuest()) => {
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(

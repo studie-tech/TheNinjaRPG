@@ -694,6 +694,14 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         ? getUnscaledLevel(u)
         : undefined,
     joinedVillageAt: u.joinedVillageAt,
+    tenureStartedAt:
+      props.userQuest.quest.questType === "achievement" &&
+      u.village?.kageId === u.userId &&
+      u.villageId === u.village.id &&
+      (!props.userQuest.quest.requiredVillage ||
+        props.userQuest.quest.requiredVillage === u.villageId)
+        ? u.village.leaderUpdatedAt
+        : undefined,
     userQuests: u.userQuests,
     dailyMissions: u.dailyMissions,
     isOutlaw: u.isOutlaw,
@@ -996,22 +1004,25 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   const lastAchievementAutoClaimKeyRef = useRef<string | null>(null);
 
-  // A membership milestone can pass without an action. An unfinished tracker may
-  // predate opening the card, so also reconcile a threshold already crossed.
+  // Membership and the current Kage term have separate clocks. The server
+  // checks eligibility and elapsed days again before granting an achievement.
   const joined = userData?.joinedVillageAt;
+  const tenure = userData?.tenureStartedAt;
   useRefreshAt(
-    joined && quest.questType === "achievement" && !userQuest.completed && !allDone
-      ? quest.content.objectives.flatMap((objective) =>
-          objective.task === "days_in_village" &&
-          !isObjectiveComplete(tracker, objective).done
-            ? [secondsFromDate(objective.value * DAY_S, joined)]
-            : [],
-        )
+    quest.questType === "achievement" && !userQuest.completed && !allDone
+      ? quest.content.objectives.flatMap((objective) => {
+          if (objective.task !== "days_in_village" && objective.task !== "days_as_kage")
+            return [];
+          const start = objective.task === "days_in_village" ? joined : tenure;
+          return start && !isObjectiveComplete(tracker, objective).done
+            ? [secondsFromDate(objective.value * DAY_S, start)]
+            : [];
+        })
       : [],
     refreshUser,
     timeDiff,
     true,
-    joined,
+    joined ?? tenure,
   );
 
   /** Auto-claim achievements when objectives are satisfied.
