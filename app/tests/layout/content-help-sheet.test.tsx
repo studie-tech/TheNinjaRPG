@@ -91,7 +91,13 @@ describe("content helper sheet", () => {
     expect(view.getByText(/hunting habitat/)).toBeTruthy();
     expect(view.queryByText(/World source/)).toBeNull();
     expect(view.queryByText("Saved ingredients")).toBeNull();
+    expect(view.getByText(/obtain every ingredient before publishing/)).toBeTruthy();
+    act(() =>
+      result.current.setValue("craftingRequirements", [{ ids: [], number: 1 }]),
+    );
+    expect(view.getByText(/Add at least one ingredient/)).toBeTruthy();
     act(() => result.current.reset());
+    expect(view.queryByText("Ingredient sources")).toBeNull();
     expect(view.queryByText("Field materials")).toBeNull();
     expect(view.getByText("Saved ingredients")).toBeTruthy();
   });

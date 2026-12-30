@@ -1053,7 +1053,16 @@ const renderItemTips = (item: DeepPartial<ZodItemType>) => {
     });
   }
 
-  if (!item.canBeCrafted && item.craftingRequirements?.length) {
+  const hasIngredients = item.craftingRequirements?.some((entry) => entry?.ids?.length);
+  if (item.canBeCrafted) {
+    warnings.push({
+      title: "Ingredient sources",
+      message: hasIngredients
+        ? "Check that players can obtain every ingredient before publishing."
+        : "Add at least one ingredient so players can make this recipe.",
+      color: "yellow",
+    });
+  } else if (hasIngredients) {
     warnings.push({
       title: "Saved ingredients",
       message:
@@ -1084,7 +1093,7 @@ const renderItemTips = (item: DeepPartial<ZodItemType>) => {
     return (
       <div className="rounded-lg border bg-muted p-3 text-center">
         <p className="text-muted-foreground text-sm">
-          No configuration warnings detected. Item settings look good!
+          No configuration warnings detected.
         </p>
       </div>
     );
