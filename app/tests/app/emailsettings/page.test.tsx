@@ -27,6 +27,13 @@ const reminderKey = getQueryKey(testApi.misc.getEmailReminder, link, "query");
 const missingReminderMessage = "This email is not registered for email reminders.";
 const missingReminder = { success: false, message: "Email reminder not found" };
 const readReminder = vi.fn(async () => reminder);
+const toggleResult = {
+  success: true,
+  message: "Email reminders disabled successfully",
+};
+const toggleReminder = vi.fn(async (_input: unknown) =>
+  reminder ? toggleResult : missingReminder,
+);
 const remove = vi.fn(async (_input: unknown) => {
   if (!reminder) return missingReminder;
   if (deleteResult.success) reminder = null;
@@ -43,6 +50,7 @@ let queryClient: QueryClient;
 beforeEach(() => {
   installBrowserGlobals();
   readReminder.mockClear();
+  toggleReminder.mockClear();
   remove.mockClear();
   reminder = { disabled: false, createdAt: new Date(), latestRejoinRequest: null };
   deleteResult = { success: true, message: "Email reminder deleted successfully" };
@@ -74,7 +82,7 @@ const page = () => (
     client={fakeTrpcClient((path, input) => {
       if (path === "misc.getEmailReminder") return readReminder();
       if (path === "misc.deleteEmailReminder") return remove(input);
-      if (path === "misc.toggleEmailReminder" && !reminder) return missingReminder;
+      if (path === "misc.toggleEmailReminder") return toggleReminder(input);
       throw new Error(`Unexpected email reminder operation: ${path}`);
     })}
     queryClient={queryClient}
@@ -97,6 +105,32 @@ const confirmDelete = async (view: ReturnType<typeof renderPage>) => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   });
 };
+
+it("updates only the disabled flag after a confirmed toggle without rereading", async () => {
+  const view = renderPage();
+  fireEvent.click(await view.findByRole("switch"));
+  expect(await view.findByText("Disabled")).toBeTruthy();
+  expect(toggleReminder).toHaveBeenCalledWith({ ...link, disabled: true });
+  expect(queryClient.getQueryData(reminderKey)).toEqual({
+    ...reminder,
+    disabled: true,
+  });
+  expect(readReminder).toHaveBeenCalledTimes(1);
+});
+
+it("rechecks the link if its cached revision changes during a toggle", async () => {
+  const pending = deferred<typeof toggleResult>();
+  toggleReminder.mockReturnValueOnce(pending.promise);
+  const view = renderPage();
+  fireEvent.click(await view.findByRole("switch"));
+  await waitFor(() => expect(toggleReminder).toHaveBeenCalledTimes(1));
+  queryClient.setQueryData(reminderKey, { ...reminder, disabled: true });
+  reminder = null;
+  pending.resolve(toggleResult);
+  expect((await view.findByRole("alert")).textContent).toBe(missingReminderMessage);
+  expect(readReminder).toHaveBeenCalledTimes(2);
+  expect(queryClient.getQueryData(reminderKey)).toBeNull();
+});
 
 it("deletes the reminder only after the deletion is confirmed", async () => {
   const view = renderPage();

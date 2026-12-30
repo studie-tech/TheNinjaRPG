@@ -1,8 +1,11 @@
 import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
+import { getToggledEmailReminder } from "@/deltas/emailReminder";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { showMutationToast } from "@/libs/toast";
 import type { BaseServerResponse } from "@/validators/base";
+
+type Reminder = RouterOutputs["misc"]["getEmailReminder"];
 
 /** Keep settings and mutation recovery bound to the link that initiated the request. */
 export const useEmailReminder = (input: RouterInputs["misc"]["getEmailReminder"]) => {
@@ -11,10 +14,12 @@ export const useEmailReminder = (input: RouterInputs["misc"]["getEmailReminder"]
     // External cleanup can revoke a live link. A missing link stays invalid.
     staleTime: (query) => (query.state.data ? 0 : Infinity),
   });
-  const cache = useQueryCacheUpdate<RouterOutputs["misc"]["getEmailReminder"]>(
+  const cache = useQueryCacheUpdate<Reminder>(
     getQueryKey(api.misc.getEmailReminder, input, "query"),
   );
-  const options = (action: "delete" | "toggle") => ({
+  const options = <Input>(
+    update: (current: Reminder, variables: Input) => Reminder | undefined,
+  ) => ({
     onMutate: () => {
       document.body.style.cursor = "wait";
       return cache.prepareUpdate();
@@ -25,17 +30,21 @@ export const useEmailReminder = (input: RouterInputs["misc"]["getEmailReminder"]
     onSettled: async (
       data: BaseServerResponse | undefined,
       _error: unknown,
-      _input: unknown,
+      variables: Input,
       snapshot: ReturnType<typeof cache.prepareUpdate> | undefined,
     ) => {
       document.body.style.cursor = "default";
       if (!snapshot) return;
-      // Only a confirmed deletion proves the link is gone. Keep controls hidden during recovery.
-      const deleted = action === "delete" && data?.success;
-      await cache.updateCache(deleted ? () => null : undefined, snapshot);
+      // Keep stale controls hidden until any required recovery read finishes.
+      await cache.updateCache(
+        data?.success ? (current) => update(current, variables) : undefined,
+        snapshot,
+      );
     },
   });
-  const toggleMutation = api.misc.toggleEmailReminder.useMutation(options("toggle"));
-  const deleteMutation = api.misc.deleteEmailReminder.useMutation(options("delete"));
+  const toggleMutation = api.misc.toggleEmailReminder.useMutation(
+    options(getToggledEmailReminder),
+  );
+  const deleteMutation = api.misc.deleteEmailReminder.useMutation(options(() => null));
   return { query, toggleMutation, deleteMutation };
 };
