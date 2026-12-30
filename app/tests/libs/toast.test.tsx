@@ -177,6 +177,17 @@ describe("showMutationToast", () => {
 describe("showRewardToast", () => {
   const emptyRewards = PostProcessedRewardSchema.parse({});
 
+  it("qualifies a pet award when the response only lists the offered XP", () => {
+    actualShowRewardToast(
+      [],
+      { ...emptyRewards, reward_pet_experience: 300 },
+      "Rewards",
+    );
+    const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+    expect(markup).toContain("300 pet XP");
+    expect(markup).toContain("if your active companion was ready for battle");
+  });
+
   const renderNotifications = (notifications: string[]) => {
     vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
       <>{html}</>

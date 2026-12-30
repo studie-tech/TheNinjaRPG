@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import * as popover from "@/components/ui/popover";
 import type { QuestType, UserRole } from "@/drizzle/constants";
-import { QuestTypes } from "@/drizzle/constants";
+import { QUEST_LIMIT_UNLIMITED, QuestTypes } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
@@ -41,7 +41,7 @@ const renderEntry = (
     dailyMissions: 0,
   };
   mockUserContextValue({
-    data,
+    data: { userId: "viewer", role, status: "AWAKE", dailyMissions: 0, level: 51 },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
@@ -182,6 +182,31 @@ describe("logbook abandon control", () => {
     cleanup();
     renderEntry("starter", "USER", { compact: true });
     expect(lockedReason()).toBeNull();
+  });
+
+  it("omits a daily penalty on an unlimited tower", () => {
+    renderEntry("battlepyramid", "USER", {
+      userQuest: {
+        id: "climb",
+        questId: "tower",
+        startedAt: new Date(),
+        completed: 0,
+        questType: "battlepyramid",
+        quest: {
+          id: "tower",
+          name: "Contract",
+          questType: "battlepyramid",
+          maxLevel: 50,
+          maxAttempts: QUEST_LIMIT_UNLIMITED,
+          retryDelay: "daily",
+          content: { objectives: [], reward: {} },
+        },
+      } as never,
+    });
+    fireEvent.click(abandonButton() as HTMLElement);
+    expect(screen.getByRole("button", { name: "Abandon quest" })).toBeDefined();
+    expect(screen.queryByText(/counts toward/)).toBeNull();
+    expect(screen.getByText(/cannot restart it at your current level/)).toBeDefined();
   });
 
   it("confirms before abandoning, then removes the control", async () => {

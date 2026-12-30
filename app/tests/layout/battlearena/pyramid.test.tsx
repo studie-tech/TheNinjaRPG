@@ -311,3 +311,10 @@ it("separates floor XP from the finish and allows entry with no active pet", () 
     climb.getByRole("button", { name: "Climb tower" }).hasAttribute("disabled"),
   ).toBe(false);
 });
+
+it("makes no entrance reset promise on towers with a checkpoint", () => {
+  towers = [tower("checkpoint", "Checkpoint", { climb: { total: 3, restart: false } })];
+  render(<PyramidMode />);
+  expect(screen.getByText("3 fights")).toBeDefined();
+  expect(screen.queryByText(/loss returns you to the entrance/)).toBeNull();
+});

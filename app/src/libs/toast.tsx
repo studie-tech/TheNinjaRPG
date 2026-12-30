@@ -386,7 +386,8 @@ export const showRewardToast = (
           )}
           {(rewards.reward_pet_experience ?? 0) > 0 && (
             <p>
-              <b>Pet experience:</b> {formatAmount(rewards.reward_pet_experience ?? 0)}
+              <b>{formatAmount(rewards.reward_pet_experience ?? 0)} pet XP</b> if your
+              active companion was ready for battle.
             </p>
           )}
           {rewards.reward_exp > 0 && (

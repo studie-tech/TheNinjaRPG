@@ -58,18 +58,24 @@ export const getPyramidClimb = (
     ),
   );
   const petXP = fights[0]?.reward_pet_experience;
+  // A done goal can lead to either the next floor or a reset. Older trackers
+  // without a saved choice only establish the total number of fights.
+  let cleared: number | undefined = tracker ? 0 : undefined;
+  if (tracker) {
+    for (const fight of fights) {
+      const goal = tracker.goals.find((g) => g.id === fight.id);
+      if (!goal?.done) continue;
+      if (!goal.selectedNextObjectiveId) {
+        cleared = undefined;
+        break;
+      }
+      if (goal.selectedNextObjectiveId === fight.nextObjectiveId)
+        cleared = (cleared ?? 0) + 1;
+    }
+  }
   return {
     total: fights.length,
-    cleared:
-      tracker &&
-      fights.filter((fight) =>
-        tracker.goals.some(
-          (goal) =>
-            goal.id === fight.id &&
-            goal.done &&
-            goal.selectedNextObjectiveId === fight.nextObjectiveId,
-        ),
-      ).length,
+    cleared,
     restart,
     petXP:
       petXP &&

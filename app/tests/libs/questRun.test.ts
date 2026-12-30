@@ -262,6 +262,17 @@ describe("fixed Pyramid floor summaries", () => {
       petXP: 250,
     });
   });
+  it("keeps the fixed length without guessing which path an older save took", () => {
+    const tracker = QuestTracker.parse({
+      id: "climb",
+      startAt: new Date().toISOString(),
+      goals: [{ id: "first", done: true }],
+    });
+    const climb = getPyramidClimb(run(), tracker);
+    expect(climb?.total).toBe(2);
+    expect(climb?.cleared).toBeUndefined();
+  });
+
   it("omits unproven counts, variable rewards and checkpoint warnings", () => {
     expect(
       getPyramidClimb(

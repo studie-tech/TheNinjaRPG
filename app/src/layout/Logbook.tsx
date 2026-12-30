@@ -11,6 +11,7 @@ import {
   IMG_URL_ASSISTANT,
   LEMU_SCENE_CHARACTER_IDS,
   MAX_PLAYER_LEVEL,
+  QUEST_LIMIT_UNLIMITED,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
@@ -59,7 +60,7 @@ import {
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp, timedPickup } from "@/libs/quest";
-import { getQuestMaxLevel } from "@/libs/quest/availability";
+import { getQuestMaxLevel, getUnscaledLevel } from "@/libs/quest/availability";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
@@ -610,6 +611,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     refreshUser,
     timeDiff,
   } = useRequiredUserDataSelector((u) => ({
+    pyramidLevel:
+      props.userQuest.quest.questType === "battlepyramid"
+        ? getUnscaledLevel(u)
+        : undefined,
     joinedVillageAt: u.joinedVillageAt,
     userQuests: u.userQuests,
     dailyMissions: u.dailyMissions,
@@ -630,6 +635,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const { userQuest, tracker, hideTitle } = props;
   const focus = useSetAtom(selectMissionAtom);
   const quest = userQuest.quest;
+  const aboveEntryLevel =
+    !!userData?.pyramidLevel &&
+    !!quest.maxLevel &&
+    userData.pyramidLevel > getQuestMaxLevel(quest);
   const dailyCap = quest.questType === "daily" ? getQuestMaxLevel(quest) : undefined;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
   const missionOrCrime = ["mission", "crime"].includes(quest.questType);
@@ -1212,11 +1221,24 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
               This permanently ends your current attempt and removes all progress for
               this quest.
             </p>
-            {quest.questType !== "special" && (
+            {aboveEntryLevel && (
               <p className="font-semibold text-orange-500">
-                This attempt still counts toward your daily limit.
+                You are above the entry level for this tower. You cannot restart it at
+                your current level.
               </p>
             )}
+            {quest.questType === "battlepyramid"
+              ? quest.maxAttempts !== QUEST_LIMIT_UNLIMITED &&
+                quest.retryDelay === "none" && (
+                  <p className="font-semibold text-orange-500">
+                    This attempt still counts toward your attempt limit.
+                  </p>
+                )
+              : quest.questType !== "special" && (
+                  <p className="font-semibold text-orange-500">
+                    This attempt still counts toward your daily limit.
+                  </p>
+                )}
             {!!quest.content.entryItems?.length && (
               <p>Consumed entry items will not be returned.</p>
             )}
@@ -1232,7 +1254,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {isPaused && (
           <p role="status" className="p-3 text-orange-500">
             {hasQuestContentChanged(userQuest)
-              ? "This Pyramid was edited. Abandon this run and start again."
+              ? aboveEntryLevel
+                ? "This Pyramid was edited. You can abandon this run, but you are above the level limit for a new one."
+                : "This Pyramid was edited. Abandon this run to start again if you still meet the entry requirements."
               : "This Pyramid is hidden. Your run is paused; you can still abandon it."}
           </p>
         )}
