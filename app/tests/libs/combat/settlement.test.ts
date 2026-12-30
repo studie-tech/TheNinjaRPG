@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import * as nextServer from "next/server";
 import superjson from "superjson";
 import { captureCombatCacheSnapshot } from "@/deltas/combat";
-import { BALANCE_MIN_ROUNDS } from "@/drizzle/constants";
+import { BALANCE_MIN_ROUNDS, REGEN_SECONDS } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
@@ -643,6 +643,97 @@ describeWithDatabase("CAS combat settlement", () => {
       }
     },
   );
+
+  const prepareTemporaryPools = async () => {
+    await insertDefaultAiProfile();
+    await insertUsers([
+      {
+        userId: "hero",
+        username: "Hero",
+        sector: 100,
+        status: "AWAKE",
+        rank: "JONIN",
+        level: 50,
+        curHealth: 33,
+        curStamina: 70,
+        curChakra: 100,
+        regeneration: 5,
+        regenAt: new Date(Date.now() - (2 * REGEN_SECONDS + 5) * 1000),
+      },
+      { userId: "foe", username: "Foe", isAi: true },
+    ]);
+    return {
+      client: await getTestDatabase(),
+      userIds: ["hero"],
+      targetIds: ["foe"],
+      sector: 100,
+      forceKeepPools: true,
+      givePools: 80,
+    };
+  };
+
+  it.each(["QUEST", "OVERWORLD", "RANDOM_ENCOUNTER"] as const)(
+    "preserves recovery earned before temporary pools in %s",
+    async (battleType) => {
+      const info = await prepareTemporaryPools();
+      const admitted = await initiateBattle(info, battleType);
+      expect(admitted.success).toBe(true);
+      const snapshot = (await fetchBattle(info.client, admitted.battleId!))!;
+      const actor = snapshot.usersState.find((u) => u.userId === "hero")!;
+      expect(actor.curHealth).toBe(80);
+      snapshot.usersState.find((u) => u.isAi)!.curHealth = 0;
+      const result = soloPveResult(snapshot, "hero");
+      await updateUser(info.client, pusher, snapshot, result, "hero");
+      const saved = await info.client.query.userData.findFirst({
+        where: eq(userData.userId, "hero"),
+      });
+      const profile = await fetchUpdatedUser({
+        client: info.client,
+        userId: "hero",
+        forceRegen: true,
+      });
+      // Two ticks of five before admission, capped at the player's real maximum.
+      const expected = {
+        curHealth: 43,
+        curStamina: 80,
+        curChakra: 100,
+        status: "AWAKE",
+        battleId: null,
+        pveFights: 1,
+      };
+      expect(saved).toMatchObject(expected);
+      expect(profile.user).toMatchObject(expected);
+    },
+  );
+
+  it("preserves a concurrent spend and payout when quest battle admission loses its claim", async () => {
+    const info = await prepareTemporaryPools();
+    const client = beforeStatements(
+      info.client,
+      userData,
+      [
+        () =>
+          info.client
+            .update(userData)
+            .set({ curChakra: 55, money: 456 })
+            .where(eq(userData.userId, "hero")),
+      ],
+      { when: (values) => values.status === "BATTLE" },
+    );
+    const admission = await initiateBattle({ ...info, client }, "QUEST");
+    expect(admission.success).toBe(false);
+    expect(
+      await info.client.query.userData.findFirst({
+        where: eq(userData.userId, "hero"),
+      }),
+    ).toMatchObject({
+      status: "AWAKE",
+      curChakra: 55,
+      money: 456,
+      pveFights: 0,
+      battleId: null,
+    });
+  });
 
   it.each([
     { outcome: "Won", keep: true },

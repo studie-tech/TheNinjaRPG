@@ -3274,13 +3274,20 @@ export const initiateBattle = async (
   // Settle authorized pre-combat training from the already loaded participant snapshots.
   // Battle claims commit these gains with status; ordinary partial claims retain earned training.
   // The same settlement as an account refresh (`settleQueuedTraining`), written back in
-  // bulk with the battle claim below. Exhibitions also preserve real pool recovery here,
-  // before loadout/stat normalization, since their settlement discards battle pools.
+  // bulk with the battle claim below. Temporary combat pools are discarded on release,
+  // so store any recovery earned before admission without applying the encounter's effects.
+  const recoverQuestPools =
+    !!info.forceKeepPools &&
+    !info.combatLesson &&
+    ["QUEST", "OVERWORLD", "RANDOM_ENCOUNTER"].includes(battleType) &&
+    fetchedUsers.some((user) => !user.isAi && regenTicksSince(user.regenAt) > 0);
+  const settlePoolRecovery =
+    !!info.tournamentGame || !!info.combatLesson || recoverQuestPools;
   const queuedTraining = settleQueuedBattleTraining(
     fetchedUsers,
     settings,
     energyCapacity,
-    !!info.tournamentGame || !!info.combatLesson,
+    settlePoolRecovery,
   );
 
   if (actionActor && actionReadiness?.notice) {
@@ -3291,7 +3298,7 @@ export const initiateBattle = async (
     if (queued?.energy) actionReadiness.set.curEnergy = queued.energy.curEnergy;
     if (queued && actionReadiness.initial.status === "HOSPITALIZED") {
       // Hospital recovery preserves the queue gains committed by the participant claim.
-      if (queued.energy || info.tournamentGame || info.combatLesson) {
+      if (queued.energy || settlePoolRecovery) {
         for (const pool of PoolTypes) {
           const { cur, max } = getPoolKeys(pool);
           actionActor[cur] = Math.round(
@@ -4187,7 +4194,7 @@ export const initiateBattle = async (
   const queueUpdate = buildQueuedTrainingClaim(
     queuedParticipants,
     energyCapacity,
-    !!info.tournamentGame || !!info.combatLesson,
+    settlePoolRecovery,
   );
 
   if (actionReadiness?.notice && actionActor) {

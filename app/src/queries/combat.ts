@@ -817,7 +817,7 @@ export const listUserDataForQueryBattleUsers = (
 export const buildQueuedTrainingClaim = (
   queuedParticipants: QueuedBattleTraining[],
   energyCapacity: Record<string, number>,
-  isTournamentGame: boolean,
+  settlePoolRecovery: boolean,
 ) => {
   const queueUpdate: Record<string, SQL<unknown>> = {};
   if (queuedParticipants.length === 0) return queueUpdate;
@@ -833,15 +833,18 @@ export const buildQueuedTrainingClaim = (
       ),
       sql` `,
     )} ELSE ${userData[column]} END`;
-  queueUpdate.questData = queueCase("questData", queuedParticipants, (entry) =>
-    JSON.stringify(entry.user.questData),
-  );
+  // A recovery-only claim has no tracker changes. Leave concurrent quest receipts alone.
+  const training = queuedParticipants.filter((entry) => entry.energy || entry.mastery);
+  if (training.length)
+    queueUpdate.questData = queueCase("questData", training, (entry) =>
+      JSON.stringify(entry.user.questData),
+    );
   queueUpdate.updatedAt = sql`CASE WHEN ${inArray(
     userData.userId,
     queuedParticipants.map((entry) => entry.user.userId),
   )} THEN ${nextSnapshotSql(userData.updatedAt)} ELSE ${userData.updatedAt} END`;
   const energyParticipants = queuedParticipants.filter((entry) => entry.energy);
-  const recoveryParticipants = isTournamentGame
+  const recoveryParticipants = settlePoolRecovery
     ? queuedParticipants
     : energyParticipants;
   if (recoveryParticipants.length) {
@@ -857,8 +860,9 @@ export const buildQueuedTrainingClaim = (
     );
     for (const pool of PoolTypes) {
       const { cur, max } = getPoolKeys(pool);
+      // Round integer pools like a profile refresh before binding the CASE parameter.
       queueUpdate[cur] = queueCase(cur, recoveryParticipants, (entry) =>
-        Math.min(entry.original[cur] + entry.regen, entry.original[max]),
+        Math.round(Math.min(entry.original[cur] + entry.regen, entry.original[max])),
       );
     }
     queueUpdate.regenAt = queueCase(
@@ -1575,6 +1579,14 @@ export const updateUserDataForCreateBattle = (
             and(
               eq(userData.updatedAt, original.updatedAt),
               eq(userData.status, original.status),
+              queueUpdate.regenAt
+                ? and(
+                    eq(userData.regenAt, original.regenAt),
+                    eq(userData.curChakra, original.curChakra),
+                    eq(userData.curStamina, original.curStamina),
+                    eq(userData.curEnergy, original.curEnergy),
+                  )
+                : undefined,
               eq(userData.sector, original.sector),
               eq(userData.longitude, original.longitude),
               eq(userData.latitude, original.latitude),
