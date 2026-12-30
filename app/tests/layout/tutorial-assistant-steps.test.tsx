@@ -1564,6 +1564,7 @@ describe("mobile game menu", () => {
     const experience = "/profile/experience";
     const assignId = "tutorial-specialization-assign-tactics";
     const options = "tutorial-specialization-options";
+    const form = "tutorial-stats-distribution";
     const ring = () => overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg");
     /** Shows a lesson at the form, with experience to spend. */
     const showForm = (id: string, extra: ReactNode, values: Partial<Profile> = {}) => {
@@ -1607,11 +1608,7 @@ describe("mobile game menu", () => {
           "Tap Assign, or tap another path to compare.",
         );
         cleanup();
-        const advanced = showForm(
-          id,
-          <Target id="tutorial-unassigned-stats-contentbox" />,
-          values,
-        );
+        const advanced = showForm(id, <Target id={form} />, values);
         await waitFor(() =>
           expect(advanced.region().textContent).toContain(
             "Place all your points, then tap Assign points.",
@@ -1684,16 +1681,29 @@ describe("mobile game menu", () => {
     it.each(["mission-level-up", "genin-level-up"])(
       "clears the form of the lesson in %s, a round without pointers",
       async (id) => {
-        const { view } = showForm(
-          id,
-          <Target id={options} box={new DOMRect(20, 100, 320, 420)} />,
+        const box = new DOMRect(20, 100, 320, 420);
+        const page = (isAdvanced: boolean) => (
+          <>
+            <Target id={form} box={box} />
+            {!isAdvanced && <Target id={options} box={box} />}
+          </>
         );
+        const { view } = showForm(id, page(false));
         const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
         dock.getBoundingClientRect = () => new DOMRect(12, 400, 343, 300);
-        await waitFor(
-          () => expect(dock.querySelector("[data-lead-folded]")).toBeTruthy(),
-          { timeout: 3000 },
+        const folded = () => dock.querySelector("[data-lead-folded]");
+        await waitFor(() => expect(folded()).toBeTruthy(), { timeout: 3000 });
+        expect(ring()).toBeFalsy();
+        // Advanced takes the choices off the page.
+        view.rerender(
+          <>
+            {page(true)}
+            {assistant(4000)}
+          </>,
         );
+        expect(document.getElementById(options)).toBeNull();
+        await act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+        expect(folded()).toBeTruthy();
         expect(ring()).toBeFalsy();
       },
     );

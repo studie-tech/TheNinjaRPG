@@ -236,4 +236,20 @@ describe("opening mode", () => {
     expect(target()).toBe("tutorial-specialization-options");
     expect(guide.getAction(target())).toContain("Tap Mind");
   });
+
+  it("keeps the assignment lessons' target on the page on either tab", () => {
+    const view = open("Simple");
+    const target = () => view.container.querySelector("#tutorial-stats-distribution");
+    expect(target()?.contains(preset(view, "Mind"))).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "Advanced" }));
+    expect(preset(view, "Mind")).toBeUndefined();
+    expect(target()?.querySelector("form")).toBeTruthy();
+    expect(
+      TUTORIAL_STEPS.find((step) => step.id === "combat-assign-form")?.elementIds,
+    ).toContain("tutorial-stats-distribution");
+    for (const id of ["mission-level-up", "genin-level-up"])
+      expect(TUTORIAL_STEPS.find((step) => step.id === id)?.revealId).toBe(
+        "tutorial-stats-distribution",
+      );
+  });
 });

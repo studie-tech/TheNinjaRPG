@@ -52,7 +52,6 @@ import { type AssignableUserStats, createStatSchema } from "@/validators/combat"
 import { createAssignedExperienceSchema } from "@/validators/user";
 
 interface StatDistributionProps {
-  id?: string;
   userData: NonNullable<UserWithRelations>;
   availableStats: number;
   /** Absolute per-stat cap overrides; omitted stats retain their rank-based caps. */
@@ -86,7 +85,6 @@ interface StatDistributionProps {
 const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
   // Destructure
   const {
-    id,
     includeMasteries = false,
     initialTab,
     forceUseAll,
@@ -186,29 +184,32 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
           element in Combat Preferences.
         </p>
       )}
-      {tab === "Simple" && !isRedistribution ? (
-        <SimpleDistribution
-          includeMasteries={includeMasteries}
-          userData={userData}
-          statCaps={statCaps}
-          availableStats={availableStats}
-          onAccept={handleAcceptWithTutorial}
-          isPending={isPending}
-          pendingLabel={pendingLabel}
-        />
-      ) : (
-        <AdvancedDistribution
-          userData={userData}
-          statCaps={statCaps}
-          availableStats={availableStats}
-          onAccept={handleAcceptWithTutorial}
-          includeMasteries={includeMasteries}
-          forceUseAll={forceUseAll}
-          isRedistribution={isRedistribution}
-          isPending={isPending}
-          pendingLabel={pendingLabel}
-        />
-      )}
+      {/* What the open tab offers, which a lesson keeps clear of its panel on either tab. */}
+      <div id="tutorial-stats-distribution">
+        {tab === "Simple" && !isRedistribution ? (
+          <SimpleDistribution
+            includeMasteries={includeMasteries}
+            userData={userData}
+            statCaps={statCaps}
+            availableStats={availableStats}
+            onAccept={handleAcceptWithTutorial}
+            isPending={isPending}
+            pendingLabel={pendingLabel}
+          />
+        ) : (
+          <AdvancedDistribution
+            userData={userData}
+            statCaps={statCaps}
+            availableStats={availableStats}
+            onAccept={handleAcceptWithTutorial}
+            includeMasteries={includeMasteries}
+            forceUseAll={forceUseAll}
+            isRedistribution={isRedistribution}
+            isPending={isPending}
+            pendingLabel={pendingLabel}
+          />
+        )}
+      </div>
     </fieldset>
   );
 
@@ -216,7 +217,6 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
   if (showWrapper) {
     return (
       <ContentBox
-        id={id}
         initialBreak={initialBreak}
         title={title}
         subtitle={subtitle}

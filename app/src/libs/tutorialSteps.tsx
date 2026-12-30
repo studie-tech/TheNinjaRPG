@@ -279,15 +279,11 @@ export const specializationElements = [
   ...specializationAssignIds,
   "tutorial-specialization-options",
 ];
-const assignElements = [
-  ...specializationElements,
-  "tutorial-unassigned-stats-contentbox",
-];
+const assignElements = [...specializationElements, "tutorial-stats-distribution"];
 // What to do on the assignment form once a path is chosen, or Advanced is open.
 const assignActions = {
   ...specializationAssignActions,
-  "tutorial-unassigned-stats-contentbox":
-    "Place all your points, then tap Assign points.",
+  "tutorial-stats-distribution": "Place all your points, then tap Assign points.",
 };
 // The other paths stay lit beside the chosen one's Assign, to be compared by a tap.
 const assignMarks: GuidedLessonMark[] = [
@@ -898,7 +894,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
         revealId: "tutorial-level-up-experience",
       },
     },
-    revealId: "tutorial-specialization-options",
+    revealId: "tutorial-stats-distribution",
     page: TUTORIAL_ANY_PAGE,
     advanceOn: "levelUp",
   },
@@ -1046,7 +1042,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
         revealId: "tutorial-level-up-experience",
       },
     },
-    revealId: "tutorial-specialization-options",
+    revealId: "tutorial-stats-distribution",
     page: TUTORIAL_ANY_PAGE,
     advanceOn: "levelUp",
   },
