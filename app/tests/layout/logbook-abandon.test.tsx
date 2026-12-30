@@ -216,6 +216,46 @@ describe("logbook abandon control", () => {
     expect(abandonButton()).toBeDefined();
   });
 
+  it.each([
+    { attempts: 1, limit: 1, warning: "last" },
+    { attempts: 2, limit: 2, warning: "last" },
+    { attempts: 2, limit: 1, warning: "last" },
+    { attempts: 1, limit: 2, warning: "counted" },
+    { attempts: 0, limit: 1, warning: "none" },
+    { attempts: 1, limit: QUEST_LIMIT_UNLIMITED, warning: "none" },
+  ])(
+    "warns before abandoning an event with $attempts of $limit attempts used",
+    ({ attempts, limit, warning }) => {
+      renderEntry("event", "USER", {
+        userQuest: {
+          id: "run",
+          questId: "patrol",
+          startedAt: new Date(),
+          completed: 0,
+          questType: "event",
+          previousAttempts: attempts,
+          quest: {
+            id: "patrol",
+            name: "Contract",
+            questType: "event",
+            maxAttempts: limit,
+            retryDelay: "none",
+            content: { objectives: [], reward: {} },
+          },
+        } as never,
+      });
+      fireEvent.click(abandonButton() as HTMLElement);
+      expect(screen.queryByText(/daily limit/)).toBeNull();
+      expect(!!screen.queryByText(/cannot take this quest again/)).toBe(
+        warning === "last",
+      );
+      expect(!!screen.queryByText(/toward your attempt limit/)).toBe(
+        warning === "counted",
+      );
+      expect(abandon).not.toHaveBeenCalled();
+    },
+  );
+
   it("omits a daily penalty on an unlimited tower", () => {
     renderEntry("battlepyramid", "USER", {
       userQuest: {

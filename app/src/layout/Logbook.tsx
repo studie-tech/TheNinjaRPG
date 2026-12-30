@@ -12,6 +12,7 @@ import {
   LEMU_SCENE_CHARACTER_IDS,
   MAX_PLAYER_LEVEL,
   QUEST_LIMIT_UNLIMITED,
+  QuestTypesWithMaxAttempts,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
@@ -61,7 +62,11 @@ import {
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
 import { acceptsQuickPvp, hasPendingQuestTimer, timedPickup } from "@/libs/quest";
-import { getQuestMaxLevel, getUnscaledLevel } from "@/libs/quest/availability";
+import {
+  getQuestMaxLevel,
+  getUnscaledLevel,
+  hasQuestAttemptsLeft,
+} from "@/libs/quest/availability";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
@@ -1025,6 +1030,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   };
 
   const showAbandonControl = !isAbandoned && !props.compact && !!questStartedAt;
+  const attemptWarning = isAbandonDialogOpen && abandonWarning(userQuest);
   // A fixed climb ends with one claim. Don't bury it under a row for every past fight.
   const objectiveCards = (include: (index: number) => boolean) =>
     !(allDone && climb && climb.cleared === climb.total) &&
@@ -1304,18 +1310,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                 your current level.
               </p>
             )}
-            {quest.questType === "battlepyramid"
-              ? quest.maxAttempts !== QUEST_LIMIT_UNLIMITED &&
-                quest.retryDelay === "none" && (
-                  <p className="font-semibold text-orange-500">
-                    This attempt still counts toward your attempt limit.
-                  </p>
-                )
-              : quest.questType !== "special" && (
-                  <p className="font-semibold text-orange-500">
-                    This attempt still counts toward your daily limit.
-                  </p>
-                )}
+            {attemptWarning && (
+              <p className="font-semibold text-orange-500">{attemptWarning}</p>
+            )}
             {!!quest.content.entryItems?.length && (
               <p>Consumed entry items will not be returned.</p>
             )}
@@ -1604,6 +1601,22 @@ export const QuestObjectives: React.FC<{
     );
   });
 };
+
+/** Abandoning closes this run. A counted lifetime attempt stays used. */
+function abandonWarning({ quest, previousAttempts }: UserQuest) {
+  if (quest.questType === "special") return null;
+  if (!QuestTypesWithMaxAttempts.includes(quest.questType))
+    return "This attempt still counts toward your daily limit.";
+  if (
+    !previousAttempts ||
+    quest.retryDelay !== "none" ||
+    quest.maxAttempts === QUEST_LIMIT_UNLIMITED
+  )
+    return null;
+  return hasQuestAttemptsLeft({ ...quest, previousAttempts })
+    ? "This attempt still counts toward your attempt limit."
+    : "This is your last attempt. If you abandon it, you cannot take this quest again.";
+}
 
 /** These entries show a single claim that includes unpaid steps at completion. */
 const claimsObjectivesTogether = (quest: UserQuest["quest"]) =>
