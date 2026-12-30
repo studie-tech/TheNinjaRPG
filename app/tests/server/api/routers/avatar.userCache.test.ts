@@ -114,6 +114,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
         disable_safety_checker: true,
         aspect_ratio: "1:1",
         signal: expect.any(AbortSignal),
+        fluxTimeoutMs: 25_000,
       }),
     );
   });
