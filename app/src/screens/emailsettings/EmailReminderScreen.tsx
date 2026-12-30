@@ -135,7 +135,7 @@ const EmailReminderContent: React.FC = () => {
                 Retry
               </Button>
             ) : (
-              "This email is not registered for email reminders."
+              <p role="alert">This email is not registered for email reminders.</p>
             )}
           </CardContent>
         </Card>

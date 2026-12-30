@@ -22,6 +22,7 @@ import {
 import { deferred } from "../../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 
+const missingReminderMessage = "This email is not registered for email reminders.";
 const missingReminder = { success: false, message: "Email reminder not found" };
 const readReminder = vi.fn(async () => reminder);
 const remove = vi.fn((_input: unknown) => {
@@ -143,7 +144,7 @@ it("removes the address and controls when a reminder is cleared while away", asy
   expect(await view.findByText("ninja@example.com")).toBeTruthy();
   reminder = null;
   await act(async () => queryClient.getQueryCache().onFocus());
-  expect(await view.findByText(/not registered for email reminders/)).toBeTruthy();
+  expect((await view.findByRole("alert")).textContent).toBe(missingReminderMessage);
   expect(view.queryByText(/ninja@example.com/)).toBeNull();
   expect(view.queryByRole("switch")).toBeNull();
 });
@@ -160,13 +161,13 @@ it("keeps stale settings hidden while checking a rejected toggle and retrying a 
 
   refresh.reject(new Error("Reminder lookup failed"));
   const retry = await view.findByRole("button", { name: "Retry" });
-  expect(view.queryByText(/not registered for email reminders/)).toBeNull();
+  expect(view.queryByText(missingReminderMessage)).toBeNull();
   expect(view.queryByText(/ninja@example.com/)).toBeNull();
   expect(view.queryByRole("switch")).toBeNull();
   expect(view.queryByRole("button", { name: "Delete" })).toBeNull();
 
   fireEvent.click(retry);
-  expect(await view.findByText(/not registered for email reminders/)).toBeTruthy();
+  expect((await view.findByRole("alert")).textContent).toBe(missingReminderMessage);
 });
 
 it.each(["toggle", "delete"])(
@@ -180,7 +181,7 @@ it.each(["toggle", "delete"])(
     } else {
       fireEvent.click(view.getByRole("switch"));
     }
-    expect(await view.findByText(/not registered for email reminders/)).toBeTruthy();
+    expect((await view.findByRole("alert")).textContent).toBe(missingReminderMessage);
     expect(toast.showMutationToast).toHaveBeenCalledWith(missingReminder, {
       hideSuccess: true,
     });
