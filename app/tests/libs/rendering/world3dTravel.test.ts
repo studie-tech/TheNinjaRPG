@@ -2074,11 +2074,7 @@ it("keeps the guided image above a roof for the same taps as its highlight", asy
   const ray = new Raycaster();
   const entrance = { object: roof, distance: 1, point: new Vector3() };
   const pin = { object: marker, distance: 2, point: new Vector3() };
-  const hit = vi
-    .spyOn(ray, "intersectObjects")
-    .mockImplementation((objects) =>
-      objects.includes(marker) ? [entrance, pin] : [entrance],
-    );
+  const hit = vi.spyOn(ray, "intersectObjects").mockReturnValue([entrance, pin]);
   f.game.rayAt.mockReturnValue(ray);
   const tap = () => {
     for (const type of ["pointerdown", "pointerup"])
@@ -2101,6 +2097,7 @@ it("keeps the guided image above a roof for the same taps as its highlight", asy
   expect(image.material.depthWrite).toBe(false);
   expect(image.renderOrder).toBeGreaterThan(roof.renderOrder);
   expect(tap()).toMatchObject({ actor: { questId: "rescue" }, structureId: null });
+  expect(hit.mock.lastCall?.[0]).toContain(marker);
   hit.mockReturnValueOnce([entrance]);
   expect(tap()).toMatchObject({ actor: null, structureId: "hall" });
   f.state.cameraFocus = { kind: "tile", sector: 724, x: 6, y: 4 };
@@ -2112,7 +2109,9 @@ it("keeps the guided image above a roof for the same taps as its highlight", asy
   f.advance(1800);
   expect(image.material.depthTest).toBe(false);
   f.state.sector = 725;
+  hit.mockReturnValue([entrance]);
   expect(tap()).toMatchObject({ actor: null, structureId: "hall" });
+  expect(hit.mock.lastCall?.[0]).not.toContain(marker);
   scene.recenter();
   f.advance(2000);
   normal();
