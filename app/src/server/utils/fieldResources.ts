@@ -12,12 +12,14 @@ import {
   resourceProfile,
 } from "@/libs/fieldResources";
 import { getGatheringRank } from "@/libs/gathering";
+import { nativeTracking } from "@/libs/hunting/quarry";
 import { isPetTaskContract } from "@/libs/pets/tasks";
 import { getQuestMaxLevel } from "@/libs/quest/availability";
 import { collapseRewards } from "@/libs/rewards";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { sectorGridPosition } from "@/libs/sector-map/world-grid";
 import { listManualResourceQuests } from "@/queries/fieldResources";
+import { listManualHuntingHabitats } from "@/queries/hunting";
 import { listSectorMapForFetchPublishedSectorMaps } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import { habitatSectorPool } from "@/server/utils/sectorMap";
@@ -176,6 +178,44 @@ export const nextFieldAttempt = (
   periodCompletes: previous?.periodCompletes ?? 0,
   periodStartAt: previous?.periodStartAt ?? null,
 });
+
+/** Public hunting hints use current habitat terms, independent of a hunter's saved session. */
+export const findManualHuntingSources = async (
+  client: Pick<DrizzleClient, "query">,
+  item: Pick<Item, "id" | "canBeHunted" | "hidden">,
+) => {
+  if (item.hidden || !item.canBeHunted) return [];
+  const habitats = await listManualHuntingHabitats(client, item.id);
+  return habitats.flatMap(({ content }) =>
+    content.contracts.flatMap((contract) => {
+      if (!contract.enabled) return [];
+      const rewards = contract.rewards.filter((r) => r.itemId === item.id);
+      if (!rewards.length) return [];
+      // Only authored trails and the species' native range can be followed on foot.
+      const native = nativeTracking(contract);
+      const tracking = contract.tracking ?? native;
+      const sectors = contract.sectors.filter(
+        (sector) =>
+          content.sectors.includes(sector) &&
+          (contract.tracking || sector === native?.sector),
+      );
+      if (!tracking || !sectors.length) return [];
+      return [
+        {
+          id: contract.id,
+          name: contract.name,
+          habitat: content.name,
+          rank: contract.rank,
+          hunts: contract.hunts,
+          cooldownSeconds: contract.cooldownSeconds,
+          sign: tracking.sign,
+          sectors,
+          rewards,
+        },
+      ];
+    }),
+  );
+};
 
 /** Show the field yield separately from a companion's final reward pool. */
 export const findManualResourceSources = async (

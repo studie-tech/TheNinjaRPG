@@ -16,6 +16,7 @@ import {
 } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import { huntingRouter } from "@/routers/hunting";
+import { findManualHuntingSources } from "@/server/utils/fieldResources";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
 import {
   insertDefaultAiProfile,
@@ -102,6 +103,51 @@ describeWithDatabase("Personal hunting trails", () => {
   afterEach(() => {
     invalidatePublishedMapCache(sector);
     vi.restoreAllMocks();
+  });
+
+  it("shows current field terms for a public huntable material, independent of stored sessions", async () => {
+    const db = await getTestDatabase();
+    const tusk = { id: "tusk", hidden: false, canBeHunted: true };
+    const find = () => findManualHuntingSources(db, tusk);
+    expect(await find()).toEqual([
+      {
+        id: contract.id,
+        name: contract.name,
+        habitat: terms.name,
+        rank: contract.rank,
+        sectors: [sector],
+        hunts: 3,
+        cooldownSeconds: 60,
+        sign: "Rust-red fur caught in bent grass",
+        rewards: [{ itemId: "tusk", quantity: 1, chance: 50 }],
+      },
+    ]);
+    for (const patch of [{ hidden: true }, { canBeHunted: false }, { id: "tus" }])
+      expect(await findManualHuntingSources(db, { ...tusk, ...patch })).toEqual([]);
+    await db.update(huntingHabitat).set({ content: { ...terms, enabled: false } });
+    expect(await find()).toEqual([]);
+    const custom = {
+      ...contract,
+      id: "pinned",
+      tracking: { sign: "Fur by the firs", behavior: "guard" as const },
+    };
+    await db.update(huntingHabitat).set({
+      content: {
+        ...terms,
+        contracts: [
+          { ...contract, enabled: false },
+          {
+            ...contract,
+            id: "another",
+            rewards: [{ itemId: "hide", quantity: 1, chance: 100 }],
+          },
+          { ...contract, id: "no-trail" },
+          custom,
+        ],
+      },
+    });
+    expect(await find()).toMatchObject([{ id: custom.id, sign: custom.tracking.sign }]);
+    expect(await find()).toHaveLength(1);
   });
 
   it("opens on the tracks, follows the accepted AI through a habitat closure, and admits combat only at the approach", async () => {

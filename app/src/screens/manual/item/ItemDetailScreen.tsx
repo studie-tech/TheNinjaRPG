@@ -9,18 +9,32 @@ import Link from "@/layout/Link";
 import { fetchGuideForContent } from "@/queries/guide";
 import { getItem } from "@/screens/manual/item/ItemDetailScreen.metadata";
 import { drizzleDB } from "@/server/db";
-import { findManualResourceSources } from "@/server/utils/fieldResources";
+import {
+  findManualHuntingSources,
+  findManualResourceSources,
+} from "@/server/utils/fieldResources";
+import { formatHoursMinutes } from "@/utils/time";
 
 /** Render the manual item screen independently of its route adapter. */
 export async function ItemDetailScreen(props: Props) {
   const { itemid } = props.params;
   const definition = getItem(itemid);
-  const [item, guide, sources] = await Promise.all([
+  const [item, guide, sources, hunts] = await Promise.all([
     definition,
     fetchGuideForContent(drizzleDB, "item", itemid),
     definition.then((item) => (item ? findManualResourceSources(drizzleDB, item) : [])),
+    definition.then((item) => (item ? findManualHuntingSources(drizzleDB, item) : [])),
   ]);
   if (!item) notFound();
+  const market = item.canBeTraded && (
+    <p>
+      From level {AUCTION_HOUSE_MIN_LEVEL}, check the{" "}
+      <Link className="font-bold underline" href="/auctionhouse">
+        Auction House
+      </Link>{" "}
+      for sellers, even without a job.
+    </p>
+  );
   return (
     <ContentDetail
       item={item}
@@ -65,15 +79,49 @@ export async function ItemDetailScreen(props: Props) {
               )}
             </p>
           ))}
-          {item.canBeTraded && (
-            <p>
-              From level {AUCTION_HOUSE_MIN_LEVEL}, check the{" "}
-              <Link className="font-bold underline" href="/auctionhouse">
-                Auction House
-              </Link>{" "}
-              for sellers, even without a job.
+          {!hunts.length && market}
+        </section>
+      )}
+      {hunts.length > 0 && (
+        <section className="mt-4 space-y-2 border-t pt-3">
+          <h3 className="font-bold">Where to hunt</h3>
+          <p>
+            Choose Hunter in{" "}
+            <Link className="font-bold underline" href="/occupation">
+              Jobs
+            </Link>
+            . In the habitat, use Find tracks, then Track. Follow the paw prints with
+            Approach and select Hunt to fight.
+          </p>
+          {hunts.map((hunt) => (
+            <p key={hunt.id}>
+              <strong>{hunt.name}</strong> · {hunt.habitat}
+              {hunt.rank !== "NONE" && <> · Minimum Hunting rank {hunt.rank[0]}</>}
+              <br />
+              {hunt.sectors.map((sector, i) => (
+                <span key={sector}>
+                  {i > 0 && ", "}
+                  <Link
+                    className="font-bold underline"
+                    href={`/travel?sector=${sector}`}
+                  >
+                    Sector {sector}
+                  </Link>
+                </span>
+              ))}
+              {" · "}
+              {hunt.sign}
+              <br />
+              Base yield per win ·{" "}
+              {hunt.rewards
+                .map((r) => `${r.quantity} × ${item.name} (${r.chance}%)`)
+                .join(", ")}
+              <br />
+              Cooldown after {hunt.hunts} {hunt.hunts === 1 ? "win" : "wins"} ·{" "}
+              {formatHoursMinutes(hunt.cooldownSeconds)}
             </p>
-          )}
+          ))}
+          {market}
         </section>
       )}
     </ContentDetail>

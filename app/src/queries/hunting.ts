@@ -69,6 +69,22 @@ export const findUserDataForGetBoard = (
 export const listHuntingHabitats = (client: Pick<DrizzleClient, "query">) =>
   client.query.huntingHabitat.findMany();
 
+/** Narrow public material hints to habitats with an enabled contract for this exact reward. */
+export const listManualHuntingHabitats = (
+  client: Pick<DrizzleClient, "query">,
+  itemId: string,
+) => {
+  const active = {
+    enabled: true,
+    contracts: [{ enabled: true, rewards: [{ itemId }] }],
+  };
+  return client.query.huntingHabitat.findMany({
+    columns: { content: true },
+    where: sql`JSON_CONTAINS(${huntingHabitat.content}, ${JSON.stringify(active)})`,
+    orderBy: (table, { asc }) => [asc(table.id)],
+  });
+};
+
 /** Build the `huntingSession` lookup for `user`, using predicates on `userId`. */
 export const findHuntingSessionForUser = (
   client: Pick<DrizzleClient, "query">,
