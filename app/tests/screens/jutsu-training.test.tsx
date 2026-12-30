@@ -12,9 +12,14 @@ import type { RouterInputs } from "@/app/_trpc/client";
 import { JUTSU_LEVEL_CAP, TUTORIAL_JUTSU_ID } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import * as tutorial from "@/hooks/tutorial";
+import {
+  focusSpotlightControl,
+  getFirstUsableHighlightElement,
+} from "@/layout/tutorial/Spotlight";
 import { planJutsuTraining } from "@/libs/jutsuTraining";
 import { calcJutsuTrainCost } from "@/libs/train";
 import { TUTORIAL_JUTSU_PICK_STEP_ID } from "@/libs/tutorial";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import { useRequireInVillage } from "@/utils/UserContext";
 import { swapProperty } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
@@ -706,6 +711,41 @@ describe("the first-jutsu lesson", () => {
     press(/^In training/);
     expect(marks()).toEqual(["tutorial-jutsu-queue"]);
     expect(queueRow().id).toBe("tutorial-jutsu-queue");
+  });
+
+  it("keeps the focus on each control the lesson points at, which leads on", async () => {
+    // The test DOM measures nothing and applies no CSS, so `hidden` stands for it here.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const size = this.closest("[hidden]") ? 0 : 40;
+        return new DOMRect(0, 0, size, size);
+      },
+    );
+    const ids = TUTORIAL_STEPS.find(({ id }) => id === TUTORIAL_JUTSU_PICK_STEP_ID)!
+      .elementIds!;
+    const pressFocused = async (id: string) => {
+      const control = getFirstUsableHighlightElement(ids)!;
+      expect(control?.id).toBe(id);
+      focusSpotlightControl(control);
+      await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+      expect((document.activeElement as HTMLElement).id).toBe(id);
+      fireEvent.click(document.activeElement!);
+    };
+    setWidth(NARROW);
+    await showTrain();
+    await pressFocused("tutorial-jutsu-learn");
+    await waitFor(() => tile("Spark"));
+    await open("Spark");
+    // Narrow screens cover the list with the details.
+    const covered = list();
+    covered.hidden = true;
+    await pressFocused("tutorial-jutsu-close");
+    covered.hidden = false;
+    expect(!!details("Spark")).toBe(false);
+    await pressFocused(`tutorial-combat-action-${TUTORIAL_JUTSU_ID}`);
+    expect(!!details("Sonic Slash")).toBe(true);
+    await pressFocused("tutorial-traininggrounds-trainJutsu-proceed");
+    await waitFor(() => expect(complete).toHaveBeenCalledWith("trainJutsu"));
   });
 });
 
