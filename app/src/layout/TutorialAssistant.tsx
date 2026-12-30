@@ -77,6 +77,7 @@ import {
 import {
   clipToHostedPage,
   getDodgedPanelTop,
+  getFirstUsableHighlightElement,
   getPanelPlaceOverDialog,
   getSpotlightPanel,
   getSpotlightPin,
@@ -114,6 +115,7 @@ import { cn } from "@/libs/shadui";
 import { getChapterForQuest, getNavigationLevel } from "@/libs/storyGuidance";
 import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import {
+  COLLAPSED_TARGET_ACTIONS,
   canPositionTutorialHighlight,
   getHighlightScrollDirection,
   getTutorialChapterProgress,
@@ -439,7 +441,9 @@ const CollapsedLesson: React.FC<
   const action = isInGameMenu
     ? GAME_MENU_ACTION
     : ((isScenePlaying ? pointsAt?.sceneLead?.action : undefined) ??
-      (target ? pointsAt?.elementActions?.[target.id] : undefined) ??
+      (target
+        ? (pointsAt?.elementActions?.[target.id] ?? COLLAPSED_TARGET_ACTIONS[target.id])
+        : undefined) ??
       pointsAt?.action);
   const words = action ?? lesson?.title;
   React.useLayoutEffect(() => {
@@ -775,7 +779,7 @@ const PlayerTutorialAssistant: React.FC<
         ? [
             ...(placedStep?.marks ?? []),
             // The words of a confirmation stay readable around the button marked in it.
-            { selector: `[data-modal]:has([id="${highlight.elementId}"])`, label: "" },
+            { selector: "[data-modal]", label: "", containsId: highlight.elementId },
           ]
         : undefined,
   });
@@ -1331,7 +1335,8 @@ const PlayerTutorialAssistant: React.FC<
   // and nothing to go on to until it is pressed.
   const elementAction =
     highlight && highlight.stepId === currentTutorialStep?.id
-      ? currentTutorialStep.elementActions?.[highlight.elementId]
+      ? (currentTutorialStep.elementActions?.[highlight.elementId] ??
+        COLLAPSED_TARGET_ACTIONS[highlight.elementId])
       : undefined;
   const elementDescription =
     highlight && highlight.stepId === currentTutorialStep?.id
@@ -1769,7 +1774,13 @@ const PlayerTutorialAssistant: React.FC<
             highlight.stepId === currentTutorialStep.id &&
             !sceneLead &&
             !isHighlightNext
-              ? () => revealTutorialTarget(highlight.elementId)
+              ? () =>
+                  revealTutorialTarget(
+                    highlight.elementId,
+                    rightSideBarOpen && placedStep?.requiresGameMenu
+                      ? rightSideBarRef.current
+                      : null,
+                  )
               : undefined
           }
           isBusy={isDisablingTutorial}
@@ -3382,8 +3393,11 @@ const useIsModalDialogOpen = () =>
  * Bring a lesson's highlighted control into view and focus it, for a player who taps the
  * call to action instead of the control it names.
  */
-const revealTutorialTarget = (elementId: string) => {
-  const element = document.getElementById(elementId);
+const revealTutorialTarget = (elementId: string, menu?: HTMLElement | null) => {
+  // Match the ring's menu preference even when a resize exposes the desktop copy.
+  const element =
+    (menu && getUsableHighlightElement(elementId, menu)) ??
+    getUsableHighlightElement(elementId);
   if (!element) return;
   element.scrollIntoView({
     block: "center",
@@ -3594,6 +3608,11 @@ const useGuidedMarks = (
           // Content a modal dialog hides (aria-hidden) stays unmarked under it.
           if (element === ringed || element.closest('[inert], [aria-hidden="true"]'))
             continue;
+          if (
+            mark.containsId &&
+            !element.querySelector(`[id="${CSS.escape(mark.containsId)}"]`)
+          )
+            continue;
           const rect = element.getBoundingClientRect();
           if (!isUsableHighlightRect(rect)) continue;
           if (window.getComputedStyle(element).visibility === "hidden") continue;
@@ -3645,9 +3664,8 @@ const findGuidedTarget = (selector: string): HighlightTarget | null => {
 };
 
 /**
- * The element a main-tutorial step highlights: the first usable of its ids,
- * or a match in the open game menu for a step that needs it. With none on screen,
- * `revealId` is brought into view.
+ * Prefer the open game menu for a step that needs it, then the first usable target
+ * on the page. With none on screen, `revealId` is brought into view.
  */
 const findElementToHighlight = (
   step: Pick<TutorialStepConfig, "elementIds" | "requiresGameMenu" | "isInScene">,
@@ -3655,27 +3673,19 @@ const findElementToHighlight = (
   rightSideBarOpen: boolean,
   revealId: string | undefined,
 ): HighlightTarget | null => {
-  let element = getUsableHighlightElement(...(step.elementIds ?? []));
+  const ids = step.elementIds ?? [];
 
-  // Check within the rightSideBarRef if available and open
+  let element: HTMLElement | null = null;
   const sidebarElement = rightSideBarRef.current;
-  if (
-    sidebarElement &&
-    rightSideBarOpen &&
-    step.requiresGameMenu &&
-    Array.isArray(step.elementIds)
-  ) {
+  if (sidebarElement && rightSideBarOpen && step.requiresGameMenu && ids.length) {
     // Try exact match first, then partial match if needed
     const foundElement =
-      step.elementIds
-        ?.map((id) => id && sidebarElement.querySelector<HTMLElement>(`#${id}`))
-        .find((el) => el && isUsableHighlightRect(el.getBoundingClientRect())) ||
+      getFirstUsableHighlightElement(ids, sidebarElement) ??
       Array.from(sidebarElement.querySelectorAll<HTMLElement>("[id]")).find(
         (el) =>
-          isUsableHighlightRect(el.getBoundingClientRect()) &&
-          step.elementIds?.some(
-            (id) => id && el.id?.includes(id.replace("tutorial-", "")),
-          ),
+          ids.some((id) => id && el.id.includes(id.replace("tutorial-", ""))) &&
+          !el.closest("[inert]") &&
+          isUsableHighlightRect(el.getBoundingClientRect()),
       );
 
     if (foundElement && !isUnderModal(foundElement)) {
@@ -3683,19 +3693,16 @@ const findElementToHighlight = (
     }
   }
 
+  element ??= getFirstUsableHighlightElement(ids);
   if (!element) {
-    const actions = step.elementIds?.map(findCombatActionsTab).find(Boolean);
-    if (actions) return actions;
+    for (const id of ids) {
+      const actions = findCombatActionsTab(id);
+      if (actions) return actions;
+    }
     const revealed = getUsableHighlightElement(revealId);
     return revealed && { element: revealed, isRevealed: true };
   }
 
-  const rect = element.getBoundingClientRect();
-  if (!isUsableHighlightRect(rect)) {
-    return null;
-  }
-
-  // Return the element reference along with its dimensions
   return {
     element,
     isInScene: step.isInScene || !!getSpotlightScene(element),

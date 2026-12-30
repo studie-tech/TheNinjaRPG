@@ -2,7 +2,10 @@ import type { StoryNavigationLevel } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { getActiveObjective, requiredJutsuClassification } from "@/libs/objectives";
 import type { StoryDockItem } from "@/libs/storyGuidance";
-import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
+import {
+  COLLAPSED_TARGET_ACTIONS,
+  TUTORIAL_OBJECTIVE_MARKER_ID,
+} from "@/libs/tutorial";
 import {
   assignCombatStatsAction,
   levelUpTarget,
@@ -225,7 +228,7 @@ const EXPERIENCE_PAGE = "/profile/experience";
 const LEVEL_ACTIONS: Partial<Record<string, string>> = {
   ...levelUpTarget.elementActions,
   ...specializationAssignActions,
-  "tutorial-open-notifications": "Open Notifications.",
+  ...COLLAPSED_TARGET_ACTIONS,
   "tutorial-Simple": "Open the Simple tab.",
   "tutorial-Character": "Open the Character tab.",
 };

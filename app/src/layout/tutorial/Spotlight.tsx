@@ -673,25 +673,58 @@ export const isUnderModal = (element: Element) =>
   !!element.closest('[data-aria-hidden="true"]');
 
 /**
- * Try ids in order and stop at the first usable match outside a modal's cover.
- * Looking up a collapsed control can open its panel, so leave unused fallbacks alone.
+ * The first visible, usable element with this id, outside anything a modal covers. An
+ * element inside collapsed content-box controls asks them to reveal themselves and is
+ * skipped this time. With every match in a collapsed list, the toggle that opens the list
+ * stands in for it.
  */
-export const getUsableHighlightElement = (...ids: (string | undefined)[]) => {
-  for (const id of ids) {
-    if (!id) continue;
-    const nodes = document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`);
-    for (const element of nodes) {
-      if (element.closest("[data-content-box-actions] [inert]")) {
-        element.dispatchEvent(
-          new Event(REVEAL_CONTENT_BOX_CONTROLS, { bubbles: true }),
-        );
-        continue;
-      }
-      if (!isRendered(element) || isUnderModal(element)) continue;
-      return element;
+export const getUsableHighlightElement = (
+  id: string | undefined,
+  root: ParentNode = document,
+) => {
+  if (!id) return null;
+  const nodes = root.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`);
+  let collapsedToggle: HTMLElement | null = null;
+  for (const element of Array.from(nodes)) {
+    if (element.closest("[data-content-box-actions] [inert]")) {
+      element.dispatchEvent(new Event(REVEAL_CONTENT_BOX_CONTROLS, { bubbles: true }));
+      continue;
     }
+    const inert = element.closest("[inert]");
+    const control = inert ? getCollapsedToggle(inert, root) : element;
+    if (!control || !isRendered(control) || isUnderModal(control)) continue;
+    if (!inert) return element;
+    collapsedToggle ??= control;
+  }
+  return collapsedToggle;
+};
+
+/**
+ * Try targets in order and stop at the first usable one. Looking up an unused
+ * fallback could open its collapsed panel.
+ */
+export const getFirstUsableHighlightElement = (
+  ids: readonly string[],
+  root: ParentNode = document,
+) => {
+  for (const id of ids) {
+    const element = getUsableHighlightElement(id, root);
+    if (element) return element;
   }
   return null;
+};
+
+/**
+ * The toggle of the collapsed list an element is in. The list is clipped rather than
+ * unmounted, so the element keeps its size; its content is `inert`, and its toggle names it.
+ */
+const getCollapsedToggle = (inert: Element, root: ParentNode) => {
+  const listId = inert.closest("[id]")?.id;
+  return listId
+    ? root.querySelector<HTMLElement>(
+        `[aria-controls="${CSS.escape(listId)}"][aria-expanded="false"]`,
+      )
+    : null;
 };
 
 /**

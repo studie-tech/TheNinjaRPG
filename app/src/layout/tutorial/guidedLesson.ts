@@ -49,4 +49,9 @@ export interface GuidedLessonStep {
 export interface GuidedLessonMark {
   selector: string;
   label: string;
+  /**
+   * Only a match holding the element with this id counts. `:has()` cannot say so in
+   * `selector`: Firefox before 121 throws on it.
+   */
+  containsId?: string;
 }

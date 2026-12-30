@@ -38,6 +38,7 @@ import { MobileNotificationsPopover } from "./shared/LayoutNotifications";
 import { StrongestUsersBanner } from "./shared/LayoutSidebars";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import {
+  keepGameMenuOpen,
   keepSheetOpenForClerk,
   SIDEBAR_COLUMNS_HIDDEN_QUERY,
   SIDEBAR_COLUMNS_SHOWN_QUERY,
@@ -394,7 +395,7 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
                 Sign in
               </SheetTrigger>
             )}
-            <SheetContent onInteractOutside={keepSheetOpenForClerk}>
+            <SheetContent onInteractOutside={keepGameMenuOpen}>
               <VisuallyHidden.Root>
                 <SheetTitle>Game Menu</SheetTitle>
               </VisuallyHidden.Root>

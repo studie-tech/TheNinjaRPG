@@ -111,10 +111,11 @@ const isUntaughtModalOpen = (dock: HTMLElement, targetIds: readonly string[]) =>
   const dialogs = document.querySelectorAll(
     '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
   );
-  const targets = targetIds
-    .map((id) => document.getElementById(id))
-    .filter((target) => target !== null);
+  // An open sheet can share target IDs with the desktop sidebar after a resize.
+  // Its collapsed notification rows still count, even while inert.
   return ![...dialogs].some((dialog) =>
-    targets.some((target) => dialog.contains(target)),
+    targetIds.some(
+      (id) => dialog.id === id || dialog.querySelector(`[id="${CSS.escape(id)}"]`),
+    ),
   );
 };

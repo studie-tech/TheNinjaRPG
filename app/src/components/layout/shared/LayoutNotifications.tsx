@@ -8,7 +8,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Popover,
   PopoverClose,
@@ -192,6 +192,7 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
     "notificationsCollapsed",
     false,
   );
+  const listId = useId();
 
   const hasCritical = notifications?.some((n) => n.color === "red") ?? false;
   const count = notifications?.length ?? 0;
@@ -211,6 +212,7 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
         className="flex w-full cursor-pointer items-center justify-between px-1 pt-2 text-xl font-bold text-inherit transition-opacity duration-200 hover:opacity-80"
         aria-label={isCollapsed ? `Show ${count} notifications` : "Hide notifications"}
         aria-expanded={!isCollapsed}
+        aria-controls={listId}
       >
         <span className="flex items-center gap-2">
           Notifications
@@ -233,6 +235,7 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
         />
       </button>
       <div
+        id={listId}
         className="grid transition-all duration-300 ease-in-out"
         style={{
           gridTemplateRows: isCollapsed ? "0fr" : "1fr",

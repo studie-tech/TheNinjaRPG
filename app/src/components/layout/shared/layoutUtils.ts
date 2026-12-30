@@ -26,6 +26,16 @@ export const keepSheetOpenForClerk = (
   if (isClerkElement(event.target)) event.preventDefault();
 };
 
+/** Keep the sheet open for marked controls inside it and controls portaled outside it. */
+const shouldKeepSidebarOpen = (target: EventTarget | null) =>
+  (target instanceof Element && target.closest("[data-sidebar-keep-open]")) ||
+  isClerkElement(target);
+
+/** The lesson callout can point into the game menu from outside its sheet. */
+export const keepGameMenuOpen = (event: Pick<Event, "target" | "preventDefault">) => {
+  if (shouldKeepSidebarOpen(event.target)) event.preventDefault();
+};
+
 /**
  * Determines whether a click inside the right sidebar sheet should close it.
  *
@@ -34,8 +44,7 @@ export const keepSheetOpenForClerk = (
  * clicks are allowed to close the sheet unless they belong to a tab control.
  */
 export const shouldCloseRightSidebar = (target: HTMLElement) => {
-  const shouldKeepOpen =
-    target.closest("[data-sidebar-keep-open]") || isClerkElement(target);
+  const shouldKeepOpen = shouldKeepSidebarOpen(target);
   const isTabElement =
     target.closest('[role="tab"]') ||
     target.closest("[data-radix-tabs-trigger]") ||

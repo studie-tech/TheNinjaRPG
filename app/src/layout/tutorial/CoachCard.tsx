@@ -235,6 +235,7 @@ export const CoachCard = ({
                   <button
                     key={nudge?.key}
                     type="button"
+                    data-sidebar-keep-open="true"
                     onClick={onAction}
                     className={cn(
                       ACTION_CALLOUT,

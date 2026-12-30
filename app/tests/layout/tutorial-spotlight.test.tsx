@@ -296,6 +296,50 @@ describe("a target under a modal", () => {
   });
 });
 
+describe("a target in a collapsed list", () => {
+  /** A list clipped shut under its toggle, holding a target that keeps its size. */
+  const collapsible = () => {
+    const box = { top: 100, left: 40, width: 100, height: 40 };
+    const toggle = place(
+      document.body.appendChild(document.createElement("button")),
+      box,
+    );
+    toggle.setAttribute("aria-controls", "list");
+    const list = document.body.appendChild(document.createElement("div"));
+    list.id = "list";
+    const content = list.appendChild(document.createElement("div"));
+    const target = place(content.appendChild(document.createElement("a")), box);
+    target.id = "assign";
+    const setCollapsed = (collapsed: boolean) => {
+      toggle.setAttribute("aria-expanded", String(!collapsed));
+      content.toggleAttribute("inert", collapsed);
+    };
+    return { toggle, target, list, box, setCollapsed };
+  };
+
+  it("gives way to the list's toggle until the list opens", () => {
+    const { toggle, target, setCollapsed } = collapsible();
+    setCollapsed(true);
+    expect(getUsableHighlightElement("assign")).toBe(toggle);
+    setCollapsed(false);
+    expect(getUsableHighlightElement("assign")).toBe(target);
+  });
+
+  it("skips a collapsed link when its toggle is outside the search root", () => {
+    const { list, setCollapsed } = collapsible();
+    setCollapsed(true);
+    expect(getUsableHighlightElement("assign", list)).toBeNull();
+  });
+
+  it("gives way to a copy of itself in plain view first", () => {
+    const { box, setCollapsed } = collapsible();
+    setCollapsed(true);
+    const copy = place(document.body.appendChild(document.createElement("a")), box);
+    copy.id = "assign";
+    expect(getUsableHighlightElement("assign")).toBe(copy);
+  });
+});
+
 describe("a spotlight inside a scene", () => {
   const box = { top: 100, left: 50, width: 40, height: 40 };
   const sceneBox = { top: 60, left: 20, width: 600, height: 400 };

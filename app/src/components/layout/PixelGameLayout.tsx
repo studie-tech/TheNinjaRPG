@@ -31,6 +31,7 @@ import {
 import { MobileNotificationsPopover } from "./shared/LayoutNotifications";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import {
+  keepGameMenuOpen,
   keepSheetOpenForClerk,
   SIDEBAR_COLUMNS_HIDDEN_QUERY,
 } from "./shared/layoutUtils";
@@ -216,7 +217,7 @@ export const PixelGameLayout: React.FC<GameLayoutRenderProps> = ({
                     <SheetContent
                       data-reading-surface
                       className="w-[min(88vw,360px)] border-sky-200/20 bg-slate-950/95 p-4 text-slate-50 backdrop-blur-md"
-                      onInteractOutside={keepSheetOpenForClerk}
+                      onInteractOutside={keepGameMenuOpen}
                     >
                       <VisuallyHidden.Root>
                         <SheetTitle>Game menu</SheetTitle>

@@ -19,8 +19,9 @@ import {
   within,
 } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import { type ImgHTMLAttributes, type ReactNode, useMemo } from "react";
+import { createRef, type ImgHTMLAttributes, type ReactNode, useMemo } from "react";
 import * as client from "@/app/_trpc/client";
+import { CollapsibleNotifications } from "@/components/layout/shared/LayoutNotifications";
 import * as dialogComponents from "@/components/ui/dialog";
 import * as sortableList from "@/components/ui/sortable-list";
 import type { UserPatch } from "@/deltas/profile";
@@ -301,6 +302,106 @@ describe("TutorialAssistant highlight activation", () => {
     expect(spotlight?.querySelector("[data-spotlight-keep]")).toBeTruthy();
     expect(spotlight?.querySelector("button")).toBeNull();
     expect(spotlight?.className).toContain("pointer-events-none");
+  });
+
+  it("keeps a confirmation's words lit in a browser without :has()", () => {
+    // The modal lookup starts on the document and searches inside each candidate.
+    const restores = [document, Element.prototype].flatMap((root) =>
+      (["querySelector", "querySelectorAll"] as const).map((name) => {
+        const original: (selector: string) => unknown = root[name];
+        return swapProperty(root, name, function (this: ParentNode, selector: string) {
+          if (selector.includes(":has("))
+            throw new DOMException(
+              `'${selector}' is not a valid selector`,
+              "SyntaxError",
+            );
+          return original.call(this, selector);
+        });
+      }),
+    );
+    try {
+      expect(() => document.querySelectorAll("div:has(i)")).toThrow();
+      expect(() => document.body.querySelector("div:has(i)")).toThrow();
+      mocks.step = { ...mocks.step, elementIds: ["lesson-control"] };
+      const modal = (box: DOMRect) => ({
+        "data-modal": "",
+        ref: (element: HTMLElement | null) => {
+          if (element) element.getBoundingClientRect = () => box;
+        },
+      });
+      render(
+        <>
+          <div {...modal(new DOMRect(400, 400, 200, 200))} />
+          <div {...modal(new DOMRect(10, 60, 300, 200))}>{highlightedAssistant()}</div>
+        </>,
+      );
+      const layer = document.body.querySelector("div[data-battle-focus-layer].inset-0");
+      // Cut from the dim: the target, then the one confirmation holding it.
+      const cuts = Array.from(layer?.querySelectorAll('mask rect[fill="black"]') ?? []);
+      expect(cuts.map((cut) => cut.getAttribute("x"))).toEqual(["12", "7"]);
+      cleanup();
+    } finally {
+      for (const restore of restores) restore();
+    }
+  });
+
+  it("focuses the Notifications toggle in the open menu when the desktop sidebar appears", () => {
+    localStorage.setItem("notificationsCollapsed", "true");
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap Assign XP.",
+      elementIds: ["tutorial-unassigned-stats"],
+      requiresGameMenu: true,
+    };
+    const menu = createRef<HTMLDivElement>();
+    const measureDesktop = vi.fn(() => new DOMRect());
+    // The desktop sidebar is hidden on phones. The clipped list in the menu
+    // still gives its rows a size.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.closest("[hidden]")) return measureDesktop();
+      return this.id === "tutorial-open-notifications"
+        ? new DOMRect(1115, 267, 178, 30)
+        : new DOMRect(1115, 297, 178, 24);
+    });
+    const notifications = (
+      <CollapsibleNotifications
+        notifications={[
+          {
+            id: "tutorial-unassigned-stats",
+            href: "/profile/experience",
+            name: "Assign XP",
+            color: "blue",
+          },
+        ]}
+      />
+    );
+    const view = render(
+      <>
+        <aside hidden>{notifications}</aside>
+        <div ref={menu}>{notifications}</div>
+        <TutorialAssistant
+          sidebarBreakpoint={null}
+          rightSideBarOpen
+          setRightSideBarOpen={() => {}}
+          rightSideBarRef={menu}
+        />
+      </>,
+    );
+    expect(measureDesktop).not.toHaveBeenCalled();
+    const hole = document.body.querySelector<HTMLElement>(
+      "div[data-battle-focus-layer] .absolute.rounded-lg",
+    );
+    expect(hole?.style.transform).toBe("translate(1107px, 259px)");
+    expect(view.queryByText("Tap Assign XP.")).toBeNull();
+    const phone = view.getByRole("button", { name: "Show 1 notifications" });
+    phone.scrollIntoView = vi.fn();
+    // Widening the window can expose the desktop copy while the menu stays open.
+    view.container.querySelector<HTMLElement>("aside[hidden]")!.hidden = false;
+    fireEvent.click(view.getByText("Open Notifications."));
+    expect(phone.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(phone);
   });
 
   it.each(["main", "guided"])(
