@@ -27,6 +27,7 @@ import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { CompanionPostTask } from "@/layout/PetTasks";
+import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import {
   dialogChoiceContentId,
@@ -614,6 +615,7 @@ function MissionDialogue({
           await reconcileInteraction(input.objectiveId, revision);
         return;
       }
+      showActionReadinessToast(result);
       if ("battleId" in result) {
         loadBattle(result.battleId);
         setStage(null);
@@ -626,10 +628,11 @@ function MissionDialogue({
       if (input.action === "finish") setPrevious(step);
       const applied = await updateUser(
         { questData: result.questData, updatedAt: result.updatedAt },
-        { revision },
+        { revision, userRecovery: result.userRecovery },
       );
       setTimer(applied && input.action === "start" ? result.start : undefined);
       if (!applied) {
+        if (result.userRecovery) await updateUser(undefined, { revision });
         setError("Your quest changed. Check your current objective.");
         return;
       }

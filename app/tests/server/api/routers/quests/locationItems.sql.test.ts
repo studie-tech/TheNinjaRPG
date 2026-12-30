@@ -126,10 +126,24 @@ describeWithDatabase("location quest inventory recovery", () => {
           action: "finish",
           start: started,
         });
+      // An invalid timer cannot wake the player. A valid action recovers on its own claim.
+      await db
+        .update(userData)
+        .set({ status: "ASLEEP", autoWakeUp: true })
+        .where(eq(userData.userId, userId));
+      const status = async () =>
+        (
+          await db.query.userData.findFirst({
+            columns: { status: true },
+            where: eq(userData.userId, userId),
+          })
+        )?.status;
       if (seconds) {
         expect((await pickup()).success).toBe(false);
+        expect(await status()).toBe("ASLEEP");
         const first = await start();
         if (!first.success || !first.start) throw new Error("Missing pickup start");
+        expect(first.userRecovery?.userId).toBe(userId);
         started = first.start;
         expect((await pickup()).success).toBe(false);
         expect(
@@ -151,6 +165,7 @@ describeWithDatabase("location quest inventory recovery", () => {
         expect((await quests.checkLocationQuest()).itemsChanged).toBe(false);
       }
       const results = await Promise.all([pickup(), pickup()]);
+      expect(await status()).toBe("AWAKE");
       expect(results.filter((r) => r.success)).toHaveLength(1);
       expect((await pickup()).success).toBe(false);
       const items = await db

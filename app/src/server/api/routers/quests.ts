@@ -2180,20 +2180,26 @@ export const questsRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { user, isPyramidIsolated } = await fetchUpdatedUser({
+      const {
+        user: initial,
+        settings,
+        isPyramidIsolated,
+      } = await fetchUpdatedUser({
         client: ctx.drizzle,
         userId: ctx.userId,
         hideInformation: false,
         rejectIsolatedPyramid: true,
       });
       if (
-        !user ||
+        !initial ||
         isPyramidIsolated ||
-        user.status !== "AWAKE" ||
-        user.isBanned ||
-        isTutorialActive(user)
+        initial.isBanned ||
+        isTutorialActive(initial)
       )
         return errorResponse("You cannot interact here right now.");
+      const readiness = prepareActionReadiness(initial, settings);
+      if (readiness.error) return errorResponse(readiness.error);
+      const user = readiness.user;
       const quest = getUserQuests(user).find((q) => q.id === input.questId);
       const step =
         quest &&
@@ -2263,7 +2269,6 @@ export const questsRouter = createTRPCRouter({
       // The post owns this timer, including when a tile pickup was already underway.
       delete goal.collectDeadline;
       const where = [
-        eq(userData.status, "AWAKE"),
         eq(userData.sector, user.sector),
         eq(userData.longitude, user.longitude),
         eq(userData.latitude, user.latitude),
@@ -2293,6 +2298,7 @@ export const questsRouter = createTRPCRouter({
           );
           if (!opponent)
             return errorResponse("The encounter changed. Reopen the quest.");
+          // Combat settles recovery on its own fresh participant snapshot.
           const result = await startSoloQuestBattle(
             ctx.drizzle,
             user,
@@ -2328,6 +2334,7 @@ export const questsRouter = createTRPCRouter({
             consequences,
             [],
             {
+              readiness,
               alwaysClaimUserState: true,
               claimConditions: [
                 ...where,
@@ -2337,32 +2344,43 @@ export const questsRouter = createTRPCRouter({
           );
           if (!claimed)
             return errorResponse("Your position or quest changed. Please try again.");
-          return {
-            success: true as const,
-            start: undefined,
-            questData: getPublicQuestUser(user).questData,
-            updatedAt: user.updatedAt,
-            itemsChanged: consequences.some(
-              (c) => c.type === "add_item" && c.ids.length > 0,
-            ),
-          };
+          return actionReadinessResponse(
+            {
+              success: true as const,
+              message: "OK",
+              start: undefined,
+              questData: getPublicQuestUser(user).questData,
+              updatedAt: user.updatedAt,
+              itemsChanged: consequences.some(
+                (c) => c.type === "add_item" && c.ids.length > 0,
+              ),
+            },
+            readiness,
+            ctx.drizzle,
+          );
         }
       }
       const claim = await claimUserSnapshot({
         client: ctx.drizzle,
         userId: ctx.userId,
         updatedAt: user.updatedAt,
+        readiness,
         where,
         set: { questData: filterQuestTrackersForDbPersist(user.questData ?? [], user) },
       });
       if (!claim.success)
         return errorResponse("Your position or quest changed. Please try again.");
-      return {
-        success: true as const,
-        start: goal.timestamp,
-        questData: getPublicQuestUser(user).questData,
-        updatedAt: claim.claimedAt,
-      };
+      return actionReadinessResponse(
+        {
+          success: true as const,
+          message: "OK",
+          start: goal.timestamp,
+          questData: getPublicQuestUser(user).questData,
+          updatedAt: claim.claimedAt,
+        },
+        readiness,
+        ctx.drizzle,
+      );
     }),
   checkLocationQuest: protectedProcedure
     .meta({
