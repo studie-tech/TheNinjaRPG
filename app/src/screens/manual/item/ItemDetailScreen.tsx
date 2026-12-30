@@ -13,6 +13,7 @@ import {
   findManualHuntingSources,
   findManualResourceSources,
 } from "@/server/utils/fieldResources";
+import { capitalizeFirstLetter } from "@/utils/string";
 import { formatHoursMinutes } from "@/utils/time";
 
 /** Render the manual item screen independently of its route adapter. */
@@ -59,6 +60,9 @@ export async function ItemDetailScreen(props: Props) {
           {sources.map((source) => (
             <p key={source.id}>
               <strong>{source.name}</strong> · Minimum Gathering rank {source.rank[0]}
+              {source.characterRank && source.characterRank !== "STUDENT" && (
+                <> · {capitalizeFirstLetter(source.characterRank)} or higher</>
+              )}
               {source.village && <> · {source.village}</>}
               {(source.minLevel > 1 || source.maxLevel < MAX_PLAYER_LEVEL) && (
                 <>

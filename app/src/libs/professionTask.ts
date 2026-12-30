@@ -10,6 +10,7 @@ import { getGatheringRank } from "@/libs/gathering";
 import { getHuntingRank } from "@/libs/hunting";
 import { huntingEligibility } from "@/libs/hunting/contracts";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
+import { isQuestRankAllowed } from "@/libs/quest/missionHall";
 import { isRewardChoiceQuest } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
 import type { fetchTaskSources } from "@/queries/professionTask";
@@ -32,7 +33,9 @@ export const getProfessionTask = (user: UserData, sources: TaskSources, now: Dat
   const [min, max] = PROFESSION_TASK_QUANTITY[occupation];
   const quantity = min + (aleaUint32(...seed, "quantity") % (max - min + 1));
   const fraction = PROFESSION_TASK_PAYOUT_PERCENT / 100;
-  const yields = getTaskYields(user, sources);
+  const saved = user.professionTaskTargets?.[occupation];
+  const savedItemId = saved?.day === day ? saved.itemId : undefined;
+  const yields = getTaskYields(user, sources, savedItemId);
   const candidates = sources.items.flatMap((item) => {
     const source = yields.get(item.id);
     if (!source || !item.auctionMaxPrice) return [];
@@ -58,9 +61,8 @@ export const getProfessionTask = (user: UserData, sources: TaskSources, now: Dat
     ];
   });
   if (!candidates.length) return;
-  const saved = user.professionTaskTargets?.[occupation];
-  if (saved?.day === day) {
-    const previous = candidates.find((entry) => entry.itemId === saved.itemId);
+  if (savedItemId) {
+    const previous = candidates.find((entry) => entry.itemId === savedItemId);
     if (previous) return previous;
   }
   return candidates[aleaUint32(...seed, "item") % candidates.length];
@@ -70,6 +72,7 @@ export const getProfessionTask = (user: UserData, sources: TaskSources, now: Dat
 const getTaskYields = (
   user: UserData,
   { items, habitats, quests, completedQuests }: TaskSources,
+  savedItemId?: string,
 ) => {
   const yields = new Map<string, { source: string; xpPerItem: number }>();
   const add = (id: string, source: string, xp: number, quantity: number) => {
@@ -114,6 +117,10 @@ const getTaskYields = (
         !isAvailableUserQuests(quest, player).check
       )
         continue;
+      // New offers require a source the character can enter. Keep a saved
+      // turn-in payable from carried stock even when its letter rank is higher.
+      const canEnter = isQuestRankAllowed(quest, user);
+      if (!canEnter && !savedItemId) continue;
       const rewards = collapseRewards(
         [quest.content.reward, ...quest.content.objectives].flatMap((entry) =>
           rewardPayloads(entry),
@@ -129,6 +136,7 @@ const getTaskYields = (
           );
       }
       for (const item of items) {
+        if (!canEnter && item.id !== savedItemId) continue;
         const ids = rewards.reward_gathering_items_ids;
         const bonus =
           rewards.reward_gathering_items && (!ids.length || ids.includes(item.id))

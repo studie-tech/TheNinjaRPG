@@ -192,6 +192,7 @@ export const listManualResourceQuests = (
       id: true,
       name: true,
       questType: true,
+      questRank: true,
       requiredVillage: true,
       requiredLevel: true,
       maxLevel: true,

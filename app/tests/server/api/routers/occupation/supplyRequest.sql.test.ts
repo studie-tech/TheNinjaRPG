@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { eq } from "drizzle-orm";
-import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
+import { GATHERING_REQUIRED_EXP, MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
@@ -312,6 +312,67 @@ describeWithDatabase("daily supply requests", () => {
       (await db.query.userItem.findFirst({ where: eq(userItem.id, "craft-stock") }))
         ?.quantity,
     ).toBe(task.quantity - 2);
+  });
+
+  it("matches the letter rank for new gathering offers and honors a saved turn-in", async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(occupationRouter, owner);
+    const getTask = () => caller.getProfessionTask({ occupation: "GATHERING" });
+    await db.update(item).set({ hidden: false }).where(eq(item.id, "herb"));
+    await db
+      .update(userData)
+      .set({
+        rank: "STUDENT",
+        level: 5,
+        gatheringExperience: GATHERING_REQUIRED_EXP["C RANK"],
+      })
+      .where(eq(userData.userId, owner));
+    await insertQuests([
+      {
+        id: "herbs",
+        questType: "gathering",
+        questRank: "C",
+        gatheringRank: "C RANK",
+        content: {
+          reward: QuestReward.parse({
+            reward_gathering_experience: 400,
+            reward_items: [{ ids: ["herb"], quantity: 4, number: 100 }],
+          }),
+        },
+      },
+    ]);
+    expect((await getTask()).task).toBeUndefined();
+    await db.update(userData).set({ rank: "GENIN" }).where(eq(userData.userId, owner));
+    const { task } = await getTask();
+    if (!task) throw new Error("Missing gathering task");
+    // A task already saved for today can be turned in with carried stock.
+    await db
+      .update(userData)
+      .set({ rank: "STUDENT" })
+      .where(eq(userData.userId, owner));
+    expect((await getTask()).task).toEqual(task);
+    const input = {
+      taskDay: task.day,
+      itemId: task.itemId,
+      occupation: task.occupation,
+      quantity: task.quantity,
+      experience: task.experience,
+      auctionMaxPrice: task.auctionMaxPrice,
+    };
+    const results = await Promise.all([
+      caller.submitSupplyRequest(input),
+      caller.submitSupplyRequest(input),
+    ]);
+    expect(results.filter((x) => x.success)).toHaveLength(1);
+    expect(
+      (await db.query.userItem.findFirst({ where: eq(userItem.id, "stock") }))
+        ?.quantity,
+    ).toBe(250 - task.quantity);
+    expect(await requireUser(owner)).toMatchObject({
+      money: 1000 + task.ryo,
+      gatheringExperience: GATHERING_REQUIRED_EXP["C RANK"] + task.experience,
+      seichiSilver: task.silver,
+    });
   });
 
   it("uses accessible gathering quests and preserves the target after a promotion", async () => {

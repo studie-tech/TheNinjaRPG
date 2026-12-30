@@ -4,6 +4,7 @@ import {
   GATHERING_RANKS,
   MAP_WORLD_COLUMNS,
   OverworldHabitats,
+  USER_RANK_ORDER,
 } from "@/drizzle/constants";
 import type { Item, Quest, questHistory, UserData } from "@/drizzle/schema";
 import {
@@ -15,6 +16,7 @@ import { getGatheringRank } from "@/libs/gathering";
 import { nativeTracking } from "@/libs/hunting/quarry";
 import { isPetTaskContract } from "@/libs/pets/tasks";
 import { getQuestMaxLevel } from "@/libs/quest/availability";
+import { isQuestRankAllowed } from "@/libs/quest/missionHall";
 import { collapseRewards } from "@/libs/rewards";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { sectorGridPosition } from "@/libs/sector-map/world-grid";
@@ -261,6 +263,9 @@ export const findManualResourceSources = async (
         id: quest.id,
         name: quest.name.trim(),
         rank,
+        characterRank: USER_RANK_ORDER.find((rank) =>
+          isQuestRankAllowed(quest, { rank }),
+        ),
         village: quest.village?.name,
         minLevel: quest.requiredLevel,
         maxLevel: getQuestMaxLevel(quest),
