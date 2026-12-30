@@ -163,9 +163,8 @@ export const isLapsedPlayer = (
  * never empty: the story chapter to pick up or keep working on, a level-up waiting,
  * the next chapter as progress towards its level, then the best thing to do today.
  *
- * Graduation leaves a new Genin with experience for several levels, so while the first
- * chapter runs, a level that experience covers comes before its tasks
- * (`isLevelBeforeChapter`).
+ * A level-up can take priority during an active chapter (`isLevelBeforeChapter`),
+ * but the dock always lets the player finish a conversation.
  *
  * `academyQuestIds` are the lessons the Academy lists for the player right now:
  * - array: only mark a chapter ready when its next quest is in this list;
@@ -243,10 +242,9 @@ const getWaitingLevel = (user: StoryUser): StoryLevelItem | undefined => {
 };
 
 /**
- * Whether a waiting level comes before the tasks of the chapter under way: only in a chapter taught with
- * full pointers, which is the first after graduation and never one on lighter guidance, and
- * only up to the level the next chapter asks for. Past that the chapter keeps the dock, so a
- * player who saves experience on purpose is never held back from their objective.
+ * Chapter 8 uses full guidance to help new Genin spend their graduation XP.
+ * Once the player meets the next chapter's level requirement, saving XP no longer
+ * keeps the current objective out of the dock.
  */
 const isLevelBeforeChapter = (user: StoryUser, chapter: BlacksteelChapter) => {
   const next = BLACKSTEEL_CHAPTERS.find((entry) => entry.chapter > chapter.chapter);
@@ -468,8 +466,8 @@ export const getDockAttentionKey = (item: StoryDockItem | null) => {
 /** A place the player earns experience today, linked from the story dock. */
 export type StoryXpSource = { id: string; label: string; href: string };
 
-/** A level waiting to be taken; `chapter` is the one under way that it comes before. */
-export type StoryLevelItem = { chapter?: BlacksteelChapter } & (
+/** An available level and the active chapter to resume afterwards, if any. */
+type StoryLevelItem = { chapter?: BlacksteelChapter } & (
   | { kind: "levelUp"; level: number }
   | { kind: "assignXp"; experience: number }
 );

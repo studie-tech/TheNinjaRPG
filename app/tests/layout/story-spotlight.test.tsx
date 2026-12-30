@@ -54,7 +54,7 @@ const ringTarget = (
   if (pin) target.setAttribute("data-spotlight-pin", pin);
   target.getBoundingClientRect = () => box;
   parent.append(target);
-  render(
+  return render(
     <Provider>
       <StorySpotlight isHidden={isHidden} />
     </Provider>,
@@ -118,6 +118,26 @@ describe("story spotlight", () => {
       "[data-spotlight-keep] mask polygon[fill='black']",
     );
     expect(body?.getAttribute("points")?.split(" ")).toHaveLength(4);
+  });
+
+  it("waits for the dialog to close before ringing the Academy", async () => {
+    vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
+      item: { kind: "chapterReady", navigation: "G3" },
+    } as never);
+    vi.spyOn(guidance, "useStoryObjectiveGuidance").mockReturnValue(undefined);
+    const { rerender } = ringTarget(undefined, undefined, {
+      id: "tutorial-academy",
+      isHidden: true,
+    });
+    expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
+    rerender(
+      <Provider>
+        <StorySpotlight isHidden={false} />
+      </Provider>,
+    );
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
   });
 
   it("rings Assign XP, then Level up's confirmation, for a level before the chapter", async () => {
@@ -184,7 +204,10 @@ describe("story spotlight", () => {
       const confirmation = document.createElement("div");
       confirmation.setAttribute("role", "alertdialog");
       page.replaceChildren(confirmation);
-      ringTarget(undefined, undefined, { parent: confirmation, box });
+      vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({
+        item: { kind: "chapterActive" },
+      } as never);
+      ringTarget(undefined, undefined, { parent: confirmation, box, isHidden: true });
       await waitFor(() => expect(layer()?.className).toContain("z-[60]"));
       expect(page.scrollBy).toHaveBeenCalledTimes(1);
     } finally {

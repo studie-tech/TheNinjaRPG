@@ -17,11 +17,14 @@ const migration = await readMigration("0238_loud_photon.sql");
 const chapterInserts = (await readMigration("0210_aspiring_felicia_hardy.sql"))
   .split(/;\n/)
   .filter((entry) => entry.includes("INSERT INTO `Quest`"))
-  .map((entry) => entry.replace(/^\s*--.*$/gm, ""));
+  .join(";\n")
+  .replace(/^\s*--.*$/gm, "");
 const readQuests = async () =>
   (await getTestDatabase()).query.quest.findMany({ orderBy: quest.id });
 const readChapter = async () => {
-  const row = (await readQuests()).find((entry) => entry.id === CHAPTER);
+  const row = await (await getTestDatabase()).query.quest.findFirst({
+    where: eq(quest.id, CHAPTER),
+  });
   if (!row) throw new Error("Chapter 8 is missing");
   return row;
 };
@@ -80,14 +83,14 @@ const TOLD = [
 describeWithDatabase("Chapter 8's errand", () => {
   beforeEach(async () => {
     await resetTables(quest);
-    for (const statement of chapterInserts) await runRawSql(statement);
+    await runRawSql(chapterInserts);
   });
 
   it("asks for one errand and changes nothing else", async () => {
     const before = await readQuests();
     await runRawSql(migration);
     const after = await readQuests();
-    const chapter = await readChapter();
+    const chapter = after.find((entry) => entry.id === CHAPTER)!;
     expect(objectiveOf(chapter, "c1")).toMatchObject({
       task: "errands_total",
       value: 1,
@@ -107,14 +110,10 @@ describeWithDatabase("Chapter 8's errand", () => {
       objectiveOf(target, id).description = objectiveOf(chapter, id).description;
     Object.assign(objectiveOf(target, "c1"), { value: 1 });
     // The version an attempt was started on stays, and the stored revision follows the content.
+    expect(chapter.updatedAt.getTime()).toBe(target.updatedAt.getTime());
+    expect(chapter.revision).not.toBe(target.revision);
     target.revision = chapter.revision;
     expect(after).toEqual(expected);
-    expect(chapter.updatedAt.getTime()).toBe(
-      before.find((entry) => entry.id === CHAPTER)!.updatedAt.getTime(),
-    );
-    expect(chapter.revision).not.toBe(
-      before.find((entry) => entry.id === CHAPTER)!.revision,
-    );
 
     await runRawSql(migration);
     expect(await readQuests()).toEqual(after);

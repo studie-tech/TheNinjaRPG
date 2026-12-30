@@ -134,9 +134,8 @@ export type StoryObjectiveFocus = {
 };
 
 /**
- * How a level that comes before the chapter under way is taken with the game's own controls:
- * Assign XP and the experience page's choices, then Level up and its confirmation.
- * Undefined for any other dock item.
+ * Guide the player through Assign XP or Level up when it takes priority over a chapter.
+ * Other dock items use their own controls.
  */
 export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string) => {
   if ((item?.kind !== "levelUp" && item?.kind !== "assignXp") || !item.chapter)
@@ -154,14 +153,9 @@ export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string)
   const pageIds = isAssigning
     ? [...specializationElements, "tutorial-Simple"]
     : [...levelUpTarget.elementIds, "tutorial-Character"];
-  const actions: Partial<Record<string, string>> = {
-    ...levelUpTarget.elementActions,
-    ...specializationAssignActions,
-    "tutorial-open-notifications": "Open Notifications.",
-    "tutorial-Simple": "Open the Simple tab.",
-    "tutorial-Character": "Open the Character tab.",
-  };
   return {
+    item,
+    chapter: item.chapter,
     way,
     targets:
       // A collapsed notification keeps its layout box as the list animates shut.
@@ -170,13 +164,21 @@ export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string)
         : [...new Set([...pageIds, ...(way?.elementIds ?? [])])],
     /** What to press now, by the control the spotlight found. */
     getAction: (pointedId: string | undefined) =>
-      (pointedId && actions[pointedId]) ||
+      (pointedId && LEVEL_ACTIONS[pointedId]) ||
       way?.action ||
       (isAssigning ? assignCombatStatsAction : "Tap Level up!"),
   };
 };
 
 const EXPERIENCE_PAGE = "/profile/experience";
+
+const LEVEL_ACTIONS: Partial<Record<string, string>> = {
+  ...levelUpTarget.elementActions,
+  ...specializationAssignActions,
+  "tutorial-open-notifications": "Open Notifications.",
+  "tutorial-Simple": "Open the Simple tab.",
+  "tutorial-Character": "Open the Character tab.",
+};
 
 /** The guide for an objective's task, or undefined for a task done where it is told. */
 export const getStoryObjectiveGuide = (task: string | undefined) =>

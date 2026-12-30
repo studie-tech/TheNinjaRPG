@@ -19,6 +19,7 @@ import {
   getUsableHighlightElement,
   HOSTED_PAGE_SELECTOR,
   isSameBox,
+  POINTER_REACH_PX,
   Spotlight,
   type SpotlightBox,
   type SpotlightShape,
@@ -31,7 +32,6 @@ import {
   isLapsedPlayer,
   STORY_SO_FAR,
   type StoryDockItem,
-  type StoryLevelItem,
   type StoryXpSource,
 } from "@/libs/storyGuidance";
 import { getStoryLevelGuide } from "@/libs/storyObjectiveGuide";
@@ -94,29 +94,24 @@ export const useStoryDockCard = (): StoryDockCard | null => {
   if (item.kind === "chapterActive" && guidance)
     return activeChapterCard(item, guidance, pathname, pointedId);
   const levelGuide = getStoryLevelGuide(item, pathname);
-  if ((item.kind === "levelUp" || item.kind === "assignXp") && levelGuide)
-    return levelBeforeChapterCard(item, levelGuide, pointedId);
+  if (levelGuide) return levelBeforeChapterCard(levelGuide, pointedId);
   return cardFor(item, pathname, user, story.openLeadIds.length);
 };
 
 /**
- * Points at the Academy and its Take quest button while the dock does, or at the controls
- * that take a level before the chapter under way goes on, on a page left lit
- * since the player may go elsewhere. A full story pointer (G3) keeps the hand there; a
- * lighter one (G2) only rings the Academy for a moment.
+ * Highlights the next control for accepting a chapter, levelling up or doing an objective.
+ * Full guidance keeps a pointing hand on the control. Light guidance briefly rings it.
  */
 export const StorySpotlight: React.FC<{
-  /** A dialog is open over the page; the Academy's ring waits, a dialog's own control is pointed at. */
+  /** A dialog pauses the Academy ring but can contain the next objective or level control. */
   isHidden: boolean;
 }> = ({ isHidden }) => {
   const { item } = useStoryGuidance();
   const guidance = useStoryObjectiveGuidance();
   const pathname = usePublicPathname();
   const levelGuide = getStoryLevelGuide(item, pathname);
-  // A chapter waiting at the Academy rings the Academy, and at full guidance its Take
-  // quest button; a level that comes before the chapter under way points at Assign XP or
-  // Level up; a chapter under way points at the next control towards its objective.
   const pointing =
+    !isHidden &&
     item?.kind === "chapterReady" &&
     (item.navigation === "G3" || item.navigation === "G2")
       ? {
@@ -136,10 +131,6 @@ export const StorySpotlight: React.FC<{
               ids: withGameMenu(guidance),
             }
           : undefined;
-  // Objective and level guidance point into an open dialog: what it covers is not a usable
-  // target.
-  const isPointing =
-    !!pointing && (!isHidden || item?.kind === "chapterActive" || !!levelGuide);
   const isFull = !!pointing?.isFull;
   const idsKey = pointing?.ids.join(",") ?? "";
   const [box, setBox] = useState<SpotlightBox | null>(null);
@@ -150,7 +141,7 @@ export const StorySpotlight: React.FC<{
   const setPointedId = useSetAtom(storyPointedIdAtom);
   const scrolledTo = useRef<string>(undefined);
   useEffect(() => {
-    if (!isPointing) return;
+    if (!idsKey) return;
     const ids = idsKey.split(",");
     const stop = trackLayout(() => {
       // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
@@ -169,7 +160,7 @@ export const StorySpotlight: React.FC<{
         scrolledTo.current = key;
         const rect = element.getBoundingClientRect();
         const minTop = Math.max(
-          POINTER_CLEARANCE_PX,
+          POINTER_REACH_PX,
           dialog?.getBoundingClientRect().top ?? 0,
         );
         if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
@@ -208,7 +199,7 @@ export const StorySpotlight: React.FC<{
       setBox(null);
       setPointedId(undefined);
     };
-  }, [isPointing, isFull, idsKey, pathname, setPointedId]);
+  }, [isFull, idsKey, pathname, setPointedId]);
   return box ? (
     <Spotlight
       box={box}
@@ -221,23 +212,17 @@ export const StorySpotlight: React.FC<{
   ) : null;
 };
 
-/** Space above a target for the hand pointing down at it. */
-const POINTER_CLEARANCE_PX = 64;
-
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
 const GAME_MENU_BUTTON_ID = "tutorial-gameBtn";
 const OPEN_GAME_MENU_ACTION = "Open the game menu in the top right corner.";
 
-/** A guide's controls, then on a phone the game menu's button, where its menus wait. */
+/** Fall back to the game menu button when a phone hides the target inside that menu. */
 const withGameMenu = (guide: {
   targets: string[];
   way?: { isInGameMenu: boolean };
 }) => [...guide.targets, ...(guide.way?.isInGameMenu ? [GAME_MENU_BUTTON_ID] : [])];
 
-/**
- * Whether a target runs under the Activity dock and shows beyond it, such as a tall list of
- * choices. A target the dock hides whole keeps its ring on top, the only sign of where it is.
- */
+/** Draw a partially covered target behind the dock. A fully hidden target needs its ring on top. */
 const reachesUnderDock = (rect: DOMRect) => {
   const dock = document.querySelector("[data-activity-dock]")?.getBoundingClientRect();
   if (!dock) return false;
@@ -429,17 +414,13 @@ const SourceChips: React.FC<{ sources: StoryXpSource[] }> = ({ sources }) => (
   </ul>
 );
 
-/**
- * A level that comes before the chapter under way: what it takes, and the game's own control
- * to press for it, which `StorySpotlight` points at.
- */
+/** Tell the player which control to use to assign XP or level up before resuming the chapter. */
 const levelBeforeChapterCard = (
-  item: StoryLevelItem,
-  guide: NonNullable<ReturnType<typeof getStoryLevelGuide>>,
-  /** The control the spotlight found: the game menu's button while that menu is closed. */
+  { item, chapter, getAction }: NonNullable<ReturnType<typeof getStoryLevelGuide>>,
+  /** The highlighted control, including the menu button when the menu is closed. */
   pointedId: string | undefined,
 ): StoryDockCard => {
-  const chapter = <b>{item.chapter?.title}</b>;
+  const title = <b>{chapter.title}</b>;
   return {
     id: item.kind === "levelUp" ? "story-level-up" : "story-assign-xp",
     title: item.kind === "levelUp" ? `Level ${item.level} is ready` : "XP to spend",
@@ -449,20 +430,18 @@ const levelBeforeChapterCard = (
         {item.kind === "levelUp" ? (
           <>
             Your experience covers the next level, and with it more health, chakra and
-            stamina. Take it, then {chapter} goes on.
+            stamina. Take it, then {title} goes on.
           </>
         ) : (
           <>
             You have <b>{item.experience.toLocaleString()}</b> unassigned experience,
-            enough to level up. Spend it on the stats you want, then {chapter} goes on.
+            enough to level up. Spend it on the stats you want, then {title} goes on.
           </>
         )}
       </p>
     ),
     action:
-      pointedId === GAME_MENU_BUTTON_ID
-        ? OPEN_GAME_MENU_ACTION
-        : guide.getAction(pointedId),
+      pointedId === GAME_MENU_BUTTON_ID ? OPEN_GAME_MENU_ACTION : getAction(pointedId),
   };
 };
 

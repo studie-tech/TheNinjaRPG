@@ -380,7 +380,7 @@ const SpotlightMarkRing = ({ mark }: { mark: SpotlightMark }) => {
 export const SpotlightPointer = ({ box }: { box: SpotlightBox }) => {
   const direction = getHighlightScrollDirection(box, window.innerHeight);
   if (direction) return <SpotlightEdgePointer box={box} direction={direction} />;
-  const below = box.top + box.height + 64 < window.innerHeight;
+  const below = box.top + box.height + POINTER_REACH_PX < window.innerHeight;
   return (
     <Image
       src={IMG_URL_HANDPOINTER}
@@ -394,7 +394,7 @@ export const SpotlightPointer = ({ box }: { box: SpotlightBox }) => {
       width={80}
       height={80}
       style={{
-        top: below ? box.top + box.height + 8 : Math.max(0, box.top - 64),
+        top: below ? box.top + box.height + 8 : Math.max(0, box.top - POINTER_REACH_PX),
         left: Math.max(
           4,
           Math.min(window.innerWidth - 60, box.left + box.width / 2 - 20),
@@ -1016,7 +1016,7 @@ const MARK_TAB_MIN_HEIGHT_PX = 64;
 /** Space a dodging dock keeps from the target and the screen's foot. */
 const DODGE_GAP_PX = 12;
 /** Room the bouncing hand takes beside a target (see `SpotlightPointer`). */
-const POINTER_REACH_PX = 64;
+export const POINTER_REACH_PX = 64;
 /** Distance between the dock tops `getDodgedPanelTop` compares. */
 const DODGE_STEP_PX = 4;
 
