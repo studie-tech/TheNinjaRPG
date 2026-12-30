@@ -367,6 +367,14 @@ const MIN_HIGHLIGHT_PX = 4;
 export const isUsableHighlightRect = (rect: { width: number; height: number }) =>
   rect.width > MIN_HIGHLIGHT_PX && rect.height > MIN_HIGHLIGHT_PX;
 
+/** The heading that opens and closes the sidebar's Notifications list. */
+export const NOTIFICATIONS_TOGGLE_ID = "tutorial-notifications";
+
+/** What a lesson asks while its target is in a collapsed list, by the id of the list's toggle. */
+export const COLLAPSED_TARGET_ACTIONS: Partial<Record<string, string>> = {
+  [NOTIFICATIONS_TOGGLE_ID]: "Open Notifications.",
+};
+
 /** Pixels of a highlight that must be on screen for the player to see it. */
 const HIGHLIGHT_VISIBLE_PX = 24;
 

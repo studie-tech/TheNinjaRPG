@@ -8,7 +8,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Popover,
   PopoverClose,
@@ -20,6 +20,7 @@ import Link from "@/layout/Link";
 import type { GameLayoutId } from "@/libs/gameLayouts";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import { cn } from "@/libs/shadui";
+import { NOTIFICATIONS_TOGGLE_ID } from "@/libs/tutorial";
 import { groupBy } from "@/utils/grouping";
 import {
   layoutVariantClasses,
@@ -192,6 +193,7 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
     "notificationsCollapsed",
     false,
   );
+  const listId = useId();
 
   const hasCritical = notifications?.some((n) => n.color === "red") ?? false;
   const count = notifications?.length ?? 0;
@@ -204,6 +206,7 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
     <div data-spotlight-panel="">
       <button
         type="button"
+        id={NOTIFICATIONS_TOGGLE_ID}
         data-sidebar-keep-open="true"
         data-reading-heading
         id={isCollapsed ? "tutorial-open-notifications" : undefined}
@@ -211,6 +214,7 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
         className="flex w-full cursor-pointer items-center justify-between px-1 pt-2 text-xl font-bold text-inherit transition-opacity duration-200 hover:opacity-80"
         aria-label={isCollapsed ? `Show ${count} notifications` : "Hide notifications"}
         aria-expanded={!isCollapsed}
+        aria-controls={listId}
       >
         <span className="flex items-center gap-2">
           Notifications
@@ -233,6 +237,8 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
         />
       </button>
       <div
+        id={listId}
+        inert={isCollapsed}
         className="grid transition-all duration-300 ease-in-out"
         style={{
           gridTemplateRows: isCollapsed ? "0fr" : "1fr",

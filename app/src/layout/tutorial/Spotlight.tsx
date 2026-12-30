@@ -584,11 +584,11 @@ export const spotlightHoleStyle = (box: SpotlightBox): CSSProperties => ({
 
 /**
  * Run `update` now and whenever layout may have moved, returning the cleanup. `update`
- * returns the element it measured. Changes to the DOM tree or its ids, scrolling, resizing and the
- * element's own size, and a `TUTORIAL_LAYOUT_EVENT` from a target that moves on its own
- * (a marker on a turning globe), schedule one measurement per frame; with `animations`, so does the
- * end of any CSS animation or transition, for targets inside animated scenes that move
- * without any of those. A 250 ms poll covers content that shifts without any of these,
+ * returns the element it measured. Changes to the DOM tree, its ids or what is inert,
+ * scrolling, resizing and the element's own size, and a `TUTORIAL_LAYOUT_EVENT` from a
+ * target that moves on its own (a marker on a turning globe), schedule one measurement per
+ * frame; with `animations`, so does the end of any CSS animation or transition, for targets
+ * inside animated scenes that move without any of those. A 250 ms poll covers content that shifts without any of these,
  * such as images and canvases above the target; it stops once the element has held
  * still for a second and restarts on the next change. A missing element keeps the poll
  * running so a late-mounting target is still found.
@@ -645,12 +645,13 @@ export const trackLayout = (
     document.addEventListener("transitionend", schedule, true);
   }
   const observer = new MutationObserver(schedule);
-  // A step's target can also be handed from one control to the next by its id alone.
+  // A step's target can also be handed from one control to the next by its id alone, or
+  // be hidden by a list that collapses around it.
   observer.observe(document.body, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["id"],
+    attributeFilter: ["id", "inert"],
   });
   return () => {
     if (poll !== null) clearInterval(poll);
@@ -673,25 +674,43 @@ export const isUnderModal = (element: Element) =>
   !!element.closest('[data-aria-hidden="true"]');
 
 /**
- * Try ids in order and stop at the first usable match outside a modal's cover.
- * Looking up a collapsed control can open its panel, so leave unused fallbacks alone.
+ * The first visible, usable element with this id, outside anything a modal covers. An
+ * element inside collapsed content-box controls asks them to reveal themselves and is
+ * skipped this time. With every match in a collapsed list, the toggle that opens the list
+ * stands in for it.
  */
-export const getUsableHighlightElement = (...ids: (string | undefined)[]) => {
-  for (const id of ids) {
-    if (!id) continue;
-    const nodes = document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`);
-    for (const element of nodes) {
-      if (element.closest("[data-content-box-actions] [inert]")) {
-        element.dispatchEvent(
-          new Event(REVEAL_CONTENT_BOX_CONTROLS, { bubbles: true }),
-        );
-        continue;
-      }
-      if (!isRendered(element) || isUnderModal(element)) continue;
-      return element;
+export const getUsableHighlightElement = (
+  id: string | undefined,
+  root: ParentNode = document,
+) => {
+  if (!id) return null;
+  const nodes = root.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`);
+  let collapsedToggle: HTMLElement | null = null;
+  for (const element of Array.from(nodes)) {
+    if (element.closest("[data-content-box-actions] [inert]")) {
+      element.dispatchEvent(new Event(REVEAL_CONTENT_BOX_CONTROLS, { bubbles: true }));
+      continue;
     }
+    const toggle = getCollapsedToggle(element);
+    const control = toggle ?? element;
+    if (!isRendered(control) || isUnderModal(control)) continue;
+    if (!toggle) return element;
+    collapsedToggle ??= toggle;
   }
-  return null;
+  return collapsedToggle;
+};
+
+/**
+ * The toggle of the collapsed list an element is in. The list is clipped rather than
+ * unmounted, so the element keeps its size; the list is `inert`, and its toggle names it.
+ */
+const getCollapsedToggle = (element: Element) => {
+  const listId = element.closest("[inert]")?.id;
+  return listId
+    ? document.querySelector<HTMLElement>(
+        `[aria-controls="${CSS.escape(listId)}"][aria-expanded="false"]`,
+      )
+    : null;
 };
 
 /**

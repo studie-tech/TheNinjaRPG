@@ -21,6 +21,7 @@ import {
 import { getDefaultStore } from "jotai";
 import { type ImgHTMLAttributes, type ReactNode, useMemo } from "react";
 import * as client from "@/app/_trpc/client";
+import { CollapsibleNotifications } from "@/components/layout/shared/LayoutNotifications";
 import * as dialogComponents from "@/components/ui/dialog";
 import * as sortableList from "@/components/ui/sortable-list";
 import type { UserPatch } from "@/deltas/profile";
@@ -301,6 +302,82 @@ describe("TutorialAssistant highlight activation", () => {
     expect(spotlight?.querySelector("[data-spotlight-keep]")).toBeTruthy();
     expect(spotlight?.querySelector("button")).toBeNull();
     expect(spotlight?.className).toContain("pointer-events-none");
+  });
+
+  it("keeps a confirmation's words lit in a browser without :has()", () => {
+    // Own properties on the document, since a spy does not take on it.
+    const restores = (["querySelector", "querySelectorAll"] as const).map((name) => {
+      const original: (selector: string) => unknown = document[name].bind(document);
+      return swapProperty(document, name, (selector: string) => {
+        if (selector.includes(":has("))
+          throw new DOMException(
+            `'${selector}' is not a valid selector`,
+            "SyntaxError",
+          );
+        return original(selector);
+      });
+    });
+    try {
+      expect(() => document.querySelectorAll("div:has(i)")).toThrow();
+      mocks.step = { ...mocks.step, elementIds: ["lesson-control"] };
+      const modal = (box: DOMRect) => ({
+        "data-modal": "",
+        ref: (element: HTMLElement | null) => {
+          if (element) element.getBoundingClientRect = () => box;
+        },
+      });
+      render(
+        <>
+          <div {...modal(new DOMRect(400, 400, 200, 200))} />
+          <div {...modal(new DOMRect(10, 60, 300, 200))}>{highlightedAssistant()}</div>
+        </>,
+      );
+      const layer = document.body.querySelector("div[data-battle-focus-layer].inset-0");
+      // Cut from the dim: the target, then the one confirmation holding it.
+      const cuts = Array.from(layer?.querySelectorAll('mask rect[fill="black"]') ?? []);
+      expect(cuts.map((cut) => cut.getAttribute("x"))).toEqual(["12", "7"]);
+      cleanup();
+    } finally {
+      for (const restore of restores) restore();
+    }
+  });
+
+  it("asks for the Notifications list to be opened while it hides the target", () => {
+    localStorage.setItem("notificationsCollapsed", "true");
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap Assign XP.",
+      elementIds: ["tutorial-unassigned-stats"],
+    };
+    // Every element has a size, as a list clipped shut keeps its rows'.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.id === "tutorial-notifications"
+        ? new DOMRect(1115, 267, 178, 30)
+        : new DOMRect(1115, 297, 178, 24);
+    });
+    const view = render(
+      <>
+        <CollapsibleNotifications
+          notifications={[
+            {
+              id: "tutorial-unassigned-stats",
+              href: "/profile/experience",
+              name: "Assign XP",
+              color: "blue",
+            },
+          ]}
+        />
+        {assistantElement()}
+      </>,
+    );
+    const hole = document.body.querySelector<HTMLElement>(
+      "div[data-battle-focus-layer] .absolute.rounded-lg",
+    );
+    expect(hole?.style.transform).toBe("translate(1107px, 259px)");
+    expect(view.getByText("Open Notifications.")).toBeTruthy();
+    expect(view.queryByText("Tap Assign XP.")).toBeNull();
   });
 
   it.each(["main", "guided"])(

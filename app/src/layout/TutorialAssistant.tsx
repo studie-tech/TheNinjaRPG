@@ -114,6 +114,7 @@ import { cn } from "@/libs/shadui";
 import { getChapterForQuest, getNavigationLevel } from "@/libs/storyGuidance";
 import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import {
+  COLLAPSED_TARGET_ACTIONS,
   canPositionTutorialHighlight,
   getHighlightScrollDirection,
   getTutorialChapterProgress,
@@ -439,7 +440,9 @@ const CollapsedLesson: React.FC<
   const action = isInGameMenu
     ? GAME_MENU_ACTION
     : ((isScenePlaying ? pointsAt?.sceneLead?.action : undefined) ??
-      (target ? pointsAt?.elementActions?.[target.id] : undefined) ??
+      (target
+        ? (pointsAt?.elementActions?.[target.id] ?? COLLAPSED_TARGET_ACTIONS[target.id])
+        : undefined) ??
       pointsAt?.action);
   const words = action ?? lesson?.title;
   React.useLayoutEffect(() => {
@@ -775,7 +778,7 @@ const PlayerTutorialAssistant: React.FC<
         ? [
             ...(placedStep?.marks ?? []),
             // The words of a confirmation stay readable around the button marked in it.
-            { selector: `[data-modal]:has([id="${highlight.elementId}"])`, label: "" },
+            { selector: "[data-modal]", label: "", containsId: highlight.elementId },
           ]
         : undefined,
   });
@@ -1331,7 +1334,8 @@ const PlayerTutorialAssistant: React.FC<
   // and nothing to go on to until it is pressed.
   const elementAction =
     highlight && highlight.stepId === currentTutorialStep?.id
-      ? currentTutorialStep.elementActions?.[highlight.elementId]
+      ? (currentTutorialStep.elementActions?.[highlight.elementId] ??
+        COLLAPSED_TARGET_ACTIONS[highlight.elementId])
       : undefined;
   const elementDescription =
     highlight && highlight.stepId === currentTutorialStep?.id
@@ -3594,6 +3598,11 @@ const useGuidedMarks = (
           // Content a modal dialog hides (aria-hidden) stays unmarked under it.
           if (element === ringed || element.closest('[inert], [aria-hidden="true"]'))
             continue;
+          if (
+            mark.containsId &&
+            !element.querySelector(`[id="${CSS.escape(mark.containsId)}"]`)
+          )
+            continue;
           const rect = element.getBoundingClientRect();
           if (!isUsableHighlightRect(rect)) continue;
           if (window.getComputedStyle(element).visibility === "hidden") continue;
@@ -3668,8 +3677,8 @@ const findElementToHighlight = (
     // Try exact match first, then partial match if needed
     const foundElement =
       step.elementIds
-        ?.map((id) => id && sidebarElement.querySelector<HTMLElement>(`#${id}`))
-        .find((el) => el && isUsableHighlightRect(el.getBoundingClientRect())) ||
+        .map((id) => getUsableHighlightElement(id, sidebarElement))
+        .find(Boolean) ||
       Array.from(sidebarElement.querySelectorAll<HTMLElement>("[id]")).find(
         (el) =>
           isUsableHighlightRect(el.getBoundingClientRect()) &&
