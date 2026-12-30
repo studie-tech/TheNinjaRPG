@@ -26,7 +26,11 @@ import { useTutorialStep } from "@/hooks/tutorial";
 import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
 import ActionTimer from "@/layout/ActionTimer";
-import { AutoCombatBadge, AutoCombatControl } from "@/layout/AutoCombatControl";
+import {
+  AutoCombatBadge,
+  AutoCombatControl,
+  AwayTakeoverNotice,
+} from "@/layout/AutoCombatControl";
 import { BattleFocusView } from "@/layout/BattleFocusView";
 import type { CombatHandle } from "@/layout/Combat";
 import { ActionSelector } from "@/layout/CombatActions";
@@ -222,6 +226,7 @@ export function CombatScreen() {
     itemLoadoutId: sessionBattleUser?.itemLoadout,
   });
   const isAutoCombatActive = !!sessionBattleUser?.isAutoCombat;
+  const isAwayTakeover = !!sessionBattleUser?.isAwayTakeover;
   const arenaOpponentId = battle?.usersState.find(
     (u) => u.userId !== userId && !u.isSummon && u.isAi,
   )?.controllerId;
@@ -254,6 +259,7 @@ export function CombatScreen() {
     sessionBattleUser.curHealth > 0 &&
     !sessionBattleUser.fledBattle &&
     !sessionBattleUser.leftBattle;
+  const showAwayNotice = isAwayTakeover && canToggleAutoCombat && !resultShown;
   const isTutorialRunning = !!userData?.isTutorialRunning;
   // Keep a finished battle's actions and settings dimmed and inert until the player leaves.
   const isInBattle = userData?.status === "BATTLE" || !!results;
@@ -618,7 +624,7 @@ export function CombatScreen() {
     if (isTutorialRunning && !isAutoCombatActive) return null;
     return (
       <AutoCombatControl
-        key={battle.id}
+        key={`${battle.id}-${isAwayTakeover}`}
         isActive={isAutoCombatActive}
         isPending={isTogglingAutoCombat}
         requiresConfirmation={ManualStartBattleTypes.includes(battle.battleType)}
@@ -634,6 +640,7 @@ export function CombatScreen() {
     canToggleAutoCombat,
     results,
     isAutoCombatActive,
+    isAwayTakeover,
     isTutorialRunning,
     isTogglingAutoCombat,
     pvpAutoCombat,
@@ -698,13 +705,21 @@ export function CombatScreen() {
           />
         </div>
       );
-      return battle.extraState.protection && !resultShown ? (
+      return (
         <>
-          <ProtectionStatus live={battle} />
+          {battle.extraState.protection && !resultShown && (
+            <ProtectionStatus live={battle} />
+          )}
           {timer}
+          {showAwayNotice && (
+            <AwayTakeoverNotice
+              isPending={isTogglingAutoCombat}
+              onDisable={() =>
+                toggleAutoCombat({ battleId: battle.id, enabled: false })
+              }
+            />
+          )}
         </>
-      ) : (
-        timer
       );
     },
     [
@@ -720,6 +735,9 @@ export function CombatScreen() {
       config,
       userData,
       renderAutoControl,
+      showAwayNotice,
+      isTogglingAutoCombat,
+      toggleAutoCombat,
     ],
   );
 
@@ -738,18 +756,22 @@ export function CombatScreen() {
         }
       >
         {!isBattleLoading && combat}
-        {!isBattleLoading && !resultShown && battle && isAutoCombatActive && (
-          <div id="battle-ai-control" className="absolute top-2 left-2 z-20">
-            <AutoCombatBadge
-              isPending={isTogglingAutoCombat}
-              onDisable={
-                canToggleAutoCombat
-                  ? () => toggleAutoCombat({ battleId: battle.id, enabled: false })
-                  : undefined
-              }
-            />
-          </div>
-        )}
+        {!isBattleLoading &&
+          !resultShown &&
+          battle &&
+          isAutoCombatActive &&
+          !showAwayNotice && (
+            <div id="battle-ai-control" className="absolute top-2 left-2 z-20">
+              <AutoCombatBadge
+                isPending={isTogglingAutoCombat}
+                onDisable={
+                  canToggleAutoCombat
+                    ? () => toggleAutoCombat({ battleId: battle.id, enabled: false })
+                    : undefined
+                }
+              />
+            </div>
+          )}
         {isBattleLoading && <Loader explanation="Loading Battle Data" />}
       </div>
     );
@@ -759,6 +781,7 @@ export function CombatScreen() {
     resultShown,
     battle,
     isAutoCombatActive,
+    showAwayNotice,
     isTogglingAutoCombat,
     canToggleAutoCombat,
     toggleAutoCombat,

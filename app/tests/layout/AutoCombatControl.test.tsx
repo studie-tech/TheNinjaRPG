@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { AutoCombatBadge, AutoCombatControl } from "@/layout/AutoCombatControl";
+import {
+  AutoCombatBadge,
+  AutoCombatControl,
+  AwayTakeoverNotice,
+} from "@/layout/AutoCombatControl";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -163,4 +167,17 @@ it("shows a noninteractive badge when the match requires auto combat", () => {
   const view = render(<AutoCombatBadge isPending={false} />);
   expect(view.getByRole("status").textContent).toContain("Auto combat");
   expect(view.queryByRole("button")).toBeNull();
+});
+
+it("tells a returning player why their AI fights and hands control back once", () => {
+  const onDisable = vi.fn();
+  const view = render(<AwayTakeoverNotice isPending={false} onDisable={onDisable} />);
+  const notice = view.getByRole("status");
+  expect(notice.textContent).toContain("Your AI is fighting for you");
+  expect(notice.textContent).toContain("no items");
+  fireEvent.click(view.getByRole("button", { name: "Take control" }));
+  expect(onDisable).toHaveBeenCalledTimes(1);
+  view.rerender(<AwayTakeoverNotice isPending onDisable={onDisable} />);
+  fireEvent.click(view.getByRole("button", { name: "Taking control…" }));
+  expect(onDisable).toHaveBeenCalledTimes(1);
 });

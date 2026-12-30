@@ -4,7 +4,12 @@ import { createStore } from "jotai";
 import { useEffect } from "react";
 import { useGameScene } from "@/hooks/game-scene";
 import { calcActiveUser } from "@/libs/combat/actions";
-import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
+import { findAwayDefender } from "@/libs/combat/awayTakeover";
+import {
+  AWAY_TAKEOVER_SECONDS,
+  COMBAT_LOBBY_SECONDS,
+  COMBAT_SECONDS,
+} from "@/libs/combat/constants";
 import { maskBattle } from "@/libs/combat/masking";
 import { getTurnControl } from "@/libs/combat/turn";
 import type { ReturnedBattle } from "@/libs/combat/types";
@@ -241,6 +246,7 @@ const driveBattle = (battle: ReturnedBattle, suid: string) => {
       return 1;
     },
     calcActiveUser,
+    findAwayDefender,
     getTurnControl,
     isBattleInLobby,
     canPerformAction: () => true,
@@ -295,6 +301,40 @@ it.each([
       makeEffect("stun", { rounds: 2, apReduction: 100 }, { targetId: "fighter" }),
     );
   expect(driveBattle(maskBattle(battle, "fighter"), "fighter")).toEqual([request]);
+});
+
+it.each([
+  ["the attacker once the wait is over", "attacker", AWAY_TAKEOVER_SECONDS + 1, true],
+  ["the attacker before that", "attacker", AWAY_TAKEOVER_SECONDS - 5, false],
+  ["a spectator", "spectator", AWAY_TAKEOVER_SECONDS + 1, false],
+])("asks for an away defender's AI: %s", (_who, viewer, idleSeconds, asks) => {
+  const turnStart = new Date(Date.now() - idleSeconds * 1000);
+  const battle = makeCompleteBattle({
+    battleType: "COMBAT",
+    activeUserId: "defender",
+    createdAt: turnStart,
+    roundStartAt: turnStart,
+    updatedAt: turnStart,
+    usersState: [
+      makeBattleUser("attacker", {
+        isAi: false,
+        controllerId: "attacker",
+        direction: "left",
+        isAggressor: true,
+        actionPoints: 0,
+      }),
+      makeBattleUser("defender", {
+        isAi: false,
+        controllerId: "defender",
+        direction: "right",
+        iAmHere: false,
+        actionPoints: 100,
+      }),
+    ],
+  });
+  expect(driveBattle(maskBattle(battle, viewer), viewer)).toEqual(
+    asks ? ["getBattle"] : [],
+  );
 });
 
 it("resolves nothing autonomously until a visible field can show it", () => {

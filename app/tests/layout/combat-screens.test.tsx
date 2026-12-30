@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { getDefaultStore } from "jotai";
 import { createRef, type ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
@@ -23,6 +24,7 @@ import * as image from "@/layout/Image";
 import * as itemLoadout from "@/layout/ItemLoadoutSelector";
 import * as jutsuLoadout from "@/layout/JutsuLoadoutSelector";
 import * as logbook from "@/layout/Logbook";
+import { AWAY_TAKEOVER_SECONDS } from "@/libs/combat/constants";
 import { maskBattle } from "@/libs/combat/masking";
 import type {
   BattleState,
@@ -240,6 +242,7 @@ beforeEach(() => {
       },
     },
     combat: {
+      getBattle: { _def: () => ({ path: ["combat", "getBattle"] }) },
       performAction: {
         useMutation: (options: typeof state.performOptions) => {
           state.performOptions = options;
@@ -362,6 +365,7 @@ const mount = (
   return {
     view,
     controls,
+    queryClient,
     rerender: (next: BattleState, action?: CombatAction) =>
       view.rerender(tree(next, action)),
   };
@@ -512,6 +516,7 @@ describe("combat lobby", () => {
     expect(state.ready).toHaveBeenCalledTimes(1);
     const readyBattle = makeBattle(
       {
+        version: battle.version + 1,
         usersState: battle.usersState.map((user) =>
           user.userId === "player" ? { ...user, iAmHere: true } : user,
         ),
@@ -545,6 +550,18 @@ describe("combat lobby", () => {
     expect(state.loadout).not.toHaveBeenCalled();
   });
 
+  it("shows the idle time to an unready defender", () => {
+    const battle = makeBattle({}, true);
+    battle.usersState[0]!.direction = "left";
+    battle.usersState[1]!.isAggressor = true;
+    const { view } = mount({ battle, result: null, isPending: false });
+    expect(
+      view.getByText(
+        `Your AI defends you after ${AWAY_TAKEOVER_SECONDS} seconds idle on your turn.`,
+      ),
+    ).toBeTruthy();
+  });
+
   it("reports an expired lobby and lets the player try again", async () => {
     state.ready.mockResolvedValueOnce({ success: false, message: "" });
     const { view } = mount({
@@ -563,6 +580,90 @@ describe("combat lobby", () => {
       view.getByRole("button", { name: "I'm Ready" }).hasAttribute("disabled"),
     ).toBe(false);
   });
+
+  it("uses the late Ready version for the next action without waiting for a push", async () => {
+    const message = "The fight has already started. You are marked as present.";
+    const lobby = makeBattle({}, true);
+    const battle = makeBattle({ activeUserId: "player", version: lobby.version + 1 });
+    battle.usersState[0]!.isPresent = true;
+    state.ready.mockResolvedValueOnce({ success: true, message, battle });
+    const { view, queryClient, controls } = mount({
+      battle: lobby,
+      result: null,
+      isPending: false,
+    });
+    const key = getQueryKey(
+      client.api.combat.getBattle,
+      { battleId: lobby.id },
+      "query",
+    );
+    queryClient.setQueryData(key, { battle: lobby, result: null });
+    fireEvent.click(view.getByRole("button", { name: "I'm Ready" }));
+    await waitFor(() =>
+      expect(toasts).toHaveBeenCalledWith({ success: true, message }),
+    );
+    expect(queryClient.getQueryData(key)).toEqual({ battle, result: null });
+    expect(state.invalidateBattle).not.toHaveBeenCalled();
+    act(() => controls.current?.endTurn());
+    expect(state.perform).toHaveBeenCalledWith(
+      expect.objectContaining({ battleId: battle.id, version: battle.version }),
+    );
+  });
+
+  it("keeps a newer turn when the late Ready response arrives", async () => {
+    const ready = deferred<Response>();
+    state.ready.mockImplementationOnce(() => ready.promise);
+    const { view, rerender } = mount({
+      battle: makeBattle({}, true),
+      result: null,
+      isPending: false,
+    });
+    fireEvent.click(view.getByRole("button", { name: "I'm Ready" }));
+    await waitFor(() => expect(state.ready).toHaveBeenCalledTimes(1));
+    const battle = makeBattle({ version: 4 });
+    battle.usersState[0]!.isPresent = true;
+    rerender({ battle: { ...battle, version: 5 }, result: null, isPending: false });
+    await act(async () =>
+      ready.resolve({ success: true, message: "Marked present", battle }),
+    );
+    expect(toasts).toHaveBeenCalled();
+    expect(state.setBattleState).not.toHaveBeenCalled();
+    expect(state.invalidateBattle).not.toHaveBeenCalled();
+  });
+
+  it.each(["equal version", "left battle", "defeated"] as const)(
+    "preserves the result when Ready arrives late (%s)",
+    async (scenario) => {
+      const ready = deferred<Response>();
+      state.ready.mockImplementationOnce(() => ready.promise);
+      const lobby = makeBattle({}, true);
+      const { view, rerender } = mount({
+        battle: lobby,
+        result: null,
+        isPending: false,
+      });
+      fireEvent.click(view.getByRole("button", { name: "I'm Ready" }));
+      await waitFor(() => expect(state.ready).toHaveBeenCalledTimes(1));
+
+      const settled = makeBattle({ version: lobby.version + 1 });
+      settled.usersState[0]!.leftBattle = true;
+      getDefaultStore().set(userBattleAtom, settled);
+      rerender({ battle: settled, result: result(), isPending: false });
+      const battle = makeBattle({
+        version: scenario === "equal version" ? settled.version : settled.version + 1,
+      });
+      const player = battle.usersState[0]!;
+      player.isPresent = true;
+      if (scenario === "left battle") player.leftBattle = true;
+      if (scenario === "defeated") player.curHealth = 0;
+      await act(async () =>
+        ready.resolve({ success: true, message: "Marked present", battle }),
+      );
+      expect(toasts).toHaveBeenCalled();
+      expect(state.setBattleState).not.toHaveBeenCalled();
+      expect(getDefaultStore().get(userBattleAtom)).toBe(settled);
+    },
+  );
 
   it("saves a loadout choice while holding readiness", async () => {
     const battle = makeBattle({}, true);

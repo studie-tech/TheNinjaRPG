@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Loader2 } from "lucide-react";
+import { Bot, Hand, Loader2 } from "lucide-react";
 import { type Dispatch, type SetStateAction, useId, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,6 +85,39 @@ export const AutoCombatControl = (props: AutoCombatControlProps) => {
     </div>
   );
 };
+
+/** Tells a returning player that their AI took over, what it does, and how to stop it. */
+export const AwayTakeoverNotice = ({
+  isPending,
+  onDisable,
+}: {
+  isPending: boolean;
+  onDisable: () => void;
+}) => (
+  <div
+    role="status"
+    className="border-primary/20 bg-popover text-foreground mt-1 flex flex-wrap items-center gap-2 rounded-lg border p-2 shadow-sm"
+  >
+    <p className="min-w-[160px] flex-1 text-xs">
+      <span className="block font-semibold">Your AI is fighting for you</span>
+      You were attacked and did not move. It uses your jutsu, but no items.
+    </p>
+    <Button
+      type="button"
+      size="sm"
+      className="min-h-[44px] gap-1.5"
+      disabled={isPending}
+      onClick={onDisable}
+    >
+      {isPending ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+      ) : (
+        <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+      {isPending ? "Taking control…" : "Take control"}
+    </Button>
+  </div>
+);
 
 /** Shows the active mode and returns control when the match permits it. */
 export const AutoCombatBadge = ({

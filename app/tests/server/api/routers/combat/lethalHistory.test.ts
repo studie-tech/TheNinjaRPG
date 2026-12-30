@@ -220,6 +220,8 @@ describeWithDatabase("lethal combat history", () => {
       if (route === "getBattle") {
         snapshot.usersState.forEach((user) => {
           user.round = user.userId === "killer" ? 1 : 0;
+          // A confirmed player's turn runs out; an away one's would go to their AI
+          user.iAmHere = true;
         });
         const old = new Date(Date.now() - 600_000);
         await db

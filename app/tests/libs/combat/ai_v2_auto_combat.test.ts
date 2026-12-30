@@ -3,8 +3,12 @@ import { Grid, rectangle } from "honeycomb-grid";
 import { performAIaction } from "@/libs/combat/ai_v2";
 import { maskBattle } from "@/libs/combat/masking";
 import type { BattleUserState, CompleteBattle, ExtraState } from "@/libs/combat/types";
-import { ActionEndTurn, ActionUseSpecificJutsu } from "@/validators/ai";
-import { makeJutsu, makeTag } from "../../setup/combat";
+import {
+  ActionEndTurn,
+  ActionUseSpecificItem,
+  ActionUseSpecificJutsu,
+} from "@/validators/ai";
+import { makeBattleUserItem, makeJutsu, makeTag } from "../../setup/combat";
 import { makeAiBattle, makeAiUser as mkUser } from "./helpers/aiScenario";
 
 /**
@@ -108,6 +112,57 @@ describe("performAIaction auto combat", () => {
     const human = mkHuman({ isAutoCombat: true });
     const { nextActionId } = performAIaction(mkBattle(human), grid, "user_h1");
     expect(nextActionId).toBe(DAMAGE_JUTSU);
+  });
+
+  it.each([
+    ["consumable", "CONSUMABLE", "ITEM_1"],
+    ["weapon", "WEAPON", "HAND_1"],
+  ] as const)("spends no %s for a player who is away", (_kind, itemType, equipped) => {
+    const grid = new Grid(TerrainHex, rectangle({ width: 10, height: 10 }));
+    const mkItemBattle = (over: Partial<BattleUserState>) => {
+      const battle = mkBattle(
+        mkHuman({
+          isAutoCombat: true,
+          items: [
+            makeBattleUserItem({
+              id: "ui1",
+              itemId: "i-first",
+              equipped,
+              quantity: 3,
+              lastUsedRound: -99,
+            }),
+          ],
+          ...over,
+        }),
+      );
+      battle.extraState.items = {
+        "i-first": {
+          ...damageJutsu,
+          id: "i-first",
+          itemType,
+          battleUsageType: "BOTH",
+          maxDurability: 100,
+          preventBattleUsage: false,
+        },
+      } as unknown as ExtraState["items"];
+      battle.extraState.aiProfiles[PROFILE]!.rules.unshift({
+        conditions: [],
+        action: ActionUseSpecificItem.parse({
+          itemId: "i-first",
+          target: "CLOSEST_OPPONENT",
+        }),
+      });
+      return battle;
+    };
+    // The rule itself works for a player who chose auto combat
+    const chosen = performAIaction(mkItemBattle({}), grid, "user_h1");
+    expect(chosen.nextActionId).toBe("i-first");
+    const away = performAIaction(
+      mkItemBattle({ isAwayTakeover: true }),
+      grid,
+      "user_h1",
+    );
+    expect(away.nextActionId).toBe(DAMAGE_JUTSU);
   });
 
   it("keeps a rejected auto-combat jutsu private when the next rule ends the turn", () => {
