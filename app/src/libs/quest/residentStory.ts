@@ -14,6 +14,7 @@ import {
 } from "@/libs/objectives";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
+import { hasEndDatePassed } from "@/utils/time";
 import {
   briefingAnchor,
   supportsResidentBriefing,
@@ -139,6 +140,14 @@ export function residentStory(
   const claimed = !!history.completed;
   if (
     claimed ? quest.questType === "daily" : history.endAt || !tracker || tracker.failed
+  )
+    return;
+  if (
+    !claimed &&
+    quest.questType === "event" &&
+    !quest.consecutiveObjectives &&
+    ((quest.startsAt && new Date(quest.startsAt) > new Date()) ||
+      hasEndDatePassed(quest.endsAt))
   )
     return;
   const active = tracker && getActiveObjective(quest, tracker);

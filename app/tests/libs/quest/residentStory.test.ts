@@ -146,6 +146,93 @@ describe("Optional resident posts", () => {
     run.content.sceneCharacters = ["watchman"];
     expect(hasBriefingNotes(run)).toBe(false);
   });
+  it("keeps every open event log topic, victory and payout on an existing save", () => {
+    const order = trackerQuest(
+      quest.id,
+      [
+        {
+          id: "spar",
+          task: "complete_specific_quest",
+          completeQuestIds: ["race"],
+          value: 2,
+        },
+        {
+          id: "train",
+          task: "complete_specific_quest",
+          completeQuestIds: ["haul"],
+          value: 1,
+        },
+        {
+          id: "fight",
+          task: "defeat_opponents",
+          completionOutcome: "Win",
+          locationType: "specific",
+          sectorType: "specific",
+          hideLocation: true,
+          successDescription: "The watch ends.",
+          reward_money: 5,
+        },
+      ],
+      "event",
+      { content: { postDialogue: visit, reward: { reward_money: 15 } } },
+    );
+    const run = trackerUser([order]).userQuests[0]!.quest;
+    expect(encounterProblem(run)).toBeUndefined();
+    expect(hasBriefingNotes(run)).toBe(false);
+    const save = QuestTracker.parse({
+      ...fresh,
+      goals: [
+        { id: "train", done: true, collected: true },
+        { id: "spar", value: 1 },
+      ],
+    });
+    expect(
+      residentStory(home, run, attempt, save)?.topics.map((t) => t.objectiveId),
+    ).toEqual(["spar", "fight"]);
+    for (const patch of [
+      { hidden: true },
+      { startsAt: "2100-01-01" },
+      { endsAt: "2001-01-01" },
+    ])
+      expect(residentStory(home, { ...run, ...patch }, attempt, save)).toBeUndefined();
+    for (const patch of [{ teamEnabled: true }, { consecutiveObjectives: true }])
+      expect(encounterProblem({ ...run, ...patch })).toBeDefined();
+    for (const patch of [
+      { topics: [] },
+      { ending: undefined },
+      { topics: visit.topics.slice(1) },
+    ])
+      expect(
+        encounterProblem({
+          ...run,
+          content: { ...run.content, postDialogue: { ...visit, ...patch } },
+        }),
+      ).toBeDefined();
+    for (const patch of [
+      { hideLocation: false },
+      { resetObjectiveId: "spar" },
+      { task: "dialog" },
+    ]) {
+      const bad = structuredClone(run);
+      Object.assign(bad.content.objectives[2]!, patch);
+      expect(encounterProblem(bad)).toBeDefined();
+    }
+    const settled = QuestTracker.parse({
+      ...fresh,
+      goals: [
+        { id: "spar", done: true, value: 2 },
+        { id: "train", done: true, collected: true },
+        { id: "fight", done: true },
+      ],
+    });
+    expect(residentStory(home, run, attempt, settled)?.label).toBe("Results");
+    expect(residentStory(home, run, receipt)?.label).toBe("Results");
+    expect(getReward(trackerUser([order], [settled]), order.id)).toMatchObject({
+      resolved: true,
+      rewards: { reward_money: 20 },
+      notifications: ["The watch ends."],
+    });
+  });
   it("allows scene-free solo starter briefings only when the entire route is unillustrated", () => {
     const draft = { ...daily, questType: "starter", consecutiveObjectives: true };
     const plain = QuestValidator.parse(draft);

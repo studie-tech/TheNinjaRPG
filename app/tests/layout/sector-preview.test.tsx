@@ -645,6 +645,27 @@ it("can write an optional briefing and ending for fixed solo event battles", () 
   expect(change.mock.calls.at(-1)?.[0].ending.line).toBe("Six.");
 });
 
+it("offers a complete conversation without route controls for event logs", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const quest = trackerQuest(
+    "log",
+    [{ id: "trade", task: "complete_specific_quest" }],
+    "event",
+  ) as unknown as ZodQuestFormType;
+  const change = vi.fn();
+  const view = render(
+    <PostDialogueEditor quest={quest} disabled={false} change={change} />,
+  );
+  expect(view.queryByText("Add local greetings")).toBeNull();
+  fireEvent.click(view.getByText("Add conversation"));
+  const scene = change.mock.calls[0]?.[0];
+  expect(scene.topics[0].objectiveId).toBe("trade");
+  expect(scene.ending).toBeDefined();
+});
+
 it("offers only local greetings for story quests", () => {
   Object.assign(vi.spyOn(client, "api" as never), {
     worldMap: { encounterPosts: { useQuery: () => ({}) } },

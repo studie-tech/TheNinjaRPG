@@ -968,18 +968,19 @@ export function PostDialogueEditor({
               Add conversation
             </Button>
           )}
-          {LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) && (
-            <Button
-              variant="outline"
-              disabled={disabled || !objectives.length}
-              onClick={() => {
-                select(objectives[0]?.id ?? "");
-                change({ topics: [] });
-              }}
-            >
-              Add local greetings
-            </Button>
-          )}
+          {quest.consecutiveObjectives &&
+            LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) && (
+              <Button
+                variant="outline"
+                disabled={disabled || !objectives.length}
+                onClick={() => {
+                  select(objectives[0]?.id ?? "");
+                  change({ topics: [] });
+                }}
+              >
+                Add local greetings
+              </Button>
+            )}
         </div>
       </ContentBox>
     );

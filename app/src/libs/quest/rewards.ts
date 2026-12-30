@@ -168,6 +168,7 @@ export const getReward = (
       (hasBriefingNotes(quest) ||
         (!quest.hidden &&
           quest.questType === "event" &&
+          quest.consecutiveObjectives &&
           !!quest.content.postDialogue?.briefing &&
           supportsResidentBriefing(quest)));
     // A letter can have other successes not yet read. Only the victory above

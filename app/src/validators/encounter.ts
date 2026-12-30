@@ -485,23 +485,40 @@ type EncounterQuest = {
   };
 };
 
+function isFixedBattle(o: EncounterQuest["content"]["objectives"][number]) {
+  return (
+    o.task === "defeat_opponents" &&
+    o.completionOutcome === "Win" &&
+    o.sectorType === "specific" &&
+    o.locationType === "specific" &&
+    !o.overworldPlacementId &&
+    !o.failObjectiveId &&
+    !o.resetObjectiveId &&
+    !Array.isArray(o.nextObjectiveId) &&
+    !o.combatLesson
+  );
+}
+
 /** Every stop requires a victory at its own mark and has no alternate outcome. */
 export function isFixedBattleRoute(
   objectives: EncounterQuest["content"]["objectives"],
 ) {
+  return objectives.length > 0 && objectives.every(isFixedBattle);
+}
+
+/** An event log records other assignments and victories earned in any order. */
+function isEventLog(quest: EncounterQuest) {
+  const { objectives } = quest.content;
   return (
-    objectives.length > 0 &&
+    quest.questType === "event" &&
+    !quest.consecutiveObjectives &&
+    !quest.teamEnabled &&
+    !quest.content.encounter &&
+    objectives.some((o) => o.task === "complete_specific_quest") &&
     objectives.every(
       (o) =>
-        o.task === "defeat_opponents" &&
-        o.completionOutcome === "Win" &&
-        o.sectorType === "specific" &&
-        o.locationType === "specific" &&
-        !o.overworldPlacementId &&
-        !o.failObjectiveId &&
-        !o.resetObjectiveId &&
-        !Array.isArray(o.nextObjectiveId) &&
-        !o.combatLesson,
+        !o.nextObjectiveId &&
+        (o.task === "complete_specific_quest" || (o.hideLocation && isFixedBattle(o))),
     )
   );
 }
@@ -511,6 +528,7 @@ export function supportsResidentBriefing(quest: EncounterQuest) {
   return (
     quest.questType === "starter" ||
     quest.questType === "anbu" ||
+    isEventLog(quest) ||
     (quest.questType === "event" &&
       quest.consecutiveObjectives &&
       !quest.teamEnabled &&
@@ -577,7 +595,8 @@ export function encounterProblem(quest: EncounterQuest) {
   if (visit) {
     if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
       return "Optional visits belong to starters, stories, events, ANBU assignments, medical missions, achievements, tiers and dailies without an assigned route.";
-    const allowsGreetings = LOCAL_GREETING_QUEST_TYPES.includes(quest.questType);
+    const allowsGreetings =
+      LOCAL_GREETING_QUEST_TYPES.includes(quest.questType) && !isEventLog(quest);
     if (allowsGreetings && (!quest.consecutiveObjectives || quest.teamEnabled))
       return "Local greetings require a solo quest with consecutive objectives.";
     if (
