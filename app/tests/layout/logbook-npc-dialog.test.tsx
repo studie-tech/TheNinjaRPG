@@ -64,6 +64,7 @@ beforeEach(() => {
     useUtils: () => router(),
     gameAsset: router(),
     quests: router(),
+    coop: router(),
   });
   vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
     checkRewards: vi.fn(),
@@ -1032,15 +1033,26 @@ describe("quest update travel", () => {
     return { entry, quest, user, store: getDefaultStore() };
   };
 
-  it.each(["sector", "default"] as const)(
-    "shows the selected ending above a private reader’s claim in %s",
-    (layout) => {
+  it.each<["sector" | "default", string, boolean]>([
+    ["sector", "reader", true],
+    ["default", "reader", true],
+    ["sector", "giver", true],
+    ["default", "giver", true],
+    ["sector", "team", false],
+    ["sector", "unbound", false],
+    ["sector", "silent", false],
+  ])(
+    "%s with %s dialogue keeps both claims and displays the selected ending when %s",
+    (layout, source, showsEnding) => {
+      const reader = source === "reader";
       const quest = trackerQuest(
         "letter",
         [
           {
             id: "open",
             task: "dialog",
+            liveSpeaker: !reader && source !== "silent",
+            overworldPlacementId: reader || source === "unbound" ? undefined : "post",
             nextObjectiveId: [
               { text: "Withdraw", nextObjectiveId: "leave" },
               { text: "Finish", nextObjectiveId: "fight" },
@@ -1054,13 +1066,21 @@ describe("quest update travel", () => {
             nextObjectiveId: "win",
           },
           { id: "leave", task: "win_quest", description: "An empty room." },
-          { id: "win", task: "win_quest", description: "The last pane moves." },
+          {
+            id: "win",
+            task: "win_quest",
+            description: "The last pane moves.",
+            reward_exp: 1000,
+          },
         ],
-        "special",
+        reader ? "special" : "overworld",
         {
           description: "Open the door.",
           consecutiveObjectives: true,
-          content: { postDialogue: { topics: [], meeting: { reader: {} } } },
+          teamEnabled: source === "team",
+          content: reader
+            ? { postDialogue: { topics: [], meeting: { reader: {} } } }
+            : {},
         },
       );
       const { entry, user } = letterEntry(layout, quest);
@@ -1079,10 +1099,16 @@ describe("quest update travel", () => {
       ).questData;
       const view = render(entry());
       expect(view.container.querySelector("[data-quest-claim]:enabled")).toBeTruthy();
-      expect(screen.queryByText(/Start Battle/)).toBeNull();
-      expect(screen.getByText("The last pane moves.")).toBeTruthy();
-      expect(screen.queryByText("Open the door.")).toBeNull();
+      expect(screen.getByRole("button", { name: "Claim 1,000 XP" })).toBeTruthy();
       expect(screen.queryByText("An empty room.")).toBeNull();
+      if (showsEnding) {
+        expect(screen.getByText("The last pane moves.")).toBeTruthy();
+        expect(screen.queryByText(/Start Battle/)).toBeNull();
+        expect(screen.queryByText("Open the door.")).toBeNull();
+      } else {
+        expect(screen.getByText("Open the door.")).toBeTruthy();
+        expect(screen.getByText(/Start Battle/)).toBeTruthy();
+      }
     },
   );
 

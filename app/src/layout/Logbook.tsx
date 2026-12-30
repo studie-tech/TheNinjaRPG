@@ -870,14 +870,28 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       : latest;
   const earlierDialogue = victory ? dialogue : dialogue.slice(1);
   const assetIds: string[] = [];
-  // A reader can have several endings. Keep only the earned one above the claim.
-  const endingId =
+  // A reader or a live quest giver can offer several endings. Follow the earned
+  // branch so a conversation on a different route never replaces the summary.
+  const soloOverworld = quest.questType === "overworld" && !quest.teamEnabled;
+  const endingPath =
     showScene &&
-    privateReader &&
+    (privateReader || soloOverworld) &&
     allDone &&
     quest.consecutiveObjectives &&
     !tracker.failed
-      ? selectedObjectivePath(quest.content.objectives, tracker).ids.at(-1)
+      ? selectedObjectivePath(quest.content.objectives, tracker).ids
+      : undefined;
+  const endingId =
+    privateReader ||
+    (endingPath &&
+      quest.content.objectives.some(
+        (o) =>
+          o.task === "dialog" &&
+          o.liveSpeaker &&
+          o.overworldPlacementId &&
+          endingPath.includes(o.id),
+      ))
+      ? endingPath?.at(-1)
       : undefined;
   const ending = endingId
     ? quest.content.objectives.find((o) => o.id === endingId && o.task === "win_quest")
