@@ -17,6 +17,7 @@ export const villageMissionSchema = z.object({
   questId: z.string(),
   name: z.string(),
   description: z.string().nullable(),
+  successDescription: z.string().optional(),
   rewardTokens: z.number().int().positive(),
   objectives: z.array(villageMissionObjectiveSchema).min(1),
   baseline: z.record(z.string(), z.number()),
