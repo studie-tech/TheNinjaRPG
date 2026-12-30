@@ -238,19 +238,11 @@ import {
   canTriggerWorldWar,
   getContentRole,
 } from "@/utils/permissions";
-import { capitalizeFirstLetter } from "@/utils/string";
-import {
-  getUtcDayKey,
-  nextUtcDayAt,
-  periodStart,
-  secondsFromDate,
-  secondsFromNow,
-} from "@/utils/time";
-import {
-  battleStartResponseSchema,
-  userDeltaResponseSchema,
-} from "@/validators/userCache";
-import { resolveWarRules, warRulesSchema, worldWarRulesSchema } from "@/validators/war";
+import { htmlToPlainText } from "@/utils/sanitize";
+import { capitalizeFirstLetter, truncateString } from "@/utils/string";
+import { secondsFromNow } from "@/utils/time";
+import { userDeltaResponseSchema } from "@/validators/userCache";
+import { warRulesSchema } from "@/validators/war";
 
 const declareVillageWarSchema = z.object({
   targetVillageId: z.string(),
@@ -270,6 +262,10 @@ const startWarMissionSchema = warIdSchema.extend({
   questId: z.string().min(1),
   objectiveId: z.string().min(1),
 });
+
+/** Keep rich editor text short and plain in the frequently refreshed panel and saved attempt. */
+const missionLine = (text: string | null | undefined) =>
+  text ? truncateString(htmlToPlainText(text), 480) || undefined : undefined;
 
 const completeWarMissionSchema = z.object({ attemptId: z.string().min(1) });
 
@@ -626,24 +622,13 @@ export const warRouter = createTRPCRouter({
                     true,
                   ).check,
               )
-              .flatMap(({ mission: { id: questId, name, content } }) =>
-                content.objectives.flatMap((objective) => {
-                  if (
-                    objective.task !== missionTask ||
-                    !("durationSeconds" in objective)
-                  )
-                    return [];
-                  const { id, value, durationSeconds } = objective;
-                  return [
-                    {
-                      questId,
-                      name,
-                      objective: { id, task: missionTask, value, durationSeconds },
-                    },
-                  ];
-                }),
-              )
-          : [],
+              .map((o) => ({
+                questId: q.id,
+                name: q.name,
+                briefing: missionLine(q.description),
+                objective: o,
+              })),
+          ),
         camps,
         cypherHunts: cypherHunts.map((hunt) => ({
           ...hunt,
@@ -750,6 +735,8 @@ export const warRouter = createTRPCRouter({
         villageId: user.villageId,
         sector: user.sector,
         task: objective.task,
+        fieldNote: missionLine(objective.description),
+        report: missionLine(objective.successDescription),
         value: objective.value,
         endsAt: secondsFromNow(objective.durationSeconds).toISOString(),
       };
@@ -856,7 +843,7 @@ export const warRouter = createTRPCRouter({
         ? actionReadinessResponse(
             {
               success: true,
-              message: "War objective completed",
+              message: attempt.report || "War objective completed",
               ...getCompleteWarMissionUserUpdate(),
             },
             readiness,

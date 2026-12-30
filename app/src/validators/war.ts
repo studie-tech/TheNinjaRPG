@@ -141,6 +141,9 @@ export type WarMissionAttempt = {
   villageId: string | null;
   sector: number;
   task: "espionage" | "sabotage";
+  /** Keep the accepted objective's text through edits, including when its offer disappears. */
+  fieldNote?: string;
+  report?: string;
   value: number;
   endsAt: string;
 };

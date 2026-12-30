@@ -138,7 +138,8 @@ const makeInfo = (): ObjectiveInfo => ({
     {
       questId: "quest-1",
       name: "Weaken the shrine",
-      objective: {
+      briefing: "Find the missing cart.",
+      objective: SimpleObjective.parse({
         id: "objective-1",
         task: "sabotage",
         durationSeconds: 30,
@@ -632,7 +633,30 @@ describe("war field objectives", () => {
     expect(pollInterval({ state: { data: info } })).toBe(false);
   });
 
-  it("unlocks mission completion locally and refreshes eligibility on claim", async () => {
+  it("keeps a replacement attempt locked until its own boundary without a data change", () => {
+    info!.attempt = readyAttempt(new Date(NOW + 1000).toISOString());
+    const view = mount(<ObjectiveWarPanel warId="war-1" isFieldView />);
+    advance(2000);
+    expect(view.getByText(/Ready to complete/)).toBeDefined();
+    info = {
+      ...info!,
+      attempt: {
+        ...readyAttempt(new Date(NOW + 5000).toISOString()),
+        id: "replacement",
+      },
+    };
+    view.rerender(<ObjectiveWarPanel warId="war-1" isFieldView />);
+    const button = view.getByRole("button", {
+      name: "Complete mission",
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    advance(4000);
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(finish.mutate).toHaveBeenCalledWith({ attemptId: "replacement" });
+  });
+
+  it("unlocks mission completion at its server-time boundary and refreshes eligibility", () => {
     timeDiff = 5000;
     info!.attempt = readyAttempt(new Date(NOW - 3000).toISOString());
     const view = mount(<ObjectiveWarPanel warId="war-1" />);
@@ -772,6 +796,32 @@ describe("war field objectives", () => {
       ).toBe(`/travel?sector=${fixture.sector}`);
     },
   );
+
+  it("separates the offered briefing from the accepted attempt and its receipt", async () => {
+    const view = mount(<ObjectiveWarPanel warId="war-1" />);
+    openTab(view, "Missions");
+    expect(view.getByText("Find the missing cart.")).toBeTruthy();
+    expect(view.getByText(/Starting ends PvP immunity/)).toBeTruthy();
+    info!.attempt = {
+      ...readyAttempt(),
+      fieldNote: "Wait for the bell.",
+      report: "The map is on its way.",
+    };
+    info!.missions = [];
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(view.getByText("Wait for the bell.")).toBeTruthy();
+    expect(view.queryByText("The map is on its way.")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Complete mission" }));
+    await act(() =>
+      finish.respond({ success: false, message: "No matching war mission" }),
+    );
+    expect(view.queryByText("The map is on its way.")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Complete mission" }));
+    await act(() =>
+      finish.respond({ success: true, message: "The map is on its way." }),
+    );
+    expect(view.getByRole("status").textContent).toBe("The map is on its way.");
+  });
 
   it("keeps rejected and failed missions retryable with feedback beside the action", async () => {
     const view = mount(<ObjectiveWarPanel warId="war-1" />);
