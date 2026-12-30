@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type React from "react";
 import * as gameScene from "@/hooks/game-scene";
+import * as media from "@/hooks/useMediaQuery";
 import { BloodrightPicture } from "@/layout/BloodrightPicture";
 import type { ZodAllTags } from "@/validators/combat";
 import { AfterburnTag, DamageTag } from "@/validators/combat";
@@ -35,19 +36,25 @@ const setPreview = mock((_id: string | null) => {});
 const show = (props: Partial<Props> = {}) => {
   const onActivate = mock((_id: string) => {});
   const onRefund = mock((_id: string) => {});
-  const view = render(
+  const picture = (activeIds: string[]) => (
     <BloodrightPicture
       bloodline={{ id: "bloodline", name: "Taiyo Kami", image: "/bloodline.webp" }}
       options={options}
-      activeIds={[]}
       silver={100}
       isMutating={false}
       onActivate={onActivate}
       onRefund={onRefund}
       {...props}
-    />,
+      activeIds={activeIds}
+    />
   );
-  return { ...view, onActivate, onRefund };
+  const view = render(picture(props.activeIds ?? []));
+  return {
+    ...view,
+    onActivate,
+    onRefund,
+    updateActive: (ids: string[]) => view.rerender(picture(ids)),
+  };
 };
 
 describe("Bloodright picture", () => {
@@ -87,8 +94,54 @@ describe("Bloodright picture", () => {
     fireEvent.pointerEnter(circle, { pointerType: "mouse" });
     expect(view.getByRole("heading", { name: "Option 2" })).toBeTruthy();
     expect(setPreview).toHaveBeenLastCalledWith("option-2");
+    expect(view.queryByRole("button", { name: /^Activate/ })).toBeNull();
     fireEvent.pointerLeave(circle);
     expect(view.queryByRole("heading", { name: "Option 2" })).toBeNull();
+  });
+
+  it("never redirects a focused activation to a mouse preview", () => {
+    const view = show();
+    fireEvent.click(view.getByRole("button", { name: /^Option 0,/ }));
+    const activate = view.getByRole("button", { name: /^Activate/ });
+    activate.focus();
+    expect(document.activeElement).toBe(activate);
+    const preview = view.getByRole("button", { name: /^Option 1,/ });
+    fireEvent.pointerEnter(preview, { pointerType: "mouse" });
+    expect(view.getByRole("heading", { name: "Option 1" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: /^Activate/ })).toBeNull();
+    expect(activate.isConnected).toBe(false);
+    fireEvent.pointerLeave(preview);
+    fireEvent.click(view.getByRole("button", { name: /^Activate/ }));
+    expect(view.onActivate).toHaveBeenCalledTimes(1);
+    expect(view.onActivate).toHaveBeenCalledWith("option-0");
+  });
+
+  it("settles the visible count when reduced motion interrupts activation", () => {
+    const motion = vi.spyOn(media, "useMediaQuery").mockReturnValue(false);
+    const view = show();
+    view.updateActive(["option-0"]);
+    expect(view.getByText("0/5")).toBeTruthy();
+    motion.mockReturnValue(true);
+    view.updateActive(["option-0"]);
+    expect(view.getByText("1/5")).toBeTruthy();
+  });
+
+  it("keeps outdated purchases refundable without promising an inactive gain", () => {
+    const view = show({
+      activeIds: ["option-0"],
+      options: [{ ...option(0, damage), changes: option(0, afterburn).changes }],
+    });
+    expect(view.getByText("Awaiting a content update")).toBeTruthy();
+    expect(view.queryByText("+5%")).toBeNull();
+    const circle = view.getByRole("button", { name: /^Option 0,/ });
+    fireEvent.pointerEnter(circle, { pointerType: "mouse" });
+    expect(view.queryByRole("button", { name: "Refund" })).toBeNull();
+    fireEvent.click(circle);
+    expect(view.getByText("Awaiting a content update")).toBeTruthy();
+    expect(view.queryByText("+5%")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Refund" }));
+    fireEvent.click(view.getByRole("button", { name: "Proceed" }));
+    expect(view.onRefund).toHaveBeenCalledWith("option-0");
   });
 
   it.each([

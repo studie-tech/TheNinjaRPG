@@ -36,23 +36,36 @@
   --bloodright-text: #faf0e8;
   --bloodright-muted: #d6bab0;
   --bloodright-gain: #78e2d4;
-  --bloodright-hot: color-mix(in srgb, var(--bloodright) 78%, white);
-  --bloodright-lit: color-mix(in srgb, var(--bloodright) 90%, white);
-  --bloodright-ground: color-mix(in srgb, var(--bloodright) 8%, #0f0813);
-  --bloodright-edge: color-mix(in srgb, var(--bloodright) 50%, #2e2834);
-  --bloodright-active: color-mix(in srgb, var(--bloodright) 28%, #040003);
-  --bloodright-idle: color-mix(in srgb, var(--bloodright) 40%, #283648);
-  --bloodright-ink: color-mix(in srgb, var(--bloodright) 12%, black);
-  /* An option that is not active: its icon in gray, warmed by the accent. */
-  --bloodright-dim: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--bloodright) 45%, white) 74%,
-    black
-  );
+  --bloodright-hot: #ffb79c;
+  --bloodright-lit: #ff986e;
+  --bloodright-ground: #210f16;
+  --bloodright-edge: #87483c;
+  --bloodright-active: #421d13;
+  --bloodright-idle: #724a43;
+  --bloodright-ink: #1b0c07;
+  --bloodright-dim: #b98978;
   color: var(--bloodright-text);
   font-family: "Inter", sans-serif;
   font-weight: 600;
   line-height: 1;
+}
+
+@supports (color: color-mix(in srgb, red, white)) {
+  .bloodright-picture {
+    --bloodright-hot: color-mix(in srgb, var(--bloodright) 78%, white);
+    --bloodright-lit: color-mix(in srgb, var(--bloodright) 90%, white);
+    --bloodright-ground: color-mix(in srgb, var(--bloodright) 8%, #0f0813);
+    --bloodright-edge: color-mix(in srgb, var(--bloodright) 50%, #2e2834);
+    --bloodright-active: color-mix(in srgb, var(--bloodright) 28%, #040003);
+    --bloodright-idle: color-mix(in srgb, var(--bloodright) 40%, #283648);
+    --bloodright-ink: color-mix(in srgb, var(--bloodright) 12%, black);
+    /* An option that is not active: its icon in gray, warmed by the accent. */
+    --bloodright-dim: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--bloodright) 45%, white) 74%,
+      black
+    );
+  }
 }
 
 .bloodright-title {

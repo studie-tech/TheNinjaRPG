@@ -131,12 +131,13 @@ const gainAmount = ({ tag, field, mode, value }: BloodrightChange) => {
     (field === "power" || field === "powerPerLevel") &&
     "calculation" in tag &&
     tag.calculation === "percentage";
-  const amount = `+${value.toLocaleString("en-US")}`;
+  const amount = `+${value.toLocaleString("en-US", { maximumSignificantDigits: 15 })}`;
+  const perLevel = field === "powerPerLevel" ? " per level" : "";
   // A percentage of a percentage would read as added points without saying so.
   if (mode === "PERCENT")
-    return isPercentage ? `+${value}% of its value` : `+${value}%`;
+    return `${amount}%${isPercentage ? " of its value" : ""}${perLevel}`;
   const unit = field === "health" ? " HP" : isPercentage ? "%" : "";
-  return `${amount}${unit}${field === "powerPerLevel" ? " per level" : ""}`;
+  return `${amount}${unit}${perLevel}`;
 };
 
 /** Fields that are the effect's own strength, so its name alone describes them. */

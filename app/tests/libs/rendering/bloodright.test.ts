@@ -1,0 +1,70 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import { Container, Mesh, Texture } from "pixi.js";
+import { bloodrightArt } from "@/libs/bloodrightArt";
+import { BLOODRIGHT_PICTURES } from "@/libs/bloodrightLayout";
+import * as shadow from "@/libs/rendering/primitives/shadow";
+import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
+import * as runtime from "@/libs/rendering/runtime";
+import { createBloodrightScene } from "@/libs/rendering/scenes/bloodright";
+
+afterEach(() => vi.restoreAllMocks());
+
+it("finishes an interrupted activation and repaints the light on every still frame", async () => {
+  const stage = new Container();
+  const render = vi.fn();
+  const setAnimating = vi.fn();
+  let update: (frame: GameFrame) => void = () => {};
+  let dispose = () => {};
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.spyOn(shadow, "createGlowTexture").mockReturnValue(new Texture());
+  vi.spyOn(runtime, "createGameRenderer").mockResolvedValue({
+    stage,
+    renderer: { render },
+    assets: { texture: async () => Texture.WHITE },
+    visualEffects: { spriteAnimations: true },
+    isDisposed: () => false,
+    setResize: vi.fn(),
+    setAnimating,
+    invalidate: vi.fn(),
+    setUpdate: (callback: typeof update) => {
+      update = callback;
+    },
+    own: (cleanup: () => void) => {
+      dispose = cleanup;
+    },
+    dispose: () => dispose(),
+  } as unknown as GameRenderer);
+  const scene = await createBloodrightScene({
+    mount: document.createElement("div"),
+    signal: new AbortController().signal,
+    onError: vi.fn(),
+    frame: BLOODRIGHT_PICTURES.tall,
+    art: bloodrightArt("example"),
+    optionIds: ["a"],
+    active: [],
+  });
+  try {
+    const emblem = stage.children[0]?.children.find(
+      (child) => child instanceof Mesh && child.shader?.resources.emblem,
+    ) as Mesh;
+    const levels = emblem.shader!.resources.emblem.uniforms.uStages as Float32Array;
+    const frame = (now: number, reducedMotion: boolean) =>
+      update({ now, delta: 0, reducedMotion });
+    frame(10000, false);
+    scene.setActive(["a"]);
+    frame(11000, false);
+    expect(levels[0]).toBe(0);
+    frame(11200, true);
+    expect(levels[0]).toBe(1);
+    expect(setAnimating.mock.calls.at(-1)?.[0]).toBe(false);
+    // A context restore invalidates the frame without changing the active options.
+    render.mockClear();
+    frame(11210, true);
+    expect(render).toHaveBeenCalledTimes(1);
+    frame(11220, false);
+    expect(levels[0]).toBe(1);
+  } finally {
+    scene.dispose();
+    stage.destroy({ children: true });
+  }
+});

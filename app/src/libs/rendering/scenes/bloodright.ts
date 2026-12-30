@@ -257,6 +257,21 @@ export const createBloodrightScene = async (options: {
         moveLevel(branch.preview, Number(isPreviewed), time, isStill ? 0 : 0.25);
         quietFrom = Math.max(quietFrom, time + 0.4);
       }
+      if (isStill) {
+        // Motion can stop between activation and arrival, with no change to the active set.
+        for (const level of [...stages, full, warmth])
+          moveLevel(level, level.to, time, 0);
+        for (const branch of branches.values()) {
+          for (const level of [branch.line, branch.beam, branch.preview])
+            moveLevel(level, level.to, time, 0);
+          branch.litAt = time - RUN_SECONDS;
+          branch.isArriving = false;
+        }
+        flareFrom = Number.POSITIVE_INFINITY;
+        flashFrom = Number.NEGATIVE_INFINITY;
+        isBurstDue = false;
+        quietFrom = time;
+      }
       const complete = levelAt(full, time);
       const sinceFlare = time - flareFrom;
       const surge = sinceFlare < 0 ? 1 : 1 + 0.4 * Math.exp(-sinceFlare * 1.9);
@@ -295,8 +310,8 @@ export const createBloodrightScene = async (options: {
         if (branch.isArriving && Math.random() < frame.delta * rate - 1)
           sparks.add(branch.angle, "run");
       }
-      if (isBusy || time - lightDrawnAt > LIGHT_REFRESH_SECONDS) {
-        // An occasional redraw also restores the light after a lost graphics context.
+      // A restored context has an empty light texture. A still scene gets only one frame.
+      if (isStill || isBusy || time - lightDrawnAt > LIGHT_REFRESH_SECONDS) {
         lightDrawnAt = time;
         light.uniforms.uFull = complete;
         light.uniforms.uWarmth = levelAt(warmth, time);

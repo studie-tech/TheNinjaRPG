@@ -322,6 +322,22 @@ describe("Bloodright gains shown to players", () => {
       read({ tag: AfterburnTag.parse({ power: 25 }), mode: "PERCENT", value: 10 }),
     ).toBe("Afterburn +10% of its value");
   });
+  it("keeps small gains and percentage changes to level scaling distinct", () => {
+    expect(read({ field: "powerPerLevel", value: 0.0001 })).toBe(
+      "Damage +0.0001 per level",
+    );
+    expect(read({ field: "powerPerLevel", mode: "PERCENT", value: 10 })).toBe(
+      "Damage +10% per level",
+    );
+    expect(
+      read({
+        tag: AfterburnTag.parse({ power: 25 }),
+        field: "powerPerLevel",
+        mode: "PERCENT",
+        value: 10,
+      }),
+    ).toBe("Afterburn +10% of its value per level");
+  });
   it("names fields other than the effect's strength", () => {
     expect(
       read({ tag: AfterburnTag.parse({ power: 25 }), field: "rounds", value: 1 }),

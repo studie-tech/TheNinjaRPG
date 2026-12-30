@@ -1,15 +1,16 @@
 "use client";
 
-import type React from "react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   COST_SKILL_RESET,
   MAX_BLOODRIGHT_OPTIONS,
   SKILL_TREE_RESET_FREE,
 } from "@/drizzle/constants";
 import { useBloodrightMutations } from "@/hooks/bloodright";
+import { BloodrightChanges } from "@/layout/BloodrightChanges";
 import { BloodrightPicture } from "@/layout/BloodrightPicture";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
@@ -17,11 +18,11 @@ import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
 import { QueryError } from "@/layout/QueryError";
-import { bloodrightGains, isBloodrightCurrent } from "@/libs/bloodrightEffects";
+import { isBloodrightCurrent } from "@/libs/bloodrightEffects";
 import { freeResetNote } from "@/libs/skillReset";
 import { isStaffMember } from "@/utils/permissions";
+import { safeLocalStorageSetItem } from "@/utils/storage";
 import { useRequiredUserDataSelector, useUserDataSelector } from "@/utils/UserContext";
-import type { BloodrightChange } from "@/validators/bloodright";
 
 export const Bloodright = () => {
   const { data: user } = useRequiredUserDataSelector((u) => ({
@@ -63,29 +64,23 @@ export const Bloodright = () => {
       )}
     </>
   );
-  return (
-    <div className="space-y-4">
-      {user.bloodline && !!options.length && view === "Picture" && (
-        <BloodrightPicture
-          bloodline={user.bloodline}
-          options={options}
-          activeIds={purchased.map(({ optionId }) => optionId)}
-          silver={user.seichiSilver}
-          isMutating={isMutating}
-          onActivate={(optionId) => purchase.mutate({ optionId })}
-          onRefund={(optionId) => refund.mutate({ optionId })}
-        />
-      )}
-      {!!options.length && (
-        <NavTabs
-          id="bloodrightView"
-          label="Bloodright view"
-          current={view}
-          options={["Picture", "List"]}
-          setValue={setView}
-        />
-      )}
-      {user.bloodline && (view === "List" || !options.length) && (
+  const summary = (
+    <>
+      <p>
+        {purchased.length} / {MAX_BLOODRIGHT_OPTIONS} active options ·{" "}
+        {data?.spent.toLocaleString()} Seichi Silver invested ·{" "}
+        {user.seichiSilver.toLocaleString()} available
+      </p>
+      <p className="text-muted-foreground text-sm">
+        Each option improves only its named jutsu and its evolutions and reskins. Flat
+        increases apply first, then percentage increases add together. Bloodright is
+        disabled in ranked combat. Changing bloodlines refunds all invested Silver.
+      </p>
+    </>
+  );
+  const list = (
+    <>
+      {user.bloodline && (
         <div className="bg-card flex items-center gap-4 rounded-lg border p-3">
           <Image
             src={user.bloodline.image}
@@ -101,16 +96,7 @@ export const Bloodright = () => {
           </div>
         </div>
       )}
-      <p>
-        {purchased.length} / {MAX_BLOODRIGHT_OPTIONS} active options ·{" "}
-        {data?.spent.toLocaleString()} Seichi Silver invested ·{" "}
-        {user.seichiSilver.toLocaleString()} available
-      </p>
-      <p className="text-muted-foreground text-sm">
-        Each option improves only its named jutsu and its evolutions and reskins. Flat
-        increases apply first, then percentage increases add together. Bloodright is
-        disabled in ranked combat. Changing bloodlines refunds all invested Silver.
-      </p>
+      {summary}
       {!options.length && (
         <p>No Bloodright options are available for this bloodline.</p>
       )}
@@ -129,39 +115,91 @@ export const Bloodright = () => {
           <div className="grid gap-3 sm:grid-cols-2">
             {options
               .filter((option) => option.jutsuId === jutsu.id)
-              .map((option) => (
-                <button
-                  type="button"
-                  key={option.id}
-                  className="bg-card hover:bg-accent space-y-2 rounded-md border p-3 text-left"
-                  onClick={() => {
-                    purchase.reset();
-                    refund.reset();
-                    setSelectedId(option.id);
-                    setIsOpen(true);
-                  }}
-                >
-                  <div className="flex justify-between gap-2">
-                    <b>{option.name}</b>
-                    {purchased.some((entry) => entry.optionId === option.id) && (
-                      <span className="text-primary">Active</span>
-                    )}
-                  </div>
-                  <p className="text-sm">{option.description}</p>
-                  <Gains changes={option.changes} />
-                  <p className="text-muted-foreground text-sm">
-                    {option.seichiSilverCost.toLocaleString()} Seichi Silver
-                  </p>
-                  {!isBloodrightCurrent(option.changes, jutsu.effects) && (
-                    <p className="text-destructive text-sm">
-                      Awaiting a content update
+              .map((option) => {
+                const isCurrent = isBloodrightCurrent(option.changes, jutsu.effects);
+                return (
+                  <button
+                    type="button"
+                    key={option.id}
+                    className="bg-card hover:bg-accent space-y-2 rounded-md border p-3 text-left"
+                    onClick={() => {
+                      purchase.reset();
+                      refund.reset();
+                      setSelectedId(option.id);
+                      setIsOpen(true);
+                    }}
+                  >
+                    <div className="flex justify-between gap-2">
+                      <b>{option.name}</b>
+                      {purchased.some((entry) => entry.optionId === option.id) && (
+                        <span className="text-primary">
+                          {isCurrent ? "Active" : "Owned"}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm">{option.description}</p>
+                    <p className="text-muted-foreground text-sm">
+                      {option.seichiSilverCost.toLocaleString()} Seichi Silver
                     </p>
-                  )}
-                </button>
-              ))}
+                    {isCurrent ? (
+                      <BloodrightChanges
+                        changes={option.changes}
+                        effects={jutsu.effects}
+                      />
+                    ) : (
+                      <p className="text-destructive text-sm">
+                        Awaiting a content update
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
           </div>
         </section>
       ))}
+    </>
+  );
+  const viewKey = "bloodrightView";
+  return (
+    <div className="space-y-4">
+      {options.length ? (
+        <Tabs
+          className="space-y-4"
+          value={view ?? ""}
+          onValueChange={(value) => {
+            safeLocalStorageSetItem(viewKey, value);
+            setView(value);
+          }}
+        >
+          <NavTabs
+            accessibleTabs
+            id={viewKey}
+            label="Bloodright view"
+            current={view}
+            options={["Picture", "List"]}
+            onChange={setView}
+          />
+          <TabsContent value="Picture" className="space-y-4">
+            {user.bloodline && (
+              <BloodrightPicture
+                bloodline={user.bloodline}
+                options={options}
+                activeIds={purchased.map(({ optionId }) => optionId)}
+                silver={user.seichiSilver}
+                isMutating={isMutating}
+                onActivate={(optionId) => purchase.mutate({ optionId })}
+                onRefund={(optionId) => refund.mutate({ optionId })}
+              />
+            )}
+            {summary}
+          </TabsContent>
+          <TabsContent value="List" className="space-y-4">
+            {list}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        list
+      )}
       {selected && (
         <Modal
           title={selected.name}
@@ -172,10 +210,17 @@ export const Bloodright = () => {
         >
           <p className="font-bold">{selected.jutsu?.name}</p>
           <p>{selected.description}</p>
-          <Gains changes={selected.changes} />
+          {current && selected.jutsu ? (
+            <BloodrightChanges
+              changes={selected.changes}
+              effects={selected.jutsu.effects}
+            />
+          ) : (
+            <p className="text-destructive text-sm">Awaiting a content update</p>
+          )}
           <p>
             {selected.seichiSilverCost.toLocaleString()} Seichi Silver
-            {isOwned ? " · Active" : ""}
+            {isOwned && (current ? " · Active" : " · Owned")}
           </p>
           {isOwned ? (
             <Confirm
@@ -229,17 +274,6 @@ export const Bloodright = () => {
     </div>
   );
 };
-
-/** What an option adds, such as "Afterburn +5%". */
-const Gains: React.FC<{ changes: BloodrightChange[] }> = ({ changes }) => (
-  <ul className="text-sm">
-    {bloodrightGains(changes).map(({ label, amount }, index) => (
-      <li key={index}>
-        {label} <b className="text-teal-700 dark:text-teal-300">{amount}</b>
-      </li>
-    ))}
-  </ul>
-);
 
 export const ResetBloodright = () => {
   const { data: user } = useUserDataSelector((u) => ({ staffAccount: u.staffAccount }));

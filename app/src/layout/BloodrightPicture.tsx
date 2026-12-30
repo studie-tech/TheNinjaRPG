@@ -7,6 +7,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { MAX_BLOODRIGHT_OPTIONS } from "@/drizzle/constants";
 import { useGameScene } from "@/hooks/game-scene";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useVisualEffects } from "@/hooks/visual-effects";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import { bloodrightArt } from "@/libs/bloodrightArt";
@@ -48,7 +50,11 @@ export const BloodrightPicture: React.FC<BloodrightPictureProps> = (props) => {
   useLayoutEffect(() => {
     const element = outer.current;
     if (!element) return;
-    const measure = () => setFrame(bloodrightFrame(element.clientWidth));
+    const measure = () => {
+      const width = element.clientWidth;
+      element.style.setProperty("--bloodright-width", `${width}px`);
+      setFrame(bloodrightFrame(width));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -66,6 +72,8 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
 ) => {
   const { bloodline, activeIds, frame } = props;
   const isWide = frame === BLOODRIGHT_PICTURES.wide;
+  // The emblem's artwork is 256 px wide. Cap the design scale to keep it sharp.
+  const maxWidth = isWide ? 780 : 480;
   const mount = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -123,19 +131,13 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
   const used = activeIds.flatMap((id) => options.filter((option) => option.id === id));
 
   return (
-    // The emblem's artwork is 256 px wide; these limits keep it sharp.
-    <div
-      className={cn(
-        "@container mx-auto w-full",
-        isWide ? "max-w-[780px]" : "max-w-[480px]",
-      )}
-    >
+    <div className="mx-auto w-full" style={{ maxWidth }}>
       <div
         className="bloodright-picture relative isolate overflow-hidden rounded-lg bg-(--bloodright-ground)"
         style={
           {
             aspectRatio: frame.width / frame.height,
-            "--spacing": `calc(100cqw / ${frame.width})`,
+            "--spacing": `calc(min(var(--bloodright-width), ${maxWidth}px) / ${frame.width})`,
             "--bloodright": art.color,
           } as React.CSSProperties
         }
@@ -184,7 +186,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
                 />
                 <g
                   className={cn(
-                    "transition-transform duration-300 ease-[cubic-bezier(.34,1.8,.6,1)]",
+                    "motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(.34,1.8,.6,1)]",
                     index >= lit && "scale-0",
                   )}
                 >
@@ -236,7 +238,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
             >
               <span
                 className={cn(
-                  "absolute inset-0 rounded-full transition-shadow duration-100",
+                  "absolute inset-0 rounded-full motion-safe:transition-shadow motion-safe:duration-100",
                   isSelected && "bloodright-tapped",
                   isActive
                     ? "shadow-[0_0_0_calc(2.67*var(--spacing))_var(--bloodright-lit)]"
@@ -248,7 +250,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
                 <JutsuIcon option={option} />
                 <span
                   className={cn(
-                    "absolute inset-0 isolate rounded-full transition-opacity duration-150",
+                    "absolute inset-0 isolate rounded-full motion-safe:transition-opacity motion-safe:duration-150",
                     isActive
                       ? "opacity-0"
                       : (isSelected || option.id === previewId) && "opacity-45",
@@ -265,6 +267,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
           <OptionCard
             {...props}
             option={shown}
+            isSelected={shown.id === selectedId}
             isActive={activeIds.includes(shown.id)}
             isWide={isWide}
           />
@@ -311,23 +314,22 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
 const OptionCard: React.FC<
   BloodrightPictureProps & {
     option: BloodrightOption;
+    isSelected: boolean;
     isActive: boolean;
     isWide: boolean;
   }
 > = (props) => {
-  const { option, isActive, isWide, activeIds, silver, isMutating } = props;
+  const { option, isSelected, isActive, isWide, activeIds, silver, isMutating } = props;
   const width = isWide ? 200 : 306;
-  const gains = bloodrightGains(option.changes);
+  const gains = currentGains(option);
   const [only] = gains;
   const cost = option.seichiSilverCost;
   const obstacle =
-    !option.jutsu || !isBloodrightCurrent(option.changes, option.jutsu.effects)
-      ? "Awaiting a content update"
-      : activeIds.length >= MAX_BLOODRIGHT_OPTIONS
-        ? `All ${MAX_BLOODRIGHT_OPTIONS} are active. Refund one first.`
-        : silver < cost
-          ? `Costs ${cost.toLocaleString()} Silver, you have ${silver.toLocaleString()}`
-          : null;
+    activeIds.length >= MAX_BLOODRIGHT_OPTIONS
+      ? `All ${MAX_BLOODRIGHT_OPTIONS} are active. Refund one first.`
+      : silver < cost
+        ? `Costs ${cost.toLocaleString()} Silver, you have ${silver.toLocaleString()}`
+        : null;
   return (
     <section
       aria-label={option.name}
@@ -356,7 +358,11 @@ const OptionCard: React.FC<
         </span>
         {option.jutsu?.name}
       </p>
-      {gains.length === 1 && only ? (
+      {!gains.length ? (
+        <p className="absolute inset-x-14 top-90 -translate-y-1/2 text-[calc(16*var(--spacing))]">
+          Awaiting a content update
+        </p>
+      ) : gains.length === 1 && only ? (
         <>
           <p
             className="absolute inset-x-14 top-72 -translate-y-1/2 whitespace-nowrap"
@@ -372,20 +378,9 @@ const OptionCard: React.FC<
           </p>
         </>
       ) : (
-        <ul
-          className="absolute inset-x-14 top-61 flex h-59 flex-col justify-center gap-[.3em] overflow-y-auto"
-          style={{
-            fontSize: `calc(${Math.min(
-              44 / gains.length,
-              ...gains.map(
-                ({ label, amount }) =>
-                  width / ((label.length + amount.length + 1) * 0.6),
-              ),
-            )} * var(--spacing))`,
-          }}
-        >
+        <ul className="absolute inset-x-14 top-61 flex h-59 flex-col gap-[.3em] overflow-y-auto text-[max(12px,calc(16*var(--spacing)))] leading-tight">
           {gains.map(({ label, amount }, index) => (
-            <li key={index}>
+            <li key={index} className="shrink-0 first:mt-auto last:mb-auto">
               {label}{" "}
               <b className="font-extrabold text-(--bloodright-gain)">{amount}</b>
             </li>
@@ -409,26 +404,28 @@ const OptionCard: React.FC<
             strokeWidth={3.5}
             aria-hidden
           />
-          Active
-          <Confirm
-            disabled={isMutating}
-            confirmDisabled={isMutating}
-            title="Refund Bloodright option"
-            triggerClassName="absolute inset-y-0 right-0 px-9 text-[calc(12*var(--spacing))] text-(--bloodright-muted) underline before:absolute before:-inset-y-11 before:-inset-x-2"
-            button="Refund"
-            onAccept={() => props.onRefund(option.id)}
-          >
-            Remove this option and refund its original Seichi Silver cost?
-          </Confirm>
+          {gains.length ? "Active" : "Owned"}
+          {isSelected && (
+            <Confirm
+              disabled={isMutating}
+              confirmDisabled={isMutating}
+              title="Refund Bloodright option"
+              triggerClassName="absolute inset-y-0 right-0 px-9 text-[calc(12*var(--spacing))] text-(--bloodright-muted) underline before:absolute before:-inset-y-11 before:-inset-x-2"
+              button="Refund"
+              onAccept={() => props.onRefund(option.id)}
+            >
+              Remove this option and refund its original Seichi Silver cost?
+            </Confirm>
+          )}
         </div>
-      ) : obstacle ? (
+      ) : obstacle || !isSelected || !gains.length ? (
         <p
           className={cn(
             CARD_BAR,
             "border-[calc(1.33*var(--spacing))] border-(--bloodright-edge) text-[calc(13*var(--spacing))] text-(--bloodright-muted)",
           )}
         >
-          {obstacle}
+          {obstacle ?? `${cost.toLocaleString()} Silver`}
         </p>
       ) : (
         <button
@@ -437,10 +434,10 @@ const OptionCard: React.FC<
           onClick={() => props.onActivate(option.id)}
           className={cn(
             CARD_BAR,
-            "bg-(--bloodright) text-(--bloodright-ink) transition-transform duration-75",
+            "bg-(--bloodright) text-(--bloodright-ink) motion-safe:transition-transform motion-safe:duration-75",
             "before:absolute before:-inset-x-8 before:-top-15 before:-bottom-8",
             "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white",
-            "active:scale-[.985] active:brightness-85 disabled:scale-[.985] disabled:brightness-85",
+            "active:brightness-85 disabled:brightness-85 motion-safe:active:scale-[.985] motion-safe:disabled:scale-[.985]",
           )}
         >
           Activate for {cost.toLocaleString()} Silver
@@ -466,43 +463,44 @@ const ActiveList: React.FC<{
           : "inset-x-16 top-306 text-[calc(16*var(--spacing))]",
       )}
     >
-      {options.map((option) => (
-        <li
-          key={option.id}
-          className={cn(
-            "flex items-center gap-6 whitespace-nowrap",
-            isWide ? "h-19" : "h-29.25",
-          )}
-        >
-          <span className="mr-auto font-bold">{option.name}</span>
-          {bloodrightGains(option.changes)
-            .slice(0, 1)
-            .map(({ label, amount }) => (
-              <span key={label} className="flex items-center gap-6">
+      {options.map((option) => {
+        const [gain] = currentGains(option);
+        return (
+          <li
+            key={option.id}
+            className={cn(
+              "flex items-center gap-6 whitespace-nowrap",
+              isWide ? "h-19" : "h-29.25",
+            )}
+          >
+            <span className="mr-auto min-w-0 truncate font-bold" title={option.name}>
+              {option.name}
+            </span>
+            {gain ? (
+              <>
                 {!isWide && (
                   <span
-                    className="text-(--bloodright-muted)"
-                    style={fitText(
-                      label,
-                      12.7,
-                      310 - option.name.length * 9 - amount.length * 12,
-                    )}
+                    className="min-w-0 truncate text-[calc(12.7*var(--spacing))] text-(--bloodright-muted)"
+                    title={gain.label}
                   >
-                    {label}
+                    {gain.label}
                   </span>
                 )}
                 <span
-                  className={cn(
-                    "font-extrabold text-(--bloodright-gain)",
-                    !isWide && "text-[calc(18.7*var(--spacing))]",
-                  )}
+                  className="shrink-0 font-extrabold text-(--bloodright-gain)"
+                  style={fitText(gain.amount, isWide ? 12 : 18.7, isWide ? 150 : 226)}
                 >
-                  {amount}
+                  {gain.amount}
                 </span>
+              </>
+            ) : (
+              <span className="shrink-0 text-(--bloodright-muted)">
+                Awaiting a content update
               </span>
-            ))}
-        </li>
-      ))}
+            )}
+          </li>
+        );
+      })}
       {isWide
         ? Array.from({ length: free }, (_, index) => (
             <li key={index} className="flex h-19 items-center">
@@ -585,19 +583,26 @@ const JutsuIcon: React.FC<{ option: BloodrightOption; className?: string }> = (
   </span>
 );
 
+/** A stale tag still occupies its slot but grants no combat benefit. */
+const currentGains = (option: BloodrightOption) =>
+  option.jutsu && isBloodrightCurrent(option.changes, option.jutsu.effects)
+    ? bloodrightGains(option.changes)
+    : [];
+
 const loadScene = () => import("@/libs/rendering/scenes/bloodright");
 
 /** The count beside the name grows when the light reaches the emblem, not before. */
 const useLitCount = (count: number) => {
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const { visualEffects } = useVisualEffects();
   const [lit, setLit] = useState(count);
+  const isInstant = reducedMotion || !visualEffects.spriteAnimations || lit > count;
   useEffect(() => {
     if (lit === count) return;
-    const isInstant =
-      lit > count || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer = setTimeout(() => setLit(count), isInstant ? 0 : LIGHT_TRAVEL_MS);
     return () => clearTimeout(timer);
-  }, [count, lit]);
-  return lit;
+  }, [count, lit, isInstant]);
+  return isInstant ? count : lit;
 };
 
 /** The largest size, in picture units, at which a text of this length fits a width. */
