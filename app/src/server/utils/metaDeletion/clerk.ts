@@ -77,7 +77,10 @@ const dependsOnFacebook = (
   return links.some(({ id }) => accountIds.includes(id));
 };
 
-/** First sync can occur during review, before a reminder exists to scrub. */
+/**
+ * Match Facebook-dependent signups against pending receipts before and after insertion.
+ * Defer uncertain matches so a later sync can retry with a fresh Clerk snapshot.
+ */
 export const facebookReminderDecisions = async (users: User[]) => {
   const candidates = new Map<string, { user: User; accountId: string }>();
   for (const user of users) {

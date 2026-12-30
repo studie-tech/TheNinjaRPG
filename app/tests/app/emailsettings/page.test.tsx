@@ -43,6 +43,7 @@ const remove = vi.fn(async (_input: unknown) => {
   return deleteResult;
 });
 let reminder: {
+  id: number;
   disabled: boolean;
   createdAt: Date;
   latestRejoinRequest: null;
@@ -55,7 +56,12 @@ beforeEach(() => {
   readReminder.mockClear();
   toggleReminder.mockClear();
   remove.mockClear();
-  reminder = { disabled: false, createdAt: new Date(), latestRejoinRequest: null };
+  reminder = {
+    id: 1,
+    disabled: false,
+    createdAt: new Date(),
+    latestRejoinRequest: null,
+  };
   deleteResult = { success: true, message: "Email reminder deleted successfully" };
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -97,7 +103,7 @@ const page = () => (
 
 const renderPage = () => render(page());
 
-const confirmDelete = async (view: ReturnType<typeof renderPage>) => {
+const openDeleteDialog = async (view: ReturnType<typeof renderPage>) => {
   fireEvent.click(await view.findByRole("button", { name: "Delete" }));
   const prompt = await view.findByText(
     /Are you sure you want to delete this email reminder\?/,
@@ -105,6 +111,11 @@ const confirmDelete = async (view: ReturnType<typeof renderPage>) => {
   const dialog = prompt.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')!;
   expect(dialog).not.toBeNull();
   expect(remove).not.toHaveBeenCalled();
+  return dialog;
+};
+
+const confirmDelete = async (view: ReturnType<typeof renderPage>) => {
+  const dialog = await openDeleteDialog(view);
   await act(async () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   });
@@ -146,6 +157,28 @@ it("deletes the reminder only after the deletion is confirmed", async () => {
   expect(readReminder).toHaveBeenCalledTimes(1);
   expect(view.queryByText(/There was a problem loading/)).toBeNull();
   expect(view.queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
+it("closes an open delete confirmation when switching to another cached reminder", async () => {
+  const view = renderPage();
+  const dialog = await openDeleteDialog(view);
+  const other = { email: "other@example.com", secret: "another" };
+  reminder = { ...reminder!, id: 2 };
+  queryClient.setQueryData(
+    getQueryKey(testApi.misc.getEmailReminder, other, "query"),
+    reminder,
+  );
+  vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+    new URLSearchParams(other) as never,
+  );
+  view.rerender(page());
+
+  expect(view.getByText(other.email)).toBeTruthy();
+  expect(dialog.isConnected).toBe(false);
+  await confirmDelete(view);
+  expect((await view.findByRole("status")).textContent).toBe(deleteResult.message);
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledWith(other);
 });
 
 it("rechecks the link if its cached revision changes during deletion", async () => {

@@ -36,7 +36,7 @@ export function EmailReminderScreen() {
   );
 }
 
-// Component that uses useSearchParams
+/** Keep pending and success states tied to the link that started the mutation. */
 const EmailReminderContent: React.FC = () => {
   const searchParams = useSearchParams();
   const link = {
@@ -162,6 +162,7 @@ const EmailReminderContent: React.FC = () => {
             </p>
 
             <Confirm
+              key={reminderData.id}
               title="Delete Email Reminder"
               button={
                 <Button

@@ -47,6 +47,7 @@ export const prepareMetaDeletion = (data: MetaDeletionPayload) => {
   };
 };
 
+/** Recover the pending Facebook ID. An unreadable job must stay eligible for retry. */
 export const decryptMetaIdentifier = (job: {
   code: string;
   encryptedId: string | null;

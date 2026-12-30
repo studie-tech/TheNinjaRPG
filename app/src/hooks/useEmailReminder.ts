@@ -8,8 +8,7 @@ import type { BaseServerResponse } from "@/validators/base";
 
 type Reminder = RouterOutputs["misc"]["getEmailReminder"];
 
-// A paused recheck leaves a potentially revoked address visible. Let offline
-// reads fail into the error UI and recheck automatically when online again.
+/** Let offline reads fail so both settings views hide stale data until reconnect. */
 export const emailReminderQueryOptions = {
   networkMode: "always",
   refetchOnReconnect: true,
