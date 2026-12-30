@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import * as dialog from "@/components/ui/dialog";
 import {
+  IMG_SCENE_BACKGROUND,
   IMG_URL_ASSISTANT,
   LEMU_SCENE_CHARACTER_IDS,
   TUTORIAL_STARTER_QUEST_ID,
@@ -14,6 +15,7 @@ import * as combatEntry from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
+import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import {
@@ -1026,6 +1028,102 @@ describe("quest scene cast", () => {
     const cast = renderTrialsScene([]);
     expect(cast).toHaveLength(1);
     expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
+  });
+});
+
+describe("quest scene backgrounds", () => {
+  const ship = "https://ui0arpl8sm.ufs.sh/f/ship.webp";
+  const deck = "https://uploadthing.b-cdn.net/f/deck.webp";
+
+  it.each([
+    [ship, "ship.webp"],
+    [deck, "deck.webp"],
+    ["https://ui0arpl8sm.ufs.sh.example.org/f/other.webp", IMG_SCENE_BACKGROUND],
+    ["http://ui0arpl8sm.ufs.sh/f/other.webp", IMG_SCENE_BACKGROUND],
+    ["https://utfs.io/f/other.webp", IMG_SCENE_BACKGROUND],
+  ] as const)(
+    "resolves the logbook background %s and fetches only the cast",
+    (background, expected) => {
+      const quest = trackerQuest(
+        "chart",
+        [
+          {
+            id: "opening",
+            task: "dialog",
+            description: "Go aboard.",
+            sceneBackground: background,
+            sceneCharacters: ["pilot"],
+            nextObjectiveId: [{ text: "Begin", nextObjectiveId: "end" }],
+          },
+          { id: "end", task: "win_quest" },
+        ],
+        "special",
+        { consecutiveObjectives: true, content: { sceneBackground: "shore" } },
+      );
+      const user = trackerUser([quest], [], { status: "AWAKE", tutorialOn: false });
+      mockUserContextValue({ data: user });
+      const queried: string[][] = [];
+      (client.api as unknown as { gameAsset: unknown }).gameAsset = {
+        getSceneAssets: {
+          useQuery: ({ assetIds }: { assetIds: string[] }) => {
+            queried.push(assetIds);
+            return { data: [{ id: "pilot", type: "SCENE_CHARACTER", image: deck }] };
+          },
+        },
+      };
+      render(
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={{ id: quest.id, goals: [] } as never}
+          hideTitle
+          showScene
+        />,
+      );
+      const art = screen.getByAltText("SceneBackground") as HTMLImageElement;
+      expect(decodeURIComponent(art.src)).toContain(
+        expected.startsWith("https:") ? new URL(expected).pathname : expected,
+      );
+      expect(art.src).not.toContain("other.webp");
+      expect(queried.at(-1)).toEqual(["pilot"]);
+      expect(screen.getByAltText("Character").getAttribute("src")).toContain(
+        "deck.webp",
+      );
+    },
+  );
+
+  it("uses a direct NPC backdrop without requesting it as an asset, and resolves a scene ID", () => {
+    const getScene = vi.fn(
+      ({ assetIds }: { assetIds: string[] }, { enabled }: { enabled: boolean }) => ({
+        data:
+          enabled && assetIds.includes("harbour")
+            ? [{ id: "harbour", type: "SCENE_BACKGROUND", image: deck }]
+            : [],
+      }),
+    );
+    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
+      getSceneAssets: { useQuery: getScene },
+    };
+    const scene = (sceneBackground: string) => (
+      <NpcDialogModal
+        dialog={{ sceneBackground }}
+        answers={[]}
+        isPending={false}
+        onClose={() => undefined}
+      />
+    );
+    const view = render(scene(ship));
+    expect(getScene).toHaveBeenLastCalledWith({ assetIds: [] }, { enabled: false });
+    expect(screen.getByAltText("SceneBackground").getAttribute("src")).toContain(
+      "ship.webp",
+    );
+    view.rerender(scene("harbour"));
+    expect(getScene).toHaveBeenLastCalledWith(
+      { assetIds: ["harbour"] },
+      { enabled: true },
+    );
+    expect(screen.getByAltText("SceneBackground").getAttribute("src")).toContain(
+      "deck.webp",
+    );
   });
 });
 

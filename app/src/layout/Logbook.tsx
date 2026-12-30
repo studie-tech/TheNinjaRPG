@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
-  IMG_SCENE_BACKGROUND,
   IMG_URL_ASSISTANT,
   LEMU_SCENE_CHARACTER_IDS,
   MAX_PLAYER_LEVEL,
@@ -20,6 +19,7 @@ import type { UserQuest } from "@/drizzle/schema";
 import { useCombatPreload } from "@/hooks/combatEntry";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
+import { useQuestSceneAssets } from "@/hooks/useQuestSceneAssets";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
@@ -875,7 +875,6 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       ? { objectiveId: victory.id, text: victory.successDescription?.trim() ?? "" }
       : latest;
   const earlierDialogue = victory ? dialogue : dialogue.slice(1);
-  const assetIds: string[] = [];
   // A reader or a live quest giver can offer several endings. Follow the earned
   // branch so a conversation on a different route never replaces the summary.
   const soloOverworld = quest.questType === "overworld" && !quest.teamEnabled;
@@ -919,30 +918,18 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     ? quest.content.objectives.find((o) => o.id === endingId && o.task === "win_quest")
     : undefined;
   const sceneObjective = activeObjective ?? ending;
-  let shownText = victory?.successDescription?.trim() || quest.description;
-  if (quest.consecutiveObjectives) {
-    if (sceneObjective?.sceneBackground) {
-      assetIds.push(sceneObjective.sceneBackground);
-    } else if (quest.content.sceneBackground) {
-      assetIds.push(quest.content.sceneBackground);
-    }
-    // A trials scene adds to Lemu only whom its objective names, never the quest's cast.
-    if (sceneObjective?.sceneCharacters && sceneObjective.sceneCharacters.length > 0) {
-      assetIds.push(...sceneObjective.sceneCharacters);
-    } else if (!isTrialsQuest) {
-      assetIds.push(...(quest.content.sceneCharacters || []));
-    }
-    if (sceneObjective?.description && !liveDialog) {
-      shownText = sceneObjective.description;
-    }
-  } else {
-    if (quest.content.sceneBackground) {
-      assetIds.push(quest.content.sceneBackground);
-    }
-    if (!isTrialsQuest) {
-      assetIds.push(...(quest.content.sceneCharacters || []));
-    }
-  }
+  const scene = quest.consecutiveObjectives ? sceneObjective : undefined;
+  const sceneBackground = scene?.sceneBackground || quest.content.sceneBackground;
+  // A trials scene adds to Lemu only whom its objective names, never the quest's cast.
+  const characterIds = scene?.sceneCharacters?.length
+    ? scene.sceneCharacters
+    : isTrialsQuest
+      ? []
+      : (quest.content.sceneCharacters ?? []);
+  const shownText =
+    (scene?.description && !liveDialog && scene.description) ||
+    victory?.successDescription?.trim() ||
+    quest.description;
 
   // A journal stays open between pages. A field illustration belongs to one stop.
   const opening = quest.content.objectives[0];
@@ -974,23 +961,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const [illustratedId, setIllustratedId] = useState<string>();
   const showFieldScene = !!fieldSceneId && illustratedId === fieldSceneId;
 
-  // Query to fetch the assets
-  const { data: gameAssets, isLoading: loadingScene } =
-    api.gameAsset.getSceneAssets.useQuery(
-      { assetIds },
-      { enabled: (!!showScene || showFieldScene) && assetIds.length > 0 },
-    );
-
-  // The default backdrop is a real location. Don't flash it between illustrated pages.
-  const background = loadingScene
-    ? undefined
-    : gameAssets?.find((asset) => asset.type === "SCENE_BACKGROUND")?.image ||
-      IMG_SCENE_BACKGROUND;
+  const { background, assets: gameAssets } = useQuestSceneAssets(
+    sceneBackground,
+    characterIds,
+    !!showScene || showFieldScene,
+  );
   // The cast stands in the order the content names it. Lemu is drawn with her current
   // portrait wherever a scene names her, and leads every Academy Trials scene.
   const cast = (gameAssets ?? [])
     .filter((asset) => asset.type === "SCENE_CHARACTER")
-    .sort((a, b) => assetIds.indexOf(a.id) - assetIds.indexOf(b.id));
+    .sort((a, b) => characterIds.indexOf(a.id) - characterIds.indexOf(b.id));
   const characters = isTrialsQuest
     ? [
         IMG_URL_ASSISTANT,

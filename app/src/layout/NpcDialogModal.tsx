@@ -1,8 +1,7 @@
 "use client";
 
-import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { IMG_SCENE_BACKGROUND } from "@/drizzle/constants";
+import { useQuestSceneAssets } from "@/hooks/useQuestSceneAssets";
 import { QuestDialogScene } from "@/layout/Logbook";
 import Modal from "@/layout/Modal";
 
@@ -31,13 +30,9 @@ export const NpcDialogModal = ({
   isPending: boolean;
   onClose: () => void;
 }) => {
-  const assetIds = [
-    dialog.sceneBackground ?? "",
-    ...(dialog.sceneCharacters ?? []),
-  ].filter(Boolean);
-  const { data: assets } = api.gameAsset.getSceneAssets.useQuery(
-    { assetIds },
-    { enabled: assetIds.length > 0 },
+  const { background, assets } = useQuestSceneAssets(
+    dialog.sceneBackground,
+    dialog.sceneCharacters ?? [],
   );
   return (
     <Modal
@@ -49,10 +44,7 @@ export const NpcDialogModal = ({
     >
       <div className="flex flex-col gap-3 p-2">
         <QuestDialogScene
-          background={
-            assets?.find((asset) => asset.type === "SCENE_BACKGROUND")?.image ??
-            IMG_SCENE_BACKGROUND
-          }
+          background={background}
           characters={
             characters ??
             assets
