@@ -186,6 +186,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("shows the exact XP still needed even one hunt below a promotion", () => {
+  user.huntingExperience = HUNTING_REQUIRED_EXP["A RANK"] - 70;
+  const view = render(<HuntingBoard />);
+  expect(view.getByText("B RANK", { selector: "strong" })).toBeTruthy();
+  expect(view.getByText(/70 XP to A RANK/)).toBeTruthy();
+  user.huntingExperience = HUNTING_REQUIRED_EXP["S RANK"];
+  view.rerender(<HuntingBoard />);
+  expect(view.getByText(/Maximum rank reached/)).toBeTruthy();
+  expect(view.queryByText(/XP to/)).toBeNull();
+});
+
 it("keeps a new rank on the battle result when the board still has an older receipt", () => {
   const victory = {
     battleId: "current",

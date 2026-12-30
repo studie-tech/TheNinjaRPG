@@ -139,8 +139,8 @@ export function HuntingBoard({
           <p>
             Hunting rank: <strong>{getHuntingRank(experience)}</strong> ·{" "}
             {experience.toLocaleString()} experience ·{" "}
-            {rankProgress.nextRank
-              ? `${rankProgress.progress.toFixed(1)}% to next rank`
+            {rankProgress.nextRankExperience !== null
+              ? `${(rankProgress.nextRankExperience - experience).toLocaleString()} XP to ${rankProgress.nextRank}`
               : "Maximum rank reached"}
           </p>
         )}
