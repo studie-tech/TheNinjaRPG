@@ -18,6 +18,7 @@ import type {
   VillageAlliance,
   VillageStructure,
 } from "@/drizzle/schema";
+import { getWarRelationship } from "@/libs/objectiveWar";
 import type { UserWithRelations } from "@/routers/profile";
 import { findVillageUserRelationship } from "@/utils/alliance";
 import { getUserFederalStatus } from "@/utils/paypal";
@@ -96,26 +97,43 @@ export const getOwnSectorVillage = (
   return village as SectorVillage;
 };
 
+type VillageVisitor = Pick<NonNullable<UserWithRelations>, "villageId"> & {
+  userId?: string;
+  village?: { sector: number } | null;
+  activeWars?: Parameters<typeof getWarRelationship>[0];
+};
+
+/** Living World War opponents cannot visit each other, even with a permanent alliance. */
+export const isWorldWarRival = (user: VillageVisitor, villageId: string) =>
+  getWarRelationship(
+    user.activeWars?.filter(
+      (war) => war.type === "WORLD_WAR" && war.status === "ACTIVE",
+    ) ?? [],
+    { userId: user.userId ?? "", villageId: user.villageId },
+    { userId: "", villageId },
+  ) === "ENEMY";
+
 /**
- * Checks if a user can access a specific structure in a village.
+ * World War rivals lose both village and building access. Ordinary wars leave
+ * permanent allies' building permissions intact.
  * @param userData - The user data.
- * @param structureName - The name of the structure to check access for.
+ * @param structureRoute - The requested structure, or none for the village itself.
  * @param sectorVillage - The sector village data, including relationships and structures.
  * @returns A boolean indicating whether the user can access the structure.
  */
 export const canAccessStructure = (
-  userData: Pick<NonNullable<UserWithRelations>, "villageId"> & {
-    village?: { sector: number } | null;
-  },
+  userData: VillageVisitor,
   structureRoute?: StructureRoute,
   sectorVillage?: StructureAccessVillage | null,
 ) => {
-  if (!structureRoute) return true;
-  if (!sectorVillage) return false;
-  const structure = sectorVillage.structures.find((s) => s.route === structureRoute);
-  if (!structure) return false;
+  if (!sectorVillage) return !structureRoute;
+  const structure =
+    structureRoute && sectorVillage.structures.find((s) => s.route === structureRoute);
+  if (structureRoute && !structure) return false;
   const ownVillage = userData.village?.sector === sectorVillage.sector;
   if (ownVillage || sectorVillage.type === "SAFEZONE") return true;
+  if (isWorldWarRival(userData, sectorVillage.id)) return false;
+  if (!structure) return true;
   const relationship = findVillageUserRelationship(sectorVillage, userData.villageId);
   return relationship?.status === "ALLY" && structure.allyAccess !== 0;
 };
@@ -149,6 +167,8 @@ export const structureAccessDeniedMessage = (
       ? `The ${place} is in ${home.name}. Travel there first.`
       : `You are outside ${home.name}. Travel there first.`;
   }
+  if (!structureRoute)
+    return `${sectorVillage.name} is closed to your village during the World War.`;
   if (!hereStructure) {
     return travelHome && home.id !== sectorVillage.id
       ? `${sectorVillage.name} has no ${place ?? "such building"}. Travel to ${home.name} to use yours.`
@@ -169,23 +189,51 @@ export type BoostStructure = Pick<
   | "temporaryLevelBonus"
   | "temporaryLevelBonusExpiresAt"
   | "raidBoostExpiresAt"
+> & {
+  temporaryLevelCap?: VillageStructure["temporaryLevelCap"];
+};
+
+type StructureLevel = Pick<
+  BoostStructure,
+  "level" | "temporaryLevelBonus" | "temporaryLevelCap" | "temporaryLevelBonusExpiresAt"
 >;
 
+/** War penalties can restrict new squads, but temporary boosts cannot grant permanent squad slots. */
+export const getAnbuSquadLimit = (
+  hall: StructureLevel & Pick<VillageStructure, "maxLevel">,
+  now?: Date,
+) => Math.min(hall.level, hall.maxLevel, getEffectiveStructureLevel(hall, now));
+
 /**
- * Calculates the effective level of a structure, including temporary bonuses from war victories.
+ * Calculates the effective level of a structure, including temporary bonuses/caps from war outcomes.
  * @param structure - The village structure.
  * @param now - The current date (optional, defaults to now)
- * @returns The effective level including temporary bonus if not expired.
+ * @returns The effective level including temporary bonus or cap if not expired.
  */
 export const getEffectiveStructureLevel = (
-  structure: BoostStructure,
+  structure: StructureLevel,
   now: Date = new Date(),
 ): number => {
   const bonusExpiry = structure.temporaryLevelBonusExpiresAt;
-  const bonusActive = bonusExpiry && new Date(bonusExpiry) > now;
+  const bonusActive = Boolean(bonusExpiry && new Date(bonusExpiry) > now);
+  if (bonusActive && structure.temporaryLevelCap != null) {
+    return structure.level > 0
+      ? Math.min(structure.level, structure.temporaryLevelCap)
+      : 0;
+  }
   const level = structure.level + (bonusActive ? structure.temporaryLevelBonus : 0);
   return Math.max(0, level);
 };
+
+/** Patrol slots use the lower of the built and effective levels to preserve war penalties. */
+export const getStructureBonusLevel = (
+  attribute: StructureAttribute,
+  structure: StructureLevel,
+  effectiveLevel = getEffectiveStructureLevel(structure),
+) =>
+  attribute === "patrolSlotsPerLvl"
+    ? Math.min(structure.level, effectiveLevel)
+    : effectiveLevel;
 
 /**
  * Calculates the total boost for a given structure attribute in a village.
@@ -199,9 +247,11 @@ export const getStrucBoost = (
 ) => {
   return (
     structures?.reduce(
-      (a, b) =>
-        a +
-        b[attribute] * getEffectiveStructureLevel(b) * getRaidStructureMultiplier(b),
+      (total, structure) =>
+        total +
+        structure[attribute] *
+          getStructureBonusLevel(attribute, structure) *
+          getRaidStructureMultiplier(structure),
       0,
     ) ?? 0
   );
@@ -261,6 +311,7 @@ export const calcBankInterest = (
 export const calcStructureUpgrade = (
   structure: VillageStructure,
   village: Village & { structures: VillageStructure[] },
+  now?: Date,
 ) => {
   // The Warehouse has fixed construction and upgrade prices, untaxed and undiscounted.
   if (structure.route === "/warehouse") {
@@ -284,7 +335,8 @@ export const calcStructureUpgrade = (
   // Discount (uses effective level for benefits)
   const townHall = village?.structures.find((s) => s.name === "Town Hall");
   const discountLevel = townHall
-    ? getEffectiveStructureLevel(townHall) * (townHall.structureDiscountPerLvl ?? 0)
+    ? getEffectiveStructureLevel(townHall, now) *
+      (townHall.structureDiscountPerLvl ?? 0)
     : 0;
   const discount = Math.floor(subTotal * (discountLevel / 100));
   // Return result & infor on calculation

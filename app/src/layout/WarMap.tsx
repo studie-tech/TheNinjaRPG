@@ -58,9 +58,10 @@ const GlobalMap = dynamic(() => import("@/layout/Map"), { ssr: false });
 export const WarMap: React.FC<{
   user: NonNullable<UserWithRelations>;
   isKage: boolean;
+  hasActiveWorldWar?: boolean;
   villages?: Village[];
   relationships: VillageAlliance[];
-}> = ({ user, isKage, villages, relationships }) => {
+}> = ({ user, isKage, hasActiveWorldWar, villages, relationships }) => {
   const actionFeedback = useMutationFeedback();
   // Globe data
   const { globe, mapError } = useMap();
@@ -107,7 +108,8 @@ export const WarMap: React.FC<{
   if (status === "ALLY") textColor = "text-green-600";
   if (status === "ENEMY") textColor = "text-red-600";
   const isReserved = MAP_RESERVED_SECTORS.includes(targetSector ?? 0);
-  const isRaidDialogOpen = !!sectorVillage?.id && user.isOutlaw && showModal;
+  const isRaidDialogOpen =
+    !hasActiveWorldWar && !!sectorVillage?.id && user.isOutlaw && showModal;
 
   // Queries
   const { data: structures } = api.village.getVillageStructures.useQuery(
@@ -223,7 +225,14 @@ export const WarMap: React.FC<{
   let onAccept: () => void = () => {};
   let modalContent: React.ReactNode | undefined;
   if (targetSector) {
-    if (sectorVillage) {
+    const isWarTarget = sectorVillage
+      ? user.isOutlaw || status === "ENEMY"
+      : !ownsTargetSector && !sectorClaimed && !isReserved;
+    if (hasActiveWorldWar && isWarTarget) {
+      modalTitle = "World War";
+      proceedLabel = undefined;
+      modalContent = <p>New wars and raids cannot start during a World War.</p>;
+    } else if (sectorVillage) {
       if (user.isOutlaw) {
         proceedLabel = "Start Raid";
         modalTitle = "Raid Sector";
@@ -302,7 +311,7 @@ export const WarMap: React.FC<{
       {!showModal && actionFeedback.feedback && (
         <FeedbackAlert feedback={actionFeedback.feedback} />
       )}
-      {canDeclareWar && user.isOutlaw && (
+      {canDeclareWar && !hasActiveWorldWar && user.isOutlaw && (
         <div className="mb-3 pr-12">
           <Select
             onValueChange={(villageId) => {
@@ -368,7 +377,7 @@ export const WarMap: React.FC<{
             }
           }}
           actionExplanation={
-            canDeclareWar
+            canDeclareWar && !hasActiveWorldWar
               ? "Click tile to declare war on sector"
               : "Hover or tap a sector to see its owner"
           }

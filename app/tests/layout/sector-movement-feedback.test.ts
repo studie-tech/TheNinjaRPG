@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import * as toastUi from "@/components/ui/use-toast";
+import { getTravelPositionPatch } from "@/deltas/travel";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
 import * as toast from "@/libs/toast";
@@ -53,7 +54,7 @@ const setup = () => {
     snapMovementPosition: vi.fn(),
     setTarget: vi.fn(),
     setPosition: vi.fn(),
-    updateUser: vi.fn(async () => {}),
+    updateUser: vi.fn(async (..._args: unknown[]) => false),
     refreshMovementPosition: vi.fn(async () => {}),
     runQuestTriggers: vi.fn(),
     applyCrossing: vi.fn(async () => {}),
@@ -62,7 +63,15 @@ const setup = () => {
   };
   const commitMovePosition = evaluate(
     `${block("  const commitMovePosition = async (", "\n\n  /** Restore every movement")}\nreturn commitMovePosition;`,
-    scope,
+    {
+      userRef: scope.userRef,
+      getTravelPositionPatch,
+      updateUser: (patch: unknown, ...args: unknown[]) =>
+        scope.updateUser(
+          typeof patch === "function" ? patch(scope.userRef.current) : patch,
+          ...args,
+        ),
+    },
   ) as CrossingHandler;
   const reconcileCrossing = evaluate(
     `${block("  const reconcileCrossing = async (", "  const clearAllHighlights")}\nreturn reconcileCrossing;`,
@@ -126,6 +135,7 @@ it("records a committed crossing even when another mutation reconciled the profi
   // A quest check in the same batch bumped the profile revision: the guarded write is rejected.
   scope.userRef.current = {
     sector: 228,
+    warMission: { sector: 228 },
     longitude: 0,
     latitude: 3,
     location: "",
@@ -138,7 +148,7 @@ it("records a committed crossing even when another mutation reconciled the profi
     mutation,
   ] as never);
   expect(scope.updateUser.mock.calls[1]).toEqual([
-    expect.objectContaining(landed),
+    expect.objectContaining({ ...landed, warMission: null }),
   ] as never);
   // An accepted write, or a profile that already holds the tile, needs nothing more.
   scope.updateUser.mockClear();
@@ -150,6 +160,23 @@ it("records a committed crossing even when another mutation reconciled the profi
   scope.userRef.current = { ...landed } as never;
   await commitMovePosition(landed, mutation);
   expect(scope.updateUser).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a mission on local walks and preserves a newer one at the destination", async () => {
+  const { scope, commitMovePosition } = setup();
+  const tile = { sector: 1, longitude: 1, latitude: 1, location: "" };
+  scope.userRef.current = { ...tile, warMission: { sector: 1 } } as never;
+  scope.updateUser.mockResolvedValueOnce(true);
+  await commitMovePosition(tile, {});
+  expect(scope.updateUser.mock.calls[0]?.[0]).not.toHaveProperty("warMission");
+
+  scope.updateUser.mockImplementationOnce(async () => {
+    scope.userRef.current = { ...tile, sector: 2, warMission: { sector: 2 } } as never;
+    return false;
+  });
+  await commitMovePosition({ ...tile, sector: 2, longitude: 2 }, { revision: 1 });
+  expect(scope.updateUser.mock.calls[1]?.[0]).toHaveProperty("warMission", null);
+  expect(scope.updateUser.mock.calls[2]?.[0]).not.toHaveProperty("warMission");
 });
 
 it.each([

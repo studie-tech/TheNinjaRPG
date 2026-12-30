@@ -94,6 +94,7 @@ export const AllianceHall: React.FC<{
             requests={requests}
             userId={user.userId}
             onAccept={accept}
+            isAcceptDisabled={!!user.activeWorldWarId}
             onReject={reject}
             onCancel={cancel}
           />
@@ -170,6 +171,11 @@ const AllianceList: React.FC<{
 
   return (
     <div className="space-y-4">
+      {isKage && user.activeWorldWarId && (
+        <p role="status" className="text-muted-foreground text-sm">
+          You cannot send or accept alliance or surrender requests during a World War.
+        </p>
+      )}
       {/* Search and Filters */}
       <div className="flex flex-wrap gap-2">
         <Input
@@ -336,6 +342,7 @@ const AllianceCard: React.FC<{
               size="sm"
               variant="outline"
               onClick={() => onCreate({ targetId: entity.id, type: "ALLIANCE" })}
+              disabled={!!user.activeWorldWarId}
               title="Request Alliance"
             >
               <Handshake className="h-4 w-4" />
@@ -385,6 +392,7 @@ const AllianceCard: React.FC<{
               size="sm"
               variant="outline"
               onClick={() => onCreate({ targetId: entity.id, type: "SURRENDER" })}
+              disabled={!!user.activeWorldWarId}
               title="Request Surrender"
             >
               <LandPlot className="h-4 w-4" />

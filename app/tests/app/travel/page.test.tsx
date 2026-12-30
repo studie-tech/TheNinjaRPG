@@ -32,25 +32,11 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 
-const sensoryCapture = vi.spyOn(client, "api" as never);
-// The imported controls retain this procedure, so delegate to each test's current hook.
-const sensoryEndpoint = {
-  useMutation: (options: unknown) =>
-    client.api.stealth.useSensory.useMutation(
-      options as Parameters<typeof client.api.stealth.useSensory.useMutation>[0],
-    ),
-};
-Object.assign(sensoryCapture, {
-  stealth: {
-    useSensory: sensoryEndpoint,
-  },
-});
 const dynamicSpy = vi.spyOn(dynamic, "default").mockReturnValue((() => null) as never);
 const { default: TravelPage } = await import("@/app/[shell]/travel/page");
 const { TravelScreen } = await import("@/screens/travel/TravelScreen");
 const { TravelView } = await import("@/screens/travel/TravelView");
 dynamicSpy.mockRestore();
-sensoryCapture.mockRestore();
 let actor: NonNullable<UserWithRelations>;
 const query = { data: undefined, isLoading: false, isFetching: false };
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
@@ -389,11 +375,6 @@ for (const procedure of ["activateStealth", "useSensory"] as const)
           },
         ),
       });
-      if (procedure === "useSensory")
-        vi.spyOn(sensoryEndpoint, "useMutation").mockImplementation((options) => {
-          callbacks = options as typeof callbacks;
-          return mutation as never;
-        });
       try {
         render(<TravelPage />);
         await act(async () => {
@@ -722,15 +703,21 @@ it.each([
   },
 );
 
-it("renders travel tools in the bottom bar", () => {
-  const view = render(
+it("pauses war discovery in the bottom bar while a building is open", () => {
+  const screen = (isInteractive: boolean) => (
     <TravelNavigationHarness>
-      <TravelScreen immersive />
-    </TravelNavigationHarness>,
+      <TravelScreen immersive isInteractive={isInteractive} />
+    </TravelNavigationHarness>
   );
+  const view = render(screen(true));
   fireEvent.click(view.getByRole("button", { name: "Map controls" }));
   expect(view.getByRole("button", { name: "Quick Travel" })).toBeTruthy();
   expect(view.queryByRole("button", { name: "Expand world" })).toBeNull();
+  expect(view.getByText("War")).toBeTruthy();
+  view.rerender(screen(false));
+  expect(view.queryByText("War")).toBeNull();
+  view.rerender(screen(true));
+  expect(view.getByText("War")).toBeTruthy();
 });
 
 it.each([false, true])(

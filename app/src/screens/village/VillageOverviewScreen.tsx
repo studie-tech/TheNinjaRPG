@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import type React from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
   WAR_FACTION_MAX_SECTORS,
   WAR_VILLAGE_MAX_SECTORS,
 } from "@/drizzle/constants";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useNewSystemBadges, useStoryGuidance } from "@/hooks/useStoryGuidance";
 import Building, { structureRewardEntries } from "@/layout/Building";
 import Confirm from "@/layout/Confirm";
@@ -31,15 +33,17 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { hasRequiredRank } from "@/libs/rank";
 import { showMutationToast } from "@/libs/toast";
+import { isFactionVillage } from "@/libs/war";
 import { prettyNumber } from "@/utils/string";
 import { formatDateTimeShort } from "@/utils/time";
-import { useRequiredUserInfo, useRequireInVillage } from "@/utils/UserContext";
+import { useRequireInVillage } from "@/utils/UserContext";
+import type { ProfileVillageStructure } from "@/utils/village";
 
 /** Render the village screen independently of its route adapter. */
 export function VillageOverviewScreen() {
   // State
-  const { userData, sectorVillage, timeDiff } = useRequireInVillage();
-  const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
+  const { userData, sectorVillage, timeDiff, access, prepareUserUpdate, updateUser } =
+    useRequireInVillage();
   // Newly unlocked systems, and a chapter waiting at the Academy, are marked "New".
   const newSystems = useNewSystemBadges();
   const { item: storyItem } = useStoryGuidance();
@@ -48,9 +52,30 @@ export function VillageOverviewScreen() {
 
   // Queries
   // Background refetches keep showing the loaded village; only the first load shows a loader.
-  const { data } = api.village.get.useQuery(
+  const {
+    data,
+    dataUpdatedAt,
+    isStale,
+    isFetchedAfterMount,
+    isSuccess,
+    isFetching,
+    refetch,
+  } = api.village.get.useQuery(
     { id: sectorVillage?.id ?? "" },
-    { enabled: !!sectorVillage },
+    { enabled: access && !!sectorVillage },
+  );
+  // Raid benefits and war levels expire independently, sharing one timer across all tiles.
+  const [now, setNow] = useState(Date.now);
+  const structureTime = new Date(Math.max(now, dataUpdatedAt) - timeDiff);
+  useRefreshAt(
+    data?.villageData.structures.flatMap((s) => [
+      s.temporaryLevelBonusExpiresAt,
+      s.raidBoostExpiresAt,
+    ]) ?? [],
+    () => setNow(Date.now()),
+    timeDiff,
+    access,
+    structureTime,
   );
 
   // tRPC utility
@@ -61,9 +86,48 @@ export function VillageOverviewScreen() {
     userData?.isOutlaw && data?.villageData
       ? { ...data.villageData, tokens: userData.clan?.points || 0 }
       : data?.villageData;
+  // The profile can see a leadership change, payout or delayed Town Hall bonus first.
+  const home = userData?.village;
+  const profileLeader = home?.leaderUpdatedAt.getTime() ?? 0;
+  const profileEnd = home?.lastWarEndedAt?.getTime();
+  const profileBonus = townHallVictoryUntil(home?.structures);
+  const villageEnd = villageData?.lastWarEndedAt?.getTime() ?? 0;
+  const needsBonus =
+    profileEnd === villageEnd &&
+    profileBonus >
+      Math.max(structureTime.getTime(), townHallVictoryUntil(villageData?.structures));
+  const isHome = access && !!villageData && home?.id === villageData.id;
+  const needsRefresh =
+    isHome &&
+    (profileLeader > villageData.leaderUpdatedAt.getTime() ||
+      (profileEnd ?? 0) > villageEnd ||
+      needsBonus);
+  // Faction succession preserves the lockout timestamp. Either snapshot can be
+  // ahead, so check the leader once and trust the confirmed village response.
+  const checkFactionLeader =
+    isHome &&
+    isFactionVillage(villageData) &&
+    profileLeader === villageData.leaderUpdatedAt.getTime() &&
+    home.kageId !== villageData.kageId;
+  const shouldRefresh = needsRefresh || checkFactionLeader;
+  useEffect(() => {
+    // Replace any read started before this profile revision, once per revision.
+    if (shouldRefresh) void refetch();
+  }, [
+    shouldRefresh,
+    home?.id,
+    home?.kageId,
+    profileLeader,
+    profileEnd,
+    profileBonus,
+    refetch,
+  ]);
+
   const ownSector = userData?.village?.sector === sectorVillage?.sector;
   const notice = villageData?.notice?.content ?? "No notice at this point";
-  const isKage = villageData?.kageId === userData?.userId;
+  const isKage =
+    (!checkFactionLeader || (isFetchedAfterMount && isSuccess && !isFetching)) &&
+    villageData?.kageId === userData?.userId;
   const title = villageData
     ? `${villageData.name}`
     : userData?.isOutlaw
@@ -103,9 +167,12 @@ export function VillageOverviewScreen() {
 
   // Loading states
   if (!userData) return <Loader explanation="Loading userdata" />;
-  if (!villageData) return <Loader explanation="Loading village" />;
+  if (!access || !villageData) return <Loader explanation="Loading village" />;
 
-  const canLeave = hasRequiredRank(userData.rank, VILLAGE_LEAVE_REQUIRED_RANK);
+  const showLeaveOption =
+    !userData.isOutlaw &&
+    ownSector &&
+    hasRequiredRank(userData.rank, VILLAGE_LEAVE_REQUIRED_RANK);
   const latestRejoinBan = Object.values(userData.villageRejoinBans ?? {})
     .map((expiresAt) => new Date(expiresAt))
     .filter((expiresAt) => expiresAt.getTime() > Date.now() - timeDiff)
@@ -115,6 +182,14 @@ export function VillageOverviewScreen() {
     .filter((s) => s.hasPage !== 0)
     .filter((s) => s.showInVillagePage)
     .filter((s) => ownSector || s.allyAccess);
+  const upgrade =
+    isKage && userData.villageId === villageData.id
+      ? {
+          village: villageData,
+          clanId: userData.clanId,
+          isStale: isStale || needsRefresh,
+        }
+      : undefined;
 
   return (
     <>
@@ -136,7 +211,9 @@ export function VillageOverviewScreen() {
                 label="Walls"
                 value={`lvl. ${walls?.level ?? "?"}`}
               >
-                {walls ? structureRewardEntries(walls) : "No walls built"}
+                {walls
+                  ? structureRewardEntries(walls, structureTime)
+                  : "No walls built"}
               </VillageStat>
               <VillageStat
                 icon={Bot}
@@ -144,7 +221,7 @@ export function VillageOverviewScreen() {
                 value={`lvl. ${protectors?.level ?? "?"}`}
               >
                 {protectors
-                  ? structureRewardEntries(protectors)
+                  ? structureRewardEntries(protectors, structureTime)
                   : "No protectors built"}
               </VillageStat>
               <Link
@@ -166,7 +243,7 @@ export function VillageOverviewScreen() {
               </VillageStat>
             </div>
 
-            {!userData.isOutlaw && canLeave && ownSector && (
+            {showLeaveOption && !userData.activeWorldWarId && (
               <Confirm
                 title="Leave Village"
                 proceed_label="Submit"
@@ -196,6 +273,11 @@ export function VillageOverviewScreen() {
           </div>
         }
       >
+        {showLeaveOption && userData.activeWorldWarId && (
+          <p role="status" className="text-muted-foreground mb-4 text-sm">
+            You cannot leave your village during a World War.
+          </p>
+        )}
         {userData.isOutlaw &&
           userData.villagePenaltyWaivers === 2 &&
           userData.villageKickReason && (
@@ -239,10 +321,10 @@ export function VillageOverviewScreen() {
               )}
               <Building
                 structure={structure}
-                village={villageData}
+                upgrade={upgrade}
+                now={structureTime}
                 eager={index < 3}
                 showBar
-                showUpgrade
               />
             </div>
           ))}
@@ -297,6 +379,12 @@ const VillageStat: React.FC<VillageStatProps> = ({
     </PopoverContent>
   </Popover>
 );
+
+/** Compare victory discounts without counting the expiry of a defeat penalty. */
+const townHallVictoryUntil = (structures?: ProfileVillageStructure[]) =>
+  structures
+    ?.find((s) => s.name === "Town Hall" && s.temporaryLevelBonus > 0)
+    ?.temporaryLevelBonusExpiresAt?.getTime() ?? 0;
 
 interface VillageStatProps {
   icon: LucideIcon;

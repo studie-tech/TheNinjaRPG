@@ -24,6 +24,14 @@ import {
 import { tableDefaults } from "../setup/combat";
 import { sectorMap } from "../setup/sectorMap";
 
+const protectors = (level: number, patch: Partial<VillageStructure> = {}) =>
+  ({
+    ...tableDefaults(villageStructure),
+    level,
+    patrolSlotsPerLvl: 2,
+    ...patch,
+  }) as VillageStructure;
+
 it.each([
   [0, 0],
   [1, 2],
@@ -31,16 +39,47 @@ it.each([
   [10, 20],
   [20, 20],
 ])("gives protector level %i a bounded %i-slot capacity", (level, capacity) => {
-  expect(
-    villageDutyCapacity([
-      {
-        ...tableDefaults(villageStructure),
-        level,
-        patrolSlotsPerLvl: 2,
-      } as VillageStructure,
-    ]),
-  ).toBe(capacity);
+  expect(villageDutyCapacity([protectors(level)])).toBe(capacity);
   expect(villageDutyCapacity([])).toBe(0);
+});
+
+it.each([
+  [0, 3, 0],
+  [2, 3, 4],
+  [2, 6, 4],
+  [3, -2, 2],
+  [1, -2, 0],
+])(
+  "gives level %i with a war modifier of %i a capacity of %i patrols",
+  (level, temporaryLevelBonus, capacity) => {
+    const guards = protectors(level, {
+      temporaryLevelBonus,
+      temporaryLevelBonusExpiresAt: new Date(Date.now() + 60_000),
+    });
+    expect(villageDutyCapacity([guards])).toBe(capacity);
+  },
+);
+
+it("applies a World War level cap only until the penalty expires", () => {
+  const guards = protectors(5, {
+    temporaryLevelCap: 1,
+    temporaryLevelBonusExpiresAt: new Date(Date.now() + 60_000),
+  });
+  expect(villageDutyCapacity([guards])).toBe(2);
+  guards.temporaryLevelBonusExpiresAt = new Date(0);
+  expect(villageDutyCapacity([guards])).toBe(10);
+});
+
+it("sums raid bonuses on built levels before rounding down patrol slots", () => {
+  const expiresAt = new Date(Date.now() + 60_000);
+  const boosts = {
+    temporaryLevelBonus: 3,
+    temporaryLevelBonusExpiresAt: expiresAt,
+    raidBoostExpiresAt: expiresAt,
+  };
+  const guards = protectors(2, boosts);
+  const extra = protectors(1, { ...boosts, patrolSlotsPerLvl: 3 });
+  expect(villageDutyCapacity([guards, extra])).toBe(8);
 });
 
 /** A known starting pose keeps targeting tests independent of the ambient wander phase. */

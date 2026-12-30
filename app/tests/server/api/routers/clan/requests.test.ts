@@ -1,22 +1,29 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { CLAN_CREATE_RYO_COST, CLAN_MAX_MEMBERS } from "@/drizzle/constants";
+import {
+  CLAN_CREATE_RYO_COST,
+  CLAN_MAX_MEMBERS,
+  VILLAGE_SYNDICATE_ID,
+} from "@/drizzle/constants";
 import {
   clan,
   userData,
   userRequest,
   village,
   villageStructure,
+  war,
 } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
+import { selectAllVillagesForUpdate } from "@/queries/worldWar";
 import { clanRouter } from "@/server/api/routers/clan";
 import { insertClans, insertUsers } from "../../../../setup/factories";
-import { beforeStatements } from "../../../../setup/statements";
+import { beforeStatements, withoutTransactions } from "../../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  lockWaitObserved,
   recordQueries,
   resetTables,
 } from "../../../../setup/testDatabase";
@@ -86,7 +93,7 @@ describeWithDatabase("clan request visibility", () => {
 
 describeWithDatabase("clan request authorization", () => {
   beforeEach(async () => {
-    await resetTables(userRequest, clan, userData);
+    await resetTables(userRequest, clan, userData, village, war);
     await insertUsers([
       { userId: "leader-a", clanId: "a", villageId: "v", rank: "JONIN" },
       { userId: "leader-b", clanId: "b", villageId: "v", rank: "JONIN" },
@@ -120,6 +127,28 @@ describeWithDatabase("clan request authorization", () => {
     (await getTestDatabase()).query.userData.findFirst({
       where: eq(userData.userId, "applicant"),
     });
+
+  const seedFaction = async (hasHideout: boolean) => {
+    const db = await getTestDatabase();
+    const villageId = hasHideout ? "hideout" : VILLAGE_SYNDICATE_ID;
+    await db.insert(village).values({
+      id: villageId,
+      name: "Faction",
+      sector: 1,
+      kageId: "leader-b",
+      type: hasHideout ? "HIDEOUT" : "OUTLAW",
+    });
+    await db.update(clan).set({ villageId, hasHideout }).where(eq(clan.id, "b"));
+    await db
+      .update(userData)
+      .set({ villageId, isOutlaw: true })
+      .where(eq(userData.userId, "leader-b"));
+    await db
+      .update(userData)
+      .set({ villageId: VILLAGE_SYNDICATE_ID, isOutlaw: true })
+      .where(eq(userData.userId, "applicant"));
+    return db;
+  };
 
   it("hides another clan's requests from a leader who names its leader", async () => {
     const leader = await callerFor(clanRouter, "leader-a");
@@ -173,11 +202,93 @@ describeWithDatabase("clan request authorization", () => {
     expect(await storedApplicant()).toMatchObject({ clanId: "b" });
   });
 
-  it("accepts in two serial statement waves", async () => {
-    const leader = await callerFor(clanRouter, "leader-b");
-    const measured = await recordQueries(() => leader.acceptRequest({ id: "join-b" }));
-    expect(measured.result).toMatchObject({ success: true });
-    expect(measured.roundTrips, measured.statements.join("\n")).toBe(2);
+  it.each([false, true])(
+    "accepts in two serial statement waves (Syndicate=%s)",
+    async (syndicate) => {
+      if (syndicate) await seedFaction(false);
+      const leader = await callerFor(clanRouter, "leader-b");
+      const measured = await recordQueries(() =>
+        leader.acceptRequest({ id: "join-b" }),
+      );
+      expect(measured.result).toMatchObject({ success: true });
+      expect(measured.roundTrips, measured.statements.join("\n")).toBe(2);
+    },
+  );
+
+  it.each([false, true])(
+    "keeps the request pending if a World War starts while accepting a faction member (hideout=%s)",
+    async (hasHideout) => {
+      const db = await seedFaction(hasHideout);
+      const leader = callerForDatabase(clanRouter, "leader-b", withoutTransactions(db));
+      const { write, waited } = await db.transaction(async (tx) => {
+        await selectAllVillagesForUpdate(tx);
+        const write = leader.acceptRequest({ id: "join-b" });
+        const waited = await lockWaitObserved({ table: "Village" });
+        await tx
+          .insert(war)
+          .values({ id: "world", type: "WORLD_WAR", status: "ACTIVE" });
+        return { write, waited };
+      });
+      const result = await write;
+      expect(waited).toBe(true);
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("World War");
+      expect(await storedRequest()).toMatchObject({ status: "PENDING" });
+      expect(await storedApplicant()).toMatchObject({
+        clanId: null,
+        villageId: VILLAGE_SYNDICATE_ID,
+      });
+    },
+  );
+
+  it("counts a concurrent faction acceptance before filling the last slot", async () => {
+    const db = await seedFaction(false);
+    await insertUsers([
+      ...fillers(CLAN_MAX_MEMBERS - 2, "b"),
+      {
+        userId: "rival",
+        username: "rival",
+        villageId: VILLAGE_SYNDICATE_ID,
+        isOutlaw: true,
+        rank: "GENIN",
+      },
+    ]);
+    await db.insert(userRequest).values({
+      id: "rival-request",
+      senderId: "rival",
+      receiverId: "leader-b",
+      status: "PENDING",
+      type: "CLAN",
+    });
+    const leader = callerForDatabase(clanRouter, "leader-b", withoutTransactions(db));
+    const race = await db.transaction(async (tx) => {
+      // Pause the first count so both preflights see one seat available.
+      await tx
+        .select({ id: userData.userId })
+        .from(userData)
+        .where(eq(userData.userId, "filler-0"))
+        .for("update");
+      const first = leader.acceptRequest({ id: "rival-request" });
+      const counting = await lockWaitObserved({
+        table: "UserData",
+        requestedMode: "X",
+      });
+      const second = leader.acceptRequest({ id: "join-b" });
+      const waiting = await lockWaitObserved({ table: "Clan", requestedMode: "X" });
+      return { first, second, counting, waiting };
+    });
+    expect((await race.first).success).toBe(true);
+    expect((await race.second).success).toBe(false);
+    expect(race.counting).toBe(true);
+    expect(race.waiting).toBe(true);
+    expect(await storedRequest()).toMatchObject({ status: "PENDING" });
+    expect(await storedApplicant()).toMatchObject({ clanId: null });
+    expect(
+      await db.query.userData.findMany({
+        columns: { userId: true },
+        where: eq(userData.clanId, "b"),
+      }),
+    ).toHaveLength(CLAN_MAX_MEMBERS);
   });
 
   it("rejects a request to a full clan", async () => {

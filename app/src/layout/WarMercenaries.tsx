@@ -141,10 +141,13 @@ export const WarMercenaries = ({ warId }: { warId: string }) => {
 
 /** Invitations and the player's active contract remain accessible from the dashboard. */
 export const MercenaryOffers = () => {
-  const offers = api.war.getMercenaryOffers.useQuery(undefined, {
+  const query = api.war.getMercenaryOffers.useQuery(undefined, {
+    // A World War closes all contracts. Confirm cached actions before showing them again.
+    refetchOnMount: (query) => (query.state.data?.length ? "always" : true),
     // Invitations can come from another village, including while our own is at peace.
     refetchInterval: 60000,
   });
+  const offers = query.isFetchedAfterMount && query.isSuccess ? query.data : undefined;
   const { feedback, refresh, onError, onMutate } = useMercenaryFeedback();
   const accept = api.war.acceptMercenary.useMutation({
     onSuccess: refresh,
@@ -157,22 +160,22 @@ export const MercenaryOffers = () => {
     onMutate,
   });
   const busy = accept.isPending || leave.isPending;
-  if (!offers.data?.length && !offers.error && !feedback) return null;
+  if (!offers?.length && !query.error && !feedback) return null;
   return (
     <div className="mb-4">
       <ContentBox title="Mercenary contracts" alreadyHasH1>
         <div className="space-y-3">
-          {offers.error && (
+          {query.error && (
             <Alert variant="destructive">
               <AlertDescription>
                 Unable to load contracts.{" "}
-                <Button variant="outline" onClick={() => void offers.refetch()}>
+                <Button variant="outline" onClick={() => void query.refetch()}>
                   Try again
                 </Button>
               </AlertDescription>
             </Alert>
           )}
-          {offers.data?.map((offer) => (
+          {offers?.map((offer) => (
             <div key={offer.id} className="space-y-3 rounded-lg border bg-popover p-3">
               <h3 className="font-semibold">
                 {offer.village.name} ·{" "}
@@ -242,6 +245,7 @@ const useMercenaryFeedback = () => {
       utils.war.getActiveWars.invalidate(),
       utils.war.getObjectiveWarInfo.invalidate(),
       utils.war.getWarCampNotices.invalidate(),
+      utils.war.getWarCypherNotices.invalidate(),
       utils.travel.getSectorData.invalidate(),
       utils.shrine.getSectorShrine.invalidate(),
     ]);

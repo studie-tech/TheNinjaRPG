@@ -155,6 +155,15 @@ it("lists other alliance members, villages first, and refreshes alliances after 
   expect(toast.showMutationToast).toHaveBeenCalledTimes(procedures.length * 2);
 });
 
+it("replaces the Kage's resignation action during a World War", () => {
+  mount("Kage", { userId: "someone", activeWorldWarId: "ww-1" });
+  expect(screen.queryByRole("button", { name: "Resign as Kage" })).toBeNull();
+  expect(screen.getByText(/cannot resign as Kage during a World War/)).toBeDefined();
+  cleanup();
+  mount("Kage", { userId: "someone" });
+  expect(screen.getByRole("button", { name: "Resign as Kage" })).toBeDefined();
+});
+
 it("offers senior staff who are not kage to take the kage seat", () => {
   mount("Kage", { role: "CODING-ADMIN" });
   expect(screen.getByRole("button", { name: "Take kage as Staff" })).toBeDefined();

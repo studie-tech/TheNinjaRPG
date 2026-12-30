@@ -11,7 +11,7 @@ import {
   Trophy,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -64,9 +64,7 @@ import {
   createAllianceOfferSchema,
 } from "@/validators/war";
 
-/**
- * War Component
- */
+/** Show the viewer's side first and reconcile the war room when the objective poll ends. */
 export const VillageWar: React.FC<{
   war: FetchActiveWarsReturnType;
   user: NonNullable<UserWithRelations>;
@@ -74,7 +72,16 @@ export const VillageWar: React.FC<{
   relationships?: VillageAlliance[];
   userVillage?: Village;
   isKage: boolean;
-}> = ({ war: initialWar, user, villages, relationships, userVillage, isKage }) => {
+  refreshWarProfile?: () => Promise<void>;
+}> = ({
+  war: initialWar,
+  user,
+  villages,
+  relationships,
+  userVillage,
+  isKage,
+  refreshWarProfile,
+}) => {
   // Dialog state
   const [showKills, setShowKills] = useState(false);
   const [showStats, setShowStats] = useState(false);
@@ -90,6 +97,7 @@ export const VillageWar: React.FC<{
     {
       enabled: !!initialWar.rules,
       refetchInterval: (query) =>
+        query.state.data !== null &&
         (query.state.data?.war.status ?? initialWar.status) === "ACTIVE"
           ? 10000
           : false,
@@ -233,7 +241,14 @@ export const VillageWar: React.FC<{
 
   // Mutations
   const allyOffers = useAllyOfferActions();
-  const adminEnd = useAdminEndWar(war, user);
+  const adminEnd = useAdminEndWar(war, user, refreshWarProfile);
+  // Cancellation closes ally and mercenary contracts, so their poll can lose access.
+  const isRemoved =
+    initialWar.status === "ACTIVE" &&
+    (objectiveInfo === null || war.status === "CANCELLED");
+  useEffect(() => {
+    if (isRemoved) void adminEnd.onWarEnded({ refreshProfile: true });
+  }, [isRemoved, adminEnd.onWarEnded]);
 
   const { mutate: createAllyOffer, isPending: isCreatingOffer } =
     api.war.createAllyOffer.useMutation({
@@ -267,8 +282,8 @@ export const VillageWar: React.FC<{
 
   const supportedVillageName =
     surrenderAlly?.supportVillageId === war.attackerVillageId
-      ? war.attackerVillage.name
-      : war.defenderVillage.name;
+      ? (war.attackerVillage?.name ?? "")
+      : (war.defenderVillage?.name ?? "");
 
   // Derived
   const isAttacker =
@@ -286,9 +301,18 @@ export const VillageWar: React.FC<{
     }
     return false;
   });
-  if (!attackerStructure || !defenderStructure) return null;
+  if (isRemoved && !objectiveInfo) return <p>This war is no longer available.</p>;
+  if (
+    !war.attackerVillage ||
+    !war.defenderVillage ||
+    !attackerStructure ||
+    !defenderStructure
+  )
+    return null;
+  const attackerVillage = war.attackerVillage;
+  const defenderVillage = war.defenderVillage;
   const attackerSide = {
-    village: war.attackerVillage,
+    village: attackerVillage,
     structure: attackerStructure,
     warHealth: war.attackerWarHealth,
     warHealthMax: war.attackerWarHealthMax,
@@ -297,7 +321,7 @@ export const VillageWar: React.FC<{
     shrineStatus: war.attackerShrineStatus,
   };
   const defenderSide = {
-    village: war.defenderVillage,
+    village: defenderVillage,
     structure: defenderStructure,
     warHealth: war.defenderWarHealth,
     warHealthMax: war.defenderWarHealthMax,
@@ -310,11 +334,13 @@ export const VillageWar: React.FC<{
     ? [attackerSide, defenderSide]
     : [defenderSide, attackerSide];
   const outcome =
-    war.status === "DRAW"
-      ? WAR_OUTCOMES.draw
-      : (war.status === "ATTACKER_VICTORY") === isAttacker
-        ? WAR_OUTCOMES.victory
-        : WAR_OUTCOMES.defeat;
+    war.status === "CANCELLED"
+      ? WAR_OUTCOMES.cancelled
+      : war.status === "DRAW"
+        ? WAR_OUTCOMES.draw
+        : (war.status === "ATTACKER_VICTORY") === isAttacker
+          ? WAR_OUTCOMES.victory
+          : WAR_OUTCOMES.defeat;
   return (
     <div className="rounded-lg border p-4" aria-busy={isSurrendering || isAdminEnding}>
       <div className="mb-4 flex items-center justify-between">
@@ -430,7 +456,7 @@ export const VillageWar: React.FC<{
               <dd className="font-mono">{war.id}</dd>
               <dt className="text-muted-foreground">Conflict</dt>
               <dd>
-                {war.attackerVillage.name} vs {war.defenderVillage.name}
+                {attackerVillage.name} vs {defenderVillage.name}
               </dd>
               <dt className="text-muted-foreground">Your role</dt>
               <dd>{surrenderRole.replaceAll("_", " ")}</dd>
@@ -473,7 +499,7 @@ export const VillageWar: React.FC<{
             <dd>{war.type.replaceAll("_", " ")}</dd>
             <dt className="text-muted-foreground">Participants</dt>
             <dd>
-              {war.attackerVillage.name} vs {war.defenderVillage.name}
+              {attackerVillage.name} vs {defenderVillage.name}
             </dd>
             <dt className="text-muted-foreground">Status</dt>
             <dd>{war.status}</dd>
@@ -495,7 +521,7 @@ export const VillageWar: React.FC<{
 
       {/* War kills */}
       <Modal
-        title={`War Kills - ${war.attackerVillage.name} vs ${war.defenderVillage.name}`}
+        title={`War Kills - ${attackerVillage.name} vs ${defenderVillage.name}`}
         isOpen={showKills && !war.rules}
         setIsOpen={setShowKills}
         className="max-w-[99%]"
@@ -531,7 +557,7 @@ export const VillageWar: React.FC<{
 
       {/* War kill statistics */}
       <Modal
-        title={`War Statistics - ${war.attackerVillage.name} vs ${war.defenderVillage.name}`}
+        title={`War Statistics - ${attackerVillage.name} vs ${defenderVillage.name}`}
         isOpen={showStats && !war.rules}
         setIsOpen={setShowStats}
         className="max-w-[99%]"
@@ -828,7 +854,7 @@ const WarSideTownHall: React.FC<{
         </div>
       )}
       <div className="w-full max-w-[160px]">
-        <Building structure={structure} village={village} showBar={false} />
+        <Building structure={structure} showBar={false} />
       </div>
     </div>
   );
@@ -920,6 +946,7 @@ const WarSideSupportingForces: React.FC<{
 
 /** Outcome line text and colour from the viewer's side. */
 const WAR_OUTCOMES = {
+  cancelled: { label: "Cancelled", className: "text-muted-foreground" },
   draw: { label: "War ended in a Draw", className: "text-yellow-500" },
   victory: { label: "Victory", className: "text-green-500" },
   defeat: { label: "Defeat", className: "text-red-500" },

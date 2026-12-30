@@ -108,7 +108,11 @@ import {
   villageDutyShift,
   war,
   warCamp,
+  warCypherHunt,
+  warCypherHuntParticipant,
   warKill,
+  warObjective,
+  warParticipant,
 } from "@/drizzle/schema";
 import { matchBloodrightSnapshot } from "@/libs/bloodright";
 import type { CaravanBattleState } from "@/libs/caravan";
@@ -119,6 +123,7 @@ import type {
   ActionEffect,
   CombatResult,
   CompleteBattle,
+  CypherBossInput,
   ExtraState,
 } from "@/libs/combat/types";
 import { getPoolKeys, getVillage } from "@/libs/combat/util";
@@ -140,12 +145,14 @@ import { fetchSharedCooldowns } from "@/queries/sharedCooldown";
 import { latestTerritoryWarId } from "@/queries/territoryWar";
 import { userCardColumns } from "@/queries/userColumns";
 import {
-  activeWarAllyWhere,
-  activeWarMercenaryWhere,
   extendWarParticipantSql,
   liftBracketImmunitySql,
+  openCypherHunt,
+  warMembershipGuard,
   warRaidCombatGuard,
+  warSideRelations,
 } from "@/queries/war";
+import { activeCypherHuntSql, activeWorldWarWhere } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import {
   activityCompletionExtras,
@@ -222,11 +229,13 @@ export const fetchBattle = async (client: DrizzleClient, battleId: string) => {
  * Fetch the essentials for a battle
  * @param client - The drizzle client
  * @param preloadedJutsuEquipLimits - Rules already used to clean this battle's loadouts.
+ * @param warContext - Preload the local shrine (all when unbound) and open hunts for PvP.
  * @returns The essentials for a battle
  */
 export const fetchBattleEssentials = async (
   client: DrizzleClient,
   preloadedJutsuEquipLimits?: JutsuEquipLimit[],
+  warContext?: { battleType: "COMBAT" | "SHRINE_WAR"; sector?: number },
 ) => {
   const [
     defaultProfile,
@@ -248,8 +257,22 @@ export const fetchBattleEssentials = async (
     client.query.war.findMany({
       where: eq(war.status, "ACTIVE"),
       with: {
-        warMercenaries: { where: activeWarMercenaryWhere() },
-        warAllies: { where: activeWarAllyWhere() },
+        ...warSideRelations(),
+        ...(warContext && {
+          warObjectives: {
+            columns: { warId: false },
+            where:
+              warContext.sector === undefined
+                ? undefined
+                : eq(warObjective.sector, warContext.sector),
+          },
+        }),
+        ...(warContext?.battleType === "COMBAT" && {
+          warCypherHunts: {
+            columns: { id: true },
+            where: activeCypherHuntSql(),
+          },
+        }),
         attackerVillage: { columns: { name: true, sector: true } },
         defenderVillage: { columns: { name: true, sector: true } },
       },
@@ -502,7 +525,7 @@ export const updateUserDataForBattleArenaHeal = (
 
 /**
  * Build the actor lookup for `startArenaBattle`: the stored columns its guards read and
- * the home village fields `canAccessStructure` and `settleBattleGuardMembership` need.
+ * the home village type needed by `settleBattleGuardMembership`.
  * initiateBattle reads and settles the full participant itself.
  */
 export const findUserDataForStartArenaBattleActor = (
@@ -521,7 +544,7 @@ export const findUserDataForStartArenaBattleActor = (
       defaultAutoCombat: true,
       status: true,
     },
-    with: { village: { columns: { sector: true, type: true } } },
+    with: { village: { columns: { type: true } } },
     where: eq(userData.userId, userId),
   });
 
@@ -997,6 +1020,43 @@ export const listUserItemForInitiateBattle = (
 export const listJutsuForInitiateBattle2 = (client: Pick<DrizzleClient, "query">) =>
   client.query.jutsu.findMany({ where: eq(jutsu.injectableInBattle, true) });
 
+/** Preload the starting side's persistent boss HP and the hunt window. */
+export const selectWarCypherHuntForInitiateBattle = (
+  client: Pick<DrizzleClient, "select">,
+  boss: CypherBossInput,
+) => {
+  const timing = { endsAt: warCypherHunt.endsAt, resolvedAt: warCypherHunt.resolvedAt };
+  const hunt = eq(warCypherHunt.id, boss.huntId);
+  if (boss.isWorldWar) {
+    return client
+      .select({
+        ...timing,
+        decryptedAt: warCypherHuntParticipant.decryptedAt,
+        bossCurrentHealth: warCypherHuntParticipant.bossCurrentHealth,
+        bossMaxHealth: warCypherHuntParticipant.bossMaxHealth,
+      })
+      .from(warCypherHunt)
+      .innerJoin(
+        warCypherHuntParticipant,
+        and(
+          eq(warCypherHuntParticipant.huntId, warCypherHunt.id),
+          eq(warCypherHuntParticipant.villageId, boss.sideVillageId),
+        ),
+      )
+      .where(hunt);
+  }
+  const side = boss.isAttacker ? "attacker" : "defender";
+  return client
+    .select({
+      ...timing,
+      decryptedAt: warCypherHunt[`${side}DecryptedAt`],
+      bossCurrentHealth: warCypherHunt[`${side}BossCurrentHealth`],
+      bossMaxHealth: warCypherHunt[`${side}BossMaxHealth`],
+    })
+    .from(warCypherHunt)
+    .where(hunt);
+};
+
 /**
  * Build the `quest` lookup for `initiateBattle`, selecting only
  * `raidBossCurrentHealth` and `raidBossMaxHealth`, using predicates on `id`.
@@ -1149,24 +1209,48 @@ export const insertBattleHistoryForCreateBattle = (
     ),
   );
 
-/** A heal after preload must reject entry and its side effects for every participant. */
-const matchBattleHealth = (
-  expectedRows: number,
+/** A heal or a change to any Cypher participant's eligibility rejects the whole group. */
+const matchBattleParticipants = (
+  participantIds: string[],
   snapshots: Pick<UserData, "userId" | "curHealth">[],
+  cypherBoss: { huntId: string; warId: string; sideVillageId: string } | undefined,
+  ...entryConditions: (SQL | undefined)[]
 ) => {
+  const expectedRows = participantIds.length;
   if (!snapshots[0] || snapshots.length !== expectedRows) return sql`false`;
-  if (expectedRows === 1) return eq(userData.curHealth, snapshots[0].curHealth);
+  const cypherEntry =
+    cypherBoss &&
+    and(
+      openCypherHunt(cypherBoss.huntId, cypherBoss.sideVillageId),
+      warMembershipGuard(cypherBoss.warId, cypherBoss.sideVillageId),
+    );
+  // Only claim the non-AI rows used to derive the expected count.
+  const participants = inArray(userData.userId, participantIds);
+  const eligible = and(...entryConditions);
+  if (expectedRows === 1)
+    return and(
+      participants,
+      eligible,
+      eq(userData.curHealth, snapshots[0].curHealth),
+      cypherEntry,
+    );
 
   const matches = or(
     ...snapshots.map(({ userId, curHealth }) =>
       and(eq(userData.userId, userId), eq(userData.curHealth, curHealth)),
     ),
   );
-  // COUNT forces MySQL to materialize the self-read before the UPDATE. Lock the
-  // matching rows so a heal cannot commit between that check and battle entry.
-  return sql`(SELECT matched FROM (
-    SELECT COUNT(*) AS matched FROM ${userData} WHERE ${matches} FOR UPDATE
-  ) AS battleHealth) = ${expectedRows}`;
+  // COUNT forces MySQL to materialize and lock the matching rows before the UPDATE.
+  // A Cypher player can leave a claimed lobby. Check every entry condition here so
+  // a lost seat cannot claim only the remaining players and wake them on rollback.
+  const counted = and(matches, cypherEntry, cypherBoss && eligible);
+  return and(
+    participants,
+    cypherBoss ? undefined : eligible,
+    sql`(SELECT matched FROM (
+      SELECT COUNT(*) AS matched FROM ${userData} WHERE ${counted} FOR UPDATE
+    ) AS battleHealth) = ${expectedRows}`,
+  );
 };
 
 /** Build the `userData` update for `createBattle`, including predicates on `userId`, `activePetId`, `petTask`. */
@@ -1202,6 +1286,7 @@ export const updateUserDataForCreateBattle = (
     clanBattle?: undefined | { queueId: string; battleId: string };
     quickEntryIds?: string[];
     raidQueueClaim?: { teamId: string; claimId: string };
+    cypherBoss?: { huntId: string; warId: string; sideVillageId: string };
     questBattleSource?: { questId: undefined | string } | undefined;
     caravan?: CaravanBattleState;
   },
@@ -1312,17 +1397,23 @@ export const updateUserDataForCreateBattle = (
       minigameProtectionUntil: null,
     })
     .where(
-      and(
+      matchBattleParticipants(
+        allParticipantIds,
+        fetchedUsers
+          .filter((user) => allParticipantIds.includes(user.userId))
+          .map((user) => {
+            const recovering = info.actionReadiness?.initial;
+            return recovering?.userId === user.userId
+              ? recovering
+              : (queuedParticipants.find(
+                  ({ original }) => original.userId === user.userId,
+                )?.original ?? user);
+          }),
+        info.cypherBoss,
         // A rotated or released patrol lease must not admit a stale encounter.
         info.villageDuty
           ? sql`EXISTS (SELECT 1 FROM ${villageDutyShift} WHERE ${villageDutyShift.villageId} = ${info.villageDuty.villageId} AND ${villageDutyShift.startedAt} = ${new Date(info.villageDuty.startedAt)} AND JSON_UNQUOTE(JSON_EXTRACT(${villageDutyShift.patrols}, ${`$[${info.villageDuty.slot}].battleId`})) = ${info.villageDuty.battleId})`
           : undefined,
-        // Exactly the rows the CAS guard counts (expectedRows), so the
-        // predicate and the expected count derive from one source and cannot
-        // drift apart. The list already excludes AI rows, so the shared AI
-        // row is never even examined (or locked) by this update. Drizzle
-        // compiles an empty list to FALSE, matching expectedRows === 0.
-        inArray(userData.userId, allParticipantIds),
         // Protection granted after preload must also prevent the final incoming PvP claim.
         battleType === "COMBAT"
           ? or(
@@ -1333,19 +1424,6 @@ export const updateUserDataForCreateBattle = (
               ),
             )
           : undefined,
-        matchBattleHealth(
-          allParticipantIds.length,
-          fetchedUsers
-            .filter((user) => allParticipantIds.includes(user.userId))
-            .map((user) => {
-              const recovering = info.actionReadiness?.initial;
-              return recovering?.userId === user.userId
-                ? recovering
-                : (queuedParticipants.find(
-                    ({ original }) => original.userId === user.userId,
-                  )?.original ?? user);
-            }),
-        ),
         // Stealth activation during preload must win over a passive patrol's stale visibility snapshot.
         ...(info.villageDuty?.passive
           ? fetchedUsers
@@ -1793,11 +1871,20 @@ export const updateVillageForInitiateBattle = (
             .from(war)
             .where(
               and(
-                eq(war.type, "VILLAGE_WAR"),
                 eq(war.status, "ACTIVE"),
                 or(
-                  eq(war.attackerVillageId, m.villageId),
-                  eq(war.defenderVillageId, m.villageId),
+                  and(
+                    eq(war.type, "VILLAGE_WAR"),
+                    or(
+                      eq(war.attackerVillageId, m.villageId),
+                      eq(war.defenderVillageId, m.villageId),
+                    ),
+                  ),
+                  and(
+                    eq(war.type, "WORLD_WAR"),
+                    isNull(war.endedAt),
+                    sql`EXISTS (SELECT 1 FROM ${warParticipant} wp WHERE wp.warId = ${war.id} AND wp.villageId = ${m.villageId} AND wp.eliminatedAt IS NULL AND wp.warHealth > 0)`,
+                  ),
                 ),
               ),
             ),
@@ -2355,35 +2442,26 @@ export const updateUserItemForUpdateKage = (
     .set({ quantity: ui.quantity })
     .where(and(eq(userItem.id, ui.id), gt(userItem.quantity, 0)));
 
-/** Build the `clan` update for `updateClanLeaders`, using predicates on `id`. */
-export const updateClanForUpdateClanLeaders = (
-  client: Pick<DrizzleClient, "update">,
-  user: { userId: string; clanId: string },
+/** A challenge can finish after the World War trigger locks the village.
+ * Claim both leadership roles together and recheck the freeze at write time. */
+export const claimClanChallengeLeadership = (
+  client: Pick<DrizzleClient, "execute">,
+  user: { userId: string; clanId: string; villageId: string | null },
+  leaderId: string,
 ) =>
-  client
-    .update(clan)
-    .set({
-      leaderId: user.userId,
-      coLeader1: sql`CASE WHEN ${clan.coLeader1} = ${user.userId} THEN NULL ELSE ${clan.coLeader1} END`,
-      coLeader2: sql`CASE WHEN ${clan.coLeader2} = ${user.userId} THEN NULL ELSE ${clan.coLeader2} END`,
-      coLeader3: sql`CASE WHEN ${clan.coLeader3} = ${user.userId} THEN NULL ELSE ${clan.coLeader3} END`,
-    })
-    .where(eq(clan.id, user.clanId));
-
-/** Build the `village` update for `updateClanLeaders`, setting `kageId`, using predicates on `id` and `type`. */
-export const updateVillageForUpdateClanLeaders = (
-  client: Pick<DrizzleClient, "update">,
-  user: { userId: string; villageId: null | string },
-) =>
-  client
-    .update(village)
-    .set({ kageId: user.userId })
-    .where(
-      and(
-        eq(village.id, user.villageId ?? VILLAGE_SYNDICATE_ID),
-        or(eq(village.type, "HIDEOUT"), eq(village.type, "STRONGHOLD")),
-      ),
-    );
+  client.execute(sql`
+  UPDATE ${village}
+  STRAIGHT_JOIN ${clan} ON ${clan.villageId} = ${village.id}
+  LEFT JOIN ${war} ON ${activeWorldWarWhere()}
+  SET ${clan.leaderId} = ${user.userId},
+      ${clan.coLeader1} = NULLIF(${clan.coLeader1}, ${user.userId}),
+      ${clan.coLeader2} = NULLIF(${clan.coLeader2}, ${user.userId}),
+      ${clan.coLeader3} = NULLIF(${clan.coLeader3}, ${user.userId}),
+      ${village.kageId} = IF(${village.type} IN ('HIDEOUT', 'STRONGHOLD'), ${user.userId}, ${village.kageId})
+  WHERE ${village.id} = ${user.villageId ?? VILLAGE_SYNDICATE_ID}
+    AND ${clan.id} = ${user.clanId} AND ${clan.leaderId} = ${leaderId}
+    AND (${war.id} IS NULL OR (${village.type} = 'VILLAGE' AND ${village.id} <> ${VILLAGE_SYNDICATE_ID} AND ${clan.hasHideout} = FALSE))
+`);
 
 /** Build the `warKill` insert for `updateWars`. */
 export const insertWarKillForUpdateWars = (

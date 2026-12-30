@@ -53,6 +53,41 @@ const tavernCount = () => {
     ?.notificationCount;
 };
 
+it("hides an ally's location and buildings while both World War sides are alive", () => {
+  const host = { villageId: "host", warHealth: 100, eliminatedAt: null };
+  const user = {
+    userId: "visitor",
+    sector: 2,
+    longitude: 1,
+    latitude: 2,
+    village: { sector: 1 },
+    villageId: "guest",
+    activeWars: [
+      {
+        type: "WORLD_WAR",
+        status: "ACTIVE",
+        participants: [{ ...host, villageId: "guest" }, host],
+      },
+    ],
+  };
+  vi.spyOn(context, "useUserDataSelector").mockImplementation(
+    (select) => ({ data: select(user as never) }) as never,
+  );
+  vi.spyOn(sector, "useSectorVillage").mockReturnValue({
+    sectorVillage: {
+      id: "host",
+      relationshipA: [{ villageIdA: "host", villageIdB: "guest", status: "ALLY" }],
+      structures: [{ id: "arena", route: "/battlearena", longitude: 1, latitude: 2 }],
+    },
+  } as never);
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+  const { result, rerender } = renderHook(() => useGameMenu());
+  expect(result.current.location).toBeUndefined();
+  host.warHealth = 0;
+  rerender();
+  expect(result.current.location?.href).toBe("/battlearena");
+});
+
 it("counts new tavern messages on the menu's Tavern entry", () => {
   store.set(chatTavernActivityAtom, { global: 3, akikaze: 2 });
   store.set(chatMentionsAtom, { global: 1 });

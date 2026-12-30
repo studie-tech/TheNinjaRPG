@@ -59,6 +59,7 @@ import type { EncounterWaveState } from "@/libs/combat/encounters";
 import type { DungeonBattleState } from "@/libs/dungeon";
 import type { Fortification } from "@/libs/fortify";
 import type { TerrainHex } from "@/libs/hexgrid";
+import type { WarParticipantLike } from "@/libs/objectiveWar";
 import type {
   CharacterAnimations,
   SpriteAnimationEvent,
@@ -78,12 +79,17 @@ import type { CoordinateTargeting } from "@/validators/coordinateTargeting";
 import type { HuntingBattleState, HuntingReceipt } from "@/validators/hunting";
 import type { MethodSize } from "@/validators/methodSize";
 import type { CombatLesson, QuestTrackerType } from "@/validators/objectives";
+import type { WarObjectiveState } from "@/validators/war";
 import type { DmgConfig } from "./constants";
 
 export type BattleWar = War & {
   mercenaryWarIds?: Record<string, string>;
   warMercenaries?: { userId: string; sideVillageId: string }[];
   warAllies: { villageId: string; supportVillageId: string }[];
+  participants?: WarParticipantLike[];
+  warObjectives?: WarObjectiveState[];
+  /** Open hunt at PvP initiation. Settlement rechecks the window in its guarded write. */
+  warCypherHunts?: { id: string }[];
   attackerVillage: { name: string; sector?: number } | null;
   defenderVillage: { name: string; sector?: number } | null;
 };
@@ -566,6 +572,17 @@ export type ExtraState = {
    * are allowed. Content filtering only; rewards and war scoring ignore it.
    */
   aiEncounter?: true;
+  /** Active Cypher Hunt boss snapshot frozen at RAID initiation for persistent HP & race settlement. */
+  cypherBoss?: {
+    huntId: string;
+    warId: string;
+    sideVillageId: string;
+    isAttacker: boolean;
+    isWorldWar?: boolean;
+    initialBossHp: number;
+    /** The server can close this exact lobby even if publishing the battle ID fails. */
+    queueClaim?: { teamId: string; claimId: string };
+  };
   /** Private event/competitor snapshot frozen at initiation for write-only strategic settlement. */
   territoryWar?: TerritoryBattleState;
   /** Caravan or trade route marker fight, settled once from this snapshot. */
@@ -625,6 +642,12 @@ export type ExtraState = {
   // Ranked PvP: top Legend LP values for Sannin determination (loaded at initiation)
   topPlayersLP?: number[];
 };
+
+/** Cypher boss identity supplied before the initiating battle reads its starting HP. */
+export type CypherBossInput = Omit<
+  NonNullable<ExtraState["cypherBoss"]>,
+  "initialBossHp" | "queueClaim"
+>;
 
 // Create type for battle, which contains information on user current state
 export type CompleteBattle = {

@@ -31,9 +31,11 @@ import {
   villageStructure,
   war,
   warAlly,
+  warCypherHunt,
 } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import { fetchActiveWar, fetchEndedWars } from "@/queries/war";
+import { clearEliminatedParticipantUserState } from "@/queries/worldWar";
 import { shrineRouter } from "@/server/api/routers/shrine";
 import { villageRouter } from "@/server/api/routers/village";
 import { fetchActiveWars, warRouter } from "@/server/api/routers/war";
@@ -193,6 +195,7 @@ describeWithDatabase("guarded war settlement and delivery", () => {
       userRequest,
       villageStructure,
       warAlly,
+      warCypherHunt,
       war,
       village,
     );
@@ -223,7 +226,24 @@ describeWithDatabase("guarded war settlement and delivery", () => {
       image: "",
       villageId: "ally",
     });
+    await db.insert(warCypherHunt).values({
+      id: "open-hunt",
+      warId,
+      startsAt: start,
+      endsAt: new Date(Date.now() + 3600000),
+    });
+    await db.insert(mpvpBattleQueue).values({
+      id: "hunt-q",
+      battleType: "CYPHER_HUNT",
+      attackerEntityId: "open-hunt",
+      defenderEntityId: "attacker",
+      sector: 201,
+    });
     const ended = await handleWarEnd(await snapshot(db), db);
+    expect((await db.query.warCypherHunt.findFirst())?.resolvedAt).toEqual(
+      ended.endedAt,
+    );
+    expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(0);
     expect(ended.status).toBe("ATTACKER_VICTORY");
     expect(ended.endedAt!.getTime()).toBe(start.getTime() + 7 * 86400000);
     expect(ended.attackerWarHealth).toBe(7900);
@@ -354,6 +374,7 @@ describeWithDatabase("guarded war settlement and delivery", () => {
   it("pays the winning side once across concurrent claims and stale retries, without transactions", async () => {
     const db = await seed();
     await addAlly(db);
+    await insertUsers([{ userId: "ally-user", username: "Ally", villageId: "ally" }]);
     await db.insert(warAlly).values({
       id: "losing-membership",
       warId,
@@ -382,14 +403,12 @@ describeWithDatabase("guarded war settlement and delivery", () => {
     expect(await balance(db, "other")).toBe(tokens);
     const announcements = await db.select().from(notification);
     expect(announcements).toHaveLength(1);
-    expect(
-      (await db.select().from(userData)).every(
-        (user) =>
-          user.unreadNotifications === 1 &&
-          user.unreadNotificationIds.length === 1 &&
-          user.unreadNotificationIds[0] === announcements[0]?.id,
-      ),
-    ).toBe(true);
+    for (const user of await db.select().from(userData)) {
+      const expectedIds =
+        user.villageId === "ally" ? [] : announcements.map((n) => n.id);
+      expect(user.unreadNotifications).toBe(expectedIds.length);
+      expect(user.unreadNotificationIds).toEqual(expectedIds);
+    }
     expect(await savedWar(db)).toMatchObject({
       settlementPending: false,
       settlement: { boostsDelivered: true, structuresDelivered: true, notified: true },
@@ -958,10 +977,61 @@ describeWithDatabase("guarded war settlement and delivery", () => {
       }
     });
 
-  it("retains participation in an unrelated active war", async () => {
+  it("limits elimination cleanup to active timers and missions for the eliminated war", async () => {
+    const db = await seed("WORLD_WAR");
+    const mission = {
+      id: "attempt",
+      warId,
+      questId: "quest",
+      objectiveId: "target",
+      villageId: "defender",
+      sideVillageId: "defender",
+      sector: sectorId,
+      task: "espionage" as const,
+      value: 1,
+      endsAt: new Date().toISOString(),
+    };
+    await insertUsers([
+      {
+        userId: "expired",
+        username: "expired",
+        villageId: "defender",
+        warMission: mission,
+      },
+      {
+        userId: "active",
+        username: "active",
+        villageId: "defender",
+        warMission: { ...mission, warId: "unrelated" },
+        warParticipantUntil: new Date(Date.now() + 86_400_000),
+      },
+    ]);
+    const result = await clearEliminatedParticipantUserState(db, warId, "defender");
+    expect(result.rowsAffected).toBe(2);
+    const rows = await db.query.userData.findMany({
+      columns: { userId: true, warParticipantUntil: true, warMission: true },
+      where: eq(userData.villageId, "defender"),
+    });
+    expect(rows.find((row) => row.userId === "expired")?.warMission).toBeNull();
+    expect(rows.find((row) => row.userId === "active")).toMatchObject({
+      warParticipantUntil: new Date(0),
+      warMission: { warId: "unrelated" },
+    });
+  });
+
+  it("retains expired timers and participation in an unrelated active war", async () => {
     const db = await seed();
     const until = new Date(Date.now() + 86_400_000);
     await db.update(userData).set({ warParticipantUntil: until });
+    const expired = new Date(Date.now() - 86_400_000);
+    await insertUsers([
+      {
+        userId: "expired",
+        username: "expired",
+        villageId: "defender",
+        warParticipantUntil: expired,
+      },
+    ]);
     await db.insert(war).values({
       id: "other-war",
       type: "SECTOR_WAR",
@@ -971,20 +1041,15 @@ describeWithDatabase("guarded war settlement and delivery", () => {
       defenderVillageId: "other",
     });
     await handleWarEnd(await snapshot(db), db);
-    expect(
-      (
-        await db.query.userData.findFirst({
-          where: eq(userData.userId, "attacker-user"),
-        })
-      )?.warParticipantUntil,
-    ).toEqual(until);
-    expect(
-      (
-        await db.query.userData.findFirst({
-          where: eq(userData.userId, "defender-user"),
-        })
-      )?.warParticipantUntil.getTime(),
-    ).toBe(0);
+    const rows = await db.query.userData.findMany({
+      columns: { userId: true, warParticipantUntil: true },
+      orderBy: userData.userId,
+    });
+    expect(rows).toEqual([
+      { userId: "attacker-user", warParticipantUntil: until },
+      { userId: "defender-user", warParticipantUntil: new Date(0) },
+      { userId: "expired", warParticipantUntil: expired },
+    ]);
   });
 
   it("a failed shrine claim leaves tokens intact; overlapping requests charge once", async () => {
@@ -1238,6 +1303,10 @@ describeWithDatabase("guarded war settlement and delivery", () => {
   for (const waitForLock of [false, true])
     it(`cleans preclaim shrine queues and quests ${waitForLock ? "while the terminal update waits on a row lock" : "before the terminal update"}`, async () => {
       const db = await seed("SECTOR_WAR");
+      await db
+        .update(userData)
+        .set({ sector: sectorId })
+        .where(eq(userData.userId, "attacker-user"));
       stubUser(db, "attacker-user", { village: true });
       const trigger = spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
       const connection = waitForLock

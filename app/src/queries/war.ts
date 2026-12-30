@@ -33,6 +33,7 @@ import {
   FACTION_RAID_TARGET_COOLDOWN_HOURS,
   IMG_AVATAR_DEFAULT,
   OBJECTIVE_WAR_ATTACKER_COOLDOWN_DAYS,
+  OBJECTIVE_WAR_DEFAULTS,
   OBJECTIVE_WAR_DEFEAT_PENALTY_LEVELS,
   OBJECTIVE_WAR_DEFENDER_COOLDOWN_DAYS,
   TERR_BOT_ID,
@@ -54,6 +55,7 @@ import {
   WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
   WAR_WINNING_BOOST_REGEN_PERC,
   WAR_WINNING_BOOST_TRAINING_PERC,
+  type WarType,
 } from "@/drizzle/constants";
 import {
   actionLog,
@@ -71,18 +73,41 @@ import {
   village,
   villageElderVote,
   villageStructure,
+  type War,
   type WarAlly,
+  type WarParticipant,
   war,
   warActionReceipt,
   warAlly,
   warCamp,
   warContribution,
+  warCypherHunt,
+  warCypherHuntParticipant,
   warKill,
   warMercenary,
+  warObjective,
+  warParticipant,
 } from "@/drizzle/schema";
+import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
-import { announcementDeliverySet } from "@/queries/notifications";
+import { insertValuesWhere, staleBattleClaim } from "@/queries/concurrency";
+import {
+  ANNOUNCEMENT_SELECT_BATCH_SIZE,
+  announcementDeliverySet,
+  listAnnouncementRecipientBatch,
+} from "@/queries/notifications";
+import {
+  activeCypherHuntSql,
+  activeWorldWarWhere,
+  cypherHuntTargetSql,
+  livingWorldWarParticipantWhere,
+  pendingWarStep,
+  stepReceipt,
+  villageExists,
+  villageNotFrozenByWorldWar,
+  worldWarDayKills,
+} from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { DAY_S, secondsFromDate, secondsFromNow } from "@/utils/time";
@@ -139,16 +164,26 @@ export const listGameSettingForFetchWarRules = (client: Pick<DrizzleClient, "que
     ),
   });
 
-/** Build the `warActionReceipt` insert for `applyObjectiveWarAction`. */
+/** Claim a war action once, including its applied deltas when calculated under lock. */
 export const insertWarActionReceiptForApplyObjectiveWarAction = (
   client: Pick<DrizzleClient, "insert">,
   action: { id: string },
   activeWar: { id: string },
+  values?: Omit<typeof warActionReceipt.$inferInsert, "id" | "warId">,
 ) =>
   client
     .insert(warActionReceipt)
     .ignore()
-    .values({ id: action.id, warId: activeWar.id });
+    .values({ ...values, id: action.id, warId: activeWar.id });
+
+/** Release this transaction's unused receipt when another raid already closed the hunt. */
+export const deleteUnappliedCypherReceipt = (
+  client: Pick<DrizzleClient, "delete">,
+  id: string,
+) =>
+  client
+    .delete(warActionReceipt)
+    .where(and(eq(warActionReceipt.id, id), eq(warActionReceipt.applied, false)));
 
 /** Build the `warContribution` insert for `applyObjectiveWarAction`, updating duplicate keys. */
 export const insertWarContributionForApplyObjectiveWarAction = (
@@ -252,7 +287,26 @@ const actorMayAct = (
       ),
   );
 
-/** Execute the database statement for `applyObjectiveWarAction`. */
+/** Bind two-sided war actions and Cypher Boss rewards to the acting side's columns. */
+export const getObjectiveWarColumns = (isAttacker: boolean) => {
+  const own = isAttacker ? "attacker" : "defender";
+  const enemy = isAttacker ? "defender" : "attacker";
+  return {
+    ownHp: war[`${own}WarHealth`],
+    ownMax: war[`${own}WarHealthMax`],
+    enemyHp: war[`${enemy}WarHealth`],
+    spyPath: `$.${own}Espionage`,
+    campScore: warCamp[`${own}Score`],
+    progress: warCypherHunt[`${own}Progress`],
+    decryptedAt: warCypherHunt[`${own}DecryptedAt`],
+    bossHp: warCypherHunt[`${own}BossCurrentHealth`],
+    enemyDecryptedAt: warCypherHunt[`${enemy}DecryptedAt`],
+    enemyBossHp: warCypherHunt[`${enemy}BossCurrentHealth`],
+    enemyBossMaxHp: warCypherHunt[`${enemy}BossMaxHealth`],
+  } as const;
+};
+
+/** Apply the claimed war deltas and any camp or Cypher Hunt progress in one update. */
 export const executeRowsForApplyObjectiveWarAction = (
   client: Pick<DrizzleClient, "execute">,
   action: {
@@ -260,28 +314,25 @@ export const executeRowsForApplyObjectiveWarAction = (
     userId: string;
     camp?: undefined | import("@/drizzle/schema").WarCamp;
     espionage?: undefined | number;
+    cypherHuntId?: undefined | string;
+    cypherProgress?: undefined | number;
+    cypherEnemyBossHealPercent?: undefined | number;
   },
   objective: undefined | import("@/validators/war").WarObjectiveState,
-  enemyHp:
-    | typeof import("@/drizzle/schema").war["attackerWarHealth"]
-    | typeof import("@/drizzle/schema").war["defenderWarHealth"],
-  ownHp:
-    | typeof import("@/drizzle/schema").war["attackerWarHealth"]
-    | typeof import("@/drizzle/schema").war["defenderWarHealth"],
-  ownMax:
-    | typeof import("@/drizzle/schema").war["attackerWarHealthMax"]
-    | typeof import("@/drizzle/schema").war["defenderWarHealthMax"],
+  columns: ReturnType<typeof getObjectiveWarColumns>,
   path: string,
   hp: SQL<unknown>,
-  spyPath: "$.attackerEspionage" | "$.defenderEspionage",
-  isAttacker: false | true,
   activeWar: { id: string },
-) =>
-  client.execute(sql`
+) => {
+  const { enemyHp, ownHp, ownMax, spyPath, campScore } = columns;
+  const { progress, decryptedAt, enemyDecryptedAt, enemyBossHp, enemyBossMaxHp } =
+    columns;
+  return client.execute(sql`
       UPDATE ${war} INNER JOIN ${warActionReceipt} ON ${warActionReceipt.id} = ${action.id}
       INNER JOIN ${warContribution} ON ${warContribution.warId} = ${war.id} AND ${warContribution.userId} = ${action.userId}
       ${objective ? sql`LEFT JOIN ${sector} ON ${sector.sector} = ${objective.sector} AND ${sector.villageId} = ${objective.villageId}` : sql``}
       ${action.camp ? sql`INNER JOIN ${warCamp} ON ${warCamp.id} = ${action.camp.id} AND ${warCamp.warId} = ${war.id}` : sql``}
+      ${action.cypherHuntId ? sql`LEFT JOIN ${warCypherHunt} ON ${warCypherHunt.id} = ${action.cypherHuntId} AND ${warCypherHunt.warId} = ${war.id}` : sql``}
       SET ${warContribution.damage} = ${warContribution.damage} + ${warActionReceipt.damage},
           ${warContribution.recovery} = ${warContribution.recovery} + ${warActionReceipt.recovery},
           ${enemyHp} = GREATEST(${enemyHp} - ${warActionReceipt.damage}, 0),
@@ -294,9 +345,12 @@ export const executeRowsForApplyObjectiveWarAction = (
               : sql``
           }
           ${action.espionage ? sql`, ${war.objectiveState} = JSON_SET(${war.objectiveState}, ${spyPath}, LEAST(${WAR_ESPIONAGE_TARGET}, CAST(JSON_EXTRACT(${war.objectiveState}, ${spyPath}) AS UNSIGNED) + ${action.espionage}))` : sql``}
-          ${action.camp ? sql`, ${isAttacker ? warCamp.attackerScore : warCamp.defenderScore} = ${isAttacker ? warCamp.attackerScore : warCamp.defenderScore} + ${WAR_CAMP_SCORE_PER_WIN}` : sql``}
+          ${action.camp ? sql`, ${campScore} = ${campScore} + ${WAR_CAMP_SCORE_PER_WIN}` : sql``}
+          ${action.cypherHuntId && action.cypherProgress ? sql`, ${progress} = CASE WHEN ${activeCypherHuntSql()} AND ${decryptedAt} IS NULL THEN LEAST(${cypherHuntTargetSql()}, ${progress} + ${action.cypherProgress}) ELSE ${progress} END` : sql``}
+          ${action.cypherHuntId && action.cypherEnemyBossHealPercent ? sql`, ${enemyBossHp} = CASE WHEN ${activeCypherHuntSql()} AND ${enemyDecryptedAt} IS NOT NULL AND ${enemyBossHp} > 0 THEN LEAST(${enemyBossMaxHp}, ${enemyBossHp} + CEIL(${enemyBossMaxHp} * ${action.cypherEnemyBossHealPercent} / 100)) ELSE ${enemyBossHp} END` : sql``}
       WHERE ${war.id} = ${activeWar.id} AND ${warActionReceipt.applied} = TRUE
     `);
+};
 
 /** Execute the database statement for `applyObjectiveWarAction`. */
 export const executeRowsForApplyObjectiveWarAction2 = (
@@ -363,7 +417,7 @@ export const listWarCampForSettleObjectiveWarSchedule = (
 export const listWarCampForSyncWarCamps = (client: Pick<DrizzleClient, "query">) =>
   client.query.warCamp.findMany({ where: isNull(warCamp.resolvedAt) });
 
-/** List when each given war's latest camp closes, so `syncWarCamps` can schedule the next one. */
+/** List when each given war's latest camp closes, so `syncWarCamps` can schedule the next event. */
 export const listLatestWarCampEnds = (
   client: Pick<DrizzleClient, "select">,
   warIds: string[],
@@ -377,9 +431,27 @@ export const listLatestWarCampEnds = (
     .where(inArray(warCamp.warId, warIds))
     .groupBy(warCamp.warId);
 
-/** Build the `sector` listing for `syncWarCamps`. */
+/** List when each given war's latest Cypher Hunt closes, so `syncWarCamps` can schedule the next event. */
+export const listLatestWarCypherHuntEnds = (
+  client: Pick<DrizzleClient, "select">,
+  warIds: string[],
+) =>
+  client
+    .select({
+      warId: warCypherHunt.warId,
+      // A boss kill closes the hunt early. Delayed expiry cleanup cannot extend it.
+      endsAt:
+        sql<Date>`MAX(LEAST(${warCypherHunt.endsAt}, COALESCE(${warCypherHunt.resolvedAt}, ${warCypherHunt.endsAt})))`.mapWith(
+          warCypherHunt.endsAt,
+        ),
+    })
+    .from(warCypherHunt)
+    .where(inArray(warCypherHunt.warId, warIds))
+    .groupBy(warCypherHunt.warId);
+
+/** Load sector ownership for War Camp and Cypher Hunt placement. */
 export const listSectorForSyncWarCamps = (client: Pick<DrizzleClient, "query">) =>
-  client.query.sector.findMany();
+  client.query.sector.findMany({ columns: { sector: true, villageId: true } });
 
 /** Build the `userData` listing, selecting only `userId`, using predicates on `isAi` and `isWarCamp`. */
 export const listWarCampAiUserIds = (client: Pick<DrizzleClient, "query">) =>
@@ -388,7 +460,26 @@ export const listWarCampAiUserIds = (client: Pick<DrizzleClient, "query">) =>
     where: and(eq(userData.isAi, true), eq(userData.isWarCamp, true)),
   });
 
-/** Execute the database statement for `syncWarCamps`. */
+/** The hourly and minute schedulers can race for a war window or a destination. */
+const warEventAvailable = (startsAt: Date, endsAt: Date, sectors: number[]) => {
+  const camp = alias(warCamp, "existingCamp");
+  const hunt = alias(warCypherHunt, "existingCypher");
+  return sql`NOT EXISTS (
+    SELECT 1 FROM ${warCamp} existingCamp
+    WHERE ${camp.startsAt} < ${endsAt} AND ${camp.endsAt} > ${startsAt}
+      AND (${camp.warId} = ${war.id}
+        OR (${camp.resolvedAt} IS NULL AND ${inArray(camp.sector, sectors)}))
+  ) AND NOT EXISTS (
+    SELECT 1 FROM ${warCypherHunt} existingCypher
+    WHERE ${hunt.startsAt} < ${endsAt} AND ${hunt.endsAt} > ${startsAt}
+      AND (${hunt.resolvedAt} IS NULL OR ${hunt.resolvedAt} > ${startsAt})
+      AND (${hunt.warId} = ${war.id}
+        OR (${hunt.resolvedAt} IS NULL
+          AND (${inArray(hunt.attackerSector, sectors)} OR ${inArray(hunt.defenderSector, sectors)})))
+  )`;
+};
+
+/** Insert a camp only while combat is active and its sector is available. */
 export const executeRowsForSyncWarCamps = (
   client: Pick<DrizzleClient, "execute">,
   w: { id: string },
@@ -397,13 +488,222 @@ export const executeRowsForSyncWarCamps = (
   guardianId: string,
   startsAt: Date,
   endsAt: Date,
-) =>
-  client.execute(sql`
+) => {
+  return client.execute(sql`
           INSERT IGNORE INTO ${warCamp} (id, warId, sector, guardianId, startsAt, endsAt)
           SELECT ${`${w.id}:${dueAt.getTime()}`}, ${war.id}, ${selectedSector}, ${guardianId}, ${startsAt}, ${endsAt}
           FROM ${war} WHERE ${war.id} = ${w.id} AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
             AND ${objectiveWarCombatGuard()}
+            AND ${warEventAvailable(startsAt, endsAt, [selectedSector])}
         `);
+};
+
+/** Build the `userData` listing of Cypher Boss AIs with their max health. */
+export const listCypherBossAis = (client: Pick<DrizzleClient, "query">) =>
+  client.query.userData.findMany({
+    columns: { userId: true, maxHealth: true },
+    where: and(eq(userData.isAi, true), eq(userData.isCypherBoss, true)),
+  });
+
+/** Build the `village` sector listing so timed events avoid village home sectors. */
+export const listVillageSectorsForSyncWarEvents = (
+  client: Pick<DrizzleClient, "query">,
+) => client.query.village.findMany({ columns: { sector: true } });
+
+const recoverableCypherQueue = () =>
+  and(
+    eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+    or(isNull(mpvpBattleQueue.battleId), staleBattleClaim()),
+  );
+
+/** Include closed hunts with stranded lobbies so failed cleanup is retried on the next tick. */
+export const listWarCypherHuntForSync = (
+  client: Pick<DrizzleClient, "query" | "select">,
+) =>
+  client.query.warCypherHunt.findMany({
+    where: or(
+      isNull(warCypherHunt.resolvedAt),
+      inArray(
+        warCypherHunt.id,
+        client
+          .select({ huntId: mpvpBattleQueue.attackerEntityId })
+          .from(mpvpBattleQueue)
+          .where(recoverableCypherQueue()),
+      ),
+    ),
+  });
+
+/** Insert at most one Cypher Hunt per war and due time, never overlapping an existing event. */
+export const executeRowsForSyncWarCypherHunts = (
+  client: Pick<DrizzleClient, "execute">,
+  w: { id: string },
+  dueAt: Date,
+  attackerSector: number,
+  defenderSector: number,
+  attackerBoss: { userId: string; maxHealth: number },
+  defenderBoss: { userId: string; maxHealth: number },
+  startsAt: Date,
+  endsAt: Date,
+) => {
+  const attackerHp = Math.max(1, Math.round(attackerBoss.maxHealth));
+  const defenderHp = Math.max(1, Math.round(defenderBoss.maxHealth));
+  return client.execute(sql`
+          INSERT IGNORE INTO ${warCypherHunt} (
+            id, warId, startsAt, endsAt,
+            attackerSector, defenderSector,
+            attackerBossId, defenderBossId,
+            attackerBossMaxHealth, attackerBossCurrentHealth,
+            defenderBossMaxHealth, defenderBossCurrentHealth
+          )
+          SELECT ${`${w.id}:${dueAt.getTime()}`}, ${war.id}, ${startsAt}, ${endsAt},
+            ${attackerSector}, ${defenderSector},
+            ${attackerBoss.userId}, ${defenderBoss.userId},
+            ${attackerHp}, ${attackerHp},
+            ${defenderHp}, ${defenderHp}
+          FROM ${war} WHERE ${war.id} = ${w.id} AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
+            AND ${objectiveWarCombatGuard()}
+            AND ${warEventAvailable(startsAt, endsAt, [attackerSector, defenderSector])}
+        `);
+};
+
+/** World War hunt sectors live on participant rows, so the shell reserves only the war window. */
+export const insertWorldWarCypherHunt = (
+  client: Pick<DrizzleClient, "execute">,
+  warId: string,
+  startsAt: Date,
+  endsAt: Date,
+  dueAt = startsAt,
+) =>
+  client.execute(sql`
+    INSERT IGNORE INTO ${warCypherHunt} (id, warId, startsAt, endsAt)
+    SELECT ${`${warId}:${dueAt.getTime()}`}, ${war.id}, ${startsAt}, ${endsAt}
+    FROM ${war}
+    WHERE ${war.id} = ${warId}
+      AND ${war.type} = 'WORLD_WAR'
+      AND ${objectiveWarOpenSql()}
+      AND ${warEventAvailable(startsAt, endsAt, [])}
+  `);
+
+/** Close expired Cypher Hunts without awarding a winner. */
+export const executeRowsForResolveDueCypherHunts = (
+  client: Pick<DrizzleClient, "execute">,
+  huntIds: string[],
+) =>
+  client.execute(sql`
+    UPDATE ${warCypherHunt}
+    SET ${warCypherHunt.resolvedAt} = SYSDATE(3)
+    WHERE ${inArray(warCypherHunt.id, huntIds)}
+      AND ${warCypherHunt.resolvedAt} IS NULL
+      AND ${warCypherHunt.endsAt} <= SYSDATE(3)
+  `);
+
+/** Atomically unveil a side's Cypher Boss sector once its encryption reaches the target. */
+export const executeRowsForDecryptCypherHunt = (
+  client: Pick<DrizzleClient, "execute">,
+  huntId: string,
+  warId: string,
+  isAttacker: boolean,
+) => {
+  const { progress, decryptedAt } = getObjectiveWarColumns(isAttacker);
+  return client.execute(sql`
+    UPDATE ${warCypherHunt} INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
+    SET ${decryptedAt} = SYSDATE(3)
+    WHERE ${warCypherHunt.id} = ${huntId}
+      AND ${war.id} = ${warId}
+      AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
+      AND ${objectiveWarCombatGuard()}
+      AND ${activeCypherHuntSql()}
+      AND ${progress} >= ${cypherHuntTargetSql()}
+      AND ${decryptedAt} IS NULL
+  `);
+};
+
+/**
+ * Freeze clamped Cypher Boss kill rewards while holding the war and hunt locks.
+ * Captures `captured = TRUE` only when this battle's damage drops the side's boss to 0 HP.
+ */
+export const executeClaimCypherBossBattleResult = (
+  client: Pick<DrizzleClient, "execute">,
+  receiptId: string,
+  huntId: string,
+  warId: string,
+  isAttacker: boolean,
+  totalDamage: number,
+) => {
+  const { enemyHp, ownHp, ownMax, bossHp, decryptedAt } =
+    getObjectiveWarColumns(isAttacker);
+  const willKill = sql`(${bossHp} <= ${totalDamage})`;
+  const cypherDamage = sql`COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntDamage') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntDamage})`;
+  const cypherHealing = sql`COALESCE(CAST(JSON_EXTRACT(${war.rules}, '$.cypherHuntHealing') AS UNSIGNED), ${OBJECTIVE_WAR_DEFAULTS.cypherHuntHealing})`;
+  const rewardDamage = sql`CASE WHEN ${willKill} THEN LEAST(${enemyHp}, ${cypherDamage}) ELSE 0 END`;
+  const rewardHealing = sql`CASE WHEN ${willKill} THEN LEAST(${ownMax} - ${ownHp}, ${cypherHealing}) ELSE 0 END`;
+  return client.execute(sql`
+    UPDATE ${war}
+    INNER JOIN ${warActionReceipt} ON ${warActionReceipt.id} = ${receiptId}
+    INNER JOIN ${warCypherHunt} ON ${warCypherHunt.id} = ${huntId} AND ${warCypherHunt.warId} = ${war.id}
+    SET ${war.id} = ${war.id},
+        ${warActionReceipt.applied} = TRUE,
+        ${warActionReceipt.damage} = ${rewardDamage},
+        ${warActionReceipt.recovery} = ${rewardHealing},
+        ${warActionReceipt.captured} = ${willKill}
+    WHERE ${war.id} = ${warId}
+      AND ${war.endedAt} IS NULL AND ${war.status} = 'ACTIVE'
+      AND ${objectiveWarCombatGuard()}
+      AND ${warActionReceipt.applied} = FALSE
+      AND ${activeCypherHuntSql()}
+      AND ${decryptedAt} IS NOT NULL
+      AND ${bossHp} > 0
+  `);
+};
+
+/** Apply the claimed Cypher Boss HP deduction and, on killing blow, close the race and pay war HP. */
+export const executeApplyCypherBossBattleResult = (
+  client: Pick<DrizzleClient, "execute">,
+  receiptId: string,
+  huntId: string,
+  warId: string,
+  sideVillageId: string,
+  isAttacker: boolean,
+  totalDamage: number,
+) => {
+  const { enemyHp, ownHp, ownMax, bossHp } = getObjectiveWarColumns(isAttacker);
+  return client.execute(sql`
+    UPDATE ${war}
+    INNER JOIN ${warActionReceipt} ON ${warActionReceipt.id} = ${receiptId}
+    INNER JOIN ${warCypherHunt} ON ${warCypherHunt.id} = ${huntId} AND ${warCypherHunt.warId} = ${war.id}
+    SET ${bossHp} = GREATEST(${bossHp} - ${totalDamage}, 0),
+        ${warCypherHunt.winnerVillageId} = CASE WHEN ${warActionReceipt.captured} THEN ${sideVillageId} ELSE ${warCypherHunt.winnerVillageId} END,
+        ${warCypherHunt.resolvedAt} = CASE WHEN ${warActionReceipt.captured} THEN SYSDATE(3) ELSE ${warCypherHunt.resolvedAt} END,
+        ${enemyHp} = GREATEST(${enemyHp} - ${warActionReceipt.damage}, 0),
+        ${ownHp} = LEAST(${ownHp} + ${warActionReceipt.recovery}, ${ownMax})
+    WHERE ${war.id} = ${warId} AND ${warActionReceipt.applied} = TRUE
+  `);
+};
+
+/** Read the frozen Cypher Boss kill receipt so contribution shares conserve the exact applied totals. */
+export const findWarActionReceiptById = (
+  client: Pick<DrizzleClient, "query">,
+  receiptId: string,
+) =>
+  client.query.warActionReceipt.findFirst({
+    where: eq(warActionReceipt.id, receiptId),
+    columns: { damage: true, recovery: true, captured: true },
+  });
+
+/** Add each participant's applied damage and recovery, including first-time zero totals. */
+export const upsertWarContributionDeltas = (
+  client: Pick<DrizzleClient, "insert">,
+  rows: { warId: string; userId: string; damage: number; recovery: number }[],
+) =>
+  client
+    .insert(warContribution)
+    .values(rows)
+    .onDuplicateKeyUpdate({
+      set: {
+        damage: sql`${warContribution.damage} + VALUES(damage)`,
+        recovery: sql`${warContribution.recovery} + VALUES(recovery)`,
+      },
+    });
 
 /** Close unconverted balances after the postwar window while retaining historical damage. */
 export const expireWarPoints = (client: DrizzleClient) =>
@@ -563,11 +863,7 @@ export const executeClaimedForHandleWarEnd = (
 export const fetchSettlementWar = (client: DrizzleClient, warId: string) =>
   client.query.war.findFirst({
     where: eq(war.id, warId),
-    with: {
-      attackerVillage: { with: { structures: true } },
-      defenderVillage: { with: { structures: true } },
-      warAllies: { where: activeWarAllyWhere(), with: { village: true } },
-    },
+    with: settlementWarRelations(),
   });
 
 /** Build the `war` listing for `resumePendingWarSettlements`, using predicates on `settlementPending`. */
@@ -623,16 +919,17 @@ export const updateWarMercenaryForFinishWarSettlement = (
     .where(and(eq(warMercenary.warId, endedWar.id), isNull(warMercenary.endedAt)));
 
 /**
- * Clear `warMission` for the war in `finishWarSettlement` and `adminEndWar`. The JSON
- * predicate has no index: a locking UPDATE over it scans and locks every UserData row and
- * deadlocks with ordinary player writes. Find the holders with a plain read, then clear
- * them by primary key, re-checking the predicate.
+ * A locking scan of the unindexed mission JSON can deadlock with ordinary player
+ * writes. Find holders with a plain read, then recheck the war IDs by primary key.
  */
-export const updateUserDataForFinishWarSettlement = async (
+export const clearWarMissionsForWars = async (
   client: Pick<DrizzleClient, "update" | "select">,
-  endedWar: { id: string },
+  warIds: string[],
 ) => {
-  const onWar = sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId')) = ${endedWar.id}`;
+  const onWar = inArray(
+    sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId'))`,
+    warIds,
+  );
   const holders = await client
     .select({ userId: userData.userId })
     .from(userData)
@@ -655,12 +952,10 @@ export const updateUserDataForFinishWarSettlement = async (
 /** Execute the database statement for `finishWarSettlement`. */
 export const executeRowsForFinishWarSettlement = (
   client: Pick<DrizzleClient, "execute">,
+  warId: string,
   boostNames: string[],
   trainBoostNames: string[],
   boostEnd: Date,
-  stepGuard: (
-    key: "boostsDelivered" | "structuresDelivered" | "notified",
-  ) => SQL<unknown>,
 ) =>
   client.execute(sql`
         UPDATE ${war} LEFT JOIN ${gameSetting} ON ${inArray(gameSetting.name, boostNames)}
@@ -668,28 +963,20 @@ export const executeRowsForFinishWarSettlement = (
           THEN CASE WHEN ${inArray(gameSetting.name, trainBoostNames)} THEN ${WAR_WINNING_BOOST_TRAINING_PERC} ELSE ${WAR_WINNING_BOOST_REGEN_PERC} END ELSE ${gameSetting.value} END,
             ${gameSetting.time} = GREATEST(${gameSetting.time}, ${boostEnd}),
             ${war.settlement} = ${stepReceipt("boostsDelivered")}
-        WHERE ${stepGuard("boostsDelivered")}
+        WHERE ${pendingWarStep(warId, "boostsDelivered")}
       `);
 
 /** Execute the database statement for `finishWarSettlement`. */
 export const executeRowsForFinishWarSettlement2 = (
   client: Pick<DrizzleClient, "execute">,
   loserId: string,
-  endedWar: {
-    type: "VILLAGE_WAR" | "SECTOR_WAR" | "WAR_RAID";
-    targetStructureRoute: string;
-    rules: null | import("@/validators/war").WarRules;
-  },
-  isDraw: false | true,
+  endedWar: Pick<War, "id" | "type" | "targetStructureRoute" | "rules">,
+  isDraw: boolean,
   winningIds: string[],
   winnerId: string,
   endedAt: Date,
   penaltyEnd: Date,
   structureEnd: Date,
-
-  stepGuard: (
-    key: "boostsDelivered" | "structuresDelivered" | "notified",
-  ) => SQL<unknown>,
 ) =>
   client.execute(sql`
         UPDATE ${war} LEFT JOIN ${villageStructure} ON
@@ -700,12 +987,16 @@ export const executeRowsForFinishWarSettlement2 = (
               WHEN ${village.lastWarEndedAt} IS NULL OR ${village.lastWarEndedAt} <= ${endedAt}
               THEN CASE WHEN ${isDraw} OR ${villageStructure.villageId} = ${loserId} THEN ${-(endedWar.rules ? (isDraw ? WAR_DRAW_PENALTY_LEVELS : OBJECTIVE_WAR_DEFEAT_PENALTY_LEVELS) : WAR_DEFEAT_STRUCTURE_PENALTY_LEVELS)} ELSE ${WAR_VICTORY_STRUCTURE_BOOST_LEVELS} END
               ELSE ${villageStructure.temporaryLevelBonus} END,
+            ${villageStructure.temporaryLevelCap} = CASE
+              WHEN ${village.lastWarEndedAt} IS NULL OR ${village.lastWarEndedAt} <= ${endedAt}
+              THEN NULL
+              ELSE ${villageStructure.temporaryLevelCap} END,
             ${villageStructure.temporaryLevelBonusExpiresAt} = CASE
               WHEN ${village.lastWarEndedAt} IS NULL OR ${village.lastWarEndedAt} <= ${endedAt}
               THEN CASE WHEN ${isDraw} OR ${villageStructure.villageId} = ${loserId} THEN ${penaltyEnd} ELSE ${structureEnd} END
               ELSE ${villageStructure.temporaryLevelBonusExpiresAt} END,
             ${war.settlement} = ${stepReceipt("structuresDelivered")}
-        WHERE ${stepGuard("structuresDelivered")}
+        WHERE ${pendingWarStep(endedWar.id, "structuresDelivered")}
       `);
 
 /** Build the `notification` insert for `finishWarSettlement`, updating duplicate keys. */
@@ -739,37 +1030,87 @@ export const deleteUserRequestForFinishWarSettlement = (
       ),
     );
 
-/** Execute the database statement for `finishWarSettlement`. */
-export const executeRowsForFinishWarSettlement3 = (
-  client: Pick<DrizzleClient, "execute">,
-  cleanupCutoff: Date,
-  receipt: { villageIds: string[] },
-) =>
-  client.execute(sql`
-        DELETE qh FROM QuestHistory qh INNER JOIN ${userData} ON qh.userId = ${userData.userId}
-        WHERE qh.questType = 'war' AND qh.completed = 0 AND qh.startedAt <= ${cleanupCutoff}
-          AND ${inArray(userData.villageId, receipt.villageIds)}
-      `);
+/**
+ * Mission Hall attempts have no war ID. Immediate cleanup uses the database
+ * time after waiting on locks. Retried settlement keeps its original cutoff
+ * so a quest accepted in a subsequent war survives.
+ */
+export const deleteUnfinishedWarQuests = (
+  client: Pick<DrizzleClient, "execute" | "select">,
+  scope: { villageIds: string[]; includeActiveAlliesOf?: string[] },
+  cleanupCutoff?: Date,
+) => {
+  const members = inArray(userData.villageId, scope.villageIds);
+  const allies = scope.includeActiveAlliesOf
+    ? client
+        .select({ villageId: warAlly.villageId })
+        .from(warAlly)
+        .where(
+          and(
+            inArray(warAlly.warId, scope.includeActiveAlliesOf),
+            activeWarAllyWhere(),
+          ),
+        )
+    : undefined;
+  return client.execute(sql`
+    DELETE qh FROM QuestHistory qh INNER JOIN ${userData} ON qh.userId = ${userData.userId}
+    WHERE qh.questType = 'war' AND qh.completed = 0
+      AND qh.startedAt <= ${cleanupCutoff ?? sql`CURRENT_TIMESTAMP(3)`}
+      AND ${allies ? or(members, inArray(userData.villageId, allies)) : members}
+  `);
+};
 
-/** Execute the database statement for `finishWarSettlement`. */
-export const executeRowsForFinishWarSettlement4 = (
-  client: Pick<DrizzleClient, "execute">,
-  endedWar: { attackerVillageId: string; defenderVillageId: string },
-
-  stepGuard: (
-    key: "boostsDelivered" | "structuresDelivered" | "notified",
-  ) => SQL<unknown>,
+/** Read only the boundary key. Ranges cover all rows so even nonmembers scanned by a write stay bounded. */
+export const findWarAnnouncementRangeEnd = (
+  client: Pick<DrizzleClient, "select">,
+  afterUserId?: string,
 ) =>
-  client.execute(sql`
+  listAnnouncementRecipientBatch(client, afterUserId ?? "", false, 1).offset(
+    ANNOUNCEMENT_SELECT_BATCH_SIZE - 1,
+  );
+
+type WarAnnouncementRange = {
+  afterUserId?: string;
+  throughUserId?: string;
+};
+
+const warAnnouncementRecipients = (
+  villageIds: string[],
+  range?: WarAnnouncementRange,
+) =>
+  and(
+    inArray(userData.villageId, villageIds),
+    range?.afterUserId !== undefined
+      ? gt(userData.userId, range.afterUserId)
+      : undefined,
+    range?.throughUserId !== undefined
+      ? lte(userData.userId, range.throughUserId)
+      : undefined,
+  );
+
+/** Advance the settlement receipt with each delivery, including a final range with no recipients. */
+export const markWarSettlementNotified = (
+  client: Pick<DrizzleClient, "execute">,
+  warId: string,
+  villageIds: string[],
+  range?: WarAnnouncementRange,
+) => {
+  const receipt =
+    range?.throughUserId !== undefined
+      ? sql`JSON_SET(${war.settlement}, '$.notificationCursor', ${range.throughUserId})`
+      : sql`JSON_REMOVE(${stepReceipt("notified")}, '$.notificationCursor')`;
+  return client.execute(sql`
       UPDATE ${war} INNER JOIN ${notification} ON ${notification.warId} = ${war.id}
-      LEFT JOIN ${userData} ON ${inArray(userData.villageId, [endedWar.attackerVillageId, endedWar.defenderVillageId])}
+      LEFT JOIN ${userData} ON ${warAnnouncementRecipients(villageIds, range)}
       SET ${userData.unreadNotifications} = ${userData.unreadNotifications} + 1,
           ${userData.unreadNotificationIds} = JSON_ARRAY_APPEND(${userData.unreadNotificationIds}, '$', ${notification.id}),
-          ${war.settlement} = ${stepReceipt("notified")}
-      WHERE ${stepGuard("notified")}
+          ${war.settlement} = ${receipt}
+      WHERE ${pendingWarStep(warId, "notified")}
+        AND CAST(JSON_UNQUOTE(JSON_EXTRACT(${war.settlement}, '$.notificationCursor')) AS BINARY) <=> ${range?.afterUserId ?? null}
     `);
+};
 
-/** Build the `userData` update for `finishWarSettlement`, setting `warParticipantUntil`, using predicates on `villageId`. */
+/** Expire active participation only when the village has no other ongoing war. */
 export const updateUserDataForFinishWarSettlement2 = (
   client: Pick<DrizzleClient, "update" | "select">,
   receipt: { villageIds: string[] },
@@ -780,6 +1121,7 @@ export const updateUserDataForFinishWarSettlement2 = (
     .where(
       and(
         inArray(userData.villageId, receipt.villageIds),
+        gt(userData.warParticipantUntil, sql`NOW(3)`),
         notExists(
           client
             .select({ id: war.id })
@@ -807,11 +1149,24 @@ export const updateUserDataForFinishWarSettlement2 = (
               ),
             ),
         ),
+        notExists(
+          client
+            .select({ id: warParticipant.id })
+            .from(warParticipant)
+            .innerJoin(war, eq(warParticipant.warId, war.id))
+            .where(
+              and(
+                isNull(war.endedAt),
+                livingWorldWarParticipantWhere(),
+                eq(warParticipant.villageId, userData.villageId),
+              ),
+            ),
+        ),
       ),
     );
 
-/** Execute the database statement for `finishWarSettlement`. */
-export const executeRowsForFinishWarSettlement5 = (
+/** Wake queued players while the lobby seats still identify them. */
+export const wakeWarQueueUsers = (
   client: Pick<DrizzleClient, "execute">,
   queueMatch: undefined | SQL<unknown>,
 ) =>
@@ -822,8 +1177,8 @@ export const executeRowsForFinishWarSettlement5 = (
           AND ${withoutActivityReservation()}
       `);
 
-/** Execute the database statement for `finishWarSettlement`. */
-export const executeRowsForFinishWarSettlement6 = (
+/** Remove only the ineligible seats from a claimed Cypher lobby. */
+export const deleteInvalidCypherSeats = (
   client: Pick<DrizzleClient, "execute">,
   queueMatch: undefined | SQL<unknown>,
 ) =>
@@ -832,11 +1187,31 @@ export const executeRowsForFinishWarSettlement6 = (
       WHERE ${queueMatch}
     `);
 
-/** Build the `mpvpBattleQueue` deletion for `finishWarSettlement`, using the configured predicates. */
-export const deleteMpvpBattleQueueForFinishWarSettlement = (
-  client: Pick<DrizzleClient, "delete">,
-  queueMatch: undefined | SQL<unknown>,
-) => client.delete(mpvpBattleQueue).where(queueMatch);
+/** Delete matching lobbies and all their seats, including empty lobbies. */
+export const deleteWarQueuesAndSeats = (
+  client: Pick<DrizzleClient, "execute">,
+  queueMatch: SQL | undefined,
+) =>
+  client.execute(sql`
+    DELETE ${mpvpBattleQueue}, ${mpvpBattleUser} FROM ${mpvpBattleQueue}
+    LEFT JOIN ${mpvpBattleUser} ON ${eq(mpvpBattleUser.clanBattleId, mpvpBattleQueue.id)}
+    WHERE ${queueMatch}
+  `);
+
+/** Close the admitted Cypher group whether or not its launcher published the battle. */
+export const deleteCypherBattleQueueForFinishBattle = (
+  client: Pick<DrizzleClient, "execute">,
+  battleId: string,
+  claim: { teamId: string; claimId: string },
+) =>
+  deleteWarQueuesAndSeats(
+    client,
+    and(
+      eq(mpvpBattleQueue.id, claim.teamId),
+      eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+      inArray(mpvpBattleQueue.battleId, [battleId, claim.claimId]),
+    ),
+  );
 
 /** Build the `war` update for `finishWarSettlement`, setting `settlementPending`, using predicates on `id`. */
 export const updateWarForFinishWarSettlement = (
@@ -860,11 +1235,25 @@ export const selectVillageForStartSectorWar = (
     .orderBy(asc(village.id))
     .for("update");
 
-/** Build the `war` listing for `startSectorWar`, using predicates on `status`. */
-export const listWarForStartSectorWar = (client: Pick<DrizzleClient, "query">) =>
+/** Declarations check active sides and contested sectors. Any World War blocks them outright. */
+export const listActiveWarsForDeclaration = (
+  client: Pick<DrizzleClient, "query">,
+  includeSectorWars: boolean,
+) =>
   client.query.war.findMany({
-    where: eq(war.status, "ACTIVE"),
-    with: { warAllies: { where: activeWarAllyWhere() } },
+    columns: {
+      type: true,
+      attackerVillageId: true,
+      defenderVillageId: true,
+      sector: true,
+    },
+    where: and(
+      eq(war.status, "ACTIVE"),
+      includeSectorWars ? undefined : ne(war.type, "SECTOR_WAR"),
+    ),
+    with: {
+      warAllies: { where: activeWarAllyWhere(), columns: { villageId: true } },
+    },
   });
 
 /** Build the `village` update for `startSectorWar`, setting `tokens`, using predicates on `id` and `tokens`. */
@@ -909,22 +1298,6 @@ export const insertSectorForStartSectorWar = (
     villageId: declaration.defenderVillageId,
   });
 
-/** Build the `war` listing for `startDeclaredWar`, using predicates on `status` and `type`. */
-export const listWarForStartDeclaredWar = (
-  client: Pick<DrizzleClient, "query">,
-  rules: null | import("@/validators/war").WarRules,
-) =>
-  client.query.war.findMany({
-    where: and(
-      eq(war.status, "ACTIVE"),
-      inArray(
-        war.type,
-        rules ? ["VILLAGE_WAR", "WAR_RAID", "SECTOR_WAR"] : ["VILLAGE_WAR", "WAR_RAID"],
-      ),
-    ),
-    with: { warAllies: { where: activeWarAllyWhere() } },
-  });
-
 /** Build the `sector` listing for `startDeclaredWar`, using predicates on `villageId`. */
 export const listSectorForStartDeclaredWar = (
   client: Pick<DrizzleClient, "query">,
@@ -964,7 +1337,7 @@ export const insertWarForStartDeclaredWar = (
   declaration: {
     attackerVillageId: string;
     defenderVillageId: string;
-    warType: "VILLAGE_WAR" | "SECTOR_WAR" | "WAR_RAID";
+    warType: WarType;
     targetStructureRoute: string;
   },
   rules: null | import("@/validators/war").WarRules,
@@ -1077,6 +1450,36 @@ const activeWar = alias(war, "w");
 /** Table alias for withdrawing joins, keeping its columns distinct from other participants. */
 const withdrawing = alias(village, "v");
 
+/** The World War trigger locks active wars before cancelling their pending offers. */
+export const insertWarAllyOffer = (
+  client: Pick<DrizzleClient, "execute" | "select">,
+  senderId: string,
+  receiverId: string,
+  input: { warId: string; tokenOffer: number },
+) =>
+  insertValuesWhere(
+    client,
+    userRequest,
+    {
+      id: nanoid(),
+      senderId,
+      receiverId,
+      status: "PENDING",
+      type: "WAR_ALLY",
+      value: input.tokenOffer,
+      relatedId: input.warId,
+    },
+    exists(
+      client
+        .select({ id: war.id })
+        .from(war)
+        .where(
+          and(eq(war.id, input.warId), eq(war.status, "ACTIVE"), isNull(war.endedAt)),
+        )
+        .for("share"),
+    ),
+  );
+
 /** Execute the database statement for `closeWarAllyOffer`. */
 export const executeClosedForCloseWarAllyOffer = (
   client: Pick<DrizzleClient, "execute">,
@@ -1188,7 +1591,7 @@ export const executeWithdrawnForWithdrawWarAlly = (
       AND ${activeWar.status} = 'ACTIVE' AND ${activeWar.endedAt} IS NULL AND ${withdrawing.kageId} = ${userId}
   `);
 
-/** Build the `warMercenary` selection for `fetchMercenaryWarId`, including predicates on `userId`, `status`, `endedAt`. */
+/** Return the player's contracted war ID only while the war remains open. */
 export const selectWarMercenaryForFetchMercenaryWarId = (
   client: Pick<DrizzleClient, "select">,
   userId: string,
@@ -1197,13 +1600,7 @@ export const selectWarMercenaryForFetchMercenaryWarId = (
     .select({ warId: warMercenary.warId })
     .from(warMercenary)
     .innerJoin(war, eq(war.id, warMercenary.warId))
-    .where(
-      and(
-        eq(warMercenary.userId, userId),
-        activeWarMercenaryWhere(),
-        objectiveWarOpenSql(),
-      ),
-    );
+    .where(and(eq(warMercenary.activeUserId, userId), objectiveWarOpenSql()));
 
 /** Execute the database statement for `acceptWarMercenary`. */
 export const executeRowsForAcceptWarMercenary = (
@@ -1243,33 +1640,69 @@ export const executeResultForAcceptWarMercenary = (
 /** Another war the hired player's village fights in, which makes the contract ineligible. */
 const otherWar = alias(war, "otherWar");
 
-/** Build the `war` listing for `fetchWarCampEntry`, including predicates on `id`, `warId`, `sector`. */
+/** Restrict destination checks for camps and decrypted Cypher sectors to active wars. */
 export const listWarForFetchWarCampEntry = (
   client: Pick<DrizzleClient, "query" | "select">,
   destination: number,
 ) =>
   client.query.war.findMany({
-    where: inArray(
-      war.id,
-      client
-        .select({ warId: warCamp.warId })
-        .from(warCamp)
-        .where(
-          and(
-            eq(warCamp.sector, destination),
-            isNull(warCamp.resolvedAt),
-            sql`${warCamp.startsAt} <= SYSDATE(3) AND ${warCamp.endsAt} > SYSDATE(3)`,
-          ),
+    where: and(
+      eq(war.status, "ACTIVE"),
+      isNull(war.endedAt),
+      or(
+        inArray(
+          war.id,
+          client
+            .select({ warId: warCamp.warId })
+            .from(warCamp)
+            .where(
+              and(
+                eq(warCamp.sector, destination),
+                isNull(warCamp.resolvedAt),
+                sql`${warCamp.startsAt} <= SYSDATE(3) AND ${warCamp.endsAt} > SYSDATE(3)`,
+              ),
+            ),
         ),
+        inArray(
+          war.id,
+          client
+            .select({ warId: warCypherHunt.warId })
+            .from(warCypherHunt)
+            .where(
+              and(
+                activeCypherHuntSql(),
+                or(
+                  and(
+                    eq(warCypherHunt.attackerSector, destination),
+                    isNotNull(warCypherHunt.attackerDecryptedAt),
+                  ),
+                  and(
+                    eq(warCypherHunt.defenderSector, destination),
+                    isNotNull(warCypherHunt.defenderDecryptedAt),
+                  ),
+                  inArray(
+                    warCypherHunt.id,
+                    client
+                      .select({ huntId: warCypherHuntParticipant.huntId })
+                      .from(warCypherHuntParticipant)
+                      .where(
+                        and(
+                          eq(warCypherHuntParticipant.sector, destination),
+                          isNotNull(warCypherHuntParticipant.decryptedAt),
+                        ),
+                      ),
+                  ),
+                ),
+              ),
+            ),
+        ),
+      ),
     ),
-    with: {
-      warAllies: { where: activeWarAllyWhere() },
-      warMercenaries: { where: activeWarMercenaryWhere() },
-    },
+    with: warEventSideRelations(client),
   });
 
 /**
- * Fetch an active war
+ * Fetch an active war's standings for administration and settlement.
  * @param client - The database client
  * @param warId - The ID of the war
  * @returns The war
@@ -1277,9 +1710,36 @@ export const listWarForFetchWarCampEntry = (
 export const fetchActiveWar = async (client: DrizzleClient, warId: string) => {
   return await client.query.war.findFirst({
     where: and(eq(war.id, warId), eq(war.status, "ACTIVE")),
-    with: activeWarRelations(),
+    with: warSummaryRelations(),
   });
 };
+
+/** Settlement standings shared by war reads. Only the reset needs the full UTC score history. */
+const warParticipantColumns = {
+  id: true,
+  warId: true,
+  villageId: true,
+  warHealth: true,
+  warHealthMax: true,
+  espionage: true,
+  eliminatedAt: true,
+  penaltyAppliedAt: true,
+  placement: true,
+} as const;
+export type WarParticipantSummary = Pick<
+  WarParticipant,
+  keyof typeof warParticipantColumns
+>;
+
+/** A pending delivery's last scanned user ID is private to the settlement worker. */
+const publicWarReceipt = {
+  columns: { settlement: false },
+  extras: {
+    settlement: sql<
+      War["settlement"]
+    >`JSON_REMOVE(${war.settlement}, '$.notificationCursor')`.as("settlement"),
+  },
+} as const;
 
 /**
  * Fetch ended wars for a village
@@ -1289,26 +1749,17 @@ export const fetchActiveWar = async (client: DrizzleClient, warId: string) => {
  */
 export const fetchEndedWars = async (client: DrizzleClient, villageId?: string) => {
   const endedWars = await client.query.war.findMany({
-    where: ne(war.status, "ACTIVE"),
-    with: {
-      attackerVillage: {
-        with: { structures: true },
-      },
-      defenderVillage: {
-        with: { structures: true },
-      },
-      warAllies: {
-        where: activeWarAllyWhere(),
-        with: {
-          village: true,
-        },
-      },
-    },
+    ...publicWarReceipt,
+    where: and(ne(war.status, "ACTIVE"), ne(war.status, "CANCELLED")),
+    with: warSummaryRelations(),
     orderBy: [desc(war.endedAt)],
   });
-  return endedWars.filter((war) => {
+  return endedWars.filter((warRow) => {
     if (villageId) {
-      return isVillageInvolvedInAnyWar([war], villageId);
+      if (warRow.type === "WORLD_WAR") {
+        return warRow.participants.some((p) => p.villageId === villageId);
+      }
+      return isVillageInvolvedInAnyWar([warRow], villageId);
     }
     return true;
   });
@@ -1430,12 +1881,14 @@ export const insertGameSettingForSetRules = (
   client
     .insert(gameSetting)
     .values(
-      Object.entries(input).map(([key, value]) => ({
-        id: `OBJECTIVE_WAR_${key}`,
-        name: `OBJECTIVE_WAR_${key}`,
-        value: typeof value === "boolean" ? Number(value) : value,
-        time: new Date(),
-      })),
+      Object.entries(input)
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => ({
+          id: `OBJECTIVE_WAR_${key}`,
+          name: `OBJECTIVE_WAR_${key}`,
+          value: typeof value === "boolean" ? Number(value) : (value as number),
+          time: new Date(),
+        })),
     )
     .onDuplicateKeyUpdate({
       set: { value: sql`VALUES(value)`, time: sql`VALUES(time)` },
@@ -1445,31 +1898,366 @@ export const insertGameSettingForSetRules = (
 export const findWarForGetObjectiveWarInfo = (
   client: Pick<DrizzleClient, "query">,
   input: { warId: string },
+  day: string,
 ) =>
   client.query.war.findFirst({
+    ...publicWarReceipt,
     where: eq(war.id, input.warId),
     with: {
+      warAllies: warSideRelations().warAllies,
+      warMercenaries: {
+        where: isNotNull(warMercenary.acceptedAt),
+        columns: { userId: true, sideVillageId: true, endedAt: true },
+      },
+      warCamps: { where: isNull(warCamp.resolvedAt), with: { scores: true } },
+      warObjectives: true,
       attackerVillage: { columns: { name: true, sector: true } },
       defenderVillage: { columns: { name: true, sector: true } },
-      warMercenaries: { where: activeWarMercenaryWhere() },
-      warAllies: { where: activeWarAllyWhere() },
+      winnerVillage: { columns: { id: true, name: true } },
+      participants: {
+        columns: warParticipantColumns,
+        extras: { killsToday: worldWarDayKills(day).as("killsToday") },
+        with: {
+          village: { columns: { id: true, name: true, sector: true, type: true } },
+        },
+      },
     },
   });
 
-/** Build the `quest` listing for `getObjectiveWarInfo`, using predicates on `questType` and `hidden`. */
-export const listQuestForGetObjectiveWarInfo = (client: Pick<DrizzleClient, "query">) =>
-  client.query.quest.findMany({
-    where: and(eq(quest.questType, "war"), eq(quest.hidden, false)),
-  });
+/** Join at most one completed prerequisite per mission on the viewer's unique user/quest key. */
+export const listQuestForGetObjectiveWarInfo = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+) =>
+  client
+    .select({
+      mission: quest,
+      prerequisite: {
+        id: questHistory.id,
+        questId: questHistory.questId,
+        completed: questHistory.completed,
+      },
+    })
+    .from(quest)
+    .leftJoin(
+      questHistory,
+      and(
+        eq(questHistory.userId, userId),
+        eq(questHistory.questId, quest.prerequisiteQuestId),
+        eq(questHistory.completed, 1),
+      ),
+    )
+    .where(and(eq(quest.questType, "war"), eq(quest.hidden, false)));
 
-/** Build the `warCamp` listing for `getObjectiveWarInfo`, using predicates on `warId` and `resolvedAt`. */
-export const listWarCampForGetObjectiveWarInfo = (
+/** Build the current `warCypherHunt` listing for `getObjectiveWarInfo` (unresolved or active window). */
+export const listWarCypherHuntForGetObjectiveWarInfo = (
   client: Pick<DrizzleClient, "query">,
   input: { warId: string },
 ) =>
-  client.query.warCamp.findMany({
-    where: and(eq(warCamp.warId, input.warId), isNull(warCamp.resolvedAt)),
+  client.query.warCypherHunt.findMany({
+    where: and(
+      eq(warCypherHunt.warId, input.warId),
+      or(isNull(warCypherHunt.resolvedAt), sql`${warCypherHunt.endsAt} > SYSDATE(3)`),
+    ),
+    with: { participants: true },
+    orderBy: [desc(warCypherHunt.startsAt)],
+    limit: 2,
   });
+
+/** Load the Cypher Hunt and the sides eligible to act on it. */
+export const findWarCypherHuntById = (
+  client: Pick<DrizzleClient, "query" | "select">,
+  huntId: string,
+) =>
+  client.query.warCypherHunt.findFirst({
+    where: eq(warCypherHunt.id, huntId),
+    with: {
+      participants: true,
+      war: { with: warEventSideRelations(client) },
+    },
+  });
+
+/** Load one side’s groups for the concurrent limit, including claims and battles. */
+export const listCypherQueuesForSide = (
+  client: Pick<DrizzleClient, "query">,
+  huntIds: string[],
+  sideVillageId: string,
+) =>
+  huntIds.length === 0
+    ? Promise.resolve([])
+    : client.query.mpvpBattleQueue.findMany({
+        where: and(
+          eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+          inArray(mpvpBattleQueue.attackerEntityId, huntIds),
+          eq(mpvpBattleQueue.defenderEntityId, sideVillageId),
+        ),
+        columns: {
+          id: true,
+          battleId: true,
+          raidClaimedAt: true,
+          attackerEntityId: true,
+          createdAt: true,
+          raidMaxPlayers: true,
+        },
+        with: {
+          queue: {
+            columns: { userId: true },
+            with: { user: { columns: { username: true, status: true } } },
+            orderBy: [asc(mpvpBattleUser.slot)],
+          },
+        },
+        orderBy: [asc(mpvpBattleQueue.createdAt)],
+      });
+
+/** Check the launcher before claiming a group. Combat loads the roster at initiation. */
+export const findCypherBattleActor = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    columns: { isBanned: true },
+    where: eq(userData.userId, userId),
+  });
+
+/** Lookup a Cypher Hunt lobby queue and its members for battle start. */
+export const findCypherQueueForStartBattle = (
+  client: Pick<DrizzleClient, "query">,
+  teamId: string,
+) =>
+  client.query.mpvpBattleQueue.findFirst({
+    where: and(
+      eq(mpvpBattleQueue.id, teamId),
+      eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+    ),
+    with: { queue: { orderBy: [asc(mpvpBattleUser.slot)] } },
+  });
+
+/** Revalidate every seat after the group claim has closed admission to new members. */
+export const listCypherQueueMembers = (
+  client: Pick<DrizzleClient, "select">,
+  teamId: string,
+  warId: string,
+  side: string,
+) =>
+  client
+    .select({
+      id: mpvpBattleUser.id,
+      userId: mpvpBattleUser.userId,
+      isEligible: sql`IF(${warMembershipGuard(warId, side)}, 1, 0)`.mapWith(Number),
+    })
+    .from(mpvpBattleUser)
+    .leftJoin(userData, eq(userData.userId, mpvpBattleUser.userId))
+    .where(eq(mpvpBattleUser.clanBattleId, teamId));
+
+/** Atomically transition a ready user in the boss sector to QUEUED with no other reservations. */
+export const updateUserDataToQueuedForCypher = (
+  client: Pick<DrizzleClient, "update">,
+  userId: string,
+  sectorNum: number,
+  readiness?: ActionReadinessWrite,
+) =>
+  client
+    .update(userData)
+    .set({ ...readiness?.set, status: "QUEUED" })
+    .where(
+      and(
+        eq(userData.userId, userId),
+        readiness?.where ?? eq(userData.status, "AWAKE"),
+        eq(userData.isBanned, false),
+        eq(userData.sector, sectorNum),
+        isNull(userData.battleId),
+        withoutActivityReservation(),
+      ),
+    );
+
+/** Hold off resolution and elimination during admission. Only group creation serializes the cap check. */
+export const openCypherHunt = (
+  huntId: string,
+  sideVillageId?: string,
+  strength: "share" | "update" = "share",
+) => sql`EXISTS (
+  SELECT 1 FROM ${warCypherHunt}
+  INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
+  WHERE ${warCypherHunt.id} = ${huntId}
+    AND ${activeCypherHuntSql()}
+    AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
+    AND ${objectiveWarCombatGuard("event")}
+    ${
+      sideVillageId === undefined
+        ? sql``
+        : sql`AND (${war.type} != 'WORLD_WAR' OR EXISTS (
+            SELECT 1 FROM ${warParticipant}
+            WHERE ${warParticipant.warId} = ${war.id}
+              AND ${warParticipant.villageId} = ${sideVillageId}
+              AND ${livingWorldWarParticipantWhere()}
+            FOR SHARE
+          ))`
+    }
+  ${strength === "update" ? sql`FOR UPDATE` : sql`FOR SHARE`}
+)`;
+
+/** Recheck the hunt after releasing a failed lobby claim. */
+export const selectOpenCypherHunt = (
+  client: Pick<DrizzleClient, "select">,
+  huntId: string,
+) =>
+  client
+    .select({ id: warCypherHunt.id })
+    .from(warCypherHunt)
+    .where(and(eq(warCypherHunt.id, huntId), openCypherHunt(huntId)));
+
+/** Create a new Cypher Hunt group lobby while enforcing the per-side concurrent team cap. */
+export const executeCreateCypherQueue = (
+  client: Pick<DrizzleClient, "execute">,
+  teamId: string,
+  huntId: string,
+  sideVillageId: string,
+  sectorNum: number,
+  maxPlayers: number,
+  maxConcurrentTeams: number,
+) =>
+  client.execute(sql`
+    INSERT INTO ${mpvpBattleQueue} (id, battleType, attackerEntityId, defenderEntityId, sector, raidMaxPlayers)
+    SELECT ${teamId}, 'CYPHER_HUNT', ${huntId}, ${sideVillageId}, ${sectorNum}, ${maxPlayers}
+    FROM (SELECT 1) AS dummy
+    WHERE ${openCypherHunt(huntId, sideVillageId, "update")} AND (
+      SELECT COUNT(*)
+      FROM ${mpvpBattleQueue} AS mq
+      WHERE mq.battleType = 'CYPHER_HUNT'
+        AND mq.attackerEntityId = ${huntId}
+        AND mq.defenderEntityId = ${sideVillageId}
+        FOR UPDATE
+    ) < ${maxConcurrentTeams}
+  `);
+
+/** List open lobbies and timed-out launches for resolved or expired hunts. */
+export const listRecoverableCypherQueuesForHunts = (
+  client: Pick<DrizzleClient, "query">,
+  huntIds: string[],
+) =>
+  client.query.mpvpBattleQueue.findMany({
+    where: and(
+      recoverableCypherQueue(),
+      inArray(mpvpBattleQueue.attackerEntityId, huntIds),
+    ),
+    columns: { id: true, battleId: true },
+  });
+
+/** Admission can commit before the launcher publishes the battle ID on the queue. */
+export const releaseStaleCypherClaims = (
+  client: Pick<DrizzleClient, "update" | "select">,
+  queueIds: string[],
+) =>
+  client
+    .update(mpvpBattleQueue)
+    .set({ battleId: null, raidClaimedAt: null })
+    .where(
+      and(
+        inArray(mpvpBattleQueue.id, queueIds),
+        eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+        staleBattleClaim(),
+        notExists(
+          client
+            .select({ id: mpvpBattleUser.id })
+            .from(mpvpBattleUser)
+            .innerJoin(userData, eq(userData.userId, mpvpBattleUser.userId))
+            .where(
+              and(
+                eq(mpvpBattleUser.clanBattleId, mpvpBattleQueue.id),
+                or(eq(userData.status, "BATTLE"), isNotNull(userData.battleId)),
+              ),
+            )
+            .for("share"),
+        ),
+      ),
+    );
+
+/** Restrict each Cypher Hunt cleanup write to the same unclaimed queues. */
+export const cypherHuntQueueMatch = (huntIds: string[], queueIds: string[]) =>
+  and(
+    eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+    inArray(mpvpBattleQueue.attackerEntityId, huntIds),
+    inArray(mpvpBattleQueue.id, queueIds),
+    isNull(mpvpBattleQueue.battleId),
+  );
+
+/** Active memberships and hunt participants are unique per viewer, yielding one notice per hunt. */
+export const listWarCypherHuntForNotices = (
+  client: Pick<DrizzleClient, "select">,
+  ctx: { userId: string },
+) =>
+  client
+    .select({
+      id: warCypherHunt.id,
+      endsAt: warCypherHunt.endsAt,
+      warType: war.type,
+      attackerVillageId: war.attackerVillageId,
+      defenderVillageId: war.defenderVillageId,
+      rules: war.rules,
+      userVillageId: userData.villageId,
+      mercenarySideVillageId: warMercenary.sideVillageId,
+      allySupportVillageId: warAlly.supportVillageId,
+      attacker: {
+        progress: warCypherHunt.attackerProgress,
+        sector: warCypherHunt.attackerSector,
+        decryptedAt: warCypherHunt.attackerDecryptedAt,
+      },
+      defender: {
+        progress: warCypherHunt.defenderProgress,
+        sector: warCypherHunt.defenderSector,
+        decryptedAt: warCypherHunt.defenderDecryptedAt,
+      },
+      participant: {
+        progress: warCypherHuntParticipant.progress,
+        sector: warCypherHuntParticipant.sector,
+        decryptedAt: warCypherHuntParticipant.decryptedAt,
+      },
+    })
+    .from(warCypherHunt)
+    .innerJoin(war, eq(war.id, warCypherHunt.warId))
+    .innerJoin(userData, eq(userData.userId, ctx.userId))
+    .leftJoin(
+      warMercenary,
+      and(eq(warMercenary.warId, war.id), eq(warMercenary.activeUserId, ctx.userId)),
+    )
+    .leftJoin(
+      warAlly,
+      and(
+        eq(warAlly.warId, war.id),
+        eq(warAlly.villageId, userData.villageId),
+        activeWarAllyWhere(),
+      ),
+    )
+    .leftJoin(
+      warParticipant,
+      and(
+        eq(warParticipant.warId, war.id),
+        eq(warParticipant.villageId, userData.villageId),
+        livingWorldWarParticipantWhere(),
+      ),
+    )
+    .leftJoin(
+      warCypherHuntParticipant,
+      and(
+        eq(warCypherHuntParticipant.huntId, warCypherHunt.id),
+        eq(warCypherHuntParticipant.villageId, warParticipant.villageId),
+      ),
+    )
+    .where(
+      and(
+        isNull(war.endedAt),
+        notExclusiveMercenaryElsewhere(ctx.userId, war.id),
+        objectiveWarActiveSql("War", "event"),
+        activeCypherHuntSql(),
+        or(
+          eq(war.attackerVillageId, userData.villageId),
+          eq(war.defenderVillageId, userData.villageId),
+          isNotNull(warMercenary.id),
+          isNotNull(warAlly.id),
+          isNotNull(warParticipant.id),
+        ),
+      ),
+    );
 
 /** Build the `warContribution` selection for `getObjectiveWarInfo`, using predicates on `warId`. */
 export const selectWarContributionForGetObjectiveWarInfo = (
@@ -1489,43 +2277,73 @@ export const selectWarContributionForGetObjectiveWarInfo = (
     .leftJoin(userData, eq(userData.userId, warContribution.userId))
     .where(eq(warContribution.warId, input.warId));
 
-/** Build the `questHistory` listing for `getObjectiveWarInfo`, using predicates on `userId` and `completed`. */
-export const listQuestHistoryForGetObjectiveWarInfo = (
-  client: Pick<DrizzleClient, "query">,
-  ctx: { userId: string },
-) =>
-  client.query.questHistory.findMany({
-    columns: { id: true, questId: true, completed: true },
-    where: and(eq(questHistory.userId, ctx.userId), eq(questHistory.completed, 1)),
+/** Membership and leadership fields used to decide which war objectives the viewer can see. */
+export const warViewer = {
+  columns: { userId: true, villageId: true, isElder: true },
+  with: {
+    village: { columns: { id: true, kageId: true, type: true } },
+    clan: { columns: { coLeader1: true, coLeader2: true, coLeader3: true } },
+  },
+} as const;
+
+/** Read the viewer and their leadership permissions from the same membership snapshot. */
+export const findWarViewer = (client: Pick<DrizzleClient, "query">, userId: string) =>
+  client.query.userData.findFirst({
+    ...warViewer,
+    where: eq(userData.userId, userId),
   });
 
-/** Build the `village` selection for `getObjectiveWarInfo`, using predicates on `userId`. */
-export const selectVillageForGetObjectiveWarInfo = (
-  client: Pick<DrizzleClient, "select">,
-  ctx: { userId: string },
+/** The objective panel checks mission eligibility and mercenary assignments across wars. */
+export const findObjectiveWarViewer = (
+  client: Pick<DrizzleClient, "query" | "select">,
+  userId: string,
 ) =>
-  client
-    .select({ kageId: village.kageId })
-    .from(village)
-    .innerJoin(userData, eq(userData.villageId, village.id))
-    .where(eq(userData.userId, ctx.userId));
-
-/**
- * Build the `warKill` listing for `getObjectiveWarInfo`, selecting row fields
- * `killerId` and `victimId`, using predicates on `warId`.
- */
-export const listWarKillForGetObjectiveWarInfo = (
-  client: Pick<DrizzleClient, "query">,
-  input: { warId: string },
-) =>
-  client.query.warKill.findMany({
-    columns: { killerId: true, victimId: true },
-    where: eq(warKill.warId, input.warId),
-    with: {
-      killer: { columns: { username: true } },
-      victim: { columns: { username: true } },
+  client.query.userData.findFirst({
+    columns: {
+      ...warViewer.columns,
+      ...questAvailabilityUserColumns,
+      warMission: true,
     },
+    extras: {
+      mercenaryWarId: sql<
+        string | null
+      >`${selectWarMercenaryForFetchMercenaryWarId(client, userId)}`.as(
+        "mercenaryWarId",
+      ),
+    },
+    with: warViewer.with,
+    where: eq(userData.userId, userId),
   });
+
+/** Group each side of the combat record before joining names, including deleted players. */
+export const selectWarCombatContributions = (
+  client: Pick<DrizzleClient, "select">,
+  input: { warId: string },
+) => {
+  const counts = (role: "killer" | "victim") => {
+    const userId = role === "killer" ? warKill.killerId : warKill.victimId;
+    return client
+      .select({
+        userId,
+        kills: (role === "killer" ? count() : sql<number>`0`).as("kills"),
+        losses: (role === "victim" ? count() : sql<number>`0`).as("losses"),
+      })
+      .from(warKill)
+      .where(eq(warKill.warId, input.warId))
+      .groupBy(userId);
+  };
+  const records = counts("killer").unionAll(counts("victim")).as("records");
+  return client
+    .select({
+      userId: records.userId,
+      username: userData.username,
+      kills: sql<number>`SUM(${records.kills})`.mapWith(Number),
+      losses: sql<number>`SUM(${records.losses})`.mapWith(Number),
+    })
+    .from(records)
+    .leftJoin(userData, eq(userData.userId, records.userId))
+    .groupBy(records.userId, userData.username);
+};
 
 /** Build the `warMercenary` listing of every contract a war ever accepted, selecting `userId`. */
 export const listAcceptedWarMercenaries = (
@@ -1537,18 +2355,25 @@ export const listAcceptedWarMercenaries = (
     where: and(eq(warMercenary.warId, input.warId), isNotNull(warMercenary.acceptedAt)),
   });
 
-/** Build the `war` lookup for `startWarMission`, using predicates on `id`. */
+/** Resolve the player's sector inside the war read so it can run alongside the profile read. */
+const warMissionSector = (client: Pick<DrizzleClient, "select">, userId: string) =>
+  client
+    .select({ sector: userData.sector })
+    .from(userData)
+    .where(eq(userData.userId, userId));
+
+/** Load the mission's sides, enemy home sectors and the local World War shrine. */
 export const findWarForStartWarMission = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   input: { warId: string },
+  userId: string,
 ) =>
   client.query.war.findFirst({
     where: eq(war.id, input.warId),
     with: {
+      ...warMissionWarRelations(warMissionSector(client, userId)),
       attackerVillage: { columns: { sector: true } },
       defenderVillage: { columns: { sector: true } },
-      warMercenaries: { where: activeWarMercenaryWhere() },
-      warAllies: { where: activeWarAllyWhere() },
     },
   });
 
@@ -1584,26 +2409,29 @@ export const updateUserDataForStartWarMission = (
         eq(userData.isBanned, false),
         sql`EXISTS (SELECT 1 FROM War currentWar WHERE currentWar.id = ${activeWar.id}
               AND ${objectiveWarActiveSql("currentWar")}
-              AND ${warMissionMembershipGuard(activeWar.id, side, ctx.userId)})`,
+              AND ${warMembershipGuard(activeWar.id, side, ctx.userId)} FOR SHARE)`,
       ),
     );
 
-/** Build the `war` lookup for `completeWarMission`, using predicates on `id`. */
+/** Resolve the validated attempt's war and sector if the parallel read missed it. */
 export const findWarForCompleteWarMission = (
   client: Pick<DrizzleClient, "query">,
-  attempt: { warId: string },
+  attempt: Pick<WarMissionAttempt, "warId" | "sector">,
 ) =>
   client.query.war.findFirst({
     where: eq(war.id, attempt.warId),
-    with: warMissionWarRelations(),
+    with: warMissionWarRelations(attempt.sector),
   });
 
 /**
- * Build the lookup of the war named by a user's stored war mission, resolving the war ID
- * inside the statement so it can run beside the user's own read. Callers compare the
- * returned ID with the attempt they validated.
+ * Resolve the stored mission's war and local shrine alongside the player read.
+ * A replacement in the same war can target another sector, so match the attempt too.
  */
-export const findWarForUserWarMission = (client: DrizzleClient, userId: string) =>
+export const findWarForUserWarMission = (
+  client: DrizzleClient,
+  userId: string,
+  attemptId: string,
+) =>
   client.query.war.findFirst({
     where: inArray(
       war.id,
@@ -1612,17 +2440,28 @@ export const findWarForUserWarMission = (client: DrizzleClient, userId: string) 
           warId: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId'))`,
         })
         .from(userData)
-        .where(eq(userData.userId, userId)),
+        .where(
+          and(
+            eq(userData.userId, userId),
+            sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.id')) = ${attemptId}`,
+          ),
+        ),
     ),
-    with: warMissionWarRelations(),
+    with: warMissionWarRelations(warMissionSector(client, userId)),
   });
 
-/** The active mercenaries and allies that decide a war mission's side. */
-const warMissionWarRelations = () =>
-  ({
-    warMercenaries: { where: activeWarMercenaryWhere() },
-    warAllies: { where: activeWarAllyWhere() },
-  }) as const;
+/** World War settles sabotage by sector. Two-sided wars keep their full objectiveState indices. */
+const warMissionWarRelations = (shrineSector: number | SQLWrapper) => {
+  const sides = warSideRelations();
+  return {
+    ...sides,
+    participants: {
+      ...sides.participants,
+      with: { village: { columns: { sector: true } } },
+    },
+    warObjectives: { where: eq(warObjective.sector, shrineSector) },
+  } as const;
+};
 
 /**
  * Build the `userData` update for `claim`, setting `warMission`, including predicates
@@ -1658,7 +2497,7 @@ export const updateUserDataForClaim = (
         eq(userData.sector, attempt.sector),
         sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.id')) = ${attempt.id}`,
         sql`SYSDATE(3) >= ${new Date(attempt.endsAt)}`,
-        warMissionMembershipGuard(activeWar.id, attempt.sideVillageId, ctx.userId),
+        warMembershipGuard(activeWar.id, attempt.sideVillageId, ctx.userId),
       ),
     );
 
@@ -1681,29 +2520,14 @@ export const updateUserDataForCancelWarMission = (
       ),
     );
 
-/** Build the `warCamp` lookup for `attackWarCamp`, using predicates on `id`. */
+/** Load the camp and the sides eligible to attack it. */
 export const findWarCampForAttackWarCamp = (
-  client: Pick<DrizzleClient, "query">,
-  input: { campId: string },
-) => client.query.warCamp.findFirst({ where: eq(warCamp.id, input.campId) });
-
-/** Build the `war` lookup for `attackWarCamp`, using predicates on `id` and `warId`. */
-export const findWarForAttackWarCamp = (
   client: Pick<DrizzleClient, "query" | "select">,
   input: { campId: string },
 ) =>
-  client.query.war.findFirst({
-    where: eq(
-      war.id,
-      client
-        .select({ warId: warCamp.warId })
-        .from(warCamp)
-        .where(eq(warCamp.id, input.campId)),
-    ),
-    with: {
-      warMercenaries: { where: activeWarMercenaryWhere() },
-      warAllies: { where: activeWarAllyWhere() },
-    },
+  client.query.warCamp.findFirst({
+    where: eq(warCamp.id, input.campId),
+    with: { war: { with: warEventSideRelations(client) } },
   });
 
 /** Build the `warCamp` selection for `getWarCampNotices`, including predicates on `endedAt`, `id`, `status`. */
@@ -1712,7 +2536,12 @@ export const selectWarCampForGetWarCampNotices = (
   ctx: { userId: string },
 ) =>
   client
-    .select({ id: warCamp.id, sector: warCamp.sector, endsAt: warCamp.endsAt })
+    .select({
+      id: warCamp.id,
+      sector: warCamp.sector,
+      endsAt: warCamp.endsAt,
+      warType: war.type,
+    })
     .from(warCamp)
     .innerJoin(war, eq(war.id, warCamp.warId))
     .innerJoin(userData, eq(userData.userId, ctx.userId))
@@ -1720,7 +2549,7 @@ export const selectWarCampForGetWarCampNotices = (
       and(
         isNull(war.endedAt),
         notExclusiveMercenaryElsewhere(ctx.userId, war.id),
-        objectiveWarActiveSql(),
+        objectiveWarActiveSql("War", "event"),
         isNull(warCamp.resolvedAt),
         sql`${warCamp.startsAt} <= SYSDATE(3) AND ${warCamp.endsAt} > SYSDATE(3)`,
         or(
@@ -1728,13 +2557,24 @@ export const selectWarCampForGetWarCampNotices = (
           eq(war.defenderVillageId, userData.villageId),
           exists(
             client
+              .select({ id: warParticipant.id })
+              .from(warParticipant)
+              .where(
+                and(
+                  eq(warParticipant.warId, war.id),
+                  eq(warParticipant.villageId, userData.villageId),
+                  livingWorldWarParticipantWhere(),
+                ),
+              ),
+          ),
+          exists(
+            client
               .select({ id: warMercenary.id })
               .from(warMercenary)
               .where(
                 and(
                   eq(warMercenary.warId, war.id),
-                  eq(warMercenary.userId, ctx.userId),
-                  activeWarMercenaryWhere(),
+                  eq(warMercenary.activeUserId, ctx.userId),
                 ),
               ),
           ),
@@ -1847,22 +2687,17 @@ export const insertNotificationForDeclareSectorWar = (
     content: `${attackerVillage?.name} has declared a sector war in sector ${input.sectorId}`,
   });
 
-/** Build the `userData` update for `declareSectorWar`, setting `unreadNotifications`, using predicates on `villageId`. */
-export const updateUserDataForDeclareSectorWar = (
+/** Deliver an announcement to all members of the participating villages. */
+export const incrementUnreadNotificationsForVillages = (
   client: Pick<DrizzleClient, "update">,
   notificationId: number,
-  user: { villageId: string },
-  defenderVillageId: string,
+  villageIds: string[],
+  range?: WarAnnouncementRange,
 ) =>
   client
     .update(userData)
     .set(announcementDeliverySet(notificationId))
-    .where(
-      inArray(
-        userData.villageId,
-        [user.villageId, defenderVillageId].filter((v) => v),
-      ),
-    );
+    .where(warAnnouncementRecipients(villageIds.filter(Boolean), range));
 
 /**
  * Build the `villageElderVote` lookup for `declareVillageWarOrRaid`, selecting only
@@ -1920,9 +2755,9 @@ export const listUserDataForDeclareVillageWarOrRaid = (
     ),
   });
 
-/** Build the `villageElderVote` insert for `declareVillageWarOrRaid`. */
+/** Submit a declaration vote only when no World War is active. */
 export const insertVillageElderVoteForDeclareVillageWarOrRaid = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "execute" | "select">,
   voteId: string,
   user: { villageId: string; userId: string },
   input: { targetVillageId: string },
@@ -1930,17 +2765,22 @@ export const insertVillageElderVoteForDeclareVillageWarOrRaid = (
   structure: { route: string },
   endsAt: Date,
 ) =>
-  client.insert(villageElderVote).values({
-    id: voteId,
-    villageId: user.villageId,
-    type: "WAR_DECLARATION",
-    initiatedByUserId: user.userId,
-    targetId: input.targetVillageId,
-    warType: warType,
-    targetStructureRoute: structure.route,
-    status: "PENDING",
-    endsAt,
-  });
+  insertValuesWhere(
+    client,
+    villageElderVote,
+    {
+      id: voteId,
+      villageId: user.villageId,
+      type: "WAR_DECLARATION",
+      initiatedByUserId: user.userId,
+      targetId: input.targetVillageId,
+      warType,
+      targetStructureRoute: structure.route,
+      status: "PENDING",
+      endsAt,
+    },
+    villageNotFrozenByWorldWar(client, user.villageId),
+  );
 
 /** Build the `notification` insert for `declareVillageWarOrRaid`: one feed row authored by the Kage. */
 export const insertNotificationForDeclareVillageWarOrRaid = (
@@ -2064,12 +2904,26 @@ export const findVillageForVoteOnWarDeclaration2 = (
     where: eq(village.id, voteRecord.targetId),
   });
 
-/** Build the `war` listing for `fetchActiveWars`, using predicates on `status` and `settlementPending`. */
-export const listWarForFetchActiveWars = (client: Pick<DrizzleClient, "query">) =>
-  client.query.war.findMany({
+export type ShrineTarget = number | { shrineBattleId: string };
+
+/** Load active and settling wars, resolving the lobby's objective in the same statement. */
+export const listWarForFetchActiveWars = (
+  client: Pick<DrizzleClient, "query" | "select">,
+  isSummary = false,
+  shrine?: ShrineTarget,
+) => {
+  const shrineSector =
+    typeof shrine === "object"
+      ? client
+          .select({ sector: mpvpBattleQueue.sector })
+          .from(mpvpBattleQueue)
+          .where(eq(mpvpBattleQueue.id, shrine.shrineBattleId))
+      : shrine;
+  return client.query.war.findMany({
     where: or(eq(war.status, "ACTIVE"), eq(war.settlementPending, true)),
-    with: activeWarRelations(),
+    with: activeWarRelations(isSummary, shrineSector),
   });
+};
 
 /** Build the count of non-AI clan members belonging to a village. */
 export const selectClanMemberCountForVillage = (
@@ -2109,10 +2963,38 @@ export const selectVillageForGetVillageMemberCount = (
     .from(village)
     .where(eq(village.id, villageId));
 
-/** Build the `war` listing, using predicates on `status` and `rules`. */
+/** Load the schedules for replay before choosing any new camp or hunt locations. */
 export const listActiveWarsWithRules = (client: Pick<DrizzleClient, "query">) =>
   client.query.war.findMany({
     where: and(eq(war.status, "ACTIVE"), isNotNull(war.rules)),
+  });
+
+/** Event placement and admission can precede the next disbandment sweep. */
+const worldWarEventParticipants = (client: Pick<DrizzleClient, "select">) =>
+  ({
+    where: (participant: Pick<typeof warParticipant, "villageId">) =>
+      villageExists(client, participant.villageId),
+    columns: { villageId: true, warHealth: true, eliminatedAt: true },
+  }) as const;
+
+/** Sector entry, camp attacks and Cypher admission use the same surviving sides. */
+const warEventSideRelations = (client: Pick<DrizzleClient, "select">) => ({
+  ...warSideRelations(),
+  participants: worldWarEventParticipants(client),
+});
+
+/** Place due events using the settlements and shrine locations left after replay. */
+export const listWorldWarsForEventPlacement = (
+  client: Pick<DrizzleClient, "query" | "select">,
+  warIds: string[],
+) =>
+  client.query.war.findMany({
+    where: and(activeWorldWarWhere(), inArray(war.id, warIds)),
+    columns: { id: true },
+    with: {
+      participants: worldWarEventParticipants(client),
+      warObjectives: { columns: { sector: true, destroyed: true } },
+    },
   });
 
 /**
@@ -2150,6 +3032,28 @@ export const activeWarAllyWhere = () =>
 export const activeWarMercenaryWhere = () =>
   and(isNotNull(warMercenary.acceptedAt), isNull(warMercenary.endedAt));
 
+/** Side membership and espionage for scouting, war actions and combat. */
+export const warSideRelations = () =>
+  ({
+    participants: {
+      columns: {
+        villageId: true,
+        warHealth: true,
+        warHealthMax: true,
+        espionage: true,
+        eliminatedAt: true,
+      },
+    },
+    warMercenaries: {
+      where: activeWarMercenaryWhere(),
+      columns: { userId: true, sideVillageId: true },
+    },
+    warAllies: {
+      where: activeWarAllyWhere(),
+      columns: { villageId: true, supportVillageId: true },
+    },
+  }) as const;
+
 /** How a statement names the War table; raw names stay valid inside relational queries. */
 type WarTableName = "War" | "w" | "exclusiveWar" | "currentWar";
 
@@ -2159,10 +3063,18 @@ const objectiveWarDeadlineSql = (table: WarTableName) => {
   return sql`DATE_ADD(${w}.combatStartedAt, INTERVAL CAST(JSON_EXTRACT(${w}.rules, '$.durationDays') AS UNSIGNED) DAY)`;
 };
 
-/** SQL twin of `isObjectiveWarOpen`. */
-const objectiveWarOpenSql = (table: WarTableName = "War") => {
+/** SQL twin of `isObjectiveWarOpen`. World Wars have no durationDays cap and stay open while >=2 participants live. */
+const objectiveWarOpenSql = (table: WarTableName = "War", scope?: "event") => {
   const w = sql.identifier(table);
-  return sql`(${w}.status = 'ACTIVE' AND ${w}.endedAt IS NULL AND ${w}.attackerWarHealth > 0 AND ${w}.defenderWarHealth > 0 AND SYSDATE(3) < ${objectiveWarDeadlineSql(table)})`;
+  // Limit the live village check to events. Mercenary acceptance updates
+  // Village and MySQL forbids reading its target in a subquery (1093).
+  const settlements =
+    scope === "event" ? sql`INNER JOIN Village v ON v.id = wp.villageId` : sql``;
+  return sql`(${w}.status = 'ACTIVE' AND ${w}.endedAt IS NULL AND (
+    (${w}.type = 'WORLD_WAR' AND (
+      SELECT COUNT(*) FROM WarParticipant wp ${settlements}
+      WHERE wp.warId = ${w}.id AND wp.eliminatedAt IS NULL AND wp.warHealth > 0
+    ) >= 2) OR (${w}.type != 'WORLD_WAR' AND ${w}.attackerWarHealth > 0 AND ${w}.defenderWarHealth > 0 AND SYSDATE(3) < ${objectiveWarDeadlineSql(table)})))`;
 };
 
 /** Suppress invitations once a war meets its health, treasury or deadline end condition. */
@@ -2195,42 +3107,72 @@ export const warInvitationOpenWhere = (client: Pick<DrizzleClient, "select">) =>
   );
 
 /** SQL twin of `isObjectiveWarActive`. */
-const objectiveWarActiveSql = (table: WarTableName = "War") =>
-  sql`(${objectiveWarOpenSql(table)} AND ${sql.identifier(table)}.combatStartedAt <= SYSDATE(3))`;
+const objectiveWarActiveSql = (table: WarTableName = "War", scope?: "event") =>
+  sql`(${objectiveWarOpenSql(table, scope)} AND ${sql.identifier(table)}.combatStartedAt <= SYSDATE(3))`;
 
 /** An accepted contract in another open war excludes the user from every other war. */
-const notExclusiveMercenaryElsewhere = (userId: string, warId: string | SQLWrapper) =>
+const notExclusiveMercenaryElsewhere = (
+  userId: string | SQLWrapper,
+  warId: string | SQLWrapper,
+) =>
   sql`NOT EXISTS (SELECT 1 FROM WarMercenary exclusiveMerc INNER JOIN War exclusiveWar ON exclusiveWar.id = exclusiveMerc.warId
       WHERE exclusiveMerc.userId = ${userId} AND exclusiveMerc.warId != ${warId} AND exclusiveMerc.acceptedAt IS NOT NULL AND exclusiveMerc.endedAt IS NULL
       AND ${objectiveWarOpenSql("exclusiveWar")})`;
 
-/** Recheck live affiliation when a mission is claimed, including a racing resignation. */
-export const warMissionMembershipGuard = (
+/** Recheck the player's side on mission and Cypher claims, including racing dismissals and eliminations. */
+export const warMembershipGuard = (
   warId: string,
   side: string,
-  userId: string,
+  userId: string | SQLWrapper = userData.userId,
 ) => sql`
   ${notExclusiveMercenaryElsewhere(userId, warId)}
+  AND NOT EXISTS (SELECT 1 FROM WarParticipant eliminatedWp WHERE eliminatedWp.warId = ${warId} AND eliminatedWp.villageId = ${side} AND (eliminatedWp.eliminatedAt IS NOT NULL OR eliminatedWp.warHealth <= 0))
   AND ((${userData.villageId} = ${side} OR EXISTS (SELECT 1 FROM ${warAlly} WHERE ${warAlly.warId} = ${warId}
       AND ${warAlly.villageId} = ${userData.villageId} AND ${warAlly.supportVillageId} = ${side} AND ${activeWarAllyWhere()}))
    OR EXISTS (SELECT 1 FROM ${warMercenary} WHERE ${warMercenary.warId} = ${warId} AND ${warMercenary.userId} = ${userId}
      AND ${warMercenary.sideVillageId} = ${side} AND ${activeWarMercenaryWhere()}))`;
 
 /** Reevaluate the deadline after row-lock waits rather than using the battle snapshot. */
-const objectiveWarCombatGuard = () => sql`(${war.rules} IS NULL OR (
-  ${war.combatStartedAt} <= SYSDATE(3) AND
-  SYSDATE(3) < ${objectiveWarDeadlineSql("War")}
-  AND ${war.attackerWarHealth} > 0 AND ${war.defenderWarHealth} > 0))`;
+const objectiveWarCombatGuard = (scope?: "event") =>
+  sql`(${war.rules} IS NULL OR ${objectiveWarActiveSql("War", scope)})`;
 
-/** Mark one settlement delivery step in the same statement that publishes its effects. */
-const stepReceipt = (key: "boostsDelivered" | "structuresDelivered" | "notified") =>
-  sql`JSON_SET(${war.settlement}, ${`$.${key}`}, CAST('true' AS JSON))`;
-
-/** Relations behind `FetchActiveWarsReturnType`, shared by the single and listing reads. */
-const activeWarRelations = () =>
+/** Two-sided war cards show both target structures. World War winners only need a label. */
+const warVillageRelations = () =>
   ({
     attackerVillage: { with: { structures: true } },
     defenderVillage: { with: { structures: true } },
-    warMercenaries: { where: activeWarMercenaryWhere() },
+    winnerVillage: { columns: { id: true, name: true } },
     warAllies: { where: activeWarAllyWhere(), with: { village: true } },
   }) as const;
+
+/** War lists need standings. The World War panel loads objective locations separately. */
+const warSummaryRelations = () =>
+  ({
+    ...warVillageRelations(),
+    participants: {
+      columns: warParticipantColumns,
+      with: { village: { columns: { name: true, sector: true } } },
+    },
+  }) as const;
+
+/** A schedule refresh can return a still-active war used to choose shrine defenders. */
+const settlementWarRelations = (shrineSector?: number | SQLWrapper) =>
+  ({
+    ...warVillageRelations(),
+    participants: {
+      columns: warParticipantColumns,
+      with: {
+        village: { columns: { name: true, sector: true, shrineSettings: true } },
+      },
+    },
+    warObjectives: {
+      where:
+        shrineSector === undefined ? undefined : eq(warObjective.sector, shrineSector),
+    },
+  }) as const;
+
+/** Active reads also resolve each player's mercenary allegiance. */
+const activeWarRelations = (isSummary = false, shrineSector?: number | SQLWrapper) => ({
+  ...(isSummary ? warSummaryRelations() : settlementWarRelations(shrineSector)),
+  warMercenaries: { where: activeWarMercenaryWhere() },
+});

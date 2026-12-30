@@ -5,7 +5,7 @@ import {
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   QUICK_PVP_REQUIRED_RANK,
 } from "@/drizzle/constants";
-import { useSectorVillage } from "@/hooks/useSectorVillage";
+import { selectVillageAccess, useSectorVillage } from "@/hooks/useSectorVillage";
 import { useCachedTerritoryWar } from "@/hooks/useTerritoryWarNotice";
 import Link from "@/layout/Link";
 import { hasRequiredRank } from "@/libs/rank";
@@ -28,10 +28,7 @@ export const PvpWinLocations = ({
 }) => {
   const { data: user, timeDiff } = useRequiredUserDataSelector((u) => ({
     rank: u.rank,
-    villageId: u.villageId,
-    village: u.village,
-    sector: u.sector,
-    isOutlaw: u.isOutlaw,
+    ...selectVillageAccess(u),
   }));
   const eligible =
     !!acceptsQuickPvp && !!user && hasRequiredRank(user.rank, QUICK_PVP_REQUIRED_RANK);

@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import {
   BUILDING_UPGRADE_BASE_COST,
   BUILDING_UPGRADE_PER_LEVEL_COST,
+  VILLAGE_STRUCTURE_UPGRADE_BASE_COST,
+  VILLAGE_STRUCTURE_UPGRADE_PER_LEVEL_COST,
   WAR_SHRINE_CAPTURE_WARHEALTH_DMG,
 } from "@/drizzle/constants";
 import {
@@ -52,6 +54,12 @@ import {
 const state = async () =>
   (await getTestDatabase()).query.village.findFirst({ where: eq(village.id, "v1") });
 const leader = async () => callerFor(villageMissionRouter, "leader");
+const bankUpgrade = {
+  structureId: "bank",
+  villageId: "v1",
+  expectedTotal:
+    VILLAGE_STRUCTURE_UPGRADE_BASE_COST + VILLAGE_STRUCTURE_UPGRADE_PER_LEVEL_COST,
+};
 const objective = {
   id: "effort",
   task: "combined_mission_effort",
@@ -677,9 +685,7 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
     await accrueVillageStructureMaintenance(db, new Date("2026-12-01T00:00:00Z"));
     expect((await state())?.structureMaintenanceDue).toBe(200_000);
     const kage = await callerFor(kageRouter, "leader");
-    expect(
-      (await kage.upgradeStructure({ structureId: "bank", villageId: "v1" })).success,
-    ).toBe(false);
+    expect((await kage.upgradeStructure(bankUpgrade)).success).toBe(false);
     await db.update(village).set({ tokens: 200_000 }).where(eq(village.id, "v1"));
     const payments = await Promise.all([
       kage.payStructureMaintenance({ villageId: "v1", expectedDue: 200_000 }),
@@ -781,8 +787,8 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
       synchronizeUpgradeClaims(db),
     );
     const results = await Promise.all([
-      caller.upgradeStructure({ structureId: "bank", villageId: "v1" }),
-      caller.upgradeStructure({ structureId: "bank", villageId: "v1" }),
+      caller.upgradeStructure(bankUpgrade),
+      caller.upgradeStructure(bankUpgrade),
     ]);
     expect(results.filter((r) => r.success)).toHaveLength(1);
     expect((await state())?.tokens).toBe(350_000);
@@ -797,9 +803,7 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
       .update(villageStructure)
       .set({ level: 10 })
       .where(eq(villageStructure.id, "bank"));
-    expect(
-      (await caller.upgradeStructure({ structureId: "bank", villageId: "v1" })).success,
-    ).toBe(false);
+    expect((await caller.upgradeStructure(bankUpgrade)).success).toBe(false);
     expect((await state())?.tokens).toBe(350_000);
   });
   it("credits only shrine HP actually removed, including simultaneous overkill and ended wars", async () => {
@@ -1035,10 +1039,13 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
       "leader",
       synchronizeUpgradeClaims(noTransactions),
     );
+    const factionUpgrade = {
+      ...bankUpgrade,
+      clanId: "c1",
+      expectedTotal: BUILDING_UPGRADE_BASE_COST + BUILDING_UPGRADE_PER_LEVEL_COST,
+    };
     const results = await Promise.all(
-      [1, 2].map(() =>
-        caller.upgradeStructure({ structureId: "bank", villageId: "v1", clanId: "c1" }),
-      ),
+      [1, 2].map(() => caller.upgradeStructure(factionUpgrade)),
     );
     expect(results.filter((result) => result.success)).toHaveLength(1);
     expect((await db.query.clan.findFirst({ where: eq(clan.id, "c1") }))?.points).toBe(
@@ -1066,15 +1073,7 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
       return run();
     });
     const staleCaller = callerForDatabase(kageRouter, "leader", revoked);
-    expect(
-      (
-        await staleCaller.upgradeStructure({
-          structureId: "bank",
-          villageId: "v1",
-          clanId: "c1",
-        })
-      ).success,
-    ).toBe(false);
+    expect((await staleCaller.upgradeStructure(factionUpgrade)).success).toBe(false);
     expect((await db.query.clan.findFirst({ where: eq(clan.id, "c1") }))?.points).toBe(
       500_000,
     );

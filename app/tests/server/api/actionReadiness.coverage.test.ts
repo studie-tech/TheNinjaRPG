@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { parse } from "@babel/parser";
 import type { Node } from "@babel/types";
 import { appRouter } from "@/server/api/root";
@@ -48,6 +48,7 @@ const participantLaunchers = [
   "caravan.intervene",
   "caravanOps.attack",
   "caravanOps.assaultMarker",
+  "war.startCypherBattle",
 ];
 const participantGuards = new Set([
   "server/api/routers/combat.ts#initiateBattle",
@@ -171,6 +172,7 @@ const AWAKE_ACTIONS = new Set([
   "war.startWarMission",
   "war.completeWarMission",
   "war.attackWarCamp",
+  "war.joinCypherQueue",
 ]);
 
 // These endpoints have awake-only branches, rather than an unconditional contract.
@@ -211,11 +213,13 @@ const walk = (value: unknown, inspect: (node: Node) => void) => {
       walk(child, inspect);
 };
 
+const toPosix = (filePath: string) => filePath.replaceAll("\\", "/");
+
 /** Reuse Bun's tsconfig/module resolution; external packages aren't application guards. */
 const sourceFile = (specifier: string, from: string) => {
   if (!specifier.startsWith("@/") && !specifier.startsWith(".")) return;
   const file = resolveSync(specifier, dirname(from));
-  return file.startsWith(`${sourceRoot}/`) && /\.[cm]?[jt]sx?$/.test(file)
+  return file.startsWith(`${sourceRoot}${sep}`) && /\.[cm]?[jt]sx?$/.test(file)
     ? file
     : undefined;
 };
@@ -315,7 +319,7 @@ const inspectMutations = (overrides = new Map<string, string>()) => {
   const scan = (definition: Definition): Node => {
     const { file, node, name } = definition;
     if (graph.has(node)) return node;
-    const owner = `${relative(sourceRoot, file)}#${name}`;
+    const owner = `${toPosix(relative(sourceRoot, file))}#${name}`;
     const entry = { guards: [] as Guard[], calls: [] as Node[] };
     graph.set(node, entry);
     walk(node, (child) => {
@@ -369,10 +373,10 @@ const inspectMutations = (overrides = new Map<string, string>()) => {
         if (
           !target ||
           !functionTypes.has(target.node.type) ||
-          /\/(queries|deltas)\//.test(target.file)
+          /[/\\](queries|deltas)[/\\]/.test(target.file)
         )
           continue;
-        const targetOwner = `${relative(sourceRoot, target.file)}#${target.name}`;
+        const targetOwner = `${toPosix(relative(sourceRoot, target.file))}#${target.name}`;
         // Only explicit quest battle events require waking; ordinary tracker settlement doesn't.
         const explicitBattle =
           targetOwner === "libs/quest.ts#getNewTrackers" &&
@@ -566,7 +570,7 @@ describe("mutation awake prerequisites", () => {
     ).toContain("farming.waterPlot");
     const withoutWrite =
       source.slice(0, start) +
-      endpoint.replace(/\n\s*readiness,\n/, "\n        undefined,\n") +
+      endpoint.replace(/\r?\n\s*readiness,\r?\n/, "\n        undefined,\n") +
       source.slice(end);
     expect(
       localReadinessDrift(inspectMutations(new Map([[file, withoutWrite]]))),

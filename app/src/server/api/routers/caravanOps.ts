@@ -836,7 +836,7 @@ const getMarkerAssaultBlock = (
     villageIdB: string;
   },
   relationships: VillageAlliance[],
-  wars: { attackerVillageId: string; defenderVillageId: string }[],
+  wars: Awaited<ReturnType<typeof listOpenWars>>,
   known: boolean,
 ) => {
   if (user.isBanned) return "You are banned";

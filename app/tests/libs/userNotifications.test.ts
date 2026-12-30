@@ -35,7 +35,7 @@ const war = (overrides: Record<string, unknown>) => ({
 });
 
 describe("getUserFactionNotifications", () => {
-  it("lists each shrine sector once, ignores sector 0 and pluralizes by sector count", () => {
+  it("lists each shrine sector once and ignores sector 0 outside World Wars", () => {
     expect(
       notify({
         shrineBattles: [
@@ -71,6 +71,32 @@ describe("getUserFactionNotifications", () => {
     ).toEqual([
       "Shrines under attack (Sectors 4, 5)",
       "We are attacking Shrine (Sector 9)",
+    ]);
+  });
+
+  it("keeps sector 0 for both sides of a World War shrine battle", () => {
+    const participants = ["home", "foe"].map((villageId) => ({
+      villageId,
+      warHealth: 1,
+      eliminatedAt: null,
+    }));
+    const activeWars = [war({ type: "WORLD_WAR", sector: 0, participants })];
+    const sides = { defenderEntityId: "home", attackerEntityId: "foe" };
+    const battle = { ...sides, sector: 0 };
+    const shrineBattles = [battle, battle, { ...sides, sector: null }, sides];
+
+    expect(notify({ activeWars, shrineBattles })).toEqual([
+      {
+        href: "/travel",
+        name: "Shrine under attack (Sector 0)",
+        color: "red",
+        alwaysShow: true,
+      },
+      expect.objectContaining({ name: "World War active" }),
+    ]);
+    expect(names({ activeWars, shrineBattles, villageId: "foe" })).toEqual([
+      "We are attacking Shrine (Sector 0)",
+      "World War active",
     ]);
   });
 
@@ -112,6 +138,26 @@ describe("getUserFactionNotifications", () => {
       "We are attacking Sector (Sector 2)",
     ]);
   });
+
+  it.each(["VILLAGE", "HIDEOUT", "STRONGHOLD"])(
+    "links an active %s participant to the Wars tab",
+    (type) => {
+      const participants = [{ villageId: "home", warHealth: 1, eliminatedAt: null }];
+      expect(
+        notify({
+          village: { type },
+          activeWars: [war({ type: "WORLD_WAR", sector: 0, participants })],
+        }),
+      ).toEqual([
+        {
+          href: "/townhall#Wars",
+          name: "World War active",
+          color: "red",
+          alwaysShow: true,
+        },
+      ]);
+    },
+  );
 
   it("names the opposing village in wars and raids for direct parties and supporters", () => {
     const type = "VILLAGE_WAR";

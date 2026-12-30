@@ -16,7 +16,7 @@ import {
   WAREHOUSE_RAID_STOCK_LOSS_PERCENT,
   type WarType,
 } from "@/drizzle/constants";
-import { mpvpBattleQueue, type War, war, warAlly } from "@/drizzle/schema";
+import { mpvpBattleQueue, type War, warAlly } from "@/drizzle/schema";
 import { getObjectiveWarDeadline, selectWarObjectives } from "@/libs/objectiveWar";
 import {
   computeWarOutcome,
@@ -32,15 +32,13 @@ import {
 } from "@/queries/misc";
 import { findSectorByNumber } from "@/queries/shrine";
 import {
-  deleteMpvpBattleQueueForFinishWarSettlement,
+  clearWarMissionsForWars,
+  deleteUnfinishedWarQuests,
   deleteUserRequestForFinishWarSettlement,
+  deleteWarQueuesAndSeats,
   executeClaimedForHandleWarEnd,
   executeRowsForFinishWarSettlement,
   executeRowsForFinishWarSettlement2,
-  executeRowsForFinishWarSettlement3,
-  executeRowsForFinishWarSettlement4,
-  executeRowsForFinishWarSettlement5,
-  executeRowsForFinishWarSettlement6,
   fetchSettlementWar,
   insertGameSettingForFinishWarSettlement,
   insertNotificationForFinishWarSettlement,
@@ -48,15 +46,14 @@ import {
   insertSectorForStartSectorWar,
   insertWarForStartDeclaredWar,
   insertWarForStartSectorWar,
+  listActiveWarsForDeclaration,
   listSectorForStartDeclaredWar,
   listWarForHandleWarEnd,
   listWarForResumePendingWarSettlements,
-  listWarForStartDeclaredWar,
-  listWarForStartSectorWar,
+  markWarSettlementNotified,
   selectClanMemberCountForVillage,
   selectVillageForStartSectorWar,
   selectVillageStructureForStartDeclaredWar,
-  updateUserDataForFinishWarSettlement,
   updateUserDataForFinishWarSettlement2,
   updateVillageElderVoteForStartApprovedVoteWar,
   updateVillageForStartDeclaredWar,
@@ -64,15 +61,26 @@ import {
   updateWarForApplyRaidHealthDecay,
   updateWarForFinishWarSettlement,
   updateWarMercenaryForFinishWarSettlement,
+  wakeWarQueueUsers,
 } from "@/queries/war";
 import { destroyRaidedWarehouseStock } from "@/queries/warehouse";
+import {
+  listCypherHuntIdsByWarIds,
+  pendingWarStep,
+  resolveWarCypherHuntsForCancelledWars,
+} from "@/queries/worldWar";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
 import type { DrizzleClient } from "@/server/db";
 import { invalidateGameSettings } from "@/server/utils/caches/gameSettings";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
-import { fetchWarRules, settleObjectiveWarSchedule } from "@/server/utils/objectiveWar";
+import {
+  cleanupCypherHuntQueues,
+  fetchWarRules,
+  settleObjectiveWarSchedule,
+} from "@/server/utils/objectiveWar";
 import { notifyWarVillages } from "@/server/utils/push/war";
 import { logError } from "@/server/utils/sentry";
+import { finishWorldWarSettlement, handleWorldWarEnd } from "@/server/utils/worldWar";
 import { DAY_S, secondsFromDate } from "@/utils/time";
 import type { WarSettlement } from "@/validators/war";
 
@@ -86,6 +94,9 @@ export const handleWarEnd = async (
     resolveByHealth?: boolean;
   } = {},
 ): Promise<FetchActiveWarsReturnType> => {
+  if (activeWar.type === "WORLD_WAR") {
+    return handleWorldWarEnd(activeWar, client);
+  }
   let current = activeWar;
   // Rules and the combat start never change, so the deadline survives the reloads below.
   const combatDeadline =
@@ -106,12 +117,14 @@ export const handleWarEnd = async (
       await finishWarSettlement(client, current);
       return current;
     }
+    const { attackerVillage, defenderVillage } = current;
+    if (!attackerVillage || !defenderVillage) return current;
     if (
       options.shrineBuilderId &&
       (current.type !== "SECTOR_WAR" ||
         current.defenderShrineHp > 0 ||
-        current.attackerVillage.kageId !== options.shrineBuilderId ||
-        current.attackerVillage.tokens < WAR_PURCHASE_SHRINE_TOKEN_COST)
+        attackerVillage.kageId !== options.shrineBuilderId ||
+        attackerVillage.tokens < WAR_PURCHASE_SHRINE_TOKEN_COST)
     )
       return current;
 
@@ -127,8 +140,8 @@ export const handleWarEnd = async (
       !options.shrineBuilderId &&
       !options.resolveByHealth &&
       !(combatDeadline !== null && Date.now() >= combatDeadline) &&
-      (current.rules || current.attackerVillage.tokens > 0) &&
-      (current.rules || current.defenderVillage.tokens > 0) &&
+      (current.rules || attackerVillage.tokens > 0) &&
+      (current.rules || defenderVillage.tokens > 0) &&
       current.attackerWarHealth > 0 &&
       current.defenderWarHealth > 0
     )
@@ -161,17 +174,17 @@ export const handleWarEnd = async (
     ];
     const winnerName =
       winnerId === current.attackerVillageId
-        ? current.attackerVillage.name
-        : current.defenderVillage.name;
+        ? attackerVillage.name
+        : defenderVillage.name;
     const settlement: WarSettlement = {
       villageIds,
       winningVillageIds,
       warIds: [...new Set([current.id, ...sectorWars.map((other) => other.id)])],
       notificationContent: isRaid
-        ? `Raid between ${current.attackerVillage.name} and ${current.defenderVillage.name} has ended. ${winnerName} receives the structure raid bonus.${winnerTokens ? ` The attacking faction receives ${winnerTokens.toLocaleString()} tokens.` : ""}`
+        ? `Raid between ${attackerVillage.name} and ${defenderVillage.name} has ended. ${winnerName} receives the structure raid bonus.${winnerTokens ? ` The attacking faction receives ${winnerTokens.toLocaleString()} tokens.` : ""}`
         : isSector
           ? `Sector ${current.sector} has been claimed by ${winnerName}. `
-          : `War between ${current.attackerVillage.name} and ${current.defenderVillage.name} has ended. ${isDraw ? "The result was a draw." : `${winnerName} won the war and received ${winnerTokens} tokens. `}`,
+          : `War between ${attackerVillage.name} and ${defenderVillage.name} has ended. ${isDraw ? "The result was a draw." : `${winnerName} won the war and received ${winnerTokens} tokens. `}`,
       boostsDelivered: isRaid || isSector || isDraw,
       structuresDelivered: isRaid || isSector,
       warehouseDelivered: !(
@@ -205,7 +218,7 @@ export const handleWarEnd = async (
         sectorWars,
         settlement,
         isRaid,
-        current,
+        { ...current, attackerVillage, defenderVillage },
         status,
         endedAt,
         options,
@@ -246,8 +259,29 @@ export const resumePendingWarSettlements = async (client: DrizzleClient) => {
   await Promise.all(pending.map((endedWar) => finishWarSettlement(client, endedWar)));
 };
 
+/** Close a war's hunts and release waiting groups, including any left by a failed cleanup. */
+export const closeWarCypherHunts = async (
+  client: DrizzleClient,
+  warId: string,
+  endedAt: Date,
+) => {
+  const [hunts] = await Promise.all([
+    listCypherHuntIdsByWarIds(client, [warId]),
+    retryOnDeadlock(() =>
+      resolveWarCypherHuntsForCancelledWars(client, [warId], endedAt),
+    ),
+  ]);
+  await cleanupCypherHuntQueues(
+    client,
+    hunts.map(({ id }) => id),
+  );
+};
+
 /** Every effect is repeatable or coupled to its own receipt in one statement. */
 const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
+  if (endedWar.type === "WORLD_WAR") {
+    return finishWorldWarSettlement(client, endedWar);
+  }
   const receipt = endedWar.settlement;
   if (!receipt || !endedWar.endedAt || !endedWar.settlementPending) return;
   const endedAt = endedWar.endedAt;
@@ -278,12 +312,6 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
       : WAR_DEFEAT_STRUCTURE_PENALTY_DAYS) * DAY_S,
     endedAt,
   );
-  const stepGuard = (
-    key: "boostsDelivered" | "structuresDelivered" | "warehouseDelivered" | "notified",
-  ) => sql`
-    ${war.id} = ${endedWar.id} AND ${war.settlementPending} = TRUE
-    AND JSON_UNQUOTE(JSON_EXTRACT(${war.settlement}, ${`$.${key}`})) = 'false'`;
-
   const queueMatch = and(
     eq(mpvpBattleQueue.battleType, "SHRINE_BATTLE"),
     isNull(mpvpBattleQueue.battleId),
@@ -303,18 +331,21 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
     }
     // Finish boost publication and its invalidation before reporting sibling failures.
     const writes = await Promise.allSettled([
+      endedWar.rules
+        ? closeWarCypherHunts(client, endedWar.id, endedAt)
+        : Promise.resolve(),
       updateWarMercenaryForFinishWarSettlement(client, endedAt, endedWar),
       endedWar.rules
-        ? retryOnDeadlock(() => updateUserDataForFinishWarSettlement(client, endedWar))
+        ? retryOnDeadlock(() => clearWarMissionsForWars(client, [endedWar.id]))
         : Promise.resolve(),
       !receipt.boostsDelivered
         ? retryOnDeadlock(() =>
             executeRowsForFinishWarSettlement(
               client,
+              endedWar.id,
               boostNames,
               trainBoostNames,
               boostEnd,
-              stepGuard,
             ),
           ).then(invalidateGameSettings)
         : Promise.resolve(),
@@ -330,8 +361,6 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
               endedAt,
               penaltyEnd,
               structureEnd,
-
-              stepGuard,
             ),
           )
         : Promise.resolve(),
@@ -341,7 +370,7 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
               client,
               endedWar.defenderVillageId,
               WAREHOUSE_RAID_STOCK_LOSS_PERCENT,
-              stepGuard("warehouseDelivered"),
+              pendingWarStep(endedWar.id, "warehouseDelivered"),
             ),
           )
         : Promise.resolve(),
@@ -351,26 +380,23 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
       retryOnDeadlock(() =>
         deleteUserRequestForFinishWarSettlement(client, cleanupCutoff, receipt),
       ),
-      retryOnDeadlock(() =>
-        executeRowsForFinishWarSettlement3(client, cleanupCutoff, receipt),
-      ),
+      retryOnDeadlock(() => deleteUnfinishedWarQuests(client, receipt, cleanupCutoff)),
     ]);
     const failed = writes.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
     // The feed entry is durable before its count receipt is claimed; retries never increment twice.
     if (!receipt.notified)
       await retryOnDeadlock(() =>
-        executeRowsForFinishWarSettlement4(client, endedWar, stepGuard),
+        markWarSettlementNotified(client, endedWar.id, [
+          endedWar.attackerVillageId,
+          endedWar.defenderVillageId,
+        ]),
       );
     await Promise.all([
       retryOnDeadlock(() => updateUserDataForFinishWarSettlement2(client, receipt)),
-      retryOnDeadlock(() => executeRowsForFinishWarSettlement5(client, queueMatch)),
+      retryOnDeadlock(() => wakeWarQueueUsers(client, queueMatch)),
     ]);
-    // Wake users while their membership rows exist, then remove memberships before the queue.
-    await retryOnDeadlock(() => executeRowsForFinishWarSettlement6(client, queueMatch));
-    await retryOnDeadlock(() =>
-      deleteMpvpBattleQueueForFinishWarSettlement(client, queueMatch),
-    );
+    await retryOnDeadlock(() => deleteWarQueuesAndSeats(client, queueMatch));
     await retryOnDeadlock(() => updateWarForFinishWarSettlement(client, endedWar));
     endedWar.settlementPending = false;
   } catch (error) {
@@ -412,7 +438,8 @@ export const startSectorWar = async (
       )
         return false;
       // A transaction holds a single connection; its queries must run sequentially.
-      const activeWars = await listWarForStartSectorWar(tx);
+      const activeWars = await listActiveWarsForDeclaration(tx, true);
+      if (activeWars.some((w) => w.type === "WORLD_WAR")) return false;
       const targetSector = await findSectorByNumber(tx, declaration.sectorId);
       if (
         (targetSector?.villageId ?? VILLAGE_SYNDICATE_ID) !==
@@ -475,7 +502,8 @@ export const startDeclaredWar = async (
       if (lockedVillages.length !== 2) return false;
 
       // A transaction holds a single connection; its queries must run sequentially.
-      const activeWars = await listWarForStartDeclaredWar(tx, rules);
+      const activeWars = await listActiveWarsForDeclaration(tx, !!rules);
+      if (activeWars.some((w) => w.type === "WORLD_WAR")) return false;
       const sectors = rules ? await listSectorForStartDeclaredWar(tx, villageIds) : [];
       if (
         villageIds.some((id) =>
@@ -635,7 +663,11 @@ export const startClaimedWarDeclaration = async (
       `War declaration against ${defenderName} was cancelled — ${reason}.`,
       "APPROVED",
     );
-  const warTypes = ["VILLAGE_WAR", "WAR_RAID"] satisfies War["type"][];
+  const warTypes = ["VILLAGE_WAR", "WAR_RAID", "WORLD_WAR"] satisfies War["type"][];
+  if (activeWars.some((w) => w.type === "WORLD_WAR")) {
+    await cancel("a World War is active");
+    return "VILLAGE_IN_WAR";
+  }
   if (
     isVillageInvolvedInAnyWar(activeWars, vote.villageId, undefined, warTypes) ||
     isVillageInvolvedInAnyWar(activeWars, vote.targetId, undefined, warTypes)

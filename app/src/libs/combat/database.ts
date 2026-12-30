@@ -87,6 +87,7 @@ import { incrementAnbuPoints } from "@/queries/anbu";
 import { upsertBalanceTurnOrder } from "@/queries/balance";
 import type { DataBattleAction } from "@/queries/combat";
 import {
+  claimClanChallengeLeadership,
   deleteBattleIfVersionMatches,
   deleteMpvpBattleQueueForFinishBattle,
   deleteMpvpBattleUserForFinishBattle,
@@ -106,7 +107,6 @@ import {
   updateBattleForUpdateBattleState,
   updateBattleHistoryForUpdateUser,
   updateBountyForUpdateUser,
-  updateClanForUpdateClanLeaders,
   updateClanForUpdateVillageAnbuClan,
   updateKageDefendedChallengesForCompleteKageDefense,
   updateQuestForUpdateRaidProgress,
@@ -120,7 +120,6 @@ import {
   updateUserItemForUpdateKage,
   updateUserItemForUpdateUser,
   updateUserItemForUpdateUser2,
-  updateVillageForUpdateClanLeaders,
   updateVillageForUpdateKage,
   updateWarForRecoverWarShrine,
   updateWarForRecoverWarShrine2,
@@ -140,7 +139,10 @@ import {
   creditVillageDutyVictory,
   releaseVillageDutyPatrol,
 } from "@/queries/villageDuty";
-import { warRaidCombatGuard } from "@/queries/war";
+import {
+  deleteCypherBattleQueueForFinishBattle,
+  warRaidCombatGuard,
+} from "@/queries/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { DrizzleClient } from "@/server/db";
 import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
@@ -149,6 +151,10 @@ import { rewardClanBattleVictory } from "@/server/utils/clanBattle";
 import { settleDungeonBattle } from "@/server/utils/dungeon";
 import { settleHuntingBattle } from "@/server/utils/hunting";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import {
+  applyCypherBossBattleResult,
+  getCypherBossBattleResult,
+} from "@/server/utils/objectiveWar";
 import { purgeRaidChatMembership } from "@/server/utils/raidChat";
 import { flushSafe, logError } from "@/server/utils/sentry";
 import {
@@ -160,6 +166,7 @@ import {
   applyVillageMissionShrineDamage,
   recordVillageMissionProgress,
 } from "@/server/utils/villageMission";
+import { settleWorldWarBeforeAction } from "@/server/utils/worldWar";
 import { postCombatStealthCooldownAt, secondsFromDate } from "@/utils/time";
 import { curriculum } from "./curriculum";
 
@@ -286,19 +293,36 @@ export const updateBattle = async (
   // Ordinary settlement writes are not atomic with this claim; failures can leave partial settlement.
   // An early Territory War victory is announced once its transaction has committed.
   let territoryWarAnnouncement: number | undefined;
+  let finishCypherHunt: Awaited<ReturnType<typeof applyCypherBossBattleResult>>;
   if (battleOver) {
+    const cypherResult = getCypherBossBattleResult(newBattle);
+    if (cypherResult?.cypherBoss.isWorldWar) {
+      const { warId, huntId } = cypherResult.cypherBoss;
+      const activeWar = newBattle.extraState.wars?.[warId];
+      // A due reset must commit before the battle claim can award boss damage.
+      if (activeWar)
+        await settleWorldWarBeforeAction(client, activeWar, new Date(), huntId);
+    }
     const deleteBattle = (database: DrizzleClient) =>
       deleteBattleIfVersionMatches(database, newBattle, fetchedVersion);
     const deleted = await retryOnDeadlock(() =>
       newBattle.extraState.tournamentGameId ||
       newBattle.extraState.kageMatch ||
       newBattle.extraState.caravan ||
+      cypherResult ||
       territoryWarAwards(newBattle).length > 0
         ? client.transaction(async (database) => {
             const deleted = await deleteBattle(database);
             // The version DELETE and match UPDATE must commit together: a single-row CAS
             // cannot prevent recovery treating a deleted battle as an interrupted launch.
             if (deleted.rowsAffected === 1) {
+              // A single DELETE cannot also insert the boss receipt and pay the winners.
+              // Keep the battle retryable if any part of the hunt settlement fails.
+              if (cypherResult)
+                finishCypherHunt = await applyCypherBossBattleResult(
+                  database,
+                  cypherResult,
+                );
               // MySQL cannot DELETE Battle while INSERTing a missing receipt/score and
               // UPDATEing the event/rewards. Only eligible awards need that transaction;
               // scoreless encounters use a single guarded DELETE. A caravan fight's
@@ -382,13 +406,29 @@ export const updateBattle = async (
     if (battleOver) {
       // Only the terminal version claimant pays the copy's owner, even after an hourly roster rotation.
       const dutyReward = villageDutyVictory(newBattle);
+      const cypherClaim = newBattle.extraState.cypherBoss?.queueClaim;
+      const deleteQueueAfterSeats =
+        !cypherClaim && MPVP_QUEUE_BATTLE_TYPES.includes(newBattle.battleType);
       await Promise.all([
         ...(dutyReward ? [creditVillageDutyVictory(client, dutyReward)] : []),
+        ...(finishCypherHunt ? [finishCypherHunt(client)] : []),
         ...(user && other
           ? [insertLogBattleLengthsForFinishBattle(client, newBattle, user, other)]
           : []),
-        // Clean up battle users in parallel - safe since they only read from mpvpBattleQueue
-        ...(MPVP_QUEUE_BATTLE_TYPES.includes(newBattle.battleType)
+        // Remove a Cypher claim and its seats together so stale-claim recovery
+        // cannot reopen a lobby between the two deletions.
+        ...(cypherClaim
+          ? [
+              retryOnDeadlock(() =>
+                deleteCypherBattleQueueForFinishBattle(
+                  client,
+                  newBattle.id,
+                  cypherClaim,
+                ),
+              ),
+            ]
+          : []),
+        ...(deleteQueueAfterSeats
           ? [deleteMpvpBattleUserForFinishBattle(client, newBattle)]
           : []),
         // Purge raid-chat memberships on any raid battle-over (boss kill OR team
@@ -452,7 +492,7 @@ export const updateBattle = async (
 
       // Delete queue entries AFTER the Promise.all to ensure mpvpBattleUser
       // subquery has completed (it references mpvpBattleQueue)
-      if (MPVP_QUEUE_BATTLE_TYPES.includes(newBattle.battleType)) {
+      if (deleteQueueAfterSeats) {
         await deleteMpvpBattleQueueForFinishBattle(client, newBattle);
       }
 
@@ -813,14 +853,15 @@ export const updateClanLeaders = async (
   if (user.clanId !== leader.clanId) return;
   if (!user.isAggressor) return;
   if (!result.didWin) return;
-  // Apply
-  await Promise.all([
-    updateClanForUpdateClanLeaders(client, {
+  await claimClanChallengeLeadership(
+    client,
+    {
       userId: user.userId,
       clanId: user.clanId,
-    }),
-    updateVillageForUpdateClanLeaders(client, user),
-  ]);
+      villageId: user.villageId,
+    },
+    leader.userId,
+  );
 };
 
 /**

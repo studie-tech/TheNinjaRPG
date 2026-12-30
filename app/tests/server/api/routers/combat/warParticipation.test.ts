@@ -17,12 +17,16 @@ import {
   userData,
   village,
   war,
+  warActionReceipt,
   warAlly,
   warCamp,
+  warContribution,
+  warCypherHunt,
+  warKill,
   warMercenary,
 } from "@/drizzle/schema";
 import { PRIVATE_COMMANDER_MESSAGE } from "@/libs/battlePrivacy";
-import { updateUser } from "@/libs/combat/database";
+import { updateUser, updateWars } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { Pusher, type PusherClient } from "@/libs/pusher";
 import { fetchBattle } from "@/queries/combat";
@@ -69,6 +73,10 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
       mpvpBattleQueue,
       territoryWar,
       warMercenary,
+      warActionReceipt,
+      warContribution,
+      warCypherHunt,
+      warKill,
       warAlly,
       warCamp,
       war,
@@ -361,6 +369,31 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
       expect(settled.bracketImmunityLiftedUntil.getTime()).toBe(0);
     },
   );
+
+  it("credits the open Cypher Hunt after reloading a PvP battle", async () => {
+    const db = await getTestDatabase();
+    await db.update(war).set({
+      objectiveState: { objectives: [], attackerEspionage: 0, defenderEspionage: 0 },
+    });
+    await db.insert(warCypherHunt).values({
+      id: "hunt",
+      warId: "active-war",
+      startsAt: new Date(Date.now() - 60000),
+      endsAt: new Date(Date.now() + 3600000),
+    });
+    const started = await initiateBattle(
+      { client: db, userIds: [attackerId], targetIds: [defenderId] },
+      "COMBAT",
+    );
+    expect(started.success, started.message).toBe(true);
+    const snapshot = (await fetchBattle(db, started.battleId!))!;
+    snapshot.usersState.find((user) => user.userId === defenderId)!.curHealth = 0;
+    const result = calcBattleResult(snapshot, attackerId);
+    await updateWars(db, pusher, snapshot, result, attackerId);
+    expect((await db.query.warCypherHunt.findFirst())?.attackerProgress).toBe(
+      defaultWarRules.cypherHuntPointsRegular,
+    );
+  });
 
   it.each(["attacker", "defender"])(
     "flags only the initiating enemy-player attacker when the %s wins",

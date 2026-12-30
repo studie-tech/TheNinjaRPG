@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { getTravelPositionPatch } from "@/deltas/travel";
 import {
   MAP_WAR_TORN_BATTLEGROUND_COLOR,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
@@ -554,7 +555,7 @@ export function useTravelSession(isInteractive = true) {
           setShowModal(false);
           setActiveTab(globalLink);
 
-          const profileApplied = await updateUser(result.data, {
+          const profileApplied = await updateUser(getTravelPositionPatch(result.data), {
             revision: previous?.revision,
             refetch: false,
             userRecovery: result.userRecovery,

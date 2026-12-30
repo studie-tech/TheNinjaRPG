@@ -12,7 +12,6 @@ import {
 } from "@/deltas/raids";
 import {
   RAID_BATTLE_LOBBY_SECONDS,
-  RAID_CLAIMING_TIMEOUT_MS,
   RAID_MAX_CONCURRENT_TEAMS,
 } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
@@ -26,6 +25,7 @@ import {
   getRaidObjectiveData,
   isBattleClaimId,
   isRaidListedForVillage,
+  isStaleRaidClaim,
   raidCaptureClosedMessage,
   raidRewardBlockMessage,
   validateRaidIsActive,
@@ -1154,7 +1154,7 @@ export const raidsRouter = createTRPCRouter({
 
         if (result.success && result.battleId) {
           // Mutation - update with real battle ID
-          await setQueueBattleId(ctx.drizzle, result.battleId, input.teamId);
+          await setQueueBattleId(ctx.drizzle, result.battleId, input.teamId, claimId);
 
           // Pusher - notify sector about team changes (battle started)
           const pusher = getServerPusher();
@@ -1415,16 +1415,6 @@ export const checkAndCleanupExpiredRaid = async (
     }
   }
 };
-
-/** Measure launch expiry from the reservation. Older claims used the lobby creation time. */
-const isStaleRaidClaim = (team: {
-  battleId: string | null;
-  raidClaimedAt: Date | null;
-  createdAt: Date;
-}) =>
-  isBattleClaimId(team.battleId) &&
-  (team.raidClaimedAt ?? team.createdAt).getTime() <
-    Date.now() - RAID_CLAIMING_TIMEOUT_MS;
 
 const raidSeatUnavailable = new Error("Raid seat unavailable");
 

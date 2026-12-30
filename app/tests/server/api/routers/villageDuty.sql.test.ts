@@ -261,6 +261,25 @@ describeWithDatabase("village duty hourly patrol", () => {
     expect((await countVillageDuty(db, "home"))[0]?.count).toBe(0);
   });
 
+  it("counts only the permanent upgrade in the next patrol shift after a victory", async () => {
+    const db = await getTestDatabase();
+    const active = await shift();
+    await db
+      .update(villageStructure)
+      .set({
+        level: 2,
+        temporaryLevelBonus: 3,
+        temporaryLevelBonusExpiresAt: secondsFromDate(7200, active.startedAt),
+      })
+      .where(eq(villageStructure.id, "guards"));
+    const roster = await callerForDatabase(villageDutyRouter, "protector", db).get({
+      villageId: "home",
+    });
+    expect(roster?.capacity).toBe(2);
+    expect(roster?.nextCapacity).toBe(4);
+    expect((await shift(secondsFromDate(3600, active.startedAt))).capacity).toBe(4);
+  });
+
   it("shares one capped hourly selection across town hall and map, with reserves and no mid-hour refills", async () => {
     const db = await getTestDatabase();
     const now = getUtcHourStart();
@@ -1272,6 +1291,7 @@ describeWithDatabase("village duty hourly patrol", () => {
           /from `Village` `village` where `village`.`sector`/i.test(statement),
         ),
       ).toBe(readsVillage);
+      expect(statements.join("\n")).not.toContain("`WarObjective`");
     },
   );
 });

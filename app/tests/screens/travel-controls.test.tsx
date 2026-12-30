@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { useForm } from "react-hook-form";
 import * as client from "@/app/_trpc/client";
+import { HIDEOUT_COST } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import type { TravelSession } from "@/hooks/useTravelSession";
 import * as hunting from "@/layout/HuntingArrival";
@@ -136,6 +137,39 @@ function TravelFixture({
     </ApiProvider>
   );
 }
+
+it.each([
+  ["Join Home", "Join village"],
+  ["Purchase hideout", "Purchase hideout"],
+])("blocks %s until the World War ends", (trigger, action) => {
+  const home = { id: "home", name: "Home", joinable: true } as NonNullable<
+    TravelSession["sectorVillage"]
+  >;
+  const screen = (activeWorldWarId?: string) => (
+    <TravelFixture
+      sessionOverrides={{
+        userData: {
+          ...user,
+          isOutlaw: true,
+          activeWorldWarId,
+          village: { type: "OUTLAW" },
+          clan: { leaderId: user.userId, bank: HIDEOUT_COST },
+        } as NonNullable<UserWithRelations>,
+        villages: [home],
+        sectorVillage: trigger === "Join Home" ? home : undefined,
+      }}
+    />
+  );
+  const view = render(screen("world"));
+  fireEvent.click(view.getByRole("button", { name: trigger }));
+  const dialog = within(view.getByRole("dialog"));
+  const proceed = dialog.getByRole("button", { name: action });
+  expect(proceed.hasAttribute("disabled")).toBe(true);
+  expect(dialog.getByText(/during a World War/)).toBeDefined();
+  view.rerender(screen());
+  expect(proceed.hasAttribute("disabled")).toBe(false);
+  expect(dialog.queryByText(/during a World War/)).toBeNull();
+});
 
 it.each([-10 * 60 * 1000, 10 * 60 * 1000])(
   "enables village rejoining at server expiry with a device clock offset of %i ms",

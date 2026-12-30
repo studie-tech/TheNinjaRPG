@@ -27,6 +27,7 @@ import Loader from "@/layout/Loader";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { hasRequiredRank } from "@/libs/rank";
 import { showMutationToast } from "@/libs/toast";
+import { isOutlawFaction } from "@/libs/war";
 import { useRequireInVillage } from "@/utils/UserContext";
 import type { ClanCreateSchema } from "@/validators/clan";
 import { clanCreateSchema } from "@/validators/clan";
@@ -73,6 +74,10 @@ export function ClansScreen() {
   const enoughPrestige = userData.villagePrestige >= CLAN_CREATE_PRESTIGE_REQUIREMENT;
   const enoughRyo = userData.money >= CLAN_CREATE_RYO_COST;
   const canCreate = enoughPrestige && enoughRyo;
+  const sufficientRank = hasRequiredRank(userData.rank, CLAN_RANK_REQUIREMENT);
+  const isCreationLocked =
+    !!userData.activeWorldWarId &&
+    isOutlawFaction({ village: userData.village }, userData);
   const isOutlaw = userData.isOutlaw;
   const groupLabel = isOutlaw ? "Faction" : "Clan";
   const groupLabelPlural = isOutlaw ? "Factions" : "Clans";
@@ -96,7 +101,8 @@ export function ClansScreen() {
         defaultBackHref="/village"
         padding={false}
         topRightContent={
-          hasRequiredRank(userData.rank, CLAN_RANK_REQUIREMENT) && (
+          sufficientRank &&
+          !isCreationLocked && (
             <Confirm
               title={`Create new ${groupLabel}`}
               proceed_label={proceedLabel}
@@ -148,6 +154,11 @@ export function ClansScreen() {
         }
       >
         <SystemIntroBanner system="clan" className="m-3" />
+        {sufficientRank && isCreationLocked && (
+          <p role="status" className="text-muted-foreground p-3 text-sm">
+            You cannot create a faction during a World War.
+          </p>
+        )}
         <ClansOverview />
       </ContentBox>
     );

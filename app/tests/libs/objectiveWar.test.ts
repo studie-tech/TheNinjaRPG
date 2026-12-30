@@ -5,15 +5,32 @@ import {
   findMercenaryWarId,
   findObjectiveWarForSector,
   findShrineAttackWar,
+  getCypherHuntEffectsForRole,
   getVillageWarShrineAction,
+  getWarObjectives,
   getWarSide,
+  maskCypherHuntForViewer,
   maskWarObjectives,
+  selectCypherHuntSectors,
+  selectWarCampSector,
   selectWarObjectives,
   withMercenaryParticipation,
 } from "@/libs/objectiveWar";
-import { defaultWarRules, warRulesSchema } from "@/validators/war";
+import {
+  defaultWarRules,
+  defaultWorldWarRules,
+  warRulesSchema,
+  worldWarRulesSchema,
+} from "@/validators/war";
 
 describe("objective war rules", () => {
+  it("strips World War settings from village war saves", () => {
+    const worldRules = worldWarRulesSchema.parse(defaultWorldWarRules);
+    expect(worldRules).toEqual(defaultWorldWarRules);
+    expect(warRulesSchema.parse({ ...worldRules, ...defaultWarRules })).toEqual(
+      defaultWarRules,
+    );
+  });
   it("validates role damage, health and bounded duration", () => {
     expect(warRulesSchema.safeParse(defaultWarRules).success).toBe(true);
     expect(
@@ -281,5 +298,140 @@ describe("shrine war lookup", () => {
     expect(findObjectiveWarForSector([baseWar, open], 200)).toBe(open);
     expect(findObjectiveWarForSector([baseWar, open], 300)).toBeUndefined();
     expect(findObjectiveWarForSector([baseWar, open], null)).toBeUndefined();
+  });
+  it("falls back to objectiveState objectives when a 2-sided war has an empty warObjectives relation", () => {
+    const withEmptyRelation = { ...objectiveWar(), warObjectives: [] };
+    expect(getWarObjectives(withEmptyRelation)).toHaveLength(1);
+    expect(findShrineAttackWar([withEmptyRelation], "a", "user", 200)).toBe(
+      withEmptyRelation,
+    );
+    expect(findObjectiveWarForSector([withEmptyRelation], 200)).toBe(withEmptyRelation);
+  });
+});
+
+describe("cypher hunt helpers", () => {
+  it.each([
+    ["regular", 1, 2, 4],
+    ["anbu", 2, 5, 6],
+    ["assassin", 2, 5, 6],
+    ["elder", 3, 8, 9],
+    ["coleader", 3, 8, 9],
+    ["leader", 3, 8, 9],
+  ] as const)(
+    "awards encryption points and enemy boss healing for the %s role",
+    (role, baseline, points, bossHealPercent) => {
+      expect(getCypherHuntEffectsForRole(role)).toEqual({
+        points: baseline,
+        bossHealPercent: baseline,
+      });
+      const customRules = {
+        cypherHuntPointsRegular: 2,
+        cypherHuntPointsAnbu: 5,
+        cypherHuntPointsLeader: 8,
+        cypherHuntHealPercRegular: 4,
+        cypherHuntHealPercAnbu: 6,
+        cypherHuntHealPercLeader: 9,
+      };
+      expect(getCypherHuntEffectsForRole(role, customRules)).toEqual({
+        points,
+        bossHealPercent,
+      });
+    },
+  );
+
+  it("selects a non-village, non-reserved sector for war camps", () => {
+    const sectors = [
+      { sector: 100, villageId: "a" },
+      { sector: 200, villageId: "b" },
+      { sector: 335, villageId: "a" },
+      { sector: 211, villageId: "a" },
+      { sector: 213, villageId: "other" },
+    ];
+    expect(selectWarCampSector(sectors, [100, 200], ["a", "b"], () => 0)).toBe(211);
+    expect(
+      selectWarCampSector(
+        [
+          { sector: 100, villageId: "a" },
+          { sector: 200, villageId: "b" },
+          { sector: 213, villageId: "other" },
+        ],
+        [100, 200],
+        ["a", "b"],
+        () => 0,
+      ),
+    ).toBe(213);
+    expect(
+      selectWarCampSector(
+        [
+          { sector: 100, villageId: "a" },
+          { sector: 200, villageId: "b" },
+          { sector: 335, villageId: "a" },
+        ],
+        [100, 200],
+        ["a", "b"],
+      ),
+    ).toBeNull();
+  });
+
+  it("selects two distinct non-village, non-reserved sectors", () => {
+    const sectors = [
+      { sector: 100, villageId: "a" },
+      { sector: 200, villageId: "b" },
+      { sector: 335, villageId: "a" },
+      { sector: 211, villageId: "a" },
+      { sector: 212, villageId: "b" },
+      { sector: 213, villageId: "other" },
+    ];
+    const picked = selectCypherHuntSectors(sectors, [100, 200], ["a", "b"], () => 0);
+    expect(picked).not.toBeNull();
+    if (!picked) throw new Error("Expected sectors");
+    expect(picked.attackerSector).not.toBe(picked.defenderSector);
+    expect([211, 212]).toContain(picked.attackerSector);
+    expect([211, 212]).toContain(picked.defenderSector);
+    expect(
+      selectCypherHuntSectors(sectors, [100, 200, 212].values(), ["a", "b"], () => 0),
+    ).toEqual({ attackerSector: 211, defenderSector: 213 });
+    expect(
+      selectCypherHuntSectors([{ sector: 100, villageId: "a" }], [100], ["a", "b"]),
+    ).toBeNull();
+    expect(
+      selectCypherHuntSectors([{ sector: 211, villageId: "a" }], [], ["a", "b"]),
+    ).toBeNull();
+  });
+
+  it("masks sectors before decryption and never leaks the enemy side's sector", () => {
+    const now = new Date();
+    const hunt = {
+      id: "w:1",
+      warId: "w",
+      startsAt: now,
+      endsAt: new Date(now.getTime() + 3_600_000),
+      attackerSector: 201,
+      defenderSector: 202,
+      attackerBossId: "boss-a",
+      defenderBossId: "boss-b",
+      attackerBossMaxHealth: 10000,
+      attackerBossCurrentHealth: 8000,
+      defenderBossMaxHealth: 12000,
+      defenderBossCurrentHealth: 6000,
+      attackerProgress: 12,
+      defenderProgress: 30,
+      attackerDecryptedAt: null,
+      defenderDecryptedAt: now,
+      winnerVillageId: null,
+      resolvedAt: null,
+    };
+    const attackerView = maskCypherHuntForViewer(hunt, "a", { attackerVillageId: "a" });
+    expect(attackerView.sector).toBeNull();
+    expect(attackerView.ownProgress).toBe(12);
+    expect(attackerView.enemyProgress).toBe(30);
+    expect(attackerView.enemyDecrypted).toBe(true);
+    expect(attackerView.enemyBossCurrentHealth).toBe(6000);
+
+    const defenderView = maskCypherHuntForViewer(hunt, "b", { attackerVillageId: "a" });
+    expect(defenderView.sector).toBe(202);
+    expect(defenderView.ownProgress).toBe(30);
+    expect(defenderView.ownBossCurrentHealth).toBe(6000);
+    expect(defenderView.enemyDecrypted).toBe(false);
   });
 });

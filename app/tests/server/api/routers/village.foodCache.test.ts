@@ -7,12 +7,16 @@ import {
   userData,
   userQueue,
   village,
+  villageAlliance,
   villageStructure,
+  war,
+  warParticipant,
 } from "@/drizzle/schema";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import { villageRouter } from "@/server/api/routers/village";
 import { calcRamenPrice } from "@/utils/ramen";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import { defaultWorldWarRules, resolveWarRules } from "@/validators/war";
 import { insertUsers } from "../../../setup/factories";
 import {
   callerFor,
@@ -28,7 +32,16 @@ describeWithDatabase("confirmed ramen cache updates", () => {
     vi.restoreAllMocks();
   });
   beforeEach(async () => {
-    await resetTables(userCookingJob, userQueue, villageStructure, village, userData);
+    await resetTables(
+      warParticipant,
+      war,
+      villageAlliance,
+      userCookingJob,
+      userQueue,
+      villageStructure,
+      village,
+      userData,
+    );
     await insertUsers([
       {
         userId,
@@ -153,6 +166,70 @@ describeWithDatabase("confirmed ramen cache updates", () => {
       where: eq(userData.userId, userId),
     }))!;
     expect(saved.money).toBe(before.money - menuPrice);
+  });
+
+  it("blocks discounted ramen from a permanent ally only while both World War sides are alive", async () => {
+    const db = await getTestDatabase();
+    await db.insert(village).values([
+      { id: "home", name: "Home", sector: 87, kageId: "" },
+      { id: "host", name: "Host", sector: 88, kageId: "" },
+    ]);
+    await db.insert(villageAlliance).values({
+      id: "ally",
+      villageIdA: "home",
+      villageIdB: "host",
+      status: "ALLY",
+    });
+    await db.insert(villageStructure).values({
+      id: "host-ramen",
+      name: "Ramen Shop",
+      image: "",
+      villageId: "host",
+      route: "/ramenshop",
+      allyAccess: 1,
+      level: 5,
+      ramenDiscountPerLvl: 10,
+    });
+    await db
+      .update(userData)
+      .set({
+        villageId: "home",
+        isOutlaw: false,
+        sector: 88,
+        maxHealth: 1000,
+      })
+      .where(eq(userData.userId, userId));
+    await db.insert(war).values({
+      id: "world",
+      type: "WORLD_WAR",
+      status: "ACTIVE",
+      combatStartedAt: new Date(Date.now() - 60000),
+      rules: resolveWarRules(defaultWorldWarRules),
+    });
+    await db.insert(warParticipant).values(
+      ["home", "host", "other"].map((villageId) => ({
+        id: villageId,
+        warId: "world",
+        villageId,
+        warHealth: 100,
+        warHealthMax: 100,
+      })),
+    );
+    const caller = await callerFor(villageRouter, userId);
+    expect(await caller.buyFood({ ramen: "small" })).toMatchObject({
+      success: false,
+      message: "This is not a safe area for you to eat ramen",
+    });
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      money: 1000,
+      curStamina: 1,
+      curChakra: 1,
+    });
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 0, eliminatedAt: new Date() })
+      .where(eq(warParticipant.villageId, "host"));
+    expect((await caller.buyFood({ ramen: "small" })).success).toBe(true);
   });
 
   it("discounts by the own village's ramen shop without reading the sector again", async () => {

@@ -2,6 +2,16 @@ import { api } from "@/app/_trpc/client";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import { getOwnSectorVillage } from "@/utils/village";
 
+/** Profile fields shared by the location menu and shortcuts to village buildings. */
+export const selectVillageAccess = (user: NonNullable<UserWithRelations>) => ({
+  userId: user.userId,
+  activeWars: user.activeWars,
+  sector: user.sector,
+  isOutlaw: user.isOutlaw,
+  villageId: user.villageId,
+  village: user.village,
+});
+
 /** Use the profile's own village immediately and share the lookup when visiting another sector. */
 export const useSectorVillage = (
   userData?: Pick<

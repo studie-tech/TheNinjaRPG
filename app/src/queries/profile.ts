@@ -413,6 +413,10 @@ export const fetchAllActiveWars = (client: DrizzleClient) =>
       with: {
         attackerVillage: { columns: { id: true, name: true, sector: true } },
         defenderVillage: { columns: { id: true, name: true, sector: true } },
+        participants: {
+          columns: { villageId: true, warHealth: true, eliminatedAt: true },
+          with: { village: { columns: { sector: true } } },
+        },
         warAllies: { where: activeWarAllyWhere() },
         warMercenaries: {
           columns: { userId: true, sideVillageId: true },
@@ -538,6 +542,9 @@ export const listPublicUserRows = (
       ...(input.isGauntlet !== undefined
         ? [eq(userData.isGauntlet, input.isGauntlet)]
         : []),
+      ...(input.isCypherBoss !== undefined
+        ? [eq(userData.isCypherBoss, !!input.isCypherBoss)]
+        : []),
       ...(input.isCaravanAi !== undefined
         ? [eq(userData.isCaravanAi, !!input.isCaravanAi)]
         : []),
@@ -563,6 +570,7 @@ export const listPublicUserRows = (
       isAi: true,
       isEvent: true,
       isWarCamp: true,
+      isCypherBoss: true,
       isCaravanAi: true,
       isGauntlet: true,
       isOutlaw: true,
@@ -2728,10 +2736,10 @@ export const deleteUserAttributes = (
   userId: string,
 ) => client.delete(userAttribute).where(eq(userAttribute.userId, userId));
 
-/** Build the AWAKE-to-QUEUED state change; the caller owns queue admission and must check rowsAffected. */
+/** Claim queue admission, guarding local parties against travel since the actor was read. */
 export const queueAwakeUser = (
   client: Pick<DrizzleClient, "update">,
-  ctx: { userId: string },
+  ctx: { userId: string; sector?: number },
   readiness?: ActionReadinessWrite,
 ) =>
   client
@@ -2740,6 +2748,7 @@ export const queueAwakeUser = (
     .where(
       and(
         eq(userData.userId, ctx.userId),
+        ctx.sector !== undefined ? eq(userData.sector, ctx.sector) : undefined,
         readiness?.where ?? eq(userData.status, "AWAKE"),
         withoutCaravanEscort(),
       ),

@@ -8,6 +8,7 @@ import {
   OBJECTIVE_WAR_ATTACKER_COOLDOWN_DAYS,
   OBJECTIVE_WAR_DEFENDER_COOLDOWN_DAYS,
   SHRINE_HP_BY_LEVEL,
+  VILLAGE_SYNDICATE_ID,
   WAR_ATTACKER_EXHAUSTION_MULTIPLIER,
   WAR_LOSING_COOLDOWN_DAYS,
   WAR_VICTORY_TOKEN_BONUS,
@@ -20,7 +21,7 @@ import type {
   VillageStructure,
   War,
 } from "@/drizzle/schema";
-import { isObjectiveWarOpen } from "@/libs/objectiveWar";
+import { isLivingWorldWarParticipant, isObjectiveWarOpen } from "@/libs/objectiveWar";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
 import { findRelationship } from "@/utils/alliance";
 import { DAY_S, secondsFromDate } from "@/utils/time";
@@ -60,7 +61,9 @@ export const getMapDisguise = (
  * @returns Whether the village can join the war and a message
  */
 export const canJoinWar = (
-  activeWar: FetchActiveWarsReturnType,
+  activeWar: Pick<War, "attackerVillageId" | "defenderVillageId" | "type"> & {
+    warAllies: { villageId: string }[];
+  },
   relationships: VillageAlliance[],
   joiningVillage: Village,
   warringVillage: Village,
@@ -102,6 +105,10 @@ export const canJoinWar = (
       message: "Cannot join war, already in it",
     },
     { ok: activeWar.type !== "WAR_RAID", message: "Raids do not accept war allies" },
+    {
+      ok: activeWar.type !== "WORLD_WAR",
+      message: "World Wars do not accept war allies",
+    },
   ].find((requirement) => !requirement.ok);
   return { check: !failure, message: failure?.message ?? "" };
 };
@@ -129,6 +136,11 @@ export const isVillageInvolvedInAnyWar = (
   > &
     Partial<Pick<FetchActiveWarsReturnType, "id" | "type">> & {
       warAllies: { villageId: string }[];
+      participants?: {
+        villageId: string;
+        warHealth: number;
+        eliminatedAt: Date | null;
+      }[];
     })[],
   villageId: string,
   excludeWarId?: string,
@@ -143,6 +155,15 @@ export const isVillageInvolvedInAnyWar = (
     // Skip if types are provided and war type is not in them
     if (types && (!war.type || !types.includes(war.type))) {
       return false;
+    }
+
+    // World Wars track all participants in WarParticipant rows
+    if (war.type === "WORLD_WAR") {
+      return Boolean(
+        war.participants?.some(
+          (p) => p.villageId === villageId && isLivingWorldWarParticipant(p),
+        ),
+      );
     }
 
     // Check if village is attacker or defender
@@ -160,6 +181,30 @@ export const isVillageInvolvedInAnyWar = (
  */
 export const isFactionVillage = (target: Pick<Village, "type">) =>
   FACTION_VILLAGE_TYPES.some((type) => type === target.type);
+
+/** True when the clan/faction or any involved user belongs to outlaws, Syndicate, or a faction hideout/stronghold. */
+export const isOutlawFaction = (
+  clanInfo:
+    | {
+        villageId?: string | null;
+        hasHideout?: boolean | null;
+        village?: Pick<Village, "type"> | null;
+      }
+    | null
+    | undefined,
+  ...users: (
+    | { isOutlaw?: boolean | null; villageId?: string | null }
+    | null
+    | undefined
+  )[]
+) =>
+  Boolean(
+    clanInfo?.hasHideout ||
+      clanInfo?.villageId === VILLAGE_SYNDICATE_ID ||
+      clanInfo?.village?.type === "OUTLAW" ||
+      (clanInfo?.village && isFactionVillage(clanInfo.village)) ||
+      users.some((u) => u?.isOutlaw || u?.villageId === VILLAGE_SYNDICATE_ID),
+  );
 
 /** End a raid when either structure is defeated or its two-day deadline is reached. */
 export const shouldEndRaid = (
@@ -180,12 +225,12 @@ export const computeWarOutcome = (
   const isRaid = current.type === "WAR_RAID";
   const attackerLost =
     losingVillageId === current.attackerVillageId ||
-    (!isRaid && !current.rules && current.attackerVillage.tokens <= 0) ||
+    (!isRaid && !current.rules && (current.attackerVillage?.tokens ?? 0) <= 0) ||
     current.attackerWarHealth <= 0;
   const defenderLost =
     !!options.shrineBuilderId ||
     losingVillageId === current.defenderVillageId ||
-    (!isRaid && !current.rules && current.defenderVillage.tokens <= 0) ||
+    (!isRaid && !current.rules && (current.defenderVillage?.tokens ?? 0) <= 0) ||
     current.defenderWarHealth <= 0;
   const isDraw =
     !isRaid &&
@@ -194,7 +239,10 @@ export const computeWarOutcome = (
         !defenderLost &&
         current.attackerWarHealth === current.defenderWarHealth));
   const winnerId = isRaid
-    ? defenderLost && !attackerLost
+    ? (defenderLost && !attackerLost) ||
+      (!attackerLost &&
+        !defenderLost &&
+        current.attackerWarHealth > current.defenderWarHealth)
       ? current.attackerVillageId
       : current.defenderVillageId
     : (attackerLost && !defenderLost) ||

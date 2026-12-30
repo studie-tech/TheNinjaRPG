@@ -166,6 +166,7 @@ import type {
   CombatQueryUser,
   CombatQueryVillage,
   CompleteBattle,
+  CypherBossInput,
   ExtraState,
   GroundEffect,
   ProcessedItem,
@@ -204,10 +205,12 @@ import { effectiveMasteries, isWornGear, isWornGearDisabled } from "@/libs/maste
 import {
   areWarObjectivesRevealed,
   findShrineAttackWar,
+  getWarObjectives,
   getWarRelationship,
   getWarSide,
   isObjectiveWarActive,
   isWarMercenary,
+  isWorldWar,
 } from "@/libs/objectiveWar";
 import { canUsePet } from "@/libs/pets/progression";
 import {
@@ -285,6 +288,7 @@ import {
   selectBattleHistoryForGetGraph,
   selectBattleHistoryForInitiateBattle,
   selectDistinctBattleHistoryForGetGraph,
+  selectWarCypherHuntForInitiateBattle,
   updateBattleForIAmHere,
   updateBattleForToggleAutoCombat,
   updateBattleForUpdateCombatLoadout,
@@ -320,7 +324,7 @@ import {
   listVillageDutyVisitors,
   releaseVillageDutyPatrol,
 } from "@/queries/villageDuty";
-import { fetchActiveWars } from "@/routers/war";
+import { fetchActiveWarsForShrine } from "@/routers/war";
 import {
   fetchUserItemsWithVariants,
   selectItemLoadout,
@@ -378,7 +382,7 @@ import { getKageEligibility } from "@/utils/kage";
 import { fedItemLoadouts, fedJutsuLoadouts } from "@/utils/paypal";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { getResourceSiloWindow, regenTicksSince, secondsFromNow } from "@/utils/time";
-import { canAccessStructure } from "@/utils/village";
+import { canAccessStructure, type StructureAccessVillage } from "@/utils/village";
 import type { BaseServerResponse } from "@/validators/base";
 import {
   type AssignableUserStats,
@@ -1388,9 +1392,6 @@ export const combatRouter = createTRPCRouter({
       if (!input.stats && user.dailyArenaFights >= BATTLE_ARENA_DAILY_LIMIT) {
         return errorResponse("Daily arena limit reached");
       }
-      if (!(user.isOutlaw || canAccessStructure(user, "/battlearena", sectorVillage))) {
-        return errorResponse("Must be in your allied village to go to arena");
-      }
       // Determine battle background
       if (selectedAI) {
         return await initiateBattle(
@@ -1401,6 +1402,7 @@ export const combatRouter = createTRPCRouter({
             client: ctx.drizzle,
             actionUserId: ctx.userId,
             preventAutoWake: input.preventAutoWake,
+            arenaVillage: sectorVillage,
             returnBattle: true,
             requiresUserRefresh,
             originSocketId: input.originSocketId,
@@ -2090,10 +2092,9 @@ export const combatRouter = createTRPCRouter({
     )
     .output(battleStartResponseSchema)
     .mutation(async ({ ctx, input }) => {
-      // Get information (use fetchActiveWars to get village relations with sectors)
       const [stored, activeWars, sectorData, shrineAis, isHome] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWarsForShrine(ctx.drizzle, input.sector),
         findSectorWithVillage(ctx.drizzle, input.sector),
         listUserDataForStartShrineBattle(ctx.drizzle),
         fetchVillageDutyHome(ctx.drizzle, input.sector),
@@ -2127,22 +2128,36 @@ export const combatRouter = createTRPCRouter({
       if (isHome && !isVillageWarOrRaid) {
         return errorResponse("Cannot attack shrines in village home sectors");
       }
-      if (!sectorData) return errorResponse("Sector data could not be found");
       if (user.sector !== input.sector)
         return errorResponse("Not in the correct sector");
       if (!userWar) return errorResponse("There is no active war for this sector");
 
       // Determine which village's shrine is being attacked
       // For Village Wars: if at defender's sector, attack defender; if at attacker's sector, attack attacker
+      const warObjective = userWar.rules
+        ? getWarObjectives(userWar).find(
+            (o) => o.sector === input.sector && !o.destroyed,
+          )
+        : undefined;
+      if (!sectorData && !(userWar.type === "WORLD_WAR" && warObjective?.isTemporary)) {
+        return errorResponse("Sector data could not be found");
+      }
       const shrineOwnerVillageId = userWar.rules
-        ? userWar.objectiveState?.objectives.find((o) => o.sector === input.sector)
-            ?.villageId
+        ? warObjective?.villageId
         : isVillageWarOrRaid && userWar.attackerVillage?.sector === input.sector
           ? userWar.attackerVillageId
           : userWar.defenderVillageId;
 
       // Determine AIs to defend the shrine
-      const assignedAis = sectorData.village?.shrineSettings?.activeAiIds || [];
+      const ownerParticipantVillage =
+        userWar.type === "WORLD_WAR"
+          ? userWar.participants?.find((p) => p.villageId === shrineOwnerVillageId)
+              ?.village
+          : undefined;
+      const assignedAis =
+        sectorData?.village?.shrineSettings?.activeAiIds ||
+        ownerParticipantVillage?.shrineSettings?.activeAiIds ||
+        [];
       const validAis = shrineAis.filter((ai) => assignedAis.includes(ai.userId));
       const targetIds =
         validAis.length > 0
@@ -2419,6 +2434,8 @@ export const initiateBattle = async (
     returnBattle?: boolean;
     /** Explicit actor eligible for recovery, prepared from the existing participant preload. */
     actionUserId?: string;
+    /** Check arena access against the active wars loaded with the combatants. */
+    arenaVillage?: StructureAccessVillage;
     /** Refuse an arena start if its client has yet to confirm waking. */
     preventAutoWake?: boolean;
     /** The initiating tab reconciles its mutation response; other tabs still receive admission. */
@@ -2473,6 +2490,8 @@ export const initiateBattle = async (
     questBattleSource?: { questId: string; objectiveId: string };
     /** Camp identity and guardian snapshot used by combat's final strategic mutation phase. */
     warCamp?: WarCamp;
+    /** Active Cypher Hunt boss metadata preloaded for persistent HP & race settlement. */
+    cypherBoss?: CypherBossInput;
     /** Guardian lobby's event; preload political identities and guard its live window at admission. */
     territoryWar?: TerritoryWar;
     /** Caravan or marker fight; escorts are claimed from their caravan's queue. */
@@ -2630,13 +2649,20 @@ export const initiateBattle = async (
     patrolHome,
     bloodrightJutsuIdentities,
     bloodrightJutsus,
+    [cypherHuntRow],
   ] = await Promise.all([
     info.territoryWar ??
       (battleType === "COMBAT" && sector !== undefined
         ? fetchActiveTerritoryWar(client, sector)
         : null),
     // Essentials
-    fetchBattleEssentials(client, info.jutsuEquipLimits),
+    fetchBattleEssentials(
+      client,
+      info.jutsuEquipLimits,
+      battleType === "COMBAT" || battleType === "SHRINE_WAR"
+        ? { battleType, sector }
+        : undefined,
+    ),
     // Battlefield obstacle assets
     fetchBattlefieldAssets(client),
     // Fetch achievements
@@ -2718,6 +2744,9 @@ export const initiateBattle = async (
           ...targetIds,
           ...(info.villageDuty ? [info.villageDuty.userId] : []),
         ])
+      : [],
+    battleType === "RAID" && info.cypherBoss
+      ? selectWarCypherHuntForInitiateBattle(client, info.cypherBoss)
       : [],
   ]);
 
@@ -2929,6 +2958,20 @@ export const initiateBattle = async (
     return errorResponse(
       "This protector has stood down or changed villages. Try again.",
     );
+
+  if (info.arenaVillage) {
+    const actor = fetchedUsers.find((user) => user.userId === info.actionUserId);
+    if (
+      !actor ||
+      (!actor.isOutlaw &&
+        !canAccessStructure(
+          { ...actor, activeWars },
+          "/battlearena",
+          info.arenaVillage,
+        ))
+    )
+      return errorResponse("Must be in your allied village to go to arena");
+  }
 
   // Arena selection overlaps readiness, so recheck its rules on the fresh combat
   // participants. Shared AI templates are excluded from the final player claim.
@@ -3260,7 +3303,7 @@ export const initiateBattle = async (
   // Recheck pre-existing shrine parties too: approval may have selected their sector later.
   if (battleType === "SHRINE_WAR" && !info.warCamp) {
     for (const activeWar of activeWars.filter((w) => w.rules)) {
-      const objective = activeWar.objectiveState?.objectives.find(
+      const objective = getWarObjectives(activeWar).find(
         (o) => o.sector === info.sector,
       );
       if (!objective) continue;
@@ -3387,7 +3430,7 @@ export const initiateBattle = async (
     users[0]?.level ?? 0,
     leftSideUserCount,
     rightSideUserCount,
-    !!info.coop || !!info.raidQuestId || !!protection,
+    !!info.coop || !!info.raidQuestId || !!protection || !!info.cypherBoss,
   );
   if (!gridSize) return errorResponse("Too many NPCs for this battlefield");
   if (info.combatLesson)
@@ -3593,6 +3636,7 @@ export const initiateBattle = async (
   };
   const processed = await processUsersForBattle(client, {
     ...waveOptions,
+    isCypherRaid: battleType === "RAID" && !!info.cypherBoss,
     users: openingUsers,
     leftSideUserIds: userIds,
     leftSideUserCount,
@@ -3857,6 +3901,33 @@ export const initiateBattle = async (
         boss.maxStamina = boss.maxHealth;
         boss.curStamina = boss.maxHealth;
       }
+    }
+  }
+
+  // Handle Cypher Hunt persistent boss HP
+  let cypherBossState: CompleteBattle["extraState"]["cypherBoss"];
+  if (battleType === "RAID" && info.cypherBoss) {
+    if (
+      !cypherHuntRow?.decryptedAt ||
+      cypherHuntRow.resolvedAt ||
+      cypherHuntRow.endsAt <= new Date() ||
+      cypherHuntRow.bossCurrentHealth <= 0
+    ) {
+      return errorResponse("This Cypher Hunt boss is no longer active");
+    }
+    const boss = usersState.find((u) => targetIds.includes(u.controllerId) && u.isAi);
+    if (boss) {
+      boss.maxHealth = Math.max(boss.maxHealth, cypherHuntRow.bossMaxHealth);
+      boss.curHealth = Math.min(boss.maxHealth, cypherHuntRow.bossCurrentHealth);
+      boss.maxChakra = boss.maxHealth;
+      boss.curChakra = boss.maxHealth;
+      boss.maxStamina = boss.maxHealth;
+      boss.curStamina = boss.maxHealth;
+      cypherBossState = {
+        ...info.cypherBoss,
+        initialBossHp: boss.curHealth,
+        queueClaim: info.raidQueueClaim,
+      };
     }
   }
 
@@ -4125,6 +4196,7 @@ export const initiateBattle = async (
           warCamp: info.warCamp,
           privateWarCampUserId,
           aiEncounter: info.warCamp ? true : undefined,
+          cypherBoss: cypherBossState,
           territoryWar: territoryWarEvent
             ? { id: territoryWarEvent.id, competitors: territoryCompetitors }
             : undefined,
@@ -4299,7 +4371,9 @@ export const initiateBattle = async (
     });
     if (!committed.success) return errorResponse(committed.message);
     result = committed.result;
-  } else if (info.tournamentGame || privateWarCampUserId) {
+  } else if (info.tournamentGame || privateWarCampUserId || info.cypherBoss) {
+    // A failed Cypher start reopens its queue. The group UPDATE cannot also insert
+    // the battle, history and replay, so roll back the claims and fight counts together.
     // A private camp's opening replay must never become readable without its history
     // restriction. A single UPDATE cannot publish both inserts and the participant claims.
     // For tournaments, compensating a partial claim cannot undo the training and
@@ -4583,6 +4657,7 @@ export const processUsersForBattle = async (
     battleType: BattleType;
     /** PvE-only content is allowed: a War Camp commander fight (content filter only). */
     aiEncounter?: boolean;
+    isCypherRaid?: boolean;
     hide: boolean;
     leftSideUserIds?: string[];
     /** Ordered team boundary, allowing the same AI template on opposing teams. */
@@ -4683,6 +4758,7 @@ export const processUsersForBattle = async (
     collectSummons(pet.species?.effects ?? []);
   }
 
+  const worldWars = info.wars.filter(isWorldWar);
   // Loop through users and transform to ProcessingBattleUser
   const usersState: ProcessingBattleUser[] = users.map((inputUser, index) => {
     const { isVillageDutyCopy } = inputUser;
@@ -4855,7 +4931,7 @@ export const processUsersForBattle = async (
     }
 
     if (
-      (battleType === "COMBAT" || battleType === "SHRINE_WAR") &&
+      (battleType === "COMBAT" || battleType === "SHRINE_WAR" || info.isCypherRaid) &&
       isWarMercenary(info.wars, user.userId)
     ) {
       user.isMasked = true;
@@ -5213,14 +5289,15 @@ export const processUsersForBattle = async (
       (r) => r.villageIdA === user.villageId || r.villageIdB === user.villageId,
     );
 
-    // Check if we are in ally village or not
+    // A permanent alliance grants hospital access unless the villages are World War enemies.
     if (!ownSector) {
       const sector = info.villages.find((v) => v.sector === user.sector);
       if (sector) {
         const relationship = findRelationship(relations, user.villageId, sector.id);
-        if (relationship?.status === "ALLY") {
-          user.allyVillage = true;
-        }
+        user.allyVillage =
+          relationship?.status === "ALLY" &&
+          getWarRelationship(worldWars, user, { userId: "", villageId: sector.id }) !==
+            "ENEMY";
       }
     }
 

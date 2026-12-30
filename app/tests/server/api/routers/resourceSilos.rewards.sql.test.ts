@@ -18,6 +18,7 @@ import {
   village,
   villageStructure,
   war,
+  warParticipant,
 } from "@/drizzle/schema";
 import {
   claimResourceSilo,
@@ -34,6 +35,7 @@ import {
   type ObjectiveRewardType,
   PostProcessedRewardSchema,
 } from "@/validators/rewards";
+import { defaultWorldWarRules, resolveWarRules } from "@/validators/war";
 import {
   insertClans,
   insertJutsus,
@@ -100,6 +102,7 @@ describeWithDatabase("resource silo reward payouts", () => {
       village,
       villageStructure,
       war,
+      warParticipant,
     );
     await invalidatePvpExperienceAverage();
     const now = new Date();
@@ -487,6 +490,55 @@ describeWithDatabase("resource silo reward payouts", () => {
       resourceSiloProgress: { claimed: false },
     });
     expect((await db.query.village.findFirst())?.tokens).toBe(10);
+  });
+
+  it("caps World War healing at the claimant's village maximum and leaves rivals untouched", async () => {
+    const db = await getTestDatabase();
+    const villages = ["home", "north", "south"];
+    await db
+      .insert(village)
+      .values(
+        villages.map((id, index) => ({ id, name: id, sector: index + 1, kageId: id })),
+      );
+    await db.insert(war).values({
+      id: "world",
+      type: "WORLD_WAR",
+      status: "ACTIVE",
+      combatStartedAt: new Date(),
+      rules: resolveWarRules(defaultWorldWarRules),
+    });
+    await db.insert(warParticipant).values(
+      villages.map((villageId) => ({
+        id: villageId,
+        warId: "world",
+        villageId,
+        warHealth: villageId === "home" ? 98 : 80,
+        warHealthMax: 100,
+      })),
+    );
+    await db
+      .update(userData)
+      .set({ villageId: "home" })
+      .where(eq(userData.userId, userId));
+    await configure({ reward_war_damage: 10, reward_war_healing: 5 });
+
+    const caller = await callerFor(resourceSilosRouter, userId);
+    const { result, statements } = await recordQueries(() => caller.claim());
+    expect(result.success).toBe(true);
+    expect((await player()).resourceSiloProgress?.claimed).toBe(true);
+    expect(
+      await db.query.warParticipant.findMany({
+        columns: { villageId: true, warHealth: true },
+        orderBy: warParticipant.villageId,
+      }),
+    ).toEqual([
+      { villageId: "home", warHealth: 100 },
+      { villageId: "north", warHealth: 80 },
+      { villageId: "south", warHealth: 80 },
+    ]);
+    expect(
+      statements.some((statement) => /^(?:begin|start transaction)/i.test(statement)),
+    ).toBe(false);
   });
 
   it("rejects a stale raid source before changing either joined war or the receipt", async () => {

@@ -265,12 +265,14 @@ describeWithDatabase("queue cleanup preserves dungeon reservations", () => {
     await db
       .insert(sector)
       .values({ sector: 205, villageId: VILLAGE_SYNDICATE_ID, shrineLevel: 1 });
+    await db.update(userData).set({ sector: 205 }).where(eq(userData.userId, "a"));
     let interposed = false;
     const delayed = beforeStatements(db, mpvpBattleQueue, [
       async () => {
         interposed = true;
         await updateUserDataForGET3(db);
         expect((await owner()).status).toBe("AWAKE");
+        await db.update(userData).set({ sector: 1 }).where(eq(userData.userId, "a"));
         await createDungeon();
         throw new Error("Injected unavailable queue insert");
       },

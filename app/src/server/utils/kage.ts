@@ -123,7 +123,7 @@ const loadKageDefense = async (client: DrizzleClient, villageId: string) => {
     state.windows = Array.from({ length: 7 }, (_, day) => ({ day, hour: 12 }));
     state.publishedAt = now.toISOString();
   }
-  const paused = wars.some((w) => w.status === "ACTIVE");
+  const paused = wars.some((w) => w.paused);
   // An idle observation can race a war's commit; either boundary reveals a missed pause.
   const observedAt = new Date(state.observedAt);
   const warInterrupted = wars.some(

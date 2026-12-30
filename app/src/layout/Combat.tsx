@@ -857,13 +857,20 @@ const Combat: React.FC<CombatProps> = (props) => {
             utils.clan.invalidate(),
           ]
         : []),
-      // Invalidate raid queries when a RAID battle ends so boss HP is refreshed
+      // RAID also covers Cypher bosses. The hunt ID stays private, so refresh
+      // cached notices and lobbies on their next visit.
       ...(props.battleState.battle?.battleType === "RAID"
         ? [
             utils.profile.getDashboard.invalidate(),
             utils.raids.getRaidDetails.invalidate(),
             utils.raids.getAvailableRaids.invalidate(),
             utils.raids.getRaidLeaderboard.invalidate(),
+            utils.war.getWarCypherNotices.invalidate(undefined, {
+              refetchType: "none",
+            }),
+            utils.war.getObjectiveWarInfo.invalidate(undefined, {
+              refetchType: "none",
+            }),
           ]
         : []),
     ]);

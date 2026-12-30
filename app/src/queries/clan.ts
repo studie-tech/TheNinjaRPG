@@ -67,6 +67,7 @@ import {
   selectUnresolvedClanLobbyEntry,
 } from "@/queries/concurrency";
 import { userSummaryColumns } from "@/queries/userColumns";
+import { activeWorldWarWhere, villageNotFrozenByWorldWar } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { resumeBracketImmunitySql } from "@/server/utils/objectiveWar";
@@ -412,7 +413,7 @@ export const relocateStronghold = (
   LEFT JOIN Village AS destination ON destination.sector = ${input.sector}
   LEFT JOIN Sector AS claimed ON claimed.sector = ${input.sector}
   LEFT JOIN ${war} ON ${war.status} = 'ACTIVE' AND (
-    ${war.attackerVillageId} = ${home.id} OR ${war.defenderVillageId} = ${home.id}
+    ${war.type} = 'WORLD_WAR' OR ${war.attackerVillageId} = ${home.id} OR ${war.defenderVillageId} = ${home.id}
     OR ${war.sector} IN (${home.sector}, ${input.sector})
   )
   LEFT JOIN (${warAlly} INNER JOIN War AS alliedWar
@@ -532,16 +533,17 @@ export const findCallerClanForAcceptRequest = (
  * Execute a clan request acceptance as one statement: the request leaves PENDING and the
  * requester joins, moving into the hideout's village for a faction, only while clanless and
  * while the clan is below `CLAN_MAX_MEMBERS`. Either both rows change (2 rows affected) or
- * neither does. The member count is a locking read, so a concurrent acceptance into the
- * same clan waits for this one and counts its member.
+ * neither does. Lock the clan before scanning its members so competing acceptances
+ * wait on one row before counting the last slot. The freeze includes factions without a hideout.
  */
 export const executeAcceptClanRequest = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "execute" | "select">,
   accept: {
     requestId: string;
     leaderId: string;
     requesterId: string;
     clanId: string;
+    protectedVillageId: string | null;
     hideoutVillageId: string | null;
   },
 ) =>
@@ -557,9 +559,13 @@ export const executeAcceptClanRequest = (
         AND ${userRequest.receiverId} = ${accept.leaderId}
         AND ${userData.userId} = ${accept.requesterId}
         AND ${userData.clanId} IS NULL
+        ${accept.protectedVillageId !== null ? sql`AND ${villageNotFrozenByWorldWar(client, accept.protectedVillageId)}` : sql``}
         AND (
           SELECT clan_size.members FROM (
-            SELECT COUNT(*) AS members FROM ${userData} WHERE ${userData.clanId} = ${accept.clanId}
+            SELECT COUNT(*) AS members FROM ${clan}
+            STRAIGHT_JOIN ${userData} ON ${userData.clanId} = ${clan.id}
+            WHERE ${clan.id} = ${accept.clanId}
+            GROUP BY ${clan.id} FOR UPDATE
           ) AS clan_size
         ) < ${CLAN_MAX_MEMBERS}
     `);
@@ -673,20 +679,56 @@ export const updateVillageForEditClanColor = (
     .set({ hexColor: input.color })
     .where(eq(village.id, fetchedClan.villageId));
 
-/** Build the `clan` update for `promoteMember`, using predicates on `id`. */
-export const updateClanForPromoteMember = (
-  client: Pick<DrizzleClient, "update">,
-  updateData:
-    | Pick<
-        import("@/drizzle/schema").Clan,
-        "leaderId" | "coLeader1" | "coLeader2" | "coLeader3"
-      >
-    | { [x: string]: string }
-    | { coLeader1: string }
-    | { coLeader2: string }
-    | { coLeader3: string },
-  fetchedClan: { id: string },
-) => client.update(clan).set(updateData).where(eq(clan.id, fetchedClan.id));
+/** Guard a single faction leadership write against a concurrent World War trigger. */
+export const updateClanLeadership = (
+  client: Pick<DrizzleClient, "update" | "select">,
+  fetchedClan: Pick<Clan, "id" | "villageId">,
+  updateData: Partial<
+    Pick<
+      Clan,
+      "leaderId" | "coLeader1" | "coLeader2" | "coLeader3" | CLAN_ASSASSIN_SLOT
+    >
+  >,
+  protectFaction: boolean,
+) =>
+  client
+    .update(clan)
+    .set(updateData)
+    .where(
+      and(
+        eq(clan.id, fetchedClan.id),
+        eq(clan.villageId, fetchedClan.villageId),
+        protectFaction
+          ? villageNotFrozenByWorldWar(client, fetchedClan.villageId)
+          : undefined,
+      ),
+    );
+
+/** Take the village lock before checking the World War freeze and swapping faction seats. */
+export const promoteFactionLeader = (
+  client: Pick<DrizzleClient, "execute">,
+  current: Pick<
+    Clan,
+    "id" | "villageId" | "leaderId" | "coLeader1" | "coLeader2" | "coLeader3"
+  >,
+  next: Pick<Clan, "leaderId" | "coLeader1" | "coLeader2" | "coLeader3">,
+) =>
+  client.execute(sql`
+    UPDATE ${village}
+    STRAIGHT_JOIN ${clan} ON ${clan.villageId} = ${village.id}
+    LEFT JOIN ${war} ON ${activeWorldWarWhere()}
+    SET ${clan.leaderId} = ${next.leaderId},
+        ${clan.coLeader1} = ${next.coLeader1},
+        ${clan.coLeader2} = ${next.coLeader2},
+        ${clan.coLeader3} = ${next.coLeader3},
+        ${village.kageId} = ${next.leaderId}
+    WHERE ${village.id} = ${current.villageId} AND ${village.type} IN ('HIDEOUT', 'STRONGHOLD')
+      AND ${war.id} IS NULL AND ${clan.id} = ${current.id}
+      AND ${clan.leaderId} = ${current.leaderId}
+      AND ${clan.coLeader1} <=> ${current.coLeader1}
+      AND ${clan.coLeader2} <=> ${current.coLeader2}
+      AND ${clan.coLeader3} <=> ${current.coLeader3}
+  `);
 
 /** Build the village leader assignment used by clan leadership changes. */
 export const setClanVillageKage = (
@@ -694,14 +736,6 @@ export const setClanVillageKage = (
   userId: string,
   villageId: string,
 ) => client.update(village).set({ kageId: userId }).where(eq(village.id, villageId));
-
-/** Persist the demotion fields shared with the caller's clan cache projection. */
-export const updateClanForDemoteMember = (
-  client: Pick<DrizzleClient, "update">,
-  updateData: Pick<Clan, "coLeader1" | "coLeader2" | "coLeader3"> &
-    Partial<Pick<Clan, CLAN_ASSASSIN_SLOT>>,
-  clanData: { id: string },
-) => client.update(clan).set(updateData).where(eq(clan.id, clanData.id));
 
 /**
  * Build the `clan` update for `convertPointsToRyo`, setting `points` and `bank`,
@@ -974,14 +1008,16 @@ export const updateClanForInstantJoinAndLead = (
     })
     .where(eq(clan.id, fetchedClan.id));
 
-/** Build the `clan` update for `clearLeadership`, using predicates on `id`. */
+/** Clear every co-leader and assassin slot while faction leadership changes are open. */
 export const updateClanForClearLeadership = (
-  client: Pick<DrizzleClient, "update">,
-  fetchedClan: { id: string },
+  client: Pick<DrizzleClient, "update" | "select">,
+  fetchedClan: Pick<Clan, "id" | "villageId">,
+  protectFaction: boolean,
 ) =>
-  client
-    .update(clan)
-    .set({
+  updateClanLeadership(
+    client,
+    fetchedClan,
+    {
       coLeader1: null,
       coLeader2: null,
       coLeader3: null,
@@ -995,8 +1031,9 @@ export const updateClanForClearLeadership = (
       assassin8: null,
       assassin9: null,
       assassin10: null,
-    })
-    .where(eq(clan.id, fetchedClan.id));
+    },
+    protectFaction,
+  );
 
 /**
  * Build the `mpvpBattleQueue` lookup for `hasClanBattleJoin`, selecting only `id`,

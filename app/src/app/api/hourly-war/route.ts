@@ -63,12 +63,11 @@ export async function GET(request: Request) {
       dueObjectiveWars.map((w) => settleObjectiveWarSchedule(drizzleDB, w, now)),
     );
     // Raid deadlines and daily HP drain are checked hourly, independently of village token decay.
-    const raids = (await fetchActiveWars(drizzleDB)).filter(
-      (w) => w.type === "WAR_RAID",
-    );
+    const activeWars = await fetchActiveWars(drizzleDB);
+    const raids = activeWars.filter((w) => w.type === "WAR_RAID");
     await Promise.all(raids.map((raid) => applyRaidHealthDecay(drizzleDB, raid, now)));
 
-    const objectiveWars = (await fetchActiveWars(drizzleDB)).filter((w) => w.rules);
+    const objectiveWars = activeWars.filter((w) => w.rules);
     await syncWarCamps(drizzleDB, objectiveWars, now);
     await expireWarPoints(drizzleDB);
 

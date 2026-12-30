@@ -31,9 +31,10 @@ import {
   type TradeRouteStatus,
 } from "@/drizzle/constants";
 import type { Caravan, UserData, VillageAlliance } from "@/drizzle/schema";
+import { getWarSide } from "@/libs/objectiveWar";
 import { getRankForExperience, getRankProgress } from "@/libs/occupationRank";
 import { sectorGridNeighbors } from "@/libs/sector-map/world-grid";
-import { findRelationship, isVillagePair } from "@/utils/alliance";
+import { findRelationship } from "@/utils/alliance";
 import { shuffle } from "@/utils/array";
 import { clamp, secureRandomInt } from "@/utils/math";
 import { secondsFromDate } from "@/utils/time";
@@ -345,18 +346,12 @@ export const getAttackerRole = (
 export const rollChance = (percent: number) => secureRandomInt(10_000) < percent * 100;
 
 /** Whether two villages fight each other in an open war. */
-const isAtWar = (
-  wars: OpenWar[],
-  villageIdA?: string | null,
-  villageIdB?: string | null,
-) =>
-  wars.some((war) =>
-    isVillagePair(
-      { villageIdA: war.attackerVillageId, villageIdB: war.defenderVillageId },
-      villageIdA,
-      villageIdB,
-    ),
-  );
+const isAtWar = (wars: OpenWar[], villageIdA: string | null, villageIdB: string) =>
+  wars.some((war) => {
+    const sideA = getWarSide(war, villageIdA);
+    const sideB = getWarSide(war, villageIdB);
+    return sideA && sideB && sideA !== sideB;
+  });
 
 /**
  * Everything settlement needs about a caravan or marker fight, frozen when it starts so the
@@ -388,4 +383,4 @@ export type CaravanBattleState = {
 export type CaravanNoticeView = "profile" | "caravans" | "routes" | "controls";
 
 /** The sides of an open war, which the trade and raiding rules read. */
-type OpenWar = { attackerVillageId: string; defenderVillageId: string };
+type OpenWar = Parameters<typeof getWarSide>[0];

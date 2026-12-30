@@ -4,7 +4,11 @@ import * as navigation from "next/navigation";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import Shrine from "@/app/[shell]/shrine/page";
-import { MAP_RESERVED_SECTORS, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import {
+  MAP_RESERVED_SECTORS,
+  VILLAGE_SYNDICATE_ID,
+  WAR_ESPIONAGE_TARGET,
+} from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as contentBox from "@/layout/ContentBox";
 import * as countdown from "@/layout/Countdown";
@@ -18,11 +22,13 @@ type SectorData = RouterOutputs["shrine"]["getSectorShrine"];
 type ShrineBattle = RouterOutputs["shrine"]["getShrineBattles"][number];
 const challenge = vi.fn();
 const join = vi.fn();
+const leave = vi.fn();
 const attack = vi.fn();
 let villageId: string | null;
 let sideVillageId: string | null;
 let sectorNumber: number;
 let sectorData: SectorData;
+let pollInterval: (query: { state: { data: SectorData } }) => number;
 let battles: ShrineBattle[];
 
 beforeEach(() => {
@@ -42,6 +48,7 @@ beforeEach(() => {
       village: { name: "Defender" },
     },
     isHome: false,
+    canDefendHiddenShrine: false,
     warData: [
       {
         id: "war",
@@ -79,12 +86,26 @@ beforeEach(() => {
     combat: { startShrineBattle: { useMutation: () => ({ mutate: attack }) } },
     raids: { getAvailableRaids: { useQuery: () => ({ data: { raids: [] } }) } },
     shrine: {
-      getSectorShrine: { useQuery: () => ({ data: sectorData }) },
-      getUserQueuedShrineBattle: { useQuery: () => ({ data: null }) },
+      getSectorShrine: {
+        useQuery: (
+          _input: unknown,
+          options: { refetchInterval: typeof pollInterval },
+        ) => {
+          pollInterval = options.refetchInterval;
+          return { data: sectorData };
+        },
+      },
+      getUserQueuedShrineBattle: {
+        useQuery: () => ({
+          data: battles.some((b) => b.queue.some((q) => q.userId === "viewer"))
+            ? { battleId: "party", sector: sectorNumber }
+            : null,
+        }),
+      },
       getShrineBattles: { useQuery: () => ({ data: battles }) },
       challengeShrine: { useMutation: () => ({ mutate: challenge }) },
       joinShrineBattle: { useMutation: () => ({ mutate: join }) },
-      leaveShrineBattle: { useMutation: () => ({ mutate: vi.fn() }) },
+      leaveShrineBattle: { useMutation: () => ({ mutate: leave }) },
       initiateShrineBattle: { useMutation: () => ({ mutate: vi.fn() }) },
     },
   });
@@ -95,10 +116,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const mount = () => {
+const mount = (status: "AWAKE" | "QUEUED" = "AWAKE") => {
   // The viewer's village and sector are set per test, so serve them at mount.
   mockUserContextValue({
-    data: { userId: "viewer", villageId, sector: sectorNumber, status: "AWAKE" },
+    data: { userId: "viewer", villageId, sector: sectorNumber, status },
   });
   const war = sectorData.warData![0]!;
   war.warMercenaries = sideVillageId
@@ -111,7 +132,7 @@ const mount = () => {
   return render(<Shrine />);
 };
 
-const queuedBattle = (viewerSide: "ATTACKER" | "DEFENDER") => {
+const queuedBattle = (viewerSide: ShrineBattle["viewerSide"]) => {
   battles = [
     {
       id: "party",
@@ -146,6 +167,136 @@ describe("shrine page war affiliation", () => {
       });
     }
   }
+
+  const worldWarShrine = (side: string, espionage: number, destroyed = false) => {
+    villageId = side;
+    sideVillageId = null;
+    sectorData.sectorData = undefined;
+    Object.assign(sectorData.warData![0]!, {
+      type: "WORLD_WAR",
+      combatStartedAt: new Date(Date.now() - 3_600_000),
+      participants: ["attacker", "defender"].map((id) => ({
+        villageId: id,
+        warHealth: 100,
+        espionage,
+      })),
+      warObjectives: [
+        {
+          villageId: "defender",
+          sector: sectorNumber,
+          hp: destroyed ? 0 : 100,
+          maxHp: 100,
+          destroyed,
+          isTemporary: true,
+        },
+      ],
+    });
+  };
+
+  it("polls quickly for a village at war but only at local objectives in a World War", () => {
+    const ownedSector = sectorData.sectorData;
+    mount();
+    const interval = () => pollInterval({ state: { data: sectorData } });
+    expect(interval()).toBe(10_000);
+
+    worldWarShrine("attacker", WAR_ESPIONAGE_TARGET);
+    expect(interval()).toBe(10_000);
+    sectorData.warData![0]!.warObjectives = [];
+    sectorData.sectorData = ownedSector;
+    expect(interval()).toBe(30_000);
+  });
+
+  it.each(["attacker", "defender"])("checks World War espionage for the %s", (side) => {
+    worldWarShrine(side, 0);
+    queuedBattle(side === "attacker" ? "ATTACKER" : "DEFENDER");
+    const view = mount();
+    expect(view.queryByRole("button", { name: "Attack shrine" })).toBeNull();
+    expect(
+      !!view.queryByText(new RegExp(`needs ${WAR_ESPIONAGE_TARGET} espionage`)),
+    ).toBe(side === "attacker");
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Team Battle" }), { button: 0 });
+    expect(
+      view.queryByRole("button", { name: "Create Shrine Attack Party" }),
+    ).toBeNull();
+    expect(view.queryByRole("button", { name: "Join Attack" })).toBeNull();
+    expect(!!view.queryByRole("button", { name: "Defend" })).toBe(side === "defender");
+  });
+
+  it.each(["attacker", "defender"])(
+    "keeps the %s out of an existing lobby at a destroyed World War shrine",
+    (side) => {
+      worldWarShrine(side, WAR_ESPIONAGE_TARGET, true);
+      queuedBattle(side === "attacker" ? "ATTACKER" : "DEFENDER");
+      const view = mount();
+      fireEvent.mouseDown(view.getByRole("tab", { name: "Team Battle" }), {
+        button: 0,
+      });
+      expect(view.getByText(/shrine has been destroyed/)).toBeDefined();
+      expect(
+        view.queryByRole("button", { name: /Defend|Join Attack|Create Shrine/ }),
+      ).toBeNull();
+      expect(view.queryByText(/You can join as a defender/)).toBeNull();
+    },
+  );
+
+  it.each(["attacker", "defender", "hidden defender"])(
+    "lets the queued %s leave a destroyed World War shrine",
+    (side) => {
+      const hidden = side === "hidden defender";
+      worldWarShrine(
+        hidden ? "defender" : side,
+        hidden ? 0 : WAR_ESPIONAGE_TARGET,
+        true,
+      );
+      if (hidden) sectorData.warData![0]!.warObjectives = [];
+      queuedBattle(side === "attacker" ? "ATTACKER" : null);
+      battles[0]!.queue.push({
+        userId: "viewer",
+        side: side === "attacker" ? "ATTACKER" : "DEFENDER",
+        user: { username: "Viewer", rank: "JONIN", level: 20, avatar: null, villageId },
+      } as ShrineBattle["queue"][number]);
+      const view = mount("QUEUED");
+      fireEvent.mouseDown(view.getByRole("tab", { name: "Team Battle" }), {
+        button: 0,
+      });
+      expect(view.queryByRole("button", { name: /Start Battle/ })).toBeNull();
+      if (hidden) expect(view.queryByText(/World War Shrine/)).toBeNull();
+      fireEvent.click(view.getByRole("button", { name: "Leave" }));
+      expect(leave).toHaveBeenCalledWith({ shrineBattleId: "party" });
+    },
+  );
+
+  it("lets ordinary members defend a masked temporary World War shrine", () => {
+    villageId = "defender";
+    sideVillageId = null;
+    sectorData.sectorData = undefined;
+    Object.assign(sectorData.warData![0]!, {
+      type: "WORLD_WAR",
+      combatStartedAt: new Date(Date.now() - 3_600_000),
+      participants: ["attacker", "defender"].map((id) => ({
+        villageId: id,
+        warHealth: 100,
+        espionage: id === "attacker" ? WAR_ESPIONAGE_TARGET : 0,
+      })),
+      objectiveState: null,
+      warObjectives: [],
+    });
+    const view = mount();
+    expect(view.queryByRole("tab", { name: "Team Battle" })).toBeNull();
+    queuedBattle("DEFENDER");
+    sectorData.canDefendHiddenShrine = true;
+    view.rerender(<Shrine />);
+    expect(view.getByRole("tab", { name: "Team Battle" })).toBeDefined();
+    expect(view.queryByText(/World War Shrine/)).toBeNull();
+    expect(view.queryByRole("button", { name: /attack/i })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Defend" }));
+    expect(join).toHaveBeenCalledWith({ shrineBattleId: "party", side: "DEFENDER" });
+
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Sector Info" }), { button: 0 });
+    expect(view.getByText(/Team Battle to defend/)).toBeDefined();
+    expect(view.queryByText(/claim the sector/)).toBeNull();
+    expect(view.queryByText(/World War Shrine/)).toBeNull();
+  });
 
   it("lets a hired attacker create a shrine party", () => {
     const view = mount();

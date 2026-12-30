@@ -3297,6 +3297,7 @@ const fetchUpdatedUserOnce = async (
   }
   let user:
     | (NonNullable<typeof fetchedUser> & {
+        activeWorldWarId?: string;
         regenerationWithoutTimedBuffs?: number;
         baseRegeneration?: number;
         requiresProgressionRefresh?: boolean;
@@ -3530,7 +3531,13 @@ const fetchUpdatedUserOnce = async (
         );
   }
 
-  // Filter and attach active raids
+  if (user) {
+    // Membership and diplomacy restrictions outlast a settlement's participation in activeWars.
+    const worldWar = allActiveWars.find(
+      (w) => w.type === "WORLD_WAR" && w.status === "ACTIVE",
+    );
+    if (worldWar) user.activeWorldWarId = worldWar.id;
+  }
   if (user && includeNotifications) {
     (user as NonNullable<UserWithRelations>).activeRaids = listVillageRaids(
       user,
@@ -4438,6 +4445,7 @@ export type UserWithRelations =
         previousCompletes?: number;
       }[];
       votes?: UserVote | null;
+      activeWorldWarId?: string;
       activeWars?: {
         status: string;
         id: string;
@@ -4445,8 +4453,14 @@ export type UserWithRelations =
         attackerVillageId: string;
         defenderVillageId: string;
         sector: number;
-        attackerVillage: { id: string; name: string; sector: number };
-        defenderVillage: { id: string; name: string; sector: number };
+        attackerVillage: { id: string; name: string; sector: number } | null;
+        defenderVillage: { id: string; name: string; sector: number } | null;
+        participants?: {
+          villageId: string;
+          warHealth: number;
+          eliminatedAt: Date | null;
+          village?: { sector: number } | null;
+        }[];
         warAllies?: { villageId: string; supportVillageId: string }[];
       }[];
       shrineBattles?: {

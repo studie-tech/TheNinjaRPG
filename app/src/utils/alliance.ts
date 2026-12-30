@@ -133,8 +133,8 @@ export const canShowMapAttack = (
       (allyAttack || mapAttackRelation(viewer, target, wars) !== "ALLY"));
 
 /**
- * Whether ANBU auto-attack engages a player. It takes the map's attack rule without the
- * ally opt-in, and a stored ALLY status keeps a player safe even when a war says enemy.
+ * ANBU auto-attack follows the map's attack rule without the ally opt-in.
+ * A stored ALLY status protects a player unless they are a World War enemy.
  * Overworld NPCs share the map list but are fought through the interact flow.
  */
 export const isAutoAttackTarget = (
@@ -147,8 +147,8 @@ export const isAutoAttackTarget = (
   target.userId !== viewer.userId &&
   !target.isNpc &&
   target.username !== CREATOR_USERNAME &&
-  target.allianceStatus !== "ALLY" &&
   target.level >= minLevel &&
+  (target.allianceStatus !== "ALLY" || !!wars?.some((w) => w.type === "WORLD_WAR")) &&
   canShowMapAttack(viewer, target, false, wars);
 
 /**

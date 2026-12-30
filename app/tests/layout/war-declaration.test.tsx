@@ -1,26 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import {
+  VILLAGE_LEAVE_REQUIRED_RANK,
   WAR_DAILY_TOKEN_DECAY_PERCENT_BASE,
   WAR_DAILY_TOKEN_DECAY_PERCENT_DAY_5,
   WAR_DAILY_TOKEN_DECAY_PERCENT_DAY_8,
+  WAR_FUNDS_COST,
   WAR_PURCHASE_SHRINE_TOKEN_COST,
 } from "@/drizzle/constants";
 import type { Village, VillageAlliance, VillageStructure } from "@/drizzle/schema";
 import * as map from "@/hooks/map";
+import * as guidance from "@/hooks/useStoryGuidance";
+import { AllianceHall } from "@/layout/AllianceHall";
 import * as building from "@/layout/Building";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Image from "@/layout/Image";
 import * as GlobalMap from "@/layout/Map";
 import * as panel from "@/layout/ObjectiveWarPanel";
+import * as worldWarRules from "@/layout/WorldWarRulesForm";
 import * as toast from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/routers/war";
+import { VillageOverviewScreen } from "@/screens/village/VillageOverviewScreen";
 import * as UserContext from "@/utils/UserContext";
+import { calcStructureUpgrade } from "@/utils/village";
 import { defaultWarRules } from "@/validators/war";
 import {
   flushRadixFocus,
@@ -51,6 +59,7 @@ const { WarRoom } = await import("@/layout/WarSystem");
 const { WarMap } = await import("@/layout/WarMap");
 const { SectorWar } = await import("@/layout/SectorWar");
 const { VillageWar } = await import("@/layout/VillageWar");
+const activeWarsDefinition = () => ({ path: ["war", "getActiveWars"] });
 
 type MutationResult = { success: boolean; message: string };
 const mutation = () => controllableMutation<MutationResult>();
@@ -67,6 +76,7 @@ const invalidateAllSectors = vi.fn(async () => {});
 const own = {
   id: "own",
   name: "Own",
+  leaderUpdatedAt: new Date(0),
   sector: 101,
   type: "VILLAGE",
   allianceSystem: true,
@@ -152,6 +162,9 @@ beforeEach(() => {
   vi.spyOn(UserContext, "useRequiredUserData").mockImplementation(
     () => ({ data: user }) as never,
   );
+  vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
+    (select) => ({ data: select(user) }) as never,
+  );
   vi.spyOn(Image, "default").mockImplementation(() => <span />);
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   stubSelect("Structure");
@@ -164,11 +177,12 @@ afterEach(async () => {
   restoreBrowserGlobals();
 });
 
-const mount = () =>
+const mount = (hasActiveWorldWar = false) =>
   render(
     <WarMap
       user={user}
       isKage
+      hasActiveWorldWar={hasActiveWorldWar}
       villages={ownsSector ? [user.village!] : [user.village!, target, allied]}
       relationships={[
         {
@@ -188,7 +202,7 @@ const mount = () =>
   );
 
 describe("war room participation", () => {
-  it("loads active wars without village membership and keeps village history unavailable", () => {
+  const setupRoom = (villages: Village[] = []) => {
     vi.spyOn(ContentBox, "default").mockImplementation(
       ({ title, children, topRightContent }) => (
         <>
@@ -198,27 +212,36 @@ describe("war room participation", () => {
         </>
       ),
     );
-    user = { ...user, villageId: null, village: null };
     const activeWars = vi.fn(() => ({ data: [] }));
     const endedWars = vi.fn(() => ({ data: undefined }));
     Object.assign(client.api.village, {
-      getAlliances: { useQuery: () => ({ data: { villages: [], relationships: [] } }) },
+      getAlliances: { useQuery: () => ({ data: { villages, relationships: [] } }) },
     });
     Object.assign(client.api.war, {
-      getActiveWars: { useQuery: activeWars },
+      getActiveWars: { useQuery: activeWars, _def: activeWarsDefinition },
       getEndedWars: { useQuery: endedWars },
       getAllyOffers: { useQuery: () => ({ data: [] }) },
       acceptAllyOffer: declarations,
       rejectAllyOffer: declarations,
       cancelAllyOffer: declarations,
     });
-    const view = render(
+    const queryClient = new QueryClient();
+    const room = () => (
       <AppRouterContext.Provider value={testRouter("war-room")}>
-        <WarRoom user={user} />
-      </AppRouterContext.Provider>,
+        <QueryClientProvider client={queryClient}>
+          <WarRoom user={user} />
+        </QueryClientProvider>
+      </AppRouterContext.Provider>
     );
+    return { room, activeWars, endedWars };
+  };
+
+  it("loads active wars without village membership and keeps village history unavailable", () => {
+    user = { ...user, villageId: null, village: null };
+    const { room, activeWars, endedWars } = setupRoom();
+    const view = render(room());
     expect(activeWars).toHaveBeenCalledWith(
-      { villageId: "" },
+      { villageId: "", isSummary: true },
       expect.objectContaining({ enabled: true }),
     );
     expect(endedWars).toHaveBeenCalledWith(
@@ -230,6 +253,475 @@ describe("war room participation", () => {
     expect(view.getByText("No active wars")).toBeDefined();
     expect(view.queryByText("Join a village first")).toBeNull();
     expect(view.queryByRole("button", { name: "Ended" })).toBeNull();
+  });
+
+  it.each([
+    ["Trigger World War", undefined],
+    ["End World War", "world"],
+  ] as const)(
+    "closes %s in player view without a participant card",
+    (name, activeWorldWarId) => {
+      user = {
+        ...user,
+        role: "OWNER",
+        playsAsPlayer: false,
+        activeWorldWarId,
+        village: null,
+        villageId: null,
+      };
+      const { room } = setupRoom();
+      Object.assign(client.api.war, {
+        triggerWorldWar: mutation(),
+        getWorldWarPreview: {
+          useQuery: () => ({
+            data: { activeWorldWarId, eligibleVillages: [own, target] },
+            fetchStatus: "fetching",
+            refetch: vi.fn(),
+          }),
+        },
+      });
+      const view = render(room());
+      fireEvent.click(view.getByRole("button", { name }));
+      expect(view.getByRole("dialog")).toBeTruthy();
+      user = { ...user, playsAsPlayer: true };
+      view.rerender(room());
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(view.queryByRole("button", { name })).toBeNull();
+      user = { ...user, playsAsPlayer: false };
+      view.rerender(room());
+      expect(view.getByRole("button", { name })).toBeTruthy();
+      expect(view.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it.each([
+    ["missing", null],
+    ["expired", new Date(0)],
+  ] as const)(
+    "shows the refreshed profile's cooldown when the alliance list's cooldown is %s",
+    (_, warExhaustionEndedAt) => {
+      const { room } = setupRoom([{ ...own, warExhaustionEndedAt }]);
+      const view = render(room());
+      expect(view.queryByText("War Exhaustion")).toBeNull();
+
+      const end = new Date(Date.now() + 60_000);
+      user = { ...user, village: { ...own, warExhaustionEndedAt: end } };
+      view.rerender(room());
+      expect(view.getByText(`Exhaustion ends: ${end.toLocaleString()}`)).toBeDefined();
+
+      user = { ...user, villageId: target.id };
+      view.rerender(room());
+      expect(view.queryByText("War Exhaustion")).toBeNull();
+    },
+  );
+
+  it("shows a newer alliance cooldown until it expires with the room open", () => {
+    vi.useFakeTimers();
+    try {
+      user = { ...user, village: { ...own, warExhaustionEndedAt: new Date(0) } };
+      const end = new Date(Date.now() + 60_000);
+      const { room } = setupRoom([{ ...own, warExhaustionEndedAt: end }]);
+      const view = render(room());
+      expect(view.getByText(`Exhaustion ends: ${end.toLocaleString()}`)).toBeDefined();
+      act(() => {
+        vi.advanceTimersByTime(61_000);
+      });
+      expect(view.queryByText("War Exhaustion")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("World War village restrictions", () => {
+  beforeEach(() => {
+    user = { ...user, activeWars: [], activeWorldWarId: "world" };
+    vi.spyOn(ContentBox, "default").mockImplementation(
+      ({ children, topRightContent }) => (
+        <>
+          {topRightContent}
+          {children}
+        </>
+      ),
+    );
+  });
+
+  it("blocks sending and accepting requests but keeps other diplomacy available", () => {
+    const home = { ...own, kageId: user.userId, tokens: WAR_FUNDS_COST };
+    user = { ...user, village: home };
+    const data = {
+      villages: [home, target, allied, { ...target, id: "neutral", name: "Neutral" }],
+      relationships: [
+        { villageIdA: own.id, villageIdB: target.id, status: "ENEMY" },
+        { villageIdA: own.id, villageIdB: allied.id, status: "ALLY" },
+      ],
+      requests: [
+        {
+          receiverId: user.userId,
+          senderId: "rival",
+          sender: { username: "Rival", rank: "JONIN", level: 50 },
+          type: "SURRENDER",
+          status: "PENDING",
+          createdAt: new Date(),
+        },
+      ],
+    };
+    Object.assign(client.api.village, {
+      getAlliances: { useQuery: () => ({ data }) },
+      acceptRequest: mutation(),
+      rejectRequest: mutation(),
+      cancelRequest: mutation(),
+      createRequest: mutation(),
+    });
+    const hall = () => (
+      <AppRouterContext.Provider value={testRouter("alliance")}>
+        <AllianceHall user={user} navTabs={null} />
+      </AppRouterContext.Provider>
+    );
+    const view = render(hall());
+    const disabled = (name: string) =>
+      view.getByRole("button", { name }).hasAttribute("disabled");
+    const requests = ["Request Alliance", "Request Surrender", "Accept"];
+    expect(view.getByRole("status").textContent).toContain("World War");
+    for (const name of requests) expect(disabled(name)).toBe(true);
+    for (const name of ["Leave Alliance", "Declare Enemy", "Reject"])
+      expect(disabled(name)).toBe(false);
+    user = { ...user, activeWorldWarId: undefined };
+    view.rerender(hall());
+    for (const name of requests) expect(disabled(name)).toBe(false);
+  });
+
+  const trainingGrounds = {
+    ...structures[1]!,
+    villageId: own.id,
+    level: 3,
+    maxLevel: 10,
+    showInVillagePage: true,
+    allyAccess: 1,
+  };
+  const setupOverview = (
+    sectorVillage: Village,
+    buildings: VillageStructure[] = [],
+    timeDiff = 0,
+  ) => {
+    const villageData = {
+      ...sectorVillage,
+      tokens: 1_000_000,
+      populationCount: 0,
+      structureMaintenanceDue: 0,
+      structures: buildings,
+    };
+    vi.spyOn(UserContext, "useRequiredUserDataSelector").mockImplementation(
+      (select) => ({ data: select(user) }) as never,
+    );
+    vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
+      () => ({ userData: user, sectorVillage, access: true, timeDiff }) as never,
+    );
+    vi.spyOn(guidance, "useStoryGuidance").mockReturnValue({ item: null } as never);
+    vi.spyOn(guidance, "useNewSystemBadges").mockReturnValue([]);
+    const upgrade = mutation();
+    const invalidate = vi.fn(async () => {});
+    Object.assign(client.api, {
+      kage: { upgradeStructure: upgrade, upsertNotice: mutation() },
+      useUtils: () => ({ village: { get: { invalidate } } }),
+    });
+    const query = {
+      data: { villageData },
+      dataUpdatedAt: Date.now(),
+      isStale: false,
+      isFetchedAfterMount: false,
+      isFetching: false,
+      isSuccess: true,
+      refetch: vi.fn(),
+    };
+    const useQuery = vi.fn(() => query);
+    Object.assign(client.api.village, {
+      get: { useQuery },
+      leaveVillage: mutation(),
+    });
+    return { villageData, query, useQuery, upgrade, invalidate };
+  };
+
+  it("withholds the leave confirmation until the World War ends", () => {
+    user = { ...user, rank: VILLAGE_LEAVE_REQUIRED_RANK };
+    setupOverview(own);
+    const view = render(<VillageOverviewScreen />);
+    expect(view.getByRole("status").textContent).toContain("cannot leave");
+    expect(view.queryByRole("button", { name: "Leave village" })).toBeNull();
+    user = { ...user, activeWorldWarId: undefined };
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.getByRole("button", { name: "Leave village" })).toBeDefined();
+  });
+
+  it("lets a visiting Kage use allied buildings without offering upgrades", () => {
+    user = {
+      ...user,
+      village: { ...own, kageId: user.userId, lastWarEndedAt: new Date() },
+    };
+    const { query } = setupOverview({ ...allied, kageId: "ally" }, [
+      { ...trainingGrounds, villageId: allied.id },
+    ]);
+    const view = render(<VillageOverviewScreen />);
+    expect(view.getByRole("link", { name: "Training Grounds" })).toBeDefined();
+    expect(view.queryByRole("button", { name: "Upgrade Training Grounds" })).toBeNull();
+    expect(query.refetch).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a cached village when the profile sees a new Kage", () => {
+    const { query, villageData } = setupOverview({ ...own, kageId: "previous" }, [
+      trainingGrounds,
+    ]);
+    user = { ...user, village: villageData, activeWorldWarId: undefined };
+    const view = render(<VillageOverviewScreen />);
+    const successor = {
+      ...villageData,
+      kageId: user.userId,
+      leaderUpdatedAt: new Date(),
+    };
+    user = { ...user, village: successor };
+    view.rerender(<VillageOverviewScreen />);
+    const name = "Upgrade Training Grounds";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+    query.data.villageData = successor;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.getByRole("button", { name })).toBeDefined();
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  const setupStronghold = () => {
+    const overview = setupOverview({ ...own, type: "STRONGHOLD", kageId: "previous" }, [
+      trainingGrounds,
+    ]);
+    user = {
+      ...user,
+      isOutlaw: true,
+      clanId: "clan",
+      clan: { id: "clan", points: 1_000_000 } as typeof user.clan,
+      village: overview.villageData,
+      activeWorldWarId: undefined,
+    };
+    return { ...overview, successor: { ...overview.villageData, kageId: user.userId } };
+  };
+
+  it("updates Stronghold upgrades on promotion and demotion without a tenure change", () => {
+    const { query, villageData, successor } = setupStronghold();
+    const view = render(<VillageOverviewScreen />);
+    const name = "Upgrade Training Grounds";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).not.toHaveBeenCalled();
+
+    user = { ...user, village: successor };
+    view.rerender(<VillageOverviewScreen />);
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+    query.data.villageData = successor;
+    query.isFetchedAfterMount = true;
+    view.rerender(<VillageOverviewScreen />);
+    fireEvent.click(view.getByRole("button", { name }));
+    expect(view.getByRole("dialog").textContent).toContain("clan points");
+
+    user = { ...user, village: villageData };
+    view.rerender(<VillageOverviewScreen />);
+    expect(query.refetch).toHaveBeenCalledTimes(2);
+    query.isFetching = true;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    query.data.villageData = villageData;
+    query.isFetching = false;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("trusts a confirmed Stronghold leader when the profile is behind", () => {
+    const { query, successor } = setupStronghold();
+    query.data.villageData = successor;
+    const view = render(<VillageOverviewScreen />);
+    const name = "Upgrade Training Grounds";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    query.isFetchedAfterMount = true;
+    query.isSuccess = false;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("button", { name })).toBeNull();
+    query.isSuccess = true;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.getByRole("button", { name })).toBeDefined();
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes each remote payout and a delayed Town Hall discount once", () => {
+    const hall = {
+      ...structures[2]!,
+      level: 2,
+      temporaryLevelBonus: 0,
+      structureDiscountPerLvl: 2,
+    };
+    const { query, villageData } = setupOverview({ ...own, kageId: user.userId }, [
+      hall,
+      trainingGrounds,
+    ]);
+    const winnings = { ...villageData, lastWarEndedAt: new Date() };
+    villageData.tokens = 0;
+    const view = render(<VillageOverviewScreen />);
+    const name = "Upgrade Training Grounds";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).not.toHaveBeenCalled();
+    user = { ...user, village: { ...winnings, lastWarEndedAt: new Date(1) } };
+    view.rerender(<VillageOverviewScreen />);
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+    // The second payout supersedes a pending read for the first.
+    user = { ...user, village: winnings };
+    view.rerender(<VillageOverviewScreen />);
+    expect(query.refetch).toHaveBeenLastCalledWith();
+    expect(query.refetch).toHaveBeenCalledTimes(2);
+    query.data.villageData = winnings;
+    view.rerender(<VillageOverviewScreen />);
+    fireEvent.click(view.getByRole("button", { name }));
+    expect(query.refetch).toHaveBeenCalledTimes(2);
+
+    const boostedHall = {
+      ...hall,
+      temporaryLevelBonus: 6,
+      temporaryLevelBonusExpiresAt: new Date(Date.now() + 60_000),
+    };
+    const boosted = { ...winnings, structures: [boostedHall, trainingGrounds] };
+    user = { ...user, village: boosted };
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.queryByRole("button", { name })).toBeNull();
+    // A failed background read leaves the previous village stale until focus or reconnect.
+    query.isStale = true;
+    view.rerender(<VillageOverviewScreen />);
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(query.refetch).toHaveBeenCalledTimes(3);
+    query.isStale = false;
+    query.data.villageData = boosted;
+    view.rerender(<VillageOverviewScreen />);
+    fireEvent.click(view.getByRole("button", { name }));
+    const { total } = calcStructureUpgrade(trainingGrounds, boosted);
+    expect(view.getByRole("dialog").textContent).toContain(`total of ${total}`);
+    expect(query.refetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the maintenance link available while the village refreshes", () => {
+    const { query, villageData } = setupOverview({ ...own, kageId: user.userId }, [
+      trainingGrounds,
+    ]);
+    villageData.structureMaintenanceDue = 100;
+    query.isStale = true;
+    const view = render(<VillageOverviewScreen />);
+    const name = "Pay maintenance to upgrade Training Grounds";
+    expect(view.getByRole("link", { name }).getAttribute("href")).toBe(
+      "/townhall#Village%20Mission",
+    );
+    expect(view.queryByRole("button", { name: "Upgrade Training Grounds" })).toBeNull();
+  });
+
+  it("withholds stale upgrade quotes and shows when a capped bonus takes effect", () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const hall = {
+      ...structures[2]!,
+      villageId: own.id,
+      level: 1,
+      maxLevel: 5,
+      showInVillagePage: true,
+      structureDiscountPerLvl: 2,
+      temporaryLevelCap: 1,
+      temporaryLevelBonusExpiresAt: expiresAt,
+    };
+    const { query, useQuery } = setupOverview({ ...own, kageId: user.userId }, [hall]);
+    query.isStale = true;
+    const view = render(<VillageOverviewScreen />);
+    const name = "Upgrade Town Hall";
+    expect(view.queryByRole("button", { name })).toBeNull();
+    expect(useQuery).toHaveBeenCalledTimes(1);
+    query.isStale = false;
+    view.rerender(<VillageOverviewScreen />);
+    fireEvent.click(view.getByRole("button", { name }));
+    const dialog = view.getByRole("dialog");
+    expect(dialog.textContent).toContain(expiresAt.toLocaleString());
+    expect(dialog.textContent).toContain("+2% Structure Discount");
+    query.data.villageData.structures = [
+      { ...hall, temporaryLevelBonusExpiresAt: new Date(0) },
+    ];
+    view.rerender(<VillageOverviewScreen />);
+    expect(dialog.textContent).toContain("Next level provides");
+  });
+
+  it("removes the raid notice before the war bonus expires without refetching", () => {
+    vi.useFakeTimers();
+    try {
+      const timeDiff = -120_000;
+      const now = Date.now() - timeDiff;
+      const grounds = {
+        ...trainingGrounds,
+        raidBoostExpiresAt: new Date(now + 20_000),
+        temporaryLevelBonus: 3,
+        temporaryLevelBonusExpiresAt: new Date(now + 60_000),
+      };
+      const { query } = setupOverview(own, [grounds], timeDiff);
+      const view = render(<VillageOverviewScreen />);
+      expect(view.getByText(/Raid bonus:/)).toBeDefined();
+      act(() => vi.advanceTimersByTime(21_000));
+      expect(view.queryByText(/Raid bonus:/)).toBeNull();
+      expect(view.getByText("(+3)")).toBeDefined();
+      act(() => vi.advanceTimersByTime(40_000));
+      expect(view.queryByText("(+3)")).toBeNull();
+      expect(query.refetch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retires an open quote when the Town Hall boost expires and reconciles a rejected price", async () => {
+    vi.useFakeTimers();
+    try {
+      const timeDiff = -120_000;
+      const now = new Date(Date.now() - timeDiff);
+      const hall = {
+        ...structures[2]!,
+        villageId: own.id,
+        level: 5,
+        maxLevel: 10,
+        structureDiscountPerLvl: 2,
+        temporaryLevelBonus: 6,
+        temporaryLevelBonusExpiresAt: new Date(now.getTime() + 60_000),
+      };
+      const { upgrade, invalidate, villageData } = setupOverview(
+        { ...own, kageId: user.userId },
+        [hall, trainingGrounds],
+        timeDiff,
+      );
+      const view = render(<VillageOverviewScreen />);
+      const open = () => {
+        fireEvent.click(view.getByRole("button", { name: "Upgrade Training Grounds" }));
+        return view.getByRole("dialog");
+      };
+      const quoted = calcStructureUpgrade(trainingGrounds, villageData, now).total;
+      expect(open().textContent).toContain(`total of ${quoted}`);
+      act(() => vi.advanceTimersByTime(61_000));
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(upgrade.mutate).not.toHaveBeenCalled();
+      expect(invalidate).not.toHaveBeenCalled();
+      const fresh = calcStructureUpgrade(
+        trainingGrounds,
+        villageData,
+        hall.temporaryLevelBonusExpiresAt,
+      ).total;
+      const dialog = open();
+      expect(dialog.textContent).toContain(`total of ${fresh}`);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Upgrade" }));
+      expect(upgrade.mutate.mock.lastCall?.[0]).toMatchObject({ expectedTotal: fresh });
+      const rejection = { success: false, message: "The upgrade cost changed." };
+      await act(() => upgrade.respond(rejection));
+      expect(toast.showMutationToast).toHaveBeenCalledWith(rejection, {
+        hideSuccess: true,
+      });
+      expect(invalidate).toHaveBeenCalledWith({ id: own.id });
+      expect(upgrade.mutate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -251,6 +743,18 @@ describe("war declaration targets", () => {
       fireEvent.click(view.getByRole("button", { name: "Target tile" }));
       fireEvent.click(view.getByRole("button", { name: "Release Sector" }));
       expect(releaseSector.mutate).toHaveBeenCalledWith({ sector: 102 });
+    },
+  );
+
+  it.each(["Target tile", "Sector tile"])(
+    "blocks declarations on %s during a World War",
+    (name) => {
+      const view = mount(true);
+      fireEvent.click(view.getByRole("button", { name }));
+      expect(
+        view.getByText("New wars and raids cannot start during a World War."),
+      ).toBeDefined();
+      expect(view.queryByRole("button", { name: "Declare War" })).toBeNull();
     },
   );
 
@@ -420,6 +924,7 @@ describe("paid sector shrine claims", () => {
             rules: null,
             objectiveState: null,
             combatStartedAt: null,
+            winnerVillageId: null,
           } satisfies FetchActiveWarsReturnType
         }
       />,
@@ -582,18 +1087,34 @@ describe("objective war townhall health", () => {
     defenderWarHealthMax: 10000,
   } as FetchActiveWarsReturnType;
   const freshWar = { ...war, attackerWarHealth: 9700, defenderWarHealth: 8200 };
-  let response: FetchActiveWarsReturnType | undefined;
+  const invalidateActive = vi.fn();
+  const refreshUser = vi.fn();
+  let response: FetchActiveWarsReturnType | null | undefined;
   let pollInterval: (query: {
-    state: { data?: { war: FetchActiveWarsReturnType } };
+    state: { data?: { war: FetchActiveWarsReturnType } | null };
   }) => number | false;
 
   beforeEach(() => {
     response = undefined;
+    vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
+      (select) => ({ data: select(user), refreshUser }) as never,
+    );
     const mutation = {
       useMutation: () => ({ mutate: vi.fn(), isPending: false }),
     };
+    const cache = { invalidate: vi.fn() };
     Object.assign(vi.spyOn(client, "api" as never), {
-      useUtils: () => ({}),
+      useUtils: () => ({
+        war: {
+          getActiveWars: { invalidate: invalidateActive },
+          getRaidOptions: cache,
+          getEndedWars: cache,
+          getAllyOffers: cache,
+          getWarCampNotices: cache,
+          getWarCypherNotices: cache,
+          getWorldWarPreview: cache,
+        },
+      }),
       war: {
         getObjectiveWarInfo: {
           useQuery: (
@@ -601,7 +1122,7 @@ describe("objective war townhall health", () => {
             options: { refetchInterval: typeof pollInterval },
           ) => {
             pollInterval = options.refetchInterval;
-            return { data: response ? { war: response } : undefined };
+            return { data: response ? { war: response } : response };
           },
         },
         getWarKills: { useQuery: () => ({}) },
@@ -840,6 +1361,37 @@ describe("objective war townhall health", () => {
     expect(view.queryByRole("button", { name: /Administratively end/ })).toBeNull();
     expect(view.queryByText(/^HP \(/)).toBeNull();
     expect(pollInterval({ state: { data: { war: response } } })).toBe(false);
+    expect(refreshUser).not.toHaveBeenCalled();
+  });
+
+  it.each(["attacker", "defender"])(
+    "shows a remote cancellation to the %s and refreshes the active list once",
+    (villageId) => {
+      const viewer = { ...user, villageId };
+      response = freshWar;
+      const view = render(<VillageWar war={war} user={viewer} isKage />);
+      expect(invalidateActive).not.toHaveBeenCalled();
+      expect(refreshUser).not.toHaveBeenCalled();
+      response = { ...freshWar, status: "CANCELLED", endedAt: new Date() };
+      view.rerender(<VillageWar war={war} user={viewer} isKage />);
+      view.rerender(<VillageWar war={war} user={viewer} isKage />);
+      expect(view.getByText("Outcome: Cancelled")).toBeDefined();
+      expect(view.queryByRole("button", { name: /Surrender war/ })).toBeNull();
+      expect(pollInterval({ state: { data: { war: response } } })).toBe(false);
+      expect(invalidateActive).toHaveBeenCalledTimes(1);
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("refreshes the active list when a cancelled war no longer includes the viewer", () => {
+    response = freshWar;
+    const view = render(<VillageWar war={war} user={user} isKage={false} />);
+    response = null;
+    view.rerender(<VillageWar war={war} user={user} isKage={false} />);
+    expect(view.queryByText(/^HP \(/)).toBeNull();
+    expect(pollInterval({ state: { data: null } })).toBe(false);
+    expect(invalidateActive).toHaveBeenCalledTimes(1);
+    expect(refreshUser).toHaveBeenCalledTimes(1);
   });
 
   it.each(
@@ -994,7 +1546,10 @@ describe("objective war townhall health", () => {
         },
       });
       Object.assign(client.api.war, {
-        getActiveWars: { useQuery: () => ({ data: [war] }) },
+        getActiveWars: {
+          useQuery: () => ({ data: [war] }),
+          _def: activeWarsDefinition,
+        },
         getEndedWars: { useQuery: () => ({ data: undefined }) },
         getAllyOffers: offers,
         getRules: { useQuery: () => ({ data: undefined }) },
@@ -1005,7 +1560,9 @@ describe("objective war townhall health", () => {
       });
       return render(
         <AppRouterContext.Provider value={testRouter("war-offers")}>
-          <WarRoom user={kage} />
+          <QueryClientProvider client={new QueryClient()}>
+            <WarRoom user={kage} />
+          </QueryClientProvider>
         </AppRouterContext.Provider>,
       );
     };
@@ -1037,6 +1594,27 @@ describe("objective war townhall health", () => {
     it("explains an empty board", () => {
       const view = mountRoom([]);
       expect(view.getByText("No pending war participation requests")).toBeDefined();
+    });
+
+    it("locks declarations and cancelled offers but keeps administration without a participant card", () => {
+      vi.spyOn(worldWarRules, "WorldWarAdminControls").mockReturnValue(
+        <p>War controls</p>,
+      );
+      const view = mountRoom([offer("received", "other-war", "other")], {
+        role: "OWNER",
+        activeWorldWarId: "world",
+        village: { ...own, id: "attacker", kageId: "kage", pvpDisabled: true },
+      });
+      expect(view.getByText("War controls")).toBeDefined();
+      expect(
+        view.getByText("No active wars are listed for your settlement."),
+      ).toBeDefined();
+      expect(view.queryByRole("heading", { name: "War Contract Offers" })).toBeNull();
+      expect(view.queryByRole("button", { name: "Accept" })).toBeNull();
+      fireEvent.click(view.getByRole("button", { name: "Sector tile" }));
+      expect(
+        view.getByText("New wars and raids cannot start during a World War."),
+      ).toBeDefined();
     });
   });
 });

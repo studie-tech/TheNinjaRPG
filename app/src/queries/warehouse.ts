@@ -541,15 +541,16 @@ export const destroyRaidedWarehouseStock = (
   `);
 
 /** Wars still being fought, for wartime approvals and trade between warring villages. */
-export const listOpenWars = (client: Pick<DrizzleClient, "select">) =>
-  client
-    .select({
-      id: war.id,
-      attackerVillageId: war.attackerVillageId,
-      defenderVillageId: war.defenderVillageId,
-    })
-    .from(war)
-    .where(and(eq(war.status, "ACTIVE"), isNull(war.endedAt)));
+export const listOpenWars = (client: Pick<DrizzleClient, "query">) =>
+  client.query.war.findMany({
+    columns: { id: true, type: true, attackerVillageId: true, defenderVillageId: true },
+    where: and(eq(war.status, "ACTIVE"), isNull(war.endedAt)),
+    with: {
+      participants: {
+        columns: { villageId: true, warHealth: true, eliminatedAt: true },
+      },
+    },
+  });
 
 /** A deposit's claim on the ledger state it was priced from. */
 const depositLedgerClaimWhere = (input: DepositLedgerClaim) =>

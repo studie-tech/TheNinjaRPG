@@ -33,13 +33,14 @@ import {
   VILLAGE_SYNDICATE_ID,
   WAR_FUNDS_COST,
 } from "@/drizzle/constants";
-import type { UserRank } from "@/drizzle/schema";
+import type { UserRank, UserRequest, VillageAlliance } from "@/drizzle/schema";
 import {
   actionLog,
   kageDefendedChallenges,
   notification,
   sector,
   userData,
+  userRequest,
   village,
   villageAlliance,
   villageStructure,
@@ -48,6 +49,7 @@ import {
 import { hasRequiredRank } from "@/libs/rank";
 import { announcementDeliverySet } from "@/queries/notifications";
 import { activeWarAllyWhere } from "@/queries/war";
+import { activeWorldWarWhere, villageNotFrozenByWorldWar } from "@/queries/worldWar";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { addDays } from "@/utils/time";
@@ -85,6 +87,7 @@ export const updateVillageStructureForClearExpiredStructureBonuses = (
     .update(villageStructure)
     .set({
       temporaryLevelBonus: 0,
+      temporaryLevelCap: null,
       temporaryLevelBonusExpiresAt: null,
     })
     .where(
@@ -339,6 +342,7 @@ const boostStructureColumns = Object.fromEntries(
       key.endsWith("PerLvl") ||
       key === "level" ||
       key === "temporaryLevelBonus" ||
+      key === "temporaryLevelCap" ||
       key === "temporaryLevelBonusExpiresAt" ||
       key === "raidBoostExpiresAt",
   ),
@@ -511,9 +515,9 @@ export const updateUserDataForBuyFood = (
       ),
     );
 
-/** Build the `userData` update for `leaveVillage`, using predicates on `userId` and `status`. */
+/** Leave a village only while membership changes are open and the user is ready. */
 export const updateUserDataForLeaveVillage = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "select">,
   user: { villagePrestige: number; rank: UserRank },
   ctx: { userId: string },
   readiness?: ActionReadinessWrite,
@@ -534,13 +538,14 @@ export const updateUserDataForLeaveVillage = (
       and(
         eq(userData.userId, ctx.userId),
         eq(userData.isOutlaw, false),
+        villageNotFrozenByWorldWar(client, userData.villageId),
         readiness?.where ?? eq(userData.status, "AWAKE"),
       ),
     );
 
-/** Build the `userData` update for `joinVillage`, using predicates on `userId` and `status`. */
+/** Join a village only while membership changes are open and no rejoin ban applies. */
 export const updateUserDataForJoinVillage = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "select">,
   village: { id: string },
   user: { rank: UserRank },
   ctx: { userId: string },
@@ -563,6 +568,7 @@ export const updateUserDataForJoinVillage = (
         eq(userData.userId, ctx.userId),
         eq(userData.isOutlaw, true),
         villageRejoinAllowed(village.id),
+        villageNotFrozenByWorldWar(client, village.id),
         readiness?.where ?? eq(userData.status, "AWAKE"),
       ),
     );
@@ -613,7 +619,10 @@ export const updateUserDataForSwapVillage = (
       ),
     );
 
-/** Execute the database statement for `releaseSector`. */
+/**
+ * Protect owned shrines selected in War.objectiveState at release time.
+ * World War objectives are temporary shrines on unclaimed sectors.
+ */
 export const executeReleasedForReleaseSector = (
   client: Pick<DrizzleClient, "execute">,
   input: { sector: number },
@@ -712,6 +721,29 @@ export const updateUserDataForDeclareEnemy2 = (
     })
     .where(eq(userData.userId, user.userId));
 
+/** Claim a pending diplomacy request only while the same relationship can change with it. */
+export const executeAcceptAllianceRequest = (
+  client: Pick<DrizzleClient, "execute" | "select">,
+  request: Pick<UserRequest, "id" | "type" | "senderId" | "receiverId">,
+  alliance: VillageAlliance,
+  receiverVillageId: string,
+  status: "ALLY" | "NEUTRAL",
+) =>
+  client.execute(sql`
+    UPDATE ${userRequest}
+    INNER JOIN ${villageAlliance} ON ${villageAlliance.id} = ${alliance.id}
+    SET ${userRequest.status} = 'ACCEPTED', ${villageAlliance.status} = ${status}
+    WHERE ${userRequest.id} = ${request.id}
+      AND ${userRequest.type} = ${request.type}
+      AND ${userRequest.status} = 'PENDING'
+      AND ${userRequest.senderId} = ${request.senderId}
+      AND ${userRequest.receiverId} = ${request.receiverId}
+      AND ${villageAlliance.villageIdA} = ${alliance.villageIdA}
+      AND ${villageAlliance.villageIdB} = ${alliance.villageIdB}
+      AND ${villageAlliance.status} = ${alliance.status}
+      AND ${villageNotFrozenByWorldWar(client, receiverVillageId)}
+  `);
+
 /** Build the `villageAlliance` update for `upsertAllianceStatus`, setting `status`, using predicates on `id`. */
 export const updateVillageAllianceForUpsertAllianceStatus = (
   client: Pick<DrizzleClient, "update">,
@@ -805,7 +837,10 @@ const villageRejoinAllowed = (villageId: string) => sql`(
   OR JSON_UNQUOTE(JSON_EXTRACT(${userData.villageRejoinBans}, ${`$.${JSON.stringify(villageId)}`})) <= ${new Date().toISOString()}
 )`;
 
-/** Atomically expel a member and consume the acting Kage's cooldown under current leadership. */
+/**
+ * Check the village before the World War row so the trigger cannot interleave with
+ * expelling the member and consuming the acting Kage's cooldown.
+ */
 export const kickVillageMember = (
   client: Pick<DrizzleClient, "execute">,
   actorId: string,
@@ -815,9 +850,10 @@ export const kickVillageMember = (
   reason: string,
 ) =>
   client.execute(sql`
-  UPDATE ${userData} AS target
-  INNER JOIN ${village} AS home ON home.id = target.villageId
-  INNER JOIN ${userData} AS actor ON actor.userId = home.kageId
+  UPDATE ${village} AS home
+  STRAIGHT_JOIN ${userData} AS target ON home.id = target.villageId
+  STRAIGHT_JOIN ${userData} AS actor ON actor.userId = home.kageId
+  LEFT JOIN ${war} ON ${activeWorldWarWhere()}
   SET target.villageId = ${VILLAGE_SYNDICATE_ID},
       target.isOutlaw = true,
       target.villagePrestige = ABS(target.villagePrestige),
@@ -832,6 +868,7 @@ export const kickVillageMember = (
       target.senseiId = NULL,
       actor.lastKageKickAt = ${now}
   WHERE actor.userId = ${actorId} AND target.userId = ${targetId}
+    AND ${war.id} IS NULL
     AND actor.userId <> target.userId AND home.id = ${villageId} AND home.type = 'VILLAGE'
     AND actor.villageId = home.id AND actor.isOutlaw = false AND actor.isBanned = false
     AND target.isOutlaw = false AND target.isAi = false

@@ -91,6 +91,7 @@ export type BattleItem = Omit<Item, OmittedItemField | RequirementField> &
 const STRUCTURE_FIELDS = [
   "level",
   "temporaryLevelBonus",
+  "temporaryLevelCap",
   "temporaryLevelBonusExpiresAt",
   "raidBoostExpiresAt",
   "anbuSquadsPerLvl",

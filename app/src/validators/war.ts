@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { OBJECTIVE_WAR_DEFAULTS, WAR_ALLY_OFFER_MIN } from "@/drizzle/constants";
+import {
+  OBJECTIVE_WAR_DEFAULTS,
+  WAR_ALLY_OFFER_MIN,
+  WORLD_WAR_DEFAULTS,
+} from "@/drizzle/constants";
 
 export const createAllianceOfferSchema = (maxTokens: number) =>
   z.object({
@@ -17,29 +21,47 @@ export type WarSettlement = {
   winningVillageIds: string[];
   warIds: string[];
   notificationContent: string;
+  /** Winner settlement ID for N-sided World Wars; absent on 2-sided wars. */
+  winnerVillageId?: string | null;
+  /** Victory reward multiplier frozen in the World War settlement. */
+  rewardMultiplier?: number;
   /** Epoch milliseconds captured by the terminal write; absent on older receipts. */
   cleanupCutoff?: number;
   boostsDelivered: boolean;
   structuresDelivered: boolean;
   /** False until a won raid on a Warehouse destroys its share of the stock; absent on older receipts. */
   warehouseDelivered?: boolean;
+  /** Last primary key delivered by a pending World War announcement. */
+  notificationCursor?: string;
   notified: boolean;
 };
 
 const positiveRule = z.number().int().min(1).max(100000000);
 const roleRule = z.number().int().min(0).max(10000);
-/** Staff-editable rules validated before saving and frozen at declaration approval. */
-export const warRulesSchema = z.object({
-  enabled: z.boolean(),
+const cypherPointRule = z.number().int().min(0).max(1000);
+const cypherHealPercRule = z.number().int().min(0).max(100);
+const sharedObjectiveRuleFields = {
   townhallHp: positiveRule,
   shrineHp: positiveRule.max(30000),
-  declarationCost: positiveRule,
-  noticeHours: positiveRule.max(168),
-  durationDays: positiveRule.max(30),
   dailyDecay: roleRule,
   guardianDamage: roleRule,
   objectiveDamage: roleRule,
   campDamage: roleRule,
+  campIntervalHours: positiveRule.max(168),
+  campDurationHours: positiveRule.max(24),
+  cypherHuntDurationHours: positiveRule.max(24),
+  cypherHuntTarget: positiveRule.max(10000),
+  cypherHuntPointsRegular: cypherPointRule,
+  cypherHuntPointsAnbu: cypherPointRule,
+  cypherHuntPointsLeader: cypherPointRule,
+  cypherHuntHealPercRegular: cypherHealPercRule,
+  cypherHuntHealPercAnbu: cypherHealPercRule,
+  cypherHuntHealPercLeader: cypherHealPercRule,
+  cypherHuntDamage: roleRule,
+  cypherHuntHealing: roleRule,
+  cypherHuntLobbySeconds: positiveRule.min(5).max(3600),
+  cypherHuntMaxPlayers: positiveRule.max(10),
+  cypherHuntMaxConcurrentTeams: positiveRule.max(50),
   regularDamage: roleRule,
   regularRecovery: roleRule,
   anbuDamage: roleRule,
@@ -52,10 +74,47 @@ export const warRulesSchema = z.object({
   coleaderRecovery: roleRule,
   leaderDamage: roleRule,
   leaderRecovery: roleRule,
+};
+
+/** Staff-editable World War rules validated in Battle Config and frozen at trigger time. */
+export const worldWarRulesSchema = z.object({
+  ...sharedObjectiveRuleFields,
+  dailyInactivityDecay: roleRule,
+  dailyKillQuota: z.number().int().min(0).max(1000),
+  rewardMultiplier: z.number().int().min(1).max(10),
+  defeatPenaltyLevelCap: z.number().int().min(1).max(10),
+  defeatPenaltyDays: z.number().int().min(1).max(30),
+  defeatCooldownDays: z.number().int().min(0).max(30),
+  winnerCooldownDays: z.number().int().min(0).max(30),
 });
-export type WarRules = z.infer<typeof warRulesSchema>;
+export type WorldWarRules = z.infer<typeof worldWarRulesSchema>;
+
+/** Staff-editable village war rules frozen at declaration approval. */
+export const warRulesSchema = z.object({
+  enabled: z.boolean(),
+  ...sharedObjectiveRuleFields,
+  declarationCost: z.number().int().min(0).max(100000000),
+  noticeHours: z.number().int().min(0).max(168),
+  durationDays: positiveRule.max(30),
+});
+/** Frozen snapshots share one War.rules column across village and World Wars. */
+export type WarRules = z.infer<typeof warRulesSchema> & Partial<WorldWarRules>;
 /** Default-off settings used when staff have not saved an override. */
 export const defaultWarRules: WarRules = { ...OBJECTIVE_WAR_DEFAULTS };
+/** Default settings for Battle Config World War rules when staff have not saved an override. */
+export const defaultWorldWarRules: WorldWarRules = { ...WORLD_WAR_DEFAULTS };
+/** Backfill missing keys with defaults for wars approved before newer rules were added. */
+export const resolveWarRules = (rules?: Partial<WarRules> | null): WarRules => ({
+  ...defaultWarRules,
+  ...rules,
+});
+/** Backfill missing World War keys with defaults for frozen snapshots. */
+export const resolveWorldWarRules = (
+  rules?: Partial<WarRules & WorldWarRules> | null,
+): WorldWarRules => ({
+  ...defaultWorldWarRules,
+  ...rules,
+});
 /** Original defending side stays fixed after capture so receipt indices remain stable. */
 export type WarObjectiveState = {
   sector: number;
@@ -63,6 +122,7 @@ export type WarObjectiveState = {
   hp: number;
   maxHp: number;
   isReserve: boolean;
+  isTemporary?: boolean;
   destroyed: boolean;
 };
 /** Shared war progress; location masking removes objectives but retains both counters. */

@@ -1653,6 +1653,13 @@
       "when": 1798459888604,
       "tag": "0236_pale_ironclad",
       "breakpoints": false
+    },
+    {
+      "idx": 237,
+      "version": "5",
+      "when": 1798566588218,
+      "tag": "0237_clammy_black_queen",
+      "breakpoints": false
     }
   ]
 }

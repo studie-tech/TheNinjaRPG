@@ -18,6 +18,7 @@ export const useVillageKick = (villageId: string) => {
     villageId: u.villageId,
     isOutlaw: u.isOutlaw,
     kageId: u.village?.kageId,
+    activeWorldWarId: u.activeWorldWarId,
     lastKageKickAt: u.lastKageKickAt,
   }));
   const utils = api.useUtils();
@@ -47,16 +48,18 @@ export const useVillageKick = (villageId: string) => {
   const availableAt = lastKick
     ? addDays(new Date(lastKick), KAGE_KICK_COOLDOWN_DAYS)
     : null;
-  const canKick =
+  const isVillageKage =
     !!user &&
     !user.isOutlaw &&
     user.villageId === villageId &&
     user.kageId === user.userId;
+  const canKick = isVillageKage && !user.activeWorldWarId;
   const [now, setNow] = useState(() => Date.now());
   useRefreshAt([availableAt], () => setNow(Date.now()), timeDiff, canKick);
   return {
     ...mutation,
     canKick,
+    isWorldWarLocked: isVillageKage && !!user.activeWorldWarId,
     actorId: user?.userId,
     availableAt,
     coolingDown:

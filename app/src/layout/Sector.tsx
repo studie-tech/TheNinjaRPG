@@ -19,7 +19,7 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { getInventoryQuantities } from "@/deltas/item";
 import type { UserUpdateOptions } from "@/deltas/profile";
-import { getSectorPresenceUpdate } from "@/deltas/travel";
+import { getSectorPresenceUpdate, getTravelPositionPatch } from "@/deltas/travel";
 import {
   IMG_AVATAR_DEFAULT,
   SECTOR_WALK_STEP_MS,
@@ -1539,7 +1539,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     position: { sector: number; longitude: number; latitude: number; location: string },
     mutation: UserUpdateOptions,
   ) => {
-    const patch = { ...position, updatedAt: new Date() };
+    const patch = getTravelPositionPatch({ ...position, updatedAt: new Date() });
     if (await updateUser(patch, mutation)) return;
     const current = userRef.current;
     if (

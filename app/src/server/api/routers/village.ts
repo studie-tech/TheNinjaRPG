@@ -15,9 +15,10 @@ import { getServerPusher } from "@/libs/pusher";
 import { hasRequiredRank } from "@/libs/rank";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { fetchUser, findUserById } from "@/queries/profile";
-import { deleteRequests, fetchRequests, insertRequest } from "@/queries/sparring";
+import { deleteRequests, fetchRequests } from "@/queries/sparring";
 import {
   countVillageSectors,
+  executeAcceptAllianceRequest,
   executeReleasedForReleaseSector,
   fetchAlliances,
   fetchSector,
@@ -49,6 +50,7 @@ import {
   updateVillageForDeclareEnemy,
   updateVillageStructureForRestoreStructurePoints,
 } from "@/queries/village";
+import { findActiveWorldWar, insertRequestOutsideWorldWar } from "@/queries/worldWar";
 import { createConvo } from "@/routers/comments";
 import { fetchUpdatedUser } from "@/routers/profile";
 import { updateRequestState } from "@/routers/sparring";
@@ -68,6 +70,7 @@ import {
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { fetchVillageChoices } from "@/server/utils/villageChoice";
+import { withWorldWarFreeze } from "@/server/utils/worldWarFreeze";
 import { canAlly, canEnemy, canSurrender, findRelationship } from "@/utils/alliance";
 import { isKage } from "@/utils/kage";
 import { canAdministrateWars, canSwapVillage } from "@/utils/permissions";
@@ -75,6 +78,7 @@ import { calcRamenPrice, getRamenHealPercentage, ramenOptions } from "@/utils/ra
 import {
   canAccessStructure,
   getOwnSectorVillage,
+  isWorldWarRival,
   sortVillageStructures,
 } from "@/utils/village";
 import { idSchema } from "@/validators/misc";
@@ -202,10 +206,12 @@ export const villageRouter = createTRPCRouter({
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
       if (user.money < cost) return errorResponse("You don't have enough money");
+      // Villagers can also eat away from a shop, except in a World War enemy's village.
       if (
-        user.isOutlaw &&
         sectorVillage &&
-        !canAccessStructure(user, "/ramenshop", sectorVillage)
+        (user.isOutlaw
+          ? !canAccessStructure(user, "/ramenshop", sectorVillage)
+          : isWorldWarRival(user, sectorVillage.id))
       ) {
         return errorResponse("This is not a safe area for you to eat ramen");
       }
@@ -264,10 +270,14 @@ export const villageRouter = createTRPCRouter({
     )
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
-      const [actor, target] = await Promise.all([
+      const [actor, target, activeWorldWar] = await Promise.all([
         findVillageKickActor(ctx.drizzle, ctx.userId),
         findUserById(ctx.drizzle, input.userId),
+        findActiveWorldWar(ctx.drizzle),
       ]);
+      if (activeWorldWar) {
+        return errorResponse("You cannot expel village members during a World War");
+      }
       if (!actor?.villageId || actor.isOutlaw || actor.isBanned)
         return errorResponse("You cannot expel village members");
       const home = actor.village;
@@ -311,7 +321,7 @@ export const villageRouter = createTRPCRouter({
       );
       if (!result.rowsAffected)
         return errorResponse(
-          "Leadership, membership or cooldown changed. Please try again.",
+          "Leadership, membership or cooldown changed, or a World War started. Please try again.",
         );
       await Promise.all([
         insertVillageKickLog(
@@ -347,14 +357,19 @@ export const villageRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx }) => {
       // Queries
-      let { user, settings } = await fetchUpdatedUser({
+      const updatedUser = await fetchUpdatedUser({
         client: ctx.drizzle,
         userId: ctx.userId,
       });
+      let { user } = updatedUser;
+      const { settings } = updatedUser;
       const village = user?.village;
 
       // Guards
       if (!user) return errorResponse("User does not exist");
+      if (user.activeWorldWarId) {
+        return errorResponse("You cannot leave your village during a World War");
+      }
       if (user.isOutlaw) return errorResponse("You are already an outlaw");
       if (!village) return errorResponse("Village does not exist");
       if (isKage(user)) return errorResponse("You are the kage");
@@ -379,7 +394,9 @@ export const villageRouter = createTRPCRouter({
         readiness,
       );
       if (!saved.rowsAffected)
-        return errorResponse("Your status changed. Try again while awake.");
+        return errorResponse(
+          "Your status changed or a World War started. Refresh and try again.",
+        );
       await detachFromVillageRelations(ctx);
       scheduleDiscordSync(ctx.drizzle, ctx.userId);
       return actionReadinessResponse(
@@ -404,6 +421,9 @@ export const villageRouter = createTRPCRouter({
       let user = updatedUser.user;
       // Guards
       if (!user) return errorResponse("User does not exist");
+      if (user.activeWorldWarId) {
+        return errorResponse("You cannot join a village during a World War");
+      }
       if (!village) return errorResponse("Village does not exist");
       if (!user.isOutlaw) return errorResponse("You are not an outlaw");
       if (!village.joinable) return errorResponse("Not joinable");
@@ -434,7 +454,9 @@ export const villageRouter = createTRPCRouter({
         readiness,
       );
       if (!saved.rowsAffected)
-        return errorResponse("Your status changed. Try again while awake.");
+        return errorResponse(
+          "Your status changed or a World War started. Refresh and try again.",
+        );
       await detachFromVillageRelations(ctx);
       scheduleDiscordSync(ctx.drizzle, ctx.userId);
       return actionReadinessResponse(
@@ -572,6 +594,13 @@ export const villageRouter = createTRPCRouter({
       if (request) return errorResponse("Already have a pending request");
 
       // Check if alliance is possible
+      if (user.activeWorldWarId) {
+        return errorResponse(
+          input.type === "ALLIANCE"
+            ? "Alliances cannot be formed during a World War"
+            : "You cannot surrender during a World War",
+        );
+      }
       if (input.type === "ALLIANCE") {
         const check = canAlly(relationships, villages, villageId, targetId);
         if (!check.success) return check;
@@ -589,17 +618,23 @@ export const villageRouter = createTRPCRouter({
           : "I would like to surrender from the war. Please accept my request in the town hall. ";
 
       // Mutate
-      await Promise.all([
-        insertRequest(ctx.drizzle, user.userId, target.kageId, input.type),
-        createConvo({
-          client: ctx.drizzle,
-          authorUserId: ctx.userId,
-          senderUserId: ctx.userId,
-          receiverUserIds: [target.kageId],
-          title,
-          content,
-        }),
-      ]);
+      const sent = await insertRequestOutsideWorldWar(
+        ctx.drizzle,
+        user.userId,
+        target.kageId,
+        input.type,
+        villageId,
+      );
+      if (sent.rowsAffected === 0)
+        return errorResponse("Diplomacy is frozen during a World War");
+      await createConvo({
+        client: ctx.drizzle,
+        authorUserId: ctx.userId,
+        senderUserId: ctx.userId,
+        receiverUserIds: [target.kageId],
+        title,
+        content,
+      });
 
       return { success: true, message: "Request sent" };
     }),
@@ -631,6 +666,13 @@ export const villageRouter = createTRPCRouter({
       if (request.status !== "PENDING") return errorResponse("Request not pending");
 
       // Check if alliance is possible
+      if (user.activeWorldWarId) {
+        return errorResponse(
+          request.type === "ALLIANCE"
+            ? "Alliances cannot be formed during a World War"
+            : "You cannot surrender during a World War",
+        );
+      }
       if (request.type === "ALLIANCE") {
         const check = canAlly(relationships, villages, senderId, receiverId);
         if (!check.success) return check;
@@ -639,27 +681,48 @@ export const villageRouter = createTRPCRouter({
         if (!check.success) return check;
       }
 
-      // Claim the still-pending request first, so a request cancelled or rejected after
-      // the read above never changes diplomacy.
-      const claim = await updateRequestState(
-        ctx.drizzle,
-        input.id,
-        "ACCEPTED",
-        request.type,
-        undefined,
-        "PENDING",
-      );
-      if (!claim.success) return claim;
-
-      // Update
       const state = request.type === "ALLIANCE" ? "ALLY" : "NEUTRAL";
-      await upsertAllianceStatus(
-        ctx.drizzle,
-        relationships,
-        senderId,
-        receiverId,
-        state,
-      );
+      const alliance = findRelationship(relationships, senderId, receiverId);
+      if (alliance) {
+        const accepted = await executeAcceptAllianceRequest(
+          ctx.drizzle,
+          request,
+          alliance,
+          receiverId,
+          state,
+        );
+        if (accepted.rowsAffected !== 2)
+          return errorResponse("Request changed. Refresh and try again");
+      } else {
+        // A joined UPDATE cannot create a missing relationship alongside the request claim.
+        const accepted = await withWorldWarFreeze(
+          ctx.drizzle,
+          receiverId,
+          async (db) => {
+            const claim = await updateRequestState(
+              db,
+              input.id,
+              "ACCEPTED",
+              request.type,
+              undefined,
+              "PENDING",
+            );
+            if (!claim.success) return claim;
+            await insertVillageAllianceForUpsertAllianceStatus(
+              db,
+              senderId,
+              receiverId,
+              state,
+            );
+            return claim;
+          },
+        );
+        if (accepted === null)
+          return errorResponse(
+            "This change is unavailable during a World War. Refresh and try again.",
+          );
+        if (!accepted.success) return accepted;
+      }
 
       // Return
       return { success: true, message: "Request accepted" };

@@ -5,7 +5,6 @@ import {
   getActivateBoostUserUpdate,
   getChallengeShrineUserUpdate,
   getJoinShrineBattleUserUpdate,
-  getLeftShrineBattleUserUpdate,
   getPayWeeklyMaintenanceUserUpdate,
   getSetBoostTemplateUserUpdate,
   getShrineQueueWakeUserUpdate,
@@ -38,8 +37,10 @@ import {
   areWarObjectivesRevealed,
   findObjectiveWarForSector,
   findShrineAttackWar,
+  getWarObjectives,
   getWarSide,
   isObjectiveWarActive,
+  isObjectiveWarOpen,
   isWarMercenary,
   isWarObjectiveLeader,
   maskWarObjectives,
@@ -49,15 +50,19 @@ import { getServerPusher } from "@/libs/pusher";
 import { createBattleClaimId } from "@/libs/raids";
 import { fetchActiveUserMpvpBattles } from "@/queries/clan";
 import { listUserDataForStartShrineBattle } from "@/queries/combat";
-import { findUserById, queueAwakeUser, wakeQueuedUser } from "@/queries/profile";
 import {
-  claimBattleQueue,
-  deleteQueueById,
-  deleteUnclaimedBattleQueue,
+  fetchActiveShrineLobbies,
+  findUserById,
+  queueAwakeUser,
+  wakeQueuedUser,
+} from "@/queries/profile";
+import {
+  deleteEmptyQueueById,
   releaseBattleQueueClaim,
   setQueueBattleId,
 } from "@/queries/raids";
 import {
+  claimShrineBattle,
   deleteMpvpBattleQueueForGetShrineBattles,
   deleteMpvpBattleUserForLeaveShrineBattle,
   executeUpgradeShrine,
@@ -80,9 +85,8 @@ import {
   listMpvpBattleQueueForGetShrineBattles,
   listSectorForGetCapturedSectors,
   listUserDataForGetShrineAis,
-  selectMpvpBattleQueueForLeaveShrineBattle,
   selectMpvpBattleUserForGetUserQueuedShrineBattle,
-  selectMpvpBattleUserForLeaveShrineBattle,
+  selectOpenShrineBattle,
   selectSectorForHasLevel3Shrine,
   updateSectorForPayWeeklyMaintenance,
   updateVillageForActivateBoost,
@@ -93,12 +97,12 @@ import {
   updateVillageForUnlockAiDefender,
 } from "@/queries/shrine";
 import { findVillageBoostUserCache } from "@/queries/socialUserCache";
-import { listWarForGetSectorData } from "@/queries/travel";
+import { listWarForGetSectorShrine } from "@/queries/travel";
 import { fetchAlliances, fetchSector, findVillageBySector } from "@/queries/village";
 import { listVillageDutyRoster } from "@/queries/villageDuty";
 import { initiateBattle, initiateVillageDutyBattle } from "@/routers/combat";
 import { fetchUpdatedUser } from "@/routers/profile";
-import { fetchActiveWars } from "@/routers/war";
+import { fetchActiveWarsForShrine } from "@/routers/war";
 import {
   createTRPCRouter,
   errorResponse,
@@ -108,6 +112,7 @@ import {
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import {
+  type ActionReadiness,
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
@@ -161,28 +166,57 @@ export const shrineRouter = createTRPCRouter({
     })
     .input(z.object({ sector: sectorIdSchema }))
     .query(async ({ ctx, input }) => {
-      const [user, requestedSector, requestedHome, fetchedWarData] = await Promise.all([
+      const readShrine = (sector: number) =>
+        Promise.all([
+          fetchSector(ctx.drizzle, sector),
+          findVillageIdForGetSectorShrine(ctx.drizzle, sector),
+          listWarForGetSectorShrine(ctx.drizzle, sector),
+        ]);
+      const [user, requested] = await Promise.all([
         findUserDataForGetSectorShrine(ctx.drizzle, ctx.userId),
-        fetchSector(ctx.drizzle, input.sector),
-        findVillageIdForGetSectorShrine(ctx.drizzle, input.sector),
-        listWarForGetSectorData(ctx.drizzle),
+        readShrine(input.sector),
       ]);
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // The scouting guard of travel.getSectorData, which shares these war fields.
       if (!["AWAKE", "TRAVEL", "QUEUED"].includes(user.status)) {
-        return { sectorData: null, isHome: false, warData: null };
+        return {
+          sectorData: null,
+          isHome: false,
+          warData: null,
+          canDefendHiddenShrine: false,
+        };
       }
       // Crossings can leave a stale query key. Never return another sector's data.
-      const [sectorData, home] =
-        user.sector === input.sector
-          ? [requestedSector, requestedHome]
-          : await Promise.all([
-              fetchSector(ctx.drizzle, user.sector),
-              findVillageIdForGetSectorShrine(ctx.drizzle, user.sector),
-            ]);
-      const isLeader = isWarObjectiveLeader(user, user.village);
+      const [sectorData, home, fetchedWarData] =
+        user.sector === input.sector ? requested : await readShrine(user.sector);
+      const isLeader = isWarObjectiveLeader(user, user.village, user.clan);
+      // A village alert can arrive before the profile refreshes. Only check for a
+      // matching lobby at the viewer's own hidden shrine, keeping the objective masked.
+      const { villageId, sector } = user;
+      const hasHiddenShrine =
+        !isLeader &&
+        !!villageId &&
+        fetchedWarData.some(
+          (w) =>
+            w.type === "WORLD_WAR" &&
+            isObjectiveWarActive(w) &&
+            !areWarObjectivesRevealed(w, villageId) &&
+            getWarObjectives(w).some(
+              (o) =>
+                o.isTemporary &&
+                o.sector === sector &&
+                o.villageId === villageId &&
+                !o.destroyed,
+            ),
+        );
+      const canDefendHiddenShrine =
+        hasHiddenShrine &&
+        (await fetchActiveShrineLobbies(ctx.drizzle, shrineLobbyFreshAfter())).some(
+          (b) => b.sector === sector && b.defenderEntityId === villageId,
+        );
       return {
         sectorData,
+        canDefendHiddenShrine,
         isHome: !!home,
         warData: withMercenaryParticipation(fetchedWarData).map((w) =>
           maskWarObjectives(w, user.villageId, isLeader, ctx.userId),
@@ -638,6 +672,7 @@ export const shrineRouter = createTRPCRouter({
         findUserDataForGetShrineBattles(ctx.drizzle, ctx),
       ]);
       if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (viewer.sector !== input.sectorNumber) return [];
 
       // Filter to non-empty battles and identify empty ones for cleanup
       const nonEmptyBattles = battles.filter((battle) => battle.queue.length > 0);
@@ -651,20 +686,26 @@ export const shrineRouter = createTRPCRouter({
       }
       // The lobby is polled and usually empty; wars only label sides of listed battles.
       if (nonEmptyBattles.length === 0) return [];
-      const activeWars = await fetchActiveWars(ctx.drizzle);
+      const wars = await listWarForGetSectorShrine(ctx.drizzle, input.sectorNumber);
+      const activeWar = findObjectiveWarForSector(
+        withMercenaryParticipation(wars.filter((w) => isObjectiveWarOpen(w))),
+        input.sectorNumber,
+      );
+      const side = activeWar
+        ? getWarSide(activeWar, viewer.villageId, ctx.userId)
+        : viewer.villageId;
+      const isDestroyed =
+        activeWar && isDestroyedObjective(activeWar, input.sectorNumber);
 
       return nonEmptyBattles.map((entry) => {
-        const activeWar = findObjectiveWarForSector(activeWars, entry.sector);
-        const side = activeWar
-          ? getWarSide(activeWar, viewer.villageId, ctx.userId)
-          : viewer.villageId;
         return {
           ...entry,
-          viewerSide: !side
-            ? null
-            : side === entry.defenderEntityId
-              ? ("DEFENDER" as const)
-              : ("ATTACKER" as const),
+          viewerSide:
+            !side || isDestroyed
+              ? null
+              : side === entry.defenderEntityId
+                ? ("DEFENDER" as const)
+                : ("ATTACKER" as const),
           queue: entry.queue.map((member) => ({
             ...member,
             user:
@@ -714,7 +755,7 @@ export const shrineRouter = createTRPCRouter({
           includeNotifications: true,
         }),
         findSectorWithVillage(ctx.drizzle, input.sectorNumber),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWarsForShrine(ctx.drizzle, input.sectorNumber),
         fetchAlliances(ctx.drizzle),
         findVillageBySector(ctx.drizzle, input.sectorNumber),
         // Check if user is already in any active battle queue
@@ -733,11 +774,21 @@ export const shrineRouter = createTRPCRouter({
       const isVillageWarOrRaid =
         userWar?.type === "VILLAGE_WAR" || userWar?.type === "WAR_RAID";
 
+      const worldWarObjective =
+        userWar?.type === "WORLD_WAR"
+          ? getWarObjectives(userWar).find(
+              (o) => o.sector === input.sectorNumber && !o.destroyed,
+            )
+          : undefined;
+      const defenderVillageId =
+        targetSector?.villageId ??
+        (worldWarObjective?.isTemporary ? worldWarObjective.villageId : undefined);
+
       // Relationship check
       const relationship = findRelationship(
         relationships,
         user?.villageId || "",
-        targetSector?.villageId || "",
+        defenderVillageId || "",
       );
 
       // Guards
@@ -745,6 +796,8 @@ export const shrineRouter = createTRPCRouter({
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
+      if (user.sector !== input.sectorNumber)
+        return errorResponse("Not in the correct sector");
       const attackerSide = userWar
         ? getWarSide(userWar, user.villageId, user.userId)
         : user.villageId;
@@ -759,14 +812,15 @@ export const shrineRouter = createTRPCRouter({
       if (isHome && !isVillageWarOrRaid) {
         return errorResponse("Cannot attack shrines in village home sectors");
       }
-      if (!targetSector) return errorResponse("Sector not found");
-      if (!targetSector.villageId)
+      if (!targetSector && !worldWarObjective?.isTemporary)
+        return errorResponse("Sector not found");
+      if (!defenderVillageId)
         return errorResponse("This sector has no shrine to attack");
-      if (targetSector.villageId === user.villageId)
+      if (defenderVillageId === user.villageId)
         return errorResponse("Cannot attack your own village's shrine");
 
       // Sector war or village war check
-      const isSyndicate = targetSector.villageId === VILLAGE_SYNDICATE_ID;
+      const isSyndicate = defenderVillageId === VILLAGE_SYNDICATE_ID;
       if (!userWar && relationship?.status !== "ENEMY" && !isSyndicate) {
         return errorResponse(
           "You can only attack shrines in sectors where your village has declared a sector war or if you are at war with that village",
@@ -789,35 +843,46 @@ export const shrineRouter = createTRPCRouter({
           return errorResponse(
             "This objective shrine is hidden until active combat and completed espionage",
           );
+        if (isDestroyedObjective(objectiveWar, input.sectorNumber))
+          return errorResponse("This shrine has been destroyed");
       }
 
       // Create new shrine battle queue with rollback on failure
       const shrineBattleId = nanoid();
+      const worldWarId =
+        objectiveWar?.type === "WORLD_WAR" ? objectiveWar.id : undefined;
       const createdAt = new Date();
       const result = await queueAwakeUser(ctx.drizzle, user, readiness);
-      if (result.rowsAffected === 0) return errorResponse("Was not awake?");
+      if (result.rowsAffected === 0)
+        return errorResponse("Your activity or sector changed. Please try again.");
 
       try {
         // Insert queue first, then user - sequence allows compensating delete on failure
-        await insertMpvpBattleQueueForChallengeShrine(
+        const lobby = await insertMpvpBattleQueueForChallengeShrine(
           ctx.drizzle,
           shrineBattleId,
           attackerSide,
-          targetSector,
+          { villageId: defenderVillageId },
           input,
           createdAt,
+          worldWarId,
         );
+        if (!lobby.rowsAffected) return rejectClosedShrineLobby(ctx.drizzle, readiness);
 
         try {
-          await insertMpvpBattleUserForJoinShrineBattle(
+          const seat = await insertMpvpBattleUserForJoinShrineBattle(
             ctx.drizzle,
             user,
             { shrineBattleId, side: "ATTACKER" },
             0,
+            worldWarId ? { id: worldWarId, side: attackerSide } : undefined,
           );
+          if (!seat.rowsAffected)
+            return rejectClosedShrineLobby(ctx.drizzle, readiness, shrineBattleId);
         } catch (userInsertError) {
-          // Compensating delete: remove the queue we just created
-          await deleteQueueById(ctx.drizzle, shrineBattleId);
+          await deleteEmptyQueueById(ctx.drizzle, shrineBattleId, {
+            unclaimedOnly: true,
+          });
           throw userInsertError;
         }
       } catch (error) {
@@ -827,7 +892,7 @@ export const shrineRouter = createTRPCRouter({
       }
 
       // Notify the defending village via village channel
-      void pusher.trigger(`village-${targetSector.villageId}`, "event", {
+      void pusher.trigger(`village-${defenderVillageId}`, "event", {
         type: "villageAlert",
         alertType: "SHRINE_UNDER_ATTACK",
         sector: input.sectorNumber,
@@ -843,7 +908,7 @@ export const shrineRouter = createTRPCRouter({
             requiresUserRefresh,
             user,
             attackerSide,
-            targetSectorVillageId: targetSector.villageId,
+            targetSectorVillageId: defenderVillageId,
             shrineBattleId,
             createdAt,
             inputSectorNumber: input.sectorNumber,
@@ -887,7 +952,7 @@ export const shrineRouter = createTRPCRouter({
         ),
         // Check if user is already in any active battle queue
         fetchActiveUserMpvpBattles(ctx.drizzle, ctx.userId),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWarsForShrine(ctx.drizzle, input),
       ]);
 
       // Guards
@@ -899,6 +964,8 @@ export const shrineRouter = createTRPCRouter({
         return errorResponse("You must be in a village or serving as a mercenary");
       if (!shrineBattle) return errorResponse("Shrine battle not found");
       if (shrineBattle.battleId) return errorResponse("Shrine battle already started");
+      if (user.sector !== shrineBattle.sector)
+        return errorResponse("Not in the correct sector");
 
       // Check if user is already in any battle queue
       if (existingUserBattles.length > 0) {
@@ -919,6 +986,8 @@ export const shrineRouter = createTRPCRouter({
               !areWarObjectivesRevealed(objectiveWar, side))
         )
           return errorResponse("You cannot join this shrine party on that war side.");
+        if (isDestroyedObjective(objectiveWar, shrineBattle.sector))
+          return errorResponse("This shrine has been destroyed");
       } else if (
         !user.villageId ||
         (input.side === "ATTACKER"
@@ -951,16 +1020,21 @@ export const shrineRouter = createTRPCRouter({
 
       // Update user status
       const result = await queueAwakeUser(ctx.drizzle, user, readiness);
-      if (result.rowsAffected === 0) return errorResponse("Was not awake?");
+      if (result.rowsAffected === 0)
+        return errorResponse("Your activity or sector changed. Please try again.");
 
       // Try to insert with slot - unique constraint prevents race conditions
       try {
-        await insertMpvpBattleUserForJoinShrineBattle(
+        const seat = await insertMpvpBattleUserForJoinShrineBattle(
           ctx.drizzle,
           user,
           input,
           availableSlot,
+          objectiveWar?.type === "WORLD_WAR" && side
+            ? { id: objectiveWar.id, side }
+            : undefined,
         );
+        if (!seat.rowsAffected) return rejectClosedShrineLobby(ctx.drizzle, readiness);
       } catch (error) {
         // On any insert failure, verify user status and revert if needed
         const isDuplicateError = isMysqlDuplicateKeyError(error);
@@ -1026,7 +1100,7 @@ export const shrineRouter = createTRPCRouter({
 
       // Use a subquery to only delete if the parent battle hasn't started and isn't stale
       // This ensures atomic check + delete for the mpvpBattleUser row
-      const activeQueueSubquery = selectMpvpBattleQueueForLeaveShrineBattle(
+      const activeQueueSubquery = selectOpenShrineBattle(
         ctx.drizzle,
         input,
         shrineLobbyStaleBefore,
@@ -1063,28 +1137,24 @@ export const shrineRouter = createTRPCRouter({
         return errorResponse("Not in this shrine battle queue");
       }
 
-      // Only update user status if we successfully deleted the queue entry
-      const wake = await wakeQueuedUser(ctx.drizzle, user.userId);
-
-      // If no one left in queue, delete the battle queue
-      const counts = await selectMpvpBattleUserForLeaveShrineBattle(ctx.drizzle, input);
-      const remaining = counts[0]?.remaining ?? 0;
-
-      const removed =
-        remaining === 0
-          ? await deleteUnclaimedBattleQueue(ctx.drizzle, input.shrineBattleId)
-          : undefined;
+      const [wake, removed] = await Promise.all([
+        wakeQueuedUser(ctx.drizzle, user.userId),
+        deleteEmptyQueueById(ctx.drizzle, input.shrineBattleId, {
+          unclaimedOnly: true,
+        }),
+      ]);
 
       return {
         success: true,
         message: "Left shrine battle queue",
-        ...getLeftShrineBattleUserUpdate({
+        ...getShrineQueueWakeUserUpdate({
           requiresUserRefresh,
           wakeRowsAffected: wake.rowsAffected,
-          remaining,
-          removedRowsAffected: removed?.rowsAffected,
+          lobbyDeletion: {
+            id: input.shrineBattleId,
+            rowsAffected: removed.rowsAffected,
+          },
           user,
-          inputShrineBattleId: input.shrineBattleId,
         }),
       };
     }),
@@ -1108,7 +1178,7 @@ export const shrineRouter = createTRPCRouter({
           input,
           shrineLobbyStaleBefore,
         ),
-        fetchActiveWars(ctx.drizzle),
+        fetchActiveWarsForShrine(ctx.drizzle, input),
         fetchAlliances(ctx.drizzle),
       ]);
 
@@ -1124,27 +1194,37 @@ export const shrineRouter = createTRPCRouter({
         return errorResponse("Only attackers can initiate the shrine battle");
       }
 
-      // Get the war the user is involved with
-      const userWar = activeWars.find((w) =>
-        w.rules
-          ? isObjectiveWarActive(w) &&
-            !!w.objectiveState?.objectives.some((o) => o.sector === shrineBattle.sector)
-          : w.attackerVillageId === user.villageId &&
+      if (shrineBattle.queue.some((entry) => entry.user.sector !== shrineBattle.sector))
+        return errorResponse("All players must be in the shrine sector to start.");
+
+      // A destroyed or unrevealed objective still owns its sector. Permanent
+      // diplomacy cannot authorize a queued battle against it.
+      const userWar =
+        findObjectiveWarForSector(activeWars, shrineBattle.sector) ??
+        activeWars.find(
+          (w) =>
+            !w.rules &&
+            w.attackerVillageId === user.villageId &&
             w.sector === shrineBattle.sector &&
             w.type === "SECTOR_WAR",
-      );
+        );
+      if (userWar?.rules && isDestroyedObjective(userWar, shrineBattle.sector))
+        return errorResponse(
+          "This shrine has been destroyed. Leave the queue and try again.",
+        );
       if (
         userWar?.rules &&
-        shrineBattle.queue.some((entry) => {
-          const side = getWarSide(userWar, entry.user.villageId, entry.userId);
-          return (
-            !side ||
-            (entry.side === "DEFENDER"
-              ? side !== shrineBattle.defenderEntityId
-              : side === shrineBattle.defenderEntityId ||
-                !areWarObjectivesRevealed(userWar, side))
-          );
-        })
+        (!isObjectiveWarActive(userWar) ||
+          shrineBattle.queue.some((entry) => {
+            const side = getWarSide(userWar, entry.user.villageId, entry.userId);
+            return (
+              !side ||
+              (entry.side === "DEFENDER"
+                ? side !== shrineBattle.defenderEntityId
+                : side === shrineBattle.defenderEntityId ||
+                  !areWarObjectivesRevealed(userWar, side))
+            );
+          }))
       )
         return errorResponse(
           "This objective shrine is unavailable until active combat and completed espionage, or a queued participant’s war affiliation changed. Leave the queue and try again.",
@@ -1238,18 +1318,18 @@ export const shrineRouter = createTRPCRouter({
         }
       }
 
-      // CRITICAL: Claim the battle BEFORE calling initiateBattle()
-      // Use a placeholder battle ID to atomically claim this queue
       const claimId = createBattleClaimId(nanoid());
-      const claimResult = await claimBattleQueue(
+      const claimResult = await claimShrineBattle(
         ctx.drizzle,
+        input,
         claimId,
-        input.shrineBattleId,
+        shrineBattle.queue.map((entry) => entry.id),
       );
 
-      // If no rows updated, another process already claimed this battle
       if (claimResult.rowsAffected === 0) {
-        return errorResponse("Battle was already initiated by another participant");
+        return errorResponse(
+          "The shrine lobby closed or its roster changed. Refresh and try again.",
+        );
       }
 
       // Now we have exclusive ownership - start the battle
@@ -1284,7 +1364,12 @@ export const shrineRouter = createTRPCRouter({
 
       if (result.success && result.battleId) {
         // Update with the real battleId (replace our claim placeholder)
-        await setQueueBattleId(ctx.drizzle, result.battleId, input.shrineBattleId);
+        await setQueueBattleId(
+          ctx.drizzle,
+          result.battleId,
+          input.shrineBattleId,
+          claimId,
+        );
 
         // Note: initiateBattle() sets human participants to status="BATTLE".
         // AI defender rows are never claimed or modified — the shared AI row
@@ -1313,6 +1398,32 @@ export const shrineRouter = createTRPCRouter({
       return errorResponse(`Failed to initiate shrine battle: ${result.message}`);
     }),
 });
+
+/** The activity claim committed before the lobby closed. Only project a confirmed wake. */
+const rejectClosedShrineLobby = async (
+  client: DrizzleClient,
+  readiness: ActionReadiness,
+  createdLobbyId?: string,
+) => {
+  const [wake] = await Promise.all([
+    wakeQueuedUser(client, readiness.user.userId),
+    createdLobbyId
+      ? deleteEmptyQueueById(client, createdLobbyId, { unclaimedOnly: true })
+      : undefined,
+  ]);
+  return actionReadinessResponse(
+    errorResponse("This shrine battle is no longer available."),
+    readiness,
+    client,
+    wake.rowsAffected ? { status: "AWAKE" } : null,
+  );
+};
+
+/** A destroyed objective closes the lobby to new seats and combat, but existing seats can leave. */
+const isDestroyedObjective = (
+  war: Parameters<typeof getWarObjectives>[0],
+  sector: number | null,
+) => getWarObjectives(war).some((o) => o.sector === sector && o.destroyed);
 
 /**
  * Returns whether the village controls at least one boost-level shrine outside its

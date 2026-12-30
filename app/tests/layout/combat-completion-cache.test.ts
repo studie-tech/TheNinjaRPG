@@ -25,14 +25,26 @@ it.each([
   { type: "COMBAT", snapshot: true, hasResult: true, invalidates: true },
   { type: "COMBAT", snapshot: false, hasResult: true, invalidates: true },
   { type: "ARENA", snapshot: false, hasResult: true, invalidates: false },
+  { type: "RAID", snapshot: false, hasResult: true, invalidates: false },
+  { type: "RAID", snapshot: false, hasResult: false, invalidates: false },
   { type: "TERRITORY_WAR", snapshot: true, hasResult: false, invalidates: false },
 ] as const)(
   "reconciles public $type completion caches (snapshot: $snapshot, result: $hasResult)",
   async ({ type, snapshot, hasResult, invalidates }) => {
     const authoritative = snapshot ? guardianVictory() : makeCompleteBattle();
     authoritative.battleType = type;
+    if (type === "RAID") {
+      authoritative.extraState.cypherBoss = {
+        huntId: "hunt",
+        warId: "war",
+        sideVillageId: "village",
+        isAttacker: true,
+        initialBossHp: 100,
+      };
+    }
     const battle = maskBattle(authoritative, "player-0");
     expect(battle.extraState).not.toHaveProperty("territoryWar");
+    expect(battle.extraState).not.toHaveProperty("cypherBoss");
     expect(authoritative.extraState.territoryWar !== undefined).toBe(snapshot);
 
     const client = new QueryClient({
@@ -47,6 +59,14 @@ it.each([
       { type: "query" },
     ]);
     for (const key of keys) client.setQueryData(key, { version: "before" });
+    const cypherKeys = [
+      [["war", "getWarCypherNotices"], { type: "query" }],
+      ...[{ warId: "war" }, { warId: "war", isFieldView: true }].map((input) => [
+        ["war", "getObjectiveWarInfo"],
+        { type: "query", input },
+      ]),
+    ];
+    for (const key of cypherKeys) client.setQueryData(key, { version: "before" });
     const noticeKey = [["territoryWar", "getNotice"], { type: "query" }];
     client.setQueryData(noticeKey, { version: "before" });
     const readNotice = vi.fn(async () => ({ version: "after" }));
@@ -74,6 +94,12 @@ it.each([
         useEffect: (callback: () => void) => callback(),
       };
       complete(scope);
+      for (const key of cypherKeys) {
+        expect(client.getQueryState(key)?.isInvalidated).toBe(
+          type === "RAID" && hasResult,
+        );
+        expect(client.getQueryState(key)?.fetchStatus).toBe("idle");
+      }
       for (const key of keys) {
         expect(client.getQueryState(key)?.isInvalidated).toBe(invalidates);
         // Inactive treasuries stay cached until their pages are opened.

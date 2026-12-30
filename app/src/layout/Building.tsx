@@ -28,31 +28,28 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
   calcBankInterest,
   calcStructureUpgrade,
+  getAnbuSquadLimit,
   getEffectiveStructureLevel,
   getRaidStructureMultiplier,
+  getStructureBonusLevel,
   type StructureAttribute,
 } from "@/utils/village";
 
 const Building: React.FC<BuildingProps> = (props) => {
   // Destructure
-  const { structure, village, showBar, showUpgrade } = props;
+  const { structure, upgrade, showBar, now } = props;
 
   // State
-  const { data: userData } = useRequiredUserDataSelector((u) => ({
-    userId: u.userId,
-    clanId: u.clanId,
-    role: getContentRole(u),
-    kageId: u.village?.kageId,
-  }));
+  const { data: role } = useRequiredUserDataSelector(getContentRole);
 
   // Calculate effective level (includes war victory bonus)
-  const effectiveLevel = getEffectiveStructureLevel(structure);
+  const effectiveLevel = getEffectiveStructureLevel(structure, now);
   const delta = effectiveLevel - structure.level;
 
   // Blocks
   const TextBlock = (
     <div className="min-w-0 space-y-1 text-xs">
-      {getRaidStructureMultiplier(structure) > 1 && (
+      {getRaidStructureMultiplier(structure, now) > 1 && (
         <p className="text-green-500">
           Raid bonus: +{FACTION_RAID_BOOST_PERCENT}% benefits until{" "}
           {new Date(structure.raidBoostExpiresAt!).toLocaleString()}
@@ -78,17 +75,11 @@ const Building: React.FC<BuildingProps> = (props) => {
           </PopoverTrigger>
           <PopoverContent className="w-auto max-w-72 p-3 text-left text-sm">
             <p className="mb-1 font-semibold">{structure.name}</p>
-            {structureRewardEntries(structure)}
+            {structureRewardEntries(structure, now)}
           </PopoverContent>
         </Popover>
-        {userData && userData.kageId === userData.userId && showUpgrade && (
-          <UpgradeButton
-            structure={structure}
-            village={village}
-            clanId={userData.clanId}
-          />
-        )}
-        {userData && canAdministrateWars(userData.role) && (
+        {upgrade && <UpgradeButton structure={structure} now={now} {...upgrade} />}
+        {role && canAdministrateWars(role) && (
           <RestoreStructureButton
             structureId={structure.id}
             structureName={structure.name}
@@ -191,48 +182,37 @@ const UpgradeButton = ({
   structure,
   village,
   clanId,
-}: {
+  isStale,
+  now,
+}: StructureUpgrade & {
   structure: VillageStructure;
-  village: Village;
-  clanId: string | null;
+  now?: Date;
 }) => {
   const utils = api.useUtils();
-  const { data: clanPoints } = useRequiredUserDataSelector((u) => ({
-    points: u.clan?.points ?? 0,
-  }));
   // Faction villages spend their clan's points, like kage.upgradeStructure
   const usesClanPoints = isFactionVillage(village);
 
-  const { data } = api.village.get.useQuery({ id: structure.villageId }, {});
-
   const { mutate: purchase, isPending: isPurchasing } =
     api.kage.upgradeStructure.useMutation({
-      onSuccess: async (data) => {
+      onSuccess: async (data, input) => {
         showMutationToast(data, { hideSuccess: true });
-        if (data.success) {
-          await Promise.all([
-            utils.village.get.invalidate(),
-            ...(usesClanPoints ? [utils.profile.getUser.invalidate()] : []),
-          ]);
-        }
+        await Promise.all([
+          utils.village.get.invalidate({ id: input.villageId }),
+          ...(data.success && usesClanPoints
+            ? [utils.profile.getUser.invalidate()]
+            : []),
+        ]);
       },
     });
 
   const fundsLabel = usesClanPoints ? "clan points" : "village tokens";
-  const currentFunds = usesClanPoints
-    ? (clanPoints?.points ?? 0)
-    : (data?.villageData.tokens ?? 0);
-  const { cost, tax, discount, total } = calcStructureUpgrade(structure, {
-    ...village,
-    structures: data?.villageData.structures || [],
-  });
-  const canAfford =
-    total <= currentFunds && (data?.villageData.structureMaintenanceDue ?? 0) === 0;
+  const { cost, tax, discount, total } = calcStructureUpgrade(structure, village, now);
+  const canAfford = total <= village.tokens && village.structureMaintenanceDue === 0;
   const canLevel = structure.level < structure.maxLevel && structure.level !== 0;
 
   return (
     <div className="inline-flex shrink-0 items-center">
-      {(data?.villageData.structureMaintenanceDue ?? 0) > 0 && canLevel && (
+      {village.structureMaintenanceDue > 0 && canLevel && (
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -250,8 +230,9 @@ const UpgradeButton = ({
           </Tooltip>
         </TooltipProvider>
       )}
-      {canAfford && canLevel && (
+      {!isStale && canAfford && canLevel && (
         <Confirm
+          key={total}
           title="Upgrade Structure"
           proceed_label="Upgrade"
           disabled={isPurchasing}
@@ -260,6 +241,7 @@ const UpgradeButton = ({
               structureId: structure.id,
               villageId: structure.villageId,
               clanId: clanId,
+              expectedTotal: total,
             })
           }
           button={
@@ -283,21 +265,31 @@ const UpgradeButton = ({
             level).
           </p>
           <p>
-            You currently have {currentFunds} {fundsLabel}.
+            You currently have {village.tokens} {fundsLabel}.
           </p>
           {(() => {
             const bonuses = STRUCTURE_BONUSES.filter(
               (b) => ((structure[b.key] as number) ?? 0) > 0,
             );
             if (bonuses.length === 0) return null;
+            const nextLevel = structure.level + 1;
+            const cappedUntil =
+              structure.temporaryLevelCap != null &&
+              getEffectiveStructureLevel({ ...structure, level: nextLevel }, now) <
+                nextLevel &&
+              structure.temporaryLevelBonusExpiresAt;
             return (
               <div className="mt-2">
-                <p className="font-semibold text-sm">Next level provides:</p>
+                <p className="text-sm font-semibold">
+                  {cappedUntil
+                    ? `Bonuses take effect when the level cap expires on ${new Date(cappedUntil).toLocaleString()}.`
+                    : "Next level provides:"}
+                </p>
                 <ul className="mt-1 list-inside list-disc text-sm">
                   {bonuses.map((b) => {
                     const perLvl = structure[b.key] as number;
                     const delta =
-                      computeBonusValue(b, perLvl, structure.level + 1) -
+                      computeBonusValue(b, perLvl, nextLevel) -
                       computeBonusValue(b, perLvl, structure.level);
                     return (
                       <li key={b.key}>
@@ -321,9 +313,9 @@ const UpgradeButton = ({
  * @param structure - The village structure object.
  * @returns An array of reward messages.
  */
-export const structureRewardEntries = (structure: VillageStructure) => {
+export const structureRewardEntries = (structure: VillageStructure, now?: Date) => {
   const baseLevel = structure.level;
-  const effectiveLevel = getEffectiveStructureLevel(structure);
+  const effectiveLevel = getEffectiveStructureLevel(structure, now);
 
   const msgs: string[] = [];
   if (effectiveLevel > 0) {
@@ -331,9 +323,12 @@ export const structureRewardEntries = (structure: VillageStructure) => {
       const perLvl = (structure[bonus.key] as number) ?? 0;
       if (perLvl <= 0) continue;
       const baseValue = computeBonusValue(bonus, perLvl, baseLevel);
+      const bonusLevel = getStructureBonusLevel(bonus.key, structure, effectiveLevel);
       const boostedValue =
-        computeBonusValue(bonus, perLvl, effectiveLevel) *
-        getRaidStructureMultiplier(structure);
+        bonus.key === "anbuSquadsPerLvl"
+          ? getAnbuSquadLimit(structure, now)
+          : computeBonusValue(bonus, perLvl, bonusLevel) *
+            getRaidStructureMultiplier(structure, now);
       const effectiveValue =
         bonus.key === "patrolSlotsPerLvl"
           ? Math.min(VILLAGE_DUTY_MAX_PATROLS, Math.floor(boostedValue))
@@ -395,11 +390,17 @@ const computeBonusValue = (bonus: StructureBonus, perLvl: number, level: number)
 
 interface BuildingProps {
   structure: VillageStructure;
-  village: Village;
+  upgrade?: StructureUpgrade;
+  now?: Date;
   showBar?: boolean;
-  showUpgrade?: boolean;
   /** Load the first visible row immediately; other tiles load as they approach the viewport. */
   eager?: boolean;
+}
+
+interface StructureUpgrade {
+  village: Village & { structures: VillageStructure[] };
+  clanId: string | null;
+  isStale: boolean;
 }
 
 interface StructureBonus {

@@ -111,6 +111,32 @@ describe("Discord event messages", () => {
       );
     },
   );
+  it("reports World War participation and outcomes even after a winner disbands", () => {
+    for (const [status, winnerVillage, outcome] of [
+      ["COMPLETED", { name: "Hyorin" }, "Winner: **Hyorin**"],
+      ["COMPLETED", null, "Winner: **Disbanded faction**"],
+      ["DRAW", null, "It ended in a draw."],
+      ["CANCELLED", null, "It was cancelled."],
+    ] as const) {
+      const [start, end] = buildDiscordEvents({
+        ...input(),
+        wars: [
+          {
+            ...war(),
+            type: "WORLD_WAR",
+            attackerVillage: null,
+            defenderVillage: null,
+            participants: [{ id: "a" }, { id: "b" }, { id: "c" }],
+            endedAt: now,
+            status,
+            winnerVillage,
+          },
+        ],
+      });
+      expect(start?.message).toContain("3 villages and factions");
+      expect(end?.message).toContain(outcome);
+    }
+  });
   it("reports draws and objective-war combat opening times", () => {
     const result = buildDiscordEvents({
       ...input(),

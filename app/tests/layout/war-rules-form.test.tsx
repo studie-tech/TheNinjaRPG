@@ -11,6 +11,7 @@ let rules: WarRules | undefined;
 let isPending: boolean;
 const save = vi.fn();
 const refetch = vi.fn();
+const invalidateWorldWarRules = vi.fn();
 let onSuccess: (
   result: { success: boolean; message: string },
   values: WarRules,
@@ -22,7 +23,12 @@ beforeEach(() => {
   isPending = true;
   vi.clearAllMocks();
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ war: { getRules: { invalidate: vi.fn() } } }),
+    useUtils: () => ({
+      war: {
+        getRules: { invalidate: vi.fn() },
+        getWorldWarRules: { invalidate: invalidateWorldWarRules },
+      },
+    }),
     war: {
       getRules: {
         useQuery: () => ({ data: rules, isPending, isFetching: false, refetch }),
@@ -92,11 +98,25 @@ describe("village war settings", () => {
     const saved = { ...rules, townhallHp: 12345 };
     expect(save).toHaveBeenCalledWith(saved);
     await act(() => onSuccess({ success: true, message: "Saved" }, saved));
+    expect(invalidateWorldWarRules).not.toHaveBeenCalled();
     expect(view.getByRole("status").textContent).toBe("Saved");
     expect(
       (view.getByRole("button", { name: "Save war settings" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("refreshes inherited World War damage after saving village objective damage", async () => {
+    rules = { ...defaultWarRules, objectiveDamage: 1500 };
+    isPending = false;
+    const view = render(<WarRulesForm />);
+    const damage = view.getByRole("spinbutton", { name: "Objective capture damage" });
+    fireEvent.input(damage, { target: { value: "2400" } });
+    fireEvent.click(view.getByRole("button", { name: "Save war settings" }));
+    const saved = { ...rules, objectiveDamage: 2400 };
+    await waitFor(() => expect(save).toHaveBeenCalledWith(saved));
+    await act(() => onSuccess({ success: true, message: "Saved" }, saved));
+    expect(invalidateWorldWarRules).toHaveBeenCalledTimes(1);
   });
 
   it("enables saving changed numeric and checkbox fields and disables it when reverted", () => {
@@ -120,5 +140,34 @@ describe("village war settings", () => {
     expect(button.disabled).toBe(false);
     fireEvent.click(enabled);
     expect(button.disabled).toBe(true);
+  });
+
+  it("renders and saves war camp timer and Cypher Hunt configuration fields", async () => {
+    rules = { ...defaultWarRules, enabled: true };
+    isPending = false;
+    const view = render(<WarRulesForm />);
+
+    const campInterval = view.getByRole("spinbutton", {
+      name: "Event rotation interval (hours)",
+    }) as HTMLInputElement;
+    const cypherTarget = view.getByRole("spinbutton", {
+      name: "Encryption target (points)",
+    }) as HTMLInputElement;
+    const cypherDamage = view.getByRole("spinbutton", {
+      name: "Boss kill town hall damage",
+    }) as HTMLInputElement;
+
+    fireEvent.input(campInterval, { target: { value: "6" } });
+    fireEvent.input(cypherTarget, { target: { value: "45" } });
+    fireEvent.input(cypherDamage, { target: { value: "500" } });
+
+    fireEvent.click(view.getByRole("button", { name: "Save war settings" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith({
+      ...rules,
+      campIntervalHours: 6,
+      cypherHuntTarget: 45,
+      cypherHuntDamage: 500,
+    });
   });
 });

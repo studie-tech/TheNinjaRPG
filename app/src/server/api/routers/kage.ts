@@ -53,6 +53,7 @@ import {
 } from "@/queries/profile";
 
 import { fetchVillage } from "@/queries/village";
+import { findActiveWorldWar } from "@/queries/worldWar";
 import { kageDefenseProcedures } from "@/routers/kageDefense";
 import { fetchUpdatedUser, updateNindo } from "@/routers/profile";
 import {
@@ -80,6 +81,7 @@ const structureUpgradeSchema = z.object({
   structureId: z.string().min(1),
   villageId: z.string().min(1),
   clanId: z.string().nullish(),
+  expectedTotal: z.number().int().nonnegative().optional(),
 });
 
 const kageRemovalSchema = kageVillageSchema.extend({
@@ -110,12 +112,16 @@ export const kageRouter = createTRPCRouter({
       // Destructure
       const villageId = input.villageId;
       // Fetch
-      const [user, uVillage, elder] = await Promise.all([
+      const [user, uVillage, elder, activeWorldWar] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchVillage(ctx.drizzle, input.villageId),
         fetchKageReplacement(ctx.drizzle, input.villageId, ctx.userId),
+        findActiveWorldWar(ctx.drizzle),
       ]);
       // Guards
+      if (activeWorldWar) {
+        return errorResponse("You cannot resign as kage during a World War");
+      }
       if (!elder) return errorResponse("No elder found");
       if (!uVillage) return errorResponse("Village not found");
       if (uVillage.type !== "VILLAGE") return errorResponse("Only for villages");
@@ -125,7 +131,7 @@ export const kageRouter = createTRPCRouter({
       const succession = await updateVillageForResignKage(ctx.drizzle, elder, uVillage);
       if (!succession.rowsAffected)
         return errorResponse(
-          "Leadership or the replacement changed. Please try again.",
+          "Leadership or the replacement changed, or a World War started. Please try again.",
         );
       return { success: true, message: "You have resigned as kage" };
     }),
@@ -298,6 +304,13 @@ export const kageRouter = createTRPCRouter({
       }
       // Guard on cost & mutate
       const { total } = calcStructureUpgrade(structure, userVillage);
+      // Only the Warehouse has fixed prices independent of Town Hall bonuses and caps.
+      if (input.expectedTotal === undefined && !isWarehouse)
+        return errorResponse("Reload the page before upgrading this structure.");
+      if (input.expectedTotal !== undefined && input.expectedTotal !== total)
+        return errorResponse(
+          "The upgrade cost changed. Review the new price and try again.",
+        );
       if (
         isFaction && clanData ? clanData.points < total : userVillage.tokens < total
       ) {

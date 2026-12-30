@@ -17,11 +17,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import {
-  MAX_PARTY_PLAYERS,
-  RAID_CLAIMING_TIMEOUT_MS,
-  RAID_MAX_CONCURRENT_TEAMS,
-} from "@/drizzle/constants";
+import { MAX_PARTY_PLAYERS, RAID_MAX_CONCURRENT_TEAMS } from "@/drizzle/constants";
 import {
   conversation,
   mpvpBattleQueue,
@@ -41,7 +37,8 @@ import {
   RAID_CHAT_CONVERSATION_LIKE_PATTERN,
 } from "@/libs/raids";
 import { withoutActivityReservation } from "@/queries/activityReservation";
-import { activeWarAllyWhere } from "@/queries/war";
+import { staleBattleClaim } from "@/queries/concurrency";
+import { activeWarAllyWhere, openCypherHunt } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { fetchProfileUser } from "@/server/utils/profileDefinitions";
@@ -51,16 +48,6 @@ const battleOpenOrClaimed = or(
   isNull(mpvpBattleQueue.battleId),
   like(mpvpBattleQueue.battleId, BATTLE_CLAIM_LIKE_PATTERN),
 );
-
-/** A start claim left behind by a battle setup that never finished. */
-const staleBattleClaim = () =>
-  and(
-    like(mpvpBattleQueue.battleId, BATTLE_CLAIM_LIKE_PATTERN),
-    lt(
-      sql`COALESCE(${mpvpBattleQueue.raidClaimedAt}, ${mpvpBattleQueue.createdAt})`,
-      new Date(Date.now() - RAID_CLAIMING_TIMEOUT_MS),
-    ),
-  );
 
 /** Build the `quest` listing for `getCompletedRaids`, including predicates on `questType`, `hidden`, `raidEndsAt`. */
 export const listQuestForGetCompletedRaids = (
@@ -592,23 +579,24 @@ export const executeInsertResultForJoinRaidQueue = (
           ) < ${RAID_MAX_CONCURRENT_TEAMS}
         `);
 
-/** Build deletion of a multiplayer battle queue guarded by it having no battle claim. */
-export const deleteUnclaimedBattleQueue = (
-  client: Pick<DrizzleClient, "delete">,
-  teamId: string,
-) =>
-  client
-    .delete(mpvpBattleQueue)
-    .where(and(eq(mpvpBattleQueue.id, teamId), isNull(mpvpBattleQueue.battleId)));
-
 /** Admit into an open raid queue, locking its existing row against the battle claim. */
 export const insertMpvpBattleUserForJoinRaidQueue = (
   client: Pick<DrizzleClient, "execute">,
   teamId: string,
   ctx: { userId: string },
+  cypher?: { huntId: string; sideVillageId: string; maxPlayers: number },
 ) => {
+  const queue = cypher
+    ? sql`q.battleType = 'CYPHER_HUNT'
+      AND q.attackerEntityId = ${cypher.huntId}
+      AND q.defenderEntityId = ${cypher.sideVillageId}
+      AND ${openCypherHunt(cypher.huntId, cypher.sideVillageId)}`
+    : sql`q.battleType = 'RAID_BATTLE'`;
   const slots = sql.join(
-    Array.from({ length: MAX_PARTY_PLAYERS }, (_, slot) => sql`SELECT ${slot} AS slot`),
+    Array.from(
+      { length: Math.max(1, cypher?.maxPlayers ?? MAX_PARTY_PLAYERS) },
+      (_, slot) => sql`SELECT ${slot} AS slot`,
+    ),
     sql` UNION ALL `,
   );
   return client.execute(sql`
@@ -616,7 +604,7 @@ export const insertMpvpBattleUserForJoinRaidQueue = (
     SELECT ${nanoid()}, q.id, ${ctx.userId}, 'ATTACKER', slots.slot
     FROM ${mpvpBattleQueue} q
     CROSS JOIN (${slots}) slots
-    WHERE q.id = ${teamId} AND q.battleType = 'RAID_BATTLE' AND q.battleId IS NULL
+    WHERE q.id = ${teamId} AND q.battleId IS NULL AND ${queue}
       AND slots.slot < q.raidMaxPlayers
       AND NOT EXISTS (
         SELECT 1 FROM ${mpvpBattleUser} m
@@ -631,12 +619,13 @@ export const insertMpvpBattleUserForJoinRaidQueue = (
 export const deleteLeavingRaidQueueMember = (
   client: Pick<DrizzleClient, "execute">,
   memberId: string,
+  battleType: "RAID_BATTLE" | "CYPHER_HUNT" = "RAID_BATTLE",
 ) =>
   client.execute(sql`
     DELETE m FROM ${mpvpBattleUser} m
     INNER JOIN ${mpvpBattleQueue} q ON q.id = m.clanBattleId
     INNER JOIN ${userData} u ON u.userId = m.userId
-    WHERE m.id = ${memberId} AND q.battleType = 'RAID_BATTLE'
+    WHERE m.id = ${memberId} AND q.battleType = ${battleType}
       AND (q.battleId IS NULL OR (
         q.battleId LIKE ${BATTLE_CLAIM_LIKE_PATTERN}
         AND u.status = 'QUEUED' AND u.battleId IS NULL
@@ -685,17 +674,20 @@ export const deleteQueueById = (
 export const deleteEmptyQueueById = (
   client: Pick<DrizzleClient, "delete" | "select">,
   teamId: string,
+  { unclaimedOnly = false } = {},
 ) =>
   client
     .delete(mpvpBattleQueue)
     .where(
       and(
         eq(mpvpBattleQueue.id, teamId),
+        unclaimedOnly ? isNull(mpvpBattleQueue.battleId) : undefined,
         notExists(
           client
             .select({ id: mpvpBattleUser.id })
             .from(mpvpBattleUser)
-            .where(eq(mpvpBattleUser.clanBattleId, teamId)),
+            .where(eq(mpvpBattleUser.clanBattleId, mpvpBattleQueue.id))
+            .for("share"),
         ),
       ),
     );
@@ -751,16 +743,17 @@ export const releaseBattleQueueClaim = (
     .set({ battleId: null })
     .where(and(eq(mpvpBattleQueue.id, teamId), eq(mpvpBattleQueue.battleId, claimId)));
 
-/** Build the battle-ID update for a multiplayer battle queue. */
+/** Publish a battle only while its launcher still owns the queue. */
 export const setQueueBattleId = (
   client: Pick<DrizzleClient, "update">,
   battleId: string,
   teamId: string,
+  claimId: string,
 ) =>
   client
     .update(mpvpBattleQueue)
-    .set({ battleId: battleId })
-    .where(eq(mpvpBattleQueue.id, teamId));
+    .set({ battleId })
+    .where(and(eq(mpvpBattleQueue.id, teamId), eq(mpvpBattleQueue.battleId, claimId)));
 
 /** Build the `raidDamageThreshold` lookup for `claimDamageReward`, using predicates on `id` and `questId`. */
 export const findRaidDamageThresholdForClaimDamageReward = (

@@ -21,7 +21,7 @@ import {
   orderObjectivesByPrerequisites,
   requiredJutsuClassification,
 } from "@/libs/objectives";
-import { getWarSide } from "@/libs/objectiveWar";
+import { getWarSide, isLivingWorldWarParticipant } from "@/libs/objectiveWar";
 import {
   earlierBoundObjectivesComplete,
   isSupportedOverworldBindingTask,
@@ -1329,11 +1329,26 @@ const instantiateGoalLocation = (
       for (const w of user.activeWars ?? []) {
         const side = getWarSide(w, user.villageId);
         if (side) {
-          status.sector =
-            side === w.attackerVillageId
-              ? w.defenderVillage.sector
-              : w.attackerVillage.sector;
-          break;
+          if (w.type === "WORLD_WAR") {
+            const enemySectors = (w.participants ?? [])
+              .filter((p) => p.villageId !== side && isLivingWorldWarParticipant(p))
+              .map((p) => p.village?.sector)
+              .filter((s): s is number => typeof s === "number");
+            const picked = getRandomElement(enemySectors);
+            if (picked !== undefined) {
+              status.sector = picked;
+              break;
+            }
+          } else {
+            const targetSector =
+              side === w.attackerVillageId
+                ? w.defenderVillage?.sector
+                : w.attackerVillage?.sector;
+            if (targetSector !== undefined) {
+              status.sector = targetSector;
+              break;
+            }
+          }
         }
       }
 

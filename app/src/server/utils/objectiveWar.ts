@@ -1,39 +1,79 @@
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
 import {
-  WAR_CAMP_DURATION_HOURS,
-  WAR_CAMP_INTERVAL_HOURS,
-  WAR_ESPIONAGE_TARGET,
-} from "@/drizzle/constants";
-import {
+  mpvpBattleQueue,
+  mpvpBattleUser,
   sector,
   userData,
   type War,
   type WarCamp,
+  type WarCypherHunt,
   war,
-  type warKill,
 } from "@/drizzle/schema";
-import { getObjectiveWarDeadline, isObjectiveWarActive } from "@/libs/objectiveWar";
+import type { CompleteBattle } from "@/libs/combat/types";
 import {
+  getLivingWorldWarParticipants,
+  getObjectiveWarDeadline,
+  isObjectiveWarActive,
+  isWorldWar,
+  selectCypherHuntSectors,
+  selectWarCampSector,
+} from "@/libs/objectiveWar";
+import { deleteEmptyQueueById, releaseBattleQueueClaim } from "@/queries/raids";
+import {
+  cypherHuntQueueMatch,
+  deleteInvalidCypherSeats,
+  deleteUnappliedCypherReceipt,
+  deleteWarQueuesAndSeats,
+  executeApplyCypherBossBattleResult,
+  executeClaimCypherBossBattleResult,
   executeClaimedForApplyObjectiveWarAction,
   executeRowsForApplyObjectiveWarAction,
   executeRowsForApplyObjectiveWarAction2,
+  executeRowsForResolveDueCypherHunts,
   executeRowsForResolveDueWarCamps,
   executeRowsForSyncWarCamps,
+  executeRowsForSyncWarCypherHunts,
+  findWarActionReceiptById,
+  getObjectiveWarColumns,
   insertWarActionReceiptForApplyObjectiveWarAction,
   insertWarContributionForApplyObjectiveWarAction,
   insertWarKillForApplyObjectiveWarAction,
+  listCypherBossAis,
   listGameSettingForFetchWarRules,
   listLatestWarCampEnds,
+  listLatestWarCypherHuntEnds,
+  listRecoverableCypherQueuesForHunts,
   listSectorForSyncWarCamps,
+  listVillageSectorsForSyncWarEvents,
   listWarCampAiUserIds,
-  listWarCampForSettleObjectiveWarSchedule,
   listWarCampForSyncWarCamps,
+  listWarCypherHuntForSync,
+  listWorldWarsForEventPlacement,
+  releaseStaleCypherClaims,
   updateWarForApplyObjectiveWarDecay,
+  upsertWarContributionDeltas,
+  wakeWarQueueUsers,
 } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import { logError } from "@/server/utils/sentry";
+import {
+  applyWorldWarAction,
+  applyWorldWarCypherBossBattleResult,
+  fetchDueWarEvents,
+  processWorldWarEliminationsAndCheckEnd,
+  settleWorldWarSchedule,
+  spawnWorldWarCypherHunt,
+  type WorldWarAction,
+} from "@/server/utils/worldWar";
 import { getRandomElement } from "@/utils/array";
-import { defaultWarRules, type WarRules, warRulesSchema } from "@/validators/war";
+import {
+  defaultWarRules,
+  resolveWarRules,
+  type WarRules,
+  warRulesSchema,
+} from "@/validators/war";
 
 /** Overlay saved staff settings on defaults; declarations persist the validated snapshot. */
 export const fetchWarRules = async (client: DrizzleClient): Promise<WarRules> => {
@@ -64,31 +104,21 @@ export const resumeBracketImmunitySql = () => sql`CASE
 export const applyObjectiveWarAction = async (
   client: DrizzleClient,
   activeWar: War,
-  action: {
-    id: string;
-    userId: string;
-    sideVillageId: string;
-    damage?: number;
-    recovery?: number;
-    espionage?: number;
+  action: WorldWarAction & {
     objectiveIndex?: number;
-    shrineDamage?: number;
-    camp?: WarCamp;
-    /** Persist PvP outcomes with the same receipt as their strategic contribution. */
-    kills?: (typeof warKill.$inferInsert)[];
     /** Mercenary allegiance frozen at combat initiation survives mid-battle dismissal. */
     hasMercenarySnapshot?: boolean;
-    /** Consume a mission with its own CAS on the same transaction as strategic delivery. */
-    claim?: (tx: DrizzleClient) => Promise<boolean>;
   },
 ) => {
+  if (isWorldWar(activeWar)) {
+    return applyWorldWarAction(client, activeWar, action);
+  }
   const rules = activeWar.rules;
   if (!rules || !activeWar.objectiveState) return false;
-  const isAttacker = action.sideVillageId === activeWar.attackerVillageId;
-  const ownHp = isAttacker ? war.attackerWarHealth : war.defenderWarHealth;
-  const enemyHp = isAttacker ? war.defenderWarHealth : war.attackerWarHealth;
-  const ownMax = isAttacker ? war.attackerWarHealthMax : war.defenderWarHealthMax;
-  const spyPath = isAttacker ? "$.attackerEspionage" : "$.defenderEspionage";
+  const columns = getObjectiveWarColumns(
+    action.sideVillageId === activeWar.attackerVillageId,
+  );
+  const { enemyHp, ownHp, ownMax, spyPath } = columns;
   const objective =
     action.objectiveIndex === undefined
       ? undefined
@@ -134,13 +164,9 @@ export const applyObjectiveWarAction = async (
         tx,
         action,
         objective,
-        enemyHp,
-        ownHp,
-        ownMax,
+        columns,
         path,
         hp,
-        spyPath,
-        isAttacker,
         activeWar,
       );
       // A destroyed ordinary objective is gone for good: its owner loses the sector and
@@ -199,59 +225,198 @@ export const settleObjectiveWarSchedule = async (
   now = new Date(),
   preloadedCamps?: WarCamp[],
 ) => {
+  if (isWorldWar(activeWar)) {
+    return settleWorldWarSchedule(client, activeWar, now, preloadedCamps);
+  }
   if (!activeWar.rules || !activeWar.combatStartedAt || activeWar.endedAt) return;
   const deadline = getObjectiveWarDeadline(activeWar.combatStartedAt, activeWar.rules);
   const cutoff = Math.min(now.getTime(), deadline);
-  const camps =
-    preloadedCamps ??
-    (await listWarCampForSettleObjectiveWarSchedule(client, activeWar, cutoff));
-  const events: { at: Date; camp?: WarCamp }[] = camps
-    .filter((c) => c.endsAt.getTime() <= cutoff)
-    .map((camp) => ({ at: camp.endsAt, camp }));
-  for (
-    let at = activeWar.lastTokenReductionAt.getTime() + 86400000;
-    at <= cutoff;
-    at += 86400000
-  )
-    events.push({ at: new Date(at) });
-  events.sort((a, b) => a.at.getTime() - b.at.getTime());
-  let previous = activeWar.lastTokenReductionAt;
+  const events = await fetchDueWarEvents(client, activeWar, cutoff, preloadedCamps);
   for (const event of events) {
-    if (event.camp) await resolveDueWarCamps(client, [event.camp], now);
-    else {
+    if ("camp" in event) {
+      await resolveDueWarCamps(client, [event.camp], now);
+    } else {
       await applyObjectiveWarDecay(
         client,
-        { ...activeWar, lastTokenReductionAt: previous },
+        { ...activeWar, lastTokenReductionAt: event.previousResetAt },
         event.at,
       );
-      previous = event.at;
     }
   }
 };
 
+/** Release open and abandoned Cypher lobbies without interrupting combat. */
+export const cleanupCypherHuntQueues = async (
+  client: DrizzleClient,
+  hunts: string | string[],
+) => {
+  const huntIds = typeof hunts === "string" ? [hunts] : hunts;
+  if (!huntIds.length) return;
+  const queues = await listRecoverableCypherQueuesForHunts(client, huntIds);
+  if (!queues.length) return;
+  const stalled = queues.filter((queue) => queue.battleId).map((queue) => queue.id);
+  const match = cypherHuntQueueMatch(
+    huntIds,
+    queues.map((q) => q.id),
+  );
+  // A single statement cannot wake players and delete their seats. Hold the
+  // matched queues through both operations so a failed wake leaves a retry path.
+  await retryOnDeadlock(() =>
+    client.transaction(async (tx) => {
+      if (stalled.length) await releaseStaleCypherClaims(tx, stalled);
+      await wakeWarQueueUsers(tx, and(match, isNull(userData.battleId)));
+      await deleteWarQueuesAndSeats(tx, match);
+    }),
+  );
+};
+
+/** Remove ineligible seats without disturbing teammates or a replacement group's claim. */
+export const releaseInvalidCypherSeats = async (
+  client: DrizzleClient,
+  teamId: string,
+  claimId: string,
+  seatIds: string[],
+) => {
+  const match = and(
+    eq(mpvpBattleQueue.id, teamId),
+    eq(mpvpBattleQueue.battleId, claimId),
+    inArray(mpvpBattleUser.id, seatIds),
+  );
+  // MySQL cannot wake players and delete their seats in one statement. Keep the
+  // group claimed until both writes commit so valid teammates can retry together.
+  await retryOnDeadlock(() =>
+    client.transaction(async (tx) => {
+      await wakeWarQueueUsers(tx, and(match, isNull(userData.battleId)));
+      await deleteInvalidCypherSeats(tx, match);
+      const released = await releaseBattleQueueClaim(tx, teamId, claimId);
+      if (released.rowsAffected) await deleteEmptyQueueById(tx, teamId);
+    }),
+  );
+};
+
+/** Only raids with credited boss damage need a receipt alongside the battle delete. */
+export const getCypherBossBattleResult = (battle: CompleteBattle) => {
+  const cypherBoss = battle.extraState.cypherBoss;
+  if (!cypherBoss || battle.battleType !== "RAID") return;
+  const boss = battle.usersState.find((u) => u.isAi && !u.isSummon);
+  const attackers = battle.usersState.filter((u) => !u.isAi && !u.isSummon);
+  if (!boss || attackers.length === 0 || cypherBoss.initialBossHp <= 0) return;
+  const hpLost = Math.max(0, cypherBoss.initialBossHp - Math.max(0, boss.curHealth));
+  const attackerDamage = attackers.reduce((sum, u) => sum + (u.damageDealt ?? 0), 0);
+  const totalDamage = Math.floor(Math.min(hpLost, attackerDamage));
+  if (totalDamage <= 0) return;
+
+  return { cypherBoss, attackers, totalDamage, receiptId: `cypher-boss:${battle.id}` };
+};
+
+/** Apply damage and contributions in the battle claim transaction. Return only post-commit work. */
+export const applyCypherBossBattleResult = async (
+  tx: DrizzleClient,
+  result: NonNullable<ReturnType<typeof getCypherBossBattleResult>>,
+) => {
+  const { cypherBoss, attackers, totalDamage, receiptId } = result;
+  const receipt = cypherBoss.isWorldWar
+    ? await applyWorldWarCypherBossBattleResult(tx, cypherBoss, receiptId, totalDamage)
+    : await applyTwoSidedCypherBossResult(tx, cypherBoss, receiptId, totalDamage);
+  if (!receipt?.captured) return;
+
+  const count = attackers.length;
+  const baseDamage = Math.floor(receipt.damage / count);
+  const remDamage = receipt.damage - baseDamage * count;
+  const baseRecovery = Math.floor(receipt.recovery / count);
+  const remRecovery = receipt.recovery - baseRecovery * count;
+  const shares = attackers
+    .map(({ userId }, i) => ({
+      warId: cypherBoss.warId,
+      userId,
+      damage: baseDamage + (i === 0 ? remDamage : 0),
+      recovery: baseRecovery + (i === 0 ? remRecovery : 0),
+    }))
+    .filter(({ damage, recovery }) => damage > 0 || recovery > 0);
+  if (shares.length) await upsertWarContributionDeltas(tx, shares);
+
+  return async (client: DrizzleClient) => {
+    // Elimination can tear down the same queues. Keep the writes ordered and let
+    // syncWarCamps and fetchActiveWars retry failures after the payout commits.
+    const { huntId, warId } = cypherBoss;
+    await cleanupCypherHuntQueues(client, huntId).catch((error) =>
+      logError(error, "Cypher Hunt queue cleanup failed", { huntId, warId }),
+    );
+    if (receipt.newlyZeroVillageIds.length) {
+      await processWorldWarEliminationsAndCheckEnd(
+        client,
+        warId,
+        receipt.newlyZeroVillageIds,
+        new Date(),
+      ).catch((error) =>
+        logError(error, "Cypher Hunt World War elimination failed", { huntId, warId }),
+      );
+    }
+  };
+};
+
+const applyTwoSidedCypherBossResult = async (
+  tx: DrizzleClient,
+  cypherBoss: NonNullable<CompleteBattle["extraState"]["cypherBoss"]>,
+  receiptId: string,
+  totalDamage: number,
+) => {
+  // The two-sided claim computes rewards in SQL and joins the pending receipt.
+  const inserted = await insertWarActionReceiptForApplyObjectiveWarAction(
+    tx,
+    { id: receiptId },
+    { id: cypherBoss.warId },
+  );
+  if (!inserted.rowsAffected) return null;
+
+  const claimed = await executeClaimCypherBossBattleResult(
+    tx,
+    receiptId,
+    cypherBoss.huntId,
+    cypherBoss.warId,
+    cypherBoss.isAttacker,
+    totalDamage,
+  );
+  if (!claimed.rowsAffected) {
+    // An expired or already resolved hunt still lets this raid end without a payout.
+    await deleteUnappliedCypherReceipt(tx, receiptId);
+    return null;
+  }
+  const applied = await executeApplyCypherBossBattleResult(
+    tx,
+    receiptId,
+    cypherBoss.huntId,
+    cypherBoss.warId,
+    cypherBoss.sideVillageId,
+    cypherBoss.isAttacker,
+    totalDamage,
+  );
+  if (!applied.rowsAffected) throw new Error("Cypher boss damage was not applied");
+  const receipt = await findWarActionReceiptById(tx, receiptId);
+
+  if (!receipt) throw new Error("Missing claimed Cypher boss receipt");
+  return { ...receipt, newlyZeroVillageIds: [] as string[] };
+};
+
 /**
- * Settle overdue events, then open each active war's next camp: the first when combat
- * starts, each later one `WAR_CAMP_INTERVAL_HOURS` after the previous camp closed. The
- * camp ID names that due time, so concurrent runs create it once.
+ * Settle overdue events, then open each active war's next rotating camp or Cypher Hunt:
+ * the first when combat starts, each later one `campIntervalHours` after the previous
+ * event closed. The event ID names that due time, so concurrent runs create it once.
  */
 export const syncWarCamps = async (
   client: DrizzleClient,
   wars: War[],
   now = new Date(),
 ) => {
-  const [camps, sectors, guardians, latestEnds] = await Promise.all([
+  const warIds = wars.map((w) => w.id);
+  const [camps, cypherHunts, latestCampEnds, latestCypherEnds] = await Promise.all([
     listWarCampForSyncWarCamps(client),
-    listSectorForSyncWarCamps(client),
-    listWarCampAiUserIds(client),
-    wars.length
-      ? listLatestWarCampEnds(
-          client,
-          wars.map((w) => w.id),
-        )
-      : [],
+    listWarCypherHuntForSync(client),
+    warIds.length ? listLatestWarCampEnds(client, warIds) : [],
+    warIds.length ? listLatestWarCypherHuntEnds(client, warIds) : [],
   ]);
-  await Promise.all(
-    wars.map((w) =>
+  await Promise.all([
+    ...wars.map((w) =>
       settleObjectiveWarSchedule(
         client,
         w,
@@ -259,44 +424,162 @@ export const syncWarCamps = async (
         camps.filter((c) => c.warId === w.id),
       ),
     ),
-  );
+    resolveDueCypherHunts(client, cypherHunts, now),
+  ]);
   await resolveDueWarCamps(
     client,
     camps.filter((c) => !wars.some((w) => w.id === c.warId)),
     now,
   );
-  if (!guardians.length) return;
-  const durationMs = WAR_CAMP_DURATION_HOURS * 3600000;
+  const dueEvents = wars.flatMap((w) => {
+    // World War eligibility depends on the roster after camp damage and midnight drain.
+    if (!w.combatStartedAt || (!isWorldWar(w) && !isObjectiveWarActive(w, now)))
+      return [];
+    const rules = resolveWarRules(w.rules);
+    const campEnd = latestCampEnds.find((l) => l.warId === w.id)?.endsAt;
+    const huntEnd = latestCypherEnds.find((l) => l.warId === w.id)?.endsAt;
+    const wasCamp = !!campEnd && (!huntEnd || campEnd >= huntEnd);
+    const lastEnd = wasCamp ? campEnd : huntEnd;
+    const dueAt = lastEnd
+      ? new Date(lastEnd.getTime() + rules.campIntervalHours * 3600000)
+      : w.combatStartedAt;
+    return now < dueAt ? [] : [{ w, rules, dueAt, wasCamp }];
+  });
+  if (!dueEvents.length) return;
+
+  const worldWarIds = dueEvents.flatMap(({ w }) => (isWorldWar(w) ? [w.id] : []));
+  const [sectors, villageSectors, guardians, cypherBosses, worldWars] =
+    await Promise.all([
+      listSectorForSyncWarCamps(client),
+      listVillageSectorsForSyncWarEvents(client),
+      listWarCampAiUserIds(client),
+      listCypherBossAis(client),
+      worldWarIds.length ? listWorldWarsForEventPlacement(client, worldWarIds) : [],
+    ]);
+  // Travel requires membership in every war at a destination. Reserve both boss
+  // sectors before decryption and each new pick before yielding to the insert.
+  const excludedSectors = villageSectors.map((v) => v.sector);
+  for (const camp of camps) {
+    if (camp.endsAt > now) excludedSectors.push(camp.sector);
+  }
+  for (const hunt of cypherHunts) {
+    if (!hunt.resolvedAt && hunt.endsAt > now) {
+      excludedSectors.push(hunt.attackerSector, hunt.defenderSector);
+    }
+  }
   await Promise.all(
-    wars
-      .filter((w) => isObjectiveWarActive(w, now))
-      .map(async (w) => {
-        const lastEnd = latestEnds.find((l) => l.warId === w.id)?.endsAt;
-        const dueAt = lastEnd
-          ? new Date(lastEnd.getTime() + WAR_CAMP_INTERVAL_HOURS * 3600000)
-          : w.combatStartedAt!;
-        if (now < dueAt) return;
-        // A camp that could not open during its whole window (no owned sector) opens late.
+    dueEvents.map(async ({ w: schedule, rules, dueAt, wasCamp }) => {
+      const placement = worldWars.find((row) => row.id === schedule.id);
+      const w = { ...schedule, ...placement };
+      if (isWorldWar(w) && (!placement || !isObjectiveWarActive(w, now))) return;
+      const openWindow = (durationHours: number) => {
+        const durationMs = durationHours * 3600000;
+        // An event that could not open during its whole window (e.g. no eligible sector) opens late.
         const startsAt = now.getTime() < dueAt.getTime() + durationMs ? dueAt : now;
-        const endsAt = new Date(startsAt.getTime() + durationMs);
-        const owned = sectors.filter((s) =>
-          [w.attackerVillageId, w.defenderVillageId].includes(s.villageId),
+        return { startsAt, endsAt: new Date(startsAt.getTime() + durationMs) };
+      };
+
+      const trySpawnWarCamp = async () => {
+        if (!guardians.length) return false;
+        const warringIds = isWorldWar(w)
+          ? getLivingWorldWarParticipants(w).map((p) => p.villageId)
+          : [w.attackerVillageId, w.defenderVillageId];
+        const selectedSector = selectWarCampSector(
+          sectors,
+          excludedSectors,
+          warringIds,
         );
-        if (!owned.length) return;
-        const selectedSector = getRandomElement(owned)!.sector;
-        const guardianId = getRandomElement(guardians)!.userId;
+        const guardianId = getRandomElement(guardians)?.userId;
+        if (selectedSector === null || !guardianId) return false;
+        excludedSectors.push(selectedSector);
+        const { startsAt, endsAt } = openWindow(rules.campDurationHours);
         // Replay can have ended combat since preload; guard insertion against current health.
-        await executeRowsForSyncWarCamps(
-          client,
-          w,
-          dueAt,
-          selectedSector,
-          guardianId,
-          startsAt,
-          endsAt,
+        await retryOnDeadlock(() =>
+          executeRowsForSyncWarCamps(
+            client,
+            w,
+            dueAt,
+            selectedSector,
+            guardianId,
+            startsAt,
+            endsAt,
+          ),
         );
-      }),
+        return true;
+      };
+
+      const trySpawnCypherHunt = async () => {
+        if (!cypherBosses.length) return false;
+        if (isWorldWar(w)) {
+          const { startsAt, endsAt } = openWindow(rules.cypherHuntDurationHours);
+          return spawnWorldWarCypherHunt(
+            client,
+            w,
+            sectors,
+            excludedSectors,
+            cypherBosses,
+            startsAt,
+            endsAt,
+            dueAt,
+          );
+        }
+        const pickedSectors = selectCypherHuntSectors(sectors, excludedSectors, [
+          w.attackerVillageId,
+          w.defenderVillageId,
+        ]);
+        if (!pickedSectors) return false;
+        const attackerBoss = getRandomElement(cypherBosses);
+        const defenderBoss = getRandomElement(cypherBosses);
+        if (!attackerBoss || !defenderBoss) return false;
+        excludedSectors.push(
+          pickedSectors.attackerSector,
+          pickedSectors.defenderSector,
+        );
+        const { startsAt, endsAt } = openWindow(rules.cypherHuntDurationHours);
+        await retryOnDeadlock(() =>
+          executeRowsForSyncWarCypherHunts(
+            client,
+            w,
+            dueAt,
+            pickedSectors.attackerSector,
+            pickedSectors.defenderSector,
+            attackerBoss,
+            defenderBoss,
+            startsAt,
+            endsAt,
+          ),
+        );
+        return true;
+      };
+
+      const order = wasCamp
+        ? [trySpawnCypherHunt, trySpawnWarCamp]
+        : [trySpawnWarCamp, trySpawnCypherHunt];
+      for (const attempt of order) {
+        if (await attempt()) return;
+      }
+    }),
   );
+};
+
+/** Resolve expired Cypher Hunts and release any unclaimed group lobbies back to AWAKE. */
+const resolveDueCypherHunts = async (
+  client: DrizzleClient,
+  hunts: WarCypherHunt[],
+  now: Date,
+) => {
+  const expiredIds: string[] = [];
+  const resolvedIds: string[] = [];
+  for (const { id, resolvedAt, endsAt } of hunts) {
+    if (resolvedAt) resolvedIds.push(id);
+    else if (endsAt <= now) expiredIds.push(id);
+  }
+  if (expiredIds.length) {
+    await retryOnDeadlock(() =>
+      executeRowsForResolveDueCypherHunts(client, expiredIds),
+    );
+  }
+  await cleanupCypherHuntQueues(client, [...expiredIds, ...resolvedIds]);
 };
 
 /** Atomically mark each camp resolved and damage its losing side; ties deal no damage. */

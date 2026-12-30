@@ -27,6 +27,7 @@ import {
   userSkill,
   village,
   war,
+  warObjective,
 } from "@/drizzle/schema";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
@@ -36,7 +37,7 @@ import { structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchSector } from "@/queries/village";
 import { listVillageDutyPatrols } from "@/queries/villageDuty";
-import { activeWarAllyWhere, activeWarMercenaryWhere } from "@/queries/war";
+import { warSideRelations, warViewer } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import { scopedRead } from "@/server/requestScope";
 import {
@@ -250,7 +251,7 @@ export const findUserDataForGetSectorData = (
       anbuSquad: {
         columns: { id: true, name: true, image: true, villageId: true },
       },
-      village: { columns: { kageId: true } },
+      ...warViewer.with,
       questParty: {
         columns: {
           id: true,
@@ -294,36 +295,42 @@ export const listUserDataForGetSectorUsers = (
     with: sectorUserRelations,
   });
 
-/** Build the `war` listing for `getSectorData`, using predicates on `status`. */
+/** Village identities shared by the sector map and shrine screen. */
+const sectorWarVillage = {
+  columns: { name: true, id: true, villageGraphic: true, sector: true, kageId: true },
+} as const;
+
+/** Sector presence needs living sides, without the World War shrine locations. */
 export const listWarForGetSectorData = (client: Pick<DrizzleClient, "query">) =>
   client.query.war.findMany({
     where: eq(war.status, "ACTIVE"),
     with: {
-      attackerVillage: {
-        columns: {
-          name: true,
-          id: true,
-          villageGraphic: true,
-          sector: true,
-          kageId: true,
-        },
-      },
-      defenderVillage: {
-        columns: {
-          name: true,
-          id: true,
-          villageGraphic: true,
-          sector: true,
-          kageId: true,
-        },
-      },
-      warMercenaries: { where: activeWarMercenaryWhere() },
-      warAllies: {
-        where: activeWarAllyWhere(),
-        columns: { villageId: true, supportVillageId: true },
-      },
+      ...warSideRelations(),
+      attackerVillage: sectorWarVillage,
+      defenderVillage: sectorWarVillage,
     },
   });
+
+/** The shrine page also shows the local World War objective and its owner's name. */
+export const listWarForGetSectorShrine = (
+  client: Pick<DrizzleClient, "query">,
+  sector: number,
+) => {
+  const sides = warSideRelations();
+  return client.query.war.findMany({
+    where: eq(war.status, "ACTIVE"),
+    with: {
+      ...sides,
+      attackerVillage: sectorWarVillage,
+      defenderVillage: sectorWarVillage,
+      participants: {
+        ...sides.participants,
+        with: { village: { columns: { name: true } } },
+      },
+      warObjectives: { where: eq(warObjective.sector, sector) },
+    },
+  });
+};
 
 /** Build the `battle` selection for `getSectorData`, using predicates on `updatedAt`. */
 export const selectBattleForGetSectorData = (client: Pick<DrizzleClient, "select">) =>

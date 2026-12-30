@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { GET } from "@/app/api/shrine-maintenance/route";
-import {
-  WAR_CAMP_DURATION_HOURS,
-  WAR_CAMP_INTERVAL_HOURS,
-  WAR_INSTANCE_HEALTH,
-} from "@/drizzle/constants";
+import { WAR_INSTANCE_HEALTH } from "@/drizzle/constants";
 import {
   gameSetting,
   mpvpBattleQueue,
@@ -15,6 +11,7 @@ import {
   village,
   war,
   warCamp,
+  warCypherHunt,
 } from "@/drizzle/schema";
 import * as gamesettings from "@/libs/gamesettings";
 import * as villageRouter from "@/queries/village";
@@ -56,6 +53,7 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
       gameSetting,
       mpvpBattleUser,
       mpvpBattleQueue,
+      warCypherHunt,
       warCamp,
       war,
       sector,
@@ -73,7 +71,11 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
       { id: "camp-attacker", name: "Camp attacker", sector: 100, kageId: "ka" },
       { id: "camp-defender", name: "Camp defender", sector: 200, kageId: "kb" },
     ]);
-    await db.insert(sector).values({ sector: 201, villageId: "camp-defender" });
+    await db.insert(sector).values([
+      { sector: 100, villageId: "camp-attacker" },
+      { sector: 200, villageId: "camp-defender" },
+      { sector: 211, villageId: "camp-defender" },
+    ]);
     await insertUsers([{ userId: "camp-guardian", isAi: true, isWarCamp: true }]);
     await db.insert(war).values({
       id: "minute-war",
@@ -102,10 +104,11 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
     expect(camps).toHaveLength(1);
     const camp = camps[0]!;
     expect(camp.id).toBe(`minute-war:${camp.startsAt.getTime()}`);
+    expect(camp.sector).toBe(211);
     expect(camp.guardianId).toBe("camp-guardian");
     expect(camp.startsAt.getUTCMinutes()).toBe(7);
     expect(camp.endsAt.getTime() - camp.startsAt.getTime()).toBe(
-      WAR_CAMP_DURATION_HOURS * 3600000,
+      defaultWarRules.campDurationHours * 3600000,
     );
 
     const waiting = await recordQueries(() => GET(request()));
@@ -114,7 +117,9 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
     expect(waiting.statements.join("\n")).not.toContain("WarCamp");
 
     setSystemTime(new Date(now.getTime() + 60000));
-    expect((await GET(request())).status).toBe(200);
+    const idle = await recordQueries(() => GET(request()));
+    expect(idle.result.status).toBe(200);
+    expect(idle.statements.join("\n")).not.toMatch(/`War(Participant|Objective)`/);
     expect(await db.query.warCamp.findMany()).toHaveLength(1);
 
     await db.update(warCamp).set({ attackerScore: 20, defenderScore: 10 });
@@ -136,7 +141,7 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
     );
     expect(await db.query.warCamp.findMany()).toHaveLength(1);
 
-    const nextDue = camp.endsAt.getTime() + WAR_CAMP_INTERVAL_HOURS * 3600000;
+    const nextDue = camp.endsAt.getTime() + defaultWarRules.campIntervalHours * 3600000;
     setSystemTime(new Date(nextDue - 60000));
     expect((await GET(request())).status).toBe(200);
     expect(await db.query.warCamp.findMany()).toHaveLength(1);
@@ -145,7 +150,9 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
     expect((await GET(request())).status).toBe(200);
     const next = (await db.query.warCamp.findMany()).find((c) => c.id !== camp.id);
     expect(next?.startsAt.getTime()).toBe(nextDue);
-    expect(next?.endsAt.getTime()).toBe(nextDue + WAR_CAMP_DURATION_HOURS * 3600000);
+    expect(next?.endsAt.getTime()).toBe(
+      nextDue + defaultWarRules.campDurationHours * 3600000,
+    );
   });
 
   it("authenticates before timers or camp queries", async () => {

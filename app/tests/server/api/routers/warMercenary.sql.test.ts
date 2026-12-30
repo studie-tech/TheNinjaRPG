@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
   IMG_AVATAR_DEFAULT,
+  RAID_CLAIMING_TIMEOUT_MS,
   SHRINE_BATTLE_LOBBY_SECONDS,
   VILLAGE_SYNDICATE_ID,
   WAR_ESPIONAGE_TARGET,
@@ -9,11 +10,14 @@ import {
 import {
   aiProfile,
   battle,
+  battleAction,
   battleHistory,
+  clan,
   jutsuLoadout,
   mpvpBattleQueue,
   mpvpBattleUser,
   quest,
+  questHistory,
   sector,
   userData,
   village,
@@ -23,10 +27,12 @@ import {
   warAlly,
   warCamp,
   warContribution,
+  warCypherHunt,
   warKill,
   warMercenary,
 } from "@/drizzle/schema";
-import { updateWars } from "@/libs/combat/database";
+import { updateBattle, updateWars } from "@/libs/combat/database";
+import { maskBattle } from "@/libs/combat/masking";
 import { settleObjectiveWarCombat } from "@/libs/combat/objectiveWar";
 import { calcBattleResult, getBattleTeamWars } from "@/libs/combat/settlement";
 import type {
@@ -37,7 +43,9 @@ import type {
 import { getWarSide } from "@/libs/objectiveWar";
 import { Pusher } from "@/libs/pusher";
 import { isWarMissionAvailable } from "@/libs/quest/missionHall";
+import { createBattleClaimId, isBattleClaimId } from "@/libs/raids";
 import { fetchBattleEssentials } from "@/queries/combat";
+import { listWarForFetchWarCampEntry } from "@/queries/war";
 import { combatRouter } from "@/server/api/routers/combat";
 import { fetchUpdatedUser, type UserWithRelations } from "@/server/api/routers/profile";
 import { shrineRouter } from "@/server/api/routers/shrine";
@@ -45,14 +53,25 @@ import { travelRouter } from "@/server/api/routers/travel";
 import { fetchActiveWars, warRouter } from "@/server/api/routers/war";
 import type { DrizzleClient } from "@/server/db";
 import { updateRewards } from "@/server/utils/questRewards";
+import * as sentry from "@/server/utils/sentry";
 import { canEnterWarCampSector } from "@/server/utils/warMercenary";
 import { SimpleObjective } from "@/validators/objectives";
 import { ObjectiveReward, PostProcessedRewardSchema } from "@/validators/rewards";
 import { defaultWarRules } from "@/validators/war";
 import { insertLobbyBattle, preloadLobby } from "../../../libs/combat/helpers/preload";
 import { storedBattle } from "../../../setup/battles";
-import { insertDefaultAiProfile, insertUsers } from "../../../setup/factories";
+import {
+  insertClans,
+  insertDefaultAiProfile,
+  insertUsers,
+} from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
+import {
+  aroundStatements,
+  beforeStatements,
+  failStatements,
+  inTransactions,
+} from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -64,14 +83,19 @@ import {
 const seed = async () => {
   const db = await getTestDatabase();
   await resetTables(
+    mpvpBattleUser,
+    mpvpBattleQueue,
+    warCypherHunt,
     warActionReceipt,
     warContribution,
     warKill,
+    questHistory,
     quest,
     warMercenary,
     warCamp,
     warAlly,
     war,
+    clan,
     village,
     userData,
   );
@@ -119,6 +143,52 @@ const hireMerc = async (db: DrizzleClient, tokens: number) => {
   ).toBe(true);
   return contract;
 };
+const seedCypherHunt = async (db: DrizzleClient) => {
+  await db.update(userData).set({ sector: 101, status: "AWAKE" });
+  await db.insert(warCypherHunt).values({
+    id: "hunt",
+    warId: "w",
+    attackerSector: 101,
+    attackerDecryptedAt: new Date(),
+    attackerBossId: "boss",
+    attackerBossMaxHealth: 100,
+    attackerBossCurrentHealth: 100,
+    startsAt: new Date(Date.now() - 60000),
+    endsAt: new Date(Date.now() + 60000),
+  });
+};
+const queueCypherMercenary = async (db: DrizzleClient) => {
+  await seedCypherHunt(db);
+  const result = await callerForDatabase(warRouter, "merc", db).joinCypherQueue({
+    huntId: "hunt",
+  });
+  if (!result.success || !result.teamId) throw new Error(result.message);
+  await db.update(mpvpBattleQueue).set({
+    createdAt: new Date(
+      Date.now() - (defaultWarRules.cypherHuntLobbySeconds + 1) * 1000,
+    ),
+  });
+  return result.teamId;
+};
+const prepareCypherGroup = async (db: DrizzleClient) => {
+  await resetTables(aiProfile, battle, battleAction, battleHistory);
+  await insertDefaultAiProfile();
+  await insertUsers([
+    { userId: "boss", username: "CypherBoss", isAi: true, isSummon: false },
+  ]);
+  const trigger = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+  const contract = await hireMerc(db, 1);
+  const teamId = await queueCypherMercenary(db);
+  const kage = callerForDatabase(warRouter, "kage", db);
+  expect((await kage.joinCypherQueue({ huntId: "hunt", teamId })).success).toBe(true);
+  return { contract, teamId, kage, trigger };
+};
+const beforeCypherClaim = (db: DrizzleClient, hook: () => Promise<unknown>) =>
+  inTransactions(db, (tx) =>
+    beforeStatements(tx, userData, [hook], {
+      when: (values) => values.status === "BATTLE",
+    }),
+  );
 const insertEspionageQuest = async (db: DrizzleClient) => {
   await db.insert(quest).values({
     id: "espionage",
@@ -141,6 +211,7 @@ const insertEspionageQuest = async (db: DrizzleClient) => {
     },
   });
 };
+afterEach(() => vi.restoreAllMocks());
 afterAll(async () => {
   await resetTables(warMercenary);
 });
@@ -220,7 +291,7 @@ describeWithDatabase("war mercenary contracts", () => {
     ).toBe(16);
     expect(
       (await merc.getObjectiveWarInfo({ warId: "w" }))?.war.warMercenaries,
-    ).toHaveLength(1);
+    ).toEqual([{ userId: "merc", sideVillageId: "a" }]);
     await db
       .update(userData)
       .set({
@@ -246,7 +317,542 @@ describeWithDatabase("war mercenary contracts", () => {
     expect((await db.query.warMercenary.findFirst())?.activeUserId).toBeNull();
     expect(await merc.getObjectiveWarInfo({ warId: "w" })).toBeNull();
   });
-  it("closes contracts and missions when staff end the war", async () => {
+
+  it("reads faction leadership and joins only the viewer's completed mission prerequisites", async () => {
+    const db = await getTestDatabase();
+    await db.update(village).set({ type: "HIDEOUT" }).where(eq(village.id, "a"));
+    await insertClans([
+      { id: "f", villageId: "a", leaderId: "kage", coLeader3: "merc" },
+    ]);
+    await db
+      .update(userData)
+      .set({ rank: "JONIN", villageId: "a", clanId: "f" })
+      .where(eq(userData.userId, "merc"));
+    await insertEspionageQuest(db);
+    await db
+      .update(quest)
+      .set({ prerequisiteQuestId: "training" })
+      .where(eq(quest.id, "espionage"));
+    const prerequisite = { questId: "training", questType: "war" } as const;
+    await db.insert(questHistory).values([
+      { ...prerequisite, id: "history", userId: "merc", completed: 0 },
+      { ...prerequisite, id: "other", userId: "merc2", completed: 1 },
+    ]);
+    const caller = callerForDatabase(warRouter, "merc", db);
+    const panel = () => caller.getObjectiveWarInfo({ warId: "w", isFieldView: true });
+    expect(await panel()).toMatchObject({ canDecrypt: true, missions: [] });
+    await db
+      .update(questHistory)
+      .set({ completed: 1 })
+      .where(eq(questHistory.id, "history"));
+    await db.update(clan).set({ coLeader3: null }).where(eq(clan.id, "f"));
+    const measured = await recordQueries(panel);
+    expect(measured.result?.canDecrypt).toBe(false);
+    expect(measured.result?.missions).toEqual([
+      {
+        questId: "espionage",
+        name: "Spy",
+        objective: { id: "spy", task: "espionage", durationSeconds: 1, value: 10 },
+      },
+    ]);
+    expect(measured.roundTrips).toBe(1);
+    expect(
+      measured.statements.filter((query) =>
+        /`(UserData|Quest|QuestHistory)`/.test(query),
+      ),
+    ).toHaveLength(2);
+    expect(
+      measured.statements.filter((query) => query.includes("`QuestHistory`")),
+    ).toEqual([expect.stringContaining("`Quest`")]);
+  });
+
+  it("masks hired players in Cypher groups while keeping their own name and seat visible", async () => {
+    const db = await getTestDatabase();
+    await hireMerc(db, 1);
+    await db
+      .update(userData)
+      .set({ username: "PrivateNinja" })
+      .where(eq(userData.userId, "merc"));
+    const teamId = await queueCypherMercenary(db);
+    const panel = (id: string) =>
+      callerForDatabase(warRouter, id, db).getObjectiveWarInfo({ warId: "w" });
+    const leaderView = await panel("kage");
+    expect(leaderView?.cypherHunts[0]?.activeTeamCount).toBe(1);
+    expect(leaderView?.cypherTeams[0]?.queue).toEqual([
+      { user: { username: "Mercenary" } },
+    ]);
+    const field = await callerForDatabase(warRouter, "kage", db).getObjectiveWarInfo({
+      warId: "w",
+      isFieldView: true,
+    });
+    expect(field?.cypherTeams).toEqual(leaderView?.cypherTeams);
+    const self = await panel("merc");
+    expect(self?.cypherTeams[0]?.queue).toEqual([
+      { user: { username: "PrivateNinja" } },
+    ]);
+    expect(self?.userCypherTeamId).toBe(teamId);
+    const notices = (userId: string) =>
+      callerForDatabase(warRouter, userId, db).getWarCypherNotices();
+    expect(await notices("merc")).toMatchObject([{ id: "hunt", sector: 101 }]);
+    expect(await notices("enemy")).toMatchObject([{ id: "hunt", sector: null }]);
+    expect(await notices("merc2")).toEqual([]);
+  });
+
+  it("counts claimed and fighting groups per side and hunt without exposing their seats", async () => {
+    const db = await getTestDatabase();
+    await hireMerc(db, 1);
+    const teamId = await queueCypherMercenary(db);
+    await db
+      .update(mpvpBattleQueue)
+      .set({ battleId: createBattleClaimId("launch"), raidClaimedAt: new Date() })
+      .where(eq(mpvpBattleQueue.id, teamId));
+    await db.insert(warCypherHunt).values({
+      id: "other",
+      warId: "w",
+      attackerDecryptedAt: new Date(),
+      startsAt: new Date(Date.now() - 60000),
+      endsAt: new Date(Date.now() + 60000),
+    });
+    const group = { battleType: "CYPHER_HUNT" as const, attackerEntityId: "hunt" };
+    await db.insert(mpvpBattleQueue).values([
+      { ...group, id: "fighting", defenderEntityId: "a", battleId: "battle" },
+      { ...group, id: "rival", defenderEntityId: "b" },
+    ]);
+    const merc = callerForDatabase(warRouter, "merc", db);
+    const seat = await recordQueries(() => merc.getCypherQueue());
+    expect(seat.statements).toHaveLength(1);
+    expect(seat.result).toBe(teamId);
+    const panel = await merc.getObjectiveWarInfo({ warId: "w" });
+    expect(panel?.cypherHunts.find((h) => h.id === "hunt")?.activeTeamCount).toBe(2);
+    expect(panel?.cypherHunts.find((h) => h.id === "other")?.activeTeamCount).toBe(0);
+    expect(panel?.cypherTeams).toEqual([]);
+    expect(panel?.userCypherTeamId).toBeNull();
+    await db
+      .update(userData)
+      .set({ status: "AWAKE" })
+      .where(eq(userData.userId, "merc"));
+    expect(await merc.getCypherQueue()).toBeNull();
+  });
+
+  it("only lets seated players see and retry a stalled Cypher launch", async () => {
+    const db = await getTestDatabase();
+    const { teamId, kage } = await prepareCypherGroup(db);
+    await insertUsers([{ userId: "ally", username: "Ally", villageId: "a" }]);
+    const ally = callerForDatabase(warRouter, "ally", db);
+    const claim = createBattleClaimId("stalled");
+    await db.update(mpvpBattleQueue).set({
+      battleId: claim,
+      raidClaimedAt: new Date(Date.now() - RAID_CLAIMING_TIMEOUT_MS - 1000),
+    });
+    const panel = await kage.getObjectiveWarInfo({ warId: "w", isFieldView: true });
+    expect(panel?.userCypherTeamId).toBe(teamId);
+    expect(panel?.cypherTeams[0]).toMatchObject({ id: teamId });
+    expect(panel?.cypherTeams[0]).not.toHaveProperty("battleId");
+    expect(panel?.cypherTeams[0]).not.toHaveProperty("raidClaimedAt");
+    expect((await ally.getObjectiveWarInfo({ warId: "w" }))?.cypherTeams).toEqual([]);
+    expect((await ally.startCypherBattle({ teamId })).success).toBe(false);
+    expect((await db.query.mpvpBattleQueue.findFirst())?.battleId).toBe(claim);
+
+    const retry = await kage.startCypherBattle({ teamId });
+    expect(retry.success, retry.message).toBe(true);
+    expect((await db.query.mpvpBattleQueue.findFirst())?.battleId).toBe(retry.battleId);
+  });
+
+  it.each(["another claim", "admission"])(
+    "does not reset a timed-out Cypher claim when %s wins the retry race",
+    async (winner) => {
+      const db = await getTestDatabase();
+      await hireMerc(db, 1);
+      const teamId = await queueCypherMercenary(db);
+      const claim = createBattleClaimId("stalled");
+      const replacement = createBattleClaimId("replacement");
+      await db.update(mpvpBattleQueue).set({ battleId: claim });
+      const raced = beforeStatements(db, mpvpBattleQueue, [
+        () =>
+          winner === "another claim"
+            ? db
+                .update(mpvpBattleQueue)
+                .set({ battleId: replacement, raidClaimedAt: new Date() })
+            : db
+                .update(userData)
+                .set({ status: "BATTLE", battleId: "admitted" })
+                .where(eq(userData.userId, "merc")),
+      ]);
+      const merc = callerForDatabase(warRouter, "merc", raced);
+      const retry = await merc.startCypherBattle({ teamId });
+      expect(retry.success).toBe(false);
+      expect((await db.query.mpvpBattleQueue.findFirst())?.battleId).toBe(
+        winner === "another claim" ? replacement : claim,
+      );
+      expect((await merc.getObjectiveWarInfo({ warId: "w" }))?.cypherTeams).toEqual([]);
+    },
+  );
+
+  it.each(["full group", "duplicate key"])(
+    "keeps an occupied Cypher group when its creator cannot take a seat (%s)",
+    async (reason) => {
+      const db = await getTestDatabase();
+      await hireMerc(db, 1);
+      await seedCypherHunt(db);
+      const cypherHuntMaxPlayers = reason === "full group" ? 1 : 2;
+      await db.update(war).set({ rules: { ...defaultWarRules, cypherHuntMaxPlayers } });
+      const kage = callerForDatabase(warRouter, "kage", db);
+      const raced = beforeStatements(db, mpvpBattleUser, [
+        async () => {
+          const panel = await kage.getObjectiveWarInfo({ warId: "w" });
+          const teamId = panel?.cypherTeams[0]?.id;
+          if (!teamId) throw new Error("Missing Cypher group");
+          const joined = await kage.joinCypherQueue({ huntId: "hunt", teamId });
+          expect(joined.success, joined.message).toBe(true);
+          if (reason === "duplicate key")
+            throw new Error("Duplicate entry for MpvpBattleUser_userId_key");
+        },
+      ]);
+      const merc = callerForDatabase(warRouter, "merc", raced);
+      expect((await merc.joinCypherQueue({ huntId: "hunt" })).success).toBe(false);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }),
+      ).toMatchObject({ status: "AWAKE" });
+      expect(await kage.getCypherQueue()).not.toBeNull();
+      const leave = await recordQueries(() => kage.leaveCypherQueue());
+      expect(leave.result.success).toBe(true);
+      expect(leave.roundTrips).toBe(3);
+      expect(await db.query.mpvpBattleQueue.findMany()).toEqual([]);
+    },
+  );
+
+  it("preserves a replacement Cypher seat when a committed wake loses its response", async () => {
+    const db = await getTestDatabase();
+    await seedCypherHunt(db);
+    const kage = callerForDatabase(warRouter, "kage", db);
+    let replacement: string | undefined;
+    const raced = aroundStatements(
+      db,
+      userData,
+      async (run) => {
+        const wake = await run();
+        if (replacement) return wake;
+        const joined = await kage.joinCypherQueue({ huntId: "hunt" });
+        expect(joined.success, joined.message).toBe(true);
+        replacement = joined.teamId;
+        throw new Error("Wake response lost");
+      },
+      { when: ({ status }) => status === "AWAKE" },
+    );
+    const first = callerForDatabase(warRouter, "kage", raced);
+    await expect(
+      first.joinCypherQueue({ huntId: "hunt", teamId: "gone" }),
+    ).rejects.toThrow("Wake response lost");
+    if (!replacement) throw new Error("Missing replacement Cypher group");
+    expect(await kage.getCypherQueue()).toBe(replacement);
+  });
+
+  it("rejects a banned Cypher launcher without loading the combat profile", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ isBanned: true })
+      .where(eq(userData.userId, "kage"));
+    const kage = callerForDatabase(warRouter, "kage", db);
+    const launch = await recordQueries(() =>
+      kage.startCypherBattle({ teamId: "missing" }),
+    );
+    expect(launch.result).toMatchObject({
+      success: false,
+      message: "Unable to start battle",
+    });
+    const userReads = launch.statements.filter((query) => query.includes("`UserData`"));
+    expect(userReads).toHaveLength(1);
+    expect(userReads[0]).toContain("`isBanned`");
+    expect(userReads[0]).not.toContain("`questData`");
+  });
+
+  it.each(["merc", "kage"])(
+    "removes a dismissed mercenary when %s tries to launch a Cypher group",
+    async (launcher) => {
+      const db = await getTestDatabase();
+      const contract = await hireMerc(db, 1);
+      const teamId = await queueCypherMercenary(db);
+      const kage = callerForDatabase(warRouter, "kage", db);
+      if (launcher === "kage") {
+        expect((await kage.joinCypherQueue({ huntId: "hunt", teamId })).success).toBe(
+          true,
+        );
+      }
+      expect((await kage.leaveMercenary({ contractId: contract.id })).success).toBe(
+        true,
+      );
+      const launched = await callerForDatabase(
+        warRouter,
+        launcher,
+        db,
+      ).startCypherBattle({ teamId });
+      expect(launched.success).toBe(false);
+      if (launcher === "merc") {
+        expect(launched.userRecovery).toMatchObject({
+          userId: "merc",
+          activity: { status: "AWAKE", battleId: null },
+        });
+      } else {
+        expect(launched.userRecovery).toBeUndefined();
+      }
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }),
+      ).toMatchObject({ status: "AWAKE", battleId: null });
+      expect(
+        await db.query.mpvpBattleUser.findMany({ columns: { userId: true } }),
+      ).toEqual(launcher === "kage" ? [{ userId: "kage" }] : []);
+      expect(
+        await db.query.mpvpBattleQueue.findMany({
+          columns: { id: true, battleId: true },
+        }),
+      ).toEqual(launcher === "kage" ? [{ id: teamId, battleId: null }] : []);
+    },
+  );
+
+  it.each(["resolved", "expired"])(
+    "wakes the claimed Cypher group when the hunt is %s during admission",
+    async (reason) => {
+      const db = await getTestDatabase();
+      const { teamId } = await prepareCypherGroup(db);
+      const raced = beforeCypherClaim(db, () =>
+        db
+          .update(warCypherHunt)
+          .set(
+            reason === "resolved"
+              ? { resolvedAt: new Date() }
+              : { endsAt: new Date(Date.now() - 1000) },
+          ),
+      );
+      const result = await callerForDatabase(
+        warRouter,
+        "kage",
+        raced,
+      ).startCypherBattle({ teamId });
+      expect(result).toMatchObject({
+        success: false,
+        message: "This Cypher Hunt has ended",
+        userRecovery: { userId: "kage", activity: { status: "AWAKE", battleId: null } },
+      });
+      expect(await db.query.battle.findMany()).toEqual([]);
+      expect(await db.query.mpvpBattleQueue.findMany()).toEqual([]);
+      expect(await db.query.mpvpBattleUser.findMany()).toEqual([]);
+      for (const id of ["kage", "merc"]) {
+        expect(
+          await db.query.userData.findFirst({ where: eq(userData.userId, id) }),
+        ).toMatchObject({ status: "AWAKE", battleId: null });
+      }
+    },
+  );
+
+  it.each(["history", "opening replay"])(
+    "keeps the Cypher group queued without counting a fight if the %s insert fails",
+    async (write) => {
+      const db = await getTestDatabase();
+      const { teamId, kage } = await prepareCypherGroup(db);
+      const table = write === "history" ? battleHistory : battleAction;
+      const failing = inTransactions(db, (tx) =>
+        failStatements(tx, table, 1, { operations: ["insert"] }),
+      );
+      const player = (id: string) =>
+        db.query.userData.findFirst({
+          where: eq(userData.userId, id),
+          columns: { status: true, battleId: true, pveFights: true },
+        });
+      await expect(
+        callerForDatabase(warRouter, "kage", failing).startCypherBattle({ teamId }),
+      ).rejects.toThrow("Statement failed on purpose");
+
+      expect(await db.query.battle.findMany()).toEqual([]);
+      expect(await db.query.battleHistory.findMany()).toEqual([]);
+      expect(await db.query.battleAction.findMany()).toEqual([]);
+      for (const id of ["kage", "merc"]) {
+        expect(await player(id)).toEqual({
+          status: "QUEUED",
+          battleId: null,
+          pveFights: 0,
+        });
+        expect(await callerForDatabase(warRouter, id, db).getCypherQueue()).toBe(
+          teamId,
+        );
+      }
+
+      const retry = await kage.startCypherBattle({ teamId });
+      if (!retry.success || !retry.battleId) throw new Error(retry.message);
+      for (const id of ["kage", "merc"]) {
+        expect(await player(id)).toEqual({
+          status: "BATTLE",
+          battleId: retry.battleId,
+          pveFights: 1,
+        });
+      }
+    },
+  );
+
+  it("admits every member of an eligible Cypher group to the same battle", async () => {
+    const db = await getTestDatabase();
+    const { teamId, kage, trigger } = await prepareCypherGroup(db);
+    trigger.mockClear();
+    const started = await kage.startCypherBattle({ teamId, originSocketId: "1.2" });
+    expect(started.success, started.message).toBe(true);
+    const raid = (await storedBattle(db, started.battleId))!;
+    expect(started.battle).toEqual(maskBattle(raid, "kage"));
+    expect(started.userPatch).toMatchObject({ status: "BATTLE", battleId: raid.id });
+    expect(started.userDelta).toEqual({ pveFights: 1 });
+    const { usersState } = raid;
+    expect(usersState.find((user) => user.userId === "merc")).toMatchObject({
+      isMasked: true,
+      username: "Mercenary",
+      avatar: IMG_AVATAR_DEFAULT,
+      avatarLight: IMG_AVATAR_DEFAULT,
+    });
+    expect(usersState.find((user) => user.userId === "kage")!.isMasked).toBeFalsy();
+    for (const id of ["kage", "merc"]) {
+      const events = trigger.mock.calls.filter(([channel]) => channel === id);
+      expect(events).toMatchObject([
+        [id, "event", { type: "battle", battleId: started.battleId }],
+      ]);
+      if (id === "kage")
+        expect(events[0]?.[2]).toMatchObject({ originSocketId: "1.2" });
+      else expect(events[0]?.[2]).not.toHaveProperty("originSocketId");
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, id) }),
+      ).toMatchObject({ status: "BATTLE", battleId: started.battleId, pveFights: 1 });
+      expect(await callerForDatabase(warRouter, id, db).getCypherQueue()).toBeNull();
+    }
+  });
+
+  it("returns the Cypher battle even when immunity changes prevent a profile update", async () => {
+    const db = await getTestDatabase();
+    const { teamId, kage } = await prepareCypherGroup(db);
+    await db
+      .update(userData)
+      .set({ bracketImmunityLiftedUntil: new Date(Date.now() + 60_000) })
+      .where(eq(userData.userId, "kage"));
+    const started = await kage.startCypherBattle({ teamId });
+    expect(started.success, started.message).toBe(true);
+    expect(started.battle?.id).toBe(started.battleId);
+    expect(started.userPatch).toBeUndefined();
+    expect(started.userDelta).toBeUndefined();
+  });
+
+  it.each(["published", "failed", "replaced"])(
+    "keeps Cypher admission and cleanup bound to the launching claim (%s)",
+    async (publication) => {
+      const db = await getTestDatabase();
+      const { teamId, kage } = await prepareCypherGroup(db);
+      const replacement = createBattleClaimId("replacement");
+      const raced = beforeStatements(
+        db,
+        mpvpBattleQueue,
+        [
+          async () => {
+            if (publication === "failed") throw new Error("Publication failed");
+            if (publication === "replaced")
+              await db.update(mpvpBattleQueue).set({ battleId: replacement });
+          },
+        ],
+        {
+          when: ({ battleId }) =>
+            typeof battleId === "string" && !isBattleClaimId(battleId),
+        },
+      );
+      const report = vi.spyOn(sentry, "logError").mockImplementation(() => {});
+      const started = await callerForDatabase(warRouter, "kage", raced)
+        .startCypherBattle({ teamId })
+        .finally(() => report.mockRestore());
+      expect(started.success, started.message).toBe(true);
+      const raid = await storedBattle(db, started.battleId);
+      const claim = raid?.extraState.cypherBoss?.queueClaim;
+      if (!raid || !claim) throw new Error("Missing Cypher battle claim");
+      expect(claim.teamId).toBe(teamId);
+      expect(isBattleClaimId(claim.claimId)).toBe(true);
+      expect(JSON.stringify(started)).not.toContain(claim.claimId);
+      const queue = await db.query.mpvpBattleQueue.findFirst();
+      if (!queue) throw new Error("Missing Cypher group");
+      const seat = await recordQueries(() => kage.getCypherQueue());
+      expect(seat.statements).toHaveLength(1);
+      expect(seat.result).toBeNull();
+      if (publication === "failed") {
+        expect(queue.battleId).toBe(claim.claimId);
+        await db.update(mpvpBattleQueue).set({
+          raidClaimedAt: new Date(Date.now() - RAID_CLAIMING_TIMEOUT_MS - 1000),
+        });
+        expect((await kage.startCypherBattle({ teamId })).success).toBe(false);
+        await insertUsers([
+          { userId: "ally", username: "Ally", villageId: "a", sector: 101 },
+        ]);
+        const ally = callerForDatabase(warRouter, "ally", db);
+        expect((await ally.getObjectiveWarInfo({ warId: "w" }))?.cypherTeams).toEqual(
+          [],
+        );
+        expect(await ally.joinCypherQueue({ huntId: "hunt", teamId })).toMatchObject({
+          success: false,
+          message: "This group is full or no longer available",
+        });
+      } else {
+        expect(queue.battleId).toBe(publication === "replaced" ? replacement : raid.id);
+      }
+
+      for (const player of raid.usersState) if (!player.isAi) player.curHealth = 0;
+      const loss = { didWin: 0, friendsLeft: 0, targetsLeft: 1 } as CombatResult;
+      const finish = await updateBattle(db, loss, "kage", raid, raid.version);
+      expect(finish?.battleOver).toBe(true);
+      await finish?.finishBattle();
+      expect(await updateBattle(db, loss, "kage", raid, raid.version)).toBeNull();
+      const replaced = publication === "replaced";
+      expect(await db.query.mpvpBattleQueue.findMany()).toEqual(
+        replaced ? [queue] : [],
+      );
+      expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(replaced ? 2 : 0);
+    },
+  );
+
+  it.each(["a contract ends", "a player leaves the queue", "a player switches groups"])(
+    "keeps the remaining Cypher group playable if %s during admission",
+    async (change) => {
+      const db = await getTestDatabase();
+      const { contract, teamId, kage } = await prepareCypherGroup(db);
+      const merc = callerForDatabase(warRouter, "merc", db);
+      const switchesGroups = change === "a player switches groups";
+      const raced = beforeCypherClaim(db, async () => {
+        const result =
+          change === "a contract ends"
+            ? await kage.leaveMercenary({ contractId: contract.id })
+            : await merc.leaveCypherQueue();
+        expect(result.success, result.message).toBe(true);
+        if (switchesGroups) {
+          const joined = await merc.joinCypherQueue({ huntId: "hunt" });
+          expect(joined.success, joined.message).toBe(true);
+          expect(joined.teamId).not.toBe(teamId);
+        }
+      });
+      const rejected = await callerForDatabase(
+        warRouter,
+        "kage",
+        raced,
+      ).startCypherBattle({ teamId });
+      expect(rejected.success).toBe(false);
+      expect(await db.query.battle.findMany()).toEqual([]);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }),
+      ).toMatchObject({
+        status: switchesGroups ? "QUEUED" : "AWAKE",
+        battleId: null,
+        pveFights: 0,
+      });
+      expect(
+        await db.query.userData.findFirst({
+          where: eq(userData.userId, "kage"),
+          columns: { status: true, battleId: true, pveFights: true },
+        }),
+      ).toEqual({ status: "QUEUED", battleId: null, pveFights: 0 });
+      const retry = await kage.startCypherBattle({ teamId });
+      expect(retry.success, retry.message).toBe(true);
+    },
+  );
+
+  it("closes contracts, missions and Cypher groups when staff end the war", async () => {
     const db = await getTestDatabase();
     await insertUsers([{ userId: "staff", username: "Staff", role: "OWNER" }]);
     await db.insert(warMercenary).values({
@@ -276,10 +882,21 @@ describeWithDatabase("war mercenary contracts", () => {
         },
       })
       .where(eq(userData.userId, "merc"));
+    const teamId = await queueCypherMercenary(db);
+    const merc = callerForDatabase(warRouter, "merc", db);
+    expect(await merc.getCypherQueue()).toBe(teamId);
     expect(
       (await callerForDatabase(warRouter, "staff", db).adminEndWar({ warId: "w" }))
         .success,
     ).toBe(true);
+    expect(await merc.getCypherQueue()).toBeNull();
+    expect(await db.query.mpvpBattleQueue.findMany()).toEqual([]);
+    expect(await db.query.mpvpBattleUser.findMany()).toEqual([]);
+    expect((await db.query.warCypherHunt.findFirst())?.resolvedAt).toBeInstanceOf(Date);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, "merc") }))
+        ?.status,
+    ).toBe("AWAKE");
     const contract = await db.query.warMercenary.findFirst();
     expect(contract?.endedAt).not.toBeNull();
     expect(contract?.activeUserId).toBeNull();
@@ -431,7 +1048,12 @@ describeWithDatabase("war mercenary contracts", () => {
       const shrine = await callerForDatabase(shrineRouter, viewer, db).getSectorShrine({
         sector: 1,
       });
-      expect(shrine.warData).toEqual(sectorData.warData);
+      expect(sectorData.warData).toEqual(
+        shrine.warData?.map(({ warObjectives, ...row }) => {
+          expect(warObjectives).toEqual([]);
+          return row;
+        }) ?? null,
+      );
       expect(shrine.sectorData).toEqual(sectorData.sectorData);
       expect(shrine.isHome).toBe(!!sectorData.villageRevision);
     }
@@ -637,6 +1259,18 @@ describeWithDatabase("war mercenary contracts", () => {
         ?.money,
     ).toBe(10);
   });
+  it("omits closed wars from travel admission reads even while a Cypher hunt is open", async () => {
+    const db = await getTestDatabase();
+    await seedCypherHunt(db);
+    expect(await listWarForFetchWarCampEntry(db, 101)).toHaveLength(1);
+    await db.update(war).set({ status: "DRAW" }).where(eq(war.id, "w"));
+    expect(await listWarForFetchWarCampEntry(db, 101)).toHaveLength(0);
+    await db
+      .update(war)
+      .set({ status: "ACTIVE", endedAt: new Date() })
+      .where(eq(war.id, "w"));
+    expect(await listWarForFetchWarCampEntry(db, 101)).toHaveLength(0);
+  });
   it("permits camp entry only for participants and keeps existing occupants free to leave", async () => {
     const db = await getTestDatabase();
     await db.insert(warCamp).values({
@@ -693,7 +1327,6 @@ describeWithDatabase("mercenary exclusivity", () => {
 
 describeWithDatabase("mercenary strategic participation", () => {
   beforeEach(seed);
-  afterEach(() => vi.restoreAllMocks());
   it.each([false, true])(
     "requires village-less shrine parties to belong to the hired war (objective: %s)",
     async (isObjective) => {
@@ -877,6 +1510,10 @@ describeWithDatabase("mercenary strategic participation", () => {
     const attempt = (await db.query.userData.findFirst({
       where: eq(userData.userId, "merc"),
     }))!.warMission!;
+    expect(await merc.getObjectiveWarInfo({ warId: "w" })).toMatchObject({
+      attempt,
+      canDecrypt: false,
+    });
     await db
       .update(userData)
       .set({

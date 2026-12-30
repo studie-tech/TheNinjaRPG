@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { eq, sql } from "drizzle-orm";
-import { userData, userRequest, village } from "@/drizzle/schema";
+import { userData, userRequest, village, war } from "@/drizzle/schema";
+import { selectAllVillagesForUpdate } from "@/queries/worldWar";
 import { villageRouter } from "@/server/api/routers/village";
 import { insertUsers } from "../../../setup/factories";
 import { resetServerModuleStubs, stubProfile } from "../../../setup/serverModules";
-import { beforeStatements } from "../../../setup/statements";
+import { beforeStatements, withoutTransactions } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  lockWaitObserved,
   resetTables,
 } from "../../../setup/testDatabase";
 import { readUser } from "../../../setup/userReads";
@@ -17,7 +19,7 @@ const MEMBER = "moving-member";
 
 describeWithDatabase("village membership changes", () => {
   beforeEach(async () => {
-    await resetTables(userData, userRequest, village);
+    await resetTables(war, userData, userRequest, village);
     const db = await getTestDatabase();
     await db.insert(village).values(
       ["home", "destination"].map((id, index) => ({
@@ -38,6 +40,54 @@ describeWithDatabase("village membership changes", () => {
     }));
   });
   afterEach(resetServerModuleStubs);
+
+  it.each(["joinVillage", "leaveVillage", "kickMember"] as const)(
+    "prevents %s when a World War starts while the write waits on the village",
+    async (operation) => {
+      const db = await getTestDatabase();
+      const isOutlaw = operation === "joinVillage";
+      await insertUsers([
+        { userId: "home-kage", villageId: "home", isOutlaw: false },
+        {
+          userId: MEMBER,
+          villageId: "home",
+          rank: "JONIN",
+          isOutlaw,
+          tutorialOn: false,
+        },
+        { userId: "student", rank: "GENIN", senseiId: MEMBER },
+      ]);
+      const caller = callerForDatabase(
+        villageRouter,
+        operation === "kickMember" ? "home-kage" : MEMBER,
+        withoutTransactions(db),
+      );
+      const { write, waited } = await db.transaction(async (tx) => {
+        await selectAllVillagesForUpdate(tx);
+        const write =
+          operation === "joinVillage"
+            ? caller.joinVillage({ villageId: "destination" })
+            : operation === "leaveVillage"
+              ? caller.leaveVillage()
+              : caller.kickMember({
+                  userId: MEMBER,
+                  reason: "Repeated harassment of village members",
+                });
+        const waited = await lockWaitObserved({ table: "Village" });
+        await tx
+          .insert(war)
+          .values({ id: "world", type: "WORLD_WAR", status: "ACTIVE" });
+        return { write, waited };
+      });
+      const result = await write;
+      expect(waited).toBe(true);
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("World War");
+      expect(await readUser(MEMBER)).toMatchObject({ villageId: "home", isOutlaw });
+      expect((await readUser("home-kage"))?.lastKageKickAt).toBeNull();
+      expect((await readUser("student"))?.senseiId).toBe(MEMBER);
+    },
+  );
 
   for (const status of ["ASLEEP", "HOSPITALIZED"] as const) {
     it(`recovers a ${status.toLowerCase()} actor in the village join's own guarded write`, async () => {
@@ -243,7 +293,7 @@ describeWithDatabase("village membership changes", () => {
 
   it("releases students and non-HOME requests on leave, join and swap", async () => {
     for (const operation of ["leaveVillage", "joinVillage", "swapVillage"] as const) {
-      await resetTables(userData, userRequest);
+      await resetTables(war, userData, userRequest);
       await insertUsers([
         {
           userId: MEMBER,

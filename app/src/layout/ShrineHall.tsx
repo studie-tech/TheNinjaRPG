@@ -217,7 +217,7 @@ const OverviewTab = ({ user, isActive }: TabProps) => {
               <StatusBar
                 key={`${war.id}-${war.defenderShrineHp}-${war.defenderShrineMaxHp}`}
                 title="HP"
-                tooltip={`Shrine Health – ${war.attackerVillage.name} vs ${war.defenderVillage.name}`}
+                tooltip={`Shrine Health – ${war.attackerVillage?.name ?? "Unknown"} vs ${war.defenderVillage?.name ?? "Unknown"}`}
                 color="bg-red-500"
                 showText
                 status="AWAKE"

@@ -1,10 +1,13 @@
 import { count, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { getActionRecoveryActivity } from "@/deltas/actionReadiness";
 import {
   getCancelWarMissionUserUpdate,
   getCompleteWarMissionUserUpdate,
   getInviteMercenaryUserUpdate,
+  getJoinCypherQueueUserUpdate,
+  getLeaveCypherQueueUserUpdate,
   getStartWarMissionUserUpdate,
 } from "@/deltas/war";
 import {
@@ -36,19 +39,35 @@ import {
   type VillageStructure,
   type War,
   type WarAlly,
+  type WarMercenary,
+  type WarObjective,
   warKill,
 } from "@/drizzle/schema";
 import { castElderVoteEntry, fetchElderVotes } from "@/libs/elder";
 import {
   areWarObjectivesRevealed,
+  findEnemyObjectiveIndex,
+  getCypherHuntNotice,
+  getCypherHuntSideState,
+  getLivingWorldWarParticipants,
   getWarSide,
+  getWorldWarShrinePool,
   isObjectiveWarActive,
   isWarObjectiveLeader,
+  isWorldWar,
+  isWorldWarEligibleVillage,
+  maskCypherHuntForViewer,
   maskWarObjectives,
+  maskWorldWarCypherHuntForViewer,
   withMercenaryParticipation,
 } from "@/libs/objectiveWar";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
-import { findActiveExclusiveRaidForSector } from "@/libs/raids";
+import {
+  createBattleClaimId,
+  findActiveExclusiveRaidForSector,
+  isBattleClaimId,
+  isStaleRaidClaim,
+} from "@/libs/raids";
 import { hasRequiredRank } from "@/libs/rank";
 import {
   canJoinWar,
@@ -56,11 +75,27 @@ import {
   isFactionVillage,
   isVillageInvolvedInAnyWar,
 } from "@/libs/war";
+import { deleteBattleQueueMemberById } from "@/queries/clan";
 import { fetchElderVote } from "@/queries/elder";
 import { incrementNotificationCounters } from "@/queries/misc";
-import { fetchAllGameSettings, fetchUser } from "@/queries/profile";
+import {
+  fetchAllGameSettings,
+  fetchUser,
+  findUserRoleById,
+  wakeQueuedUser,
+} from "@/queries/profile";
 import { fetchQuest, listVisibleRaidQuests } from "@/queries/quests";
-import { fetchRequests, insertRequest } from "@/queries/sparring";
+import { findQueuedBattleSeat } from "@/queries/queuedActivity";
+import {
+  claimBattleQueue,
+  deleteEmptyQueueById,
+  deleteLeavingRaidQueueMember,
+  findMpvpBattleUserForLeaveRaidQueue,
+  insertMpvpBattleUserForJoinRaidQueue,
+  releaseBattleQueueClaim,
+  setQueueBattleId,
+} from "@/queries/raids";
+import { fetchRequests } from "@/queries/sparring";
 import {
   fetchAlliances,
   fetchSector,
@@ -68,65 +103,85 @@ import {
   fetchVillage,
   fetchVillages,
 } from "@/queries/village";
+import type { ShrineTarget } from "@/queries/war";
 import {
   approvePendingWarDeclaration,
+  clearWarMissionsForWars,
   deleteWarAllyForAdminEndWar,
   deleteWarForAdminEndWar,
   deleteWarKillForAdminEndWar,
+  executeCreateCypherQueue,
+  executeRowsForDecryptCypherHunt,
   executeSavedForConvertWarPoints,
   executeSavedForInviteMercenary,
   executeSavedForLeaveMercenary,
   fetchActiveWar,
   fetchEndedWars,
+  findCypherBattleActor,
+  findCypherQueueForStartBattle,
   findLedVillageId,
+  findObjectiveWarViewer,
   findVillageElderVoteForDeclareVillageWarOrRaid,
   findVillageElderVoteForDeclareVillageWarOrRaid2,
   findVillageForInviteMercenary,
   findVillageForVoteOnWarDeclaration,
   findVillageForVoteOnWarDeclaration2,
   findWarCampForAttackWarCamp,
-  findWarForAttackWarCamp,
+  findWarCypherHuntById,
   findWarForCompleteWarMission,
   findWarForGetMercenaries,
   findWarForGetObjectiveWarInfo,
   findWarForInviteMercenary,
   findWarForStartWarMission,
   findWarForUserWarMission,
+  findWarViewer,
+  incrementUnreadNotificationsForVillages,
   insertActionLogForAdminEndWar,
   insertGameSettingForSetRules,
   insertNotificationForCancelWarDeclaration,
   insertNotificationForDeclareSectorWar,
   insertNotificationForDeclareVillageWarOrRaid,
   insertVillageElderVoteForDeclareVillageWarOrRaid,
+  insertWarAllyOffer,
   listAcceptedWarMercenaries,
+  listCypherQueueMembers,
+  listCypherQueuesForSide,
   listQuestForGetObjectiveWarInfo,
-  listQuestHistoryForGetObjectiveWarInfo,
   listUserDataForDeclareVillageWarOrRaid,
-  listWarCampForGetObjectiveWarInfo,
+  listWarCypherHuntForGetObjectiveWarInfo,
+  listWarCypherHuntForNotices,
   listWarForFetchActiveWars,
-  listWarKillForGetObjectiveWarInfo,
   listWarKillForGetWarKills,
   listWarMercenaryForGetMercenaries,
   listWarMercenaryForGetMercenaryOffers,
   listWarMercenaryForInviteMercenary,
+  releaseStaleCypherClaims,
   selectClanMemberCountForVillage,
+  selectOpenCypherHunt,
   selectUserDataForCancelWarDeclaration,
   selectUserDataForGetVillageMemberCount2,
   selectUserDataForVoteOnWarDeclaration,
-  selectVillageForGetObjectiveWarInfo,
   selectVillageForGetVillageMemberCount,
   selectWarCampForGetWarCampNotices,
+  selectWarCombatContributions,
   selectWarContributionForGetObjectiveWarInfo,
   selectWarContributionForGetWarPointClaims,
   selectWarKillForGetWarKillStats,
   updateUserDataForCancelWarMission,
   updateUserDataForClaim,
-  updateUserDataForDeclareSectorWar,
-  updateUserDataForFinishWarSettlement,
   updateUserDataForStartWarMission,
+  updateUserDataToQueuedForCypher,
   updateVillageElderVoteForCancelWarDeclaration,
   updateWarMercenaryForFinishWarSettlement,
+  type WarParticipantSummary,
 } from "@/queries/war";
+import {
+  executeDecryptWorldWarCypherHunt,
+  insertGameSettingForSetWorldWarRules,
+  listActiveWarsForWorldWarCancellation,
+  listAllSectorsForWorldWar,
+  listVillagesForWorldWar,
+} from "@/queries/worldWar";
 import { initiateBattle } from "@/routers/combat";
 import { fetchUpdatedUser } from "@/routers/profile";
 import { fetchRequest } from "@/routers/sparring";
@@ -135,6 +190,7 @@ import {
   createTRPCRouter,
   errorResponse,
   protectedProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import {
@@ -142,10 +198,19 @@ import {
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
-import { applyObjectiveWarAction, fetchWarRules } from "@/server/utils/objectiveWar";
-import { fetchActionUser } from "@/server/utils/profileDefinitions";
-import { notifyWarVillages } from "@/server/utils/push/war";
 import {
+  applyObjectiveWarAction,
+  cleanupCypherHuntQueues,
+  fetchWarRules,
+  releaseInvalidCypherSeats,
+} from "@/server/utils/objectiveWar";
+import { fetchActionUser } from "@/server/utils/profileDefinitions";
+import { deferPushToUsers } from "@/server/utils/push/defer";
+import { raidBattleStarted } from "@/server/utils/push/messages";
+import { notifyWarVillages } from "@/server/utils/push/war";
+import { logError, missingUserMessage } from "@/server/utils/sentry";
+import {
+  closeWarCypherHunts,
   handleWarEnd,
   notifyWarDeclarationInitiator,
   startClaimedWarDeclaration,
@@ -159,18 +224,33 @@ import {
   withdrawWarAlly,
 } from "@/server/utils/warAlly";
 import { acceptWarMercenary, fetchMercenaryWarId } from "@/server/utils/warMercenary";
+import {
+  adminEndWorldWar,
+  fetchWorldWarRules,
+  startWorldWar,
+} from "@/server/utils/worldWar";
 import { findRelationship } from "@/utils/alliance";
 import { isKage } from "@/utils/kage";
 import {
   canAdministrateWars,
   canModifyCombatSettings,
   canSeeSecretData,
+  canTriggerWorldWar,
   getContentRole,
 } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
-import { secondsFromNow } from "@/utils/time";
-import { userDeltaResponseSchema } from "@/validators/userCache";
-import { warRulesSchema } from "@/validators/war";
+import {
+  getUtcDayKey,
+  nextUtcDayAt,
+  periodStart,
+  secondsFromDate,
+  secondsFromNow,
+} from "@/utils/time";
+import {
+  battleStartResponseSchema,
+  userDeltaResponseSchema,
+} from "@/validators/userCache";
+import { resolveWarRules, warRulesSchema, worldWarRulesSchema } from "@/validators/war";
 
 const declareVillageWarSchema = z.object({
   targetVillageId: z.string(),
@@ -194,6 +274,14 @@ const startWarMissionSchema = warIdSchema.extend({
 const completeWarMissionSchema = z.object({ attemptId: z.string().min(1) });
 
 const warCampSchema = z.object({ campId: z.string().min(1) });
+const cypherHuntSchema = z.object({ huntId: z.string().min(1) });
+const joinCypherQueueSchema = cypherHuntSchema.extend({
+  teamId: z.string().min(1).optional(),
+});
+const startCypherBattleSchema = z.object({
+  teamId: z.string().min(1),
+  originSocketId: z.string().max(128).optional(),
+});
 
 export const warRouter = createTRPCRouter({
   /** Return the caller's pending and accepted contracts in open wars, including notice. */
@@ -245,6 +333,9 @@ export const warRouter = createTRPCRouter({
         findVillageForInviteMercenary(ctx.drizzle, ctx),
         listWarMercenaryForInviteMercenary(ctx.drizzle, input),
       ]);
+      if (activeWar?.type === "WORLD_WAR") {
+        return errorResponse("Mercenaries cannot be hired during a World War.");
+      }
       if (
         !activeWar?.rules ||
         activeWar.status !== "ACTIVE" ||
@@ -342,101 +433,238 @@ export const warRouter = createTRPCRouter({
         message: "War settings saved. Changes apply to newly approved wars.",
       };
     }),
+  /** Read configurable World War defaults; triggered World Wars freeze their own snapshots. */
+  getWorldWarRules: protectedProcedure.query(({ ctx }) =>
+    fetchWorldWarRules(ctx.drizzle),
+  ),
+  /** Save the complete Battle Config World War configuration in one upsert. */
+  setWorldWarRules: protectedProcedure
+    .input(worldWarRulesSchema)
+    .output(baseServerResponse)
+    .mutation(async ({ ctx, input }) => {
+      const [user, current] = await Promise.all([
+        findUserRoleById(ctx.drizzle, ctx.userId),
+        fetchWorldWarRules(ctx.drizzle),
+      ]);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (!canModifyCombatSettings(user.role)) return errorResponse("Not allowed");
+      await insertGameSettingForSetWorldWarRules(ctx.drizzle, input, current);
+      return {
+        success: true,
+        message:
+          "World War settings saved. Changes apply to newly triggered World Wars.",
+      };
+    }),
+  /** Preview active war cancellations, eligible settlements, and temporary shrine counts before triggering. */
+  getWorldWarPreview: protectedProcedure.query(async ({ ctx }) => {
+    const [user, villages, activeWars, allSectors, rules] = await Promise.all([
+      findUserRoleById(ctx.drizzle, ctx.userId),
+      listVillagesForWorldWar(ctx.drizzle),
+      listActiveWarsForWorldWarCancellation(ctx.drizzle),
+      listAllSectorsForWorldWar(ctx.drizzle),
+      fetchWorldWarRules(ctx.drizzle),
+    ]);
+    if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+    if (!canTriggerWorldWar(user.role)) return null;
+    const eligibleVillages = villages
+      .filter(isWorldWarEligibleVillage)
+      .map((v) => ({
+        id: v.id,
+        name: v.name,
+        type: v.type,
+        sector: v.sector,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const { shrinesPerSide } = getWorldWarShrinePool(
+      allSectors,
+      villages.map((v) => v.sector),
+      eligibleVillages.length,
+    );
+    return {
+      activeWorldWarId: activeWars.find((w) => w.type === "WORLD_WAR")?.id ?? null,
+      activeWarCount: activeWars.filter((w) => w.type !== "WORLD_WAR").length,
+      eligibleVillages,
+      shrinesPerSide,
+      temporaryShrineCount: shrinesPerSide * eligibleVillages.length,
+      rules,
+    };
+  }),
+  /** Trigger a World War, cancelling all active wars and enrolling every eligible settlement. */
+  triggerWorldWar: protectedProcedure
+    .output(baseServerResponse.extend({ warId: z.string().optional() }))
+    .mutation(async ({ ctx }) => {
+      const user = await findUserRoleById(ctx.drizzle, ctx.userId);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (!canTriggerWorldWar(user.role)) {
+        return errorResponse("Only admins and the owner can trigger a World War");
+      }
+      return startWorldWar(ctx.drizzle, ctx.userId);
+    }),
   /** Load panel data together and mask locations according to the viewer's own side. */
   getObjectiveWarInfo: protectedProcedure
-    .input(warIdSchema)
+    .input(warIdSchema.extend({ isFieldView: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
+      const now = new Date();
+      const dayStart = periodStart("daily", now);
+      const nextResetAt = nextUtcDayAt(now);
       const [
-        activeWar,
+        warInfo,
         user,
         missions,
-        camps,
+        rawCypherHunts,
         contributions,
-        completedQuests,
-        ownVillage,
-        kills,
-        mercenaryHistory,
-        mercenaryWarId,
+        combatContributions,
       ] = await Promise.all([
-        findWarForGetObjectiveWarInfo(ctx.drizzle, input),
-        fetchUser(ctx.drizzle, ctx.userId),
-        listQuestForGetObjectiveWarInfo(ctx.drizzle),
-        listWarCampForGetObjectiveWarInfo(ctx.drizzle, input),
-        selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
-        listQuestHistoryForGetObjectiveWarInfo(ctx.drizzle, ctx),
-        selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
-        listWarKillForGetObjectiveWarInfo(ctx.drizzle, input),
-        listAcceptedWarMercenaries(ctx.drizzle, input),
-        fetchMercenaryWarId(ctx.drizzle, ctx.userId),
+        findWarForGetObjectiveWarInfo(ctx.drizzle, input, getUtcDayKey(now)),
+        findObjectiveWarViewer(ctx.drizzle, ctx.userId),
+        listQuestForGetObjectiveWarInfo(ctx.drizzle, ctx.userId),
+        listWarCypherHuntForGetObjectiveWarInfo(ctx.drizzle, input),
+        input.isFieldView
+          ? []
+          : selectWarContributionForGetObjectiveWarInfo(ctx.drizzle, input),
+        input.isFieldView ? [] : selectWarCombatContributions(ctx.drizzle, input),
       ]);
-      if (!activeWar?.rules) return null;
-      const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
-      if (!side) return null;
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (!warInfo?.rules) return null;
+      const { warCamps: camps, warMercenaries: mercenaryHistory, ...war } = warInfo;
+      const dailyKills: Record<string, number> = {};
+      const activeWar = {
+        ...war,
+        warMercenaries: mercenaryHistory
+          .filter(({ endedAt }) => endedAt === null)
+          .map(({ userId, sideVillageId }) => ({ userId, sideVillageId })),
+        participants: war.participants.map(({ killsToday, ...participant }) => {
+          if (killsToday) dailyKills[participant.villageId] = killsToday;
+          return participant;
+        }),
+      };
+      const worldWar = isWorldWar(activeWar);
+      const side = getWarSide(
+        activeWar,
+        user.villageId,
+        user.userId,
+        user.mercenaryWarId,
+      );
+      const viewerParticipant = worldWar
+        ? (activeWar.participants.find((p) => p.villageId === user.villageId) ?? null)
+        : null;
+      if (!side && !viewerParticipant) return null;
+      const viewerSide = side ?? viewerParticipant?.villageId ?? "";
+      const villageNames = new Map(
+        activeWar.participants.map((p) => [
+          p.villageId,
+          p.village?.name ?? "Disbanded faction",
+        ]),
+      );
+      const cypherHunts = rawCypherHunts.map((hunt) =>
+        worldWar
+          ? maskWorldWarCypherHuntForViewer(
+              hunt,
+              viewerSide,
+              activeWar.rules,
+              villageNames,
+            )
+          : maskCypherHuntForViewer(hunt, viewerSide, activeWar),
+      );
+      const openHuntIds = side
+        ? cypherHunts.filter((h) => !h.resolvedAt && h.decryptedAt).map((h) => h.id)
+        : [];
+      const cypherQueues = side
+        ? await listCypherQueuesForSide(ctx.drizzle, openHuntIds, side)
+        : [];
+      // A stalled launch can be retried by its members, but cannot take new seats.
+      const cypherTeams = cypherQueues.filter(
+        (team) =>
+          team.battleId === null ||
+          (isStaleRaidClaim(team) &&
+            team.queue.some((seat) => seat.userId === ctx.userId) &&
+            team.queue.every((seat) => seat.user?.status === "QUEUED")),
+      );
+      const userCypherTeamId =
+        cypherTeams.find((team) =>
+          team.queue.some((seat) => seat.userId === ctx.userId),
+        )?.id ?? null;
+      const isLeader = isWarObjectiveLeader(user, user.village, user.clan);
+      const canDecrypt =
+        !!side &&
+        user.villageId === side &&
+        (!worldWar || user.villageId !== VILLAGE_SYNDICATE_ID) &&
+        isLeader;
       const maskedIds = getMaskedMercenaryIds(mercenaryHistory, ctx.userId);
-      const isMasked = (id: string) => maskedIds.has(id);
       const displayName = (id: string, name: string | null | undefined) =>
-        isMasked(id) ? "Mercenary" : (name ?? "Unknown ninja");
-      const combatContributions = new Map<
-        string,
-        {
-          userId: string;
-          username: string;
-          isMasked: boolean;
-          kills: number;
-          losses: number;
-        }
-      >();
-      for (const kill of kills) {
-        for (const participant of [
-          { userId: kill.killerId, user: kill.killer, result: "kills" as const },
-          { userId: kill.victimId, user: kill.victim, result: "losses" as const },
-        ]) {
-          const contribution = combatContributions.get(participant.userId) ?? {
-            userId: participant.userId,
-            username: displayName(participant.userId, participant.user?.username),
-            isMasked: isMasked(participant.userId),
-            kills: 0,
-            losses: 0,
-          };
-          contribution[participant.result] += 1;
-          combatContributions.set(participant.userId, contribution);
-        }
-      }
+        maskedIds.has(id) ? "Mercenary" : (name ?? "Unknown ninja");
+      const maskContribution = <T extends { userId: string; username: string | null }>({
+        userId,
+        username,
+        ...row
+      }: T) => ({
+        ...row,
+        userId: maskedIds.has(userId) ? null : userId,
+        username: displayName(userId, username),
+        isMasked: maskedIds.has(userId),
+      });
+      const isPartialFirstDay =
+        worldWar && activeWar.combatStartedAt
+          ? activeWar.combatStartedAt.getTime() > dayStart.getTime()
+          : false;
+      const missionTask =
+        side && isObjectiveWarActive(activeWar, now)
+          ? areWarObjectivesRevealed(activeWar, side)
+            ? "sabotage"
+            : "espionage"
+          : null;
       return {
-        war: maskWarObjectives(
-          activeWar,
-          user.villageId,
-          isWarObjectiveLeader(user, ownVillage[0]),
-          ctx.userId,
-        ),
-        missions: missions
-          .filter(
-            (q) =>
-              isObjectiveWarActive(activeWar) &&
-              isAvailableUserQuests(q, { ...user, completedQuests }, true, true).check,
-          )
-          .flatMap((q) =>
-            q.content.objectives
+        war: maskWarObjectives(activeWar, user.villageId, isLeader, ctx.userId),
+        missions: missionTask
+          ? missions
               .filter(
-                (o) =>
-                  (o.task === "espionage" &&
-                    !areWarObjectivesRevealed(activeWar, side)) ||
-                  (o.task === "sabotage" && areWarObjectivesRevealed(activeWar, side)),
+                ({ mission, prerequisite }) =>
+                  isAvailableUserQuests(
+                    mission,
+                    { ...user, completedQuests: prerequisite ? [prerequisite] : [] },
+                    true,
+                    true,
+                  ).check,
               )
-              .map((o) => ({ questId: q.id, name: q.name, objective: o })),
-          ),
+              .flatMap(({ mission: { id: questId, name, content } }) =>
+                content.objectives.flatMap((objective) => {
+                  if (
+                    objective.task !== missionTask ||
+                    !("durationSeconds" in objective)
+                  )
+                    return [];
+                  const { id, value, durationSeconds } = objective;
+                  return [
+                    {
+                      questId,
+                      name,
+                      objective: { id, task: missionTask, value, durationSeconds },
+                    },
+                  ];
+                }),
+              )
+          : [],
         camps,
-        contributions: contributions.map((row) => ({
-          ...row,
-          userId: isMasked(row.userId) ? null : row.userId,
-          username: displayName(row.userId, row.username),
-          isMasked: isMasked(row.userId),
+        cypherHunts: cypherHunts.map((hunt) => ({
+          ...hunt,
+          activeTeamCount: cypherQueues.filter((q) => q.attackerEntityId === hunt.id)
+            .length,
         })),
-        combatContributions: [...combatContributions.values()]
-          .map((row) => ({
-            ...row,
-            userId: row.isMasked ? null : row.userId,
-          }))
+        cypherTeams: cypherTeams.map(({ queue, battleId, raidClaimedAt, ...team }) => ({
+          ...team,
+          queue: queue.map(({ userId, user }) => ({
+            user: { username: displayName(userId, user?.username) },
+          })),
+        })),
+        canDecrypt,
+        userCypherTeamId,
+        dailyKills,
+        isPartialFirstDay,
+        nextResetAt,
+        viewerParticipant,
+        contributions: contributions.map((row) => maskContribution(row)),
+        combatContributions: combatContributions
+          .map((row) => maskContribution(row))
           .sort(
             (a, b) =>
               b.kills - a.kills ||
@@ -452,7 +680,7 @@ export const warRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       let [activeWar, user, mission, mercenaryWarId, settings] = await Promise.all([
-        findWarForStartWarMission(ctx.drizzle, input),
+        findWarForStartWarMission(ctx.drizzle, input, ctx.userId),
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchQuest(ctx.drizzle, input.questId),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
@@ -486,28 +714,33 @@ export const warRouter = createTRPCRouter({
       if (!eligibility.check) return errorResponse(eligibility.message);
       if (user.isBanned || user.status !== "AWAKE" || user.warMission)
         return errorResponse("You must be awake with no pending war mission");
-      const enemyId =
-        side === activeWar.attackerVillageId
-          ? activeWar.defenderVillageId
-          : activeWar.attackerVillageId;
-      const target =
-        side === activeWar.attackerVillageId
-          ? activeWar.defenderVillage
-          : activeWar.attackerVillage;
-      if (objective.task === "espionage" && user.sector !== target?.sector)
-        return errorResponse("Travel to the enemy village to conduct espionage");
-      if (
-        objective.task === "sabotage" &&
-        (!areWarObjectivesRevealed(activeWar, side) ||
-          !activeWar.objectiveState?.objectives.some(
-            (o) => o.sector === user.sector && o.villageId === enemyId && !o.destroyed,
-          ))
+      if (objective.task === "espionage") {
+        if (isWorldWar(activeWar)) {
+          if (
+            !getLivingWorldWarParticipants(activeWar).some(
+              (p) => p.villageId !== side && p.village?.sector === user.sector,
+            )
+          )
+            return errorResponse(
+              "Travel to a living enemy village, faction, or Syndicate sector to conduct espionage",
+            );
+        } else {
+          const target =
+            side === activeWar.attackerVillageId
+              ? activeWar.defenderVillage
+              : activeWar.attackerVillage;
+          if (user.sector !== target?.sector)
+            return errorResponse("Travel to the enemy village to conduct espionage");
+        }
+        if (areWarObjectivesRevealed(activeWar, side))
+          return errorResponse("Your espionage counter is already full");
+      } else if (
+        !areWarObjectivesRevealed(activeWar, side) ||
+        findEnemyObjectiveIndex(activeWar, side, user.sector) < 0
       )
         return errorResponse(
           "Travel to a revealed enemy objective shrine to sabotage it",
         );
-      if (objective.task === "espionage" && areWarObjectivesRevealed(activeWar, side))
-        return errorResponse("Your espionage counter is already full");
       const attempt = {
         id: nanoid(),
         warId: activeWar.id,
@@ -549,7 +782,7 @@ export const warRouter = createTRPCRouter({
       let [user, settings, missionWar, mercenaryWarId] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchAllGameSettings(ctx.drizzle),
-        findWarForUserWarMission(ctx.drizzle, ctx.userId),
+        findWarForUserWarMission(ctx.drizzle, ctx.userId, input.attemptId),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
       ]);
       const readiness = prepareActionReadiness(user, settings);
@@ -585,13 +818,11 @@ export const warRouter = createTRPCRouter({
         );
       if (new Date(attempt.endsAt) > new Date())
         return errorResponse("The mission timer has not finished");
-      const objectiveIndex =
-        activeWar.objectiveState?.objectives.findIndex(
-          (o) =>
-            o.sector === attempt.sector &&
-            o.villageId !== attempt.sideVillageId &&
-            !o.destroyed,
-        ) ?? -1;
+      const objectiveIndex = findEnemyObjectiveIndex(
+        activeWar,
+        attempt.sideVillageId,
+        attempt.sector,
+      );
       if (
         attempt.task === "sabotage" &&
         (objectiveIndex < 0 ||
@@ -604,7 +835,11 @@ export const warRouter = createTRPCRouter({
         sideVillageId: attempt.sideVillageId,
         ...(attempt.task === "espionage"
           ? { espionage: attempt.value }
-          : { objectiveIndex, shrineDamage: attempt.value }),
+          : {
+              objectiveIndex,
+              objectiveSector: attempt.sector,
+              shrineDamage: attempt.value,
+            }),
         claim: async (tx) => {
           const result = await updateUserDataForClaim(
             tx,
@@ -653,30 +888,28 @@ export const warRouter = createTRPCRouter({
   attackWarCamp: protectedProcedure
     .input(warCampSchema.extend({ originSocketId: z.string().max(128).optional() }))
     .mutation(async ({ ctx, input }) => {
-      let [camp, user, mercenaryWarId, activeWar, settings] = await Promise.all([
+      let [campWithWar, user, mercenaryWarId, settings] = await Promise.all([
         findWarCampForAttackWarCamp(ctx.drizzle, input),
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchMercenaryWarId(ctx.drizzle, ctx.userId),
-        findWarForAttackWarCamp(ctx.drizzle, input),
         fetchAllGameSettings(ctx.drizzle),
       ]);
       if (
-        !camp ||
-        camp.resolvedAt ||
-        camp.startsAt > new Date() ||
-        camp.endsAt <= new Date()
+        !campWithWar ||
+        campWithWar.resolvedAt ||
+        campWithWar.startsAt > new Date() ||
+        campWithWar.endsAt <= new Date() ||
+        !campWithWar.war ||
+        !isObjectiveWarActive(campWithWar.war)
       )
         return errorResponse("War camp is closed");
+      const { war: activeWar, ...camp } = campWithWar;
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
-      const side = activeWar
-        ? getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId)
-        : null;
+      const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
       if (
-        !activeWar ||
         !side ||
-        !isObjectiveWarActive(activeWar) ||
         user.isBanned ||
         user.sector !== camp.sector ||
         user.status !== "AWAKE"
@@ -691,8 +924,9 @@ export const warRouter = createTRPCRouter({
           targetIds: [camp.guardianId],
           client: ctx.drizzle,
           sector: camp.sector,
-          forceDefenderVillageId:
-            side === activeWar.attackerVillageId
+          forceDefenderVillageId: isWorldWar(activeWar)
+            ? undefined
+            : side === activeWar.attackerVillageId
               ? activeWar.defenderVillageId
               : activeWar.attackerVillageId,
           warCamp: camp,
@@ -707,6 +941,436 @@ export const warRouter = createTRPCRouter({
   getWarCampNotices: protectedProcedure.query(async ({ ctx }) => {
     return selectWarCampForGetWarCampNotices(ctx.drizzle, ctx);
   }),
+  /**
+   * List active Cypher Hunts for the player's participating wars, masking hidden
+   * sectors until the viewer's own side has decrypted.
+   */
+  getWarCypherNotices: protectedProcedure.query(async ({ ctx }) => {
+    const rows = await listWarCypherHuntForNotices(ctx.drizzle, ctx);
+    return rows.flatMap((row) => {
+      const side =
+        row.mercenarySideVillageId ??
+        (row.userVillageId === row.attackerVillageId ||
+        row.userVillageId === row.defenderVillageId
+          ? row.userVillageId
+          : row.allySupportVillageId);
+      const own =
+        row.warType === "WORLD_WAR"
+          ? row.participant
+          : side === row.attackerVillageId
+            ? row.attacker
+            : side === row.defenderVillageId
+              ? row.defender
+              : null;
+      return own
+        ? [{ ...getCypherHuntNotice(row, own, row.rules), warType: row.warType }]
+        : [];
+    });
+  }),
+  /** Let a side's Kage/Elder (or faction Leader/Co-Leader) unveil its Cypher Boss sector once encryption hits 100%. */
+  decryptCypherHunt: protectedProcedure
+    .input(cypherHuntSchema)
+    .output(baseServerResponse.extend({ sector: z.number().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [hunt, user, mercenaryWarId] = await Promise.all([
+        findWarCypherHuntById(ctx.drizzle, input.huntId),
+        findWarViewer(ctx.drizzle, ctx.userId),
+        fetchMercenaryWarId(ctx.drizzle, ctx.userId),
+      ]);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (!hunt || !isActiveCypherHunt(hunt))
+        return errorResponse("This Cypher Hunt is no longer active");
+      const activeWar = hunt.war;
+      const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
+      const worldWar = isWorldWar(activeWar);
+      if (worldWar) {
+        if (!side || user.villageId !== side) {
+          return errorResponse("Only living World War participants can decrypt");
+        }
+        if (side === VILLAGE_SYNDICATE_ID) {
+          return errorResponse(
+            "Syndicate Cypher Hunts decrypt automatically upon reaching 100% encryption",
+          );
+        }
+        if (!isWarObjectiveLeader(user, user.village, user.clan)) {
+          return errorResponse(
+            "Only your village's Kage/Elders or faction Leader/Co-Leaders can decrypt",
+          );
+        }
+      } else if (
+        !side ||
+        user.villageId !== side ||
+        !isWarObjectiveLeader(user, user.village, user.clan)
+      )
+        return errorResponse("Only your village's Kage or an Elder can decrypt");
+
+      const huntSide = getCypherHuntSide(hunt, side);
+      if (!huntSide)
+        return errorResponse("Your settlement is not enrolled in this Cypher Hunt");
+      if (huntSide.decryptedAt)
+        return errorResponse("This Cypher Hunt location has already been decrypted");
+      const rules = resolveWarRules(activeWar.rules);
+      if (huntSide.progress < rules.cypherHuntTarget)
+        return errorResponse(
+          `Encryption must reach ${rules.cypherHuntTarget} points before decrypting`,
+        );
+      const saved = await retryOnDeadlock(() =>
+        worldWar
+          ? executeDecryptWorldWarCypherHunt(ctx.drizzle, hunt.id, activeWar.id, side)
+          : executeRowsForDecryptCypherHunt(
+              ctx.drizzle,
+              hunt.id,
+              activeWar.id,
+              side === activeWar.attackerVillageId,
+            ),
+      );
+      if (!saved.rowsAffected)
+        return errorResponse("This Cypher Hunt changed before decryption completed");
+      return {
+        success: true,
+        message: `Cypher decrypted! Travel to Sector ${huntSide.sector} to challenge the boss.`,
+        sector: huntSide.sector,
+      };
+    }),
+  /** Battle admission can succeed even when writing the battle ID to the lobby fails. */
+  getCypherQueue: protectedProcedure.query(async ({ ctx }) => {
+    const seat = await findQueuedBattleSeat(ctx.drizzle, ctx.userId, true);
+    if (
+      seat?.user?.status !== "QUEUED" ||
+      seat.clanBattle?.battleType !== "CYPHER_HUNT"
+    )
+      return null;
+    const { battleId } = seat.clanBattle;
+    return battleId === null || isBattleClaimId(battleId) ? seat.clanBattleId : null;
+  }),
+  /** Create or join a group lobby for the viewer's side's unveiled Cypher Boss. */
+  joinCypherQueue: protectedProcedure
+    .input(joinCypherQueueSchema)
+    .output(userDeltaResponseSchema.extend({ teamId: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      let [hunt, user, mercenaryWarId, settings] = await Promise.all([
+        findWarCypherHuntById(ctx.drizzle, input.huntId),
+        fetchActionUser(ctx.drizzle, ctx.userId),
+        fetchMercenaryWarId(ctx.drizzle, ctx.userId),
+        fetchAllGameSettings(ctx.drizzle),
+      ]);
+      if (!hunt || !isActiveCypherHunt(hunt))
+        return errorResponse("This Cypher Hunt is closed");
+      const activeWar = hunt.war;
+      const readiness = prepareActionReadiness(user, settings);
+      if (readiness.error) return errorResponse(readiness.error);
+      user = readiness.user;
+      const side = getWarSide(activeWar, user.villageId, user.userId, mercenaryWarId);
+      if (!side)
+        return errorResponse("Only active war participants can fight the boss");
+      const huntSide = getCypherHuntSide(hunt, side);
+      if (!huntSide)
+        return errorResponse("Your settlement is not enrolled in this Cypher Hunt");
+      const { decryptedAt, bossCurrentHealth, sector: targetSector } = huntSide;
+      if (!decryptedAt)
+        return errorResponse("Your side must decrypt the Cypher location first");
+      if (bossCurrentHealth <= 0)
+        return errorResponse("This Cypher Boss has already been defeated");
+      if (user.isBanned || user.status !== "AWAKE" || user.sector !== targetSector)
+        return errorResponse(
+          `Travel to Sector ${targetSector} while awake to join a boss group`,
+        );
+
+      const claimedUser = await updateUserDataToQueuedForCypher(
+        ctx.drizzle,
+        ctx.userId,
+        targetSector,
+        readiness,
+      );
+      if (claimedUser.rowsAffected === 0)
+        return errorResponse(
+          "You must be awake in the boss sector with no other active queue",
+        );
+
+      const rules = resolveWarRules(activeWar.rules);
+      const isCreating = !input.teamId;
+      const teamId = input.teamId ?? nanoid();
+      let createdLobby = false;
+      const undoAdmission = () =>
+        Promise.all([
+          wakeQueuedUser(ctx.drizzle, ctx.userId),
+          createdLobby ? deleteEmptyQueueById(ctx.drizzle, teamId) : undefined,
+        ]);
+      // Return this promise directly so a failed cleanup cannot wake a later queue.
+      const rejectAdmission = async (message: string) => {
+        const [wake] = await undoAdmission();
+        return actionReadinessResponse(
+          errorResponse(message),
+          readiness,
+          ctx.drizzle,
+          wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
+        );
+      };
+      try {
+        if (isCreating) {
+          const created = await retryOnDeadlock(() =>
+            executeCreateCypherQueue(
+              ctx.drizzle,
+              teamId,
+              hunt.id,
+              side,
+              targetSector,
+              rules.cypherHuntMaxPlayers,
+              rules.cypherHuntMaxConcurrentTeams,
+            ),
+          );
+          if (created.rowsAffected === 0)
+            return rejectAdmission(
+              "This Cypher Hunt is closed or has reached its group limit",
+            );
+          createdLobby = true;
+        }
+
+        const seated = await retryOnDeadlock(() =>
+          insertMpvpBattleUserForJoinRaidQueue(ctx.drizzle, teamId, ctx, {
+            huntId: hunt.id,
+            sideVillageId: side,
+            maxPlayers: rules.cypherHuntMaxPlayers,
+          }),
+        );
+        if (seated.rowsAffected === 0)
+          return rejectAdmission("This group is full or no longer available");
+      } catch (error) {
+        if (isMysqlDuplicateKeyError(error))
+          return rejectAdmission("You are already in a group queue");
+        await undoAdmission();
+        throw error;
+      }
+
+      return actionReadinessResponse(
+        {
+          success: true,
+          message: isCreating
+            ? "Cypher Boss group created"
+            : "Joined Cypher Boss group",
+          teamId,
+          ...getJoinCypherQueueUserUpdate(),
+        },
+        readiness,
+        ctx.drizzle,
+      );
+    }),
+  /** Leave the caller's queued Cypher Hunt boss lobby before combat starts. */
+  leaveCypherQueue: protectedProcedure
+    .output(userDeltaResponseSchema)
+    .mutation(async ({ ctx }) => {
+      const queueEntry = await findMpvpBattleUserForLeaveRaidQueue(ctx.drizzle, ctx);
+      if (!queueEntry) return errorResponse("You are not in a Cypher Hunt group");
+      if (!queueEntry.clanBattle) {
+        const [, wake] = await Promise.all([
+          deleteBattleQueueMemberById(ctx.drizzle, queueEntry.id),
+          wakeQueuedUser(ctx.drizzle, ctx.userId),
+        ]);
+        return {
+          success: true,
+          message: "Left Cypher Hunt group",
+          ...getLeaveCypherQueueUserUpdate({ wokeRowsAffected: wake.rowsAffected }),
+        };
+      }
+      if (queueEntry.clanBattle.battleType !== "CYPHER_HUNT")
+        return errorResponse("You are not in a Cypher Hunt group");
+      if (
+        queueEntry.clanBattle.battleId &&
+        !isBattleClaimId(queueEntry.clanBattle.battleId)
+      )
+        return errorResponse("Your Cypher Boss battle has already started");
+
+      const removed = await retryOnDeadlock(() =>
+        deleteLeavingRaidQueueMember(ctx.drizzle, queueEntry.id, "CYPHER_HUNT"),
+      );
+      if (removed.rowsAffected !== 1)
+        return errorResponse("Your group changed. Refresh and try again.");
+
+      const [wake] = await Promise.all([
+        wakeQueuedUser(ctx.drizzle, ctx.userId),
+        deleteEmptyQueueById(ctx.drizzle, queueEntry.clanBattleId),
+      ]);
+
+      return {
+        success: true,
+        message: "Left Cypher Hunt group",
+        ...getLeaveCypherQueueUserUpdate({ wokeRowsAffected: wake.rowsAffected }),
+      };
+    }),
+  /** Launch the queued group's persistent-HP Cypher Boss RAID battle once ready or full. */
+  startCypherBattle: protectedProcedure
+    .input(startCypherBattleSchema)
+    .output(battleStartResponseSchema)
+    .mutation(async ({ ctx, input }) => {
+      const [user, team] = await Promise.all([
+        findCypherBattleActor(ctx.drizzle, ctx.userId),
+        findCypherQueueForStartBattle(ctx.drizzle, input.teamId),
+      ]);
+      if (!user || user.isBanned) return errorResponse("Unable to start battle");
+      if (!team) return errorResponse("Group not found");
+      if (!team.queue.some((m) => m.userId === ctx.userId))
+        return errorResponse("You are not in this group");
+
+      if (
+        team.battleId !== null &&
+        (!isStaleRaidClaim(team) ||
+          !(await releaseStaleCypherClaims(ctx.drizzle, [team.id])).rowsAffected)
+      )
+        return errorResponse("Battle already started or being claimed");
+
+      const rejectWithRecovery = async (message: string) => {
+        // The group wake count cannot confirm which player recovered.
+        const actor = await fetchUser(ctx.drizzle, ctx.userId);
+        return {
+          ...errorResponse(message),
+          userRecovery: {
+            userId: actor.userId,
+            activity: getActionRecoveryActivity(actor),
+          },
+        };
+      };
+      const closeGroup = async () => {
+        await cleanupCypherHuntQueues(ctx.drizzle, team.attackerEntityId);
+        return rejectWithRecovery("This Cypher Hunt has ended");
+      };
+      const hunt = await findWarCypherHuntById(ctx.drizzle, team.attackerEntityId);
+      if (!hunt || !isActiveCypherHunt(hunt)) return closeGroup();
+      const activeWar = hunt.war;
+
+      const rules = resolveWarRules(activeWar.rules);
+      const lobbyReadyAt = secondsFromDate(
+        rules.cypherHuntLobbySeconds,
+        team.createdAt,
+      );
+      const LOBBY_BUFFER_MS = 2000;
+      if (
+        Date.now() < lobbyReadyAt.getTime() - LOBBY_BUFFER_MS &&
+        team.queue.length < team.raidMaxPlayers
+      )
+        return errorResponse("Wait for the lobby timer or a full group");
+
+      const sideVillageId = team.defenderEntityId;
+      const worldWar = isWorldWar(activeWar);
+      const huntSide = getCypherHuntSide(hunt, sideVillageId);
+      if (!huntSide) return errorResponse("Invalid Cypher Hunt group side");
+      if (!huntSide.decryptedAt || huntSide.bossCurrentHealth <= 0) {
+        await cleanupCypherHuntQueues(ctx.drizzle, hunt.id);
+        return errorResponse("This Cypher Boss is no longer available");
+      }
+
+      const claimId = createBattleClaimId(nanoid());
+      const claimResult = await claimBattleQueue(
+        ctx.drizzle,
+        claimId,
+        input.teamId,
+        new Date(),
+      );
+      if (claimResult.rowsAffected === 0)
+        return errorResponse("Battle was already started by another player");
+
+      const loadRoster = () =>
+        listCypherQueueMembers(ctx.drizzle, input.teamId, activeWar.id, sideVillageId);
+      const releaseGroup = async (
+        members: Awaited<ReturnType<typeof loadRoster>>,
+        message: string,
+      ) => {
+        const invalidSeats = members.filter((m) => !m.isEligible);
+        if (invalidSeats.length) {
+          await releaseInvalidCypherSeats(
+            ctx.drizzle,
+            input.teamId,
+            claimId,
+            invalidSeats.map((m) => m.id),
+          );
+        } else {
+          await releaseBattleQueueClaim(ctx.drizzle, input.teamId, claimId);
+        }
+        // Resolution skips claimed groups. Recheck after releasing so a racing
+        // cleanup either sees the group or has already closed the hunt.
+        const [open] = await selectOpenCypherHunt(ctx.drizzle, hunt.id);
+        if (!open) return closeGroup();
+        if (!invalidSeats.length) return errorResponse(message);
+        const removed =
+          "Players who no longer represent this side were removed. Refresh and try again.";
+        return invalidSeats.some((m) => m.userId === ctx.userId)
+          ? rejectWithRecovery(removed)
+          : errorResponse(removed);
+      };
+      let memberIds: string[];
+      let result: Awaited<ReturnType<typeof initiateBattle>>;
+      try {
+        const currentMembers = await loadRoster();
+        if (
+          currentMembers.length === 0 ||
+          currentMembers.length > team.raidMaxPlayers ||
+          !currentMembers.some((m) => m.userId === ctx.userId) ||
+          currentMembers.some((m) => !m.isEligible)
+        ) {
+          return await releaseGroup(
+            currentMembers,
+            "The group roster changed. Refresh and try again.",
+          );
+        }
+        if (
+          Date.now() < lobbyReadyAt.getTime() - LOBBY_BUFFER_MS &&
+          currentMembers.length < team.raidMaxPlayers
+        ) {
+          return await releaseGroup(
+            currentMembers,
+            "Wait for the lobby timer or a full group",
+          );
+        }
+
+        memberIds = currentMembers.map((m) => m.userId);
+        result = await initiateBattle(
+          {
+            userIds: memberIds,
+            actionUserId: ctx.userId,
+            returnBattle: true,
+            originSocketId: input.originSocketId,
+            client: ctx.drizzle,
+            targetIds: [huntSide.bossId],
+            sector: huntSide.sector,
+            cypherBoss: {
+              huntId: hunt.id,
+              warId: activeWar.id,
+              sideVillageId,
+              isAttacker: !worldWar && sideVillageId === activeWar.attackerVillageId,
+              isWorldWar: worldWar,
+            },
+            raidQueueClaim: { teamId: input.teamId, claimId },
+            autoCombatFromDefaults: true,
+          },
+          "RAID",
+        );
+        if (!result.success || !result.battleId) {
+          // A contract may have ended between reading the roster and claiming combat.
+          return await releaseGroup(
+            await loadRoster(),
+            result.message || "Failed to start Cypher Boss battle",
+          );
+        }
+      } catch (error) {
+        await releaseGroup([], "Failed to start Cypher Boss battle");
+        throw error;
+      }
+
+      // Admission committed. Keep an unpublished claim closed until combat removes it.
+      try {
+        await setQueueBattleId(ctx.drizzle, result.battleId, input.teamId, claimId);
+      } catch (error) {
+        logError(error, "Failed to publish Cypher Boss battle", {
+          battleId: result.battleId,
+          teamId: input.teamId,
+        });
+      }
+      deferPushToUsers(
+        ctx.drizzle,
+        memberIds.filter((id) => id !== ctx.userId),
+        raidBattleStarted(result.battleId),
+      );
+      return { ...result, message: "Cypher Boss battle started" };
+    }),
   /** Expose only damage balances still eligible for their single postwar conversion. */
   getWarPointClaims: protectedProcedure.query(({ ctx }) =>
     selectWarContributionForGetWarPointClaims(ctx.drizzle, ctx),
@@ -767,30 +1431,45 @@ export const warRouter = createTRPCRouter({
     .meta({
       mcp: {
         description:
-          "Get active wars for your effective participation when villageId is your own or empty; otherwise, get wars involving the requested village. Objectives follow your viewing permissions.",
+          "Get active wars for your effective participation when villageId is your own or empty. Other IDs select wars involving that village. Objectives follow your viewing permissions. Set isSummary to omit World War objectives.",
       },
     })
-    .input(z.object({ villageId: z.string() }))
+    .input(z.object({ villageId: z.string(), isSummary: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
-      const [wars, viewer, ownVillage] = await Promise.all([
-        fetchActiveWars(ctx.drizzle),
-        fetchUser(ctx.drizzle, ctx.userId),
-        selectVillageForGetObjectiveWarInfo(ctx.drizzle, ctx),
+      const [wars, viewer] = await Promise.all([
+        fetchActiveWars(ctx.drizzle, undefined, undefined, input.isSummary ?? false),
+        findWarViewer(ctx.drizzle, ctx.userId),
       ]);
+      if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      const isLeader = isWarObjectiveLeader(viewer, viewer.village, viewer.clan);
       return wars
-        .filter((w) =>
-          input.villageId === viewer.villageId || !input.villageId
+        .filter((w) => {
+          if (w.type === "WORLD_WAR") {
+            const targetId =
+              input.villageId === viewer.villageId || !input.villageId
+                ? viewer.villageId
+                : input.villageId;
+            return (
+              !!targetId &&
+              (w.participants?.some((p) => p.villageId === targetId) ?? false)
+            );
+          }
+          return input.villageId === viewer.villageId || !input.villageId
             ? !!getWarSide(w, viewer.villageId, ctx.userId)
-            : isVillageInvolvedInAnyWar([w], input.villageId),
-        )
-        .map((w) =>
-          maskWarObjectives(
-            w,
-            viewer.villageId,
-            isWarObjectiveLeader(viewer, ownVillage[0]),
-            ctx.userId,
-          ),
-        );
+            : isVillageInvolvedInAnyWar([w], input.villageId);
+        })
+        .map((w) => {
+          const visible = maskWarObjectives(w, viewer.villageId, isLeader, ctx.userId);
+          return {
+            ...visible,
+            // A settlement refresh can return a fully loaded war.
+            warObjectives: input.isSummary ? [] : visible.warObjectives,
+            participants: visible.participants?.map(({ village, ...participant }) => ({
+              ...participant,
+              village: village && { name: village.name, sector: village.sector },
+            })),
+          };
+        });
     }),
 
   // Get ended wars for a village
@@ -809,22 +1488,37 @@ export const warRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       // Fetch
       const [user, activeWar] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserRoleById(ctx.drizzle, ctx.userId),
         fetchActiveWar(ctx.drizzle, input.warId),
       ]);
       // Guard
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!activeWar) return errorResponse("War not found");
+      if (activeWar.type === "WORLD_WAR") {
+        if (!canTriggerWorldWar(user.role)) {
+          return errorResponse("Only admins and the owner can end a World War");
+        }
+        const ended = await adminEndWorldWar(ctx.drizzle, ctx.userId, activeWar);
+        if (!ended) return errorResponse("This World War is no longer active");
+        return {
+          success: true,
+          message:
+            "World War ended. Existing elimination penalties retain their expiry.",
+        };
+      }
       if (!canAdministrateWars(user.role)) {
         return errorResponse("You are not authorized to end wars");
       }
-      // End war; close its contracts and missions as settlement does, since nothing
-      // can reach them once the war row is gone.
+      const endedAt = new Date();
+      // Keep the war available for a retry if releasing waiting players fails.
+      if (activeWar.rules)
+        await closeWarCypherHunts(ctx.drizzle, activeWar.id, endedAt);
       await Promise.all([
         deleteWarForAdminEndWar(ctx.drizzle, input),
         deleteWarKillForAdminEndWar(ctx.drizzle, input),
         deleteWarAllyForAdminEndWar(ctx.drizzle, input),
-        updateWarMercenaryForFinishWarSettlement(ctx.drizzle, new Date(), activeWar),
-        updateUserDataForFinishWarSettlement(ctx.drizzle, activeWar),
+        updateWarMercenaryForFinishWarSettlement(ctx.drizzle, endedAt, activeWar),
+        clearWarMissionsForWars(ctx.drizzle, [activeWar.id]),
         insertActionLogForAdminEndWar(ctx.drizzle, ctx, activeWar, input),
       ]);
       return { success: true, message: "War ended successfully" };
@@ -951,6 +1645,9 @@ export const warRouter = createTRPCRouter({
       );
       const sectorVillage = villages.find((v) => v.sector === input.sectorId);
       // Guard
+      if (activeWars.some((w) => w.type === "WORLD_WAR")) {
+        return errorResponse("New wars cannot be declared during a World War");
+      }
       if (!user?.village || !user.villageId) {
         return errorResponse("You must be in a village to declare war");
       }
@@ -1080,11 +1777,10 @@ export const warRouter = createTRPCRouter({
         input,
         warId,
       );
-      await updateUserDataForDeclareSectorWar(
+      await incrementUnreadNotificationsForVillages(
         ctx.drizzle,
         Number(announcement.insertId),
-        { villageId: user.villageId },
-        defenderVillageId,
+        [user.villageId, defenderVillageId],
       );
       notifyWarVillages(ctx.drizzle, [user.villageId, defenderVillageId], warId);
       return {
@@ -1161,6 +1857,9 @@ export const warRouter = createTRPCRouter({
       const eligibleElders = elders.filter((e) => e.userId !== user?.userId);
 
       // Guard
+      if (activeWars.some((w) => w.type === "WORLD_WAR")) {
+        return errorResponse("New wars cannot be declared during a World War");
+      }
       if (!user?.village || !user.villageId) {
         return errorResponse("You must be in a village to declare war");
       }
@@ -1354,7 +2053,7 @@ export const warRouter = createTRPCRouter({
       const voteId = nanoid();
       const endsAt = secondsFromNow(ELDER_WAR_VOTE_HOURS * 3600);
       try {
-        await insertVillageElderVoteForDeclareVillageWarOrRaid(
+        const inserted = await insertVillageElderVoteForDeclareVillageWarOrRaid(
           ctx.drizzle,
           voteId,
           { villageId: user.villageId, userId: user.userId },
@@ -1363,6 +2062,8 @@ export const warRouter = createTRPCRouter({
           structure,
           endsAt,
         );
+        if (!inserted.rowsAffected)
+          return errorResponse("New wars cannot be declared during a World War");
       } catch (error) {
         if (isMysqlDuplicateKeyError(error))
           return errorResponse(
@@ -1404,18 +2105,17 @@ export const warRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
-      const [{ user }, activeWar, villages, relationships, allActiveWars] =
-        await Promise.all([
-          fetchUpdatedUser({
-            client: ctx.drizzle,
-            userId: ctx.userId,
-          }),
-          fetchActiveWar(ctx.drizzle, input.warId),
-          fetchVillages(ctx.drizzle),
-          fetchAlliances(ctx.drizzle),
-          fetchActiveWars(ctx.drizzle),
-        ]);
+      const [{ user }, villages, relationships, allActiveWars] = await Promise.all([
+        fetchUpdatedUser({
+          client: ctx.drizzle,
+          userId: ctx.userId,
+        }),
+        fetchVillages(ctx.drizzle),
+        fetchAlliances(ctx.drizzle),
+        fetchActiveWars(ctx.drizzle),
+      ]);
       // Derived
+      const activeWar = allActiveWars.find((w) => w.id === input.warId);
       const targetVillage = villages.find((v) => v.id === input.targetVillageId);
 
       // Check minimum member count for war participation (after we know village IDs)
@@ -1433,8 +2133,8 @@ export const warRouter = createTRPCRouter({
       if (!activeWar) {
         return errorResponse("War not found");
       }
-      if (activeWar.status !== "ACTIVE") {
-        return errorResponse("War is not active");
+      if (allActiveWars.some((w) => w.type === "WORLD_WAR")) {
+        return errorResponse("War allies cannot join during a World War");
       }
       if (!VILLAGE_WAR_TYPES.includes(activeWar.type)) {
         return errorResponse(
@@ -1506,17 +2206,14 @@ export const warRouter = createTRPCRouter({
       if (!check) {
         return errorResponse(message);
       }
-      // Insert request
-      await insertRequest(
+      const inserted = await insertWarAllyOffer(
         ctx.drizzle,
         user.userId,
         targetVillage.kageId,
-        "WAR_ALLY",
-        input.tokenOffer,
-        activeWar.id,
+        { warId: activeWar.id, tokenOffer: input.tokenOffer },
       );
+      if (!inserted.rowsAffected) return errorResponse("War is not active");
 
-      // Return
       return { success: true, message: "Ally offer sent" };
     }),
 
@@ -1643,8 +2340,8 @@ export const warRouter = createTRPCRouter({
       if (!activeWar) {
         return errorResponse("No active war found for the one listing the offer");
       }
-      if (activeWar.status !== "ACTIVE") {
-        return errorResponse("War is not active");
+      if (activeWars.some((w) => w.type === "WORLD_WAR")) {
+        return errorResponse("War allies cannot join during a World War");
       }
       if (!VILLAGE_WAR_TYPES.includes(activeWar.type)) {
         return errorResponse(
@@ -1712,8 +2409,8 @@ export const warRouter = createTRPCRouter({
       if (!activeWar) {
         return errorResponse("Active war was not found");
       }
-      if (activeWar.status !== "ACTIVE") {
-        return errorResponse("War is not active");
+      if (activeWar.type === "WORLD_WAR") {
+        return errorResponse("You cannot surrender during a World War");
       }
       if (!VILLAGE_WAR_TYPES.includes(activeWar.type)) {
         return errorResponse("Cannot surrender this type of war");
@@ -2030,19 +2727,31 @@ export const warRouter = createTRPCRouter({
  * @param client - The database client
  * @param villageId - Optional village participation filter
  * @param userId - With villageId, filter by the player's effective allegiance instead
+ * @param isSummary - Skip objectives and participant shrine settings by default on the initial read
+ * @param shrine - Limit the initial objective relation to a sector or its battle lobby
  * @returns The active wars
  */
 export const fetchActiveWars = async (
   client: DrizzleClient,
   villageId?: string,
   userId?: string,
+  isSummary = true,
+  shrine?: ShrineTarget,
 ) => {
   // Include pending settlements so ended wars can finish their strategic writes.
-  let activeWars: FetchActiveWarsReturnType[] = await listWarForFetchActiveWars(client);
+  let activeWars: FetchActiveWarsReturnType[] = await listWarForFetchActiveWars(
+    client,
+    isSummary,
+    shrine,
+  );
   // Settle before filtering so expired appointments no longer exclude other wars.
   activeWars = await Promise.all(
     activeWars
-      .filter((war) => war.attackerVillage && war.defenderVillage)
+      .filter((war) =>
+        war.type === "WORLD_WAR"
+          ? (war.participants?.length ?? 0) > 0
+          : Boolean(war.attackerVillage && war.defenderVillage),
+      )
       .map((war) => handleWarEnd(war, client)),
   );
   // Resolve cross-war exclusivity before narrowing to a village or player.
@@ -2058,12 +2767,44 @@ export const fetchActiveWars = async (
   return activeWars;
 };
 
+/** Scope the initial objective read to one shrine while keeping all sides and defender settings. */
+export const fetchActiveWarsForShrine = (client: DrizzleClient, shrine: ShrineTarget) =>
+  fetchActiveWars(client, undefined, undefined, false, shrine);
+
 export type FetchActiveWarsReturnType = War & {
   warAllies: (WarAlly & { village: Village })[];
-  warMercenaries?: import("@/drizzle/schema").WarMercenary[];
+  warMercenaries?: WarMercenary[];
   mercenaryWarIds?: Record<string, string>;
-  attackerVillage: Village & { structures: VillageStructure[] };
-  defenderVillage: Village & { structures: VillageStructure[] };
+  attackerVillage: (Village & { structures: VillageStructure[] }) | null;
+  defenderVillage: (Village & { structures: VillageStructure[] }) | null;
+  winnerVillage?: Pick<Village, "id" | "name"> | null;
+  participants?: (WarParticipantSummary & {
+    village: Pick<Village, "name" | "sector"> & {
+      shrineSettings?: Village["shrineSettings"];
+    };
+  })[];
+  warObjectives?: WarObjective[];
+};
+
+type CypherHunt = NonNullable<Awaited<ReturnType<typeof findWarCypherHuntById>>>;
+
+const isActiveCypherHunt = (hunt: CypherHunt, now = new Date()) =>
+  !!hunt.war?.rules &&
+  !hunt.resolvedAt &&
+  hunt.startsAt <= now &&
+  hunt.endsAt > now &&
+  isObjectiveWarActive(hunt.war, now);
+
+/** Resolve a living settlement's hunt or one of the two named war sides. */
+const getCypherHuntSide = (hunt: CypherHunt, sideVillageId: string) => {
+  const activeWar = hunt.war;
+  if (isWorldWar(activeWar)) {
+    if (!getWarSide(activeWar, sideVillageId)) return;
+    return hunt.participants.find((p) => p.villageId === sideVillageId);
+  }
+  const isAttacker = sideVillageId === activeWar.attackerVillageId;
+  if (!isAttacker && sideVillageId !== activeWar.defenderVillageId) return;
+  return getCypherHuntSideState(hunt, isAttacker);
 };
 
 /** Accepted contracts keep identities private after dismissal, except from the viewer. */

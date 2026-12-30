@@ -21,16 +21,27 @@ afterEach(async () => {
   restoreBrowserGlobals();
 });
 
-it("retains the squad draft and missing-leader feedback until a valid request is submitted", async () => {
+const setup = () => {
   installBrowserGlobals({ resizeObserver: true });
-  vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
-    userData: { userId: "kage", villageId: "village" },
-    sectorVillage: {
-      kageId: "kage",
-      structures: [{ name: "ANBU", level: 2, maxLevel: 3, curSp: 100, maxSp: 100 }],
-    },
+  const hall = {
+    name: "ANBU",
+    level: 2,
+    maxLevel: 5,
+    lastUpgradedAt: new Date(1),
+    curSp: 100,
+    maxSp: 100,
+    temporaryLevelBonus: 6,
+    temporaryLevelBonusExpiresAt: new Date(Date.now() + 60000),
+  };
+  const squads: { members: never[] }[] = [];
+  const village = { id: "village", kageId: "kage", structures: [hall] };
+  const context = {
+    userData: { userId: "kage", villageId: village.id, village, isElder: false },
+    sectorVillage: village,
     access: true,
-  } as never);
+    timeDiff: 0,
+  };
+  vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue(context as never);
   vi.spyOn(ContentBox, "default").mockImplementation(
     ({ children, topRightContent }) => (
       <div>
@@ -40,20 +51,25 @@ it("retains the squad draft and missing-leader feedback until a valid request is
     ),
   );
   vi.spyOn(UserSearchSelect, "default").mockImplementation(() => null);
-  let leader: { userId: string } | undefined;
-  vi.spyOn(search, "useUserPicker").mockImplementation(
-    () => ({ methods: {}, user: leader }) as never,
-  );
+  const picker = { methods: {}, user: undefined as { userId: string } | undefined };
+  vi.spyOn(search, "useUserPicker").mockReturnValue(picker as never);
   const mutate = vi.fn();
+  const getVillage = vi.fn((): { data?: typeof hall } => ({}));
   vi.spyOn(toasts, "showMutationToast").mockImplementation(() => undefined);
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({ anbu: { getAll: { invalidate: async () => {} } } }),
+    village: { get: { useQuery: getVillage } },
     anbu: {
-      getAll: { useQuery: () => ({ data: [] }) },
+      getAll: { useQuery: () => ({ data: squads }) },
       createSquad: { useMutation: () => ({ mutate, isPending: false }) },
     },
   });
   vi.spyOn(Table, "default").mockImplementation(() => <></>);
+  return { context, getVillage, hall, mutate, picker, squads };
+};
+
+it("retains the squad draft and missing-leader feedback until a valid request is submitted", async () => {
+  const { mutate, picker } = setup();
   const view = render(<ANBUScreen />);
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: /New Squad/ })),
@@ -73,7 +89,7 @@ it("retains the squad draft and missing-leader feedback until a valid request is
   expect(
     (screen.getByPlaceholderText("Name of the new squad") as HTMLInputElement).value,
   ).toBe("MySquad");
-  leader = { userId: "leader" };
+  picker.user = { userId: "leader" };
   view.rerender(<ANBUScreen />);
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: "Submit" })),
@@ -84,4 +100,59 @@ it("retains the squad draft and missing-leader feedback until a valid request is
     villageId: "village",
   });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("unlocks the upgraded home hall slot before the profile refresh and respects later penalties", () => {
+  const { getVillage, hall, squads } = setup();
+  squads.push({ members: [] }, { members: [] });
+  const view = render(<ANBUScreen />);
+  expect(screen.queryByRole("button", { name: /New Squad/ })).toBeNull();
+  const upgrade = { ...hall, level: 3, lastUpgradedAt: new Date(2) };
+  getVillage.mockReturnValue({ data: upgrade });
+  view.rerender(<ANBUScreen />);
+  expect(screen.getByRole("button", { name: /New Squad/ })).toBeTruthy();
+  Object.assign(hall, upgrade, { temporaryLevelBonus: 0, temporaryLevelCap: 2 });
+  view.rerender(<ANBUScreen />);
+  expect(screen.queryByRole("button", { name: /New Squad/ })).toBeNull();
+});
+
+it("restores a squad slot when the home hall penalty expires on server time", () => {
+  vi.useFakeTimers();
+  try {
+    const { context, hall, squads } = setup();
+    context.timeDiff = -120_000;
+    hall.temporaryLevelBonus = -1;
+    hall.temporaryLevelBonusExpiresAt = new Date(
+      Date.now() - context.timeDiff + 60_000,
+    );
+    squads.push({ members: [] });
+    render(<ANBUScreen />);
+    expect(screen.queryByRole("button", { name: /New Squad/ })).toBeNull();
+    act(() => vi.advanceTimersByTime(61_000));
+    expect(screen.getByRole("button", { name: /New Squad/ })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("uses home leadership and capacity during an authorized allied visit", () => {
+  const { context, getVillage, hall, squads } = setup();
+  context.sectorVillage = {
+    id: "ally",
+    kageId: "other",
+    structures: [{ ...hall, level: 1 }],
+  };
+  squads.push({ members: [] });
+  const view = render(<ANBUScreen />);
+  expect(getVillage).toHaveBeenCalledWith(
+    { id: "village" },
+    expect.objectContaining({ enabled: false }),
+  );
+  expect(screen.getByRole("button", { name: /New Squad/ })).toBeTruthy();
+  context.userData.userId = "member";
+  view.rerender(<ANBUScreen />);
+  expect(screen.queryByRole("button", { name: /New Squad/ })).toBeNull();
+  context.userData.isElder = true;
+  view.rerender(<ANBUScreen />);
+  expect(screen.getByRole("button", { name: /New Squad/ })).toBeTruthy();
 });

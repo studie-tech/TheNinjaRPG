@@ -1,9 +1,11 @@
 "use client";
 
 import { DoorOpen, Swords } from "lucide-react";
+import { useEffect } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useLeaveRankedQueue } from "@/hooks/useLeaveRankedQueue";
+import { useRefreshQueueSeat } from "@/hooks/useQueueSeat";
 import { useQuickMatch, useQuickQueueAction } from "@/hooks/useQuickPvp";
 import Link from "@/layout/Link";
 import { describeQueuedActivity } from "@/libs/queuedActivity";
@@ -24,7 +26,10 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
   const utils = api.useUtils();
   const { prepareUserUpdate, updateUser } = useUserDataSelector((user) => user.userId);
   const { data: activity } = api.raids.getQueuedActivity.useQuery(undefined, {
-    staleTime: 0,
+    // Keep known seats across focus and reconnect so the lobby can confirm a loss
+    // even when the player was on Solo Battle while the shrine party closed.
+    staleTime: ({ state: { data } }) =>
+      data?.kind === "CYPHER_HUNT" || data?.kind === "SHRINE" ? Infinity : 0,
     gcTime: 0,
     // Admission claims the status before it stores the seat, so look again until it exists.
     refetchInterval: (query) =>
@@ -79,6 +84,16 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
         void utils.territoryWar.getCurrent.invalidate();
       },
     });
+  const { mutate: leaveCypher, isPending: isLeavingCypher } =
+    api.war.leaveCypherQueue.useMutation({
+      onMutate: prepareUserUpdate,
+      onSettled: recover,
+      onSuccess: (data, _variables, revision) => {
+        showMutationToast(data);
+        void updateUser(data, { revision });
+        void utils.war.getObjectiveWarInfo.invalidate();
+      },
+    });
   const { mutate: leaveRanked, isPending: isLeavingRanked } = useLeaveRankedQueue();
 
   const quick = useQuickQueueAction("leave");
@@ -90,11 +105,13 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
     isLeavingShrine ||
     isLeavingClan ||
     isLeavingTerritory ||
+    isLeavingCypher ||
     quick.isPending ||
     isLeavingRanked;
   const leave = () => {
     if (activity.kind === "RAID") leaveRaid();
     if (activity.kind === "SHRINE") leaveShrine({ shrineBattleId: activity.lobbyId });
+    if (activity.kind === "CYPHER_HUNT") leaveCypher();
     if (activity.kind === "CLAN") leaveClan({ clanBattleId: activity.lobbyId });
     if (activity.kind === "TERRITORY") leaveTerritory({ teamId: activity.lobbyId });
     if (activity.kind === "QUICK") quick.mutate();
@@ -116,6 +133,9 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
           <span>
             {text}
             {activity.kind === "QUICK" && <QuickMatchStatus />}
+            {activity.kind === "CYPHER_HUNT" && (
+              <CypherQueueStatus lobbyId={activity.lobbyId} />
+            )}
           </span>
         </p>
         {(href || canLeave) && (
@@ -141,4 +161,24 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
 function QuickMatchStatus() {
   const message = useQuickMatch();
   return message ? <span role="status"> {message}</span> : null;
+}
+
+/** Poll just the player's seat until the full activity needs to be identified again. */
+function CypherQueueStatus({ lobbyId }: { lobbyId: string }) {
+  const refreshSeat = useRefreshQueueSeat();
+  const seat = api.war.getCypherQueue.useQuery(undefined, {
+    initialData: lobbyId,
+    staleTime: 10_000,
+    gcTime: 0,
+    refetchInterval: 10_000,
+  });
+  // A failed refresh gets another chance on the next confirmed seat read.
+  const changedAt =
+    seat.isFetchedAfterMount && seat.isSuccess && seat.data !== lobbyId
+      ? seat.dataUpdatedAt
+      : null;
+  useEffect(() => {
+    if (changedAt) void refreshSeat();
+  }, [changedAt, refreshSeat]);
+  return null;
 }

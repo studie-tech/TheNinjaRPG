@@ -12,6 +12,7 @@ import {
   userData,
   village,
   war,
+  warParticipant,
 } from "@/drizzle/schema";
 import { kageRouter } from "@/server/api/routers/kage";
 import { maintainKageDefenses, syncKageDefense } from "@/server/utils/kage";
@@ -39,6 +40,7 @@ describeWithDatabase("Kage defense maintenance", () => {
       notification,
       userData,
       village,
+      warParticipant,
       war,
     );
     const db = await getTestDatabase();
@@ -230,6 +232,42 @@ describeWithDatabase("Kage defense maintenance", () => {
     expect(new Date(state.setupDueAt!).getTime()).toBe(
       now.getTime() + SETUP_MS + 120_000,
     );
+  });
+
+  it("resumes after World War elimination and grants the full setup window when the war ends", async () => {
+    const db = await getTestDatabase();
+    const warId = "maintenance-world-war";
+    await db
+      .insert(war)
+      .values({ id: warId, type: "WORLD_WAR", status: "ACTIVE", startedAt: now });
+    await db.insert(warParticipant).values({
+      id: "home-participant",
+      warId,
+      villageId,
+      warHealth: 100,
+      warHealthMax: 100,
+    });
+    const observe = async (minutes: number) => {
+      setSystemTime(new Date(now.getTime() + minutes * 60_000));
+      await maintainKageDefenses(db);
+      return (await db.query.village.findFirst())?.kageSchedule;
+    };
+    expect((await observe(1))?.paused).toBe(true);
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 0 })
+      .where(eq(warParticipant.warId, warId));
+    expect((await observe(2))?.paused).toBe(false);
+    await db
+      .update(warParticipant)
+      .set({ eliminatedAt: new Date() })
+      .where(eq(warParticipant.warId, warId));
+    for (let minute = 3; minute <= 7; minute++) await observe(minute);
+    const endedAt = new Date();
+    await db.update(war).set({ status: "DRAW", endedAt }).where(eq(war.id, warId));
+    const deadline = new Date(endedAt.getTime() + SETUP_MS).toISOString();
+    expect(await observe(8)).toMatchObject({ paused: false, setupDueAt: deadline });
+    expect((await observe(9))?.setupDueAt).toBe(deadline);
   });
 
   it("freezes publication across a war between healthy observations without extending it twice", async () => {

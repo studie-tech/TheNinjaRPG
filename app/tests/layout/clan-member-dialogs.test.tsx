@@ -125,3 +125,46 @@ it.each([
     }
   },
 );
+
+it.each([
+  ["Kick plain", true],
+  ["Promote deputy", true],
+  ["Demote deputy", true],
+  ["Promote shade", true],
+  ["Demote shade", false],
+  ["Promote plain", false],
+] as const)("respects World War restrictions on %s confirmations", (name, locked) => {
+  let activeWorldWarId: string | undefined;
+  mockUserContextValue(() => ({
+    data: { userId: "leader", isOutlaw: true, activeWorldWarId },
+  }));
+  Object.assign(client.api.clan, {
+    get: {
+      useQuery: () => ({
+        data: {
+          leaderId: "leader",
+          coLeader1: "deputy",
+          assassin1: "shade",
+          village: { type: "HIDEOUT" },
+          members: ["deputy", "shade", "plain"].map((id) => ({
+            ...member(id, id),
+            isOutlaw: true,
+          })),
+        },
+      }),
+    },
+  });
+  const members = () => <ClanMembers userId="leader" clanId="clan" />;
+  const view = render(members());
+  const button = () => view.getByRole("button", { name });
+  fireEvent.click(button());
+  expect(view.getByRole("dialog")).toBeTruthy();
+  activeWorldWarId = "world";
+  view.rerender(members());
+  expect(button().hasAttribute("disabled")).toBe(locked);
+  expect(view.queryByRole("dialog") === null).toBe(locked);
+  activeWorldWarId = undefined;
+  view.rerender(members());
+  expect(button().hasAttribute("disabled")).toBe(false);
+  expect(view.queryByRole("dialog") === null).toBe(locked);
+});

@@ -63,6 +63,24 @@ describe("canAccessStructure", () => {
     }
   });
 
+  it("keeps an ally's arena open when the visitor supports the other side in a village war", () => {
+    const host = sectorVillage({ status: "ALLY", route: "/battlearena" });
+    const visitor = {
+      ...user("guest", 20),
+      activeWars: [
+        {
+          type: "VILLAGE_WAR",
+          status: "ACTIVE",
+          attackerVillageId: "attacker",
+          defenderVillageId: "host",
+          warAllies: [{ villageId: "guest", supportVillageId: "attacker" }],
+        },
+      ],
+    };
+    expect(canAccessStructure(visitor, undefined, host)).toBe(true);
+    expect(canAccessStructure(visitor, "/battlearena", host)).toBe(true);
+  });
+
   it("treats a user without a village as unrelated", () => {
     const village = sectorVillage({ status: "ALLY" });
     expect(canAccessStructure(user(null, null), "/bank", village)).toBe(false);

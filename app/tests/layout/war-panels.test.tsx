@@ -1,13 +1,7 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  setSystemTime,
-  vi,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as navigation from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -29,7 +23,6 @@ import { AUTO_WAKE_MESSAGE, actionStatusMessage } from "@/libs/actionReadiness";
 import type { UserWithRelations } from "@/routers/profile";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
-import { SimpleObjective } from "@/validators/objectives";
 import type { UserDeltaResponse } from "@/validators/userCache";
 import { defaultWarRules } from "@/validators/war";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -38,7 +31,10 @@ import { mockUserContextValue } from "../setup/userContext";
 import { controllableMutation, stubSelect } from "./helpers/warUi";
 
 type ObjectiveInfo = NonNullable<RouterOutputs["war"]["getObjectiveWarInfo"]>;
-type MutationResult = UserDeltaResponse & { battleId?: string };
+type MutationResult = UserDeltaResponse & {
+  battleId?: string;
+  battle?: { id: string };
+};
 type PollInterval = (query: {
   state: { data?: ObjectiveInfo | null };
 }) => number | false;
@@ -49,17 +45,25 @@ const start = mutation();
 const finish = mutation();
 const cancel = mutation();
 const attack = mutation();
+const loadBattle = vi.fn();
 const camp = mutation();
+const decryptCypher = mutation();
+const joinCypher = mutation();
+const leaveCypher = mutation();
+const startCypher = mutation();
 const convert = mutation();
 const objectiveRefetch = vi.fn(async () => {});
 const activeWarsRefetch = vi.fn(async () => {});
 const claimRefetch = vi.fn(async () => {});
 const campRefetch = vi.fn(async () => {});
+const cypherRefetch = vi.fn(async () => {});
 const invalidateObjective = vi.fn(async () => {});
 const invalidateWars = vi.fn(async () => {});
 const invalidateClaims = vi.fn(async () => {});
+const invalidateCyphers = vi.fn(async () => {});
 const invalidateUser = vi.fn(async () => {});
-const updateUser = vi.fn(async (_patch: unknown) => {});
+const updateUser = vi.fn(async (_patch: unknown) => true);
+let cache: QueryClient;
 const router = testRouter("war-panels");
 const NOW = Date.UTC(2026, 9, 1, 12);
 let timeDiff: number;
@@ -77,6 +81,10 @@ let wars: {
 let mercenaries: RouterOutputs["war"]["getMercenaries"];
 let claims: RouterOutputs["war"]["getWarPointClaims"];
 let camps: RouterOutputs["war"]["getWarCampNotices"];
+let cyphers: RouterOutputs["war"]["getWarCypherNotices"];
+const setCyphers = vi.fn((_input: undefined, data: typeof cyphers) => {
+  cyphers = data;
+});
 let claimError: Error | null;
 
 const makeInfo = (): ObjectiveInfo => ({
@@ -109,6 +117,10 @@ const makeInfo = (): ObjectiveInfo => ({
     defenderWarHealthMax: 10000,
     warAllies: [],
     warMercenaries: [],
+    participants: [],
+    warObjectives: [],
+    winnerVillage: null,
+    winnerVillageId: null,
     objectiveState: {
       attackerEspionage: WAR_ESPIONAGE_TARGET,
       defenderEspionage: 0,
@@ -126,12 +138,12 @@ const makeInfo = (): ObjectiveInfo => ({
     {
       questId: "quest-1",
       name: "Weaken the shrine",
-      objective: SimpleObjective.parse({
+      objective: {
         id: "objective-1",
         task: "sabotage",
         durationSeconds: 30,
         value: 100,
-      }),
+      },
     },
   ],
   camps: [20, 30].map((sector) => ({
@@ -144,14 +156,25 @@ const makeInfo = (): ObjectiveInfo => ({
     attackerScore: 10,
     defenderScore: 5,
     resolvedAt: null,
+    scores: [],
   })),
+  cypherHunts: [],
+  cypherTeams: [],
+  canDecrypt: false,
+  userCypherTeamId: null,
+  dailyKills: {},
+  isPartialFirstDay: false,
+  nextResetAt: new Date(NOW + 86_400_000),
+  viewerParticipant: null,
   contributions: [],
   combatContributions: [],
   attempt: null,
 });
 
 const RouterProvider = ({ children }: { children: ReactNode }) => (
-  <AppRouterContext.Provider value={router}>{children}</AppRouterContext.Provider>
+  <QueryClientProvider client={cache}>
+    <AppRouterContext.Provider value={router}>{children}</AppRouterContext.Provider>
+  </QueryClientProvider>
 );
 /** Renders under the app router; `rerender` keeps the provider, so the tree stays mounted. */
 const mount = (children: ReactNode) => render(children, { wrapper: RouterProvider });
@@ -162,6 +185,25 @@ const advance = (ms: number) =>
   act(() => {
     vi.advanceTimersByTime(ms);
   });
+const makeCypherHunt = () => ({
+  id: "hunt-1",
+  warId: "war-1",
+  startsAt: new Date(NOW - 10_000),
+  endsAt: new Date(NOW + 60_000),
+  target: 30,
+  ownProgress: 30,
+  activeTeamCount: 0,
+  enemyProgress: 12,
+  decryptedAt: null,
+  enemyDecrypted: false,
+  sector: null,
+  ownBossMaxHealth: 20000,
+  ownBossCurrentHealth: 20000,
+  enemyBossMaxHealth: 20000,
+  enemyBossCurrentHealth: 20000,
+  winnerVillageId: null,
+  resolvedAt: null,
+});
 const readyAttempt = (endsAt = new Date(NOW - 1000).toISOString()) => ({
   id: "attempt-1",
   warId: "war-1",
@@ -178,13 +220,12 @@ const readyAttempt = (endsAt = new Date(NOW - 1000).toISOString()) => ({
 beforeEach(() => {
   vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
     prepareCombatEntry: vi.fn(),
-    loadBattle: vi.fn(),
+    loadBattle,
   });
   vi.spyOn(navigation, "useRouter").mockReturnValue(router);
   installBrowserGlobals({ resizeObserver: true });
   vi.clearAllMocks();
-  vi.useFakeTimers();
-  setSystemTime(NOW);
+  vi.useFakeTimers({ now: NOW });
   timeDiff = 0;
   user = {
     userId: "ninja",
@@ -192,12 +233,14 @@ beforeEach(() => {
     sector: 20,
   } as NonNullable<UserWithRelations>;
   info = makeInfo();
+  cache = new QueryClient();
   objectiveError = null;
   claimError = null;
   isPending = false;
   claims = [];
   mercenaries = { canHire: false, roster: [] };
   camps = [];
+  cyphers = [];
   wars = [
     {
       id: "war-1",
@@ -212,6 +255,11 @@ beforeEach(() => {
         getObjectiveWarInfo: { invalidate: invalidateObjective },
         getActiveWars: { invalidate: invalidateWars },
         getWarPointClaims: { invalidate: invalidateClaims },
+        getWarCypherNotices: {
+          invalidate: invalidateCyphers,
+          getData: () => cyphers,
+          setData: setCyphers,
+        },
       },
       profile: { getUser: { invalidate: invalidateUser } },
     }),
@@ -222,6 +270,7 @@ beforeEach(() => {
       acceptMercenary: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
       leaveMercenary: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
       getObjectiveWarInfo: {
+        _def: () => ({ path: ["war", "getObjectiveWarInfo"] }),
         useQuery: vi.fn(
           (_input: unknown, options: { refetchInterval: PollInterval }) => {
             pollInterval = options.refetchInterval;
@@ -245,10 +294,17 @@ beforeEach(() => {
         useQuery: () => ({ data: claims, error: claimError, refetch: claimRefetch }),
       },
       getWarCampNotices: { useQuery: () => ({ data: camps, refetch: campRefetch }) },
+      getWarCypherNotices: {
+        useQuery: () => ({ data: cyphers, refetch: cypherRefetch }),
+      },
       startWarMission: start,
       completeWarMission: finish,
       cancelWarMission: cancel,
       attackWarCamp: camp,
+      decryptCypherHunt: decryptCypher,
+      joinCypherQueue: joinCypher,
+      leaveCypherQueue: leaveCypher,
+      startCypherBattle: startCypher,
       convertWarPoints: convert,
     },
     profile: { searchUsers: { useQuery: () => ({ data: [] }) } },
@@ -275,6 +331,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  cache.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -350,6 +407,10 @@ describe("war field objectives", () => {
       losses: 0,
     }));
     const view = mount(<ObjectiveWarPanel warId="war-1" />);
+    expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
+      { warId: "war-1" },
+      expect.anything(),
+    );
     openTab(view, "Contributions");
     for (const table of view.getAllByRole("table")) {
       const [masked, own] = within(table).getAllByRole("row").slice(1);
@@ -375,7 +436,7 @@ describe("war field objectives", () => {
     expect(
       view.getByText(/Each guardian win removes 111 shrine health/).textContent,
     ).toContain("only to the ninja who destroys it: up to 2,222.");
-    openTab(view, /Camps/);
+    openTab(view, /Events/);
     expect(view.getByText(/no personal war points/).textContent).toContain(
       "deals 333 townhall damage",
     );
@@ -399,7 +460,7 @@ describe("war field objectives", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(query).not.toHaveBeenCalled();
     expect(activeWarsQuery).toHaveBeenLastCalledWith(
-      { villageId: "own" },
+      { villageId: "own", isSummary: true },
       expect.objectContaining({ refetchInterval: 60_000 }),
     );
     expect(activeWarsRefetch).not.toHaveBeenCalled();
@@ -407,7 +468,7 @@ describe("war field objectives", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(activeWarsQuery).toHaveBeenLastCalledWith(
-      { villageId: "own" },
+      { villageId: "own", isSummary: true },
       expect.objectContaining({ refetchInterval: 10_000 }),
     );
     expect(activeWarsRefetch).toHaveBeenCalledTimes(1);
@@ -415,7 +476,10 @@ describe("war field objectives", () => {
     expect(
       within(dialog).getAllByRole("region", { name: "War objectives" }),
     ).toHaveLength(1);
-    expect(query).toHaveBeenCalledWith({ warId: "war-1" }, expect.anything());
+    expect(query).toHaveBeenCalledWith(
+      { warId: "war-1", isFieldView: true },
+      expect.anything(),
+    );
     expect(view.queryByRole("tab", { name: "Contributions" })).toBeNull();
     expect(view.queryByText("Townhall health")).toBeNull();
     expect(
@@ -428,7 +492,7 @@ describe("war field objectives", () => {
     expect(view.queryByRole("region", { name: "War objectives" })).toBeNull();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(activeWarsQuery).toHaveBeenLastCalledWith(
-      { villageId: "own" },
+      { villageId: "own", isSummary: true },
       expect.objectContaining({ refetchInterval: 60_000 }),
     );
   });
@@ -449,7 +513,14 @@ describe("war field objectives", () => {
   });
 
   it("keeps caravans accessible without a war and labels war updates in the menu", () => {
-    camps = [{ id: "open", sector: 20, endsAt: new Date(NOW + 60_000) }];
+    camps = [
+      {
+        id: "open",
+        sector: 20,
+        endsAt: new Date(NOW + 60_000),
+        warType: "VILLAGE_WAR",
+      },
+    ];
     const view = mount(<WarFieldActions includeCaravans />);
     expect(view.getByText("1 update · View war objectives")).toBeDefined();
     wars = [];
@@ -472,14 +543,14 @@ describe("war field objectives", () => {
       target: { value: "war-2" },
     });
     expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
-      { warId: "war-2" },
+      { warId: "war-2", isFieldView: true },
       expect.anything(),
     );
     expect(view.getAllByRole("region", { name: "War objectives" })).toHaveLength(1);
     wars = [wars[0]!];
     view.rerender(<WarFieldActions />);
     expect(client.api.war.getObjectiveWarInfo.useQuery).toHaveBeenLastCalledWith(
-      { warId: "war-1" },
+      { warId: "war-1", isFieldView: true },
       expect.anything(),
     );
     expect(view.queryByRole("combobox")).toBeNull();
@@ -508,15 +579,28 @@ describe("war field objectives", () => {
     timeDiff = 5000;
     user.warMission = readyAttempt(new Date(NOW - 3000).toISOString());
     camps = [
-      { id: "expired", sector: 10, endsAt: new Date(NOW - 6000) },
-      { id: "open", sector: 20, endsAt: new Date(NOW + 60_000) },
+      {
+        id: "expired",
+        sector: 10,
+        endsAt: new Date(NOW - 6000),
+        warType: "VILLAGE_WAR",
+      },
+      {
+        id: "open",
+        sector: 20,
+        endsAt: new Date(NOW + 60_000),
+        warType: "VILLAGE_WAR",
+      },
     ];
     const view = mount(<WarFieldActions />);
     expect(view.getByRole("button", { name: "War, 1 update" })).toBeDefined();
     advance(3000);
-    expect(campRefetch).toHaveBeenCalledTimes(1);
+    expect(campRefetch).not.toHaveBeenCalled();
+    expect(cypherRefetch).not.toHaveBeenCalled();
     expect(view.getByRole("button", { name: "War, 2 updates" })).toBeDefined();
     advance(63_000);
+    expect(campRefetch).toHaveBeenCalledTimes(1);
+    expect(cypherRefetch).toHaveBeenCalledTimes(1);
     expect(view.getByRole("button", { name: "War, 1 update" })).toBeDefined();
     expect(client.api.war.getObjectiveWarInfo.useQuery).not.toHaveBeenCalled();
     user.warMission = { ...user.warMission, warId: "unrelated" };
@@ -548,7 +632,7 @@ describe("war field objectives", () => {
     expect(pollInterval({ state: { data: info } })).toBe(false);
   });
 
-  it("unlocks mission completion at its server-time boundary and refreshes eligibility", () => {
+  it("unlocks mission completion locally and refreshes eligibility on claim", async () => {
     timeDiff = 5000;
     info!.attempt = readyAttempt(new Date(NOW - 3000).toISOString());
     const view = mount(<ObjectiveWarPanel warId="war-1" />);
@@ -560,7 +644,7 @@ describe("war field objectives", () => {
     advance(1999);
     expect(objectiveRefetch).not.toHaveBeenCalled();
     advance(1001);
-    expect(objectiveRefetch).toHaveBeenCalledTimes(1);
+    expect(objectiveRefetch).not.toHaveBeenCalled();
     expect(view.getByText(/Ready to complete/)).toBeDefined();
     fireEvent.click(view.getByRole("button", { name: "Complete mission" }));
     expect(finish.mutate).toHaveBeenCalledWith({ attemptId: "attempt-1" });
@@ -568,7 +652,103 @@ describe("war field objectives", () => {
       (view.getByRole("button", { name: "Completing..." }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+    await act(() =>
+      finish.respond({
+        success: true,
+        message: "Mission complete",
+        userPatch: { warMission: null },
+      }),
+    );
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    expect(invalidateWars).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["townhall", "field"])(
+    "patches confirmed starts and cancellations without rereading the %s panel",
+    async (location) => {
+      const isFieldView = location === "field";
+      const query = client.api.war.getObjectiveWarInfo;
+      const full = getQueryKey(query, { warId: "war-1" }, "query");
+      const field = getQueryKey(query, { warId: "war-1", isFieldView: true }, "query");
+      const [active, sibling] = isFieldView ? [field, full] : [full, field];
+      cache.setQueryData(active, info);
+      cache.setQueryData(sibling, info, { updatedAt: NOW - 1000 });
+      const read = vi.fn(async () => info);
+      Object.assign(query, {
+        useQuery: (input: { warId: string; isFieldView?: boolean }, options: object) =>
+          useQuery({
+            queryKey: getQueryKey(query, input, "query"),
+            queryFn: read,
+            ...options,
+          }),
+      });
+      const view = mount(<ObjectiveWarPanel warId="war-1" isFieldView={isFieldView} />);
+      openTab(view, "Missions");
+      fireEvent.click(view.getByRole("button", { name: "Start sabotage" }));
+      const attempt = readyAttempt(new Date(NOW + 60_000).toISOString());
+      await act(() =>
+        start.respond({
+          success: true,
+          message: "Mission started",
+          userPatch: { warMission: attempt },
+        }),
+      );
+      expect(cache.getQueryData(active)).toEqual({ ...info, attempt });
+      expect(cache.getQueryState(sibling)).toMatchObject({
+        isInvalidated: true,
+        dataUpdatedAt: NOW - 1000,
+      });
+      fireEvent.click(view.getByRole("button", { name: "Cancel mission" }));
+      await act(() =>
+        cancel.respond({
+          success: true,
+          message: "Mission cancelled",
+          userPatch: { warMission: null },
+        }),
+      );
+      expect(view.queryByRole("button", { name: "Cancel mission" })).toBeNull();
+      expect(cache.getQueryData(active)).toEqual(info);
+      expect(cache.getQueryState(active)?.isInvalidated).toBe(false);
+      expect(read).not.toHaveBeenCalled();
+      expect(invalidateObjective).not.toHaveBeenCalled();
+      expect(invalidateWars).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["panel", "other tab", "profile"])(
+    "reconciles the attempt after a newer read from the %s",
+    async (changed) => {
+      const query = client.api.war.getObjectiveWarInfo;
+      const field = getQueryKey(query, { warId: "war-1", isFieldView: true }, "query");
+      const full = getQueryKey(query, { warId: "war-1" }, "query");
+      cache.setQueryData(field, info, { updatedAt: NOW - 1000 });
+      const view = mount(<ObjectiveWarPanel warId="war-1" isFieldView />);
+      openTab(view, "Missions");
+      fireEvent.click(view.getByRole("button", { name: "Start sabotage" }));
+      if (changed === "profile") updateUser.mockResolvedValueOnce(false);
+      else
+        cache.setQueryData(changed === "panel" ? field : full, {
+          ...info,
+          attempt: readyAttempt(),
+        });
+      const before = cache.getQueryData(field);
+      await act(() =>
+        start.respond({
+          success: true,
+          message: "Mission started",
+          userPatch: { warMission: { ...readyAttempt(), id: "superseded" } },
+        }),
+      );
+      expect(cache.getQueryData(field)).toBe(before);
+      expect(cache.getQueryState(field)?.isInvalidated).toBe(true);
+      if (changed === "other tab") {
+        expect(cache.getQueryData<ObjectiveInfo>(full)?.attempt).toEqual(
+          readyAttempt(),
+        );
+        expect(cache.getQueryState(full)?.isInvalidated).toBe(true);
+      }
+    },
+  );
 
   it.each([
     { villageId: "own", side: "own", destination: "Enemy village", sector: 20 },
@@ -580,19 +760,7 @@ describe("war field objectives", () => {
     (fixture) => {
       user.villageId = fixture.villageId;
       info!.war.objectiveState!.attackerEspionage = 0;
-      info!.war.warAllies = [
-        {
-          id: "ally-1",
-          warId: "war-1",
-          villageId: "ally",
-          supportVillageId: fixture.side,
-          tokensPaid: 0,
-          acceptedAt: new Date(NOW),
-          joinedAt: new Date(NOW),
-          endedAt: null,
-          activeVillageId: "ally",
-        },
-      ];
+      info!.war.warAllies = [{ villageId: "ally", supportVillageId: fixture.side }];
       const view = mount(<ObjectiveWarPanel warId="war-1" />);
       openTab(view, "Missions");
       expect(
@@ -693,6 +861,8 @@ describe("war field objectives", () => {
     expect(cancel.mutate).toHaveBeenCalledWith({ attemptId: "attempt-1" });
     await act(() => cancel.respond({ success: true, message: "Mission cancelled" }));
     expect(view.getByRole("status").textContent).toBe("Mission cancelled");
+    // A stale cancellation succeeds without confirming a change to the attempt.
+    expect(invalidateWars).toHaveBeenCalledTimes(1);
   });
 
   it("offers local guardian and camp battles while remote sectors require travel", async () => {
@@ -719,20 +889,23 @@ describe("war field objectives", () => {
     let publishUser: () => void = () => {};
     updateUser.mockImplementationOnce(
       () =>
-        new Promise<void>((resolve) => {
-          publishUser = resolve;
+        new Promise<boolean>((resolve) => {
+          publishUser = () => resolve(true);
         }),
     );
     let response: Promise<void>;
+    const battle = { id: "battle-1" };
     act(() => {
       response = attack.respond({
         success: true,
         message: "Battle ready",
-        battleId: "battle-1",
+        battleId: battle.id,
+        battle,
       });
     });
+    expect(loadBattle).toHaveBeenCalledWith(battle.id, battle);
     expect(updateUser).toHaveBeenCalledWith(
-      { success: true, message: "Battle ready", battleId: "battle-1" },
+      { success: true, message: "Battle ready", battleId: battle.id, battle },
       { revision: 7, refetch: false },
     );
     expect(routing.pushToCombat).not.toHaveBeenCalled();
@@ -744,7 +917,12 @@ describe("war field objectives", () => {
       expect.objectContaining({ push: router.push }),
       "battle-1",
     );
-    openTab(view, /^Camps/);
+    openTab(view, /^Events/);
+    expect(
+      view.getByText(
+        /War events alternate between a 1-hour War Camp and a 1-hour Cypher Hunt, with the next event opening 4 hours after the previous one closes\./,
+      ),
+    ).toBeDefined();
     const localCamp = within(
       view.getByRole("heading", { name: "War camp · Sector 20" }).parentElement!
         .parentElement!,
@@ -777,7 +955,7 @@ describe("war field objectives", () => {
       (view.getByRole("button", { name: "Start sabotage" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    openTab(view, /^Camps/);
+    openTab(view, /^Events/);
     expect(
       view
         .getAllByRole("button", { name: "Attack war camp" })
@@ -792,9 +970,166 @@ describe("war field objectives", () => {
         .disabled,
     ).toBe(true);
   });
+
+  it("renders Cypher Hunt encryption, Kage/Elder Decrypt gating, and group boss lobbies", async () => {
+    info!.camps = [];
+    info!.canDecrypt = false;
+    info!.cypherHunts = [makeCypherHunt()];
+    const view = mount(<ObjectiveWarPanel warId="war-1" />);
+    openTab(view, /^Events/);
+    expect(view.getByText(/30 \/ 30 \(100%\)/)).toBeDefined();
+    expect(view.queryByRole("button", { name: "Decrypt" })).toBeNull();
+    expect(
+      view.getByText(/Waiting for your Kage or an Elder to decrypt/),
+    ).toBeDefined();
+
+    // Leader sees Decrypt button
+    info!.canDecrypt = true;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    fireEvent.click(view.getByRole("button", { name: "Decrypt" }));
+    expect(decryptCypher.mutate).toHaveBeenCalledWith({ huntId: "hunt-1" });
+    await act(() =>
+      decryptCypher.respond({
+        success: true,
+        message: "Cypher decrypted! Travel to Sector 20 to challenge the boss.",
+      }),
+    );
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    expect(invalidateCyphers).toHaveBeenCalledTimes(1);
+
+    // Once decrypted, participants see boss HP bar and group lobby controls
+    const hunt = info!.cypherHunts[0]!;
+    hunt.decryptedAt = new Date(NOW - 5_000);
+    hunt.sector = 20;
+    hunt.ownBossCurrentHealth = 12500;
+    const limit = defaultWarRules.cypherHuntMaxConcurrentTeams;
+    hunt.activeTeamCount = limit;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    const create = view.getByRole("button", { name: "Create boss group" });
+    expect(create.hasAttribute("disabled")).toBe(true);
+    expect(view.getByText(`Active boss groups (${limit} / ${limit})`)).toBeDefined();
+    expect(view.queryByRole("button", { name: "Join group" })).toBeNull();
+
+    hunt.activeTeamCount = 1;
+    info!.cypherTeams = [
+      {
+        id: "team-1",
+        attackerEntityId: "hunt-1",
+        raidMaxPlayers: 3,
+        createdAt: new Date(NOW - defaultWarRules.cypherHuntLobbySeconds * 1000),
+        queue: [{ user: { username: "Ninja" } }],
+      },
+    ];
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(create.hasAttribute("disabled")).toBe(false);
+    invalidateObjective.mockClear();
+    fireEvent.click(view.getByRole("button", { name: "Join group" }));
+    expect(joinCypher.mutate).toHaveBeenCalledWith({
+      huntId: "hunt-1",
+      teamId: "team-1",
+    });
+    const joined = {
+      success: true,
+      message: "Joined",
+      userPatch: { status: "QUEUED" as const },
+    };
+    await act(() => joinCypher.respond(joined));
+    expect(updateUser).toHaveBeenCalledWith(joined, { revision: 7 });
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    expect(invalidateWars).not.toHaveBeenCalled();
+
+    info!.userCypherTeamId = "team-1";
+    timeDiff = 5_000;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(view.getByText(/12,500 \/ 20,000/)).toBeDefined();
+    const startBattle = view.getByRole("button", { name: "Start battle" });
+    expect(startBattle.hasAttribute("disabled")).toBe(true);
+    info!.cypherTeams[0]!.raidMaxPlayers = 1;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(startBattle.hasAttribute("disabled")).toBe(false);
+    info!.cypherTeams[0]!.raidMaxPlayers = 3;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    advance(4_999);
+    expect(startBattle.hasAttribute("disabled")).toBe(true);
+    advance(1_001);
+    expect(objectiveRefetch).not.toHaveBeenCalled();
+    expect(startBattle.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(startBattle);
+    expect(startCypher.mutate).toHaveBeenCalledWith({
+      teamId: "team-1",
+      originSocketId: undefined,
+    });
+    await act(() =>
+      startCypher.respond({ success: false, message: "Group roster changed" }),
+    );
+    info!.war.combatStartedAt = new Date(NOW + 60_000);
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(startBattle.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "Leave group" }));
+    expect(leaveCypher.mutate).toHaveBeenCalled();
+    invalidateObjective.mockClear();
+    view.rerender(<ObjectiveWarPanel warId="war-2" />);
+    const left = {
+      success: true,
+      message: "Left",
+      userPatch: { status: "AWAKE" as const },
+    };
+    await act(() => leaveCypher.respond(left));
+    expect(updateUser).toHaveBeenCalledWith(left, { revision: 7 });
+    expect(invalidateObjective).toHaveBeenCalledWith({ warId: "war-1" });
+    expect(invalidateWars).not.toHaveBeenCalled();
+  });
 });
 
 describe("war dashboard updates", () => {
+  it("removes only the cached hunt that the panel saw end early", () => {
+    const hunt = { ...makeCypherHunt(), decryptedAt: new Date(NOW - 5000), sector: 20 };
+    cyphers = [
+      { ...hunt, warType: "VILLAGE_WAR" },
+      { ...makeCypherHunt(), id: "hunt-2", warType: "WORLD_WAR" },
+    ];
+    info!.cypherHunts = [hunt];
+    const view = mount(<ObjectiveWarPanel warId="war-1" />);
+    expect(setCyphers).not.toHaveBeenCalled();
+    info!.cypherHunts = [
+      { ...hunt, resolvedAt: new Date(NOW), winnerVillageId: "enemy" },
+    ];
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(setCyphers).toHaveBeenCalledTimes(1);
+    expect(invalidateCyphers).not.toHaveBeenCalled();
+    view.rerender(<WarDashboardNotices />);
+    expect(view.queryByRole("link", { name: "Travel to boss" })).toBeNull();
+    expect(view.getByRole("link", { name: "View Cypher Hunt" })).toBeDefined();
+  });
+
+  it("hides a cached Cypher Boss when returning at the server deadline", () => {
+    timeDiff = 5000;
+    cyphers = [
+      {
+        ...makeCypherHunt(),
+        warType: "VILLAGE_WAR",
+        sector: 20,
+        endsAt: new Date(NOW - 3000),
+      },
+    ];
+    const view = mount(<WarDashboardNotices />);
+    expect(
+      view.getByRole("link", { name: "Travel to boss" }).getAttribute("href"),
+    ).toBe("/travel?sector=20");
+    view.unmount();
+    advance(2000);
+    const returned = mount(<WarDashboardNotices />);
+    expect(returned.queryByRole("link", { name: "Travel to boss" })).toBeNull();
+    expect(returned.queryByText("War updates")).toBeNull();
+
+    cyphers = [...cyphers, { ...makeCypherHunt(), id: "hunt-2", warType: "WORLD_WAR" }];
+    returned.rerender(<WarDashboardNotices />);
+    expect(returned.getByRole("link", { name: "View Cypher Hunt" })).toBeDefined();
+    expect(returned.queryByRole("link", { name: "Travel to boss" })).toBeNull();
+    expect(cypherRefetch).not.toHaveBeenCalled();
+  });
+
   it("retries failed notices and refreshes camps and claims at their server deadline", () => {
     claimError = new Error("Unavailable");
     const view = mount(<WarDashboardNotices />);
@@ -806,7 +1141,14 @@ describe("war dashboard updates", () => {
     expect(campRefetch).toHaveBeenCalledTimes(1);
     claimError = null;
     timeDiff = 5000;
-    camps = [{ id: "camp-20", sector: 20, endsAt: new Date(NOW - 3000) }];
+    camps = [
+      {
+        id: "camp-20",
+        sector: 20,
+        endsAt: new Date(NOW - 3000),
+        warType: "VILLAGE_WAR",
+      },
+    ];
     view.rerender(<WarDashboardNotices />);
     expect(
       view.getByRole("link", { name: "Travel to camp" }).getAttribute("href"),

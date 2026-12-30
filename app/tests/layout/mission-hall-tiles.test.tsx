@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import * as QuestStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Image from "@/layout/Image";
+import * as Link from "@/layout/Link";
 import MissionHall from "@/layout/MissionHall";
 import * as MissionPicker from "@/layout/MissionPicker";
 import { mockUserContextValue } from "../setup/userContext";
@@ -94,15 +95,14 @@ beforeEach(() => {
     updateQuestStart: vi.fn(),
   } as never);
   // PvP mission descriptions read the profile for Quick PvP eligibility.
-  mockUserContextValue({
-    prepareUserUpdate: () => 1,
-    updateUser: vi.fn(),
-    timeDiff: 0,
-  } as never);
+  mockUserContextValue({ data: user(), timeDiff: 0 });
+  vi.spyOn(Link, "default").mockImplementation(({ href, children }) => (
+    <a href={String(href)}>{children}</a>
+  ));
   Object.assign(vi.spyOn(client, "api" as never), {
-    territoryWar: { getNotice: { useQuery: () => ({ data: undefined }) } },
     travel: { getVillageInSector: { useQuery: () => ({}) } },
-    quickPvp: { status: { useQuery: () => ({ data: undefined }) } },
+    quickPvp: { status: { useQuery: () => ({ data: { enabled: false } }) } },
+    territoryWar: { getNotice: { useQuery: () => ({ data: undefined }) } },
     quests: {
       missionHall: { useQuery: () => ({ data: hallData }) },
       startRandom: { useMutation: () => ({ isPending: false }) },
@@ -176,10 +176,13 @@ describe("Mission Hall tiles", () => {
       cleanup();
       return text;
     };
-    expect(confirmation([{ task: "pvp_kills" }])).toContain(
-      "Win in the War-Torn Battleground",
-    );
-    expect(confirmation([{ task: "arena_kills" }])).not.toContain("War-Torn Battleground");
+    const pvp = confirmation([{ task: "pvp_kills" }]);
+    const arena = confirmation([{ task: "arena_kills" }]);
+    expect(pvp).toContain("Win in the War-Torn Battleground");
+    for (const location of ["War-Torn Battleground", "Territory War"]) {
+      expect(pvp).toContain(location);
+      expect(arena).not.toContain(location);
+    }
   });
 
   it("limits medical tiles to the letter ranks a player can take", () => {

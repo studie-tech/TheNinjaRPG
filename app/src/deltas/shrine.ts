@@ -191,56 +191,28 @@ export const getJoinShrineBattleUserUpdate = ({
   userPatch: requiresUserRefresh ? undefined : { status: "QUEUED" as const },
 });
 
-/**
- * Project awake status with loaded shrine battles only after one confirmed wake on a settled
- * profile.
- */
+/** Project a confirmed wake and remove a village alert only when its lobby was deleted. */
 export const getShrineQueueWakeUserUpdate = ({
   requiresUserRefresh,
   wakeRowsAffected,
   user,
+  lobbyDeletion,
 }: {
   requiresUserRefresh: boolean;
   wakeRowsAffected: number;
   user: NonNullable<NonNullable<Awaited<ReturnType<typeof fetchUpdatedUser>>>["user"]>;
+  lobbyDeletion?: { id: string; rowsAffected: number };
 }) => ({
   userPatch:
     !requiresUserRefresh && wakeRowsAffected === 1
       ? {
           status: "AWAKE" as const,
-          shrineBattles: (user as NonNullable<UserWithRelations>).shrineBattles ?? [],
-        }
-      : undefined,
-});
-
-/**
- * Project awake status after a confirmed exit and remove an empty battle only after its
- * deletion succeeds. Unsettled state or unconfirmed writes require reconciliation.
- */
-export const getLeftShrineBattleUserUpdate = ({
-  requiresUserRefresh,
-  wakeRowsAffected,
-  remaining,
-  removedRowsAffected,
-  user,
-  inputShrineBattleId,
-}: {
-  requiresUserRefresh: boolean;
-  wakeRowsAffected: number;
-  remaining: number;
-  removedRowsAffected: number | undefined;
-  user: NonNullable<NonNullable<Awaited<ReturnType<typeof fetchUpdatedUser>>>["user"]>;
-  inputShrineBattleId: string;
-}) => ({
-  userPatch:
-    !requiresUserRefresh &&
-    wakeRowsAffected === 1 &&
-    (remaining > 0 || removedRowsAffected === 1)
-      ? {
-          status: "AWAKE" as const,
           shrineBattles: (
             (user as NonNullable<UserWithRelations>).shrineBattles ?? []
-          ).filter((entry) => remaining > 0 || entry.id !== inputShrineBattleId),
+          ).filter(
+            (entry) =>
+              lobbyDeletion?.rowsAffected !== 1 || entry.id !== lobbyDeletion.id,
+          ),
         }
       : undefined,
 });
