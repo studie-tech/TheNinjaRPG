@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import {
   type QuestHistory,
   quest,
@@ -11,6 +11,7 @@ import type { ResourceSite } from "@/libs/fieldResources";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import type { DrizzleClient } from "@/server/db";
 import { completedQuestHistoryRelation } from "@/server/utils/achievementObjectives";
+import { getUtcDayKey } from "@/utils/time";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /** Require the same published terrain, live economic definition, position and occupation at commit. */
@@ -136,3 +137,35 @@ export const listResourceDefinitions = (client: Pick<DrizzleClient, "query">) =>
     where: eq(quest.questType, "gathering"),
     orderBy: (table, { asc }) => [asc(table.name)],
   });
+
+/** Public item pages can name a current field collection without loading personal maps. */
+export const listManualResourceQuests = (
+  client: Pick<DrizzleClient, "query">,
+  itemId: string,
+) => {
+  const today = getUtcDayKey();
+  return client.query.quest.findMany({
+    columns: {
+      id: true,
+      name: true,
+      questType: true,
+      requiredVillage: true,
+      requiredLevel: true,
+      maxLevel: true,
+      gatheringRank: true,
+      petTaskMinutes: true,
+      retryDelay: true,
+      teamEnabled: true,
+      content: true,
+    },
+    with: { village: { columns: { name: true } } },
+    where: and(
+      eq(quest.questType, "gathering"),
+      eq(quest.hidden, false),
+      or(isNull(quest.startsAt), lte(quest.startsAt, today)),
+      or(isNull(quest.endsAt), gt(quest.endsAt, today)),
+      sql`JSON_CONTAINS(${quest.content}, JSON_QUOTE(${itemId}), '$.objectives[0].collectItemIds')`,
+    ),
+    orderBy: (table, { asc }) => [asc(table.name)],
+  });
+};

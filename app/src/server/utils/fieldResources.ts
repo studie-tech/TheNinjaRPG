@@ -1,17 +1,28 @@
 import alea from "alea";
-import { MAP_WORLD_COLUMNS, OverworldHabitats } from "@/drizzle/constants";
-import type { Quest, questHistory, UserData } from "@/drizzle/schema";
+import {
+  GATHERING_ITEM_DROP_CHANCES,
+  GATHERING_RANKS,
+  MAP_WORLD_COLUMNS,
+  OverworldHabitats,
+} from "@/drizzle/constants";
+import type { Item, Quest, questHistory, UserData } from "@/drizzle/schema";
 import {
   fieldObjective,
   type ResourceSite,
   resourceProfile,
 } from "@/libs/fieldResources";
+import { getGatheringRank } from "@/libs/gathering";
+import { isPetTaskContract } from "@/libs/pets/tasks";
+import { getQuestMaxLevel } from "@/libs/quest/availability";
+import { collapseRewards } from "@/libs/rewards";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { sectorGridPosition } from "@/libs/sector-map/world-grid";
+import { listManualResourceQuests } from "@/queries/fieldResources";
 import { listSectorMapForFetchPublishedSectorMaps } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import { habitatSectorPool } from "@/server/utils/sectorMap";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
+import { rewardPayloads } from "@/validators/rewardPackages";
 
 /**
  * Random collections form personal seams across suitable land. A completed receipt
@@ -165,3 +176,49 @@ export const nextFieldAttempt = (
   periodCompletes: previous?.periodCompletes ?? 0,
   periodStartAt: previous?.periodStartAt ?? null,
 });
+
+/** Show the field yield separately from a companion's final reward pool. */
+export const findManualResourceSources = async (
+  client: Pick<DrizzleClient, "query">,
+  item: Pick<Item, "id" | "canBeGathered" | "hidden" | "rarity">,
+) => {
+  if (item.hidden || !item.canBeGathered) return [];
+  const quests = await listManualResourceQuests(client, item.id);
+  return quests.flatMap((quest) => {
+    if (
+      !fieldObjective(quest)?.collectItemIds.includes(item.id) ||
+      (quest.requiredVillage && !quest.village)
+    )
+      return [];
+    const rank =
+      quest.gatheringRank && quest.gatheringRank !== "NONE"
+        ? quest.gatheringRank
+        : getGatheringRank(0);
+    // The objective's collected items and extra rewards require the player on site.
+    const reward = collapseRewards(rewardPayloads(quest.content.reward));
+    const direct = reward.reward_items.some(
+      (drop) => (drop.number ?? 100) > 0 && drop.ids?.includes(item.id),
+    );
+    const ids = reward.reward_gathering_items_ids;
+    const rolled =
+      reward.reward_gathering_items && (!ids.length || ids.includes(item.id));
+    const dispatchRank = isPetTaskContract(quest)
+      ? GATHERING_RANKS.slice(GATHERING_RANKS.indexOf(rank)).find(
+          (candidate) =>
+            direct ||
+            (rolled && GATHERING_ITEM_DROP_CHANCES[candidate][item.rarity] > 0),
+        )
+      : undefined;
+    return [
+      {
+        id: quest.id,
+        name: quest.name.trim(),
+        rank,
+        village: quest.village?.name,
+        minLevel: quest.requiredLevel,
+        maxLevel: getQuestMaxLevel(quest),
+        dispatchRank,
+      },
+    ];
+  });
+};

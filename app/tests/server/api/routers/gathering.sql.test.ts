@@ -16,7 +16,10 @@ import { Pusher } from "@/libs/pusher";
 import { updateUserDataForMoveInSector } from "@/queries/travel";
 import { appRouter } from "@/server/api/root";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
-import { resourceSectors } from "@/server/utils/fieldResources";
+import {
+  findManualResourceSources,
+  resourceSectors,
+} from "@/server/utils/fieldResources";
 import { upsertQuestEntry } from "@/server/utils/questAssignment";
 import {
   getSectorTileType,
@@ -150,6 +153,58 @@ describeWithDatabase("personal gathering", () => {
     const finish = { ...site, action: "finish" as const, timerId: start.timer.id };
     return { db, caller, site, timer: start.timer, finish, start };
   };
+  it("publishes only current field sources and uses final rewards for companion hints", async () => {
+    const db = await getTestDatabase();
+    const ore = {
+      id: itemId,
+      rarity: "EPIC" as const,
+      hidden: false,
+      canBeGathered: true,
+    };
+    const lookup = () => findManualResourceSources(db, ore);
+    expect(await findManualResourceSources(db, { ...ore, hidden: true })).toEqual([]);
+    expect(
+      await findManualResourceSources(db, { ...ore, canBeGathered: false }),
+    ).toEqual([]);
+    expect(await findManualResourceSources(db, { ...ore, id: "c_pper" })).toEqual([]);
+    const patch = (change: Partial<typeof quest.$inferInsert>) =>
+      db.update(quest).set(change).where(eq(quest.id, questId));
+    await patch({ petTaskMinutes: 1 });
+    expect(await lookup()).toMatchObject([{ rank: "D RANK", dispatchRank: undefined }]);
+    const original = await db.query.quest.findFirst({ where: eq(quest.id, questId) });
+    if (!original) throw new Error("Missing quest");
+    const content = original.content;
+    await patch({
+      content: {
+        ...content,
+        reward: QuestReward.parse({
+          reward_gathering_items: true,
+          reward_gathering_items_ids: ["other"],
+        }),
+      },
+    });
+    expect((await lookup())[0]?.dispatchRank).toBeUndefined();
+    await patch({
+      content: {
+        ...content,
+        reward: QuestReward.parse({
+          reward_gathering_items: true,
+          reward_gathering_items_ids: [itemId],
+        }),
+      },
+    });
+    expect((await lookup())[0]?.dispatchRank).toBe("C RANK");
+    await patch({ gatheringRank: "A RANK", petTaskMinutes: null });
+    expect(await lookup()).toMatchObject([{ rank: "A RANK", dispatchRank: undefined }]);
+    await patch({ petTaskMinutes: 2, hidden: true });
+    expect(await lookup()).toEqual([]);
+    await patch({ hidden: false, teamEnabled: true });
+    expect(await lookup()).toEqual([]);
+    await patch({ teamEnabled: false, startsAt: "2099-01-01" });
+    expect(await lookup()).toEqual([]);
+    await patch({ startsAt: null, endsAt: "2000-01-01" });
+    expect(await lookup()).toEqual([]);
+  });
   it("gives eligible collectors published directions and keeps hidden pin options with staff", async () => {
     const db = await getTestDatabase();
     const caller = callerForDatabase(appRouter, userId, db);
