@@ -4,6 +4,7 @@ import * as client from "@/app/_trpc/client";
 import type { ItemWithEffectsProps } from "@/layout/ItemWithEffects";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import * as UserContext from "@/utils/UserContext";
+import { RollRandomBloodline } from "@/validators/combat";
 
 const names = { useQuery: () => ({ data: [] }) };
 
@@ -160,4 +161,55 @@ it("shows instant timing per Jutsu effect and omits it for other content", () =>
     <ItemWithEffects item={content({ itemType: "WEAPON", effects })} hideImage />,
   );
   expect(view.queryByText("Instant:")).toBeNull();
+});
+
+const bloodlineConsumable = {
+  itemType: "CONSUMABLE",
+  preventBattleUsage: true,
+  destroyOnUse: true,
+  target: "SELF",
+  method: "SINGLE",
+  slot: "NONE",
+  inShop: false,
+  maxEquips: 0,
+  effects: [RollRandomBloodline.parse({ rank: "S", power: 1 })],
+  rarity: "LEGENDARY",
+  battleUsageType: "BOTH",
+  actionCostPerc: 1,
+  requiredLevel: 70,
+  repsCost: 60,
+  maxDurability: 100,
+  xpToLevel: 1000,
+};
+
+it("shows the outcome and risk of a roll instead of unused battle, shop or equip settings", () => {
+  const item = content(bloodlineConsumable);
+  const view = render(<ItemWithEffects item={item} hideImage />);
+  expect(rowText(view, "Rarity")).toBe("Rarity: Legendary");
+  expect(rowText(view, "Item type")).toBe("Item type: Consumable");
+  expect(view.getByText("1% chance of a random S-rank bloodline.")).toBeTruthy();
+  expect(view.getByText(/successful roll replaces/)).toBeTruthy();
+  expect(view.getByText(/even if the roll fails/)).toBeTruthy();
+  expect(view.container.textContent).not.toMatch(
+    /Required Level|Shop Price|Battle Type|Action Usage|Durability|XP Per Level|Rounds|Equip/,
+  );
+  view.rerender(<ItemWithEffects item={item} hideData hideImage />);
+  expect(rowText(view, "Rarity")).toBeNull();
+  expect(view.getByText(/1% chance/)).toBeTruthy();
+  view.rerender(<ItemWithEffects item={item} hideEffects hideImage />);
+  expect(view.queryByText(/1% chance/)).toBeNull();
+  expect(rowText(view, "Rarity")).toBe("Rarity: Legendary");
+});
+
+it.each([
+  { inShop: true },
+  { preventBattleUsage: false },
+  { maxEquips: 1 },
+  { effects: [] },
+  { effects: [...bloodlineConsumable.effects, { type: "heal", power: 20 }] },
+])("keeps the full item card when roll-only rules do not apply (%o)", (change) => {
+  const item = content({ ...bloodlineConsumable, ...change });
+  const view = render(<ItemWithEffects item={item} hideImage />);
+  expect(rowText(view, "Required Level")).toBe("Required Level: 70");
+  expect(rowText(view, "Shop Price:")).toContain("60 reputation points");
 });

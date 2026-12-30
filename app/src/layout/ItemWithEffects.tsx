@@ -29,6 +29,7 @@ import {
 import ContentImage from "@/layout/ContentImage";
 import DurabilityBar from "@/layout/DurabilityBar";
 import ElementImage from "@/layout/ElementImage";
+import { BloodlineWarning } from "@/layout/items/ConsumeItemButton";
 import Link from "@/layout/Link";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { getPotencyDescription, POTENCY_TAG_LABELS } from "@/libs/combat/potency";
@@ -60,6 +61,7 @@ import {
   activityBonusPowerLabel,
   getTagSchema,
   isActivityBonus,
+  isValidGrantItem,
   type ZodAllTags,
 } from "@/validators/combat";
 import { cardDataSchema } from "@/validators/itemCard";
@@ -337,6 +339,15 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
   // the jutsus/traininggrounds/items modals) where the evolution chain is meaningful.
   const isJutsuItem = "jutsuType" in item;
   const isGameItem = "itemType" in item && !("jutsuType" in item) && !isNonCombatItem;
+  // The level and price fields of off-shop, unequippable rolls do not gate consumption.
+  const rollOnly =
+    isGameItem &&
+    isValidGrantItem(item) &&
+    item.maxEquips === 0 &&
+    item.slot === "NONE" &&
+    item.inShop === false &&
+    item.effects.length > 0 &&
+    item.effects.every((tag) => tag.type === "rollbloodline");
   const farmYieldItemId = "farmYieldItemId" in item ? item.farmYieldItemId : null;
   const farmExtractSeedItemId =
     "farmExtractSeedItemId" in item ? item.farmExtractSeedItemId : null;
@@ -652,7 +663,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                   <b>Jutsu Weapon</b>: {capitalizeFirstLetter(item?.jutsuWeapon)}
                 </p>
               )}
-              {"battleUsageType" in item && item.battleUsageType && (
+              {!rollOnly && "battleUsageType" in item && item.battleUsageType && (
                 <p className="col-span-2">
                   <b>Battle Type</b>: {formatBattleUsageType(item.battleUsageType)}
                 </p>
@@ -880,7 +891,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                   <b>Cooldown</b>: {item.cooldown}
                 </p>
               )}
-              {"range" in item && item.target !== "CHARACTER" && (
+              {!rollOnly && "range" in item && item.target !== "CHARACTER" && (
                 <p>
                   <b>Range</b>: {item.range}
                 </p>
@@ -905,36 +916,38 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                   <b>Health Usage</b>: {item.healthCost}
                 </p>
               )}
-              {"actionCostPerc" in item && item.actionCostPerc > 0 && (
+              {!rollOnly && "actionCostPerc" in item && item.actionCostPerc > 0 && (
                 <p>
                   <b>Action Usage</b>: {item.actionCostPerc}%
                 </p>
               )}
-              {"target" in item && (
+              {!rollOnly && "target" in item && (
                 <p>
                   <b>Target</b>: {formatAttackTarget(item.target)}
                 </p>
               )}
-              {"method" in item && (
+              {!rollOnly && "method" in item && (
                 <p>
                   <b>Method</b>: {formatAttackMethod(item.method)}
                 </p>
               )}
-              {"weaponType" in item && item.weaponType && (
+              {!rollOnly && "weaponType" in item && item.weaponType && (
                 <p>
                   <b>Weapon</b>: {formatEnumLabel(item.weaponType)}
                 </p>
               )}
-              {"maxDurability" in item && item.maxDurability !== undefined && (
-                <p>
-                  <b>Durability</b>:{" "}
-                  {"curDurability" in item && item.curDurability !== undefined
-                    ? item.curDurability
-                    : item.maxDurability}{" "}
-                  / {item.maxDurability}
-                </p>
-              )}
-              {"slot" in item && item.slot && (
+              {!rollOnly &&
+                "maxDurability" in item &&
+                item.maxDurability !== undefined && (
+                  <p>
+                    <b>Durability</b>:{" "}
+                    {"curDurability" in item && item.curDurability !== undefined
+                      ? item.curDurability
+                      : item.maxDurability}{" "}
+                    / {item.maxDurability}
+                  </p>
+                )}
+              {!rollOnly && "slot" in item && item.slot && (
                 <p>
                   <b>Equip</b>: {formatEnumLabel(item.slot)}
                 </p>
@@ -949,12 +962,13 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                   <b>Minimum Rank</b>: {item.questRank}
                 </p>
               )}
-              {"requiredLevel" in item && item.requiredLevel && (
+              {!rollOnly && "requiredLevel" in item && item.requiredLevel && (
                 <p>
                   <b>Required Level</b>: {item.requiredLevel}
                 </p>
               )}
-              {"xpToLevel" in item &&
+              {!rollOnly &&
+                "xpToLevel" in item &&
                 typeof item.xpToLevel === "number" &&
                 item.xpToLevel > 0 && (
                   <p>
@@ -1032,12 +1046,12 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                   <b>{rewardSummary.label}</b>: {rewardSummary.rewards.join(", ")}
                 </div>
               )}
-              {"cost" in item && item.cost > 0 && (
+              {!rollOnly && "cost" in item && item.cost > 0 && (
                 <div className="col-span-2">
                   <ShopRyoPrice cost={item.cost} price={shopRyoPrice} />
                 </div>
               )}
-              {"repsCost" in item && item.repsCost > 0 && (
+              {!rollOnly && "repsCost" in item && item.repsCost > 0 && (
                 <div className="col-span-2">
                   <b>Shop Price:</b> {item.repsCost} reputation points
                 </div>
@@ -1155,7 +1169,13 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
               ))}
             </div>
           )}
+          {rollOnly && !hideEffects && (
+            <div className="my-2 rounded-lg p-2">
+              <BloodlineWarning item={item} />
+            </div>
+          )}
           {!isNonCombatItem &&
+            !rollOnly &&
             !hideEffects &&
             effects?.map((effect, i) => {
               // Get schema for parsing effect

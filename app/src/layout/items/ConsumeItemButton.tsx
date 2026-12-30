@@ -69,7 +69,7 @@ function BloodlineRoll({ item, variant, disabled, onConsume }: ConsumeItemButton
   );
 }
 
-function BloodlineWarning({ item }: Pick<ConsumeItemButtonProps, "item">) {
+export function BloodlineWarning({ item }: Pick<ConsumeItemButtonProps, "item">) {
   const rolls = item.effects.filter((effect) => effect.type === "rollbloodline");
   if (!rolls.length) return null;
   const guaranteed = rolls.some((roll) => roll.power === 100);
