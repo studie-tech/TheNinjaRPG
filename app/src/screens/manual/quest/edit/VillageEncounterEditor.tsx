@@ -1509,7 +1509,7 @@ function PrivateReader({
   };
   return (
     <ContentBox title="Map conversation" initialBreak>
-      <fieldset disabled={disabled} className="space-y-3 p-3">
+      <fieldset disabled={disabled} className="@container min-w-0 space-y-3 p-3">
         <p>Players can answer in the Logbook or visit the speaker on the map.</p>
         {!meeting?.reader ? (
           <Button onClick={() => change(newReader())}>Add speaker</Button>
