@@ -699,6 +699,52 @@ describe("private readers for item-started quests and events", () => {
   const attempts = trackerUser([intro]).userQuests;
   const trackers = [QuestTracker.parse({ id: "chart", goals: [] })];
   const shore = sectorMap(5, 5);
+  it("uses a private speaker’s game portrait only by request and only without a native outfit", () => {
+    const scene = (npcPortrait?: string, showNpcPortrait?: true) => ({
+      ...visit,
+      meeting: {
+        ...visit.meeting,
+        reader: {
+          ...visit.meeting.reader,
+          resident: { ...resident, npcPortrait, showNpcPortrait },
+        },
+      },
+    });
+    const actor = (npcPortrait?: string, showNpcPortrait?: true) => {
+      const content = {
+        ...intro.content,
+        postDialogue: postDialogue.parse(scene(npcPortrait, showNpcPortrait)),
+      };
+      const history = trackerUser([{ ...intro, content }]).userQuests;
+      const staged = stageFieldVisit(shore, history, trackers, clear)!;
+      return villageCast(staged.map).actors[0]!;
+    };
+    const portrait = "https://ui0arpl8sm.ufs.sh/f/courier.png";
+    const fallback = actor(portrait);
+    expect(fallback.avatar).toBeNull();
+    expect(fallback.spriteAppearance).toBeDefined();
+    const drawn = actor(portrait, true);
+    expect(drawn.avatar).toBe(portrait);
+    expect(drawn.spriteAppearance).toBeUndefined();
+    expect(drawn.npcInteractionType).toBe("FRIENDLY");
+    const fitted = actor(
+      "https://ui0arpl8sm.ufs.sh/f/061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png",
+      true,
+    );
+    expect(fitted.avatar).toBeNull();
+    expect(fitted.spriteAppearance?.layers).toContainEqual({
+      slot: "HEAD",
+      profile: "hood",
+      color: "black",
+    });
+    for (const invalid of [
+      undefined,
+      "https://example.com/courier.png",
+      "https://ui0arpl8sm.ufs.sh.example.com/f/courier.png",
+      "http://ui0arpl8sm.ufs.sh/f/courier.png",
+    ])
+      expect(postDialogue.safeParse(scene(invalid, true)).success).toBeFalse();
+  });
   it.each(["hunting", "gathering", "pvp"] as const)(
     "offers a private reader for an authored %s route only during its season",
     (questType) => {

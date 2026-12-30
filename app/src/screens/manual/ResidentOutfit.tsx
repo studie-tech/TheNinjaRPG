@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
+import { isFirstPartyMediaUrl } from "@/utils/image";
 
 /** Store the portrait selected for a map post or an individual quest reader. */
 export function ResidentOutfit({
   portrait,
+  allowPortrait,
   onChange,
   field,
   control,
 }: {
   portrait?: string;
+  allowPortrait?: boolean;
   onChange?: (portrait?: string) => void;
   field: string;
   control?: string;
@@ -22,13 +25,25 @@ export function ResidentOutfit({
     // Only the exact portrait is saved. Every AI sharing it belongs on the same option.
     const names = new Map<string, string[]>();
     for (const { username, avatar } of ais.data) {
-      if (!avatar || !resolveNpcOutfit({ avatar })) continue;
+      if (
+        !avatar ||
+        (!resolveNpcOutfit({ avatar }) &&
+          !(allowPortrait && isFirstPartyMediaUrl(avatar)))
+      )
+        continue;
       names.set(avatar, [...(names.get(avatar) ?? []), username]);
     }
     return [...names]
-      .map(([value, users]) => ({ value, label: users.sort().join(", ") }))
+      .map(([value, users]) => ({
+        value,
+        label:
+          users.sort().join(", ") +
+          (allowPortrait && !resolveNpcOutfit({ avatar: value })
+            ? " (portrait only)"
+            : ""),
+      }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [enabled, ais.data]);
+  }, [enabled, ais.data, allowPortrait]);
   return (
     <>
       <label className="flex items-center gap-2">
@@ -40,12 +55,12 @@ export function ResidentOutfit({
             onChange?.(e.target.checked && selected ? selected : undefined);
           }}
         />
-        Use AI outfit
+        {allowPortrait ? "Use AI outfit or portrait" : "Use AI outfit"}
       </label>
       {enabled && (
         <>
           <label>
-            AI outfit
+            {allowPortrait ? "AI outfit or portrait" : "AI outfit"}
             <select
               className={field}
               name="npcPortrait"
@@ -63,7 +78,9 @@ export function ResidentOutfit({
                 <option value={selected}>
                   {resolveNpcOutfit({ avatar: selected })
                     ? "Saved outfit"
-                    : "Unavailable outfit (using custom appearance)"}
+                    : allowPortrait && isFirstPartyMediaUrl(selected)
+                      ? "Saved portrait"
+                      : "Unavailable outfit (using custom appearance)"}
                 </option>
               )}
               {outfits.map(({ label, value }) => (

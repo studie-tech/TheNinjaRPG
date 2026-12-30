@@ -14,15 +14,15 @@ import {
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { facingApproach, storyActorKey, storyActorUser } from "@/libs/storyActors";
+import { isFirstPartyMediaUrl } from "@/utils/image";
 import {
   postResident,
+  type ReaderVisit,
   type VillageEncounter,
   type VillagePost,
   villageScenery,
 } from "@/validators/encounter";
 import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
-
-type Resident = NonNullable<VillagePost["resident"]>;
 
 /** Stage unfinished work on a private copy. Other players see the published
  * scenery. The staff preview passes just the stop being rehearsed. */
@@ -53,7 +53,21 @@ export function villageCast(
   const actors: SectorUser[] = [];
   const visitors = new Map<string, SectorUser>();
   const landmarks: StoryLandmark[] = [];
-  function place(id: string, at: SectorCoordinate, person: Resident, side?: number) {
+  function place(
+    id: string,
+    at: SectorCoordinate,
+    person: ReaderVisit["reader"]["resident"],
+    side?: number,
+  ) {
+    const outfit = resolveNpcOutfit({ avatar: person.npcPortrait })?.appearance;
+    // Private readers can use their battle art when no fitted character exists.
+    const avatar =
+      !outfit &&
+      person.showNpcPortrait &&
+      person.npcPortrait &&
+      isFirstPartyMediaUrl(person.npcPortrait)
+        ? person.npcPortrait
+        : undefined;
     return storyActorUser({
       id,
       at,
@@ -66,16 +80,18 @@ export function villageCast(
         stepMs: 1,
         facing: side === undefined ? undefined : facingApproach[side],
       },
-      appearance:
-        resolveNpcOutfit({ avatar: person.npcPortrait })?.appearance ??
-        resolveSpriteAppearance({
-          gender: person.gender,
-          attributes: person.attributes,
-          spriteWardrobe: {
-            clothing: person.clothing,
-            accessories: defaultSpriteAccessories,
-          },
-        }),
+      avatar,
+      appearance: avatar
+        ? undefined
+        : (outfit ??
+          resolveSpriteAppearance({
+            gender: person.gender,
+            attributes: person.attributes,
+            spriteWardrobe: {
+              clothing: person.clothing,
+              accessories: defaultSpriteAccessories,
+            },
+          })),
     });
   }
   for (const anchor of map.anchors) {

@@ -12,6 +12,7 @@ import {
   VILLAGE_WAKE_ISLAND_ID,
 } from "@/drizzle/constants";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
+import { isFirstPartyMediaUrl } from "@/utils/image";
 import { objectKeys } from "@/utils/typeutils";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
 import { sectorLatitudeSchema, sectorLongitudeSchema } from "@/validators/travel";
@@ -216,7 +217,19 @@ const readerVisit = z.strictObject({
   label,
   reader: z.strictObject({
     side: villagePost.shape.side,
-    resident: villagePost.shape.resident.unwrap(),
+    resident: villagePost.shape.resident
+      .unwrap()
+      .safeExtend({
+        showNpcPortrait: z.literal(true).optional(),
+      })
+      .refine(
+        (r) =>
+          !r.showNpcPortrait ||
+          (!!r.npcPortrait && isFirstPartyMediaUrl(r.npcPortrait)),
+        {
+          message: "Choose an AI portrait hosted on the game’s media service.",
+        },
+      ),
     prop: scenery.optional(),
   }),
 });
