@@ -27,7 +27,17 @@ const entry = (battleVersion: number, appliedEffects: object[]) => ({
   appliedEffects,
 });
 
+const defaultEntries = () => [
+  entry(3, [
+    { txt: "Rival burns", color: "orange" },
+    { txt: "Rival slows", color: "gray" },
+  ]),
+  entry(2, []),
+];
+let entries: object[] = defaultEntries();
+
 beforeEach(() => {
+  entries = defaultEntries();
   restoreDialogs = stubDialog();
   spies.push(
     vi
@@ -46,16 +56,7 @@ beforeEach(() => {
       getBattleEntries: {
         useQuery: (input: unknown, options: unknown) => {
           query(input, options);
-          return {
-            data: [
-              entry(3, [
-                { txt: "Rival burns", color: "orange" },
-                { txt: "Rival slows", color: "gray" },
-              ]),
-              entry(2, []),
-            ],
-            isFetching: false,
-          };
+          return { data: entries, isFetching: false };
         },
       },
     },
@@ -175,3 +176,38 @@ it.each([false, true])(
     expect(view.container.querySelector(".border-red-400") !== null).toBe(!instant);
   },
 );
+
+it("shows the battle's own start and round-advance entries with a label, not an empty avatar", () => {
+  entries = [
+    entry(3, []),
+    {
+      ...entry(2, []),
+      userId: "unknown",
+      actionId: "unknown",
+      description: "Battlefield advances.",
+    },
+    {
+      ...entry(-1, []),
+      battleRound: 0,
+      userId: "unknown",
+      actionId: "start",
+      description: "Battle begins.",
+    },
+  ];
+  const view = render(<CombatTimeline battle={battle()} />);
+  const slots = view.getAllByRole("button", { name: "View action details" });
+  expect(slots.map((slot) => slot.textContent)).toEqual([
+    "StartRound 0",
+    "AdvanceRound 2",
+    "ActionPlayerRound 3",
+  ]);
+  // Only the fighter's action carries an avatar badge.
+  expect(
+    slots.map((slot) => slot.querySelectorAll('[class*="-right-1"]').length),
+  ).toEqual([0, 0, 1]);
+
+  fireEvent.click(slots[1]!);
+  const dialog = view.getByRole("dialog");
+  expect(dialog.textContent).toContain("Battlefield advances.");
+  expect(dialog.textContent).toContain("Item Battlefield advances");
+});
