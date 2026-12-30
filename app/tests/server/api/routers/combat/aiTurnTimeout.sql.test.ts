@@ -16,6 +16,7 @@ import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import type { BattleUserState } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
+import type { AiRuleType } from "@/validators/ai";
 import { AiRule } from "@/validators/ai";
 import { makeEffect, makeTag } from "../../../../setup/combat";
 import { dungeonBattleState } from "../../../../setup/dungeon";
@@ -33,6 +34,7 @@ import {
 } from "../../../../setup/testDatabase";
 
 const HERO = "hero";
+const END_TURN = AiRule.parse({ conditions: [], action: { type: "end_turn" } });
 
 describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   beforeEach(async () => {
@@ -60,14 +62,17 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     active = "foe",
     hero = {},
     foe = {},
+    rules = [],
   }: {
     battleType?: "ARENA" | "COMBAT";
     active?: "hero" | "foe";
     hero?: Partial<BattleUserState>;
     foe?: Partial<BattleUserState>;
+    rules?: AiRuleType[];
   } = {}) => {
     const db = await getTestDatabase();
     const isArena = battleType === "ARENA";
+    await insertDefaultAiProfile({ rules });
     await insertUsers(
       [HERO, "foe"].map((userId) => ({
         userId,
@@ -140,7 +145,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   };
 
   it("cannot be skipped by reading the fight late, round after round", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight({ active: "hero" });
     for (const round of [1, 2, 3]) {
       // The player keeps action points, so the opponent does not answer in this request.
@@ -174,7 +178,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   });
 
   it("is played before a late attack of the player", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight();
     fight.pass(COMBAT_SECONDS + 5);
     const { row, self, opponent } = await fight.stored();
@@ -192,7 +195,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   });
 
   it("waits for a player on auto combat whose opponent only reads the fight", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight({
       battleType: "COMBAT",
       foe: { isAutoCombat: true },
@@ -206,7 +208,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   });
 
   it("still times out a player who fights by hand", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight({
       battleType: "COMBAT",
       foe: { iAmHere: true },
@@ -222,7 +223,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   it.each(["player", "piloted summon", "puppet"])(
     "cannot revive an expired manual turn by enabling auto combat for a %s",
     async (actor) => {
-      await insertDefaultAiProfile();
       const fight = await startFight({ active: "hero" });
       const { row, opponent } = await fight.stored();
       if (actor === "piloted summon") {
@@ -259,7 +259,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   );
 
   it("allows a handover on an untimed tutorial turn", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight({ active: "hero" });
     const { row } = await fight.stored();
     await fight.save({ extraState: { ...row.extraState, tutorialGuided: true } });
@@ -269,7 +268,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   });
 
   it("passes once its time is up when the rules find nothing to do", async () => {
-    await insertDefaultAiProfile();
     // Without a profile there are no rules, and auto combat never gives up for the player.
     const fight = await startFight({
       battleType: "COMBAT",
@@ -305,10 +303,8 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   it.each(["timeout", "end_turn"] as const)(
     "credits dungeon activity only for a chosen wait in auto combat (%s)",
     async (reason) => {
-      await insertDefaultAiProfile({
-        rules: [AiRule.parse({ conditions: [], action: { type: "end_turn" } })],
-      });
       const fight = await startFight({
+        rules: [END_TURN],
         active: "hero",
         hero: {
           isAutoCombat: true,
@@ -330,7 +326,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   );
 
   it("moves on to an absent player when the AI has nothing left to spend", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight({
       battleType: "COMBAT",
       foe: { isAutoCombat: true, actionPoints: 0 },
@@ -357,10 +352,7 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   it.each(["teammate", HERO])(
     "saves the AI action when a stunned opponent passes the turn to %s",
     async (nextPlayer) => {
-      await insertDefaultAiProfile({
-        rules: [AiRule.parse({ conditions: [], action: { type: "end_turn" } })],
-      });
-      const fight = await startFight();
+      const fight = await startFight({ rules: [END_TURN] });
       const { row, self, opponent } = await fight.stored();
       const stunned = {
         ...opponent,
@@ -403,7 +395,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   );
 
   it("passes once its time is up when the AI fails", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight();
     vi.spyOn(ai, "performAIaction").mockImplementation(() => {
       throw new Error("broken rule");
@@ -420,7 +411,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   });
 
   it("saves the turns before a failing AI, whose own time then runs out", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight();
     const { row, self, opponent } = await fight.stored();
     // A second opponent acts after the first one.
@@ -447,7 +437,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   });
 
   it("starts the clock of a failing AI that follows a player's lapsed turn", async () => {
-    await insertDefaultAiProfile();
     const fight = await startFight({ active: "hero" });
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(ai, "performAIaction").mockImplementation(() => {
@@ -467,15 +456,6 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
     cooldown: number,
     chakraCost = 0,
   ) => {
-    await insertDefaultAiProfile({
-      rules: [
-        AiRule.parse({ conditions: [], action: { type: "use_highest_power_jutsu" } }),
-        AiRule.parse({
-          conditions: [],
-          action: { type: "use_basic_action", actionId: "basicAttack" },
-        }),
-      ],
-    });
     await insertJutsus([
       {
         id: "free-hit",
@@ -493,6 +473,13 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
       jutsuId: "free-hit",
       equipped: true,
     });
+    return [
+      AiRule.parse({ conditions: [], action: { type: "use_highest_power_jutsu" } }),
+      AiRule.parse({
+        conditions: [],
+        action: { type: "use_basic_action", actionId: "basicAttack" },
+      }),
+    ];
   };
 
   it.each([
@@ -503,9 +490,9 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   ] as const)(
     "follows a free opener with a basic attack after %i seconds (cooldown %i, chakra %i)",
     async (delay, cooldown, chakraCost) => {
-      await equipOpener(TEMPORAL_AP_DELTA, cooldown, chakraCost);
+      const rules = await equipOpener(TEMPORAL_AP_DELTA, cooldown, chakraCost);
       // Auto combat limits playback to one action per request.
-      const fight = await startFight({ hero: { isAutoCombat: true } });
+      const fight = await startFight({ rules, hero: { isAutoCombat: true } });
       const { opponent } = await fight.stored();
       await fight.save({
         usersEffects: [
@@ -530,8 +517,8 @@ describeWithDatabase("an AI-driven turn nobody was there to run", () => {
   );
 
   it("does not repeat a free action forever", async () => {
-    await equipOpener(0, 0);
-    const fight = await startFight();
+    const rules = await equipOpener(0, 0);
+    const fight = await startFight({ rules });
     await fight.caller.performAction({ battleId: fight.battleId });
     const during = await fight.stored();
     expect(during).toMatchObject({ active: "foe", opponent: { actionPoints: 100 } });
