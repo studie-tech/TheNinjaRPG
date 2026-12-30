@@ -13,6 +13,8 @@ import {
   item,
   jutsu,
   logBattleLengths,
+  quest,
+  raidParticipation,
   userData,
   userItem,
   userItemImbuement,
@@ -57,6 +59,7 @@ import {
   insertDefaultAiProfile,
   insertItems,
   insertJutsus,
+  insertQuests,
   insertUserItems,
   insertUsers,
 } from "../../setup/factories";
@@ -1082,9 +1085,16 @@ describeWithDatabase("CAS combat settlement", () => {
         .update(userData)
         .set({ regenAt: new Date(Date.now() - 120_000), regeneration: 3 })
         .where(eq(userData.userId, "loser"));
-      const snapshot = scenario(true);
+      await resetTables(raidParticipation, quest);
+      await insertQuests([
+        { id: "raid", questType: "raid", raidBossCurrentHealth: 1000 },
+      ]);
+      const snapshot = scenario(false);
       snapshot.battleType = "RAID";
       snapshot.rewardScaling = 0;
+      snapshot.extraState.raidQuestId = "raid";
+      snapshot.extraState.raidInitialBossHp = 1000;
+      snapshot.usersState[0]!.damageDealt = 600;
       if (wipe) snapshot.usersState[0]!.curHealth = 0;
       const definitions = await insertJutsus([
         { id: "used" },
@@ -1172,6 +1182,11 @@ describeWithDatabase("CAS combat settlement", () => {
         (await db.query.userData.findFirst({ where: eq(userData.userId, "loser") }))
           ?.curEnergy,
       ).toBe(after.curEnergy);
+      // The deleted battle cannot be polled by the other player for their share.
+      expect(await db.query.raidParticipation.findMany()).toMatchObject([
+        { userId: "loser", questId: "raid", damageDealt: 300, battleCount: 1 },
+      ]);
+      expect((await db.query.quest.findFirst())?.raidBossCurrentHealth).toBe(700);
       expect(await db.query.userJutsu.findMany()).toEqual(awards);
     },
   );

@@ -474,20 +474,21 @@ export const updateBattle = async (
             // The battle claim and guarded release exclude stale or prior claims.
             if (!released.rowsAffected) return;
             releasedTeammates.push(teammate);
-            if (raidBossDefeated) {
-              // Result calculation marks departure; preserve the cleanup snapshot.
-              const teammateResult = calcBattleResult(
-                structuredClone(newBattle),
-                teammate.userId,
-                newBattle.extraState.settings,
-              );
-              await updateVillageAnbuClan(
-                client,
-                newBattle,
-                teammateResult,
-                teammate.userId,
-              );
-            }
+            if (newBattle.battleType !== "RAID") return;
+            // A boss kill or team wipe can end the fight before this player acts.
+            // Settle their damage under the same participation guard as a normal exit.
+            const progress = updateRaidProgress(client, newBattle, teammate.userId);
+            if (!raidBossDefeated) return progress;
+            // Result calculation marks departure. Preserve the cleanup snapshot.
+            const teammateResult = calcBattleResult(
+              structuredClone(newBattle),
+              teammate.userId,
+              newBattle.extraState.settings,
+            );
+            await Promise.all([
+              progress,
+              updateVillageAnbuClan(client, newBattle, teammateResult, teammate.userId),
+            ]);
           }),
       ]);
 
