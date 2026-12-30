@@ -146,5 +146,6 @@
     }
   },
   "regions": ["iad1"],
+  "buildCommand": "rm -f .next/cache/.tsbuildinfo && bun run build",
   "ignoreCommand": "test \"$VERCEL_PROJECT_ID\" = prj_BdSjqnIDD91tmQlpspujLZSxFnxM && test \"$VERCEL_ENV\" = preview"
 }
