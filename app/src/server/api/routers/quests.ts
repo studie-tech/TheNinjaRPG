@@ -1769,6 +1769,20 @@ export const questsRouter = createTRPCRouter({
       const attemptBlock =
         activeAttempt && questAttemptBlockMessage(activeAttempt, getContentRole(user));
       if (attemptBlock) return errorResponse(attemptBlock);
+      // The profile keeps unavailable runs visible for abandonment. History alone
+      // does not allow an attempt to advance or collect its rewards.
+      if (
+        activeAttempt &&
+        !activeAttempt.completed &&
+        (activeAttempt.questType === "battlepyramid" || activeAttempt.isolated)
+      ) {
+        const available = isAvailableUserQuests(
+          { ...activeAttempt.quest, ...activeAttempt },
+          user,
+          true,
+        );
+        if (!available.check) return errorResponse(available.message.trim());
+      }
       const current = user.userQuests.find((entry) => entry.questId === input.questId);
       const definition = current?.quest;
       const tracker = user.questData?.find((t) => t.id === input.questId);

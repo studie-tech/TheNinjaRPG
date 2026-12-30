@@ -1421,17 +1421,19 @@ export const getNewTrackers = (
     return questTracker;
   });
 
-  // Hidden Pyramids pause without losing their checkpoint; never evaluate their objectives.
+  // Attempts kept for abandonment can temporarily fail a requirement. Keep
+  // their checkpoint without evaluating it until the run is playable again.
   trackers.push(
     ...questData.filter((tracker) =>
       user.userQuests.some(
         (entry) =>
           entry.questId === tracker.id &&
-          entry.questType === "battlepyramid" &&
-          entry.quest?.hidden &&
+          (entry.questType === "battlepyramid" || entry.isolated) &&
+          entry.quest &&
           !entry.completed &&
           !entry.endAt &&
-          !hasQuestContentChanged(entry),
+          !hasQuestContentChanged(entry) &&
+          !activeQuests.some((quest) => quest.id === tracker.id),
       ),
     ),
   );

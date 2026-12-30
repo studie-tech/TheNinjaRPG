@@ -143,10 +143,10 @@ export const getReward = (
     // Get rewards
     const tracker = trackers.find((q) => q.id === userQuest.quest.id);
     const goals = tracker?.goals ?? [];
+    // Only a validated companion return can finish without a playable tracker.
     resolved =
       completionOnly ||
-      !tracker ||
-      (!tracker.failed && isQuestComplete(userQuest.quest, tracker));
+      (!!tracker && !tracker.failed && isQuestComplete(userQuest.quest, tracker));
     if (resolved) {
       const questReward = QuestReward.parse(userQuest.quest.content.reward);
       if (isRewardChoiceQuest(userQuest.quest.content)) {

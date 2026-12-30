@@ -52,6 +52,28 @@ const goalAfterLoss = (quest: ReturnType<typeof makeQuest>) =>
     .trackers.find((t) => t.id === quest.id)
     ?.goals.find((g) => g.id === "battle");
 
+describe("quest claims without a saved tracker", () => {
+  const reward = { reward_money: 100 };
+
+  it("does not mistake an unavailable battle for a completed objective", () => {
+    const quest = trackerQuest("climb", [battleObjective()], "battlepyramid", {
+      requiredLevel: 70,
+      content: { reward },
+    });
+    const result = getReward(trackerUser([quest]), quest.id);
+    expect(result.trackers).toHaveLength(0);
+    expect(result.resolved).toBe(false);
+    expect(result.rewards.reward_money).toBe(0);
+  });
+
+  it("still awards an available quest with no objectives", () => {
+    const quest = trackerQuest("gift", [], "event", { content: { reward } });
+    const result = getReward(trackerUser([quest]), quest.id);
+    expect(result.resolved).toBe(true);
+    expect(result.rewards.reward_money).toBe(100);
+  });
+});
+
 describe("battle descriptions during reward collection", () => {
   it.each([
     ["Lost", "Win"],
