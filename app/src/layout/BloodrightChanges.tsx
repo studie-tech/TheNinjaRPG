@@ -1,5 +1,6 @@
 import {
   applyBloodrightChanges,
+  formatBloodrightValue,
   normalizeBloodrightTag,
 } from "@/libs/bloodrightEffects";
 import type { BloodrightChange } from "@/validators/bloodright";
@@ -14,8 +15,8 @@ export const BloodrightChanges = ({
   effects: ZodAllTags[];
 }) => {
   const modified = applyBloodrightChanges(effects, changes);
-  const valueAt = (tag: unknown, field: string): unknown =>
-    field
+  const valueAt = (tag: unknown, field: string) => {
+    const value = field
       .split(".")
       .reduce<unknown>(
         (value, key) =>
@@ -24,6 +25,8 @@ export const BloodrightChanges = ({
             : undefined,
         tag,
       );
+    return typeof value === "number" ? formatBloodrightValue(value) : String(value);
+  };
   return (
     <ul className="space-y-1 text-sm">
       {changes.map((change, index) => (
@@ -31,16 +34,13 @@ export const BloodrightChanges = ({
           <span className="font-semibold">
             Tag {change.tagIndex + 1}: {change.tag.type} · {change.field}
           </span>{" "}
-          +{change.value}
+          +{formatBloodrightValue(change.value)}
           {change.mode === "PERCENT" ? "%" : ""}
           {modified && (
             <>
               {" "}
-              (
-              {String(
-                valueAt(normalizeBloodrightTag(effects[change.tagIndex]), change.field),
-              )}{" "}
-              → {String(valueAt(modified[change.tagIndex], change.field))})
+              ({valueAt(normalizeBloodrightTag(effects[change.tagIndex]), change.field)}{" "}
+              → {valueAt(modified[change.tagIndex], change.field)})
             </>
           )}
         </li>

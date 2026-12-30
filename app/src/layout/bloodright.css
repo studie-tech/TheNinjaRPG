@@ -1,0 +1,133 @@
+/*
+  The Bloodright picture. Its fonts, colors and motion belong to the picture alone; every
+  color is mixed from the bloodline's accent, --bloodright. Gains keep one color of their own.
+  Font licenses: public/fonts/layouts/{inter,shippori-mincho}-OFL.txt.
+*/
+@font-face {
+  font-family: "Shippori Mincho";
+  src: url("/fonts/layouts/shippori-mincho-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/layouts/inter-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/layouts/inter-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/layouts/inter-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+
+.bloodright-picture {
+  /*
+    The component sets --spacing to one unit of the picture, so sizes such as w-32 and
+    text-[calc(26*var(--spacing))] scale with it.
+  */
+  --bloodright-text: #faf0e8;
+  --bloodright-muted: #d6bab0;
+  --bloodright-gain: #78e2d4;
+  --bloodright-hot: #ffb79c;
+  --bloodright-lit: #ff986e;
+  --bloodright-ground: #210f16;
+  --bloodright-edge: #87483c;
+  --bloodright-active: #421d13;
+  --bloodright-idle: #724a43;
+  --bloodright-ink: #1b0c07;
+  --bloodright-dim: #b98978;
+  color: var(--bloodright-text);
+  font-family: "Inter", sans-serif;
+  font-weight: 600;
+  line-height: 1;
+}
+
+@supports (color: color-mix(in srgb, red, white)) {
+  .bloodright-picture {
+    --bloodright-hot: color-mix(in srgb, var(--bloodright) 78%, white);
+    --bloodright-lit: color-mix(in srgb, var(--bloodright) 90%, white);
+    --bloodright-ground: color-mix(in srgb, var(--bloodright) 8%, #0f0813);
+    --bloodright-edge: color-mix(in srgb, var(--bloodright) 50%, #2e2834);
+    --bloodright-active: color-mix(in srgb, var(--bloodright) 28%, #040003);
+    --bloodright-idle: color-mix(in srgb, var(--bloodright) 40%, #283648);
+    --bloodright-ink: color-mix(in srgb, var(--bloodright) 12%, black);
+    /* An option that is not active: its icon in gray, warmed by the accent. */
+    --bloodright-dim: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--bloodright) 45%, white) 74%,
+      black
+    );
+  }
+}
+
+.bloodright-title {
+  font-family: "Shippori Mincho", serif;
+  font-weight: 800;
+}
+
+/* The canvas darkens toward its corners and under the text below the ring. */
+.bloodright-shade {
+  background:
+    linear-gradient(transparent 61.4%, rgb(0 0 0 / 0.25) 66%, rgb(0 0 0 / 0.5) 70.7%),
+    radial-gradient(
+      70.4% 68.6% at 50% 50%,
+      transparent 55%,
+      rgb(0 0 0 / 0.35) 155%
+    );
+}
+
+.bloodright-shade-wide {
+  background: linear-gradient(90deg, transparent 50%, rgb(0 0 0 / 0.4) 62%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bloodright-tapped {
+    animation: bloodright-tap 0.6s ease-out;
+  }
+  .bloodright-tapped::after {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border: calc(var(--spacing) * 3) solid #fff0e8;
+    border-radius: 50%;
+    content: "";
+    animation: bloodright-ripple 0.5s cubic-bezier(0.22, 0.8, 0.4, 1) both;
+  }
+  .bloodright-count {
+    animation: bloodright-count 0.3s cubic-bezier(0.22, 0.8, 0.4, 1);
+  }
+}
+@keyframes bloodright-tap {
+  5% {
+    transform: scale(0.88);
+  }
+  16% {
+    transform: scale(1.16);
+  }
+  45% {
+    transform: scale(1.03);
+  }
+}
+@keyframes bloodright-ripple {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    border-width: 0;
+    opacity: 0;
+    transform: scale(2.88);
+  }
+}
+@keyframes bloodright-count {
+  from {
+    transform: scale(1.24);
+  }
+}

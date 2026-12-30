@@ -2,8 +2,10 @@ import { describe, expect, it } from "bun:test";
 import type { BloodrightOption, Jutsu } from "@/drizzle/schema";
 import {
   applyBloodrightChanges,
+  bloodrightGains,
   bloodrightNumericFields,
   buildBloodrightChanges,
+  formatBloodrightValue,
   inheritBloodrightChanges,
   isBloodrightCurrent,
   normalizeBloodrightTag,
@@ -14,7 +16,17 @@ import type { BattleUserJutsu, CompleteBattle } from "@/libs/combat/types";
 import type { BloodrightChange } from "@/validators/bloodright";
 import { bloodrightOptionSchema } from "@/validators/bloodright";
 import type { ZodAllTags } from "@/validators/combat";
-import { DamageTag, HealTag, StunTag } from "@/validators/combat";
+import {
+  AfterburnTag,
+  BarrierTag,
+  CurseTag,
+  DamageTag,
+  HealPreventTag,
+  HealTag,
+  RobTag,
+  ShieldTag,
+  StunTag,
+} from "@/validators/combat";
 
 const damage = DamageTag.parse({ power: 20 });
 const change = (patch: Partial<BloodrightChange> = {}): BloodrightChange => ({
@@ -293,5 +305,85 @@ describe("jutsu-specific Bloodright", () => {
     expect(userJutsuToAction(owned, battle, "owner").effects[0]).toMatchObject({
       power: 20,
     });
+  });
+});
+
+describe("Bloodright gains shown to players", () => {
+  it("keeps the calculated result readable in the list", () => {
+    expect(formatBloodrightValue(25 * 1.1)).toBe("27.5");
+  });
+  const read = (patch: Partial<BloodrightChange>) => {
+    const [gain] = bloodrightGains([change(patch)]);
+    return `${gain?.label} ${gain?.amount}`;
+  };
+  it("names the effect and the amount in the effect's own unit", () => {
+    expect(read({})).toBe("Damage +5");
+    expect(read({ tag: AfterburnTag.parse({ power: 25 }) })).toBe("Afterburn +5%");
+    expect(
+      read({ tag: ShieldTag.parse({ health: 500 }), field: "health", value: 100 }),
+    ).toBe("Shield +100 HP");
+    expect(read({ field: "powerPerLevel", value: 0.2 })).toBe("Damage +0.2 per level");
+  });
+  it("shows chances as percentages even with a static calculation", () => {
+    const shield = ShieldTag.parse({ power: 40, health: 500 });
+    expect(read({ tag: shield, field: "health", mode: "PERCENT" })).toBe(
+      "Shield HP +5%",
+    );
+    expect(read({ tag: shield })).toBe("Shield +5%");
+    expect(read({ tag: shield, mode: "PERCENT" })).toBe("Shield +5% of its value");
+    expect(
+      read({ tag: StunTag.parse({ power: 30 }), field: "powerPerLevel", value: 0.5 }),
+    ).toBe("Stun +0.5% per level");
+    expect(read({ tag: HealPreventTag.parse({ power: 40 }) })).toBe("Heal Prevent +5%");
+  });
+  it("keeps direct damage in points even when stored as a percentage", () => {
+    const tag = DamageTag.parse({ calculation: "percentage", power: 40 });
+    expect(read({ tag })).toBe("Damage +5");
+    expect(read({ tag, mode: "PERCENT" })).toBe("Damage +5%");
+  });
+  it("tells a percentage increase apart from added percentage points", () => {
+    expect(read({ mode: "PERCENT", value: 10 })).toBe("Damage +10%");
+    expect(
+      read({ tag: AfterburnTag.parse({ power: 25 }), mode: "PERCENT", value: 10 }),
+    ).toBe("Afterburn +10% of its value");
+  });
+  it("distinguishes flat and relative gains on percentage fields beyond power", () => {
+    for (const [field, tag, label] of [
+      [
+        "damageBonusPercent",
+        CurseTag.parse({ damageBonusPercent: 20 }),
+        "Curse Damage Bonus",
+      ],
+      ["robPercentage", RobTag.parse({ robPercentage: 20 }), "Rob Amount"],
+      [
+        "absorbPercentage",
+        BarrierTag.parse({ absorbPercentage: 20 }),
+        "Barrier Absorption",
+      ],
+    ] as const) {
+      expect(read({ tag, field })).toBe(`${label} +5%`);
+      expect(read({ tag, field, mode: "PERCENT" })).toBe(`${label} +5% of its value`);
+    }
+  });
+  it("keeps small gains and percentage changes to level scaling distinct", () => {
+    expect(read({ field: "powerPerLevel", value: 0.0001 })).toBe(
+      "Damage +0.0001 per level",
+    );
+    expect(read({ field: "powerPerLevel", mode: "PERCENT", value: 10 })).toBe(
+      "Damage +10% per level",
+    );
+    expect(
+      read({
+        tag: AfterburnTag.parse({ power: 25 }),
+        field: "powerPerLevel",
+        mode: "PERCENT",
+        value: 10,
+      }),
+    ).toBe("Afterburn +10% of its value per level");
+  });
+  it("names fields other than the effect's strength", () => {
+    expect(
+      read({ tag: AfterburnTag.parse({ power: 25 }), field: "rounds", value: 1 }),
+    ).toBe("Afterburn Rounds +1");
   });
 });

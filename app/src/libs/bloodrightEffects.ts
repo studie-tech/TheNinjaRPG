@@ -1,4 +1,6 @@
 import type { BloodrightOption, Jutsu } from "@/drizzle/schema";
+import { getEffectPowerUnit } from "@/libs/combat/power";
+import { TAG_LABELS } from "@/libs/combat/tagLabels";
 import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
 import type {
   BloodrightAppliedChange,
@@ -99,6 +101,62 @@ export const applyBloodrightChanges = (
   // Rounds, chance and other constrained values must retain the tag's contract.
   return result.every((tag) => normalizeBloodrightTag(tag)) ? result : null;
 };
+
+/**
+ * What an option adds to its jutsu, one gain per change, such as "Afterburn +5%". Totals
+ * depend on the jutsu's level and on the other active options, so only the gain is stated.
+ */
+export const bloodrightGains = (changes: BloodrightChange[]): BloodrightGain[] =>
+  changes.map((change) => ({
+    label: gainLabel(change),
+    amount: gainAmount(change),
+  }));
+
+/** One effect an option raises and by how much, read as "label amount". */
+export type BloodrightGain = { label: string; amount: string };
+
+/** The effect's name; fields other than its strength are named after it. */
+const gainLabel = ({ tag, field, mode }: BloodrightChange) => {
+  const name = PERCENTAGE_FIELDS.get(field) ?? field;
+  const parts = STRENGTH_FIELDS.includes(field)
+    ? []
+    : name.split(".").filter((part) => !/^\d+$/.test(part));
+  // Field names are camel case: "delayRounds" reads as "Delay Rounds".
+  const words = parts.flatMap((part) => part.split(/(?=[A-Z])/));
+  // Flat health already carries HP in the amount. A percentage can also mean shield power.
+  if (field === "health" && mode === "PERCENT") words.push("HP");
+  return [...TAG_LABELS[tag.type].split(" "), ...words]
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(" ");
+};
+
+/** Keep small gains visible without exposing floating-point noise in either view. */
+export const formatBloodrightValue = (value: number) =>
+  value.toLocaleString("en-US", { maximumSignificantDigits: 15 });
+
+const gainAmount = ({ tag, field, mode, value }: BloodrightChange) => {
+  const isPercentage =
+    PERCENTAGE_FIELDS.has(field) ||
+    ((field === "power" || field === "powerPerLevel") &&
+      getEffectPowerUnit(tag) === "%");
+  const amount = `+${formatBloodrightValue(value)}`;
+  const perLevel = field === "powerPerLevel" ? " per level" : "";
+  // A percentage of a percentage would read as added points without saying so.
+  if (mode === "PERCENT")
+    return `${amount}%${isPercentage ? " of its value" : ""}${perLevel}`;
+  const unit = field === "health" ? " HP" : isPercentage ? "%" : "";
+  return `${amount}${unit}${perLevel}`;
+};
+
+/** Fields that are the effect's own strength, so its name alone describes them. */
+const STRENGTH_FIELDS = ["power", "powerPerLevel", "health"];
+
+/** These fields always use percentages, so their labels leave the unit to the amount. */
+const PERCENTAGE_FIELDS = new Map([
+  ["absorbPercentage", "absorption"],
+  ["damageBonusPercent", "damageBonus"],
+  ["robPercentage", "amount"],
+]);
 
 export type BloodrightJutsuIdentity = Pick<
   Jutsu,
