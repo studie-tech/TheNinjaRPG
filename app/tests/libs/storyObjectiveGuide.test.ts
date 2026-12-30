@@ -220,7 +220,7 @@ describe("getStoryLevelGuide", () => {
     expect(there?.way).toBeUndefined();
     expect(there?.targets).toContain("tutorial-specialization-options");
     expect(there?.getAction(undefined)).toBe(
-      "Tap a specialization, then its Assign button.",
+      "Tap Mind, Body, Resolve or Tactics, then Assign.",
     );
   });
 

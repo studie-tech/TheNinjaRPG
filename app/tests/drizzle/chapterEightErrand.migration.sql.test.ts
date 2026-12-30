@@ -131,13 +131,22 @@ describeWithDatabase("Chapter 8's errand", () => {
       row.content.objectives.map((entry) => entry.id),
     );
 
-    Object.assign(objectiveOf(reordered, "c1"), {
-      value: 2,
-      description: "Run two errands.",
-    });
+    objectiveOf(reordered, "c1").description = "Run one errand.";
     objectiveOf(reordered, "d1").description = "Off to the Mission Hall.";
     objectiveOf(reordered, "d2").description = "Well done.";
     await saveContent(reordered);
+    const edited = await readChapter();
+    await runRawSql(migration);
+    expect(await readChapter()).toEqual(edited);
+  });
+
+  it("keeps the plural dialogue when staff have set a two-errand target", async () => {
+    const row = await readChapter();
+    Object.assign(objectiveOf(row, "c1"), {
+      value: 2,
+      description: "Run two errands.",
+    });
+    await saveContent(row);
     const edited = await readChapter();
     await runRawSql(migration);
     expect(await readChapter()).toEqual(edited);

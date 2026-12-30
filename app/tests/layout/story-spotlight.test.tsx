@@ -97,6 +97,7 @@ describe("story spotlight", () => {
       expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
     );
     cleanup();
+    document.getElementById("tutorial-unassigned-stats")?.remove();
     expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
     // The confirmation stands in a dialog over the page.
     mockItem({ kind: "levelUp", level: 6 });

@@ -3,7 +3,11 @@ import type { Quest } from "@/drizzle/schema";
 import { getActiveObjective, requiredJutsuClassification } from "@/libs/objectives";
 import type { StoryDockItem } from "@/libs/storyGuidance";
 import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
-import { assignElements, levelUpTarget } from "@/libs/tutorialSteps";
+import {
+  assignCombatStatsAction,
+  assignElements,
+  levelUpTarget,
+} from "@/libs/tutorialSteps";
 import { getTutorialWay } from "@/libs/tutorialWay";
 import type { QuestTrackerType } from "@/validators/objectives";
 
@@ -160,7 +164,7 @@ export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string)
     getAction: (pointedId: string | undefined) =>
       (pointedId && actions[pointedId]) ||
       way?.action ||
-      (isAssigning ? "Tap a specialization, then its Assign button." : "Tap Level up!"),
+      (isAssigning ? assignCombatStatsAction : "Tap Level up!"),
   };
 };
 

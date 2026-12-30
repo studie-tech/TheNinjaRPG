@@ -17,7 +17,7 @@ SET q.`content` = JSON_SET(
 WHERE q.`id` = 'fBl8FVD4ZRDsFiNk4kSC6'
   AND objective.target = 3;
 
--- Each text that speaks of several errands, unless staff have reworded it.
+-- Use singular wording only for a one-errand target, preserving staff edits.
 UPDATE `Quest` AS q
 JOIN JSON_TABLE(q.`content`, '$.objectives[*]' COLUMNS (
   position FOR ORDINALITY,
@@ -35,6 +35,7 @@ SET q.`content` = JSON_SET(
   )
 )
 WHERE q.`id` = 'fBl8FVD4ZRDsFiNk4kSC6'
+  AND JSON_CONTAINS(q.`content`, '{"id":"c1","task":"errands_total","value":1}', '$.objectives')
   AND objective.description LIKE '%so run <b>errands</b> at the Mission Hall%';
 
 UPDATE `Quest` AS q
@@ -54,6 +55,7 @@ SET q.`content` = JSON_SET(
   )
 )
 WHERE q.`id` = 'fBl8FVD4ZRDsFiNk4kSC6'
+  AND JSON_CONTAINS(q.`content`, '{"id":"c1","task":"errands_total","value":1}', '$.objectives')
   AND objective.description LIKE '% Do 3.';
 
 UPDATE `Quest` AS q
@@ -73,4 +75,5 @@ SET q.`content` = JSON_SET(
   )
 )
 WHERE q.`id` = 'fBl8FVD4ZRDsFiNk4kSC6'
+  AND JSON_CONTAINS(q.`content`, '{"id":"c1","task":"errands_total","value":1}', '$.objectives')
   AND objective.description LIKE '%Your errand slips came back countersigned, and one ledger page%';
