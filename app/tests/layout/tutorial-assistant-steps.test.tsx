@@ -24,7 +24,7 @@ import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import NavTabs from "@/layout/NavTabs";
-import { getStoryInstructionTarget, type StoryDockCard } from "@/layout/StoryDock";
+import { getStoryInstructionHandler, type StoryDockCard } from "@/layout/StoryDock";
 import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
@@ -61,7 +61,7 @@ mock.module("@/hooks/tutorial", () => tutorial);
 // The story card is driven here directly; its rules are covered by storyGuidance.test.ts.
 const storyDock: { card: StoryDockCard | null } = { card: null };
 mock.module("@/layout/StoryDock", () => ({
-  getStoryInstructionTarget,
+  getStoryInstructionHandler,
   useStoryDockCard: () => storyDock.card,
   StorySpotlight: () => null,
 }));

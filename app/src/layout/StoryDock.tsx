@@ -217,14 +217,16 @@ const withGameMenu = (guide: {
   way?: { isInGameMenu: boolean };
 }) => [...guide.targets, ...(guide.way?.isInGameMenu ? [GAME_MENU_BUTTON_ID] : [])];
 
-/** A light pointer stops tracking, so the game menu may have changed since it faded. */
-export const getStoryInstructionTarget = (
+/** Light pointers stop tracking after four seconds, even if the control is still loading. */
+export const getStoryInstructionHandler = (
   { guidance }: StoryGuides,
-  pointedId: string,
-) =>
-  guidance?.depth.points === "light"
-    ? getStoryTarget(withGameMenu(guidance))
-    : getUsableHighlightElement(pointedId);
+  pointedId: string | undefined,
+  showTarget: (target: HTMLElement | null) => void,
+) => {
+  if (guidance?.depth.points === "light" && guidance.targets.length > 0)
+    return () => showTarget(getStoryTarget(withGameMenu(guidance)));
+  if (pointedId) return () => showTarget(getUsableHighlightElement(pointedId));
+};
 
 const getStoryTarget = (ids: string[]) => {
   // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.

@@ -16,7 +16,7 @@ import {
 // Another suite replaces the story dock with a stub, and Bun keeps module mocks across
 // files; the query-suffixed import loads the real spotlight.
 const realStoryDockPath = "../../src/layout/StoryDock.tsx?real";
-const { getStoryInstructionTarget, StorySpotlight } = (await import(
+const { getStoryInstructionHandler, StorySpotlight } = (await import(
   realStoryDockPath
 )) as typeof StoryDock;
 
@@ -275,6 +275,18 @@ describe("story spotlight", () => {
     expect(swell()).not.toBe(first);
   });
 
+  it("finds a light pointer's target that loaded after tracking stopped", () => {
+    vi.useFakeTimers();
+    const view = ringTarget({ points: "light", id: "loading" });
+    act(() => vi.advanceTimersByTime(4_000));
+    const show = vi.fn();
+    const tap = getStoryInstructionHandler(view.guides, undefined, show);
+    view.target.id = "story-target";
+    tap?.();
+    expect(show).toHaveBeenCalledWith(view.target);
+    vi.useRealTimers();
+  });
+
   it("rings a light pointer's control again for a tap on the instruction", () => {
     vi.useFakeTimers();
     const ring = () => document.querySelector("[data-spotlight-keep]");
@@ -288,14 +300,17 @@ describe("story spotlight", () => {
     expect(ring()).toBeNull();
     // Closing or opening the menu after tracking stops changes what a tap should reveal.
     view.target.hidden = true;
-    expect(getStoryInstructionTarget(view.guides, view.target.id)).toBe(menu);
+    const show = vi.fn();
+    getStoryInstructionHandler(view.guides, view.target.id, show)?.();
+    expect(show).toHaveBeenLastCalledWith(menu);
     view.nudge(1);
     act(() => vi.advanceTimersByTime(100));
     expect(ring()).not.toBeNull();
     act(() => vi.advanceTimersByTime(4_000));
     expect(ring()).toBeNull();
     view.target.hidden = false;
-    expect(getStoryInstructionTarget(view.guides, menu.id)).toBe(view.target);
+    getStoryInstructionHandler(view.guides, menu.id, show)?.();
+    expect(show).toHaveBeenLastCalledWith(view.target);
     vi.useRealTimers();
   });
 });

@@ -62,7 +62,7 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { OBJECTIVE_GRID, QuestObjectives, useCheckRewards } from "@/layout/Logbook";
 import {
-  getStoryInstructionTarget,
+  getStoryInstructionHandler,
   StorySpotlight,
   useStoryDockCard,
 } from "@/layout/StoryDock";
@@ -1397,11 +1397,7 @@ const PlayerTutorialAssistant: React.FC<
           stepId={storyCard.id}
           lead={storyCard.lead}
           action={storyCard.action}
-          onAction={
-            storyPointedId
-              ? () => showTarget(getStoryInstructionTarget(guides, storyPointedId))
-              : undefined
-          }
+          onAction={getStoryInstructionHandler(guides, storyPointedId, showTarget)}
           footer={storyCard.footer}
           onOpenDisableModal={openDisableModal}
           disableLabel={disableLabel}
