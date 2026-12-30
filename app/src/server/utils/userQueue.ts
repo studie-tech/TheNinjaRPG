@@ -515,6 +515,7 @@ export const settleJutsuTrainingQueue = async (
   userId: string,
   now = new Date(),
   preloaded?: QueuedJutsu[],
+  achievements?: Quest[],
 ) => {
   const mayStart = !preloaded || hasDueTimedJob(preloaded, now);
   const [waiting, owned, students] = await Promise.all([
@@ -523,6 +524,16 @@ export const settleJutsuTrainingQueue = async (
     mayStart ? fetchStudents(client, userId) : undefined,
   ]);
   if (waiting.length === 0) return 0;
+  const lastFinish = latestDate(owned.map((row) => row.finishTraining));
+  // Profile and battle already loaded these definitions. Only a startable queue
+  // needs them on its own, before the transaction that claims the waiting row.
+  const catalogue =
+    (!lastFinish || lastFinish <= now) && waiting.some(({ jutsu }) => jutsu)
+      ? (achievements ?? (await fetchAchievementCatalogue(client)))
+      : [];
+  const milestones = catalogue.filter((quest) =>
+    quest.content.objectives.some((objective) => objective.task === "jutsus_mastered"),
+  );
   let sensei = students;
   return settleWaitingJobs({
     client,
@@ -530,10 +541,10 @@ export const settleJutsuTrainingQueue = async (
     kind: "JUTSU",
     waiting,
     now,
-    lastFinish: latestDate(owned.map((row) => row.finishTraining)),
+    lastFinish,
     createStart: (tx) => async (entry, startsAt) => {
       sensei ??= await fetchStudents(client, userId);
-      return startQueuedJutsu(tx, entry, startsAt, sensei);
+      return startQueuedJutsu(tx, entry, startsAt, sensei, milestones);
     },
   });
 };
@@ -619,6 +630,7 @@ export const settleTimedQueue = (
         userId,
         now,
         preloaded as QueuedJutsu[] | undefined,
+        achievements,
       )
     : settleCraftingQueue(
         client,
@@ -822,6 +834,7 @@ const startQueuedJutsu = async (
   entry: QueuedJutsu,
   startsAt: Date,
   students: Awaited<ReturnType<typeof fetchStudents>>,
+  milestones: Quest[],
 ): Promise<JobOutcome> => {
   if (!(await claimQueueRow(client, entry.id))) return "conflict";
   // Delayed collection must use the bonus at the queue's historical start.
@@ -870,6 +883,7 @@ const startQueuedJutsu = async (
   await updateQueueOwner(client, user, {
     refund: entry.reservedRyo - cost,
     trackers: owned ? undefined : getJutsuLearnedTrackerTasks(info),
+    milestones: owned ? undefined : milestones,
   });
   return { finishesAt };
 };

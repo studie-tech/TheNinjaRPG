@@ -222,6 +222,7 @@ export const filterQuestTrackersForDbPersist = (
             tracker.goals.some((goal) => goal.id === objective.id && goal.done)) ||
           // Completed practice, production and combat counters cannot be derived from current stats.
           ((objective.task === "minutes_training" ||
+            objective.task === "jutsus_mastered" ||
             objective.task === "herbs_gathered" ||
             objective.task === "plants_harvested" ||
             objective.task === "cook_meal" ||
