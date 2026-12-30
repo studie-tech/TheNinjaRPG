@@ -436,7 +436,7 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
                 className={cn(
                   "focus-visible:ring-ring flex w-full items-center gap-2 rounded-md text-left focus-visible:ring-2 focus-visible:outline-hidden @xl:flex-col @xl:gap-0 @xl:text-center",
                   isDisabled
-                    ? "cursor-not-allowed opacity-50"
+                    ? "cursor-not-allowed"
                     : isLocked
                       ? "cursor-default"
                       : "cursor-pointer",
@@ -450,18 +450,24 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
                   alt={option.name}
                   width={128}
                   height={128}
-                  className="w-16 shrink-0 rounded-lg @xl:w-full"
+                  className={cn(
+                    "w-16 shrink-0 rounded-lg @xl:w-full",
+                    isDisabled && "opacity-50",
+                  )}
                   priority={true}
                 />
                 <div className="min-w-0">
-                  <p className="text-sm font-bold @xl:mt-2">{option.name}</p>
-                  {!isSelected && (
-                    <p className="text-muted-foreground mt-1 text-sm @xl:text-xs">
-                      {option.description}
-                    </p>
-                  )}
+                  {/* The reason below stays outside the fade, so it can be read. */}
+                  <div className={isDisabled ? "opacity-50" : undefined}>
+                    <p className="text-sm font-bold @xl:mt-2">{option.name}</p>
+                    {!isSelected && (
+                      <p className="text-muted-foreground mt-1 text-sm @xl:text-xs">
+                        {option.description}
+                      </p>
+                    )}
+                  </div>
                   {isDisabled && (
-                    <p className="mt-1 text-xs font-semibold text-red-500">
+                    <p className="mt-1 text-sm font-semibold text-red-500 @xl:text-xs">
                       {isInArray(option.id, BasicElementName)
                         ? !canAttemptAwakeAction(userData)
                           ? "Must be awake"
