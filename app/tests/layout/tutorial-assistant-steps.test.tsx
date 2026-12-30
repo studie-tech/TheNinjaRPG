@@ -38,7 +38,9 @@ import type * as TutorialSteps from "@/libs/tutorialSteps";
 import { parseHtml } from "@/utils/parse";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
+import type { UserDeltaResponse } from "@/validators/userCache";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { deferred } from "../setup/deferred";
 import { stubDialog } from "../setup/dialog";
 
 // Another assistant suite replaces these modules with one synthetic step, and Bun keeps
@@ -86,7 +88,9 @@ type Profile = {
   questData?: unknown[];
 };
 
+let finishExpress: (result: UserDeltaResponse) => Promise<void>;
 const state = {
+  startExpress: vi.fn(),
   profile: undefined as unknown as Profile,
   pathname: "/profile",
   push: vi.fn(),
@@ -142,6 +146,7 @@ beforeEach(() => {
   getDefaultStore().set(confirmedTravelHrefAtom, null);
   getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
   for (const fn of [
+    state.startExpress,
     state.push,
     state.replace,
     state.updateUser,
@@ -167,7 +172,12 @@ beforeEach(() => {
         () => (data ? select(data as never) : undefined),
         [data],
       );
-      return { data: selected, updateUser: state.updateUser, timeDiff: 0 } as never;
+      return {
+        data: selected,
+        updateUser: state.updateUser,
+        prepareUserUpdate: () => 1,
+        timeDiff: 0,
+      } as never;
     }),
   );
   spies.push(
@@ -210,9 +220,30 @@ beforeEach(() => {
       </ol>
     )) as never),
   );
+  spies.push(vi.spyOn(toast, "showMutationToast").mockImplementation(() => {}));
+  const invalidate = { invalidate: async () => {} };
   const api = Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({}),
+    useUtils: () => ({
+      jutsu: { getUserJutsus: invalidate, getLoadouts: invalidate },
+      item: { getUserItems: invalidate },
+    }),
     profile: {
+      startExpressTrials: {
+        useMutation: (options: {
+          onMutate: () => unknown;
+          onSuccess: (
+            result: UserDeltaResponse,
+            input: unknown,
+            context: unknown,
+          ) => Promise<void>;
+        }) => ({
+          mutate: (input: unknown) => {
+            state.startExpress(input);
+            const context = options.onMutate();
+            finishExpress = (result) => options.onSuccess(result, input, context);
+          },
+        }),
+      },
       updatePreferences: { useMutation: () => ({ mutateAsync: state.disable }) },
       updateTutorialStep: {
         // The step changes optimistically before the save, as the real mutation does.
@@ -1534,6 +1565,43 @@ describe("mobile game menu", () => {
     const express = step.fadedPointers!;
     // Express Trials skip the companion the trials hand out.
     const returning = { level: 1, playedBefore: true, petAcquisitions: 0 };
+
+    const skip = () => {
+      const view = show(index - 1, returning, "/profile");
+      fireEvent.click(view.getByRole("button", { name: "Skip to the Genin exam" }));
+      expect(state.startExpress).toHaveBeenCalledWith({
+        step: index,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
+    };
+
+    it("opens the experience page once the profile holds the new lesson", async () => {
+      skip();
+      const update = deferred();
+      state.updateUser.mockReturnValueOnce(update.promise);
+      const saved = finishExpress({
+        success: true,
+        message: "Skipped",
+        userPatch: { tutorialStep: index },
+      });
+      expect(state.updateUser).toHaveBeenCalledWith(
+        { tutorialStep: index },
+        expect.objectContaining({ revision: 1 }),
+      );
+      expect(state.push).not.toHaveBeenCalled();
+      update.resolve();
+      await saved;
+      expect(state.push).toHaveBeenCalledWith("/profile/experience");
+    });
+
+    it("stays put when the skip is refused", async () => {
+      skip();
+      await finishExpress({
+        success: false,
+        message: "Your character changed. Try again.",
+      });
+      expect(state.push).not.toHaveBeenCalled();
+    });
 
     it("sends a phone to the menu for Assign XP, then asks for the levels on its page", async () => {
       const menu = show(
