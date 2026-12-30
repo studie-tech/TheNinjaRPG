@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { getJutsuElements, getJutsuTransferAllowance } from "@/libs/jutsu";
 import {
+  getJutsuAim,
   getJutsuDetailRows,
-  getJutsuEffectTexts,
-  getJutsuFacts,
+  getJutsuEffectFacts,
   getJutsuKind,
+  getJutsuUse,
 } from "@/libs/jutsuDetails";
 import { makeJutsu, makeTag } from "../setup/combat";
 
@@ -31,8 +32,10 @@ describe("what kind of jutsu it is", () => {
 
   it("falls back to bloodline or general without a class", () => {
     const jutsu = makeJutsu({ statClassification: "None", effects: [] });
-    expect(getJutsuKind({ ...jutsu, jutsuType: "BLOODLINE" })).toBe("Bloodline");
-    expect(getJutsuKind({ ...jutsu, jutsuType: "NORMAL" })).toBe("General");
+    expect(getJutsuKind({ ...jutsu, jutsuType: "BLOODLINE" })).toBe("Bloodline jutsu");
+    expect(getJutsuKind({ ...jutsu, jutsuType: "NORMAL" })).toBe("General jutsu");
+    const fire = { ...jutsu, elementClassification: "Fire" as const };
+    expect(getJutsuKind({ ...fire, jutsuType: "NORMAL" })).toBe("Fire jutsu");
   });
 });
 
@@ -43,13 +46,17 @@ it("says how a jutsu is used, with a range only where it leaves the player", () 
     range: 4,
     target: "OTHER_USER",
   });
-  expect(getJutsuFacts(jutsu).map(({ value }) => value)).toEqual([
+  expect(getJutsuUse(jutsu).map(({ value }) => value)).toEqual([
     "60 AP",
     "1 round",
-    "4",
-    "Other player",
+    "4 tiles",
   ]);
-  expect(getJutsuFacts({ ...jutsu, target: "SELF" })[2]?.value).toBe("Self");
+  expect(getJutsuAim({ ...jutsu, method: "AOE_CIRCLE_SPAWN" })).toBe(
+    "Other player, area: circle around target",
+  );
+  const onPlayer = { ...jutsu, target: "SELF", method: "SINGLE" } as const;
+  expect(getJutsuUse(onPlayer)[2]?.value).toBe("Yourself");
+  expect(getJutsuAim(onPlayer)).toBe("Yourself");
 });
 
 describe("everything else about a jutsu", () => {
@@ -92,7 +99,6 @@ describe("everything else about a jutsu", () => {
     ).toMatchObject({
       Weapon: "Fist weapon",
       "Battle type": "PVP & PVE",
-      Method: "Area: line",
       "Needs bloodline": "Uchiha",
       // Its name is not loaded; an id says nothing to a player.
       "Needs activated skill": "Not known",
@@ -104,18 +110,20 @@ describe("everything else about a jutsu", () => {
     });
   });
 
-  it("explains each effect at the level, with the viewer's element and its timing", () => {
+  it("adds what the sentences leave out: the viewer's element, growth and timing", () => {
     const jutsu = makeJutsu({
       target: "OPPONENT",
       effects: [
         makeTag("elementaldamage", { power: 10, powerPerLevel: 1 }),
         makeTag("stun", { power: 100, rounds: 1, instant: true }),
         makeTag("visual", {}),
+        // Its sentence says everything.
+        makeTag("move", {}),
       ],
     });
-    const [damage, stun, ...others] = getJutsuEffectTexts(jutsu, 5, "Water");
+    const [damage, stun, ...others] = getJutsuEffectFacts(jutsu, 5, "Water");
     expect(others).toEqual([]);
-    expect(damage?.title).toContain("15");
+    expect(damage?.title).toBe("Deals elemental damage with 15 power");
     expect(damage?.text).toContain("Yours is Water");
     expect(damage?.text).toContain("+1 per level");
     expect(damage?.text).not.toContain("Acts at once");

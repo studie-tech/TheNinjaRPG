@@ -1,7 +1,8 @@
 "use client";
 
 import type { Ref } from "react";
-import type { UserJutsuWithRelations } from "@/drizzle/schema";
+import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
+import type { JutsuMenu } from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuEmptyList, NoJutsuMatches } from "@/layout/jutsus/JutsuEmptyList";
 import { JutsuList } from "@/layout/jutsus/JutsuList";
 import { JutsuTile } from "@/layout/jutsus/JutsuTile";
@@ -20,6 +21,7 @@ export function JutsuOwnedList({
   favoriteJutsuIds,
   openId,
   onOpen,
+  menuOf,
   hasEquippedMatch,
   onClear,
 }: {
@@ -33,6 +35,8 @@ export function JutsuOwnedList({
   favoriteJutsuIds: ReadonlySet<string>;
   openId: string | null;
   onOpen: (jutsuId: string) => void;
+  /** The entries of a jutsu's right-click menu. */
+  menuOf: (jutsu: Jutsu, userJutsu?: UserJutsuWithRelations) => JutsuMenu;
   /** Equipped jutsu, which the bar shows, pass the filters. */
   hasEquippedMatch: boolean;
   onClear: () => void;
@@ -51,6 +55,7 @@ export function JutsuOwnedList({
           isFavorite={favoriteJutsuIds.has(row.jutsuId)}
           isOpen={openId === row.jutsuId}
           onOpen={onOpen}
+          menu={menuOf(row.jutsu, row)}
         />
       )}
     >

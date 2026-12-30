@@ -141,7 +141,9 @@ describe("the list", () => {
     expect(slotNames()).toEqual(["Quake"]);
     expect(within(bar()).getByText("2 of 8 equipped")).toBeTruthy();
     // Eight places: one shown, one hidden, six free.
-    expect(bar().querySelectorAll("li")).toHaveLength(7);
+    expect(
+      bar().querySelectorAll("li:has([data-jutsu-slot], [data-jutsu-free])"),
+    ).toHaveLength(7);
   });
 });
 
@@ -214,21 +216,24 @@ describe("an opened jutsu", () => {
     await show();
     await waitFor(() => tile("Gale"));
     const panel = await openTile("Gale");
-    const rows = within(panel)
-      .getAllByRole("row")
-      .map((row) => [...row.children].map((entry) => entry.textContent));
-    expect(rows).toEqual([
-      ["What it does", "Lv 5", "Lv 6"],
-      ["Damage", "35", "▲better: 36"],
-      ["Chakra cost", "90", "▲better: 88"],
+    const effects = () =>
+      within(within(panel).getByRole("region", { name: "What it does" }))
+        .getAllByRole("listitem")
+        .map((row) => row.textContent);
+    expect(effects()).toEqual([
+      expect.stringMatching(/^Damage: Deals damage with 35 powerFire.*▲better: 36$/),
     ]);
+    const cost = () => within(panel).getByText("Chakra").closest("div")?.textContent;
+    expect(cost()).toBe("Chakra90▲better: 88");
+    press("Compare with level 25", panel);
+    expect(effects()[0]).toEndWith("▲better: 55");
+    expect(cost()).toBe("Chakra90▲better: 50");
     expect(within(panel).getByText("Fire Ninjutsu")).toBeTruthy();
-    for (const text of ["60 AP", "7 rounds", "Opponent"])
+    for (const text of ["60 AP", "7 rounds", "Opponent, single target"])
       expect(within(panel).getByText(text)).toBeTruthy();
     expect(within(panel).queryByText("Sword")).toBeNull();
     press("More about it", panel);
     expect(within(panel).getByText("Sword")).toBeTruthy();
-    expect(within(panel).getByText("Single target")).toBeTruthy();
     expect(within(panel).getByText("−2")).toBeTruthy();
     expect(within(panel).getByText(/\+1 per level/)).toBeTruthy();
     expect(
@@ -334,7 +339,7 @@ describe("the loadout", () => {
     await show();
     const button = within(await openTile("Gale")).getByRole<HTMLButtonElement>(
       "button",
-      { name: "Unequip other first" },
+      { name: "Cannot equip: Unequip other first" },
     );
     expect(button.disabled).toBe(true);
     fireEvent.click(slots()[0]!);
@@ -392,25 +397,96 @@ describe("the loadout", () => {
   });
 });
 
+describe("the right-click menu", () => {
+  const openMenu = (control: HTMLElement) => {
+    fireEvent.contextMenu(control);
+    return screen.getAllByRole("menuitem").map((entry) => entry.textContent);
+  };
+  const choose = async (name: RegExp) => {
+    fireEvent.click(screen.getByRole("menuitem", { name }));
+    await flushRadixFocus();
+  };
+
+  it("offers a listed jutsu what its details do, and equips it", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
+    const entries = openMenu(tile("Gale"));
+    expect(entries).toContain("EquipIn slot 3 of 8");
+    expect(entries).not.toContain("Change place…");
+    await choose(/^Equip/);
+    await waitFor(() => expect(slotNames()).toContain("Gale"));
+    expect(details("Gale")).toBeNull();
+  });
+
+  it("says why a jutsu cannot be equipped", async () => {
+    // What the server counts toward the requirements is known.
+    server.user.effectiveMasteries = {};
+    await show();
+    await waitFor(() => tile("Titan"));
+    expect(openMenu(tile("Titan"))).toContain("Cannot equipNeeds level 90");
+    expect(
+      screen
+        .getByRole("menuitem", { name: /^Cannot equip/ })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+  });
+
+  it("goes on in the details where more is asked", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
+    openMenu(slots()[0]!);
+    await choose(/^Change place/);
+    await waitFor(() => within(bar()).getByText(/^Which one does .* change places/));
+    press("Cancel", bar());
+    openMenu(tile("Gale"));
+    await choose(/^Forget/);
+    expect(await screen.findByRole("dialog", { name: "Forget Jutsu" })).toBeTruthy();
+    expect(details("Gale")).toBeTruthy();
+  });
+
+  it("leaves a long press on touch to the drag", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "pointerType", { value: "touch" });
+    fireEvent(tile("Gale"), event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+it("shows which jutsu count toward a limit", async () => {
+  await show();
+  const limit = await waitFor(() =>
+    within(bar()).getByRole("button", { name: /^Heal: \d of 1/ }),
+  );
+  fireEvent.click(limit);
+  expect(limit.getAttribute("aria-pressed")).toBe("true");
+  expect(slots().every((slot) => /opacity-30|ring-warning/.test(slot.className))).toBe(
+    true,
+  );
+  fireEvent.click(limit);
+  expect(slots().some((slot) => slot.className.includes("opacity-30"))).toBe(false);
+});
+
 describe("the filters", () => {
   it("marks the button, asks the server and clears everything with one press", async () => {
     await show();
     await waitFor(() => tile("Mend"));
     press("Filter");
     const dialog = await screen.findByRole("dialog", { name: "Filter" });
-    press("Damage", dialog);
+    // Equipped jutsu stand in the bar, so they are not counted.
+    press("Damage, 2", dialog);
     expect(listed()).toEqual([
       ["General", "gale"],
       ["Cannot use now", "titan"],
     ]);
     expect(within(dialog).getByText("Show 2 jutsu")).toBeTruthy();
-    for (const label of [
-      "Classification",
-      "Rarity",
-      "Stat",
-      "Battle Type",
-      "Exclusions",
-    ])
+    for (const label of ["Class", "Element", "Jutsu rank", "Works in"])
+      expect(within(dialog).getByRole("group", { name: label })).toBeTruthy();
+    expect(within(dialog).queryByText("Stat")).toBeNull();
+    press("More filters", dialog);
+    for (const label of ["Stat", "Bloodline", "Exclusions"])
       expect(within(dialog).getByText(label)).toBeTruthy();
     fireEvent.input(within(dialog).getByLabelText("Action Cost (%)"), {
       target: { value: "60" },

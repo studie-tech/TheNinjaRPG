@@ -3,7 +3,7 @@
 import { BookOpen, GraduationCap, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
+import type { Jutsu, UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import { useIsNarrow } from "@/hooks/useIsNarrow";
@@ -20,9 +20,14 @@ import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
 import { useOpenedJutsu } from "@/hooks/useOpenedJutsu";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
-import { DARK_SURFACE } from "@/layout/items/controls";
+import { FRAME_SURFACE } from "@/layout/items/controls";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { JutsuActionBar } from "@/layout/jutsus/JutsuActionBar";
+import {
+  type JutsuDetailsAction,
+  type JutsuMenu,
+  JutsuMenuEntries,
+} from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuDragFollower, JutsuListDrop } from "@/layout/jutsus/JutsuDragFollower";
 import { JutsuFilterWindow } from "@/layout/jutsus/JutsuFilterWindow";
 import { JutsuHeader, useJutsuSearch } from "@/layout/jutsus/JutsuHeader";
@@ -154,20 +159,64 @@ export function JutsuWindow({
     onDrop: (change) => void loadout.submit(change),
   });
 
+  // A dialog asked for from a menu opens with the details, which start anew for it.
+  const [asked, setAsked] = useState<AskedAction | null>(null);
+  const menuOf =
+    (from: "tile" | "slot") =>
+    (jutsu: Jutsu, userJutsu?: UserJutsuWithRelations): JutsuMenu =>
+    (later) => (
+      <JutsuMenuEntries
+        later={later}
+        jutsu={jutsu}
+        userJutsu={userJutsu}
+        lock={locks?.get(jutsu.id)}
+        isOpen={openId === jutsu.id}
+        hotkey={hotkeys.byAction[jutsu.id]?.toUpperCase()}
+        loadout={loadout}
+        training={training}
+        access={access}
+        trainingAccess={trainingAccess}
+        lesson={lesson}
+        favorites={favorites}
+        canChangePlace={!!userJutsu && choice.canAskFor(userJutsu)}
+        onOpen={() => opened.show(jutsu.id, from)}
+        onAskPlace={() => {
+          opened.show(jutsu.id, from);
+          choice.start(userJutsu);
+        }}
+        onSetKey={() => userJutsu && setKeyOf(userJutsu)}
+        onAction={(action) => {
+          opened.show(jutsu.id, from);
+          setAsked({ jutsuId: jutsu.id, action, count: (asked?.count ?? 0) + 1 });
+        }}
+      />
+    );
+  // It is answered once other details are shown.
+  if (asked && asked.jutsuId !== openId) setAsked(null);
+
   const search = useJutsuSearch(view);
   const visibleRows = listedJutsus?.filter(isVisible);
-  const sections = useJutsuSections({
+  const listed = {
     mode,
     userJutsus,
-    rows: visibleRows,
     learnable,
     shownJutsuIds: loadout.shownJutsuIds,
     training,
     access,
     locks,
     favoriteJutsuIds: favorites.favoriteJutsuIds,
-    filter: view.listFilter,
     lesson,
+  };
+  const sections = useJutsuSections({
+    ...listed,
+    rows: visibleRows,
+    filter: view.listFilter,
+  });
+  // What the filters choose from. The catalogue is read page by page, so it is not counted.
+  const unfiltered = useJutsuSections({
+    ...listed,
+    rows: userJutsus?.filter(isVisible),
+    filter: UNFILTERED,
   });
   const changeMode = (next: JutsuMode) => {
     uncoverList();
@@ -236,15 +285,22 @@ export function JutsuWindow({
       : getJutsuLock(openJutsu, userData, userItems);
 
   return (
-    <div ref={rootRef} data-jutsu-window className="@container">
+    <div
+      ref={rootRef}
+      data-jutsu-window
+      data-over-pillars
+      // The classic layout's page column is narrow, so there the window lies over most of
+      // the pillars at its sides, which are 3rem wide behind a padding of 0.75rem.
+      className="@container relative lg:in-data-[game-layout=default]:-mx-12"
+    >
       <div
         className={cn(
-          // Phones leave some 220px to the game's bars above and below. In wide windows the
-          // whole frame fits an 800px high screen; 760px hold three rows of tiles above a
-          // loadout of two rows. Shorter screens scroll the page instead of the list alone.
-          // The sector layout shows pages in a dialog, which leaves some 200px less.
-          "flex h-[clamp(480px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(560px,calc(100dvh-32px),760px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),760px)]",
-          DARK_SURFACE,
+          // Phones leave some 220px to the game's bars above and below. Wide windows are as
+          // high as the screen, up to where the list shows five rows of tiles. Shorter
+          // screens scroll the page instead of the list alone. The sector layout shows pages
+          // in a dialog, which leaves some 200px less.
+          "flex h-[clamp(480px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
+          FRAME_SURFACE,
         )}
       >
         <JutsuHeader
@@ -308,6 +364,7 @@ export function JutsuWindow({
                 lessonJutsuId={lesson.isOn ? lesson.jutsuId : undefined}
                 openId={openId}
                 onOpen={(jutsuId) => opened.open(jutsuId, "tile")}
+                menuOf={menuOf("tile")}
                 onLearn={() => changeMode("learn")}
                 onClear={() => {
                   view.clearAll();
@@ -317,7 +374,7 @@ export function JutsuWindow({
               />
               {openJutsu && userJutsus ? (
                 <JutsuOpenDetails
-                  key={openJutsu.id}
+                  key={`${openJutsu.id}-${asked?.count ?? 0}`}
                   jutsu={openJutsu}
                   userJutsu={openRow}
                   training={training}
@@ -332,6 +389,8 @@ export function JutsuWindow({
                   loadout={loadout}
                   isLoadoutUnavailable={isLoadoutUnavailable}
                   choice={choice}
+                  isTraining={mode !== "owned"}
+                  startsWith={asked?.action}
                   actions={actions}
                   usedReskins={reskinnedJutsuIds.length}
                   hasReskinRecord={reskinnedJutsuIds.includes(openJutsu.id)}
@@ -361,7 +420,7 @@ export function JutsuWindow({
           openId={openId}
           onOpen={(jutsuId) => opened.open(jutsuId, "slot")}
           hotkeys={hotkeys.byAction}
-          onSetKey={setKeyOf}
+          menuOf={(userJutsu) => menuOf("slot")(userJutsu.jutsu, userJutsu)}
           loadoutSelector={titlePlace ? undefined : loadoutSelector}
           menu={
             <JutsuLoadoutMenu
@@ -386,6 +445,14 @@ export function JutsuWindow({
           state={view.filter}
           group={group}
           onGroup={view.setGroup}
+          jutsus={
+            mode === "learn"
+              ? undefined
+              : [...unfiltered.owned, ...unfiltered.train].flatMap(({ rows }) =>
+                  rows.map(({ jutsu }) => jutsu),
+                )
+          }
+          filterCount={view.filterCount}
           onClear={view.clearFilters}
           shownCount={sections.count}
           hasMore={mode === "learn" && (learnable.hasMore || learnable.isUpdating)}
@@ -409,11 +476,16 @@ export function JutsuWindow({
   );
 }
 
+const UNFILTERED = { category: "all", group: null, search: "" } as const;
+
 const MODES = [
   { value: "owned", label: "Owned", icon: BookOpen },
   { value: "train", label: "Train", icon: GraduationCap },
   { value: "learn", label: "To learn", icon: Plus },
 ] as const;
+
+/** A dialog asked for from a menu; `count` tells two for the same jutsu apart. */
+type AskedAction = { jutsuId: string; action: JutsuDetailsAction; count: number };
 
 interface JutsuWindowProps {
   /** Which list is shown and what narrows it. */

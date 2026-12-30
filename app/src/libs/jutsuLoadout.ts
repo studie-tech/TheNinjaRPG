@@ -159,7 +159,11 @@ const findJutsuEquipLimitRefusal = ({
 }: JutsuEquipLimitCheck): JutsuEquipRefusal | undefined => {
   const staying = equipped.filter((entry) => entry.jutsuId !== outgoingId);
   if (staying.length >= maxEquip)
-    return { message: "You cannot equip more jutsu", reason: "Unequip other first" };
+    return {
+      message: "You cannot equip more jutsu",
+      reason: "Unequip other first",
+      isLimit: true,
+    };
   const counts = countEquippedByCap(staying, caps);
   const exceeded = findExceededJutsuEquipCap(
     getJutsuCapFlags(incoming.jutsu),
@@ -170,6 +174,7 @@ const findJutsuEquipLimitRefusal = ({
     exceeded && {
       message: `You cannot equip more than ${exceeded.max} ${exceeded.label} jutsu`,
       reason: `${effectLabel(exceeded.key)}: ${counts[exceeded.key] ?? 0} of ${exceeded.max}`,
+      isLimit: true,
     }
   );
 };
@@ -244,6 +249,19 @@ export const listTouchedJutsuEquipLimits = ({
   });
 };
 
+/** Every category limit with the equipped jutsu that count toward it, in the rules' order. */
+export const listJutsuEquipLimits = (
+  equipped: LoadoutJutsu[],
+  caps: JutsuEquipCap[],
+): JutsuEquipLimit[] =>
+  caps.map(({ key, max }) => ({
+    key,
+    max,
+    jutsuIds: equipped
+      .filter(({ jutsu }) => getJutsuCapFlags(jutsu)[key])
+      .map(({ jutsuId }) => jutsuId),
+  }));
+
 /** Each stored jutsu once, followed by equipped jutsu the stored order does not list. */
 const completeOrder = (jutsuIds: string[], equippedJutsuIds: string[]) => [
   ...new Set([...jutsuIds, ...equippedJutsuIds]),
@@ -269,7 +287,15 @@ export type JutsuLoadoutPreview = {
 };
 
 /** Why a jutsu cannot be equipped: the full message, and a few words for a label. */
-export type JutsuEquipRefusal = { message: string; reason: string };
+export type JutsuEquipRefusal = {
+  message: string;
+  reason: string;
+  /** What is already equipped is in the way, so replacing one of those can help. */
+  isLimit?: boolean;
+};
+
+/** How many jutsu of one category fit in a loadout, and which take those places now. */
+export type JutsuEquipLimit = { key: string; max: number; jutsuIds: string[] };
 
 export type JutsuEquipLimitCount = {
   key: string;

@@ -334,6 +334,7 @@ describe("what a change would do", () => {
     expect(preview?.refusal).toEqual({
       message: "You cannot equip more than 1 heal jutsu",
       reason: "Heal: 1 of 1",
+      isLimit: true,
     });
     expect(preview?.limits).toMatchObject([{ key: "heal", count: 2, max: 1 }]);
     expect(describeChange(place("cure"))?.refusal?.reason).toBe("Heal: 1 of 1");

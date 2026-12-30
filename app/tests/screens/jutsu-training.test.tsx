@@ -108,7 +108,9 @@ describe("the list to train", () => {
     expect(trainButton().getAttribute("aria-label")).toBe(
       `Train to level 8, 2h 9m, ${price.toLocaleString("en-US")} ryo`,
     );
-    expect(within(gale).getByRole("columnheader", { name: "Lv 8" })).toBeTruthy();
+    expect(
+      within(gale).getByRole("button", { name: "Compare with level 8" }),
+    ).toBeTruthy();
     fireEvent.click(trainButton());
     await waitFor(() => within(gale).getByText("Waiting for level 8"));
     expect(callsOf("jutsu.startTraining")).toEqual([{ jutsuId: "gale", levels: 3 }]);
@@ -116,7 +118,9 @@ describe("the list to train", () => {
     // Nothing is free, so there is nothing to choose and no level to compare with.
     expect(trainButton().textContent).toContain("Queue is full");
     expect(within(gale).queryByRole("group", { name: "Levels at once" })).toBeNull();
-    expect(within(gale).queryByRole("columnheader", { name: "Lv 9" })).toBeNull();
+    expect(
+      within(gale).queryByRole("button", { name: "Compare with level 9" }),
+    ).toBeNull();
     press(/^Remove Gale, level 8/, queueRow());
     await waitFor(() =>
       expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 8"),
@@ -132,7 +136,7 @@ describe("the list to train", () => {
     expect(trainButton().textContent).toContain("Need 1 more ryo");
     expect(trainButton().disabled).toBe(true);
     // The missing ryo does not take the comparison away.
-    expect(screen.getByRole("columnheader", { name: "Lv 6" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Compare with level 6" })).toBeTruthy();
 
     await again({ money: price });
     await open("Gale");
@@ -200,7 +204,7 @@ describe("where training starts", () => {
     expect(
       screen.getByText("The Training Grounds is in Leaf. Travel there first."),
     ).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Lv 7" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Compare with level 7" })).toBeTruthy();
     press(/^Remove level 6 from the queue/);
     await waitFor(() => expect(waitingNames()).toEqual([]));
     fireEvent.click(within(queueRow()).getByRole("button", { name: /^Quake/ }));
@@ -439,7 +443,12 @@ describe("the list to learn", () => {
     const spark = await open("Spark");
     expect(within(spark).queryByRole("button", { name: "Equip" })).toBeNull();
     expect(within(spark).queryByRole("group", { name: "Actions" })).toBeNull();
-    expect(within(spark).getByRole("columnheader", { name: "Lv 1" })).toBeTruthy();
+    // It is learned at the first level, so only the highest one is there to compare with.
+    expect(
+      within(within(spark).getByRole("group", { name: "Compare with" }))
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["▲ Level 25"]);
     fireEvent.click(within(spark).getByRole("button", { name: /^Learn, 1 min/ }));
     await waitFor(() => within(spark).getByRole("button", { name: "Unequip" }));
     expect(details("Spark")).toBe(spark);

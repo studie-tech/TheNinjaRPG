@@ -6,13 +6,14 @@ import { useJutsuDrag } from "@/hooks/useJutsuDrag";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
 import Image from "@/layout/Image";
-import { canSetHotkeys } from "@/libs/combat/hotkeys";
+import { TileMenu } from "@/layout/items/ItemContextMenu";
+import type { JutsuMenu } from "@/layout/jutsus/JutsuContextMenu";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { cn } from "@/libs/shadui";
 
 /**
  * One equipped jutsu in its place. A press opens it, or picks its place while one is being
- * chosen; a right-click asks for its battle key. It can be dragged, and dropped on.
+ * chosen; a right-click opens its menu. It can be dragged, and dropped on.
  */
 export function JutsuSlot({
   userJutsu: { jutsuId, jutsu },
@@ -22,7 +23,8 @@ export function JutsuSlot({
   lock,
   isOpen,
   onOpen,
-  onSetKey,
+  menu,
+  isMarked,
   choice,
   loadout,
 }: {
@@ -35,7 +37,10 @@ export function JutsuSlot({
   /** Its details are shown. */
   isOpen: boolean;
   onOpen: () => void;
-  onSetKey: () => void;
+  /** The entries of its right-click menu. */
+  menu: JutsuMenu;
+  /** Whether it counts toward the limit being looked at; null while none is. */
+  isMarked: boolean | null;
   choice: JutsuPlaceChoice;
   loadout: Pick<JutsuLoadoutControl, "preview" | "isChanging">;
 }) {
@@ -65,61 +70,60 @@ export function JutsuSlot({
           lock && `cannot be used now: ${lock.warning}`,
         ];
   return (
-    <button
-      type="button"
-      data-jutsu-slot={jutsuId}
-      data-jutsu-choice={change ? "" : undefined}
-      title={jutsu.name}
-      aria-label={name.filter(Boolean).join(", ")}
-      aria-pressed={chosen ? undefined : isOpen}
-      aria-disabled={isMoving || (change && (!!refusal || loadout.isChanging))}
-      onClick={() => {
-        if (change) void choice.choose(change);
-        else if (!isMoving) onOpen();
-      }}
-      onContextMenu={(event) => {
-        // A long press on a touch screen also opens the context menu.
-        if (!canSetHotkeys(event)) return;
-        event.preventDefault();
-        onSetKey();
-      }}
-      className={cn(
-        "relative block w-full cursor-pointer overflow-hidden rounded-[9px] bg-white/10 outline-none hover:ring-2 hover:ring-white/60 focus-visible:ring-2 focus-visible:ring-current",
-        SLOT_SIZE,
-        // A long press starts a drag, not a selection or the picture's own menu.
-        "select-none [-webkit-touch-callout:none]",
-        isOpen && !chosen && "ring-2 ring-current",
-        isMoving && "cursor-default opacity-60 ring-2 ring-white/60",
-        change &&
-          (refusal
-            ? "cursor-not-allowed opacity-40"
-            : "ring-2 ring-green-400 hover:ring-[3px] hover:ring-green-400 focus-visible:ring-[4px] focus-visible:ring-green-400"),
-        isDragged && "opacity-35",
-        drop && (drop.refusal ? DROP_REFUSED : DROP_HERE),
-      )}
-    >
-      <Image
-        src={jutsu.image}
-        alt=""
-        width={96}
-        height={96}
-        draggable={false}
-        className={cn("h-full w-full object-contain", lock && "grayscale")}
-      />
-      {lock && (
-        <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
-          <Lock className="h-[18px] w-[18px]" aria-hidden />
-        </span>
-      )}
-      {hotkey && (
-        <kbd
-          aria-hidden
-          className="text-scaled-11/16 absolute top-[3px] left-[3px] min-w-[16px] rounded-[5px] bg-white/90 px-[3px] text-center font-mono font-bold text-black not-any-pointer-fine:hidden"
-        >
-          {hotkey}
-        </kbd>
-      )}
-    </button>
+    // On touch a long press drags.
+    <TileMenu entries={menu} isMouseOnly>
+      <button
+        type="button"
+        data-jutsu-slot={jutsuId}
+        data-jutsu-choice={change ? "" : undefined}
+        title={jutsu.name}
+        aria-label={name.filter(Boolean).join(", ")}
+        aria-pressed={chosen ? undefined : isOpen}
+        aria-disabled={isMoving || (change && (!!refusal || loadout.isChanging))}
+        onClick={() => {
+          if (change) void choice.choose(change);
+          else if (!isMoving) onOpen();
+        }}
+        className={cn(
+          "relative block w-full cursor-pointer overflow-hidden rounded-[9px] bg-current/10 outline-none hover:ring-2 hover:ring-current/60 focus-visible:ring-2 focus-visible:ring-current",
+          SLOT_SIZE,
+          // A long press starts a drag, not a selection or the picture's own menu.
+          "select-none [-webkit-touch-callout:none]",
+          isOpen && !chosen && "ring-2 ring-current",
+          isMarked === false && "opacity-30",
+          isMarked && "ring-warning ring-[3px]",
+          isMoving && "cursor-default opacity-60 ring-2 ring-current/60",
+          change &&
+            (refusal
+              ? "cursor-not-allowed opacity-40"
+              : "ring-success hover:ring-success focus-visible:ring-success ring-2 hover:ring-[3px] focus-visible:ring-[4px]"),
+          isDragged && "opacity-35",
+          drop && (drop.refusal ? DROP_REFUSED : DROP_HERE),
+        )}
+      >
+        <Image
+          src={jutsu.image}
+          alt=""
+          width={96}
+          height={96}
+          draggable={false}
+          className={cn("h-full w-full object-cover", lock && "grayscale")}
+        />
+        {lock && (
+          <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
+            <Lock className="h-[18px] w-[18px]" aria-hidden />
+          </span>
+        )}
+        {hotkey && (
+          <kbd
+            aria-hidden
+            className="text-scaled-11/16 absolute top-[3px] left-[3px] min-w-[16px] rounded-[5px] bg-white/90 px-[3px] text-center font-mono font-bold text-black not-any-pointer-fine:hidden"
+          >
+            {hotkey}
+          </kbd>
+        )}
+      </button>
+    </TileMenu>
   );
 }
 
@@ -146,7 +150,7 @@ export function JutsuFreePlace({
     ? ({ type: "place", jutsuId: choice.row.jutsuId } as const)
     : undefined;
   const look = cn(
-    "block w-full rounded-[9px] border border-dashed border-white/30",
+    "block w-full rounded-[9px] border border-dashed border-current/40",
     SLOT_SIZE,
     drop && (drop.refusal ? DROP_REFUSED : DROP_HERE),
   );
@@ -164,7 +168,7 @@ export function JutsuFreePlace({
       onClick={() => void choice.choose(change)}
       className={cn(
         look,
-        "cursor-pointer border-solid border-transparent ring-2 ring-green-400/70 outline-none hover:ring-[3px] focus-visible:ring-[4px]",
+        "ring-success/70 cursor-pointer border-solid border-transparent ring-2 outline-none hover:ring-[3px] focus-visible:ring-[4px]",
       )}
     />
   );
@@ -173,5 +177,5 @@ export function JutsuFreePlace({
 /** Square, and never lower than a fingertip where many stand in a row. */
 const SLOT_SIZE = "aspect-square pointer-coarse:min-h-[44px]";
 
-const DROP_HERE = "opacity-100 ring-[4px] ring-green-400 hover:ring-green-400";
-const DROP_REFUSED = "opacity-100 ring-[4px] ring-red-400 hover:ring-red-400";
+const DROP_HERE = "opacity-100 ring-[4px] ring-success hover:ring-success";
+const DROP_REFUSED = "opacity-100 ring-[4px] ring-destructive hover:ring-destructive";

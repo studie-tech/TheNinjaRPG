@@ -60,6 +60,11 @@ export const useOpenedJutsu = ({
   };
   const open = (jutsuId: string, from: JutsuOpener["from"]) => {
     if (openId === jutsuId) return close();
+    show(jutsuId, from);
+  };
+  /** Opens it, or leaves it open. */
+  const show = (jutsuId: string, from: JutsuOpener["from"]) => {
+    if (openId === jutsuId) return;
     onOpen();
     placeRef.current = measurePlace(listRef.current, jutsuId);
     setOpened({ jutsuId, from, isOwned: false });
@@ -103,6 +108,7 @@ export const useOpenedJutsu = ({
     isRetrying: read.isFetching,
     retry: () => void read.refetch(),
     open,
+    show,
     close,
     /** Closes this one, unless another was opened meanwhile. */
     closeOnly: (jutsuId: string) =>

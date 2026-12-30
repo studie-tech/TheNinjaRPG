@@ -1,0 +1,199 @@
+"use client";
+
+import type React from "react";
+import {
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+} from "@/components/ui/context-menu";
+import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
+import { canFavoriteJutsu, type useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
+import type { JutsuLesson } from "@/hooks/useJutsuLesson";
+import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
+import type { JutsuTraining } from "@/hooks/useJutsuTraining";
+import {
+  type JutsuTrainingPlace,
+  useJutsuTrainingOffer,
+} from "@/hooks/useJutsuTrainingOffer";
+import type { TileMenuLater } from "@/layout/items/ItemContextMenu";
+import { getJutsuEquipState } from "@/layout/jutsus/JutsuEquipButton";
+import { canGiveJutsuLevels } from "@/layout/jutsus/JutsuTransferDialog";
+import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
+import { getTrainedJutsuLevel, type JutsuTrainingAccess } from "@/libs/jutsuTraining";
+
+/** What the details open with: one of their dialogs, asked for from a menu. */
+export type JutsuDetailsAction = "transfer" | "reskin" | "forget";
+
+/**
+ * The right-click entries of a jutsu, on its tile as in its slot. What asks for more, such as
+ * a transfer or which jutsu to replace, goes on in the details. It is mounted only while its
+ * menu is open.
+ */
+export function JutsuMenuEntries({
+  later,
+  jutsu,
+  userJutsu,
+  lock,
+  isOpen,
+  hotkey,
+  loadout,
+  training,
+  access,
+  trainingAccess,
+  lesson,
+  favorites,
+  canChangePlace,
+  onOpen,
+  onAskPlace,
+  onSetKey,
+  onAction,
+}: JutsuMenuProps & { later: TileMenuLater }) {
+  const { jutsuId } = userJutsu ?? { jutsuId: jutsu.id };
+  const isBusy = loadout.isChanging;
+  const offer = useJutsuTrainingOffer({
+    jutsu,
+    userJutsu,
+    training,
+    access,
+    lesson,
+    trainingAccess,
+    isBusy,
+  });
+  const equip = userJutsu && getJutsuEquipState({ userJutsu, lock, loadout });
+  const isFavorite = !!favorites.favoriteJutsuIds?.includes(jutsuId);
+  const level = userJutsu && getTrainedJutsuLevel(userJutsu, training.serverNow);
+  const { jutsuType } = jutsu;
+  const canReskin =
+    !!userJutsu &&
+    !userJutsu.activeReskin &&
+    jutsuType !== "SPECIAL" &&
+    jutsuType !== "BLOODLINE";
+  return (
+    <>
+      <ContextMenuLabel>
+        {jutsu.name}
+        {level !== undefined && (
+          <span className="text-muted-foreground font-normal"> level {level}</span>
+        )}
+      </ContextMenuLabel>
+      {!isOpen && (
+        <ContextMenuItem onSelect={later(() => onOpen())}>Show details</ContextMenuItem>
+      )}
+      {equip && (
+        <ContextMenuItem
+          disabled={!loadout.isReady || isBusy || equip.isBlocked}
+          onSelect={
+            equip.kind === "replace"
+              ? later(() => onAskPlace())
+              : () =>
+                  void loadout.submit({
+                    type: equip.kind === "unequip" ? "remove" : "place",
+                    jutsuId,
+                  })
+          }
+        >
+          {equip.kind === "replace" ? "Equip…" : equip.label}
+          <Hint>{equip.detail}</Hint>
+        </ContextMenuItem>
+      )}
+      {userJutsu?.equipped && canChangePlace && (
+        <ContextMenuItem disabled={isBusy} onSelect={later(() => onAskPlace())}>
+          Change place…
+        </ContextMenuItem>
+      )}
+      {userJutsu?.equipped && (
+        <ContextMenuItem
+          onSelect={later((trigger) => {
+            // The key dialog gives the focus back to where it stood.
+            trigger?.focus();
+            onSetKey();
+          })}
+        >
+          {hotkey ? "Change battle key…" : "Set battle key…"}
+          {hotkey && <Hint>{hotkey}</Hint>}
+        </ContextMenuItem>
+      )}
+      {offer.isOffered && (
+        <ContextMenuItem disabled={!offer.canStart} onSelect={() => void offer.start()}>
+          {offer.label}
+          <Hint>{offer.note ? "Not here" : offer.detail}</Hint>
+        </ContextMenuItem>
+      )}
+      {canFavoriteJutsu(jutsu) && (
+        <ContextMenuItem
+          disabled={!favorites.favoriteJutsuIds || favorites.isSaving}
+          onSelect={() => favorites.toggleFavorite(jutsuId)}
+        >
+          {isFavorite ? "Remove favorite" : "Favorite"}
+        </ContextMenuItem>
+      )}
+      {userJutsu && (
+        <>
+          <ContextMenuSeparator />
+          {canGiveJutsuLevels(userJutsu) && (
+            <ContextMenuItem
+              disabled={isBusy}
+              onSelect={later(() => onAction("transfer"))}
+            >
+              Transfer level…
+            </ContextMenuItem>
+          )}
+          {canReskin && (
+            <ContextMenuItem
+              disabled={isBusy}
+              onSelect={later(() => onAction("reskin"))}
+            >
+              Reskin…
+            </ContextMenuItem>
+          )}
+          <ContextMenuItem
+            variant="destructive"
+            disabled={isBusy}
+            onSelect={later(() => onAction("forget"))}
+          >
+            Forget…
+          </ContextMenuItem>
+        </>
+      )}
+    </>
+  );
+}
+
+/** What an entry does or why it cannot, in small at its end. */
+function Hint({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="text-muted-foreground ml-auto pl-[14px] text-xs tabular-nums">
+      {children}
+    </span>
+  );
+}
+
+/** The entries of a jutsu's menu, for a tile or slot to show around itself. */
+export type JutsuMenu = (later: TileMenuLater) => React.ReactNode;
+
+interface JutsuMenuProps {
+  jutsu: Jutsu;
+  /** The owned one; undefined while it is not learned. */
+  userJutsu: UserJutsuWithRelations | undefined;
+  lock: JutsuRequirementFailure | undefined;
+  /** Its details are shown already. */
+  isOpen: boolean;
+  /** Its battle key as shown. */
+  hotkey: string | undefined;
+  loadout: JutsuLoadoutControl;
+  training: JutsuTraining;
+  access: JutsuTrainingAccess | undefined;
+  trainingAccess: JutsuTrainingPlace;
+  lesson: JutsuLesson;
+  favorites: Pick<
+    ReturnType<typeof useFavoriteJutsu>,
+    "favoriteJutsuIds" | "toggleFavorite" | "isSaving"
+  >;
+  /** There is another place to move to. */
+  canChangePlace: boolean;
+  onOpen: () => void;
+  /** Opens it and asks which place it takes. */
+  onAskPlace: () => void;
+  onSetKey: () => void;
+  onAction: (action: JutsuDetailsAction) => void;
+}

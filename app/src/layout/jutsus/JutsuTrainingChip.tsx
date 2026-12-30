@@ -64,7 +64,7 @@ export function JutsuTrainingChip({
                 alt=""
                 width={96}
                 height={96}
-                className="h-full w-full object-contain"
+                className="h-full w-full object-cover"
               />
             )}
           </span>

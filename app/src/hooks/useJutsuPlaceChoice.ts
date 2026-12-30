@@ -25,7 +25,15 @@ export const useJutsuPlaceChoice = ({
   const [focus, setFocus] = useState<FocusRequest | null>(null);
 
   const { loadoutId, equipped, room } = loadout;
-  const canAsk = openRow?.equipped ? (equipped?.length ?? 0) > 1 : room === "full";
+  // A full loadout or a full category: one of those equipped has to leave its place.
+  const canAskFor = (row: UserJutsuWithRelations | undefined) =>
+    row?.equipped
+      ? (equipped?.length ?? 0) > 1
+      : room === "full" ||
+        (room === "free" &&
+          !!row &&
+          !!loadout.preview({ type: "place", jutsuId: row.jutsuId })?.refusal?.isLimit);
+  const canAsk = canAskFor(openRow);
   const isAsking =
     !!asked &&
     canAsk &&
@@ -35,11 +43,12 @@ export const useJutsuPlaceChoice = ({
   if (asked && !isAsking) setAsked(null);
   const jutsuId = isAsking ? asked.jutsuId : null;
 
-  const start = () => {
-    if (!openRow || !canAsk || loadout.isChanging) return;
+  /** Asks for the opened jutsu, or for one that opens with the same press. */
+  const start = (row = openRow) => {
+    if (!row || !canAskFor(row) || loadout.isChanging) return;
     loadout.clearRefusal();
     setFocus(null);
-    setAsked({ jutsuId: openRow.jutsuId, isEquipped: openRow.equipped, loadoutId });
+    setAsked({ jutsuId: row.jutsuId, isEquipped: row.equipped, loadoutId });
   };
   const end = () => setAsked(null);
   /** Ends the choice for the player, who goes on where it began. */
@@ -91,6 +100,7 @@ export const useJutsuPlaceChoice = ({
     row: isAsking ? openRow : undefined,
     /** The opened jutsu can ask for a place. */
     canAsk,
+    canAskFor,
     start,
     cancel,
     end,

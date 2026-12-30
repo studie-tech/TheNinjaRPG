@@ -203,19 +203,27 @@ const JutsuFiltering: React.FC<JutsuFilteringProps> = (props) => {
 
 export default JutsuFiltering;
 
-/** Every jutsu filter and exclusion, for the jutsu window's own filter window. */
-export const JutsuFilterFields: React.FC<{ state: JutsuFilteringState }> = ({
-  state,
-}) => {
+/**
+ * The jutsu filters and exclusions as form fields, for the jutsu window's own filter window.
+ * @param without - fields the window offers in another way
+ */
+export const JutsuFilterFields: React.FC<{
+  state: JutsuFilteringState;
+  without: readonly JutsuFilterField[];
+}> = ({ state, without }) => {
   const context = useContentEditContext();
+  const schema = makeJutsuFilteringSchema();
+  const fields = schema.fields.filter(({ id }) => !without.includes(id));
   return (
     <ContentFilteringFields
-      schema={makeJutsuFilteringSchema()}
+      schema={{ ...schema, fields: fields as unknown as typeof schema.fields }}
       state={state.cf}
       context={context}
     />
   );
 };
+
+export type JutsuFilterField = keyof JutsuFilteringState["cf"]["values"];
 
 /** How many jutsu filters and exclusions are set, as far as this viewer sees them. */
 export const useJutsuFilterCount = (state: JutsuFilteringState) =>

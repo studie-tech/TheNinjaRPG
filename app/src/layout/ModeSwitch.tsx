@@ -14,7 +14,7 @@ export function ModeSwitch<T extends string>({
   onBack,
   backTo = "top",
   isShort = false,
-  isOnDark = false,
+  isOnFrame = false,
 }: {
   modes: readonly ModeOption<T>[];
   mode: T;
@@ -25,8 +25,8 @@ export function ModeSwitch<T extends string>({
   backTo?: string;
   /** In narrow windows only the words, for what stands beside them. */
   isShort?: boolean;
-  /** Stands on a dark surface in every styling, so only the raised word is a card. */
-  isOnDark?: boolean;
+  /** Stands on a window's frame, whose colour it takes; only the raised word is a card. */
+  isOnFrame?: boolean;
 }) {
   const isPinned = !!onBack;
   return (
@@ -34,7 +34,7 @@ export function ModeSwitch<T extends string>({
       aria-label="Show"
       className={cn(
         "flex shrink-0 rounded-[12px]",
-        isOnDark ? "bg-white/10" : "bg-muted",
+        isOnFrame ? "bg-current/10" : "bg-muted",
         isPinned ? "h-[44px]" : "h-[40px] p-[2px] pointer-coarse:h-[48px]",
       )}
     >
@@ -65,8 +65,8 @@ export function ModeSwitch<T extends string>({
                     : "bg-card shadow-sm",
                 )
               : cn(
-                  isOnDark
-                    ? "text-white/75 hover:text-white"
+                  isOnFrame
+                    ? "text-current/80 hover:text-current"
                     : "text-muted-foreground hover:text-foreground",
                   !isPinned && "font-medium",
                 ),

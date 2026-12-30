@@ -2,8 +2,9 @@
 
 import type { Ref } from "react";
 import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
-import type { UserJutsuWithRelations } from "@/drizzle/schema";
+import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
+import type { JutsuMenu } from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuEmptyList, NoJutsuMatches } from "@/layout/jutsus/JutsuEmptyList";
 import { JutsuList } from "@/layout/jutsus/JutsuList";
 import { JutsuTile } from "@/layout/jutsus/JutsuTile";
@@ -24,6 +25,7 @@ export function JutsuTrainList({
   favoriteJutsuIds,
   openId,
   onOpen,
+  menuOf,
   isNarrowed,
   onClear,
   lessonJutsuId,
@@ -38,6 +40,8 @@ export function JutsuTrainList({
   favoriteJutsuIds: ReadonlySet<string>;
   openId: string | null;
   onOpen: (jutsuId: string) => void;
+  /** The entries of a jutsu's right-click menu. */
+  menuOf: (jutsu: Jutsu, userJutsu?: UserJutsuWithRelations) => JutsuMenu;
   /** Category, name or filters leave jutsu out. */
   isNarrowed: boolean;
   onClear: () => void;
@@ -65,6 +69,7 @@ export function JutsuTrainList({
             isMarked={jutsuId === lessonJutsuId}
             isOpen={openId === jutsuId}
             onOpen={onOpen}
+            menu={menuOf(jutsu, row)}
           />
         );
       }}

@@ -1,12 +1,13 @@
 "use client";
 
 import type { Ref } from "react";
-import type { UserJutsuWithRelations } from "@/drizzle/schema";
+import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import type { useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import type { JutsuListView } from "@/hooks/useJutsuListView";
 import type { JutsuSections } from "@/hooks/useJutsuSections";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
+import type { JutsuMenu } from "@/layout/jutsus/JutsuContextMenu";
 import {
   JutsuEmptyList,
   JutsuListError,
@@ -37,6 +38,7 @@ export function JutsuLists({
   lessonJutsuId,
   openId,
   onOpen,
+  menuOf,
   onLearn,
   onClear,
 }: {
@@ -58,6 +60,8 @@ export function JutsuLists({
   lessonJutsuId: string | undefined;
   openId: string | null;
   onOpen: (jutsuId: string) => void;
+  /** The entries of a jutsu's right-click menu. */
+  menuOf: (jutsu: Jutsu, userJutsu?: UserJutsuWithRelations) => JutsuMenu;
   /** Leads to the jutsu that can be learned. */
   onLearn: () => void;
   onClear: () => void;
@@ -87,7 +91,15 @@ export function JutsuLists({
       <Loader explanation="Loading jutsu" />
     </JutsuEmptyList>
   );
-  const shared = { ref, notice, favoriteJutsuIds, openId, onOpen, onClear };
+  const shared = {
+    ref,
+    notice,
+    favoriteJutsuIds,
+    openId,
+    onOpen,
+    menuOf,
+    onClear,
+  };
   if (mode === "owned")
     return (
       <JutsuOwnedList

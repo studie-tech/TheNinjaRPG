@@ -8,7 +8,7 @@ import { buildJutsuEquipCaps } from "@/libs/jutsu";
 import {
   describeJutsuLoadoutChange,
   getShownJutsuOrder,
-  listTouchedJutsuEquipLimits,
+  listJutsuEquipLimits,
 } from "@/libs/jutsuLoadout";
 import { calcJutsuEquipLimit } from "@/libs/jutsuRequirements";
 import type { UserWithRelations } from "@/routers/profile";
@@ -108,8 +108,8 @@ export const useJutsuLoadoutControl = ({
     },
     /** What the last change did, for screen readers. */
     done,
-    /** The category limits as they stand. */
-    limits: equipped && caps ? listTouchedJutsuEquipLimits({ equipped, caps }) : [],
+    /** Every category limit as it stands. */
+    limits: equipped && caps ? listJutsuEquipLimits(equipped, caps) : [],
   };
 };
 
