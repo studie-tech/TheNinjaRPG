@@ -97,6 +97,23 @@ export const findUserDataForGetBoard = (
 export const listHuntingHabitats = (client: Pick<DrizzleClient, "query">) =>
   client.query.huntingHabitat.findMany();
 
+/** A closed habitat may still have a personal trail. Check only a last-route removal. */
+export const findHuntUsingRemovedTrail = (
+  client: Pick<DrizzleClient, "query">,
+  sector: number,
+  habitatIds: string[],
+  contractIds: string[],
+) =>
+  client.query.huntingSession.findFirst({
+    columns: { contractId: true },
+    where: and(
+      inArray(huntingSession.habitatId, habitatIds),
+      inArray(huntingSession.contractId, contractIds),
+      eq(huntingSession.sector, sector),
+      sql`JSON_EXTRACT(${huntingSession.content}, '$.fieldHunt') = true`,
+    ),
+  });
+
 /** Narrow public material hints to habitats with an enabled contract for this exact reward. */
 export const listManualHuntingHabitats = (
   client: Pick<DrizzleClient, "query">,

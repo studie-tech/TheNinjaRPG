@@ -1,6 +1,11 @@
 import alea from "alea";
 import { oddQHexDistance } from "@/libs/hexgrid";
-import { huntAnchor, nativeTracking, quarry } from "@/libs/hunting/quarry";
+import {
+  hasHuntTrails,
+  huntAnchor,
+  nativeTracking,
+  quarry,
+} from "@/libs/hunting/quarry";
 import { isOpenWanderTile } from "@/libs/overworldWander";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import {
@@ -11,7 +16,7 @@ import {
   postCells,
   resolveSectorAnchor,
 } from "@/libs/sector-map/validation";
-import type { HuntingContract } from "@/validators/hunting";
+import type { HuntingContract, HuntingHabitatContent } from "@/validators/hunting";
 
 export type HuntTrail = {
   track: SectorCoordinate;
@@ -59,6 +64,37 @@ export function huntTrail(
     behavior,
     motion: behavior === "guard" ? [trail.target] : trail.path,
   };
+}
+
+/** Staff edits and the public guide must agree on which locations promise a trail. */
+export const hasFieldTrail = (contract: HuntingContract, sector: number) =>
+  contract.sectors.includes(sector) &&
+  (!!contract.tracking || nativeTracking(contract)?.sector === sector);
+
+/** Validate the play path without blocking repairs to unrelated, already unavailable routes. */
+export function missingHuntTrail(
+  map: NormalizedSectorMap,
+  habitat: HuntingHabitatContent,
+  previous?: NormalizedSectorMap,
+) {
+  if (!habitat.enabled || !habitat.sectors.includes(map.sector)) return;
+  return habitat.contracts.find(
+    (contract) =>
+      contract.enabled &&
+      hasFieldTrail(contract, map.sector) &&
+      !huntTrail(map, contract, 0) &&
+      (!previous || huntTrail(previous, contract, 0)),
+  );
+}
+
+/** Frozen sessions may still require a physical approach after the live offer closes. */
+export function removedHuntTrails(
+  previous: NormalizedSectorMap | undefined,
+  map: NormalizedSectorMap,
+) {
+  if (!previous || !hasHuntTrails(previous.sector, previous.anchors)) return [];
+  const next = planTrails(map);
+  return [...planTrails(previous).keys()].filter((id) => !next.has(id));
 }
 
 const signContract = (key: string) => /^hunt\.(.+)\.[0-3]$/.exec(key)?.[1];

@@ -384,6 +384,25 @@ describeWithDatabase("Personal hunting trails", () => {
     });
   });
 
+  it("requires a playable native range before turning a habitat back on", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      { userId: "staff", username: "FieldEditor", role: "CONTENT-ADMIN" },
+    ]);
+    const staff = await callerFor(huntingRouter, "staff");
+    await db.update(huntingHabitat).set({ content: { ...terms, enabled: false } });
+    const closed = {
+      ...map,
+      tiles: map.tiles.map((tile) => ({ ...tile, battleBiome: "ocean" as const })),
+    };
+    await db.update(sectorMap).set({ normalizedJson: closed });
+    invalidatePublishedMapCache(sector);
+    expect(await staff.save({ id: "forest", content: terms })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("reachable hunting sign"),
+    });
+  });
+
   it("only opens a staff-authored trail on a published sign with a clear approach", async () => {
     const db = await getTestDatabase();
     const hunter = await callerFor(huntingRouter, "hunter");

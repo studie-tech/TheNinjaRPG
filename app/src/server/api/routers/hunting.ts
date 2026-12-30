@@ -5,7 +5,7 @@ import { getUnchangedHuntingUserUpdate } from "@/deltas/hunting";
 import { huntingHabitat, huntingSession } from "@/drizzle/schema";
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { huntingAllowance, huntingEligibility } from "@/libs/hunting/contracts";
-import { huntTrail } from "@/libs/hunting/trails";
+import { huntTrail, missingHuntTrail } from "@/libs/hunting/trails";
 import { getEffectiveStackSize } from "@/libs/item";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -330,15 +330,12 @@ export const huntingRouter = createTRPCRouter({
           id: existingIds.has(c.id) ? c.id : nanoid(),
         })),
       };
-      for (const contract of content.contracts) {
-        if (!content.enabled || !contract.enabled || !contract.tracking) continue;
-        for (const sector of contract.sectors) {
-          const map = maps.get(sector);
-          if (!map || !huntTrail(map, contract, 0))
-            return errorResponse(
-              `Place a reachable hunting sign for ${contract.name} in sector ${sector} first.`,
-            );
-        }
+      for (const [sector, map] of maps) {
+        const lost = missingHuntTrail(map, content);
+        if (lost)
+          return errorResponse(
+            `Place a reachable hunting sign for ${lost.name} in sector ${sector} first.`,
+          );
       }
       const missing = new Error("Habitat not found. Refresh the editor.");
       // Rules and affected allowances must commit together: a reduced limit can exhaust

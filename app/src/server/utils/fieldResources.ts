@@ -14,6 +14,7 @@ import {
 } from "@/libs/fieldResources";
 import { getGatheringRank } from "@/libs/gathering";
 import { nativeTracking } from "@/libs/hunting/quarry";
+import { hasFieldTrail } from "@/libs/hunting/trails";
 import { isPetTaskContract } from "@/libs/pets/tasks";
 import { getQuestMaxLevel } from "@/libs/quest/availability";
 import { isQuestRankAllowed } from "@/libs/quest/missionHall";
@@ -204,9 +205,7 @@ export const findManualHuntingSources = async (
       const native = nativeTracking(contract);
       const tracking = contract.tracking ?? native;
       const sectors = contract.sectors.filter(
-        (sector) =>
-          content.sectors.includes(sector) &&
-          (contract.tracking || sector === native?.sector),
+        (sector) => content.sectors.includes(sector) && hasFieldTrail(contract, sector),
       );
       if (!tracking || !sectors.length) return [];
       return [

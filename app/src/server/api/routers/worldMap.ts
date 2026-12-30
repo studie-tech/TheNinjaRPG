@@ -9,11 +9,16 @@ import {
   SectorMapStatuses,
 } from "@/drizzle/constants";
 import { sectorMap } from "@/drizzle/schema";
-import { huntingSignProblem } from "@/libs/hunting/trails";
+import {
+  huntingSignProblem,
+  missingHuntTrail,
+  removedHuntTrails,
+} from "@/libs/hunting/trails";
 import { buildingProblem, villageBuildings } from "@/libs/sector-map/buildings";
 import { packSectorMap } from "@/libs/sector-map/packing";
 import { SECTOR_MAP_OBJECT_TYPES, SECTOR_MAP_ZONES } from "@/libs/sector-map/types";
 import { validateNormalizedSectorMap } from "@/libs/sector-map/validation";
+import { findHuntUsingRemovedTrail, listHuntingHabitats } from "@/queries/hunting";
 import { fetchUser } from "@/queries/profile";
 import {
   archiveOlderPublishedSectorMaps,
@@ -42,6 +47,7 @@ import {
 import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
 import {
   buildSectorWindowLayout,
+  fetchPublishedMapRevision,
   fetchSectorWindowEntries,
   getSectorNeighborIds,
   hashSectorMap,
@@ -313,19 +319,22 @@ export const worldMapRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const { map, publish } = input;
-      const [user, registry, version, village, locations, routes] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        fetchTerrainRegistry(ctx.drizzle),
-        getNextSectorMapVersion(ctx.drizzle, map.sector),
-        findSectorBuildings(ctx.drizzle, map.sector),
-        publish
-          ? fetchPublicQuestLocations(ctx.drizzle, {
-              fresh: true,
-              includeScheduled: true,
-            })
-          : [],
-        publish ? villageRoutes(ctx.drizzle) : [],
-      ]);
+      const [user, registry, version, village, locations, routes, habitats, live] =
+        await Promise.all([
+          fetchUser(ctx.drizzle, ctx.userId),
+          fetchTerrainRegistry(ctx.drizzle),
+          getNextSectorMapVersion(ctx.drizzle, map.sector),
+          findSectorBuildings(ctx.drizzle, map.sector),
+          publish
+            ? fetchPublicQuestLocations(ctx.drizzle, {
+                fresh: true,
+                includeScheduled: true,
+              })
+            : [],
+          publish ? villageRoutes(ctx.drizzle) : [],
+          publish ? listHuntingHabitats(ctx.drizzle) : [],
+          publish ? fetchPublishedMapRevision(ctx.drizzle, map.sector) : undefined,
+        ]);
       if (user.isBanned) return errorResponse("You are banned");
       if (!canChangeContent(user.role)) return errorResponse("Not allowed");
       const conflict =
@@ -339,6 +348,28 @@ export const worldMapRouter = createTRPCRouter({
         return errorResponse(validation.errors[0] ?? "Invalid sector map");
       const signProblem = huntingSignProblem(map);
       if (signProblem) return errorResponse(signProblem);
+      for (const { content } of habitats) {
+        const lost = missingHuntTrail(map, content, live?.map);
+        if (lost)
+          return errorResponse(
+            `Keep a reachable hunting sign for ${lost.name} in sector ${map.sector}, or disable the contract first.`,
+          );
+      }
+      const removed = removedHuntTrails(live?.map, map);
+      if (removed.length) {
+        // A disabled or relocated offer keeps its habitat ID. If the contract
+        // itself was removed, only its saved session still identifies the habitat.
+        const missing = new Set(removed);
+        const affected = new Set<string>();
+        for (const { id, content } of habitats)
+          for (const contract of content.contracts)
+            if (missing.delete(contract.id)) affected.add(id);
+        const owners = missing.size ? habitats.map((h) => h.id) : [...affected];
+        if (await findHuntUsingRemovedTrail(ctx.drizzle, map.sector, owners, removed))
+          return errorResponse(
+            "An active hunt still needs this trail. Keep a reachable sign until the hunt ends.",
+          );
+      }
       for (const { route, name, requiredVillage, fields } of routes) {
         const problem =
           missingFieldPost(route, map.anchors, map.sector, fields) ??
