@@ -1437,11 +1437,14 @@ it("starts each battle and each visit without the previous battle's selection", 
   );
   const store = getDefaultStore();
   await view.findByText("Active battle first");
+  // The scene renders before the effect that binds this battle's hotkeys.
+  await act(async () => {});
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
 
   changeBattle("second");
   await view.findByText("Active battle second");
+  await act(async () => {});
   await waitFor(() =>
     expect(store.get(userContext.combatActionIdAtom)).toBeUndefined(),
   );
