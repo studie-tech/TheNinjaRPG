@@ -211,3 +211,15 @@ it("shows the battle's own start and round-advance entries with a label, not an 
   expect(dialog.textContent).toContain("Battlefield advances.");
   expect(dialog.textContent).toContain("Item Battlefield advances");
 });
+
+it("shows AI defense as a system event even when it names a fighter", () => {
+  const description = "Player has not moved, so their AI takes over.";
+  entries = [{ ...entry(2, []), actionId: "takeover", description }];
+  const view = render(<CombatTimeline battle={battle()} />);
+  const slot = view.getByRole("button", { name: "View action details" });
+  expect(slot.textContent).toBe("AIRound 2");
+  fireEvent.click(slot);
+  const dialog = view.getByRole("dialog");
+  expect(dialog.textContent).toContain(description);
+  expect(dialog.textContent).toContain("Item AI defense");
+});

@@ -8,6 +8,8 @@ import {
   availableUserActions,
   calcActiveUser,
 } from "@/libs/combat/actions";
+import { isDefendedWhileAway } from "@/libs/combat/awayTakeover";
+import { AWAY_TAKEOVER_SECONDS } from "@/libs/combat/constants";
 import { areBattleAllies } from "@/libs/combat/participants";
 import { isActorPuppeted } from "@/libs/combat/puppet";
 import { getTurnControl } from "@/libs/combat/turn";
@@ -75,6 +77,7 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
     const nextTimerState = () => {
       const {
         actor,
+        changedActor,
         mseconds,
         secondsLeft: left,
         isUntimedTurn,
@@ -98,7 +101,7 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
             : self && areBattleAllies(actor, self)
               ? "Ally"
               : "Opponent";
-        const info =
+        let info =
           isUntimedTurn && !isAITurn
             ? `${inform}: no time limit`
             : left > 0
@@ -106,6 +109,17 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
               : isAITurn
                 ? "AI turn"
                 : "Finished!";
+        if (
+          canAct &&
+          actor.userId === viewerId &&
+          !changedActor &&
+          !isUntimedTurn &&
+          left > 0 &&
+          isDefendedWhileAway(battle, actor)
+        ) {
+          const untilAI = AWAY_TAKEOVER_SECONDS - mseconds / 1000;
+          info += untilAI > 0 ? ` · AI in ${formatSecondsLeft(untilAI)}s` : " · AI due";
+        }
         return { label: info, canAct, waiting };
       }
       return { label: "Lobby", canAct, waiting };
@@ -137,6 +151,10 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
     isPageActive,
   ]);
 
+  const compactLabel = state.label.includes(" · AI")
+    ? state.label.replace("You: ", "")
+    : state.label.replace("Opponent:", "Opp:");
+
   return (
     <div className="@container/timer grow pb-1">
       <div className="relative w-full overflow-hidden rounded-lg border bg-slate-700/70 shadow-lg backdrop-blur-sm">
@@ -162,10 +180,10 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
                     title={state.label}
                     className={`font-semibold whitespace-normal ${state.label ? "" : "invisible"}`}
                   >
-                    {state.label.startsWith("Opponent:") ? (
+                    {compactLabel !== state.label ? (
                       <>
                         <span className="@min-[400px]/timer:hidden">
-                          {state.label.replace("Opponent:", "Opp:")}
+                          {compactLabel}
                         </span>
                         <span className="hidden @min-[400px]/timer:inline">
                           {state.label}

@@ -10,7 +10,7 @@ import {
 import { act, cleanup, render } from "@testing-library/react";
 import { Profiler, type ProfilerOnRenderCallback } from "react";
 import ActionTimer, { formatSecondsLeft } from "@/layout/ActionTimer";
-import { COMBAT_SECONDS } from "@/libs/combat/constants";
+import { AWAY_TAKEOVER_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import * as userContext from "@/utils/UserContext";
 import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
 
@@ -205,6 +205,22 @@ describe("ActionTimer turn label", () => {
       expect(getByText(isAutoCombat ? "AI turn" : "You: no time limit")).toBeTruthy();
     },
   );
+
+  it("counts down AI defense alongside the absent player's own turn", () => {
+    const battle = countdownBattle();
+    battle.usersState = [
+      makeBattleUser("p1", { iAmHere: false }),
+      makeBattleUser("attacker"),
+    ];
+    const { getByText } = renderTimer(battle);
+    expect(
+      getByText(`You: ${label} · AI in ${AWAY_TAKEOVER_SECONDS - 1}s`),
+    ).toBeTruthy();
+    act(() => vi.advanceTimersByTime((AWAY_TAKEOVER_SECONDS - 1) * 1000));
+    expect(
+      getByText(`You: ${COMBAT_SECONDS - AWAY_TAKEOVER_SECONDS}s · AI due`),
+    ).toBeTruthy();
+  });
 
   it("names a teammate's turn as the ally's", () => {
     const { getByText, queryByText } = renderTimer(teamBattle("ally"));

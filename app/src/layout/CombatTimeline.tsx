@@ -2,6 +2,7 @@
 
 import { useAtomValue } from "jotai";
 import {
+  Bot,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -75,7 +76,7 @@ const placeholderObj: GenericObject = {
 
 /** Entries the battle writes itself (no fighter acted), shown with an icon instead of an avatar. */
 const systemEntries: Record<
-  "start" | "advance",
+  "start" | "advance" | "takeover",
   { icon: LucideIcon; label: string; name: string; description: string }
 > = {
   start: {
@@ -91,13 +92,20 @@ const systemEntries: Record<
     description:
       "The battle moved on without anyone acting, for example because a turn timer ran out or effects ticked.",
   },
+  takeover: {
+    icon: Bot,
+    label: "AI",
+    name: "AI defense",
+    description: "The AI defends an absent player and can restart a turn it missed.",
+  },
 };
 
-/** The battle's own log entries carry no fighter: its start and "Battlefield advances" settlements. */
+/** AI defense notices carry the affected fighter's ID for the timeline filters. */
 const systemEntryKind = (
   entry: Pick<BattleLogEntry, "userId" | "actionId">,
   hasUser: boolean,
 ): keyof typeof systemEntries | undefined => {
+  if (entry.actionId === "takeover") return "takeover";
   if (hasUser || (entry.userId && entry.userId !== "unknown")) return undefined;
   return entry.actionId === "start" ? "start" : "advance";
 };
@@ -524,7 +532,7 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
   );
 };
 
-/** Marks the battle's own log entries (start, advances) so they don't read as a missing avatar. */
+/** Marks the battle's own log entries so they don't read as a missing avatar. */
 const SystemEntryIcon: React.FC<{ kind: keyof typeof systemEntries }> = ({ kind }) => {
   const { icon: Icon, label } = systemEntries[kind];
   return (
