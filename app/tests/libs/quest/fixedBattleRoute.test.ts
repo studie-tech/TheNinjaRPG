@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { isQuestComplete } from "@/libs/objectives";
 import { getNewTrackers } from "@/libs/quest";
-import { DefeatOpponents } from "@/validators/objectives";
+import { AllObjectives, DefeatOpponents } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 
 const mark = (id: string, longitude: number, nextObjectiveId?: string) =>
@@ -65,6 +65,23 @@ describe("Fixed solo battle routes", () => {
     const user = patrol();
     expect(finish(user).goals.map((g) => g.done)).toEqual([true, false]);
     expect(finish(user).goals.map((g) => g.done)).toEqual([true, true]);
+  });
+  it("settles only the originating wave when each fight has a failure branch", () => {
+    const user = patrol("same mark");
+    const { objectives } = user.userQuests[0]!.quest.content;
+    for (const fight of objectives) {
+      if (fight.task === "defeat_opponents") fight.failObjectiveId = "lost";
+    }
+    objectives.push(AllObjectives.parse({ id: "lost", task: "fail_quest" }));
+    const legacy = finish(structuredClone(user));
+    expect(legacy.goals.slice(0, 2).every((g) => g.done)).toBe(true);
+    const done = (id: string) =>
+      finish(user, id)
+        .goals.slice(0, 2)
+        .map((g) => g.done);
+    expect(done("first")).toEqual([true, false]);
+    expect(done("first")).toEqual([true, false]);
+    expect(done("last")).toEqual([true, true]);
   });
   it("retains out-of-order credit", () => {
     const user = patrol();

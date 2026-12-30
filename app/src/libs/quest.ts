@@ -990,8 +990,7 @@ export const getNewTrackers = (
       };
 
       const matchesBattleSource =
-        combatContext?.questBattleSource?.questId === quest.id &&
-        combatContext.questBattleSource.objectiveId === objective.id;
+        source?.questId === quest.id && source.objectiveId === objective.id;
       const settlingProtection = task === "protect_ally" && matchesBattleSource;
 
       // Instant objectives
@@ -1407,6 +1406,15 @@ export const getNewTrackers = (
             const requiresBattleSource =
               quest.content.entryItems?.length ||
               quest.content.isolated ||
+              // Consecutive event waves can share both the enemy and the tile.
+              // Each has its own outcome, even when one fight reports several kills.
+              (source?.questId === quest.id &&
+                quest.questType === "event" &&
+                quest.consecutiveObjectives &&
+                !quest.teamEnabled &&
+                task === "defeat_opponents" &&
+                !objective.battleResultOnly &&
+                objective.failObjectiveId) ||
               (quest.questType === "battlepyramid" && quest.questVersion);
             if (
               postBattleReported ||
