@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import type { ReactNode } from "react";
 import * as appClient from "@/app/_trpc/client";
+import {
+  GATHERING_REQUIRED_EXP,
+  HUNTING_REQUIRED_EXP,
+  SUPPLY_REQUEST_EXPERIENCE,
+} from "@/drizzle/constants";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
 import { useSupplyRequest } from "@/hooks/useSupplyRequest";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -22,11 +28,30 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const setup = (outcome: "confirmed" | "lost response" | "rejected") => {
+const lands = getQueryKey(testApi.gathering.sources, { sector: 301 }, "query");
+const trails = getQueryKey(testApi.hunting.getTrails, { sector: 337 }, "query");
+const setup = (
+  outcome: "confirmed" | "lost response" | "rejected",
+  occupation: "GATHERING" | "HUNTER" | "CRAFTING" = "GATHERING",
+  promote = true,
+) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   clients.push(client);
+  const before = {
+    gatheringExperience: GATHERING_REQUIRED_EXP["C RANK"] - SUPPLY_REQUEST_EXPERIENCE,
+    huntingExperience: HUNTING_REQUIRED_EXP["C RANK"] - SUPPLY_REQUEST_EXPERIENCE,
+  };
+  if (!promote) {
+    before.gatheringExperience--;
+    before.huntingExperience--;
+  }
+  client.setQueryData(getQueryKey(testApi.profile.getUser, undefined, "query"), {
+    userData: { occupation, ...before },
+  });
+  client.setQueryData(lands, []);
+  client.setQueryData(trails, { trails: [] });
   let quantity = 100;
   const updateUser = vi.fn(async () => true);
   const updateInventory = vi.fn(async () => {});
@@ -49,7 +74,19 @@ const setup = (outcome: "confirmed" | "lost response" | "rejected") => {
         return { success: false, message: "Your supplies changed." };
       quantity = 0;
       if (outcome === "lost response") throw new Error("Connection lost");
-      return { success: true, message: "Submitted", inventoryChanges: [] };
+      return {
+        success: true,
+        message: "Submitted",
+        inventoryChanges: [],
+        userPatch: {
+          gatheringExperience:
+            before.gatheringExperience +
+            (occupation === "GATHERING" ? SUPPLY_REQUEST_EXPERIENCE : 0),
+          huntingExperience:
+            before.huntingExperience +
+            (occupation === "HUNTER" ? SUPPLY_REQUEST_EXPERIENCE : 0),
+        },
+      };
     }
     throw new Error(`Unexpected procedure ${path}`);
   });
@@ -72,11 +109,11 @@ const setup = (outcome: "confirmed" | "lost response" | "rejected") => {
         quantity: 100,
         expectedQuantity: 100,
         expectedUpdatedAt: new Date(),
-        occupation: "GATHERING",
+        occupation,
         auctionMaxPrice: 11,
       }),
     );
-  return { view, submit, updateUser, updateInventory, invalidateInventory };
+  return { client, view, submit, updateUser, updateInventory, invalidateInventory };
 };
 
 it.each(["confirmed", "lost response"] as const)(
@@ -121,3 +158,31 @@ it("preserves stock and rewards after a rejected submission", async () => {
   expect(t.updateInventory).not.toHaveBeenCalled();
   expect(t.invalidateInventory).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["GATHERING", "confirmed", true],
+  ["HUNTER", "confirmed", true],
+  ["GATHERING", "confirmed", false],
+  ["HUNTER", "confirmed", false],
+  ["GATHERING", "lost response", true],
+  ["HUNTER", "lost response", true],
+  ["GATHERING", "rejected", true],
+  ["CRAFTING", "confirmed", true],
+] as const)(
+  "reconciles only affected map eligibility for %s %s (promotion %p)",
+  async (occupation, outcome, promote) => {
+    const t = setup(outcome, occupation, promote);
+    t.submit();
+    await waitFor(() => {
+      expect(t.view.result.current.supply.result).toBeDefined();
+      expect(t.view.result.current.supply.isSubmitting).toBe(false);
+    });
+    const changed = promote && outcome !== "rejected";
+    expect(t.client.getQueryData(lands)).toEqual(
+      changed && occupation === "GATHERING" ? undefined : [],
+    );
+    expect(t.client.getQueryData(trails)).toEqual(
+      changed && occupation === "HUNTER" ? undefined : { trails: [] },
+    );
+  },
+);
