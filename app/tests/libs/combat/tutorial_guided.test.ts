@@ -5,11 +5,19 @@ import { oddQHexDistance } from "@/libs/hexgrid";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 
 describe("tutorial-guided battles", () => {
-  const timedOut = (tutorialGuided: boolean, activeUserId: string) => {
+  const timedOut = (
+    tutorialGuided: boolean,
+    activeUserId: string,
+    dummyActionPoints = 100,
+  ) => {
     const battle = makeCompleteBattle({
       usersState: [
         makeBattleUser("learner", { curHealth: 100 }),
-        makeBattleUser("dummy", { curHealth: 100, isAi: true }),
+        makeBattleUser("dummy", {
+          curHealth: 100,
+          isAi: true,
+          actionPoints: dummyActionPoints,
+        }),
       ],
       activeUserId,
       // Well past COMBAT_SECONDS.
@@ -27,13 +35,29 @@ describe("tutorial-guided battles", () => {
     expect(result.actor.userId).toBe("learner");
   });
 
-  it("still times out the opponent's turn and every turn of ordinary fights", () => {
-    expect(timedOut(true, "dummy").actor.userId).toBe("learner");
+  it("waits for the opponent's AI and still times out a player in ordinary fights", () => {
+    expect(timedOut(true, "dummy").actor.userId).toBe("dummy");
     expect(timedOut(false, "learner").actor.userId).toBe("dummy");
   });
 
-  it("reports the untimed turn of the learner a timed-out opponent hands over to", () => {
-    expect(timedOut(true, "dummy").isUntimedTurn).toBe(true);
+  it("lets a learner's failed auto-combat turn pass", () => {
+    const battle = makeCompleteBattle({
+      usersState: [
+        makeBattleUser("learner", { curHealth: 100, isAutoCombat: true }),
+        makeBattleUser("dummy", { curHealth: 100, isAi: true }),
+      ],
+      activeUserId: "learner",
+      roundStartAt: new Date(Date.now() - 600_000),
+    });
+    battle.extraState = { ...battle.extraState, tutorialGuided: true };
+    const activeId = (canAiTimeOut: boolean) =>
+      calcActiveUser(battle, "learner", 0, { canAiTimeOut }).actor.userId;
+    expect(activeId(false)).toBe("learner");
+    expect(activeId(true)).toBe("dummy");
+  });
+
+  it("reports the untimed turn of the learner an exhausted opponent hands over to", () => {
+    expect(timedOut(true, "dummy", 0).isUntimedTurn).toBe(true);
     expect(timedOut(false, "learner").isUntimedTurn).toBe(false);
   });
 });

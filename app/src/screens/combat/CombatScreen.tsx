@@ -167,9 +167,7 @@ export function CombatScreen() {
             ),
           });
         await Promise.all([
-          // Taking control back leaves no AI turn to run, so the returned battle is
-          // complete; a handover is read again because that read advances the AI turn.
-          !input.enabled && "battle" in result
+          "battle" in result
             ? acceptBattle(input.battleId, { battle: result.battle, result: null })
             : utils.combat.getBattle.invalidate(),
           ...(result.success ? [updateUser(result, { revision })] : []),

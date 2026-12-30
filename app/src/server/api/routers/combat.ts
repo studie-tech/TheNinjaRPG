@@ -96,6 +96,7 @@ import {
   availableUserActions,
   getActionPointCost,
   getDefaultBasicActions,
+  isUntimedTurn,
   performBattleAction,
 } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
@@ -103,6 +104,7 @@ import { withBossForms } from "@/libs/combat/bossFight";
 import { compactBattleCatalogs } from "@/libs/combat/catalog";
 import {
   COMBAT_LOBBY_SECONDS,
+  COMBAT_SECONDS,
   RANKED_BLOODLINE_DAMAGE_TAG,
 } from "@/libs/combat/constants";
 import { type CreatorTrialState, isCreator } from "@/libs/combat/creatorTrial";
@@ -381,7 +383,12 @@ import { findRelationship } from "@/utils/alliance";
 import { getKageEligibility } from "@/utils/kage";
 import { fedItemLoadouts, fedJutsuLoadouts } from "@/utils/paypal";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
-import { getResourceSiloWindow, regenTicksSince, secondsFromNow } from "@/utils/time";
+import {
+  getResourceSiloWindow,
+  regenTicksSince,
+  secondsFromNow,
+  secondsPassed,
+} from "@/utils/time";
 import { canAccessStructure, type StructureAccessVillage } from "@/utils/village";
 import type { BaseServerResponse } from "@/validators/base";
 import {
@@ -820,7 +827,12 @@ export const combatRouter = createTRPCRouter({
     }),
 
   performAction: protectedProcedure
-    .meta({ mcp: { description: "Perform action in battle" } })
+    .meta({
+      mcp: {
+        description:
+          "Perform action in battle. Omit actionId to play a pending AI turn",
+      },
+    })
     .use(deferredRatelimitMiddleware)
     .input(
       z.object({
@@ -933,18 +945,17 @@ export const combatRouter = createTRPCRouter({
             (beforeAction.changedActor || beforeAction.progressRound));
         if (settleProtectionTurn && !actionPerformed) return { updateClient: true };
 
-        // Only allow action if it is the users turn (piloted summons & puppets are human-driven)
+        // Manual input belongs to the controller, including for piloted summons and puppets.
         const control = getTurnControl(actor, suid, newBattle);
         const wasPuppetedBefore = isActorPuppeted(newBattle, actor.userId);
-        const isUserTurn =
-          !battle.extraState.tournamentAiOnly &&
-          !battle.extraState.kageMatch?.ai &&
-          control.isUserTurn;
         const isAITurn =
           !!battle.extraState.tournamentAiOnly ||
           !!battle.extraState.kageMatch?.ai ||
           control.isAITurn;
-        if (!settleProtectionTurn && !isUserTurn && !isAITurn) {
+        // Skipping a stunned AI mid-batch can hand control to any player.
+        // Save the batch and leave that turn for a fresh request.
+        const needsPlayerInput = !actionPerformed && !settleProtectionTurn && !isAITurn;
+        if (needsPlayerInput && !control.isUserTurn) {
           if (alignChangedBefore) {
             return {
               updateClient: true,
@@ -954,6 +965,13 @@ export const combatRouter = createTRPCRouter({
               updatedQuestIds: [],
             };
           }
+          // Recover a missed handoff or let getBattle commit a skipped opponent's turn.
+          if (
+            input.actionId === undefined &&
+            (beforeAction.changedActor ||
+              (input.version !== undefined && input.version < fetchedVersion))
+          )
+            return { updateClient: true };
           return { notification: `Not your turn. Wait for ${actor.username}` };
         }
 
@@ -961,22 +979,18 @@ export const combatRouter = createTRPCRouter({
         const battleDescriptions: string[] = [];
         const actionEffects: ActionEffect[] = [...beforeAction.expiredEffects];
         let performedActionId: string | undefined;
-        let performedByUserId: string | undefined;
+        let idleUserId: string | undefined;
         let replayAction: BattleReplayAction | undefined;
+        let isAiTurnOver = false;
         if (settleProtectionTurn) {
           const skipped = newBattle.usersState.find((u) => u.userId === idleActorId);
           if (skipped && beforeAction.idleEffects) {
             actionEffects.push(...beforeAction.idleEffects);
             battleDescriptions.push(`${skipped.username} stands and does nothing.`);
-            performedActionId = "wait";
-            performedByUserId = skipped.userId;
+            idleUserId = skipped.userId;
           }
         } else if (
-          !isAITurn &&
-          isUserTurn &&
-          // Bind can skip Lemu during alignment and hand control straight back.
-          // The same press must not spend the student's newly earned turn.
-          !(actionPerformed && newBattle.extraState.combatLesson) &&
+          needsPlayerInput &&
           input.longitude !== undefined &&
           input.latitude !== undefined &&
           input.actionId
@@ -992,7 +1006,6 @@ export const combatRouter = createTRPCRouter({
           if (!action)
             return { notification: `Action not valid anymore. Try something else` };
           performedActionId = action.id;
-          performedByUserId = actor.userId;
           replayAction = captureBattleReplayAction(
             action,
             getActionPointCost(actor.userId, newBattle, action),
@@ -1035,20 +1048,44 @@ export const combatRouter = createTRPCRouter({
           }
         } else if (isAITurn) {
           /* PERFORM AI ACTION */
+          const isOverdue =
+            secondsPassed(newBattle.roundStartAt, 0, false) >= COMBAT_SECONDS;
+          let repeatedFreeAction = false;
           try {
             const aiState = performAIaction(newBattle, grid, actor.userId);
             newBattle = aiState.nextBattle;
-            actionPerformed = true;
             actionEffects.push(...aiState.nextActionEffects);
             battleDescriptions.push(...aiState.aiDescriptions);
-            performedActionId = aiState.nextActionId ?? performedActionId;
-            performedByUserId = actor.userId;
+            performedActionId = aiState.nextActionId;
+            repeatedFreeAction = aiState.repeatedFreeAction;
             replayAction = aiState.replayAction;
           } catch (error) {
             let notification = "Unknown Error";
             if (error instanceof Error) notification = error.message;
-            return { updateClient: false, notification };
+            // Steps and turn changes of this request are still saved. That also
+            // starts the clock of the failing AI's turn, so the turn can run out.
+            const hasProgress =
+              history.length > 0 ||
+              newBattle.round !== originalRound ||
+              newBattle.activeUserId !== originalActiveUserId;
+            if (!isOverdue && !hasProgress)
+              return { updateClient: false, notification };
+            console.error("AI turn failed:", error);
           }
+          if (isOverdue) {
+            if (!battleDescriptions.length) {
+              const idle = applyEffects(newBattle, actor.userId);
+              newBattle = idle.newBattle;
+              actionEffects.push(...idle.actionEffects);
+              battleDescriptions.push(`${actor.username} stands and does nothing`);
+              idleUserId = actor.userId;
+            }
+            // A free opener can lead to a different combo step or exhaust a pool.
+            // Stop only an actual repeat in this round, even across playback requests.
+            isAiTurnOver = !performedActionId || repeatedFreeAction;
+          }
+          // An idle AI before its deadline must preserve any earlier action in this batch.
+          actionPerformed ||= battleDescriptions.length > 0;
         }
 
         if (
@@ -1089,7 +1126,7 @@ export const combatRouter = createTRPCRouter({
           expiredEffects,
         } = settleProtectionTurn
           ? beforeAction
-          : alignBattle(newBattle, actionRounds, suid);
+          : alignBattle(newBattle, actionRounds, suid, null, isAiTurnOver);
         if (!settleProtectionTurn) actionEffects.push(...expiredEffects);
         // Tell players why a summon left the field, rather than having it
         // silently disappear once its summoner is dead/fled/gone.
@@ -1134,13 +1171,13 @@ export const combatRouter = createTRPCRouter({
             appliedEffects: actionEffects,
             description: description || "Battlefield effects expire.",
             battleVersion: newBattle.version + nActions,
-            actionId: performedActionId ?? "unknown",
-            userId: performedByUserId ?? actor.userId,
+            actionId: performedActionId ?? (idleUserId ? "wait" : "unknown"),
+            userId: idleUserId ?? actor.userId,
           });
           playback.record(
             newBattle,
             newBattle.version + nActions,
-            performedByUserId ?? actor.userId,
+            idleUserId ?? actor.userId,
             actionEffects,
             replayAction,
             actionRound,
@@ -1224,9 +1261,15 @@ export const combatRouter = createTRPCRouter({
           newBattle.round === originalRound &&
           newBattle.activeUserId === originalActiveUserId
         ) {
-          // An automatic tick can arrive after control returns to the player.
-          // Reconcile its snapshot quietly so the client stops driving that turn.
           if (input.actionId === undefined) {
+            // Idle AI retries already hold this snapshot. Always reconcile a handback.
+            if (
+              isAITurn &&
+              input.version === fetchedVersion &&
+              !history.length &&
+              newBattle.extraState.encounter?.wave === fetchedWave
+            )
+              return { updateClient: false };
             return {
               updateClient: true,
               battleUpdate: maskBattle(newBattle, suid),
@@ -2040,6 +2083,25 @@ export const combatRouter = createTRPCRouter({
           };
         }
 
+        // A handover cannot turn an expired manual phase into a pending AI turn.
+        if (
+          input.enabled &&
+          secondsPassed(userBattle.roundStartAt, 0, false) >= COMBAT_SECONDS
+        ) {
+          const actor = userBattle.usersState.find(
+            (u) => u.userId === userBattle.activeUserId,
+          );
+          if (
+            actor &&
+            !isUntimedTurn(userBattle, actor) &&
+            getTurnControl(actor, ctx.userId, userBattle).isUserTurn
+          ) {
+            return errorResponse(
+              "Your turn timed out. Try enabling auto combat again after the battle refreshes.",
+            );
+          }
+        }
+
         // Pre-Mutate. Piloted summons follow their master: while the master is
         // on auto combat the action panel is hidden, so a piloted summon would
         // otherwise have no driver at all and stall its turns to the timer.
@@ -2063,9 +2125,7 @@ export const combatRouter = createTRPCRouter({
 
         if (result.rowsAffected > 0) {
           const userPatch = await rememberPreference(userBattle.battleType);
-          // Taking control back applies the returned battle, which reaches the requester
-          // before the announcement does; a handover reads the battle again.
-          after(() => announceLobbyChange(userBattle, !input.enabled));
+          after(() => announceLobbyChange(userBattle, true));
           return {
             success: true,
             ...withPreferenceNotice(

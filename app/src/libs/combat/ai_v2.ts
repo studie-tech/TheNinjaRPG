@@ -83,6 +83,7 @@ export const performAIaction = (
   const nextActionEffects: ActionEffect[] = [];
   const aiDescriptions: string[] = [];
   let replayAction: BattleReplayAction | undefined;
+  let repeatedFreeAction = false;
   let nextBattle = battle;
   // Catalogs and settlement snapshots are read-only during turns. Bloodlines, summon
   // templates and private wave/run state still need independent mutable copies.
@@ -742,9 +743,10 @@ export const performAIaction = (
       /** CHECK IF ACTION IS VALID */
       /** ************************ */
       if (nextAction) {
+        const apCost = getActionPointCost(user.userId, returnBattle, nextAction.action);
         const publicAction = captureBattleReplayAction(
           nextAction.action,
-          getActionPointCost(user.userId, returnBattle, nextAction.action),
+          apCost,
           user.hidden,
         );
         // Action insertion uses the weighted grid to determine barrier interception,
@@ -759,6 +761,8 @@ export const performAIaction = (
           latitude: nextAction.lat,
         });
         if (result) {
+          repeatedFreeAction =
+            apCost === 0 && nextAction.action.lastUsedRound === battle.round;
           replayAction = publicAction;
           nextBattle = result.newBattle;
           nextActionEffects.push(...result.actionEffects);
@@ -805,7 +809,14 @@ export const performAIaction = (
 
   // Return the new state
   const nextActionId = nextAction?.action?.id ?? undefined;
-  return { nextBattle, nextActionEffects, aiDescriptions, nextActionId, replayAction };
+  return {
+    nextBattle,
+    nextActionEffects,
+    aiDescriptions,
+    nextActionId,
+    replayAction,
+    repeatedFreeAction,
+  };
 };
 
 /**

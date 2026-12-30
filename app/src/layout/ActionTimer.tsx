@@ -83,10 +83,8 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
         precomputedActions,
       });
       const viewerId = sessionUserId ?? user.userId;
-      const canAct =
-        !!viewerId &&
-        actor.userId === user.userId &&
-        getTurnControl(actor, viewerId, battle).isUserTurn;
+      const { isUserTurn, isAITurn } = getTurnControl(actor, viewerId ?? "", battle);
+      const canAct = !!viewerId && actor.userId === user.userId && isUserTurn;
       const waiting = !canAct;
       if (mseconds >= 0) {
         const self = battle.usersState.find((u) => u.userId === viewerId);
@@ -100,11 +98,14 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
             : self && areBattleAllies(actor, self)
               ? "Ally"
               : "Opponent";
-        const info = isUntimedTurn
-          ? `${inform}: no time limit`
-          : left > 0
-            ? `${inform}: ${formatSecondsLeft(left)}s`
-            : "Finished!";
+        const info =
+          isUntimedTurn && !isAITurn
+            ? `${inform}: no time limit`
+            : left > 0
+              ? `${inform}: ${formatSecondsLeft(left)}s`
+              : isAITurn
+                ? "AI turn"
+                : "Finished!";
         return { label: info, canAct, waiting };
       }
       return { label: "Lobby", canAct, waiting };

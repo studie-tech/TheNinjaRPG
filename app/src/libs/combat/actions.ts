@@ -51,7 +51,11 @@ import {
 } from "@/libs/combat/puppet";
 import { SHARED_COOLDOWN_GROUPS } from "@/libs/combat/sharedCooldown";
 import { getPower, realizeTag, updateStatUsage } from "@/libs/combat/tags";
-import { calcApReduction, hasNoAvailableActions } from "@/libs/combat/turn";
+import {
+  calcApReduction,
+  getTurnControl,
+  hasNoAvailableActions,
+} from "@/libs/combat/turn";
 import type {
   BasicActions,
   BattleEffect,
@@ -1915,6 +1919,11 @@ const findNextInBattleUserId = (
   return inBattleUserIds[0];
 };
 
+/** Students can take as long as they need on their own tutorial turns. */
+export const isUntimedTurn = (battle: ReturnedBattle, actor: ReturnedUserState) =>
+  !!(battle.extraState?.tutorialGuided || battle.extraState?.combatLesson) &&
+  !actor.isAi;
+
 /**
  * Calculate (based on current time), which user is currently the one to perform a move
  */
@@ -1926,6 +1935,8 @@ export const calcActiveUser = (
     precomputedUserId?: string | null;
     precomputedActions?: CombatAction[];
     fallbackNextUserId?: string;
+    /** Set once the AI had its chance: the running turn may then time out. */
+    canAiTimeOut?: boolean;
   },
 ) => {
   const syncedTime = Date.now() - timeDiff;
@@ -1935,16 +1946,17 @@ export const calcActiveUser = (
   const inBattleuserIds = usersInBattle.map((u) => u.userId);
   let activeUserId = battle.activeUserId ? battle.activeUserId : userId;
   let progressRound = false;
-  // Check 1: We have an active user, but the round is up. A player learning to fight in
-  // the tutorial takes as long as they need; their opponent's turns still time out.
-  const isUntimedFor = (actor?: { isAi: boolean }) =>
-    !!(battle.extraState?.tutorialGuided || battle.extraState?.combatLesson) &&
-    !!actor &&
-    !actor.isAi;
-  const check1 =
-    battle.activeUserId &&
-    secondsLeft <= 0 &&
-    !isUntimedFor(battle.usersState.find((u) => u.userId === battle.activeUserId));
+  // Check 1: AI-driven turns wait for a fighter's client to run them, so
+  // staying away cannot skip the opponent.
+  let check1 = !!battle.activeUserId && secondsLeft <= 0;
+  if (check1 && !options?.canAiTimeOut) {
+    const activeUser = battle.usersState.find((u) => u.userId === battle.activeUserId);
+    if (activeUser) {
+      check1 =
+        !isUntimedTurn(battle, activeUser) &&
+        !getTurnControl(activeUser, userId ?? "", battle).isAITurn;
+    }
+  }
   // Check 2: We have an active user, but he/she does not have any more action points
   const check2 =
     activeUserId &&
@@ -2005,14 +2017,13 @@ export const calcActiveUser = (
   // Check if we have a new active user
   const changedActor = actor.userId !== battle.activeUserId;
   // Return info; the untimed flag describes the returned actor's turn
-  const isUntimedTurn = isUntimedFor(actor);
   return {
     actor,
     changedActor,
     progressRound,
     mseconds,
     secondsLeft,
-    isUntimedTurn,
+    isUntimedTurn: isUntimedTurn(battle, actor),
     puppetPhaseExpired,
   };
 };

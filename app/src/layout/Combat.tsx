@@ -515,7 +515,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       // there is nothing to branch on here.
       if (data.result) {
         void haptics.notify(data.result.outcome === "Won" ? "SUCCESS" : "ERROR");
-      } else if (data.updateClient && data.battleUpdate) {
+      } else if (data.updateClient && data.battleUpdate && data.logEntries?.length) {
         void haptics.impact("LIGHT");
       }
       // Notifications (if any)
@@ -757,7 +757,10 @@ const Combat: React.FC<CombatProps> = (props) => {
               { cancelRefetch: false },
             );
           } else if (canPerformAction()) {
-            performAction({ battleId: battleRef.current.id });
+            performAction({
+              battleId: battleRef.current.id,
+              version: battleRef.current.version,
+            });
           }
         } else if (now - lastBattleCheckRef.current >= BATTLE_CHECK_MS) {
           lastBattleCheckRef.current = now;

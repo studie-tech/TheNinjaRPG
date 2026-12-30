@@ -35,6 +35,7 @@ export const alignBattle = (
   actionRounds: number[], // Rounds present in this endpoint call
   userId?: string, // Session user ID
   idleActorId?: string | null,
+  canAiTimeOut = false, // Whether an AI-driven turn that ran out passes
 ) => {
   const now = new Date();
   // Orphan cleanup runs BEFORE actor selection: a summon whose controller has
@@ -78,6 +79,7 @@ export const alignBattle = (
       precomputedUserId: userId,
       precomputedActions: precomputedActions,
       fallbackNextUserId,
+      canAiTimeOut,
     },
   );
   let changedController = false;

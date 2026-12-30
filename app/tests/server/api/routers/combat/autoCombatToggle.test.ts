@@ -197,9 +197,8 @@ describeWithDatabase("battle AI control preference scope", () => {
     const enabledVersion = "battle" in enabled ? enabled.battle.version : NaN;
     const disabledVersion = "battle" in disabled ? disabled.battle.version : NaN;
     expect(disabledVersion).toBe(enabledVersion + 1);
-    // A handover reads the battle again; taking control back applies the returned one.
     expect(announced).toEqual([
-      [BATTLE, enabledVersion + 1],
+      [BATTLE, enabledVersion],
       [BATTLE, disabledVersion],
     ]);
   });

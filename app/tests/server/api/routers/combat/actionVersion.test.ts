@@ -170,8 +170,8 @@ describe("manual combat snapshot versions", () => {
     expect(fixture.logs).toHaveLength(1);
   });
 
-  it.each([undefined, 1])(
-    "keeps actionless polling independent of client version %s",
+  it.each([undefined, 1, 3])(
+    "reconciles an actionless poll on a manual turn for client version %s",
     async (version) => {
       const fixture = makeFight();
       const response = await act(fixture.client, {
@@ -191,6 +191,19 @@ describe("manual combat snapshot versions", () => {
       expect(fixture.logs).toHaveLength(0);
     },
   );
+
+  it("recovers a missed handoff to an opponent without a turn warning", async () => {
+    const fixture = makeFight();
+    fixture.saved.activeUserId = "opponent";
+    const response = await act(fixture.client, {
+      battleId: manual.battleId,
+      version: 2,
+    });
+    expect(response).toEqual({ updateClient: true });
+    expect(fixture.read).toHaveBeenCalledTimes(1);
+    expect(fixture.write).not.toHaveBeenCalled();
+    expect(fixture.logs).toHaveLength(0);
+  });
 
   it("reconciles an automatic tick that reaches the server after auto combat is disabled", async () => {
     const fixture = makeFight(true);

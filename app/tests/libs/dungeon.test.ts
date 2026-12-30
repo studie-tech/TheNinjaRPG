@@ -221,6 +221,9 @@ describe("dungeon combat rules", () => {
       for (let turn = 0; turn < battle.usersState.length * 3; turn++) {
         expect(dungeonBattleOutcome(battle)).toBeNull();
         battle.roundStartAt = new Date(Date.now() - 60000);
+        // The enemies have played; only the members let their turns run out.
+        const active = battle.usersState.find((u) => u.userId === battle.activeUserId);
+        if (active?.isAi) active.actionPoints = 0;
         alignBattle(battle, [], "a");
       }
 

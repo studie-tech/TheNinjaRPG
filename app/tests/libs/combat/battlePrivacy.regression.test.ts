@@ -283,9 +283,9 @@ describe("battle privacy regressions", () => {
     }
   });
 
-  it("still advances a hidden actor after its turn times out", () => {
+  it("still advances a hidden player after its turn times out", () => {
     vi.spyOn(Date, "now").mockReturnValue(now.getTime());
-    const battle = battleWithPrivateAction(true);
+    const battle = battleWithPrivateAction(false);
     battle.roundStartAt = new Date(now.getTime() - 10 * 60 * 1000);
     expect(calcActiveUser(maskBattle(battle, "me"), "me").actor.userId).toBe("me");
   });

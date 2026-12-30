@@ -103,6 +103,8 @@ describeWithDatabase("lethal combat history", () => {
     await insertUsers([{ userId: "observer", username: "observer" }]);
     snapshot.usersState.forEach((user) => {
       user.round = user.userId === "killer" ? 1 : 0;
+      // Without action points an NPC's turn ends on a read.
+      if (user.userId !== "killer") user.actionPoints = 0;
     });
     const npcId = snapshot.usersState.find((user) => user.userId !== "killer")!.userId;
     const old = new Date(Date.now() - 600_000);
