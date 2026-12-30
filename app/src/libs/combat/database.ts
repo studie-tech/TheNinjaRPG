@@ -2048,13 +2048,19 @@ export const updateUser = async (
     // Update map status
     if (
       userSettlementCommitted &&
-      (result.curHealth > 0 || SPARRING_BATTLE_TYPES.includes(curBattle.battleType))
+      (result.curHealth > 0 ||
+        curBattle.forceKeepPools ||
+        SPARRING_BATTLE_TYPES.includes(curBattle.battleType))
     ) {
       // The database writes remain parallel; office presence follows the guarded succession result.
       const didTransferKageSeat = await kageSettlement;
       void updateUserOnMap(pusher, user.sector, {
         ...user,
         stealthActive: false,
+        // Scripted combat pools belong to the fight and must not reach sector observers.
+        ...(curBattle.forceKeepPools
+          ? { curHealth: undefined, maxHealth: undefined }
+          : {}),
         // A skipped transfer cannot validate the frozen office; canonical profile recovery owns it.
         ...(didTransferKageSeat === false ? { isElder: undefined } : {}),
         longitude: user.originalLongitude,

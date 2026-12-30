@@ -59,7 +59,6 @@ import {
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   MasteryNames,
   PoolTypes,
-  PRACTICE_BATTLE_TYPES,
   STEALTH_POST_COMBAT_COOLDOWN_SECONDS,
   type TimedMasteryName,
   type TrainingSpeed,
@@ -119,7 +118,11 @@ import { matchBloodrightSnapshot } from "@/libs/bloodright";
 import type { CaravanBattleState } from "@/libs/caravan";
 import type { QueuedBattleTraining } from "@/libs/combat/initiation";
 import { petsAllowedInBattle } from "@/libs/combat/pets";
-import { canReceiveArenaRecovery, sendsToHospital } from "@/libs/combat/settlement";
+import {
+  canReceiveArenaRecovery,
+  persistsCombatPools,
+  sendsToHospital,
+} from "@/libs/combat/settlement";
 import type {
   ActionEffect,
   CombatResult,
@@ -3006,7 +3009,7 @@ export const updateUserDataForUpdateUser2 = (
             weeklyPvpKillsAt: settledAt,
           }
         : {}),
-      ...(!PRACTICE_BATTLE_TYPES.includes(curBattle.battleType)
+      ...(persistsCombatPools(curBattle)
         ? {
             curHealth: result.curHealth,
             curStamina: result.curStamina,

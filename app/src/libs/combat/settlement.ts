@@ -1389,17 +1389,19 @@ export const canReceiveArenaRecovery = (
   result.curHealth > 0 &&
   result.outcome !== "Fled";
 
+/** Practice and scripted fights with temporary pools leave the player's original pools intact. */
+export const persistsCombatPools = (
+  battle: Pick<CompleteBattle, "battleType" | "forceKeepPools">,
+) => !battle.forceKeepPools && !PRACTICE_BATTLE_TYPES.includes(battle.battleType);
+
 /**
  * Whether a finished battle hospitalizes a user at this health. Isolated pyramid runs stay in
  * their run, which callers check against the user.
  */
 export const sendsToHospital = (
-  battle: { battleType: BattleType; forceKeepPools: boolean },
+  battle: Pick<CompleteBattle, "battleType" | "forceKeepPools">,
   curHealth: number,
-) =>
-  !battle.forceKeepPools &&
-  curHealth <= 0 &&
-  !PRACTICE_BATTLE_TYPES.includes(battle.battleType);
+) => curHealth <= 0 && persistsCombatPools(battle);
 
 /**
  * Resolve a Kage challenge from shared battle state. CombatResult is scoped to

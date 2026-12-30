@@ -644,6 +644,66 @@ describeWithDatabase("CAS combat settlement", () => {
     },
   );
 
+  it.each([
+    { outcome: "Won", keep: true },
+    { outcome: "Fled", keep: true },
+    { outcome: "Lost", keep: true },
+    { outcome: "Lost", keep: false },
+  ] as const)(
+    "applies quest pool policy to the saved character and profile after %s",
+    async ({ outcome, keep }) => {
+      const database = await getTestDatabase();
+      const snapshot = scenario(outcome === "Won");
+      snapshot.battleType = "QUEST";
+      snapshot.forceKeepPools = keep;
+      const enemy = snapshot.usersState[1]!;
+      enemy.isAi = true;
+      if (outcome !== "Won") enemy.curHealth = 100;
+      const player = snapshot.usersState[0]!;
+      player.fledBattle = outcome === "Fled";
+      player.curHealth = outcome === "Lost" ? 0 : 11;
+      player.curStamina = 19;
+      player.curChakra = 23;
+      const pools = { curHealth: 79, curStamina: 42, curChakra: 58 };
+      await database
+        .update(userData)
+        .set(pools)
+        .where(eq(userData.userId, player.userId));
+      const readPlayer = () =>
+        database.query.userData.findFirst({
+          where: eq(userData.userId, player.userId),
+        });
+      const original = (await readPlayer())!;
+      snapshot.extraState.profileCacheSnapshots = {
+        winner: captureCombatCacheSnapshot({ ...original, items: [] }),
+      };
+      snapshot.extraState.energyCapacity = { winner: 100 };
+      snapshot.extraState.energyRegeneration = { winner: 0 };
+      const result = soloPveResult(snapshot, player.userId);
+      expect(result.outcome).toBe(outcome);
+      const { statements } = await recordQueries(() =>
+        updateUser(database, pusher, snapshot, result, player.userId),
+      );
+      expect(statements.some((s) => /^select\b/i.test(s))).toBe(false);
+      expect(await readPlayer()).toMatchObject({
+        ...(keep ? pools : { curHealth: 0, curStamina: 19, curChakra: 23 }),
+        status: keep ? "AWAKE" : "HOSPITALIZED",
+        battleId: null,
+      });
+      if (keep)
+        expect(trigger).toHaveBeenCalledWith(
+          player.sector.toString(),
+          "event",
+          expect.not.objectContaining({ curHealth: expect.any(Number) }),
+        );
+      if (outcome !== "Lost") {
+        expect(result.profileUpdate?.userPatch.status).toBe("AWAKE");
+        for (const field of Object.keys(pools))
+          expect(result.profileUpdate?.userPatch).not.toHaveProperty(field);
+      }
+    },
+  );
+
   it("returns confirmed compact PvE progression only for the player whose battle guard commits", async () => {
     const database = await getTestDatabase();
     const snapshot = scenario(true);
