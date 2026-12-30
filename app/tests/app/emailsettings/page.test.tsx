@@ -168,8 +168,15 @@ it("applies a delayed deletion only to the original link", async () => {
   );
   view.rerender(page());
   await waitFor(() => expect(readReminder).toHaveBeenCalledTimes(2));
-  pending.resolve(deleteResult);
-  expect(await view.findByRole("switch")).toBeTruthy();
+  const previousCursor = document.body.style.cursor;
+  try {
+    document.body.style.cursor = "progress";
+    pending.resolve(deleteResult);
+    expect(await view.findByRole("switch")).toBeTruthy();
+    expect(document.body.style.cursor).toBe("progress");
+  } finally {
+    document.body.style.cursor = previousCursor;
+  }
   expect(view.queryByRole("status")).toBeNull();
   expect(queryClient.getQueryData(reminderKey)).toBeNull();
   expect(

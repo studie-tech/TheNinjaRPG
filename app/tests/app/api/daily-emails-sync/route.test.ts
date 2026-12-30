@@ -25,12 +25,17 @@ const clerkUsers = (data: object[]) =>
 describe("daily-emails-sync cron", () => {
   const execute = vi.fn();
   const insert = vi.fn();
+  const values = vi.fn();
   const pending = vi.fn();
   const release = vi.fn();
   const handleError = vi.fn();
 
   beforeEach(() => {
-    for (const mock of [execute, insert, release, handleError]) mock.mockReset();
+    execute.mockReset().mockResolvedValue({ rowsAffected: 0 });
+    insert.mockReset().mockReturnValue({ values });
+    values.mockReset().mockResolvedValue(undefined);
+    release.mockReset();
+    handleError.mockReset();
     pending.mockReset().mockResolvedValue([]);
     stubCronAuth(() => null);
     stubDatabase({
@@ -81,9 +86,6 @@ describe("daily-emails-sync cron", () => {
   });
 
   it("records unknown Clerk users that have a primary email", async () => {
-    const values = vi.fn().mockResolvedValue(undefined);
-    insert.mockReturnValue({ values });
-    execute.mockResolvedValue({ rowsAffected: 0 });
     clerkUsers([
       {
         id: "known",
@@ -165,9 +167,6 @@ describe("daily-emails-sync cron", () => {
   });
 
   it("preserves signup eligibility without copying a Facebook address under review", async () => {
-    const values = vi.fn().mockResolvedValue(undefined);
-    insert.mockReturnValue({ values });
-    execute.mockResolvedValue({ rowsAffected: 0 });
     const signup = (id: string, strategy: string) => ({
       id,
       createdAt: 1000,
@@ -209,9 +208,6 @@ describe("daily-emails-sync cron", () => {
   });
 
   it("keeps a Facebook login created during or after the pending request second", async () => {
-    const values = vi.fn().mockResolvedValue(undefined);
-    insert.mockReturnValue({ values });
-    execute.mockResolvedValue({ rowsAffected: 0 });
     const issued = 1_000_000;
     const signup = (id: string, createdAt: number, linkedAt?: number) => ({
       id,
@@ -258,9 +254,6 @@ describe("daily-emails-sync cron", () => {
   });
 
   it("defers only uncertain Facebook signups when a pending ID is unreadable", async () => {
-    const values = vi.fn().mockResolvedValue(undefined);
-    insert.mockReturnValue({ values });
-    execute.mockResolvedValue({ rowsAffected: 0 });
     const accounts = [{ provider: "facebook", providerUserId: "123" }];
     const mail = { emailAddress: "new@example.com", linkedTo: [] };
     clerkUsers([
@@ -280,9 +273,6 @@ describe("daily-emails-sync cron", () => {
   });
 
   it("uses only names left after Facebook is unlinked before the first sync", async () => {
-    const values = vi.fn().mockResolvedValue(undefined);
-    insert.mockReturnValue({ values });
-    execute.mockResolvedValue({ rowsAffected: 0 });
     const unlinked = {
       username: null,
       externalAccounts: [],
@@ -305,8 +295,6 @@ describe("daily-emails-sync cron", () => {
   });
 
   it("only rewrites reminders whose lastActivity changed", async () => {
-    execute.mockResolvedValue({ rowsAffected: 0 });
-
     await GET(cronRequest());
 
     const query = new MySqlDialect().sqlToQuery(execute.mock.calls[0]?.[0] as SQL);

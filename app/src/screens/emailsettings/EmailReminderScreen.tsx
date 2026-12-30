@@ -195,7 +195,7 @@ const EmailReminderContent: React.FC = () => {
 
 const EmailReminderSkeleton: React.FC = () => {
   return (
-    <Skeleton className="flex h-[400px] w-full items-start justify-center">
+    <Skeleton className="flex h-[400px] w-full cursor-wait items-start justify-center">
       <Loader explanation="Loading email reminder settings" />
     </Skeleton>
   );

@@ -20,10 +20,7 @@ export const useEmailReminder = (input: RouterInputs["misc"]["getEmailReminder"]
   const options = <Input>(
     update: (current: Reminder, variables: Input) => Reminder | undefined,
   ) => ({
-    onMutate: () => {
-      document.body.style.cursor = "wait";
-      return cache.prepareUpdate();
-    },
+    onMutate: cache.prepareUpdate,
     onSuccess: (data: BaseServerResponse) => {
       showMutationToast(data, { hideSuccess: true });
     },
@@ -33,7 +30,6 @@ export const useEmailReminder = (input: RouterInputs["misc"]["getEmailReminder"]
       variables: Input,
       snapshot: ReturnType<typeof cache.prepareUpdate> | undefined,
     ) => {
-      document.body.style.cursor = "default";
       if (!snapshot) return;
       // Keep stale controls hidden until any required recovery read finishes.
       await cache.updateCache(
