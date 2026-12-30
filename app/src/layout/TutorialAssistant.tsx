@@ -1774,7 +1774,13 @@ const PlayerTutorialAssistant: React.FC<
             highlight.stepId === currentTutorialStep.id &&
             !sceneLead &&
             !isHighlightNext
-              ? () => revealTutorialTarget(highlight.elementId)
+              ? () =>
+                  revealTutorialTarget(
+                    highlight.elementId,
+                    rightSideBarOpen && placedStep?.requiresGameMenu
+                      ? rightSideBarRef.current
+                      : null,
+                  )
               : undefined
           }
           isBusy={isDisablingTutorial}
@@ -3387,9 +3393,11 @@ const useIsModalDialogOpen = () =>
  * Bring a lesson's highlighted control into view and focus it, for a player who taps the
  * call to action instead of the control it names.
  */
-const revealTutorialTarget = (elementId: string) => {
-  // The phone menu and the hidden desktop sidebar can share a target id.
-  const element = getUsableHighlightElement(elementId);
+const revealTutorialTarget = (elementId: string, menu?: HTMLElement | null) => {
+  // Match the ring's menu preference even when a resize exposes the desktop copy.
+  const element =
+    (menu && getUsableHighlightElement(elementId, menu)) ??
+    getUsableHighlightElement(elementId);
   if (!element) return;
   element.scrollIntoView({
     block: "center",

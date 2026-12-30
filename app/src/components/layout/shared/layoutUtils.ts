@@ -26,6 +26,7 @@ export const keepSheetOpenForClerk = (
   if (isClerkElement(event.target)) event.preventDefault();
 };
 
+/** Keep the sheet open for marked controls inside it and controls portaled outside it. */
 const shouldKeepSidebarOpen = (target: EventTarget | null) =>
   (target instanceof Element && target.closest("[data-sidebar-keep-open]")) ||
   isClerkElement(target);

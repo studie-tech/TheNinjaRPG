@@ -342,7 +342,7 @@ describe("TutorialAssistant highlight activation", () => {
     }
   });
 
-  it("points to and focuses the visible Notifications toggle while its list hides the target", () => {
+  it("focuses the Notifications toggle in the open menu when the desktop sidebar appears", () => {
     localStorage.setItem("notificationsCollapsed", "true");
     mocks.step = {
       ...mocks.step,
@@ -394,6 +394,8 @@ describe("TutorialAssistant highlight activation", () => {
     expect(view.queryByText("Tap Assign XP.")).toBeNull();
     const phone = view.getByRole("button", { name: "Show 1 notifications" });
     phone.scrollIntoView = vi.fn();
+    // Widening the window can expose the desktop copy while the menu stays open.
+    view.container.querySelector<HTMLElement>("aside[hidden]")!.hidden = false;
     fireEvent.click(view.getByText("Open Notifications."));
     expect(phone.scrollIntoView).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(phone);
