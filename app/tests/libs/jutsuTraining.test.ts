@@ -243,7 +243,7 @@ describe("why a level cannot be bought", () => {
     const text = (plan: object) => refusal({}, { plan })?.text;
     expect(text({ fromLevel: JUTSU_LEVEL_CAP - 1 })).toBeUndefined();
     expect(text({ fromLevel: JUTSU_LEVEL_CAP, isQueueFull: true })).toBe(
-      `Queued to level ${JUTSU_LEVEL_CAP}`,
+      `Already set to reach level ${JUTSU_LEVEL_CAP}`,
     );
     expect(text({ isQueueFull: true, ryo: 501 })).toBe("Queue is full");
     expect(text({ ryo: 500 })).toBeUndefined();

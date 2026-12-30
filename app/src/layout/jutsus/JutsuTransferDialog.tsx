@@ -61,27 +61,30 @@ export function JutsuTransferDialog(props: JutsuTransferProps) {
   );
 }
 
-function TransferWindow({
-  userJutsu: giver,
-  userJutsus,
-  serverNow,
-  queuedJutsuIds,
-  history,
-  reputation,
-  isFree,
-  transferLevel,
-  onClose,
-  triggerRef,
-  headingRef,
-}: JutsuTransferProps & {
-  onClose: () => void;
-  triggerRef: React.RefObject<HTMLButtonElement | null>;
-}) {
+function TransferWindow(
+  props: JutsuTransferProps & {
+    onClose: () => void;
+    triggerRef: React.RefObject<HTMLButtonElement | null>;
+  },
+) {
+  const { transferLevel, onClose, triggerRef, headingRef } = props;
+  const { isPending } = transferLevel;
+  // The jutsu, the price and the log change before the window closes, which would show the
+  // next transfer instead of this one.
+  const [sent, setSent] = useState<JutsuTransferProps | null>(null);
+  const {
+    userJutsu: giver,
+    userJutsus,
+    serverNow,
+    queuedJutsuIds,
+    history,
+    reputation,
+    isFree,
+  } = isPending && sent ? sent : props;
   const id = useId();
   const { allowance } = history;
   const [receiverId, setReceiverId] = useState<string | null>(null);
   const [wantedLevels, setWantedLevels] = useState(1);
-  const { isPending } = transferLevel;
   const reached = (row: UserJutsuWithRelations) => getTrainedJutsuLevel(row, serverNow);
 
   const training = { serverNow, queuedJutsuIds };
@@ -123,7 +126,7 @@ function TransferWindow({
 
         {/* On the lowest screens, such as a phone held sideways, all of it scrolls together:
             the button at the foot always stays in view. */}
-        <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:block [@media(max-height:500px)]:overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:-mx-[16px] [@media(max-height:500px)]:block [@media(max-height:500px)]:overflow-y-auto [@media(max-height:500px)]:px-[16px]">
           <div
             className={cn(
               TRAY,
@@ -260,9 +263,9 @@ function TransferWindow({
               missing > 0 ||
               !!giverBlock
             }
-            onClick={() =>
-              receiver &&
-              cost !== undefined &&
+            onClick={() => {
+              if (!receiver || cost === undefined) return;
+              setSent(props);
               transferLevel.mutate(
                 {
                   fromJutsuId: giver.jutsuId,
@@ -272,8 +275,8 @@ function TransferWindow({
                 },
                 // The outcome is reported beside the jutsu.
                 { onSettled: onClose },
-              )
-            }
+              );
+            }}
           >
             {receiver
               ? `Transfer ${levels} ${levels === 1 ? "level" : "levels"}`

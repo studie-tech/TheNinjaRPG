@@ -128,17 +128,26 @@ export const useOpenedJutsu = ({
 
 export type OpenedJutsu = ReturnType<typeof useOpenedJutsu>;
 
-/** The control of a jutsu: the one it was opened from, else where it stands now. */
+/**
+ * The control of a jutsu that can take the focus: the one it was opened from, else where it
+ * stands now. Details over a narrow window's list hide what is in it.
+ */
 export const findJutsuControl = (root: HTMLElement, { jutsuId, from }: JutsuOpener) => {
   const places = [from, ...(["tile", "slot", "queue"] as const)];
   return places
     .flatMap((place) => [
       ...root.querySelectorAll<HTMLElement>(`[data-jutsu-${place}]`),
     ])
-    .find((control) =>
-      places.some((place) => control.getAttribute(`data-jutsu-${place}`) === jutsuId),
+    .find(
+      (control) =>
+        places.some(
+          (place) => control.getAttribute(`data-jutsu-${place}`) === jutsuId,
+        ) && isVisible(control),
     );
 };
+
+export const isVisible = (element: HTMLElement) =>
+  getComputedStyle(element).visibility !== "hidden";
 
 /** Whether the focus was put where it is with the keyboard. */
 const isKeyboardFocus = () => !!document.activeElement?.matches(":focus-visible");

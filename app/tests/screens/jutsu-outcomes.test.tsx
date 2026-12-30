@@ -1,13 +1,23 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import type { QueryKey } from "@tanstack/react-query";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { onlineManager, type QueryKey } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import { PortalContainerContext } from "@/components/ui/portal-container";
 import {
   COST_EXTRA_JUTSU_SLOT,
   JUTSU_TRANSFER_COST,
   JUTSU_TRANSFER_FREE,
 } from "@/drizzle/constants";
+import * as uploadButton from "@/layout/LazyUploadButton";
 import { flushRadixFocus } from "../setup/browserGlobals";
+import { makeTag } from "../setup/combat";
 import { deferred } from "../setup/deferred";
 import {
   answers,
@@ -15,12 +25,14 @@ import {
   callsOf,
   closeMyJutsu,
   details,
+  NARROW,
   openMyJutsu,
   openTile,
   owned,
   press,
   pressEscape,
   server,
+  setWidth,
   show,
   slotNames,
   slots,
@@ -207,6 +219,7 @@ describe("the focus", () => {
   it.each([
     ["learned from its menu", "To learn", null, "spark", /^Learn/, "slot"],
     ["no longer a favorite", "Owned", "Favorites", "gale", /^Remove favorite/, "list"],
+    ["a favorite in Train", "Train", null, "mend", /^Favorite/, "tile"],
   ] as const)(
     "finds a place when its tile leaves: %s",
     async (_case, mode, category, jutsuId, entry, place) => {
@@ -225,8 +238,10 @@ describe("the focus", () => {
           },
         };
       };
-      answers["pvpRank.updateRankedLoadout"] = () => {
-        server.favorites = [];
+      answers["pvpRank.updateRankedLoadout"] = (input: {
+        favoriteJutsuIds: string[];
+      }) => {
+        server.favorites = input.favoriteJutsuIds;
         return { success: true, message: "Saved" };
       };
       await show();
@@ -241,6 +256,10 @@ describe("the focus", () => {
       });
       control.focus();
       fireEvent.contextMenu(control);
+      // The menu has the focus by the time the player chooses.
+      await act(
+        async () => void (await new Promise((resolve) => setTimeout(resolve, 20))),
+      );
       fireEvent.click(screen.getByRole("menuitem", { name: entry }));
       await flushRadixFocus();
       await waitFor(() => expect(control.isConnected).toBe(false));
@@ -254,6 +273,22 @@ describe("the focus", () => {
       });
     },
   );
+
+  it("goes to the open details when they hide the list", async () => {
+    setWidth(NARROW);
+    await show();
+    await openTile("Gale");
+    const list = document.querySelector<HTMLElement>('[aria-label="Jutsu list"]')!;
+    // The stylesheet is not there to hide it.
+    list.style.visibility = "hidden";
+    slots()[0]!.focus();
+    fireEvent.contextMenu(slots()[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Unequip/ }));
+    await flushRadixFocus();
+    await waitFor(() => expect(slotNames()).toEqual(["Fireball"]));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H2"));
+    expect(document.activeElement?.textContent).toBe("Gale");
+  });
 
   it("goes to the list when a button of the empty list has done its part", async () => {
     server.rows = [];
@@ -301,6 +336,136 @@ describe("the focus", () => {
   });
 });
 
+describe("the search on a phone", () => {
+  it("shows the list again for what is typed while details lie over it", async () => {
+    setWidth(NARROW);
+    await show();
+    press("Search");
+    await openTile("Gale");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "men" } });
+    expect(!!details("Gale")).toBe(false);
+  });
+});
+
+describe("the text under the mouse", () => {
+  const restOn = async (target: HTMLElement) => {
+    fireEvent.pointerOver(target, { pointerType: "mouse" });
+    return screen.findByRole("tooltip");
+  };
+
+  it("goes with its tile when that leaves the list", async () => {
+    await show();
+    await waitFor(() => tile("Mend"));
+    await restOn(tile("Mend"));
+    press("Taijutsu");
+    await waitFor(() => expect(!!screen.queryByRole("tooltip")).toBe(false));
+  });
+
+  it("counts from the corner of the layer it is drawn in", async () => {
+    const layer = document.body.appendChild(document.createElement("div"));
+    layer.getBoundingClientRect = () =>
+      ({ left: 10, top: 57, right: 1000, bottom: 700 }) as DOMRect;
+    await show({
+      page: async () => {
+        const { MyJutsuScreen } = await import("@/screens/jutsus/MyJutsuScreen");
+        return (
+          <PortalContainerContext value={layer}>
+            <MyJutsuScreen />
+          </PortalContainerContext>
+        );
+      },
+    });
+    await waitFor(() => tile("Mend"));
+    const target = tile("Mend");
+    target.getBoundingClientRect = () =>
+      ({
+        left: 100,
+        right: 180,
+        width: 80,
+        top: 200,
+        bottom: 300,
+        height: 100,
+      }) as DOMRect;
+    const text = await restOn(target);
+    expect(text.parentElement).toBe(layer);
+    // Right under the picture, 280px down the window.
+    expect(Number.parseFloat(text.style.top)).toBeCloseTo(280 + 6 - 57, 0);
+    layer.remove();
+  });
+});
+
+describe("the star", () => {
+  const star = (name: string) =>
+    within(details(name)!).getByRole("button", { name: "Favorite" });
+
+  it("shows at once and holds back another one until it is saved", async () => {
+    const answer = deferred<void>();
+    answers["pvpRank.updateRankedLoadout"] = ({
+      favoriteJutsuIds,
+    }: {
+      favoriteJutsuIds: string[];
+    }) =>
+      answer.promise.then(() => {
+        server.favorites = favoriteJutsuIds;
+        return { success: true, message: "Saved" };
+      });
+    await show();
+    await openTile("Mend");
+    fireEvent.click(star("Mend"));
+    expect(star("Mend").getAttribute("aria-pressed")).toBe("true");
+    await openTile("Gale");
+    expect(star("Gale").getAttribute("aria-disabled")).toBe("true");
+    await act(async () => answer.resolve());
+    await waitFor(() =>
+      expect(star("Gale").getAttribute("aria-disabled")).toBe("false"),
+    );
+    expect(server.favorites).toEqual(["gale", "mend"]);
+  });
+
+  it("shows what the player wants, whatever another device did to it meanwhile", async () => {
+    const saved = deferred<{ success: boolean; message: string }>();
+    answers["pvpRank.updateRankedLoadout"] = () => saved.promise;
+    await show();
+    await openTile("Mend");
+    server.favorites = ["gale", "mend"];
+    fireEvent.click(star("Mend"));
+    await waitFor(() => expect(callsOf("pvpRank.updateRankedLoadout")).toHaveLength(1));
+    expect(star("Mend").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => saved.resolve({ success: true, message: "Saved" }));
+    expect(star("Mend").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("goes back when it is refused, and is not saved up while offline", async () => {
+    answers["pvpRank.updateRankedLoadout"] = refusing("No");
+    await show();
+    await openTile("Mend");
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(star("Mend"));
+      expect(star("Mend").getAttribute("aria-pressed")).toBe("true");
+      await waitFor(() =>
+        expect(star("Mend").getAttribute("aria-pressed")).toBe("false"),
+      );
+      expect(callsOf("pvpRank.updateRankedLoadout")).toHaveLength(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("is not there for jutsu that ranked loadouts drop again", async () => {
+    server.rows = [
+      owned("gale", { jutsuType: "BLOODLINE" }),
+      owned("mend", { effects: [makeTag("summon")] }),
+    ];
+    server.jutsuIds = [];
+    await show();
+    for (const name of ["Gale", "Mend"])
+      expect(
+        !!within(await openTile(name)).queryByRole("button", { name: "Favorite" }),
+      ).toBe(false);
+  });
+});
+
 describe("changes made elsewhere or offline", () => {
   it("adds a favorite to the ranked loadout as it is stored now", async () => {
     const stored = { jutsuIds: ["old"], favoriteJutsuIds: ["gale"] };
@@ -338,9 +503,35 @@ describe("changes made elsewhere or offline", () => {
         hasStarted: callsOf("jutsu.getTrainingQueue").length === 1,
       };
     };
-    await show();
+    const queries = await show();
     await waitFor(() => screen.getByRole("button", { name: /^In training: Gale/ }));
     expect(callsOf("jutsu.getUserJutsus")).toHaveLength(2);
+    // Another visit finds nothing new in the same answer.
+    cleanup();
+    await show({ client: queries });
+    await waitFor(() => screen.getByRole("button", { name: /^In training: Gale/ }));
+    expect(callsOf("jutsu.getUserJutsus")).toHaveLength(2);
+  });
+
+  it("reads no more after a lost training request than it takes to see the server is gone", async () => {
+    answers["jutsu.startTraining"] = () => {
+      answers["jutsu.getTrainingQueue"] = down;
+      throw new Error("lost");
+    };
+    const down = () => {
+      throw new Error("down");
+    };
+    await show();
+    press("Train");
+    const panel = await openTile("Gale");
+    fireEvent.click(
+      await waitFor(() =>
+        within(panel).getByRole("button", { name: /^Train to level/ }),
+      ),
+    );
+    await waitFor(() => expect(callsOf("jutsu.getTrainingQueue")).toHaveLength(2));
+    await waitFor(() => within(panel).getByRole("alert"));
+    expect(callsOf("jutsu.getUserJutsus")).toHaveLength(1);
   });
 });
 
@@ -404,16 +595,19 @@ describe("paid and permanent actions", () => {
       answers["jutsu.getRecentTransfers"] = usedUpTransfers;
       return { success: false, message: "The price of this transfer is now 20" };
     };
-    await show();
+    const queries = await show();
     await transferOneLevel();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     press("Transfer levels", details("Gale")!);
     const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
     expect(within(dialog).getByText(`${JUTSU_TRANSFER_COST} reputation`)).toBeTruthy();
+    // The support tier decides it as well.
+    expect(queries.getQueryState(userKey)?.isInvalidated).toBe(true);
   });
 
-  it("shows what moves until the window closes", async () => {
-    ownTwoToTransfer();
+  it("shows what moves until the window closes, also when that fills the receiver", async () => {
+    server.rows = [owned("gale", { level: 12 }), owned("mend", { level: 24 })];
+    server.jutsuIds = [];
     answers["jutsu.transferLevel"] = () => ({
       success: true,
       message: "Levels moved",
@@ -421,21 +615,77 @@ describe("paid and permanent actions", () => {
         fromUserJutsuId: "row-gale",
         fromLevel: 12,
         toUserJutsuId: "row-mend",
-        toLevel: 3,
+        toLevel: 24,
         levels: 1,
       },
     });
     await show();
+    press("Transfer levels", await openTile("Gale"));
+    const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
+    press(/^Mend, level 24/, dialog);
+    const text = dialog.textContent;
     const log = deferred<unknown[]>();
-    await transferOneLevel(() => {
-      answers["jutsu.getRecentTransfers"] = () => log.promise;
-    });
+    answers["jutsu.getRecentTransfers"] = () => log.promise;
+    await waitOutSecondPress();
+    press("Transfer 1 level", dialog);
     await waitFor(() => expect(callsOf("jutsu.getRecentTransfers")).toHaveLength(2));
-    const side = screen.getByRole("region", { name: "Gives", hidden: true });
-    expect(side.textContent).toContain("becomes 11");
+    await waitFor(() =>
+      expect(document.querySelector('[data-jutsu-tile="mend"]')?.ariaLabel).toContain(
+        "level 25",
+      ),
+    );
+    expect(dialog.textContent).toContain(text);
     await act(async () => log.resolve([]));
     await waitFor(() => expect(!!screen.queryByRole("dialog")).toBe(false));
     expect(within(details("Gale")!).getByText("Level 11")).toBeTruthy();
+  });
+
+  it("offers no hidden jutsu as a receiver, which the player could not open", async () => {
+    ownTwoToTransfer();
+    server.rows.push(owned("secret", { level: 3, hidden: true }));
+    await show();
+    press("Transfer levels", await openTile("Gale"));
+    const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
+    expect(!!within(dialog).queryByRole("button", { name: /^Mend/ })).toBe(true);
+    expect(!!within(dialog).queryByRole("button", { name: /^Secret/ })).toBe(false);
+  });
+
+  it.each([
+    ["a first one costs reputation", [], true],
+    ["an update is free", [{ id: "skin", jutsuId: "gale" }], false],
+  ] as const)(
+    "reads the profile after a reskin only when needed: %s",
+    async (_case, reskins, isRead) => {
+      vi.spyOn(uploadButton, "LazyUploadButton").mockImplementation(() => <i />);
+      answers["jutsu.getUserReskins"] = () => reskins;
+      answers["jutsu.createReskin"] = () => ({ success: true, message: "Created" });
+      const queries = await show();
+      press("Reskin", await openTile("Gale"));
+      const next = await screen.findByRole("button", {
+        name: /^(Create|Update) Reskin$/,
+      });
+      await act(async () => void fireEvent.click(next));
+      const question = await screen.findByRole("dialog", {
+        name: /^Confirm Jutsu Reskin/,
+      });
+      await waitOutSecondPress();
+      press("Confirm", question);
+      await waitFor(() => expect(!!screen.queryByRole("dialog")).toBe(false));
+      expect(!!queries.getQueryState(userKey)?.isInvalidated).toBe(isRead);
+    },
+  );
+
+  it("sells no slot without the reputation for it", async () => {
+    server.user.reputationPoints = COST_EXTRA_JUTSU_SLOT - 1;
+    await show();
+    press("Jutsu options");
+    press("Purchase extra jutsu slot");
+    const dialog = await screen.findByRole("dialog", { name: "Extra Jutsu Slot" });
+    expect(
+      within(dialog).getByRole<HTMLButtonElement>("button", {
+        name: "Need 1 more reps",
+      }).disabled,
+    ).toBe(true);
   });
 
   it("says when the next free transfer comes, once one is used", async () => {
@@ -448,10 +698,13 @@ describe("paid and permanent actions", () => {
     expect(box.textContent).toContain(`You have used ${all}/${all} free transfers.`);
   });
 
-  it("evolves only from the highest level", async () => {
-    server.rows = [owned("gale", { level: 24 })];
+  it.each([
+    ["below the highest level", 24, {}],
+    ["without the rank it asks for", 25, { requiredRank: "JONIN" }],
+  ] as const)("does not evolve %s", async (_case, level, needs) => {
+    server.rows = [owned("gale", { level })];
     server.jutsuIds = [];
-    server.evolutions = [owned("typhoon", { parentJutsuId: "gale" }).jutsu];
+    server.evolutions = [owned("typhoon", { parentJutsuId: "gale", ...needs }).jutsu];
     await show();
     const evolve = { name: "Evolve to Typhoon" };
     const panel = await openTile("Gale");

@@ -1068,6 +1068,72 @@ describe("which way an effect works, as its sentence says and as battles do it",
   });
 });
 
+it("stuns, seals and weakens from the ground without a chance, which only fighters roll", () => {
+  vi.spyOn(Math, "random").mockReturnValue(0.99);
+  try {
+    const stun = makeTag("stun", {
+      power: 1,
+      powerPerLevel: 1,
+      apReduction: 20,
+      rounds: 2,
+      friendlyFire: "ENEMIES",
+    });
+    const seal = makeTag("seal", { power: 1, rounds: 2, friendlyFire: "ENEMIES" });
+    const lossOfAp = (target: "OPPONENT" | "GROUND") =>
+      calcApReduction(
+        nextRound(cast(makeBattle(), [stun], { target }).newBattle),
+        "defender",
+      );
+    expect(lossOfAp("OPPONENT")).toBe(0);
+    expect(rowOf(stun).sentence).toBe("{n} chance to stun the target");
+    expect(lossOfAp("GROUND")).toBe(20);
+    const row = rowOf(stun, "GROUND");
+    expect(row.sentence).toBe("Stuns each opponent");
+    expect(row.facts.join()).not.toContain("per level");
+    expect(rowOf(seal, "GROUND").sentence).toBe("Seals each opponent's bloodline");
+    const weakness = makeTag("weakness", {
+      power: 1,
+      dmgModifier: 2,
+      elements: ["Fire"],
+      rounds: 2,
+      friendlyFire: "ENEMIES",
+    });
+    const lossOfWeak = (target: "OPPONENT" | "GROUND", effects: ZodAllTags[]) => {
+      const battle = nextRound(cast(makeBattle(), effects, { target }).newBattle);
+      const hit = hitOf("damage", { elements: ["Fire"] });
+      return lossOf(battle, cast(structuredClone(battle), [hit]).newBattle);
+    };
+    const plain = lossOfWeak("GROUND", []);
+    expect(lossOfWeak("OPPONENT", [weakness])).toBe(plain);
+    expect(lossOfWeak("GROUND", [weakness]) / plain).toBeCloseTo(2, 2);
+    expect(rowOf(weakness, "GROUND").sentence).toBe(
+      "Certain hits deal each opponent 2 times the damage",
+    );
+    // A bloodline that halves the hit, until it is sealed.
+    const guard = makeEffect(
+      "decreasedamagetaken",
+      { power: 50, calculation: "percentage", rounds: 9 },
+      {
+        creatorId: "defender",
+        targetId: "defender",
+        fromType: "bloodline",
+        isNew: false,
+        castThisRound: false,
+      },
+    );
+    const lossOfGuarded = (target: "OPPONENT" | "GROUND") => {
+      const start = makeBattle();
+      start.usersEffects.push(structuredClone(guard));
+      const battle = nextRound(cast(start, [seal], { target }).newBattle);
+      const hit = hitOf("damage");
+      return lossOf(battle, cast(structuredClone(battle), [hit]).newBattle);
+    };
+    expect(lossOfGuarded("GROUND") / lossOfGuarded("OPPONENT")).toBeCloseTo(2, 2);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 describe("what a protection stops", () => {
   const rounds = { rounds: 3 };
   const buff = makeTag("increasestat", { ...rounds, direction: "offence", power: 10 });

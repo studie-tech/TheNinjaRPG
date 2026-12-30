@@ -30,7 +30,7 @@ export function JutsuHeader({
   chip: React.ReactNode;
   filterToolRef: RefObject<HTMLButtonElement | null>;
   onMode: (mode: JutsuMode) => void;
-  /** The search field is about to open. */
+  /** The search field is about to open, or its name to change. */
   onSearch: () => void;
   onFilter: () => void;
 }) {
@@ -57,7 +57,10 @@ export function JutsuHeader({
           aria-label="Search jutsu by name"
           placeholder="Name"
           value={view.filter.cf.values.name}
-          onChange={(event) => view.filter.cf.setters.name(event.target.value)}
+          onChange={(event) => {
+            onSearch();
+            view.filter.cf.setters.name(event.target.value);
+          }}
           className="text-scaled-13 border-input bg-card text-card-foreground placeholder:text-muted-foreground order-last mb-[6px] h-[36px] w-full min-w-0 rounded-[10px] border px-[10px] outline-none! focus-visible:ring-2 focus-visible:ring-current @min-[600px]:order-none @min-[600px]:mb-0 @min-[600px]:w-[180px] @min-[600px]:shrink pointer-coarse:h-[44px] pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))] [&::-webkit-search-cancel-button]:hidden"
         />
       )}

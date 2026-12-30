@@ -39,7 +39,7 @@ const isEquipped = async () =>
     ).query.userJutsu.findFirst({ where: eq(userJutsu.jutsuId, "strike") })
   )?.equipped;
 
-/** Learning equips the jutsu row, then lists it in the active loadout, which may change in between. */
+/** Learning equips the jutsu row, then lists it in the loadout, which may change in between. */
 describeWithDatabase("learning a jutsu while the loadout changes", () => {
   // The table is shared across suites, and a leftover cap breaks their loadouts.
   afterEach(() => resetTables(jutsuEquipLimit));
@@ -65,7 +65,7 @@ describeWithDatabase("learning a jutsu while the loadout changes", () => {
     ]);
   });
 
-  /** Learn `strike` while the user switches to `other`, holding `otherIds`, just before the loadout append. */
+  /** Learn `strike` while the user switches to `other`, holding `otherIds`, before the append. */
   const learnDuringSwitch = async (otherIds: string[]) => {
     const db = await getTestDatabase();
     const raced = beforeStatements(

@@ -260,8 +260,8 @@ export const hasLoadoutInventoryMismatch = (
 };
 
 /**
- * Set the equip flags a confirmed loadout selection or change left: exactly the listed jutsu stay
- * equipped. A full list without one of them is read again.
+ * Set the equip flags a confirmed loadout selection or change left: exactly the listed
+ * jutsu stay equipped. A full list without one of them is read again.
  */
 export const getLoadoutEquippedJutsus = <
   T extends { jutsuId: string; equipped: boolean },
@@ -376,13 +376,15 @@ export const getTrainingJutsus = (
   );
 };
 
-/**
- * A confirmed single-level start leaves an empty waiting queue unchanged; other baselines
- * refetch. A level the last read started is no news any more.
- */
+/** Once the levels that a read of the queue started are read as well, they are no news. */
+export const getSettledJutsuTrainingQueue = (
+  current: RouterOutputs["jutsu"]["getTrainingQueue"],
+) => ({ ...current, hasStarted: false });
+
+/** A confirmed single-level start leaves an empty waiting queue unchanged; other baselines refetch. */
 export const getUnchangedJutsuTrainingQueue = (
   current: RouterOutputs["jutsu"]["getTrainingQueue"],
-) => (current.waiting.length === 0 ? { ...current, hasStarted: false } : undefined);
+) => (current.waiting.length === 0 ? getSettledJutsuTrainingQueue(current) : undefined);
 
 /** Replace only the jutsu timer when no active or waiting training conflicts with the confirmed start. */
 export const getJutsuTrainingTimers = (

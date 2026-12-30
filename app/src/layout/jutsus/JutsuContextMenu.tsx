@@ -122,7 +122,14 @@ export function JutsuMenuEntries({
         </ContextMenuItem>
       )}
       {offer.isOffered && (
-        <ContextMenuItem disabled={!offer.canStart} onSelect={() => void offer.start()}>
+        <ContextMenuItem
+          disabled={!offer.canStart}
+          onSelect={later((trigger) => {
+            // A learned jutsu leaves the list with its tile.
+            trigger?.focus();
+            void offer.start();
+          })}
+        >
           {offer.label}
           <Hint>
             {trainingAccess.deniedMessage
@@ -136,7 +143,11 @@ export function JutsuMenuEntries({
       {canFavoriteJutsu(jutsu) && (
         <ContextMenuItem
           disabled={!favorites.favoriteJutsuIds || favorites.isSaving}
-          onSelect={() => favorites.toggleFavorite(jutsuId)}
+          onSelect={later((trigger) => {
+            // The star can take the tile to another place in the list, or out of it.
+            trigger?.focus();
+            favorites.toggleFavorite(jutsuId);
+          })}
         >
           {isFavorite ? "Remove favorite" : "Favorite"}
         </ContextMenuItem>

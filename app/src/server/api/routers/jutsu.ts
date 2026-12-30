@@ -360,8 +360,10 @@ const updateJutsuSchema = z.object({
   changeNote: publicChangeNoteSchema,
 });
 
-/** A jutsu equipped with its training; its loadout is the order loaded before the change, a baseline
- *  for the client rather than a replacement for concurrent SQL appends. */
+/**
+ * A jutsu equipped with its training. Its loadout is the order loaded before the change, a
+ * baseline for the client rather than a replacement for concurrent SQL appends.
+ */
 const jutsuEquipChangeSchema = z.object({
   jutsuId: z.string(),
   loadout: z.object({ id: z.string(), jutsuIds: z.array(z.string()) }).optional(),

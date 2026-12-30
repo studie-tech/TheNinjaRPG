@@ -6,6 +6,7 @@ import { roundsText } from "@/libs/itemStats";
 import { getJutsuElements } from "@/libs/jutsu";
 import { compareJutsuEffects, fillJutsuSentence } from "@/libs/jutsuDisplay";
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
+import { getNeededRank } from "@/libs/jutsuRequirements";
 import { showUserRank } from "@/libs/profile";
 import {
   formatAttackMethod,
@@ -102,7 +103,7 @@ export const getJutsuDetailRows = (
     },
     {
       label: "Needs rank",
-      value: showUserRank({ rank: jutsu.requiredRank, isOutlaw: names.isOutlaw }),
+      value: showUserRank({ rank: getNeededRank(jutsu), isOutlaw: names.isOutlaw }),
     },
     { label: "Needs level", value: `${jutsu.requiredLevel}` },
     {

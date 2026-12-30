@@ -441,7 +441,8 @@ export function JutsuWindow({
                     trainingAccess={trainingAccess}
                     access={access}
                     lesson={lesson}
-                    userJutsus={userJutsus}
+                    // Levels given to one the player cannot open would be lost.
+                    userJutsus={userJutsus.filter(isVisible)}
                     userData={userData}
                     serverNow={serverNow}
                     lock={openLock}

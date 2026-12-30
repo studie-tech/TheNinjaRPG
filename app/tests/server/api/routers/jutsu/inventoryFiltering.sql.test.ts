@@ -79,6 +79,9 @@ describeWithDatabase("owned jutsu filters and equipped loadouts", () => {
     const rows = await (await callerFor(jutsuRouter, USER)).getUserJutsus({});
     expect(rows.map((row) => row.jutsuId).sort()).toEqual([...pve, ...pvp].sort());
     expect(rows.every((row) => row.userId === USER)).toBe(true);
+    // All of one level, so their own ids decide, and no read turns them around.
+    const ids = rows.map((row) => row.id);
+    expect(ids).toEqual([...ids].sort());
     expect(
       rows
         .filter((row) => row.equipped)

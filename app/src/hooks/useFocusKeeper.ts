@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
-import { findJutsuControl } from "@/hooks/useOpenedJutsu";
+import { findJutsuControl, isVisible } from "@/hooks/useOpenedJutsu";
 
 /**
  * Finds the keyboard a new place in the jutsu window when the control that had it is gone:
@@ -49,10 +49,10 @@ export const useFocusKeeper = ({
     lastRef.current = null;
     if (document.activeElement !== document.body) return;
     const { jutsu, isInDetails } = last;
+    const [list, heading] = [listRef.current, headingRef.current];
     const next =
       (jutsu && findJutsuControl(root, jutsu)) ||
-      (isInDetails && headingRef.current) ||
-      listRef.current;
+      (heading && (isInDetails || !list || !isVisible(list)) ? heading : list);
     next?.focus({ preventScroll: true });
   });
 };

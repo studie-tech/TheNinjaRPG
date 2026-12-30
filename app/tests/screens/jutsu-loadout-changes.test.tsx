@@ -111,6 +111,22 @@ describe("choosing a place", () => {
     expect(within(bar()).getByText("8 of 8 equipped")).toBeTruthy();
   });
 
+  it("keeps the focus with the placed jutsu while its change is being saved", async () => {
+    fillBar();
+    const arrange = answers["jutsu.arrangeLoadout"]!;
+    const answer = deferred<void>();
+    answers["jutsu.arrangeLoadout"] = (input) =>
+      answer.promise.then(() => arrange(input));
+    await show();
+    press("Equip", await openTile("Gale"));
+    slot("worn2").focus();
+    fireEvent.click(slot("worn2"));
+    await waitFor(() => expect(focused()).toBe("gale"));
+    await act(async () => answer.resolve());
+    await waitFor(() => expect(status()).toBe("Gale replaces Worn2"));
+    expect(focused()).toBe("gale");
+  });
+
   it("dims a place that breaks a limit and says why when it is pressed", async () => {
     const heal = { effects: [makeTag("heal", { power: 10 })] };
     fillBar();

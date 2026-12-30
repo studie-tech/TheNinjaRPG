@@ -110,21 +110,19 @@ export const useJutsuActions = (
     onMutate: () => ({ jutsus: prepareJutsuUpdate(), user: prepareUserUpdate() }),
     onSuccess: async (data, _variables, context) => {
       feedback.report(data);
-      // The log and the support tier decide the price, and a refusal can come from another
-      // one than shown. The levels change last, as the window still shows what moves.
       await Promise.all([
+        // The log and the support tier decide the price, and a refusal can come from another
+        // one than shown.
         utils.jutsu.getRecentTransfers.invalidate(),
-        !data.success && updateUser(undefined, { revision: undefined }),
-      ]);
-      if (data.success) {
-        await Promise.all([
+        data.success
+          ? updateUser(undefined, { revision: context.user, delta: data.userDelta })
+          : updateUser(undefined, { revision: undefined }),
+        data.success &&
           updateJutsuRows(
             (rows, input) => getTransferredJutsus(rows, data.transfer, input),
             context.jutsus,
           ),
-          updateUser(undefined, { revision: context.user, delta: data.userDelta }),
-        ]);
-      }
+      ]);
     },
     onSettled,
   });

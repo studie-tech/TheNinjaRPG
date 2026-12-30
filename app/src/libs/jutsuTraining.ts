@@ -106,7 +106,7 @@ export const findJutsuTrainingRefusal = ({
   const requirement = findTrainingRequirement(jutsu, access);
   if (requirement) return { kind: "requirement", text: requirement };
   if (plan.fromLevel >= JUTSU_LEVEL_CAP)
-    return { kind: "cap", text: `Queued to level ${JUTSU_LEVEL_CAP}` };
+    return { kind: "cap", text: `Already set to reach level ${JUTSU_LEVEL_CAP}` };
   if (plan.isQueueFull) return { kind: "queue", text: "Queue is full" };
   const missingRyo = plan.ryo - access.userData.money;
   return missingRyo > 0
