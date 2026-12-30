@@ -23,6 +23,7 @@ import { env } from "@/env/server.mjs";
 import * as queries from "@/queries/metaDeletion";
 import * as clerk from "@/server/utils/metaDeletion/clerk";
 import { processMetaDeletions } from "@/server/utils/metaDeletion/process";
+import * as metaRequest from "@/server/utils/metaDeletion/request";
 import { hashSanctionIdentifier } from "@/server/utils/sanctionTombstone";
 import { DAY_S, MINUTE_S, secondsFromNow } from "@/utils/time";
 import { afterTasks } from "../../../setup/after";
@@ -361,15 +362,24 @@ describeWithDatabase("durable Meta requests", () => {
     expect(await (await GET(a.link)).text()).toContain("Complete.");
     expect(await db.select().from(emailReminder)).toEqual(rows);
   });
-  it("scrubs a first sync racing deletion even if the owner disconnects before retry", async () => {
+  const raceFirstSync = async (
+    snapshot: "complete" | "missing timestamp" | "unreadable receipt",
+  ) => {
     const db = await getTestDatabase();
     await resetTables(emailReminder, gameSetting);
     stubCronAuth(() => null);
+    const other = {
+      userId: "user_other",
+      email: linkedEmail,
+      secret: "other",
+      disabled: true,
+    };
+    await db.insert(emailReminder).values(other);
     const data = [
       {
         id: linkedUser.id,
         createdAt: linkedUser.created_at,
-        raw: linkedUser,
+        raw: snapshot === "missing timestamp" ? undefined : linkedUser,
         externalAccounts: [
           { id: "eac_fb", provider: "oauth_facebook", providerUserId: id },
         ],
@@ -392,6 +402,11 @@ describeWithDatabase("durable Meta requests", () => {
     const deleteDuringSync = async () => {
       const job = await accept();
       await job.run();
+      if (snapshot === "unreadable receipt") {
+        vi.spyOn(metaRequest, "decryptMetaIdentifier").mockImplementationOnce(() => {
+          throw new Error("Receipt unreadable during sync");
+        });
+      }
     };
     stubDatabase(
       beforeStatements(db, emailReminder, [deleteDuringSync], {
@@ -408,10 +423,21 @@ describeWithDatabase("durable Meta requests", () => {
     await processMetaDeletions();
     expect(calls).toHaveBeenCalledTimes(2);
     expect((await db.query.metaDeletion.findFirst())?.completedAt).toBeInstanceOf(Date);
-    expect(await db.select().from(emailReminder)).toMatchObject([
+    const rows = await db.select().from(emailReminder);
+    expect(rows).toContainEqual(expect.objectContaining(other));
+    return rows.filter(({ userId }) => userId !== other.userId);
+  };
+  it("scrubs a first sync racing deletion even if the owner disconnects before retry", async () => {
+    expect(await raceFirstSync("complete")).toMatchObject([
       { userId: linkedUser.id, email: "", validated: false, disabled: false },
     ]);
   });
+  it.each(["missing timestamp", "unreadable receipt"] as const)(
+    "undoes only the uncertain first sync insert before disconnect (%s)",
+    async (snapshot) => {
+      expect(await raceFirstSync(snapshot)).toEqual([]);
+    },
+  );
   it("scrubs a late daily sync insert before unlinking and completing the receipt", async () => {
     const db = await getTestDatabase();
     await resetTables(emailReminder, gameSetting);

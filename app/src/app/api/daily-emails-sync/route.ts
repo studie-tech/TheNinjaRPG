@@ -2,6 +2,7 @@ import { clerkClient, type User } from "@clerk/nextjs/server";
 import { nanoid } from "nanoid";
 import { lockWithDailyTimer, runClaimedCron } from "@/libs/gamesettings";
 import {
+  deleteEmailReminderForDeleteEmailReminder as deleteEmailReminder,
   executeRowsForGET,
   insertEmailReminderForGET,
   listEmailReminderForDailySync as listEmailReminderForGET,
@@ -81,11 +82,15 @@ export async function GET(request: Request) {
       const copied = allClerkUsers.filter(({ id }) => decisions.get(id) === "copy");
       const latest = await facebookReminderDecisions(copied);
       await Promise.all(
-        newReminders
-          .filter(({ userId }) => latest.get(userId) === "scrub")
-          .map(({ userId, email }) =>
-            clearMetaReminderData(drizzleDB, userId, [], [email.toLowerCase()]),
-          ),
+        newReminders.map((reminder) => {
+          const { userId, email } = reminder;
+          const decision = latest.get(userId);
+          if (decision === "scrub")
+            return clearMetaReminderData(drizzleDB, userId, [], [email.toLowerCase()]);
+          // Undo only this insert by its fresh secret so a later sync can retry.
+          if (decision === "defer") return deleteEmailReminder(drizzleDB, reminder);
+          return undefined;
+        }),
       );
     }
 
