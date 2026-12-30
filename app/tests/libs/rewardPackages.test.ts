@@ -4,7 +4,7 @@ import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
   QuestRewardMetrics,
 } from "@/drizzle/constants";
-import { getRewardArray } from "@/libs/objectives";
+import { getRewardArray, getRewardClaimLabel } from "@/libs/objectives";
 import { getReward, postProcessRewards } from "@/libs/quest/rewards";
 import {
   buildRewardChoiceCards,
@@ -1014,4 +1014,12 @@ describe("hasMasteryPromotion", () => {
     ]);
     expect(collapsed.reward_mastery_rank).toBe("ADEPT");
   });
+});
+
+it("distinguishes conditional companion XP on a floor and a final claim", () => {
+  const reward = { reward_pet_experience: 300 };
+  const pet = "300 pet XP if your active companion is ready for battle";
+  expect(getRewardClaimLabel(reward)).toBe(`Claim ${pet}`);
+  expect(getRewardClaimLabel({ ...reward, reward_exp: 1 })).toBe(`Claim 1 XP + ${pet}`);
+  expect(getRewardClaimLabel({ reward_pet_experience: 0 })).toBe("Claim reward");
 });

@@ -425,10 +425,13 @@ export const hasUnclaimedPredecessorReward = (
   return !!goal?.done && !goal.collected && hasReward(predecessor);
 };
 
-/** Text of a claim button naming the reward's rank, experience and ryo: "Claim Genin rank + 1,200 XP + 300 ryo". */
+/** Pet XP depends on the active companion's readiness when the player claims. */
 export const getRewardClaimLabel = (
   reward: Partial<
-    Pick<ObjectiveRewardType, "reward_rank" | "reward_exp" | "reward_money">
+    Pick<
+      ObjectiveRewardType,
+      "reward_rank" | "reward_exp" | "reward_money" | "reward_pet_experience"
+    >
   >,
 ) => {
   const parts = [
@@ -437,6 +440,9 @@ export const getRewardClaimLabel = (
       : "",
     reward.reward_exp ? `${reward.reward_exp.toLocaleString()} XP` : "",
     reward.reward_money ? `${reward.reward_money.toLocaleString()} ryo` : "",
+    reward.reward_pet_experience
+      ? `${reward.reward_pet_experience.toLocaleString()} pet XP if your active companion is ready for battle`
+      : "",
   ].filter(Boolean);
   return parts.length ? `Claim ${parts.join(" + ")}` : "Claim reward";
 };
