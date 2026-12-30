@@ -7,6 +7,9 @@ import {
   FIELD_READER_QUEST_TYPES,
   isPetTaskQuestType,
   LOCAL_GREETING_QUEST_TYPES,
+  MAP_SECTOR_ID_MAX,
+  SECTOR_HEIGHT,
+  SECTOR_WIDTH,
   VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
@@ -43,6 +46,7 @@ import {
   type VillageEncounter,
   type VillagePost,
   villageEncounter,
+  villagePost,
   villageScenery,
 } from "@/validators/encounter";
 import {
@@ -1034,13 +1038,7 @@ export function PostDialogueEditor({
       change({ ...scene, briefing: { ...scene.briefing, ...patch } });
   };
   const problem =
-    encounterProblem(quest) ??
-    postDialogue.safeParse(scene, {
-      error: (issue) =>
-        Number.isNaN(issue.input)
-          ? `Enter a non-negative whole number for ${String(issue.path?.at(-1))}.`
-          : undefined,
-    }).error?.issues[0]?.message;
+    encounterProblem(quest) ?? postDialogue.safeParse(scene).error?.issues[0]?.message;
   const speaker = (key: "anchor" | "boardAnchor", location: typeof village) => {
     const value = local ? greeting?.anchor : scene.briefing?.[key];
     return (
@@ -1660,24 +1658,38 @@ function SpeakerFields({
         />
       </label>
       <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
-        {(["sector", "longitude", "latitude", "side"] as const).map((key) => (
-          <label key={key} className="capitalize" htmlFor={`${speakerId}-${key}`}>
-            {key}
-            <NumberInput
-              id={`${speakerId}-${key}`}
-              min={0}
-              className={field}
-              value={key === "side" ? reader.side : meeting[key]}
-              onValueChange={(value) =>
-                update(
-                  key === "side"
-                    ? { reader: { ...reader, side: value } }
-                    : { [key]: value },
-                )
-              }
-            />
-          </label>
-        ))}
+        {(
+          [
+            ["sector", MAP_SECTOR_ID_MAX],
+            ["longitude", SECTOR_WIDTH - 1],
+            ["latitude", SECTOR_HEIGHT - 1],
+            ["side", villagePost.shape.side.maxValue],
+          ] as const
+        ).map(([key, max]) => {
+          const value = key === "side" ? reader.side : meeting[key];
+          return (
+            <label key={key} htmlFor={`${speakerId}-${key}`}>
+              <span className="capitalize">{key}</span>
+              <NumberInput
+                id={`${speakerId}-${key}`}
+                min={0}
+                max={max ?? undefined}
+                className={field}
+                value={value}
+                onValueChange={(next) =>
+                  update(
+                    key === "side"
+                      ? { reader: { ...reader, side: next } }
+                      : { [key]: next },
+                  )
+                }
+              />
+              {Number.isNaN(value) && (
+                <span role="alert">Enter a whole number from 0 to {max}.</span>
+              )}
+            </label>
+          );
+        })}
       </div>
       <label className="block">
         At the speaker’s side

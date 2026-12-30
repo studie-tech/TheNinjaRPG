@@ -505,6 +505,13 @@ it("assigns a second story speaker without changing the original post", () => {
   const pair = change.mock.calls.at(-1)?.[0];
   expect(pair.meeting.speakers[0].objectives).toEqual(["council"]);
   view.rerender(entry(pair));
+  const side = view.getAllByRole("spinbutton", { name: /side/i })[1]!;
+  fireEvent.input(side, { target: { value: "6" } });
+  view.rerender(entry(change.mock.calls.at(-1)?.[0]));
+  expect(view.getByRole("alert").textContent).toContain("0 to 5");
+  fireEvent.input(side, { target: { value: "3" } });
+  view.rerender(entry(change.mock.calls.at(-1)?.[0]));
+  expect(view.queryByRole("alert")).toBeNull();
   fireEvent.change(view.getAllByLabelText(/Reader name/)[1]!, {
     target: { value: "Archivist" },
   });
