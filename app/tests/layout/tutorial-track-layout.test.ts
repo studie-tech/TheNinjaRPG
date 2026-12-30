@@ -54,16 +54,6 @@ describe("tutorial highlight layout tracking", () => {
     expect(update).toHaveBeenCalledTimes(2);
   });
 
-  it("follows a list that turns inert around its target", async () => {
-    const list = document.body.appendChild(document.createElement("div"));
-    const target = list.appendChild(document.createElement("div"));
-    const update = vi.fn(() => target);
-    stop = trackLayout(update);
-    list.setAttribute("inert", "");
-    await flushMutations();
-    expect(update).toHaveBeenCalledTimes(2);
-  });
-
   it("ignores other attribute changes", async () => {
     const target = document.body.appendChild(document.createElement("div"));
     const update = vi.fn(() => target);

@@ -353,7 +353,7 @@ describe("TutorialAssistant highlight activation", () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      return this.id === "tutorial-notifications"
+      return this.id === "tutorial-open-notifications"
         ? new DOMRect(1115, 267, 178, 30)
         : new DOMRect(1115, 297, 178, 24);
     });

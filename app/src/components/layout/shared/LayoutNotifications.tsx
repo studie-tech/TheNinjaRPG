@@ -20,7 +20,6 @@ import Link from "@/layout/Link";
 import type { GameLayoutId } from "@/libs/gameLayouts";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import { cn } from "@/libs/shadui";
-import { NOTIFICATIONS_TOGGLE_ID } from "@/libs/tutorial";
 import { groupBy } from "@/utils/grouping";
 import {
   layoutVariantClasses,
@@ -206,7 +205,6 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
     <div data-spotlight-panel="">
       <button
         type="button"
-        id={NOTIFICATIONS_TOGGLE_ID}
         data-sidebar-keep-open="true"
         data-reading-heading
         id={isCollapsed ? "tutorial-open-notifications" : undefined}
@@ -238,7 +236,6 @@ export const CollapsibleNotifications: React.FC<CollapsibleNotificationsProps> =
       </button>
       <div
         id={listId}
-        inert={isCollapsed}
         className="grid transition-all duration-300 ease-in-out"
         style={{
           gridTemplateRows: isCollapsed ? "0fr" : "1fr",

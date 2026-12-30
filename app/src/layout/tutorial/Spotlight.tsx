@@ -584,11 +584,11 @@ export const spotlightHoleStyle = (box: SpotlightBox): CSSProperties => ({
 
 /**
  * Run `update` now and whenever layout may have moved, returning the cleanup. `update`
- * returns the element it measured. Changes to the DOM tree, its ids or what is inert,
- * scrolling, resizing and the element's own size, and a `TUTORIAL_LAYOUT_EVENT` from a
- * target that moves on its own (a marker on a turning globe), schedule one measurement per
- * frame; with `animations`, so does the end of any CSS animation or transition, for targets
- * inside animated scenes that move without any of those. A 250 ms poll covers content that shifts without any of these,
+ * returns the element it measured. Changes to the DOM tree or its ids, scrolling, resizing and the
+ * element's own size, and a `TUTORIAL_LAYOUT_EVENT` from a target that moves on its own
+ * (a marker on a turning globe), schedule one measurement per frame; with `animations`, so does the
+ * end of any CSS animation or transition, for targets inside animated scenes that move
+ * without any of those. A 250 ms poll covers content that shifts without any of these,
  * such as images and canvases above the target; it stops once the element has held
  * still for a second and restarts on the next change. A missing element keeps the poll
  * running so a late-mounting target is still found.
@@ -645,13 +645,12 @@ export const trackLayout = (
     document.addEventListener("transitionend", schedule, true);
   }
   const observer = new MutationObserver(schedule);
-  // A step's target can also be handed from one control to the next by its id alone, or
-  // be hidden by a list that collapses around it.
+  // A step's target can also be handed from one control to the next by its id alone.
   observer.observe(document.body, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["id", "inert"],
+    attributeFilter: ["id"],
   });
   return () => {
     if (poll !== null) clearInterval(poll);
@@ -702,10 +701,10 @@ export const getUsableHighlightElement = (
 
 /**
  * The toggle of the collapsed list an element is in. The list is clipped rather than
- * unmounted, so the element keeps its size; the list is `inert`, and its toggle names it.
+ * unmounted, so the element keeps its size; its content is `inert`, and its toggle names it.
  */
 const getCollapsedToggle = (element: Element) => {
-  const listId = element.closest("[inert]")?.id;
+  const listId = element.closest("[inert]")?.closest("[id]")?.id;
   return listId
     ? document.querySelector<HTMLElement>(
         `[aria-controls="${CSS.escape(listId)}"][aria-expanded="false"]`,

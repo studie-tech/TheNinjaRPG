@@ -307,11 +307,12 @@ describe("a target in a collapsed list", () => {
     toggle.setAttribute("aria-controls", "list");
     const list = document.body.appendChild(document.createElement("div"));
     list.id = "list";
-    const target = place(list.appendChild(document.createElement("a")), box);
+    const content = list.appendChild(document.createElement("div"));
+    const target = place(content.appendChild(document.createElement("a")), box);
     target.id = "assign";
     const setCollapsed = (collapsed: boolean) => {
       toggle.setAttribute("aria-expanded", String(!collapsed));
-      list.toggleAttribute("inert", collapsed);
+      content.toggleAttribute("inert", collapsed);
     };
     return { toggle, target, box, setCollapsed };
   };
