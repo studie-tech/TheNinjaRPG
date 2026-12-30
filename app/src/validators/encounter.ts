@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  FIELD_READER_QUEST_TYPES,
   LOCAL_GREETING_QUEST_TYPES,
   PET_TASK_QUEST_TYPES,
   POST_DIALOGUE_QUEST_TYPES,
@@ -261,15 +262,16 @@ export function isReaderVictory(o: ReaderStep, objectives: readonly ReaderStep[]
   )
     return false;
   if (!o.failObjectiveId) return true;
-  const reset = objectives.find((step) => step.id === o.failObjectiveId);
+  const loss = objectives.find((step) => step.id === o.failObjectiveId);
+  if (!loss || loss.id === o.nextObjectiveId || loss.nextObjectiveId) return false;
+  if (loss.task === "fail_quest") return !loss.resetObjectiveId;
   if (
-    reset?.task !== "reset_quest" ||
-    reset.nextObjectiveId ||
-    !reset.resetObjectiveId ||
-    reset.resetObjectiveId === o.nextObjectiveId
+    loss.task !== "reset_quest" ||
+    !loss.resetObjectiveId ||
+    loss.resetObjectiveId === o.nextObjectiveId
   )
     return false;
-  const retry = objectives.find((step) => step.id === reset.resetObjectiveId);
+  const retry = objectives.find((step) => step.id === loss.resetObjectiveId);
   return (
     retry?.task === "dialog" &&
     Array.isArray(retry.nextObjectiveId) &&
@@ -450,12 +452,13 @@ export function encounterProblem(quest: {
   }
   if (visit) {
     if (encounter || !POST_DIALOGUE_QUEST_TYPES.includes(quest.questType))
-      return "Optional visits belong to starters, stories, medical missions, achievements, tiers and dailies without an assigned route.";
+      return "Optional visits belong to starters, stories, events, medical missions, achievements, tiers and dailies without an assigned route.";
     const allowsGreetings = LOCAL_GREETING_QUEST_TYPES.includes(quest.questType);
     if (allowsGreetings && (!quest.consecutiveObjectives || quest.teamEnabled))
       return "Local greetings require a solo quest with consecutive objectives.";
     if (
-      (quest.questType === "story" || quest.questType === "medical") &&
+      allowsGreetings &&
+      quest.questType !== "starter" &&
       (visit.briefing || visit.ending || !visit.topics.length)
     )
       return "Choose local greetings without a separate briefing or ending.";
@@ -465,7 +468,7 @@ export function encounterProblem(quest: {
       const arrivals = readerArrivals(visit.field);
       const available = fieldReaderStops(objectives);
       if (
-        (quest.questType !== "starter" && quest.questType !== "medical") ||
+        !FIELD_READER_QUEST_TYPES.includes(quest.questType) ||
         visit.briefing ||
         visit.field.resident.onVisit ||
         visit.field.resident.isDutyOfficer ||
@@ -473,7 +476,7 @@ export function encounterProblem(quest: {
         new Set(arrivals).size !== arrivals.length ||
         !arrivals.every((id) => available.some((o) => o.id === id))
       )
-        return "Choose distinct arrivals followed by letters for a starter or medical field reader.";
+        return "Choose distinct arrivals followed by letters on a starter, medical mission or event.";
     }
     const ids = new Set(objectives.map((o) => o.id));
     if (

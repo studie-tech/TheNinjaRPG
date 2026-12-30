@@ -480,10 +480,19 @@ it("offers an event's private speaker as an alternative to an existing character
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
   const change = vi.fn();
   const entry = (postDialogue?: PostDialogue) => {
-    const quest = trackerQuest("event", [{ id: "open", task: "dialog" }], "event", {
-      consecutiveObjectives: true,
-      content: { postDialogue },
-    }) as unknown as ZodQuestFormType;
+    const quest = trackerQuest(
+      "event",
+      [
+        { id: "open", task: "dialog" },
+        { id: "pier", task: "move_to_location", nextObjectiveId: "landing" },
+        { id: "landing", task: "dialog" },
+      ],
+      "event",
+      {
+        consecutiveObjectives: true,
+        content: { postDialogue },
+      },
+    ) as unknown as ZodQuestFormType;
     return <PostDialogueEditor quest={quest} disabled={false} change={change} />;
   };
   const view = render(entry());
@@ -500,6 +509,16 @@ it("offers an event's private speaker as an alternative to an existing character
   expect(change.mock.calls.at(-1)?.[0].meeting.reader.resident.name).toBe("Sentinel");
   fireEvent.click(view.getByText("Remove speaker"));
   expect(change).toHaveBeenLastCalledWith();
+  view.rerender(entry());
+  fireEvent.click(view.getByText("Add local greetings"));
+  const local = change.mock.calls.at(-1)?.[0];
+  expect(local).toEqual({ topics: [] });
+  view.rerender(entry(local));
+  expect(view.queryByLabelText("Stationary character")).toBeNull();
+  fireEvent.change(view.getByLabelText(/Field reader after arrival/), {
+    target: { value: "pier" },
+  });
+  expect(change.mock.calls.at(-1)?.[0].field.after).toBe("pier");
 });
 
 it("offers only local greetings for story quests", () => {

@@ -227,8 +227,8 @@ export function fieldVisitUpdate(
   )
     return;
   if (visit.post !== `field:${selected.questId}`) {
-    // The approach can be a different marker from the battle where the reader appears.
-    if (step.task !== "move_to_location") return;
+    // A letter can point straight to a guarded battle, or to the approach before it.
+    if (step.task === "dialog") return;
     if (
       !stops.includes(step.id) &&
       !objectives.some(

@@ -2,7 +2,11 @@ import { nanoid } from "nanoid";
 import { useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { LOCAL_GREETING_QUEST_TYPES, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import {
+  FIELD_READER_QUEST_TYPES,
+  LOCAL_GREETING_QUEST_TYPES,
+  VILLAGE_SYNDICATE_ID,
+} from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import SectorPreview from "@/layout/SectorPreview";
@@ -907,7 +911,7 @@ export function PostDialogueEditor({
   });
   if (quest.questType === "special" || scene?.meeting?.reader)
     return <PrivateReader scene={scene} disabled={disabled} change={change} />;
-  if (quest.questType === "event" || scene?.meeting)
+  if (scene?.meeting || (quest.questType === "event" && !scene))
     return <EventMeeting scene={scene} disabled={disabled} change={change} />;
   const starter = quest.questType === "starter";
   const topics = objectives.map(({ id }) => {
@@ -1041,7 +1045,7 @@ export function PostDialogueEditor({
   return (
     <ContentBox title="Resident dialogue" initialBreak>
       <fieldset className="@container space-y-3 p-3" disabled={disabled}>
-        {(starter || quest.questType === "medical") && local && (
+        {FIELD_READER_QUEST_TYPES.includes(quest.questType) && local && (
           <FieldReaderEditor
             objectives={objectives}
             value={scene.field}
@@ -1335,9 +1339,18 @@ function EventMeeting({
         </label>
         {error && <p role="alert">Could not load map characters.</p>}
         {!meeting && (
-          <Button disabled={disabled} onClick={() => change(newReader())}>
-            Add private speaker
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={disabled} onClick={() => change(newReader())}>
+              Add private speaker
+            </Button>
+            <Button
+              disabled={disabled}
+              variant="outline"
+              onClick={() => change({ topics: [] })}
+            >
+              Add local greetings
+            </Button>
+          </div>
         )}
         {meeting && (
           <>

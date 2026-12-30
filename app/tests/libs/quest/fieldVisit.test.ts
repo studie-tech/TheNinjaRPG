@@ -222,6 +222,68 @@ describe("private field readers", () => {
     expect(won?.map.anchors.at(-1)).toMatchObject({ x: 3, y: 3 });
   });
 
+  it("routes an event's first letter to a fight and reserves the field reader for a confirmed win", () => {
+    const current = structuredClone(attempt);
+    const row = current[0]!;
+    row.quest.questType = "event";
+    const content = row.quest.content;
+    const battle = {
+      id: "arrive",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      description: "Protect the boat.",
+      nextObjectiveId: "first",
+      failObjectiveId: "lost",
+    };
+    const lost = { id: "lost", task: "fail_quest" };
+    content.objectives.splice(1, 1, battle as (typeof content.objectives)[number]);
+    content.objectives.push(lost as (typeof content.objectives)[number]);
+    expect(encounterProblem(row.quest)).toBeUndefined();
+    for (const change of [{ teamEnabled: true }, { consecutiveObjectives: false }])
+      expect(encounterProblem({ ...row.quest, ...change })).toContain("solo");
+    for (const redirect of [
+      { nextObjectiveId: "first" },
+      { resetObjectiveId: "first" },
+    ]) {
+      const objectives = content.objectives.map((o) =>
+        o.id === lost.id ? { ...o, ...redirect } : o,
+      );
+      expect(
+        encounterProblem({ ...row.quest, content: { ...content, objectives } }),
+      ).toContain("arrival");
+    }
+    const saved = (done: boolean, selectedNextObjectiveId?: string, failed = false) => [
+      QuestTracker.parse({
+        id: row.questId,
+        failed,
+        goals: [goals[0], { ...goals[1], done, selectedNextObjectiveId }],
+      }),
+    ];
+    const visit = {
+      post: "home",
+      selection: {
+        questId: row.questId,
+        attempt: `${row.id}:${row.startedAt?.getTime()}`,
+        letter: true,
+      },
+    };
+    expect(fieldVisitUpdate(visit, current, saved(false))).toMatchObject({
+      label: "Show route",
+      message: battle.description,
+    });
+    for (const pending of [
+      saved(false),
+      saved(false, "first"),
+      saved(true),
+      saved(true, "lost"),
+      saved(true, "first", true),
+    ])
+      expect(stageFieldVisit(map, current, pending, clear)).toBeUndefined();
+    expect(
+      stageFieldVisit(map, current, saved(true, "first"), clear)?.story.letter.id,
+    ).toBe("first");
+  });
+
   it("keeps a retry on the offer letter and stages the victory letter only for a live win", () => {
     const current = structuredClone(attempt);
     const row = current[0]!;
