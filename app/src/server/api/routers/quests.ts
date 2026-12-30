@@ -1720,6 +1720,7 @@ export const questsRouter = createTRPCRouter({
     )
     .output(
       userDeltaResponseSchema.extend({
+        retryHint: z.string().optional(),
         // Only a newly committed Genin graduation carries a conversion receipt.
         tutorialCompletionId: z.string().optional(),
         // Failure is an outcome of a successful claim and may itself pay rewards.
@@ -1910,8 +1911,16 @@ export const questsRouter = createTRPCRouter({
       }
 
       // Figure out if any finished quests & get rewards
-      const reward = getReward(user, input.questId, input.nextObjectiveId, settings);
-      const { resolved, userQuest } = reward;
+      const {
+        rewards,
+        trackers,
+        userQuest,
+        resolved,
+        notifications,
+        consequences,
+        rewardChoice,
+        retryHint,
+      } = getReward(user, input.questId, input.nextObjectiveId, settings);
 
       // Share completion claims and reward effects with overworld objective interactions.
       const claim = await commitQuestObjectiveRewards({
@@ -2014,6 +2023,7 @@ export const questsRouter = createTRPCRouter({
           success: true,
           message: "Quest progress updated",
           notifications: finalNotifications,
+          ...(retryHint ? { retryHint } : {}),
           rewards: claim.rewards,
           userQuest: rewardQuest,
           resolved,

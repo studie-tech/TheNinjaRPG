@@ -74,3 +74,24 @@ it("moves a dialog lesson on once the server accepts the answer", async () => {
   expect(completeTutorialAction).toHaveBeenCalledTimes(1);
   expect(completeTutorialAction).toHaveBeenCalledWith("questDialog");
 });
+
+it("reports an accepted retry as a hint without celebrating a victory", async () => {
+  spies.push(
+    vi.spyOn(toast, "showRewardToast").mockImplementation(() => undefined as never),
+  );
+  renderHook(() => logbook.useCheckRewards());
+  await onSuccess?.({ success: true, retryHint: "Look higher." }, answer, context);
+  expect(toast.showMutationToast).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Try again", message: "Look higher." }),
+  );
+  expect(toast.showRewardToast).not.toHaveBeenCalled();
+  await onSuccess?.(
+    { success: false, message: "Too late.", retryHint: "Look higher." },
+    answer,
+    context,
+  );
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
+    success: false,
+    message: "Too late.",
+  });
+});

@@ -42,6 +42,7 @@ import {
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import { getVillageLoyaltyBonuses } from "@/libs/villageLoyalty";
 import type { UserWithRelations } from "@/routers/profile";
+import { stripHtmlPreview } from "@/utils/string";
 import { countBoostingShrines, getShrineBoost, getStrucBoost } from "@/utils/village";
 import { isFarmLesson, supportsResidentBriefing } from "@/validators/encounter";
 import { QuestCompletionTasks } from "@/validators/objectives";
@@ -107,6 +108,12 @@ export const getReward = (
           atPlacementIds,
           true,
         );
+  const hint =
+    dialogNextObjectiveId &&
+    consequences.find(
+      (c) => c.type === "reset_quest" && c.ids.includes(questId) && c.retryHint,
+    )?.retryHint;
+  const retryHint = hint && stripHtmlPreview(hint);
   const userQuest = user.userQuests.find((uq) => uq.questId === questId);
   const isCompletedHelper = isQuestPartyHelperAttempt(userQuest, user.questPartyId);
   let resolved = false;
@@ -208,6 +215,10 @@ export const getReward = (
           objective.id === reportedVictory?.id ||
           tookFailurePath ||
           (objective.task === "start_battle" && status.recentlyDied) ||
+          (!!retryHint &&
+            (objective.task === "start_battle" ||
+              objective.task === "defeat_opponents") &&
+            objective.completionOutcome === "Win") ||
           (finishedBriefing &&
             objective.task === "defeat_opponents" &&
             objective.completionOutcome === "Win");
@@ -443,6 +454,7 @@ export const getReward = (
     resolved,
     notifications,
     consequences,
+    ...(retryHint ? { retryHint } : {}),
     rewardChoice,
     itemRolls,
   };

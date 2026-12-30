@@ -1884,6 +1884,14 @@ export const useCheckRewards = (automatic = false) => {
         if (!data.success && "message" in data) {
           showMutationToast({ success: data.success, message: data.message });
         }
+        if (data.success && data.retryHint) {
+          showMutationToast({
+            success: true,
+            title: "Try again",
+            message: data.retryHint,
+            id: `quest-retry-${variables.questId}`,
+          });
+        }
         // Apply claimed progress before releasing the loader or opening the reward picker.
         const profileApplied = await updateUser(data, {
           revision: context?.userRevision,

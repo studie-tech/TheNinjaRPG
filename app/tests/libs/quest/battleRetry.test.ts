@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { canRetryQuestBattle } from "@/libs/objectives";
-import { getNewTrackers } from "@/libs/quest";
+import { applyQuestResets, getNewTrackers } from "@/libs/quest";
 import { getReward } from "@/libs/quest/rewards";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 
@@ -167,5 +167,78 @@ describe("start_battle loss and retry eligibility", () => {
     expect(goal?.done).toBe(true);
     expect(goal?.selectedNextObjectiveId).toBe("lost");
     expect(canRetryQuestBattle(goal)).toBe(false);
+  });
+});
+
+describe("reader replies that return to an earlier question", () => {
+  const hint = "Try a larger body of water.";
+  const afterWin = (description = hint, teamEnabled = false, reader = true) => {
+    const quest = trackerQuest(
+      "riddle",
+      [
+        { ...battleObjective(), successDescription: "You won.", reward_exp: 25 },
+        // A reset may precede the reply in storage order.
+        { id: "again", task: "reset_quest", description, resetObjectiveId: "won" },
+        {
+          id: "won",
+          task: "dialog",
+          nextObjectiveId: [
+            { text: "Lake", nextObjectiveId: "again" },
+            { text: "Ocean", nextObjectiveId: "end" },
+          ],
+        },
+        { id: "end", task: "win_quest" },
+      ],
+      "event",
+      {
+        consecutiveObjectives: true,
+        teamEnabled,
+        content: reader
+          ? { postDialogue: { meeting: { reader: {} }, topics: [] } }
+          : {},
+      },
+    );
+    const user = makeUser(quest);
+    user.questData = getNewTrackers(user, [
+      { task: "start_battle", text: "Won", contentId: AI_ID },
+    ]).trackers;
+    return user;
+  };
+  it("explains a retry without repeating the victory or paying it twice", () => {
+    const user = afterWin("<p>Try a larger body of water.</p>");
+    const claim = getReward(user, "riddle", "again");
+    expect(claim.retryHint).toBe(hint);
+    expect(claim.notifications).toEqual([]);
+    expect(claim.rewards.reward_exp).toBe(25);
+    expect(claim.resolved).toBe(false);
+    user.questData = applyQuestResets(
+      claim.trackers,
+      claim.consequences.filter((c) => c.type === "reset_quest"),
+    );
+    user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+    const repeat = getReward(user, "riddle", "again");
+    expect(repeat.retryHint).toBe(hint);
+    expect(repeat.rewards.reward_exp).toBe(0);
+  });
+
+  it("leaves other branches, passive rechecks and ordinary resets alone", () => {
+    const user = afterWin();
+    const answer = getReward(user, "riddle", "end");
+    expect(answer.retryHint).toBeUndefined();
+    expect(answer.notifications).toContain("You won.");
+    for (const other of [
+      afterWin("", false),
+      afterWin(hint, true),
+      afterWin(hint, false, false),
+    ]) {
+      const result = getReward(other, "riddle", "again");
+      expect(result.retryHint).toBeUndefined();
+      expect(result.notifications).toContain("You won.");
+    }
+    const pending = afterWin();
+    const reset = getReward(pending, "riddle", "again");
+    pending.questData = reset.trackers;
+    expect(getReward(pending, "riddle", "again").retryHint).toBeUndefined();
+    expect(getReward(pending, "riddle").retryHint).toBeUndefined();
   });
 });

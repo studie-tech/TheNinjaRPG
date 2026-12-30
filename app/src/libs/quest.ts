@@ -64,6 +64,7 @@ import type { EncounterWave } from "@/validators/coop";
 import {
   isFarmLesson,
   isFixedBattleRoute,
+  isReaderChoice,
   isVillageStop,
   readerArrivals,
 } from "@/validators/encounter";
@@ -812,6 +813,7 @@ export const getNewTrackers = (
     const evaluationOrder = quest.consecutiveObjectives
       ? orderObjectivesByPrerequisites(objectives)
       : objectives;
+    let readerReply: string | undefined;
     questTracker.goals = evaluationOrder.map((objective) => {
       const i = objectives.indexOf(objective);
       // Get the current goal, or create it
@@ -1000,6 +1002,9 @@ export const getNewTrackers = (
           type: "reset_quest",
           ids: [quest.id],
           info: objective.resetObjectiveId,
+          ...(readerReply === objective.id && objective.resetObjectiveId
+            ? { retryHint: objective.description }
+            : {}),
           postObjectiveIds: getVillageEncounter(quest, user)?.steps.map(
             (s) => s.objectiveId,
           ),
@@ -1186,6 +1191,15 @@ export const getNewTrackers = (
               if (objectiveHasNext) {
                 status.done = true;
                 status.selectedNextObjectiveId = taskUpdate.contentId;
+                if (
+                  quest.questType === "event" &&
+                  quest.consecutiveObjectives &&
+                  !quest.teamEnabled &&
+                  !questTracker.party &&
+                  quest.content.postDialogue?.meeting?.reader &&
+                  isReaderChoice(objective)
+                )
+                  readerReply = taskUpdate.contentId;
               }
             }
           } else if (
@@ -2281,6 +2295,8 @@ export type QuestConsequence = {
     | "update_user";
   ids: string[];
   info?: string;
+  /** Authored feedback only when the current player just chose a reply that triggered this reset. */
+  retryHint?: string;
   /** Village stops whose resolved positions survive a reset within this attempt. */
   postObjectiveIds?: string[];
   scaleStats?: boolean;
