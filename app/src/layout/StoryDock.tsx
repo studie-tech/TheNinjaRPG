@@ -217,6 +217,24 @@ const withGameMenu = (guide: {
   way?: { isInGameMenu: boolean };
 }) => [...guide.targets, ...(guide.way?.isInGameMenu ? [GAME_MENU_BUTTON_ID] : [])];
 
+/** A light pointer stops tracking, so the game menu may have changed since it faded. */
+export const getStoryInstructionTarget = (
+  { guidance }: StoryGuides,
+  pointedId: string,
+) =>
+  guidance?.depth.points === "light"
+    ? getStoryTarget(withGameMenu(guidance))
+    : getUsableHighlightElement(pointedId);
+
+const getStoryTarget = (ids: string[]) => {
+  // Looking up a collapsed control can open its panel. Leave unused fallbacks alone.
+  for (const id of ids) {
+    const element = getUsableHighlightElement(id);
+    if (element) return element;
+  }
+  return null;
+};
+
 /** Draw a partially covered target behind the dock. A fully hidden target needs its ring on top. */
 const reachesUnderDock = (rect: DOMRect) => {
   const dock = document.querySelector("[data-activity-dock]")?.getBoundingClientRect();

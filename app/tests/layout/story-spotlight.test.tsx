@@ -16,7 +16,9 @@ import {
 // Another suite replaces the story dock with a stub, and Bun keeps module mocks across
 // files; the query-suffixed import loads the real spotlight.
 const realStoryDockPath = "../../src/layout/StoryDock.tsx?real";
-const { StorySpotlight } = (await import(realStoryDockPath)) as typeof StoryDock;
+const { getStoryInstructionTarget, StorySpotlight } = (await import(
+  realStoryDockPath
+)) as typeof StoryDock;
 
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, animationFrame: true });
@@ -41,6 +43,7 @@ const ringTarget = ({
   item = null,
   targets = ["story-target"],
   points = "full",
+  isInGameMenu = false,
 }: {
   shape?: "hex";
   pin?: string;
@@ -52,6 +55,7 @@ const ringTarget = ({
   item?: StoryDockItem | null;
   targets?: string[];
   points?: "full" | "light";
+  isInGameMenu?: boolean;
 } = {}) => {
   const target = document.createElement("div");
   target.id = id;
@@ -61,16 +65,23 @@ const ringTarget = ({
   parent.append(target);
   const guides = getStoryGuides(undefined, item, pathname);
   if (!item)
-    guides.guidance = { depth: { points }, targets } as NonNullable<
-      typeof guides.guidance
-    >;
+    guides.guidance = {
+      depth: { points },
+      targets,
+      way: { isInGameMenu },
+    } as NonNullable<typeof guides.guidance>;
   const spotlight = (nudge?: number) => (
     <Provider>
       <StorySpotlight {...guides} isHidden={isHidden} nudge={nudge} />
     </Provider>
   );
   const view = render(spotlight());
-  return { ...view, nudge: (count: number) => view.rerender(spotlight(count)) };
+  return {
+    ...view,
+    guides,
+    target,
+    nudge: (count: number) => view.rerender(spotlight(count)),
+  };
 };
 
 describe("story spotlight", () => {
@@ -267,16 +278,24 @@ describe("story spotlight", () => {
   it("rings a light pointer's control again for a tap on the instruction", () => {
     vi.useFakeTimers();
     const ring = () => document.querySelector("[data-spotlight-keep]");
-    const view = ringTarget({ points: "light" });
+    const menu = document.body.appendChild(document.createElement("button"));
+    menu.id = "tutorial-gameBtn";
+    menu.getBoundingClientRect = () => new DOMRect(300, -500, 48, 48);
+    const view = ringTarget({ points: "light", isInGameMenu: true });
     act(() => vi.advanceTimersByTime(100));
     expect(ring()).not.toBeNull();
     act(() => vi.advanceTimersByTime(4_000));
     expect(ring()).toBeNull();
+    // Closing or opening the menu after tracking stops changes what a tap should reveal.
+    view.target.hidden = true;
+    expect(getStoryInstructionTarget(view.guides, view.target.id)).toBe(menu);
     view.nudge(1);
     act(() => vi.advanceTimersByTime(100));
     expect(ring()).not.toBeNull();
     act(() => vi.advanceTimersByTime(4_000));
     expect(ring()).toBeNull();
+    view.target.hidden = false;
+    expect(getStoryInstructionTarget(view.guides, menu.id)).toBe(view.target);
     vi.useRealTimers();
   });
 });

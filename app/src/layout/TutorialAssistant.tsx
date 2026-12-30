@@ -61,7 +61,11 @@ import { SETTINGS_HREF } from "@/layout/GameSettings";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { OBJECTIVE_GRID, QuestObjectives, useCheckRewards } from "@/layout/Logbook";
-import { StorySpotlight, useStoryDockCard } from "@/layout/StoryDock";
+import {
+  getStoryInstructionTarget,
+  StorySpotlight,
+  useStoryDockCard,
+} from "@/layout/StoryDock";
 import {
   ExpressTrialsScreen,
   streakDaysAhead,
@@ -1395,7 +1399,7 @@ const PlayerTutorialAssistant: React.FC<
           action={storyCard.action}
           onAction={
             storyPointedId
-              ? () => showTarget(getUsableHighlightElement(storyPointedId))
+              ? () => showTarget(getStoryInstructionTarget(guides, storyPointedId))
               : undefined
           }
           footer={storyCard.footer}
