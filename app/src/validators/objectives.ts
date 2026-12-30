@@ -148,6 +148,7 @@ export const CombatActivityTasks = [
   "ranked_wins",
   "ranked_participated",
   "overworld_ai_fought",
+  "creatures_hunted",
 ] as const;
 
 /** Quest claims that contribute to lifetime completion objectives. */
@@ -263,7 +264,6 @@ export const SimpleTasks = [
   "gathering_experience",
   "gathering_experience_gained",
   "items_crafted",
-  "creatures_hunted",
   "herbs_gathered",
   "seeds_planted",
   "plants_watered",
@@ -525,7 +525,10 @@ export const objectiveImageMap: Record<
     title: "Gathering Experience Gained",
   },
   items_crafted: { image: IMG_BADGE_ITEMS_CRAFTED, title: "Items Crafted" },
-  creatures_hunted: { image: IMG_BADGE_CREATURES_HUNTED, title: "Creatures Hunted" },
+  creatures_hunted: {
+    image: IMG_BADGE_CREATURES_HUNTED,
+    title: "Opponents Defeated in Wins",
+  },
   herbs_gathered: {
     image: IMG_BADGE_HERBS_GATHERED,
     title: "Bonus Materials Gathered",

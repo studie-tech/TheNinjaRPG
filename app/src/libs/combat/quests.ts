@@ -18,7 +18,6 @@ export const COMBAT_QUEST_TASKS = [
   "use_specific_jutsu_combat",
   "use_specific_item_combat",
   "damage_dealt",
-  "creatures_hunted",
   "tag_usage_win",
   "hunting_experience_gained",
 ] as const satisfies readonly ObjectiveTrackerTaskInput["task"][];

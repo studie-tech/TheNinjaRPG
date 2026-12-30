@@ -74,6 +74,7 @@ describe("combat quest snapshot", () => {
   it("preserves omitted progress while settling loaded counters and stripping unearned mock trackers", () => {
     const quests = [
       achievement("combat", "pvp_participated"),
+      achievement("hunted", "creatures_hunted"),
       achievement("derived", "arena_kills"),
       achievement("omitted", "items_crafted"),
     ];
@@ -92,10 +93,12 @@ describe("combat quest snapshot", () => {
     const user = hydrated as Parameters<typeof getNewTrackers>[0];
     const { trackers } = getNewTrackers(user, [
       { task: "pvp_participated", increment: 1 },
+      { task: "creatures_hunted", increment: 1 },
     ]);
     const merged = filterQuestTrackersForDbPersist(trackers, user, true);
     expect(merged.find((tracker) => tracker.id === "omitted")).toEqual(omitted);
     expect(merged.find((tracker) => tracker.id === "combat")?.goals[0]?.value).toBe(1);
+    expect(merged.find((tracker) => tracker.id === "hunted")?.goals[0]?.value).toBe(1);
     expect(merged.some((tracker) => tracker.id === "derived")).toBe(false);
     expect(getPublicQuestUser({ ...user, questData: merged }).questData).toEqual(
       merged,

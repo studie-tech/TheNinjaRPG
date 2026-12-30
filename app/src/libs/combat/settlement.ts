@@ -1317,8 +1317,8 @@ export const buildCombatTrackerTasks = (
   if (result.didWin > 0) {
     // creatures_hunted: +1 per opposing-side (non-self, non-summon) opponent that was actually
     // defeated when the battle is won. isOpponentDamageTarget keeps the predicate aligned with
-    // damage_dealt; wasDefeated wraps the engine's own defeat check plus a flee exclusion. Gating
-    // is implicit — these objectives are authored only on hunting-rank quests.
+    // damage_dealt. Count defeated opponents once at settlement, independently of hunting XP
+    // and job allowance. A foe who fled does not count.
     for (const u of curBattle.usersState) {
       if (isOpponentDamageTarget(user, u) && wasDefeated(u)) {
         tasks.push({ task: "creatures_hunted", increment: 1 });
