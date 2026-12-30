@@ -69,6 +69,7 @@ import {
   hasQuestAttemptsLeft,
 } from "@/libs/quest/availability";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
+import { fieldLetter } from "@/libs/quest/fieldVisit";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
   questAbandonBlockedMessage,
@@ -523,26 +524,41 @@ function ResidentVisitButton({
     userQuest.quest.name,
   );
   const onTravel = useContext(ObjectiveTravelContext);
-  const story = residentStory(user?.home, userQuest.quest, userQuest, tracker);
+  const pending = userQuest.quest.content.postDialogue?.field
+    ? fieldLetter(userQuest, tracker)
+    : undefined;
+  const reader = pending?.story;
+  const story =
+    reader ?? residentStory(user?.home, userQuest.quest, userQuest, tracker);
+  const destination = pending?.arrival ?? user?.home;
   // Keep the map mounted until it sees the next objective and releases its conversation.
   if (
     !user?.home ||
     !story ||
-    (story.letter && (isMeetingOpen || user.sector !== user.home.sector))
+    !destination ||
+    (story.letter && (isMeetingOpen || (!reader && user.sector !== destination.sector)))
   )
     return viewport || alternative || null;
-  const { name, sector } = user.home;
   // In a headerless illustration the visit shares its row with the floating close button.
   const style = cn(
     "h-auto min-h-9 text-balance whitespace-normal",
     besideAbandon ? "mr-12" : "w-full",
   );
-  if (user.sector !== sector) {
+  if (user.sector !== destination.sector) {
     if (user.hasPendingTimer) return null;
     return (
       <Button asChild variant="outline" className={style}>
-        <Link href={getTravelHref({ sector })} onNavigate={() => onTravel?.()}>
-          Return to {name} · {story.label}
+        <Link
+          href={getTravelHref(
+            pending?.arrival
+              ? { ...pending.arrival, readerQuestId: userQuest.questId }
+              : { sector: destination.sector },
+          )}
+          onNavigate={() => onTravel?.()}
+        >
+          {reader
+            ? `${story.label} · Sector ${destination.sector}`
+            : `Return to ${user.home.name} · ${story.label}`}
         </Link>
       </Button>
     );

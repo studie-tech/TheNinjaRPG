@@ -1228,6 +1228,50 @@ describe("quest update travel", () => {
   );
 
   it.each(["sector", "default"] as const)(
+    "reopens a field report at the confirmed battle stop in %s",
+    (layout) => {
+      vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Field map</div>);
+      const quest = letterQuest();
+      const visit = "postDialogue" in quest.content && quest.content.postDialogue;
+      if (!visit) throw new Error("Missing local letter");
+      Object.assign(visit, {
+        field: { after: "work", resident: { name: "Scout" } },
+      });
+      Object.assign(quest.content.objectives[2]!, {
+        task: "defeat_opponents",
+        completionOutcome: "Win",
+      });
+      const { entry, user, store } = letterEntry(layout, {
+        ...quest,
+        questType: "anbu",
+      });
+      const stop = { sector: 34, longitude: 9, latitude: 0 };
+      Object.assign(user.questData![0]!, {
+        goals: [
+          { id: "open", done: true, selectedNextObjectiveId: "read" },
+          { id: "read", done: true, selectedNextObjectiveId: "work" },
+          { id: "work", done: true, selectedNextObjectiveId: "note", ...stop },
+        ],
+      });
+      const view = render(entry());
+      expect(
+        screen
+          .getByText("Talk to Scout · Sector 34")
+          .closest("a")
+          ?.getAttribute("href"),
+      ).toBe("/travel?sector=34&longitude=9&latitude=0&reader=letter");
+      user.sector = 34;
+      view.rerender(entry());
+      expect(screen.getByText("File them")).toBeTruthy();
+      fireEvent.click(screen.getByText("Talk to Scout"));
+      expect(store.get(missionEncounterAtom)).toMatchObject({
+        post: "field:letter",
+        selection: { questId: "letter", letter: true },
+      });
+    },
+  );
+
+  it.each(["sector", "default"] as const)(
     "offers the field event illustration without folding its reply in %s",
     async (layout) => {
       const quest = letterQuest();

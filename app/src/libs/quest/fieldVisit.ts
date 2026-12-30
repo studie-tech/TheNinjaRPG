@@ -22,6 +22,84 @@ import {
 } from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 
+/** Bind the logbook and the 3D speaker to the same reply, attempt and saved stop. */
+export function fieldLetter(history: UserQuest, tracker?: QuestTrackerType) {
+  const { quest } = history;
+  const { field, meeting: base } = quest.content.postDialogue ?? {};
+  if (
+    (!field && !base) ||
+    history.completed ||
+    history.endAt ||
+    quest.hidden ||
+    hasEndDatePassed(quest.endsAt) ||
+    (!base && !hasFieldNotes(quest))
+  )
+    return;
+  if (
+    !tracker ||
+    history.questId !== quest.id ||
+    tracker.id !== quest.id ||
+    tracker.failed
+  )
+    return;
+  const letter = getActiveObjective(quest, tracker);
+  if (
+    letter?.task !== "dialog" ||
+    letter.overworldPlacementId ||
+    !letter.nextObjectiveId?.length ||
+    hasUnclaimedPredecessorReward(quest, tracker, letter.id)
+  )
+    return;
+  const selection = {
+    questId: quest.id,
+    attempt: `${history.id}:${history.startedAt?.getTime()}`,
+    letter: true,
+  };
+  const meeting = dialogueMeeting(quest, letter.id);
+  if (meeting) return { selection, letter, meeting };
+  if (!field) return;
+  // Only the last stop on this branch can supply the speaker. Old saves can
+  // skip questions or retain completed goals from a different branch.
+  const { objectives } = quest.content;
+  const { ids } = selectedObjectivePath(objectives, tracker);
+  const stop = previousStop(objectives, ids);
+  if (!stop || !readerArrivals(field).includes(stop)) return;
+  const arrival = tracker.goals.find((g) => g.id === stop);
+  const battle = objectives.find((o) => o.id === stop && o.task === "defeat_opponents");
+  if (
+    battle &&
+    (!isReaderVictory(battle, objectives) ||
+      arrival?.selectedNextObjectiveId !== battle.nextObjectiveId)
+  )
+    return;
+  if (
+    !arrival?.done ||
+    arrival.sector == null ||
+    arrival.longitude == null ||
+    arrival.latitude == null
+  )
+    return;
+
+  const { sector, longitude, latitude } = arrival;
+  return {
+    selection,
+    letter,
+    arrival: { sector, longitude, latitude },
+    field,
+    story: {
+      post: `field:${quest.id}`,
+      selection,
+      name: quest.name,
+      label: `Talk to ${field.resident.name}`,
+      meeting: undefined,
+      reader: undefined,
+      dialogue: { line: field.resident.greeting, questions: [] },
+      topics: [],
+      letter,
+    },
+  };
+}
+
 /** The saved arrival, including a random tile, fixes a private speaker's position until the letters end. */
 export function stageFieldVisit(
   map: NormalizedSectorMap,
@@ -32,32 +110,13 @@ export function stageFieldVisit(
 ) {
   for (const history of attempts) {
     const { quest } = history;
-    const { field, meeting: base } = quest.content.postDialogue ?? {};
-    if (
-      (!field && !base) ||
-      history.completed ||
-      history.endAt ||
-      quest.hidden ||
-      hasEndDatePassed(quest.endsAt) ||
-      (!base && !hasFieldNotes(quest))
-    )
-      continue;
-    const tracker = trackers.find((t) => t.id === quest.id);
-    if (!tracker || tracker.failed) continue;
-    const letter = getActiveObjective(quest, tracker);
-    if (
-      letter?.task !== "dialog" ||
-      letter.overworldPlacementId ||
-      !letter.nextObjectiveId?.length ||
-      hasUnclaimedPredecessorReward(quest, tracker, letter.id)
-    )
-      continue;
-    const selection = {
-      questId: quest.id,
-      attempt: `${history.id}:${history.startedAt?.getTime()}`,
-      letter: true,
-    };
-    const meeting = dialogueMeeting(quest, letter.id);
+    if (!quest.content.postDialogue) continue;
+    const pending = fieldLetter(
+      history,
+      trackers.find((t) => t.id === quest.id),
+    );
+    if (!pending) continue;
+    const { selection, letter, meeting, field, arrival } = pending;
     if (meeting && meeting.sector !== map.sector) continue;
     const key = `field:${meeting?.readerQuestId ?? quest.id}`;
     if (meeting) {
@@ -152,31 +211,7 @@ export function stageFieldVisit(
         },
       };
     }
-    if (!field) continue;
-    // Only the last stop on this branch can supply the speaker. Old saves can
-    // skip questions or retain completed goals from a different branch.
-    const { objectives } = quest.content;
-    const { ids } = selectedObjectivePath(objectives, tracker);
-    const stop = previousStop(objectives, ids);
-    if (!stop || !readerArrivals(field).includes(stop)) continue;
-    const arrival = tracker.goals.find((g) => g.id === stop);
-    const battle = objectives.find(
-      (o) => o.id === stop && o.task === "defeat_opponents",
-    );
-    if (
-      battle &&
-      (!isReaderVictory(battle, objectives) ||
-        arrival?.selectedNextObjectiveId !== battle.nextObjectiveId)
-    )
-      continue;
-    if (
-      !arrival?.done ||
-      arrival.sector !== map.sector ||
-      arrival.longitude == null ||
-      arrival.latitude == null
-    )
-      continue;
-
+    if (!arrival || arrival.sector !== map.sector) continue;
     const at = { x: arrival.longitude, y: arrival.latitude };
     if (!getSectorTile(map, at) || map.anchors.some((a) => a.key === key)) continue;
     const occupied = map.anchors.flatMap(postCells);
@@ -214,17 +249,7 @@ export function stageFieldVisit(
     if (!reader) continue;
     return {
       map: { ...map, anchors: [...map.anchors, reader] },
-      story: {
-        post: key,
-        selection,
-        name: quest.name,
-        label: "Read the letter",
-        meeting: undefined,
-        reader: undefined,
-        dialogue: { line: field.resident.greeting, questions: [] },
-        topics: [],
-        letter,
-      },
+      story: pending.story,
     };
   }
 }
