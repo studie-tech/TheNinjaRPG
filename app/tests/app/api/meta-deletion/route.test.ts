@@ -8,7 +8,9 @@ import {
   vi,
 } from "bun:test";
 import { createHmac } from "node:crypto";
+import * as clerkSdk from "@clerk/nextjs/server";
 import * as sentry from "@sentry/nextjs";
+import { GET as syncEmails } from "@/app/api/daily-emails-sync/route";
 import { GET, POST } from "@/app/api/webhooks/meta/data-deletion/route";
 import { SITE_URL } from "@/drizzle/constants";
 import {
@@ -24,7 +26,12 @@ import { processMetaDeletions } from "@/server/utils/metaDeletion/process";
 import { hashSanctionIdentifier } from "@/server/utils/sanctionTombstone";
 import { DAY_S, MINUTE_S, secondsFromNow } from "@/utils/time";
 import { afterTasks } from "../../../setup/after";
-import { resetServerModuleStubs, stubDatabase } from "../../../setup/serverModules";
+import {
+  resetServerModuleStubs,
+  stubCronAuth,
+  stubDatabase,
+} from "../../../setup/serverModules";
+import { beforeStatements } from "../../../setup/statements";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -300,49 +307,51 @@ describeWithDatabase("durable Meta requests", () => {
     expect(remove).toHaveBeenCalledTimes(2);
     expect(sentry.captureException).toHaveBeenCalledTimes(2);
   });
+  const linkedEmail = "facebook@example.com";
+  const linkedUser = {
+    id: "user_test",
+    created_at: 1000,
+    updated_at: 2000,
+    first_name: null,
+    last_name: null,
+    has_image: false,
+    image_url: "",
+    email_addresses: [
+      {
+        email_address: linkedEmail,
+        linked_to: [],
+        verification: { strategy: "from_oauth_facebook", status: "verified" },
+      },
+    ],
+    external_accounts: [
+      {
+        id: "eac_fb",
+        provider: "oauth_facebook",
+        provider_user_id: id,
+        created_at: now * 1000 - 1,
+        email_address: linkedEmail,
+      },
+    ],
+  };
   it("stops delivery before the owner can replace their email and disconnect during review", async () => {
     const db = await getTestDatabase();
     await resetTables(emailReminder, gameSetting);
-    const email = "facebook@example.com";
-    const user = {
-      id: "user_test",
-      created_at: 1000,
-      updated_at: 2000,
-      first_name: null,
-      last_name: null,
-      has_image: false,
-      image_url: "",
-      email_addresses: [
-        {
-          email_address: email,
-          linked_to: [],
-          verification: { strategy: "from_oauth_facebook", status: "verified" },
-        },
-      ],
-      external_accounts: [
-        {
-          id: "eac_fb",
-          provider: "oauth_facebook",
-          provider_user_id: id,
-          created_at: now * 1000 - 1,
-          email_address: email,
-        },
-      ],
-    };
-    await db
-      .insert(emailReminder)
-      .values({ userId: user.id, email: email.toUpperCase(), secret: "test" });
+    await db.insert(emailReminder).values({
+      userId: linkedUser.id,
+      email: linkedEmail.toUpperCase(),
+      secret: "test",
+    });
     const calls = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("Unexpected Clerk request"))
-      .mockResolvedValueOnce(Response.json([user]))
+      .mockResolvedValueOnce(Response.json([linkedUser]))
       .mockResolvedValueOnce(Response.json([]));
     const a = await accept();
     await a.run();
     expect(calls).toHaveBeenCalledTimes(1);
     const rows = await db.select().from(emailReminder);
     expect(rows).toMatchObject([
-      { userId: user.id, email: "", validated: false, disabled: false },
+      { userId: linkedUser.id, email: "", validated: false, disabled: false },
     ]);
     expect(await (await GET(a.link)).text()).toContain("Received");
 
@@ -351,6 +360,57 @@ describeWithDatabase("durable Meta requests", () => {
     expect(calls).toHaveBeenCalledTimes(2);
     expect(await (await GET(a.link)).text()).toContain("Complete.");
     expect(await db.select().from(emailReminder)).toEqual(rows);
+  });
+  it("scrubs a first sync racing deletion even if the owner disconnects before retry", async () => {
+    const db = await getTestDatabase();
+    await resetTables(emailReminder, gameSetting);
+    stubCronAuth(() => null);
+    const data = [
+      {
+        id: linkedUser.id,
+        createdAt: linkedUser.created_at,
+        raw: linkedUser,
+        externalAccounts: [
+          { id: "eac_fb", provider: "oauth_facebook", providerUserId: id },
+        ],
+        primaryEmailAddress: {
+          emailAddress: linkedEmail,
+          verification: { strategy: "from_oauth_facebook", status: "verified" },
+        },
+      },
+    ];
+    vi.spyOn(clerkSdk, "clerkClient").mockResolvedValue({
+      users: { getUserList: vi.fn().mockResolvedValue({ data }) },
+    } as unknown as Awaited<ReturnType<typeof clerkSdk.clerkClient>>);
+    const calls = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected Clerk request"))
+      .mockResolvedValueOnce(Response.json([linkedUser]))
+      .mockResolvedValueOnce(Response.json([]));
+
+    // The worker scrubs after the sync reads pending receipts but before its INSERT.
+    const deleteDuringSync = async () => {
+      const job = await accept();
+      await job.run();
+    };
+    stubDatabase(
+      beforeStatements(db, emailReminder, [deleteDuringSync], {
+        operations: ["insert"],
+      }),
+    );
+    const response = await syncEmails(
+      new Request("https://example.com/api/daily-emails-sync"),
+    );
+    expect(response.status).toBe(200);
+    expect(calls).toHaveBeenCalledTimes(1);
+
+    setSystemTime(secondsFromNow(11 * MINUTE_S));
+    await processMetaDeletions();
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect((await db.query.metaDeletion.findFirst())?.completedAt).toBeInstanceOf(Date);
+    expect(await db.select().from(emailReminder)).toMatchObject([
+      { userId: linkedUser.id, email: "", validated: false, disabled: false },
+    ]);
   });
   it("scrubs a late daily sync insert before unlinking and completing the receipt", async () => {
     const db = await getTestDatabase();

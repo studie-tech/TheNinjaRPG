@@ -97,7 +97,7 @@ export const facebookReminderDecisions = async (users: User[]) => {
     }
   }
 
-  const decisions = new Map<string, "scrub" | "defer">();
+  const decisions = new Map<string, "copy" | "scrub" | "defer">();
   let unreadable = false;
   if (candidates.size) {
     const pending = await listPendingMetaIdentifiers(drizzleDB);
@@ -127,10 +127,9 @@ export const facebookReminderDecisions = async (users: User[]) => {
         decisions.set(user.id, "scrub");
       }
     }
-    if (unreadable) {
-      for (const { user } of candidates.values())
-        if (!decisions.has(user.id)) decisions.set(user.id, "defer");
-    }
+    for (const { user } of candidates.values())
+      if (!decisions.has(user.id))
+        decisions.set(user.id, unreadable ? "defer" : "copy");
   }
   return decisions;
 };

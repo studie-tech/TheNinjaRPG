@@ -6,6 +6,7 @@ import {
   insertEmailReminderForGET,
   listEmailReminderForDailySync as listEmailReminderForGET,
 } from "@/queries/emailReminder";
+import { clearMetaReminderData } from "@/queries/metaDeletion";
 import { drizzleDB } from "@/server/db";
 import { normalizeClerkProvider } from "@/server/utils/clerk";
 import { authenticateCronRequest } from "@/server/utils/cron";
@@ -74,6 +75,18 @@ export async function GET(request: Request) {
     // which case there is nothing to insert - drizzle rejects an empty values() list.
     if (newReminders.length > 0) {
       await insertEmailReminderForGET(drizzleDB, newReminders);
+
+      // A deletion can scrub before the INSERT commits, then lose the Clerk link
+      // before retry. Recheck only copied Facebook addresses against the same snapshot.
+      const copied = allClerkUsers.filter(({ id }) => decisions.get(id) === "copy");
+      const latest = await facebookReminderDecisions(copied);
+      await Promise.all(
+        newReminders
+          .filter(({ userId }) => latest.get(userId) === "scrub")
+          .map(({ userId, email }) =>
+            clearMetaReminderData(drizzleDB, userId, [], [email.toLowerCase()]),
+          ),
+      );
     }
 
     // Update emailReminder's lastActivity with userData's updatedAt for matching userIds.

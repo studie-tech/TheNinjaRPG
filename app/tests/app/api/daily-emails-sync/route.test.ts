@@ -198,7 +198,7 @@ describe("daily-emails-sync cron", () => {
     );
 
     expect((await GET(cronRequest())).status).toBe(200);
-    expect(pending).toHaveBeenCalledTimes(1);
+    expect(pending).toHaveBeenCalledTimes(2);
     expect(values.mock.calls[0]?.[0]).toMatchObject([
       { userId: "123", email: "", validated: false },
       { userId: "124", email: "124@example.com" },
