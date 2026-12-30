@@ -188,7 +188,7 @@ import type {
 import { subscribeSharedChannel } from "@/libs/sharedChannel";
 import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { isStoryPlacementId } from "@/libs/storyActors";
-import { showMutationToast } from "@/libs/toast";
+import { showMutationToast, showOverworldInteractionToast } from "@/libs/toast";
 import {
   canBatchTravelTile,
   canScanForEnemies,
@@ -2249,9 +2249,7 @@ const Sector = (props: SectorProps) => {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, variables, revision) => {
         await updateUser(data, { revision });
-        showMutationToast(data, {
-          hideSuccess: data.message === "Interaction complete",
-        });
+        showOverworldInteractionToast(data);
         // A dialog choice either continues with the NPC's next dialog or ends the conversation.
         if (data.success && data.dialog) {
           setNpcDialog(data.dialog);

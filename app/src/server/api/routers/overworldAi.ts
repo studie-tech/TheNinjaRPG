@@ -786,6 +786,23 @@ export const overworldAiRouter = createTRPCRouter({
             message: messages.join(" ") || (nextDialog ? "" : "Interaction complete"),
             rewardChoicePending: claim.rewardChoicePending,
             dialog: nextDialog,
+            // A live conversation closes before the player sees the outcome. Use the
+            // confirmed Logbook receipt even if none of its optional drops landed.
+            ...(held && resolved && userQuest && !claim.rewardChoicePending
+              ? {
+                  resolved: true,
+                  userQuest: {
+                    questId: userQuest.questId,
+                    quest: {
+                      name: userQuest.quest.name,
+                      successDescription: userQuest.quest.successDescription,
+                    },
+                  },
+                  rewards: claim.rewards,
+                  badges: claim.badges,
+                  notifications: claim.postNotifications,
+                }
+              : {}),
             ...getQuestRewardProjectionUpdate({
               user: userForTrackers,
               requiresProgressionRefresh,

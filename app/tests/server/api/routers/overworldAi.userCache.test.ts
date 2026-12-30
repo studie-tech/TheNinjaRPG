@@ -129,7 +129,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
     return new Function(
       "prepareUserUpdate",
       "updateUser",
-      "showMutationToast",
+      "showOverworldInteractionToast",
       "setNpcDialog",
       "utils",
       "openRewardChoice",
@@ -836,7 +836,10 @@ describeWithDatabase("overworld interaction profile updates", () => {
     expect(await herbs()).toEqual({ "a-stored": 1 });
   });
 
-  const dialogChain = async (liveSpeaker = false, loop = false) => {
+  const dialogChain = async (
+    liveSpeaker = false,
+    end: "loop" | "win" | "train" = "train",
+  ) => {
     const db = await getTestDatabase();
     await insertQuests([
       {
@@ -863,17 +866,19 @@ describeWithDatabase("overworld interaction profile updates", () => {
               nextObjectiveId: [{ text: "I will help", nextObjectiveId: "train" }],
             }),
             AllObjectives.parse(
-              loop
-                ? {
-                    id: "train",
-                    task: "reset_quest",
-                    resetObjectiveId: "greet",
-                  }
-                : {
-                    id: "train",
-                    task: "stats_trained",
-                    value: 1000,
-                  },
+              end === "win"
+                ? { id: "train", task: "win_quest" }
+                : end === "loop"
+                  ? {
+                      id: "train",
+                      task: "reset_quest",
+                      resetObjectiveId: "greet",
+                    }
+                  : {
+                      id: "train",
+                      task: "stats_trained",
+                      value: 1000,
+                    },
             ),
           ],
           reward: ObjectiveReward.parse({}),
@@ -889,8 +894,33 @@ describeWithDatabase("overworld interaction profile updates", () => {
     });
   };
 
+  it("returns a confirmed empty receipt only on the last live choice", async () => {
+    await dialogChain(true, "win");
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(overworldAiRouter, "npc-cache-actor", db);
+    const ask = (dialogContentId?: string, visit?: string) =>
+      caller.interactWithOverworldAi({
+        placementId: "cache-giver",
+        positionVersion: 0,
+        dialogContentId,
+        visit,
+      });
+    const first = await ask();
+    const second = await ask("ask", first.dialog!.speaker!.visit);
+    expect(first.rewards).toBeUndefined();
+    expect(second.rewards).toBeUndefined();
+    const paid = await ask("train", second.dialog!.speaker!.visit);
+    expect(paid.success).toBe(true);
+    expect(paid.resolved).toBe(true);
+    expect(paid.userQuest?.questId).toBe("cache-dialog-chain");
+    expect(paid.rewards?.reward_items).toEqual([]);
+    const delayed = await ask("train", second.dialog!.speaker!.visit);
+    expect(delayed.success).toBe(false);
+    expect(delayed.rewards).toBeUndefined();
+  });
+
   it("rejects a delayed reply on returning to the same question after a reset", async () => {
-    await dialogChain(true, true);
+    await dialogChain(true, "loop");
     const db = await getTestDatabase();
     const caller = callerForDatabase(overworldAiRouter, "npc-cache-actor", db);
     const ask = (dialogContentId?: string, visit?: string) =>

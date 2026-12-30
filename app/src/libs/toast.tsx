@@ -30,6 +30,7 @@ import { countNames } from "@/utils/array";
 import { playPreloadedAudio, savedSfxVolume } from "@/utils/audio";
 import { formatAmount } from "@/utils/string";
 import type { PostProcessedRewards } from "@/validators/rewards";
+import type { UserDeltaResponse } from "@/validators/userCache";
 import type { CacheRewardDisplay } from "@/validators/weightedCache";
 
 type FireConfetti = (options: {
@@ -236,6 +237,27 @@ export const showMutationToast = (
       title: "Notification!",
     });
   });
+};
+
+/** Show a completed NPC conversation once, leaving ordinary intermediate replies quiet. */
+export const showOverworldInteractionToast = (data: UserDeltaResponse) => {
+  if (data.success && data.resolved && data.userQuest && data.rewards) {
+    const { quest } = data.userQuest;
+    showRewardToast(
+      [
+        ...(data.notifications ?? []),
+        ...(data.actionNotice ? [data.actionNotice] : []),
+        ...(data.announcements ?? []),
+      ],
+      data.rewards,
+      `Finished: ${quest.name}`,
+      true,
+      quest,
+      data.badges,
+    );
+  } else {
+    showMutationToast(data, { hideSuccess: data.message === "Interaction complete" });
+  }
 };
 
 /**

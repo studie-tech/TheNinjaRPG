@@ -18,6 +18,7 @@ import {
   REWARD_CHOICE_NO_DROPS_MESSAGE,
   REWARD_CHOICE_READY_MESSAGE,
 } from "@/libs/rewardChoice";
+import { showOverworldInteractionToast } from "@/libs/toast";
 import * as audio from "@/utils/audio";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { deferred } from "../setup/deferred";
@@ -171,6 +172,57 @@ describe("showMutationToast", () => {
       });
       expect(options.action).toBe(action);
     }
+  });
+});
+
+describe("showOverworldInteractionToast", () => {
+  const receipt = {
+    success: true,
+    message: "Interaction complete",
+    resolved: true,
+    userQuest: {
+      questId: "tide",
+      quest: { name: "High tide", successDescription: "The tide turns." },
+    },
+  };
+  it.each([true, false])(
+    "shows a single confirmed ending, including an empty roll (item: %s)",
+    (item) => {
+      vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
+        <>{html}</>
+      ));
+      showOverworldInteractionToast({
+        ...receipt,
+        rewards: PostProcessedRewardSchema.parse({
+          reward_items: item ? ["Cork"] : [],
+        }),
+        notifications: ["You earned a bow."],
+        actionNotice: "Rested.",
+      });
+      expect(toastCalls()).toHaveLength(1);
+      expect(toastCalls()[0]?.title).toBe("Finished: High tide");
+      const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+      expect(markup).toContain("The tide turns.");
+      expect(markup.match(/You earned a bow/g)).toHaveLength(1);
+      expect(markup.match(/Rested/g)).toHaveLength(1);
+      expect(markup.includes("Cork")).toBe(item);
+      expect(markup.includes("Items:")).toBe(item);
+      expect(markup).not.toContain("Interaction complete");
+    },
+  );
+
+  it("keeps a partial receipt, reset and ordinary interaction quiet and reports interruption once", () => {
+    showOverworldInteractionToast(receipt);
+    showOverworldInteractionToast({ success: true, message: "" });
+    showOverworldInteractionToast({
+      ...receipt,
+      resolved: false,
+      rewards: PostProcessedRewardSchema.parse({}),
+    });
+    expect(toastCalls()).toHaveLength(0);
+    showOverworldInteractionToast({ success: false, message: "Approach again." });
+    expect(toastCalls()).toHaveLength(1);
+    expect(toastCalls()[0]?.description).toBe("Approach again.");
   });
 });
 
