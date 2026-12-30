@@ -546,6 +546,74 @@ describe("Replicate outputs that are not FileOutputs", () => {
     expect(run.mock.calls[1]![0]).toBe("prunaai/p-image");
   });
 
+  it("bounds the Flux prediction on Replicate and downloads with the caller signal", async () => {
+    const signal = AbortSignal.timeout(60_000);
+    const url = "https://replicate.delivery/avatar.webp";
+    const download = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("avatar"));
+    const request = vi
+      .spyOn(Replicate.prototype, "request")
+      .mockResolvedValue(Response.json({ status: "succeeded", output: [url] }));
+    await generateFastImageReplicate({
+      prompt: "A ninja",
+      signal,
+      fluxTimeoutMs: 25_000,
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    const [endpoint, options] = request.mock.calls[0]!;
+    expect(endpoint).toBe("/models/black-forest-labs/flux-schnell/predictions");
+    expect(options).toMatchObject({
+      method: "POST",
+      headers: { Prefer: "wait", "Cancel-After": "25s" },
+      data: { input: { prompt: "A ninja" } },
+    });
+    expect(download).toHaveBeenCalledWith(url, { signal });
+  });
+
+  it("gives a stalled flux-schnell run's remaining time to prunaai/p-image", async () => {
+    const expected = Buffer.from("fallback-bytes");
+    const signal = AbortSignal.timeout(4000);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const download = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(expected));
+    const request = vi
+      .spyOn(Replicate.prototype, "request")
+      .mockImplementation(() => new Promise(() => {}));
+    const url = "https://replicate.delivery/p-image.png";
+    const run = vi.spyOn(Replicate.prototype, "run").mockResolvedValue([url]);
+    const bytes = await generateFastImageReplicate({
+      prompt: "A ninja",
+      signal,
+      fluxTimeoutMs: 10,
+    });
+    expect(bytes.equals(expected)).toBe(true);
+    const flux = request.mock.calls[0]![1];
+    expect(flux.signal?.aborted).toBe(true);
+    expect(flux.headers).toMatchObject({ "Cancel-After": "5s" });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toBe("prunaai/p-image");
+    expect(run.mock.calls[0]![1].signal).toBe(signal);
+    expect(download).toHaveBeenCalledWith(url, { signal });
+  });
+
+  it("starts no fallback once the caller's own deadline has passed", async () => {
+    const request = vi
+      .spyOn(Replicate.prototype, "request")
+      .mockImplementation(() => new Promise(() => {}));
+    const run = vi.spyOn(Replicate.prototype, "run").mockResolvedValue([]);
+    await expect(
+      generateFastImageReplicate({
+        prompt: "A ninja",
+        signal: AbortSignal.timeout(10),
+        fluxTimeoutMs: 4000,
+      }),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(request.mock.calls[0]![1].signal?.aborted).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("propagates the caller signal to the Replicate output download and cancels oversized streams", async () => {
     const controller = new AbortController();
     const expected = Buffer.from("bounded-bytes");

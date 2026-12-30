@@ -13,7 +13,7 @@ import {
   getTestDatabase,
   resetTables,
 } from "../../../setup/testDatabase";
-import { countUserReads } from "../../../setup/userReads";
+import { countUserReads, requireUser } from "../../../setup/userReads";
 
 const userId = "avatar-cache-user";
 const avatar = "https://example.com/cache-avatar.png";
@@ -114,6 +114,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
         disable_safety_checker: true,
         aspect_ratio: "1:1",
         signal: expect.any(AbortSignal),
+        fluxTimeoutMs: 25_000,
       }),
     );
   });
@@ -195,48 +196,58 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     ).toBe(optimized);
   });
 
-  it("confirms no profile change or history write when the generated file upload fails", async () => {
-    const database = await getTestDatabase();
-    await database
-      .update(userData)
-      .set({ reputationPoints: 1 })
-      .where(eq(userData.userId, userId));
-    const before = await database.query.userData.findFirst({
-      where: eq(userData.userId, userId),
-    });
-    stubGeneration();
-    vi.spyOn(avatarImages, "publishAvatarWithThumbnail").mockResolvedValue({
-      avatarUrl: undefined,
-      thumbnailUrl: null,
-    });
-    const writeHistory = vi.fn(async () => undefined);
-    const counted = countUserReads(
-      beforeStatements(database, historicalAvatar, [writeHistory]),
-    );
-    const result = await callerForDatabase(
-      avatarRouter,
-      userId,
-      counted.client,
-    ).createAvatar();
-    expect(result).toEqual({
-      success: false,
-      message: "Failed to create avatar",
-      userDelta: {},
-    });
-    expect(counted.getReads()).toBe(1);
-    expect(counted.getUserWrites()).toBe(2);
-    expect(writeHistory).not.toHaveBeenCalled();
-    expect(
-      await database.query.userData.findFirst({
-        where: eq(userData.userId, userId),
-      }),
-    ).toEqual(before);
-    expect(
-      await database.query.historicalAvatar.findMany({
-        where: eq(historicalAvatar.userId, userId),
-      }),
-    ).toEqual([]);
-  });
+  it.each(["upload refusal", "provider timeout"] as const)(
+    "refunds the point after %s so the player can retry",
+    async (failure) => {
+      const database = await getTestDatabase();
+      await database
+        .update(userData)
+        .set({ reputationPoints: 1 })
+        .where(eq(userData.userId, userId));
+      const before = await requireUser(userId);
+      const readHistory = () =>
+        database.query.historicalAvatar.findMany({
+          where: eq(historicalAvatar.userId, userId),
+        });
+      stubGeneration();
+      if (failure === "upload refusal") {
+        vi.spyOn(avatarImages, "publishAvatarWithThumbnail").mockResolvedValueOnce({
+          avatarUrl: undefined,
+          thumbnailUrl: null,
+        });
+      } else {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        vi.spyOn(replicate, "generateFastImageReplicate").mockRejectedValueOnce(
+          new DOMException("Timed out", "TimeoutError"),
+        );
+      }
+      const writeHistory = vi.fn(async () => undefined);
+      const counted = countUserReads(
+        beforeStatements(database, historicalAvatar, [writeHistory]),
+      );
+      const caller = callerForDatabase(avatarRouter, userId, counted.client);
+
+      expect(await caller.createAvatar()).toEqual({
+        success: false,
+        message:
+          "Your portrait could not be finished, and you were not charged. Please try again.",
+        userDelta: { reputationPoints: 0 },
+      });
+      expect(avatarImages.publishAvatarWithThumbnail).toHaveBeenCalledTimes(
+        failure === "upload refusal" ? 1 : 0,
+      );
+      expect(counted.getReads()).toBe(1);
+      expect(counted.getUserWrites()).toBe(2);
+      expect(writeHistory).not.toHaveBeenCalled();
+      expect(await requireUser(userId)).toEqual(before);
+      expect(await readHistory()).toEqual([]);
+
+      // The refunded point pays for the next try.
+      expect((await caller.createAvatar()).success).toBe(true);
+      expect((await requireUser(userId)).reputationPoints).toBe(0);
+      expect(await readHistory()).toHaveLength(1);
+    },
+  );
 
   it("does not return a patch or debit when the guarded payment loses its balance", async () => {
     const database = await getTestDatabase();

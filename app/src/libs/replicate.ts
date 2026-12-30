@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import type OpenAI from "openai";
 import type Replicate from "replicate";
+import type { Prediction } from "replicate";
 import type { IMG_ORIENTATION } from "@/drizzle/constants";
 import type { UserData, UserRank } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
@@ -151,11 +152,15 @@ type FastTxt2imgConfig = {
   output_quality?: number;
   mega_pixels?: "0.25" | "1";
   signal?: AbortSignal;
+  /** How long flux-schnell may take before p-image gets the rest of the caller's deadline. */
+  fluxTimeoutMs?: number;
 };
 
 /**
  * Run fast text-to-image generation on Replicate (flux-schnell with prunaai/p-image fallback)
- * and return the provider's output file handle without uploading it.
+ * and return the provider's output file handle without uploading it. Replicate holds a
+ * prediction's request open for up to a minute while the model starts, so a caller whose
+ * deadline is that short sets `fluxTimeoutMs` to leave time for the fallback.
  */
 const runFastTxt2imgReplicate = async (
   config: FastTxt2imgConfig,
@@ -168,8 +173,15 @@ const runFastTxt2imgReplicate = async (
     output_quality = 50,
     mega_pixels = "0.25",
     signal,
+    fluxTimeoutMs,
   } = config;
   const replicate = await getReplicateInstance();
+  const fluxTimeout =
+    fluxTimeoutMs === undefined ? undefined : AbortSignal.timeout(fluxTimeoutMs);
+  const fluxSignal =
+    signal && fluxTimeout
+      ? AbortSignal.any([signal, fluxTimeout])
+      : (signal ?? fluxTimeout);
 
   // Try flux-schnell first
   let output: ReplicateFile | undefined;
@@ -185,18 +197,31 @@ const runFastTxt2imgReplicate = async (
       num_inference_steps: 4,
       disable_safety_checker: disable_safety_checker,
     };
-    const outputs = await runAbortable(
-      () =>
-        replicate.run("black-forest-labs/flux-schnell", {
-          input: fluxInput,
-          ...(signal ? { signal } : {}),
-        }),
-      signal,
-    );
+    const model = "black-forest-labs/flux-schnell";
+    const outputs = await runAbortable(async () => {
+      if (fluxTimeoutMs === undefined) {
+        return replicate.run(model, { input: fluxInput, signal });
+      }
+      // run() only checks cancellation after prediction creation returns. Bound the
+      // initial request and the queued prediction itself (Replicate minimum 5s).
+      const seconds = Math.max(5, Math.ceil(fluxTimeoutMs / 1000));
+      const response = await replicate.request(`/models/${model}/predictions`, {
+        method: "POST",
+        headers: { Prefer: "wait", "Cancel-After": `${seconds}s` },
+        data: { input: fluxInput },
+        signal: fluxSignal,
+      });
+      const prediction: Prediction = await response.json();
+      if (prediction.status === "failed") {
+        throw new Error(`Prediction failed: ${prediction.error}`);
+      }
+      return prediction.output;
+    }, fluxSignal);
     output = toReplicateFile(outputs, signal, maxBytes);
   } catch (fluxError) {
     signal?.throwIfAborted();
     if (
+      !fluxTimeout?.aborted &&
       fluxError instanceof Error &&
       ["AbortError", "TimeoutError"].includes(fluxError.name)
     )

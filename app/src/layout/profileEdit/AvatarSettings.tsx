@@ -80,7 +80,7 @@ const NewAiAvatar: React.FC = () => {
       showMutationToast(data, { hideSuccess: true });
       await Promise.all([
         updateUser(data, { revision }),
-        utils.avatar.getHistoricalAvatars.invalidate(),
+        data.success ? utils.avatar.getHistoricalAvatars.invalidate() : undefined,
       ]);
     },
   });
@@ -115,6 +115,11 @@ const NewAiAvatar: React.FC = () => {
             ))}
           </ul>
           <h3 className="mt-5 font-semibold">Create a new avatar</h3>
+          {createAvatar.data?.success === false && (
+            <p role="alert" className="text-warning mt-1 text-sm">
+              {createAvatar.data.message}
+            </p>
+          )}
 
           {userData && userData.reputationPoints >= COST_GENERATE_AVATAR ? (
             <>
