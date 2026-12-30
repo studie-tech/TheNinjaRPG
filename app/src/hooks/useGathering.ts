@@ -103,13 +103,15 @@ export const useGathering = (sector: number, sites: Sites) => {
         action,
       });
   };
+  const lastSite = work.variables?.questId;
+  const currentSite = near?.site.questId;
   return {
     near,
     timeDiff,
     interact,
     pending: work.isPending,
     issue:
-      work.variables?.questId === near?.site.questId
+      lastSite === currentSite
         ? (work.error?.message ??
           (work.data?.success === false ? work.data.message : undefined))
         : undefined,

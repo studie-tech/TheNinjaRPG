@@ -183,7 +183,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       } else if (objective.task === "collect_item") {
         // Story props can have an authored name and marker without an inventory item.
         if (objective.collectProp !== undefined && !objective.collectItemIds.length) {
-          objective.image ||= IMG_AVATAR_DEFAULT;
+          if (!objective.image) objective.image = IMG_AVATAR_DEFAULT;
           return objective;
         }
         objective.image = IMG_AVATAR_DEFAULT;
