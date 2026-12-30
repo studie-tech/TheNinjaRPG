@@ -44,7 +44,7 @@ describe("getNewTrackers passive snapshots", () => {
     ["farming_collection_log", { farmingCollectionCount: 12 }, 12],
     ["farming_collection_log", {}, 7],
     ["days_in_village", { joinedVillageAt: daysAgo(3) }, 3],
-    ["reputation_points", { reputationPointsTotal: 55 }, 55],
+    ["reputation_points", { reputationPoints: 3, reputationPointsTotal: 55 }, 55],
     ["a_missions_total", { missionsA: 5 }, 5],
     ["d_missions_total", { missionsD: 6 }, 6],
     ["b_crimes_total", { crimesB: 8 }, 8],

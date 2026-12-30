@@ -450,7 +450,7 @@ export const objectiveImageMap: Record<
   user_level: { image: IMG_BADGE_USER_LEVEL, title: "User Level" },
   reputation_points: {
     image: IMG_BADGE_REPUTATION_POINTS,
-    title: "Reputation Bought",
+    title: "Total Reputation Points",
   },
   random_encounter_wins: {
     image: IMG_BADGE_RANDOM_ENCOUNTER_WINS,
