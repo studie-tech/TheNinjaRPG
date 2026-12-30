@@ -128,19 +128,34 @@ it.each(gearChanges)("notes nothing when the server refuses %s", async (_, start
   expect(renders.some((render) => render.endsWith("potion noted"))).toBe(false);
 });
 
+const partial = [
+  { id: "potion", itemId: "item-potion", beforeQuantity: 3, quantity: 2 },
+];
+
 it.each([
-  ["consume", (actions: Actions) => consume(actions, 3)],
-  ["repair", repair],
-] as const)("notes nothing for a partial stack after %s", async (_, start) => {
-  const { view, renders, respond } = renderActions(3, {
-    success: true,
-    message: "",
-    inventoryChanges: [
-      { id: "potion", itemId: "item-potion", beforeQuantity: 3, quantity: 2 },
-    ],
-  });
-  act(() => start(view.result.current));
-  await waitFor(() => expect(respond).toHaveBeenCalled());
-  await waitFor(() => expect(view.result.current.isPending).toBe(false));
-  expect(renders.some((render) => render.endsWith("potion noted"))).toBe(false);
-});
+  ["a partial repair", repair, 3, partial, false],
+  [
+    "the last item after another tab used one",
+    consume,
+    2,
+    usedUp.inventoryChanges,
+    true,
+  ],
+  ["a stack that grew in another tab", consume, 1, partial, false],
+  ["no debit", consume, 1, [], false],
+  ["a withheld debit for the last item", consume, 1, undefined, true],
+  ["a withheld debit for a larger stack", consume, 2, undefined, false],
+] as const)(
+  "uses the confirmed stack when available for %s",
+  async (_, start, quantity, inventoryChanges, noted) => {
+    const { view, renders, respond } = renderActions(quantity, {
+      success: true,
+      message: "",
+      inventoryChanges,
+    });
+    act(() => start(view.result.current, quantity));
+    await waitFor(() => expect(respond).toHaveBeenCalled());
+    await waitFor(() => expect(view.result.current.isPending).toBe(false));
+    expect(renders.some((render) => render.endsWith("potion noted"))).toBe(noted);
+  },
+);

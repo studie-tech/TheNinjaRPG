@@ -3737,12 +3737,6 @@ export const itemRouter = createTRPCRouter({
               durability: newDurability,
             },
           ],
-          inventoryChanges: repairUserItem.item.destroyOnUse
-            ? getInventoryQuantityChanges(
-                [repairUserItem],
-                [{ id: repairUserItem.id, quantity: repairUserItem.quantity - 1 }],
-              )
-            : [],
           message: `Repaired ${targetUserItem.item.name} by ${actualRepair} durability using ${repairUserItem.item.name}`,
         },
         readiness,
@@ -3752,7 +3746,11 @@ export const itemRouter = createTRPCRouter({
   // Use repair items to repair all items
   useRepairAll: protectedProcedure
     .meta({ mcp: { description: "Use repair kits to fix all items" } })
-    .output(userDeltaResponseSchema)
+    .output(
+      userDeltaResponseSchema.extend({
+        inventoryChanges: z.array(inventoryQuantityChangeSchema).optional(),
+      }),
+    )
     .mutation(async ({ ctx }) => {
       // Query
       const [initialUser, useritems, settings] = await Promise.all([

@@ -311,15 +311,14 @@ it("closes the repair confirmation when inventory leaves nothing to repair", () 
 });
 
 it.each([
-  ["depleted", true, 1, [], true],
-  ["depleted without a profile patch", true, 1, undefined, true],
-  ["partly used", true, 2, undefined, false],
-  ["still equipped despite the preview", true, 1, [{ id: "kit" }], false],
-  ["rejected", false, 1, undefined, false],
+  ["depleted despite a larger preview", true, [{ id: "kit", quantity: 0 }], true],
+  ["partly used", true, [{ id: "kit", quantity: 1 }], false],
+  ["another kit depleted", true, [{ id: "other", quantity: 0 }], false],
+  ["rejected", false, undefined, false],
 ] as const)(
   "keeps the pouch layout only for a consumed Repair all kit (%s)",
-  async (_, success, quantity, items, keepsPlace) => {
-    const kit = kunai("kit", quantity);
+  async (_, success, inventoryChanges, keepsPlace) => {
+    const kit = kunai("kit", 2);
     kit.equipped = "ITEM_3";
     kit.item.destroyOnUse = true;
     kit.item.effects = [{ type: "repair", power: 100 }] as typeof kit.item.effects;
@@ -340,7 +339,7 @@ it.each([
     expect(keepPlace).not.toHaveBeenCalled();
     await act(() =>
       options.onSuccess(
-        { success, message: "Repair", userPatch: items && { items } },
+        { success, message: "Repair", inventoryChanges },
         undefined,
         snapshot,
       ),

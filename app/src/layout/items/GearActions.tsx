@@ -4,7 +4,7 @@ import { CircleDollarSign, Wrench, Zap } from "lucide-react";
 import type React from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { getEquippedInventory } from "@/deltas/item";
+import { getEquippedInventory, isStackDepleted } from "@/deltas/item";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import type { PrepareGearChange } from "@/hooks/useItemActions";
@@ -60,30 +60,19 @@ export function GearActions({
       onMutate: () => ({
         revision: prepareUserUpdate(),
         wornKits: repairKits
-          .filter(
-            ({ userItem }) =>
-              userItem.item.destroyOnUse && isPouchOnly([userItem.equipped]),
-          )
-          .map(({ userItem }) => ({
-            id: userItem.id,
-            onDepleted: prepareGearChange?.({ userItemId: userItem.id }),
-            usesLast: repairKitCalculation.kitsToUse.some(
-              (kit) =>
-                kit.repairItemId === userItem.id &&
-                kit.quantityUsed === userItem.quantity,
-            ),
+          .filter(({ userItem }) => isPouchOnly([userItem.equipped]))
+          .map(({ userItem: { id } }) => ({
+            id,
+            onDepleted: prepareGearChange?.({ userItemId: id }),
           })),
       }),
       onSuccess: async (data, _variables, { revision, wornKits }) => {
         actionFeedback.report(data);
         if (data.userRecovery && !data.success) void updateUser(data, { revision });
         if (data.success) {
-          // All worn kits share one layout. Use the preview only if the server withheld gear.
-          const gear = data.userPatch?.items;
+          // One depleted kit captures the layout shared by all worn kits.
           wornKits
-            .find(({ id, usesLast }) =>
-              gear ? !gear.some((row) => row.id === id) : usesLast,
-            )
+            .find(({ id }) => isStackDepleted(data.inventoryChanges, id))
             ?.onDepleted?.();
           await Promise.all([
             utils.item.getUserItemsWithVariants.invalidate(),

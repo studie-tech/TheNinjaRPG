@@ -260,6 +260,17 @@ describeWithDatabase("committed profile cache patches", () => {
       expect(result.userPatch?.items?.some((row) => row.id === "worn-kit")).toBe(
         method === "repairAll",
       );
+      if (method !== "repairAll")
+        expect(result).toMatchObject({
+          inventoryChanges: [
+            {
+              id: "worn-kit",
+              itemId: "cache-repair-kit",
+              beforeQuantity: 1,
+              quantity: 0,
+            },
+          ],
+        });
       const stored = await db.query.userData.findFirst({
         where: eq(userData.userId, userId),
       });
