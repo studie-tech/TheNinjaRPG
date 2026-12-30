@@ -59,9 +59,7 @@ export function JutsuQueueRow({
       aria-label="Training queue"
       aria-busy={status === "pending"}
       tabIndex={-1}
-      className={cn(
-        "bg-muted/50 border-input/60 flex shrink-0 flex-col gap-[16px] border-b px-[12px] py-[10px] outline-none @min-[600px]:pointer-fine:flex-row @min-[600px]:pointer-fine:items-center @min-[600px]:pointer-fine:gap-[10px]",
-      )}
+      className="bg-muted/50 border-input/60 flex shrink-0 flex-col gap-[16px] border-b px-[12px] py-[10px] outline-none @min-[600px]:pointer-fine:flex-row @min-[600px]:pointer-fine:items-center @min-[600px]:pointer-fine:gap-[10px]"
     >
       <div className="flex min-h-[52px] min-w-0 flex-1 items-center gap-[6px]">
         {status === "failed" ? (

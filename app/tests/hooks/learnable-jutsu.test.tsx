@@ -91,7 +91,7 @@ it("follows a new rank until the player filters by rank, and keeps its opening o
   await waitFor(() => expect(result.current.isNarrowed).toBe(false));
 });
 
-it("reads on for favorites only until it holds as many jutsu as there are", async () => {
+it("reads on for favorites only until it holds all of them, also one marked since then", async () => {
   const page = (ids: string[], nextCursor: number) => ({
     data: ids.map((id) => ({ id, name: id, effects: [] })),
     nextCursor,
@@ -99,8 +99,8 @@ it("reads on for favorites only until it holds as many jutsu as there are", asyn
   const client = fakeTrpcClient((_path, input) =>
     page([`fav${(input as { cursor?: number }).cursor ?? 0}`], 1),
   );
-  const { result } = renderHook(
-    () => {
+  const { result, rerender } = renderHook(
+    ({ favoriteIds }) => {
       const view = useJutsuListView(useFiltering(), "learn", ["learn"]);
       return {
         view,
@@ -108,11 +108,12 @@ it("reads on for favorites only until it holds as many jutsu as there are", asyn
           view,
           userData: server.user as never,
           userItems: undefined,
-          priorities: { favoriteIds: ["fav0", "fav1"], trainingIds: [] },
+          priorities: { favoriteIds, trainingIds: [] },
         }),
       };
     },
     {
+      initialProps: { favoriteIds: ["fav0", "fav1"] },
       wrapper: ({ children }) => (
         <TrpcTestProviders client={client} queryClient={queries}>
           {children}
@@ -125,6 +126,11 @@ it("reads on for favorites only until it holds as many jutsu as there are", asyn
   expect(result.current.learnable.hasMore).toBe(true);
   await act(async () => void (await result.current.learnable.readMore()));
   await waitFor(() => expect(result.current.learnable.jutsus).toHaveLength(2));
+  expect(result.current.learnable.hasMore).toBe(false);
+  // It opens no later catalogue, so it may stand on any page.
+  rerender({ favoriteIds: ["fav0", "fav1", "fav2"] });
+  expect(result.current.learnable.hasMore).toBe(true);
+  rerender({ favoriteIds: ["fav0"] });
   expect(result.current.learnable.hasMore).toBe(false);
   // Every other list goes on.
   act(() => result.current.view.setCategory("all"));

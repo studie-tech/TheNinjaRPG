@@ -20,6 +20,7 @@ import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
 import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
 import { findJutsuControl, useOpenedJutsu } from "@/hooks/useOpenedJutsu";
+import { useUntold } from "@/hooks/useUntold";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
 import { FRAME_SURFACE } from "@/layout/items/controls";
@@ -120,11 +121,6 @@ export function JutsuWindow({
       queue.clearRefusal();
       actions.clearFeedback();
     },
-    onClose: () => {
-      // Without its jutsu a refusal explains nothing.
-      loadout.clearRefusal();
-      queue.clearRefusal();
-    },
   });
   const { openId, row: openRow, uncoverList } = opened;
   const training: JutsuTraining = {
@@ -161,6 +157,22 @@ export function JutsuWindow({
     assignHotkey({ id: jutsuId, name: jutsu.name, kind: "jutsu" });
 
   const choice = useJutsuPlaceChoice({ rootRef, openRow, loadout });
+
+  // The details explain what was refused about their jutsu, except while a place is chosen,
+  // when the player looks at the bar.
+  const toldId = userJutsus && opened.jutsu?.id;
+  const refusal = useUntold(
+    loadout.refusal,
+    !choice.row && !!toldId && loadout.refusal?.change.jutsuId === toldId,
+  );
+  const outcome = useUntold(
+    queue.outcome,
+    !queue.outcome?.success && !!toldId && queue.outcome?.jutsuId === toldId,
+  );
+  const feedback = useUntold(actions.feedback, !!toldId);
+  // An evolved jutsu takes its details with it.
+  const news = actions.evolved ?? feedback;
+
   const drag = useJutsuDragSource(rootRef, {
     canDrag: (jutsuId, from) => {
       const row = userJutsus?.find((entry) => entry.jutsuId === jutsuId);
@@ -173,16 +185,17 @@ export function JutsuWindow({
   });
 
   // A jutsu equipped or taken out from its menu leaves the place that had the focus, which
-  // follows it once the new place is there.
+  // follows it to where it stands in the end: the new place, or the old one after a refusal.
   const [moved, setMoved] = useState<{ jutsuId: string; to: "slot" | "tile" } | null>(
     null,
   );
   useEffect(() => {
     const root = rootRef.current;
     if (!root || !moved) return;
-    const from = moved.to === "slot" ? "tile" : "slot";
-    if (root.querySelector(`[data-jutsu-${from}="${CSS.escape(moved.jutsuId)}"]`))
-      return;
+    const isAt = (place: "slot" | "tile") =>
+      !!root.querySelector(`[data-jutsu-${place}="${CSS.escape(moved.jutsuId)}"]`);
+    // The list to train shows it in both places.
+    if (!isAt(moved.to) && isAt(moved.to === "slot" ? "tile" : "slot")) return;
     setMoved(null);
     if (document.activeElement !== document.body) return;
     const control = findJutsuControl(root, { jutsuId: moved.jutsuId, from: moved.to });
@@ -212,8 +225,9 @@ export function JutsuWindow({
         canChangePlace={!!userJutsu && choice.canAskFor(userJutsu)}
         onOpen={() => opened.show(jutsu.id, from)}
         onArrange={async (type) => {
-          if (await loadout.submit({ type, jutsuId: jutsu.id }))
-            setMoved({ jutsuId: jutsu.id, to: type === "place" ? "slot" : "tile" });
+          const isDone = await loadout.submit({ type, jutsuId: jutsu.id });
+          const isInBar = (type === "place") === isDone;
+          setMoved({ jutsuId: jutsu.id, to: isInBar ? "slot" : "tile" });
         }}
         onAskPlace={() => {
           opened.show(jutsu.id, from);
@@ -392,9 +406,9 @@ export function JutsuWindow({
             }}
           />
 
-          {!openId && actions.feedback && (
+          {!openId && news && (
             <div className="bg-card text-card-foreground mx-[8px] mb-[6px] shrink-0 rounded-[10px]">
-              <FeedbackAlert feedback={actions.feedback} foreground />
+              <FeedbackAlert feedback={news} foreground />
             </div>
           )}
 
@@ -470,7 +484,7 @@ export function JutsuWindow({
                     headingRef={headingRef}
                   />
                 ) : (
-                  openId && <JutsuUnreadDetails opened={opened} />
+                  openId && <JutsuUnreadDetails opened={opened} lesson={lesson} />
                 )}
               </div>
               <JutsuListDrop />
@@ -484,7 +498,8 @@ export function JutsuWindow({
                 .filter(isVisible)
                 .sort(compareByLoadoutOrder(loadout.shownJutsuIds))}
               loadout={loadout}
-              training={training}
+              refusal={refusal}
+              outcome={outcome}
               choice={choice}
               serverNow={serverNow}
               locks={locks}
@@ -508,7 +523,7 @@ export function JutsuWindow({
               }
             />
           ) : (
-            <JutsuTrainingFoot outcome={queue.outcome} openId={openId} />
+            <JutsuTrainingFoot outcome={outcome} />
           )}
           <p role="status" className="sr-only">
             {queue.outcome?.success ? queue.outcome.message : loadout.done}

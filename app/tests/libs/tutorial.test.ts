@@ -519,6 +519,7 @@ describe("TUTORIAL_STEPS", () => {
       "tutorial-traininggrounds-trainJutsu-proceed",
       `tutorial-combat-action-${TUTORIAL_JUTSU_ID}`,
       "tutorial-jutsu-learn",
+      "tutorial-jutsu-close",
       "tutorial-Jutsu",
     ]);
     expect(step?.elementActions?.["tutorial-jutsu-learn"]).toBe("Tap To learn.");

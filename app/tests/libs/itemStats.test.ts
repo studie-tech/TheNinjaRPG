@@ -81,26 +81,6 @@ describe("effectRows", () => {
   });
 });
 
-describe("the effects of a jutsu", () => {
-  it("name whose stats change by the target of the jutsu", () => {
-    const [weaken] = effectRows(
-      [tag({ type: "increasedamagetaken", power: 30, rounds: 2 })],
-      1,
-      { itemType: "JUTSU", target: "OPPONENT" },
-    );
-    expect(weaken).toMatchObject({
-      stat: "Opponent's damage taken",
-      description: "The opponent takes more damage",
-      value: "+30%, 2 rounds",
-    });
-    const [own] = effectRows([tag({ type: "increasedamagegiven", power: 20 })], 1, {
-      itemType: "JUTSU",
-      target: "SELF",
-    });
-    expect(own).toMatchObject({ description: "You deal more damage", power: 20 });
-  });
-});
-
 describe("shownEffectRows", () => {
   it.each([
     ["WEAPON", "blade", ["20%, 3 rounds"]],

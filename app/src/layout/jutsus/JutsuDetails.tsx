@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
@@ -76,6 +76,7 @@ export function JutsuDetails({
   offer,
   training,
   trainButtonId,
+  closeButtonId,
   userJutsus,
   userData,
   serverNow,
@@ -106,6 +107,15 @@ export function JutsuDetails({
   // The dialogs read it as they mount; one that mounts later was not asked for.
   const [startsWith, setStartsWith] = useState(askedAction);
   useEffect(() => setStartsWith(undefined), []);
+  // A reskin that is made or removed swaps the button its dialog came from for another.
+  const hasReskin = !!activeReskin;
+  const hadReskin = useRef(hasReskin);
+  useEffect(() => {
+    if (hadReskin.current === hasReskin) return;
+    hadReskin.current = hasReskin;
+    if (document.activeElement === document.body)
+      headingRef.current?.focus({ preventScroll: true });
+  }, [hasReskin, headingRef]);
   const maxLevel = getJutsuMaxLevel(jutsu);
   const [isMaxShown, setIsMaxShown] = useState(false);
   // Learning ends at the first level, so only the highest one is above it.
@@ -125,6 +135,11 @@ export function JutsuDetails({
       : hasLoadout &&
         isLoadoutUnavailable &&
         "Your loadout could not be read. Reload the page.";
+  const feedback = actions.evolved ?? actions.feedback;
+  const { outcome } = training;
+  const trainingRefusal =
+    outcome && !outcome.success && outcome.jutsuId === jutsuId && outcome.message;
+  const hasActions = (!!userJutsu && hasLoadout) || offer.isOffered;
   return (
     <section aria-label={jutsu.name} className={JUTSU_DETAILS_PANE}>
       <div className="bg-muted/50 flex min-h-full flex-col gap-[12px] p-[12px]">
@@ -170,6 +185,7 @@ export function JutsuDetails({
                 </Button>
               )}
               <Button
+                id={closeButtonId}
                 variant="ghost"
                 size="icon"
                 aria-label="Close"
@@ -221,9 +237,9 @@ export function JutsuDetails({
           headingRef={headingRef}
         />
 
-        {((userJutsu && hasLoadout) || offer.isOffered) && (
+        {(hasActions || trainingRefusal) && (
           <div className="flex flex-col gap-[6px]">
-            <div className="flex gap-[8px]">
+            <div className="flex gap-[8px] empty:hidden">
               {userJutsu && hasLoadout && (
                 <JutsuEquipButton
                   userJutsu={userJutsu}
@@ -245,15 +261,19 @@ export function JutsuDetails({
                 />
               )}
             </div>
-            {refusal && (
-              <p
-                role="alert"
-                className="text-destructive text-scaled-13/17 font-semibold dark:text-red-400"
-              >
-                {refusal}
-              </p>
+            {[refusal, trainingRefusal].map(
+              (message) =>
+                message && (
+                  <p
+                    key={message}
+                    role="alert"
+                    className="text-destructive text-scaled-13/17 font-semibold dark:text-red-400"
+                  >
+                    {message}
+                  </p>
+                ),
             )}
-            <JutsuTrainingNotes jutsu={jutsu} offer={offer} training={training} />
+            {offer.isOffered && <JutsuTrainingNotes jutsu={jutsu} offer={offer} />}
           </div>
         )}
 
@@ -273,7 +293,7 @@ export function JutsuDetails({
           {parseHtml(jutsu.description)}
         </div>
 
-        {actions.feedback && <FeedbackAlert feedback={actions.feedback} foreground />}
+        {feedback && <FeedbackAlert feedback={feedback} foreground />}
         {userJutsu && hasReskinRecord && !activeReskin && (
           <p className="text-muted-foreground text-scaled-12/16 flex items-start gap-[6px]">
             <Info className="mt-[1px] h-[14px] w-[14px] shrink-0" aria-hidden />
@@ -512,6 +532,8 @@ interface JutsuDetailsProps {
   /** What training it further takes. */
   offer: JutsuTrainingOffer;
   training: JutsuTraining;
+  /** Where the lesson leads back to its own jutsu. */
+  closeButtonId: string | undefined;
   /** What the lesson points at. */
   trainButtonId: string | undefined;
   /** Every owned jutsu, whatever the list's filter. */

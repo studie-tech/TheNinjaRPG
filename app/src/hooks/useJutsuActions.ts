@@ -16,8 +16,9 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
 /**
  * What a player can do with owned jutsu besides arranging the loadout, each with its cache
  * handling. `feedback` holds the last outcome of a transfer or evolution, whose result is
- * worth reading; the others only speak up when they are refused. Only one of them runs at a
- * time: pressing again before it is done does nothing.
+ * worth reading, `evolved` that of an evolution that was done; the others only speak up when
+ * they are refused. Only one of them runs at a time: pressing again before it is done does
+ * nothing. What they touch is read again when one gets no answer, before the next can run.
  * @param userJutsus - every owned jutsu, to tell which one is forgotten
  */
 export const useJutsuActions = (
@@ -25,6 +26,7 @@ export const useJutsuActions = (
 ) => {
   const utils = api.useUtils();
   const feedback = useMutationFeedback();
+  const evolution = useMutationFeedback();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const { prepareJutsuUpdate, updateJutsuRows } = useJutsuCacheUpdate();
   const flight = useSingleFlight();
@@ -35,7 +37,29 @@ export const useJutsuActions = (
     (...args: Args) => {
       if (flight.claim()) mutate(...args);
     };
-  const onSettled = () => flight.release();
+  const onSettled = async (_result: unknown, error: unknown) => {
+    if (error) await readAgain();
+    flight.release();
+  };
+
+  /** Without an answer it may have been done all the same. */
+  const readAgain = async () => {
+    const isReached = await utils.jutsu.getUserJutsus
+      .invalidate(undefined, undefined, { throwOnError: true })
+      .then(
+        () => true,
+        () => false,
+      );
+    // Each read that fails says so, and one is enough: the others are left for later.
+    const refetch = { refetchType: isReached ? "active" : "none" } as const;
+    await Promise.all([
+      utils.jutsu.getLoadouts.invalidate(undefined, refetch),
+      utils.jutsu.getEvolutions.invalidate(undefined, refetch),
+      utils.jutsu.getRecentTransfers.invalidate(undefined, refetch),
+      utils.jutsu.getUserReskins.invalidate(undefined, refetch),
+      isReached && updateUser(undefined, { revision: undefined }),
+    ]);
+  };
 
   /** Reskins change the names and pictures in every list, which the answers do not hold. */
   const refreshReskins = () =>
@@ -147,7 +171,7 @@ export const useJutsuActions = (
     ...MUTATION_OPTIONS,
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      feedback.report(data);
+      (data.success ? evolution : feedback).report(data);
       if (data.success) {
         await Promise.all([
           utils.jutsu.getUserJutsus.invalidate(),
@@ -185,7 +209,12 @@ export const useJutsuActions = (
     },
     evolve: { isPending: evolve.isPending, mutate: once(evolve.mutate) },
     feedback: feedback.feedback,
-    clearFeedback: feedback.clear,
+    /** An evolution that was done, whose jutsu is gone with its details. */
+    evolved: evolution.feedback,
+    clearFeedback: () => {
+      feedback.clear();
+      evolution.clear();
+    },
     /** One of them is saving; the loadout and the other actions wait for it. */
     isPending: [
       unequipAll,

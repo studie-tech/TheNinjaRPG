@@ -127,7 +127,7 @@ describe("everything else about a jutsu", () => {
     expect(damage?.text).toContain("Yours is Water");
     expect(damage?.text).toContain("+1 per level");
     expect(recoil?.text).toBe(
-      "Lasting damage on a fighter does not count. Piercing damage does not count",
+      "Damage over time does not count, unless it comes from the ground. Piercing damage does not count",
     );
   });
 });

@@ -57,9 +57,10 @@ export function JutsuList<T extends { jutsuId: string }>({
               {hasMore && index === sections.length - 1 && "+"}
             </span>
           </h2>
-          {/* Six in the classic column, three beside the details, four on phones; fewer with
-              large text. A tile pointed at or opened needs the room at the top for its edge. */}
-          <ul className="mb-[6px] grid grid-cols-[repeat(auto-fill,minmax(calc(70px*var(--font-scale,1)),1fr))] gap-x-[9px] gap-y-[10px] pt-[5px]">
+          {/* Six in the classic column, three beside the details, four on phones from 390px;
+              fewer with large text. A tile pointed at or opened needs the room at the top
+              for its edge. */}
+          <ul className="mb-[6px] grid grid-cols-[repeat(auto-fill,minmax(calc(74px*var(--font-scale,1)),1fr))] gap-x-[9px] gap-y-[10px] pt-[5px]">
             {rows.map((row) => (
               <li key={row.jutsuId} className="min-w-0">
                 {renderTile(row)}

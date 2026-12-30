@@ -396,8 +396,13 @@ export const jutsuRouter = createTRPCRouter({
         fromJutsuId: z.string(),
         toJutsuId: z.string(),
         transferLevels: z.number().int().min(1, "Must transfer at least 1 level"),
-        /** The price the player agreed to; without one any price is taken. */
-        expectedCost: z.number().int().min(0).optional(),
+        expectedCost: z
+          .number()
+          .int()
+          .min(0)
+          .describe(
+            "Reputation points the player agreed to pay, 0 for a free transfer. At another price nothing moves.",
+          ),
       }),
     )
     .output(
@@ -464,8 +469,10 @@ export const jutsuRouter = createTRPCRouter({
       const needsReputation = usedTransfers >= availFreeTransfers;
 
       const cost = needsReputation ? transferCost : 0;
-      if (input.expectedCost !== undefined && input.expectedCost !== cost)
-        return errorResponse("The price of this transfer changed. Look at it again.");
+      if (input.expectedCost !== cost)
+        return errorResponse(
+          `The price of this transfer is now ${cost} reputation points. Look at it again.`,
+        );
       if (user.reputationPoints < cost)
         return errorResponse("Not enough reputation points");
       // The transfer log is the free-transfer quota, so it is written first: a free

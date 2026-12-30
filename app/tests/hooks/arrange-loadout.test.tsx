@@ -320,6 +320,25 @@ it("leaves a list that is being read to its read, which then starts over", async
   await waitFor(() => expect(view.shown()).toEqual(replaced));
 });
 
+it("starts the first read of the loadouts over when a change was saved meanwhile", async () => {
+  const view = setup(accept);
+  const first = deferred<Loadout[]>();
+  let reads = 0;
+  view.client.removeQueries({ queryKey: keys.loadouts });
+  const observer = new QueryObserver(view.client, {
+    queryKey: keys.loadouts,
+    queryFn: () => (reads++ === 0 ? first.promise : view.stored.loadouts),
+  });
+  cleanups.push(observer.subscribe(() => {}));
+  view.stored.loadouts[0]!.jutsuIds = replaced.order;
+  await act(async () => {
+    await view.result.current.arrange(replace);
+  });
+  first.resolve([{ id: "main", name: "Main", jutsuIds: ["old"] }]);
+  await waitFor(() => expect(view.shown()).toEqual(replaced));
+  expect(reads).toBe(2);
+});
+
 it("keeps the profile of another active loadout and reads it again", async () => {
   const view = setup(accept);
   const user = {

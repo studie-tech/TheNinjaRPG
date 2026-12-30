@@ -510,6 +510,7 @@ describeWithDatabase("jutsu training queue", () => {
         fromJutsuId: "jutsu-a",
         toJutsuId: "jutsu-b",
         transferLevels: 1,
+        expectedCost: 0,
       }),
     ).toMatchObject({ success: false });
     expect(await readUserJutsu("jutsu-a")).toBeDefined();

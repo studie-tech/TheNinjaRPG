@@ -59,10 +59,11 @@ export const getMaxTransferLevels = (giver: TransferJutsu, receiver: TransferJut
   Math.max(0, Math.min(giver.level - 1, JUTSU_TRANSFER_MAX_LEVEL - receiver.level));
 
 /** What the next transfer costs in reputation, whatever number of levels it moves. */
-export const getJutsuTransferCost = (
-  { free, used }: Pick<ReturnType<typeof getJutsuTransferAllowance>, "free" | "used">,
-  isAlwaysFree: boolean,
-) => (isAlwaysFree || used < free ? 0 : JUTSU_TRANSFER_COST);
+export const getJutsuTransferCost = ({
+  free,
+  used,
+}: Pick<ReturnType<typeof getJutsuTransferAllowance>, "free" | "used">) =>
+  used < free ? 0 : JUTSU_TRANSFER_COST;
 
 type TransferJutsu = Pick<
   UserJutsuWithRelations,

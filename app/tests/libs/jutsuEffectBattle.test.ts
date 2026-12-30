@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "bun:test";
-import type { AttackTarget } from "@/drizzle/constants";
 import {
+  type AttackTarget,
+  SAGE_MODE_ACTIVATION_JUTSU_ID,
+  TEMPORAL_AP_DELTA,
+} from "@/drizzle/constants";
+import type { Jutsu } from "@/drizzle/schema";
+import {
+  availableUserActions,
   getActionPointCost,
   getActiveBasicActions,
   insertAction,
@@ -20,6 +26,7 @@ import {
   getActiveTargetEffects,
   getBattleGrid,
   getEffectiveMaxPool,
+  getHighestGenerals,
   getUserElementalSeal,
   isUserDisarmed,
   isUserImmobilized,
@@ -36,11 +43,13 @@ import { PreventTagTypes, type ZodAllTags } from "@/validators/combat";
 import {
   flatCombatStats,
   makeBattleUser,
+  makeBattleUserItem,
   makeCombatAction,
   makeCompleteBattle,
   makeEffect,
   makeJutsu,
   makeTag,
+  makeWeapon,
 } from "../setup/combat";
 import { makeSummonTemplate, TIGER } from "./combat/helpers/summon";
 
@@ -232,7 +241,7 @@ const FIELDS: Partial<Record<TagType, Record<string, unknown>>> = {
 const CHANCES =
   /prevent$|^(copy|disarm|elementalseal|mirror|puppet|seal|shield|stealth|stun|time.*|weakness)$/;
 
-/** Types this comparison cannot see; the tests below look at them one by one. */
+/** Types the comparison of reactions cannot see; the tests below time them one by one. */
 const ELSEWHERE: TagType[] = [
   "activatesagemode",
   "barrier",
@@ -312,6 +321,8 @@ describe("when an effect acts, as its notes say and as battles do it", () => {
       ),
     );
     for (const { place, rounds, instant } of cases) {
+      // Battles never read `instant` on the ground, so one look at it is enough there.
+      if (place === "ground" && instant && rounds !== 2) continue;
       // An effect that has to last cannot be stored without rounds.
       if (rounds === undefined && ["curse", "drain"].includes(type)) continue;
       // Tiles pass these on within a cast only, which has a test of its own.
@@ -326,13 +337,15 @@ describe("when an effect acts, as its notes say and as battles do it", () => {
         poolsOf(battle).join() !== poolsOf(quiet).join() ||
           reactionOf(battle) !== quietReaction(type, 0),
       ];
-      for (let round = 1; round <= 3; round += 1) {
+      // One round further than the effect lasts, or two where it never ends.
+      const looks = [1, 2, 3].slice(0, (rounds ?? 1) + 1);
+      for (const round of looks) {
         battle = nextRound(battle);
         acted.push(reactionOf(battle) !== quietReaction(type, round));
         battle = passTurns(battle);
       }
       const { notes, now, later } = promiseOf(tag, target);
-      const promised = [now, ...[1, 2, 3].map((round) => round <= later)];
+      const promised = [now, ...looks.map((round) => round <= later)];
       expect(
         { place, rounds, instant, notes, acts: acted },
         `${type}: ${notes}`,
@@ -358,34 +371,34 @@ describe("how hard the hits of lasting damage are", () => {
   const fullHit = lossOf(first, cast(makeBattle(), [plain]).newBattle);
 
   const cases: [number, Place, boolean, string, number[]][] = [
-    [0, "fighter", false, "Deals 150% of that", [150, 0]],
-    [1, "fighter", false, "In the next round \u00b7 Deals 60% of that", [0, 60, 0]],
+    [0, "fighter", false, "Hits at 150% power", [150, 0]],
+    [1, "fighter", false, "In the next round \u00b7 Hits at 60% power", [0, 60, 0]],
     [
       3,
       "fighter",
       false,
-      "In each of the next 3 rounds \u00b7 Each hit deals 60% of that",
+      "In each of the next 3 rounds \u00b7 Each hit at 60% power",
       [0, 60, 60, 60, 0],
     ],
     [
       1,
       "fighter",
       true,
-      "At once and in the next round \u00b7 Deals 150% of that at once, then 60%",
+      "At once and in the next round \u00b7 Hits at 150% power at once, then at 60%",
       [150, 60, 0],
     ],
     [
       1,
       "ground",
       false,
-      "At once and in the next round, on its tiles \u00b7 Each hit deals 150% of that",
+      "At once and in the next round, on the tiles it hits \u00b7 Each hit at 150% power",
       [150, 150, 0],
     ],
     [
       3,
       "ground",
       true,
-      "At once and in each of the next 3 rounds, on its tiles \u00b7 Each hit deals 150% of that",
+      "At once and in each of the next 3 rounds, on the tiles it hits \u00b7 Each hit at 150% power",
       [150, 150, 150, 150, 0],
     ],
   ];
@@ -394,6 +407,7 @@ describe("how hard the hits of lasting damage are", () => {
     (rounds, place, instant, notes, hits) => {
       const tag = makeTag("damage", {
         ...fields,
+        friendlyFire: "ENEMIES",
         residualModifier: 0.4,
         rounds,
         instant,
@@ -463,6 +477,42 @@ describe("effects that battles roll a chance for", () => {
   });
 });
 
+describe("effects that roll in every round", () => {
+  it("rob in each round after the cast", () => {
+    const rob = makeTag("rob", { power: 100, robPercentage: 10, rounds: 2 });
+    expect(rowOf(rob).notes).toEqual([
+      "10% of the money",
+      "In each of the next 2 rounds",
+    ]);
+    let { newBattle: battle } = cast(makeBattle(), [rob]);
+    const purses = [userOf(battle, "defender").money];
+    for (let round = 1; round <= 3; round += 1) {
+      battle = passTurns(nextRound(battle));
+      purses.push(userOf(battle, "defender").money);
+    }
+    expect(purses).toEqual([1000, 900, 810, 810]);
+  });
+
+  it("end the last stand with the first miss", () => {
+    const tag = makeTag("finalstand", { target: "SELF", power: 50, rounds: 5 });
+    expect(rowOf(tag).facts).toContain(
+      "The chance is rolled again with every action, and a miss ends it",
+    );
+    const stands = ({ usersEffects }: CompleteBattle) =>
+      usersEffects.some(({ type, rounds }) => type === "finalstand" && rounds !== 0);
+    const roll = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      let { newBattle: battle } = cast(makeBattle(), [tag]);
+      battle = passTurns(nextRound(battle));
+      expect(stands(battle)).toBe(true);
+      roll.mockReturnValue(0.9);
+      expect(stands(passTurns(battle))).toBe(false);
+    } finally {
+      roll.mockRestore();
+    }
+  });
+});
+
 describe("what an effect falls on", () => {
   it("never reaches the player with a tag for enemies only", () => {
     const tag = makeTag("increasedamagegiven", {
@@ -478,6 +528,10 @@ describe("what an effect falls on", () => {
     const { apReduction: _none, ...tag } = makeTag("stun", { power: 100, rounds: 2 });
     expect(rowOf(tag as ZodAllTags).notes).toEqual(["Does nothing in battle"]);
     expect(cast(makeBattle(), [tag as ZodAllTags]).newBattle.usersEffects).toEqual([]);
+    const zero = makeTag("stun", { power: 100, rounds: 2, apReduction: 0 });
+    expect(rowOf(zero).notes).toEqual(["Does nothing in battle"]);
+    const battle = nextRound(cast(makeBattle(), [zero]).newBattle);
+    expect(calcApReduction(battle, "defender")).toBe(0);
   });
 
   it("turns the caster's damage into the caster's shield, whoever carries consume", () => {
@@ -495,7 +549,7 @@ describe("what an effect falls on", () => {
   it("lets a status on a tile stop what lands there", () => {
     const guard = makeTag("stunprevent", { power: 100, rounds: 2 });
     expect(rowOf(guard, "GROUND").notes).toEqual([
-      "This round and the next 2, on its tiles",
+      "This round and the next 2, on the tiles it hits",
     ]);
     const stun = makeTag("stun", { power: 100, apReduction: 20, rounds: 2 });
     const { newBattle: battle } = cast(makeBattle(), [guard], { target: "GROUND" });
@@ -544,35 +598,873 @@ describe("what an effect falls on", () => {
   });
 });
 
-describe("what conversions of damage leave out", () => {
-  const hit = makeTag("damage", { power: 100, calculation: "static", rounds: 0 });
-  const healed = (effects: ZodAllTags[]) => {
-    const lifesteal = makeTag("lifesteal", { target: "SELF", power: 100, rounds: 3 });
-    const battle = nextRound(cast(makeBattle(), [lifesteal]).newBattle);
-    const start = structuredClone(battle);
-    const end = passTurns(nextRound(cast(battle, effects).newBattle));
-    return -lossOf(start, end, "attacker") / lossOf(start, end);
-  };
+/** Damage that lands with the cast, or with `rounds` in the rounds after it. */
+const hitOf = (type: "damage" | "pierce", fields: Record<string, unknown> = {}) =>
+  makeTag(type, {
+    power: 100,
+    calculation: "static",
+    generalTypes: ["Strength"],
+    rounds: 0,
+    ...fields,
+  } as never) as ZodAllTags;
 
-  it("caps their share and skips lasting damage on a fighter", () => {
-    const { facts } = rowOf(makeTag("lifesteal", { power: 100, rounds: 3 }));
-    expect(facts).toContain("Never more than 60% of a hit");
-    expect(facts).toContain("Lasting damage on a fighter does not count");
-    expect(healed([hit])).toBeCloseTo(0.6, 2);
-    expect(healed([{ ...hit, rounds: 1 }])).toBeCloseTo(0, 5);
+const rested = (battle: CompleteBattle) => {
+  for (const user of battle.usersState) user.actionPoints = 100;
+  return battle;
+};
+
+const shieldOf = (battle: CompleteBattle, id: string) =>
+  battle.usersEffects.reduce(
+    (sum, { type, targetId, power }) =>
+      type === "shield" && targetId === id ? sum + power : sum,
+    0,
+  );
+
+const HITS = ["direct", "over time", "piercing", "from the ground"] as const;
+
+/**
+ * What an effect on the attacker makes of one hit, in percent of its damage: the change of
+ * their own health, of the defender's health and of their shield.
+ */
+const conversionOf = (
+  effect: ZodAllTags,
+  role: "dealing" | "taking",
+  kind: (typeof HITS)[number],
+  fields: Record<string, unknown> = {},
+) => {
+  const [hitter, victim] =
+    role === "dealing" ? ["attacker", "defender"] : ["defender", "attacker"];
+  const isLater = kind === "over time" || kind === "from the ground";
+  const hit = hitOf(kind === "piercing" ? "pierce" : "damage", {
+    ...fields,
+    rounds: isLater ? 1 : 0,
+  });
+  const strike = (battle: CompleteBattle) => {
+    const target = kind === "from the ground" ? "GROUND" : "OPPONENT";
+    // Tiles are aimed at where the victim stands.
+    const at = victim === "attacker" ? ATTACKER : DEFENDER;
+    const action = makeCombatAction({ target, range: 3, effects: [hit] });
+    rested(battle);
+    insertAction({ battle, action, actorId: hitter, ...at, grid: GRID });
+    return applyEffects(battle, hitter, action).newBattle;
+  };
+  const outcomeOf = (effects: ZodAllTags[]) => {
+    let battle = makeBattle();
+    // What comes later has to be under way when the effect begins to count.
+    if (isLater) battle = strike(battle);
+    battle = nextRound(cast(rested(battle), effects).newBattle);
+    const start = structuredClone(battle);
+    const end = isLater ? passTurns(battle) : strike(battle);
+    return {
+      loss: { attacker: lossOf(start, end, "attacker"), defender: lossOf(start, end) },
+      shield: shieldOf(end, "attacker"),
+    };
+  };
+  const without = outcomeOf([]);
+  const damage = without.loss[victim as "attacker" | "defender"];
+  expect(damage).toBeGreaterThan(50);
+  const { loss, shield } = outcomeOf([effect]);
+  return [
+    without.loss.attacker - loss.attacker,
+    without.loss.defender - loss.defender,
+    shield,
+  ].map((change) => Math.round((change / damage) * 100));
+};
+
+describe("what an effect makes of damage, and of which", () => {
+  const cases: [TagType, "dealing" | "taking", number[]][] = [
+    // Own health, health of the other, own shield: for half of the damage.
+    ["absorb", "taking", [50, 0, 0]],
+    ["afterburn", "taking", [-50, 0, 0]],
+    ["parry", "taking", [50, -50, 0]],
+    ["reflect", "taking", [0, -50, 0]],
+    ["siphon", "taking", [0, 0, 50]],
+    ["diffuse", "taking", [50, 0, 0]],
+    ["increasedamagetaken", "taking", [-50, 0, 0]],
+    ["decreasedamagetaken", "taking", [50, 0, 0]],
+    ["consume", "dealing", [0, 0, 50]],
+    ["lifesteal", "dealing", [50, 0, 0]],
+    ["recoil", "dealing", [-50, 0, 0]],
+    ["increasedamagegiven", "dealing", [0, -50, 0]],
+    ["decreasedamagegiven", "dealing", [0, 50, 0]],
+  ];
+  const effectOf = (type: TagType, fields: Record<string, unknown> = {}) =>
+    makeTag(type, {
+      target: "SELF",
+      power: 50,
+      calculation: "percentage",
+      rounds: 5,
+      ...fields,
+    } as never) as ZodAllTags;
+
+  /** What the facts of piercing damage say of its own strength. */
+  const isUnchanged = rowOf(hitOf("pierce")).facts.includes(
+    "Effects that make fighters deal or take more or less damage do not change it",
+  );
+  const changesDamage = (type: string) =>
+    isUnchanged && /^(increase|decrease)damage(given|taken)$/.test(type);
+
+  it.each(cases)("%s", (type, role, outcome) => {
+    const facts = rowOf(effectOf(type)).facts.join();
+    const nothing = [0, 0, 0];
+    const expected = {
+      direct: outcome,
+      "over time": facts.includes("Damage over time does not count")
+        ? nothing
+        : outcome,
+      piercing:
+        facts.includes("Piercing damage does not count") || changesDamage(type)
+          ? nothing
+          : outcome,
+      "from the ground": outcome,
+    };
+    const seen = HITS.map((kind) => [kind, conversionOf(effectOf(type), role, kind)]);
+    expect(Object.fromEntries(seen)).toEqual(expected);
   });
 
-  it("skips piercing damage for recoil", () => {
-    expect(rowOf(makeTag("recoil", { rounds: 2 })).facts).toContain(
-      "Piercing damage does not count",
+  it.each(
+    cases.filter(([type]) =>
+      [
+        "absorb",
+        "afterburn",
+        "consume",
+        "lifesteal",
+        "recoil",
+        "reflect",
+        "siphon",
+      ].includes(type),
+    ),
+  )("%s, never more than its facts say", (type, role) => {
+    const full = effectOf(type, { power: 100 });
+    const cap = /Never more than (\d+)% of a hit/.exec(rowOf(full).facts.join())?.[1];
+    const most = conversionOf(full, role, "direct").map(Math.abs);
+    expect(Math.max(...most)).toBe(Number(cap ?? 100));
+  });
+
+  it("absorb into other pools has no limit of its own", () => {
+    const chakra = effectOf("absorb", { power: 100, poolsAffected: ["Chakra"] });
+    expect(rowOf(chakra).facts.join()).not.toContain("Never more");
+    const battle = nextRound(cast(makeBattle(), [chakra]).newBattle);
+    const after = cast(structuredClone(battle), [hitOf("damage")], {}, "defender");
+    const gain =
+      userOf(after.newBattle, "attacker").curChakra -
+      userOf(battle, "attacker").curChakra;
+    expect(gain / lossOf(battle, after.newBattle, "attacker")).toBeCloseTo(1, 1);
+    const both = effectOf("absorb", { poolsAffected: ["Chakra", "Health"] });
+    expect(rowOf(both).facts).toContain("Never more than 60% of a hit as health");
+  });
+
+  it.each([
+    ["absorb", "taking"],
+    ["reflect", "taking"],
+    ["lifesteal", "dealing"],
+    ["afterburn", "taking"],
+    ["parry", "taking"],
+    ["recoil", "dealing"],
+  ] as const)("%s, only from hits with its generals", (type, role) => {
+    const counts = (
+      generalTypes: string[],
+      kind: "direct" | "piercing",
+      used: string,
+    ) =>
+      conversionOf(effectOf(type, { generalTypes }), role, kind, {
+        generalTypes: [used],
+      }).some((change) => change !== 0);
+    const generals = ["Willpower", "Speed"];
+    const note = rowOf(effectOf(type, { generalTypes: generals })).notes.at(-1);
+    const isPiercingIn = counts(generals, "piercing", "Strength");
+    expect(note).toBe(
+      isPiercingIn
+        ? "Only from piercing hits and those that use Willpower or Speed"
+        : "Only from hits that use Willpower or Speed",
     );
-    const recoil = makeTag("recoil", { target: "SELF", power: 50, rounds: 3 });
-    const battle = nextRound(cast(makeBattle(), [recoil]).newBattle);
-    const pierce = makeTag("pierce", { power: 100, calculation: "static", rounds: 0 });
-    const lossWith = (effect: ZodAllTags) =>
-      lossOf(battle, cast(structuredClone(battle), [effect]).newBattle, "attacker");
-    expect(lossWith(hit)).toBeGreaterThan(0);
-    expect(lossWith(pierce)).toBe(0);
+    expect(counts(generals, "direct", "Strength")).toBe(false);
+    expect(counts(generals, "direct", "Speed")).toBe(true);
+    // The fighters here have Strength and Intelligence as their main generals.
+    expect(rowOf(effectOf(type, { generalTypes: ["Highest"] })).notes.at(-1)).toContain(
+      "that use one of your main generals",
+    );
+    expect(counts(["Highest"], "direct", "Strength")).toBe(true);
+    expect(counts(["Highest"], "direct", "Willpower")).toBe(false);
+    // All four leave out only what uses none.
+    const every = ["Strength", "Intelligence", "Willpower", "Speed"];
+    const row = rowOf(effectOf(type, { generalTypes: every }));
+    const hasNone = (kind: "direct" | "piercing") =>
+      conversionOf(effectOf(type, { generalTypes: every }), role, kind, {
+        generalTypes: [],
+      }).some((change) => change !== 0);
+    expect(row.notes.join()).not.toContain("Only from");
+    expect(row.facts).toContain(
+      isPiercingIn
+        ? "Hits that use no general count only when they pierce"
+        : "Hits that use no general do not count",
+    );
+    expect(hasNone("direct")).toBe(false);
+    expect(hasNone("piercing")).toBe(isPiercingIn);
+  });
+
+  it("vamp heals from the hit of its own cast", () => {
+    const vamp = makeTag("vamp", { power: 50, rounds: 0 });
+    const row = rowOf(vamp);
+    expect(fillJutsuSentence(row)).toBe("Heals you for 50% of the damage it deals");
+    expect(row.notes).toEqual([]);
+    expect(row.facts).toEqual([
+      "Damage in later rounds does not count",
+      "Never more than 60% of a hit",
+    ]);
+    const shareOf = (hit: ZodAllTags, power = 50) => {
+      const start = makeBattle();
+      const { newBattle } = cast(makeBattle(), [hit, { ...vamp, power }]);
+      const end = hit.rounds ? passTurns(nextRound(newBattle)) : newBattle;
+      return -lossOf(start, end, "attacker") / lossOf(start, end);
+    };
+    expect(shareOf(hitOf("damage"))).toBeCloseTo(0.5, 1);
+    expect(shareOf(hitOf("pierce"))).toBeCloseTo(0.5, 1);
+    expect(shareOf(hitOf("damage", { rounds: 1 }))).toBeCloseTo(0, 5);
+    expect(shareOf(hitOf("damage"), 100)).toBeCloseTo(0.6, 1);
+  });
+
+  it("diffuse does not put off a hit that would defeat", () => {
+    const diffuse = effectOf("diffuse");
+    expect(rowOf(diffuse).facts).toContain("A hit that would defeat is not put off");
+    const weak = fighters().map((user) => ({ ...user, curHealth: 60 }));
+    const { newBattle } = cast(makeBattle(weak), [diffuse]);
+    const after = cast(newBattle, [hitOf("damage")], {}, "defender").newBattle;
+    expect(userOf(after, "attacker").curHealth).toBe(0);
+  });
+});
+
+describe("a curse", () => {
+  const curse = makeTag("curse", { target: "SELF", power: 50, rounds: 2 });
+  /** The health a cursed attacker has gained once the curse is over. */
+  const gainAfter = (events: (battle: CompleteBattle) => CompleteBattle) => {
+    let battle = nextRound(cast(makeBattle(), [curse]).newBattle);
+    battle = cast(battle, [hitOf("damage")]).newBattle;
+    const dealt = lossOf(makeBattle(), battle);
+    battle = events(rested(battle));
+    for (let round = 0; round < 2; round += 1) battle = passTurns(nextRound(battle));
+    return -lossOf(makeBattle(), battle, "attacker") / dealt;
+  };
+
+  it("heals half of what it stored, but not when it is removed early", () => {
+    expect(fillJutsuSentence(rowOf(curse))).toBe(
+      "Stores 50% of the damage you deal and take, and heals half of it at the end",
+    );
+    expect(rowOf(curse).facts).toContain("Removed early, it does not heal");
+    expect(gainAfter((battle) => battle)).toBeCloseTo(0.25, 2);
+    const clear = makeTag("clear", { power: 100, rounds: 0 });
+    const cleared = gainAfter(
+      (battle) => cast(battle, [clear], {}, "defender").newBattle,
+    );
+    expect(cleared).toBeCloseTo(0, 5);
+  });
+
+  it("lets absorb and vamp do nothing meanwhile", () => {
+    expect(rowOf(curse).facts).toContain("Absorb and vamp do nothing meanwhile");
+    const absorb = makeTag("absorb", { target: "SELF", power: 50, rounds: 3 });
+    const vamp = makeTag("vamp", { power: 50, rounds: 0 });
+    const gains = [[], [curse]].map((effects) => {
+      const opening = cast(makeBattle(), [absorb, ...effects]).newBattle;
+      const battle = nextRound(opening);
+      const struck = cast(battle, [hitOf("damage")], {}, "defender").newBattle;
+      const vamped = cast(rested(structuredClone(struck)), [hitOf("damage"), vamp]);
+      return [
+        lossOf(battle, struck, "attacker"),
+        lossOf(struck, vamped.newBattle, "attacker"),
+      ];
+    });
+    const [[lossFree = 0, vampFree = 0] = [], [lossCursed = 0, vampCursed = 0] = []] =
+      gains;
+    expect(lossCursed).toBeGreaterThan(lossFree * 1.5);
+    expect(vampFree).toBeLessThan(0);
+    expect(vampCursed).toBe(0);
+  });
+});
+
+describe("which way an effect works, as its sentence says and as battles do it", () => {
+  /** What an exchange costs the defender, or gives them. */
+  const change = (
+    battle: CompleteBattle,
+    effects: ZodAllTags[],
+    actorId: string,
+    key: "curHealth" | "enmity",
+    id: string,
+  ) => {
+    const after = cast(rested(structuredClone(battle)), effects, {}, actorId).newBattle;
+    return (userOf(after, id)[key] ?? 0) - (userOf(battle, id)[key] ?? 0);
+  };
+  const formula = hitOf("damage", { power: 20, calculation: "formula" });
+  const heal = makeTag("heal", {
+    target: "SELF",
+    power: 5,
+    calculation: "static",
+    rounds: 0,
+  });
+  const dealt = (battle: CompleteBattle) =>
+    -change(battle, [formula], "defender", "curHealth", "attacker");
+  const basicAttackOf = (battle: CompleteBattle) =>
+    getActiveBasicActions(battle, userOf(battle, "defender")).basicAttack;
+  const costly = makeCombatAction({ actionCostPerc: 60, chakraCost: 100 });
+
+  /** What each sentence is about, measured on the defender it speaks of. */
+  const cases: [
+    TagType,
+    Record<string, unknown>,
+    (battle: CompleteBattle) => number,
+  ][] = [
+    ["increasedamagegiven", {}, dealt],
+    ["decreasedamagegiven", {}, dealt],
+    ...(["increasedamagetaken", "decreasedamagetaken"] as const).map(
+      (type): (typeof cases)[number] => [
+        type,
+        {},
+        (battle) => -change(battle, [formula], "attacker", "curHealth", "defender"),
+      ],
+    ),
+    ...(["increaseheal", "decreaseheal"] as const).map(
+      (type): (typeof cases)[number] => [
+        type,
+        {},
+        (battle) => change(battle, [heal], "defender", "curHealth", "defender"),
+      ],
+    ),
+    ["increasestat", { direction: "offence" }, dealt],
+    ["decreasestat", { direction: "offence" }, dealt],
+    ["increasepotency", { affectedTag: ["damage"] }, dealt],
+    ["decreasepotency", { affectedTag: ["damage"] }, dealt],
+    ...(["increasemastery", "decreasemastery"] as const).map(
+      (type): (typeof cases)[number] => [
+        type,
+        { masteryTypes: ["Ninjutsu"] },
+        (battle) =>
+          userOf(passTurns(structuredClone(battle)), "defender").ninjutsuMastery,
+      ],
+    ),
+    ...(["increasemaxpools", "decreasemaxpools"] as const).map(
+      (type): (typeof cases)[number] => [
+        type,
+        { poolsAffected: ["Health"] },
+        (battle) =>
+          getEffectiveMaxPool(
+            userOf(battle, "defender"),
+            battle.usersEffects,
+            "Health",
+          ),
+      ],
+    ),
+    ...(["increasepoolcost", "decreasepoolcost"] as const).map(
+      (type): (typeof cases)[number] => [
+        type,
+        { poolsAffected: ["Chakra"] },
+        (battle) =>
+          calcPoolCost(costly, battle.usersEffects, userOf(battle, "defender")).cpCost,
+      ],
+    ),
+    [
+      "increaserange",
+      { actionsAffected: ["basicAttack"] },
+      (battle) => basicAttackOf(battle).range,
+    ],
+    [
+      "increasecooldown",
+      { actionsAffected: ["basicAttack"] },
+      (battle) => basicAttackOf(battle).cooldown,
+    ],
+    [
+      "decreasecooldown",
+      { actionsAffected: ["clear"] },
+      (battle) =>
+        getActiveBasicActions(battle, userOf(battle, "defender")).basicClear.cooldown,
+    ],
+    ...(["timedilation", "timecompression"] as const).map(
+      (type): (typeof cases)[number] => [
+        type,
+        { power: 100 },
+        (battle) => getActionPointCost("defender", battle, costly),
+      ],
+    ),
+    ...(["increaseaggro", "decreaseaggro"] as const).flatMap(
+      (type): (typeof cases)[number][] => [
+        [
+          type,
+          { aggroMode: "GENERATION" },
+          (battle) => change(battle, [formula], "defender", "enmity", "defender"),
+        ],
+        [
+          type,
+          { aggroMode: "ENMITY" },
+          (battle) => userOf(battle, "defender").enmity ?? 0,
+        ],
+      ],
+    ),
+  ];
+
+  it.each(cases)("%s %j", (type, fields, measure) => {
+    const isBasic = "actionsAffected" in fields;
+    const tag = makeTag(type, {
+      target: "INHERIT",
+      power: isBasic ? 1 : 20,
+      calculation: isBasic ? "static" : "percentage",
+      rounds: 3,
+      ...fields,
+    } as never) as ZodAllTags;
+    const isUp = /\b(more|Raises|Strengthens)\b/.test(rowOf(tag).sentence);
+    for (const target of ["INHERIT", "SELF"] as const) {
+      const { sentence } = rowOf({ ...tag, target } as ZodAllTags);
+      expect(/\b(more|Raises|Strengthens)\b/.test(sentence)).toBe(isUp);
+      expect(/\b(less|Lowers|Weakens)\b/.test(sentence)).toBe(!isUp);
+    }
+    const after = (effects: ZodAllTags[]) =>
+      measure(nextRound(cast(makeBattle(), effects).newBattle));
+    expect(Math.sign(after([tag]) - after([]))).toBe(isUp ? 1 : -1);
+  });
+
+  it("changes the action points of jutsu alone", () => {
+    const tag = makeTag("timecompression", { power: 100, rounds: 2 });
+    expect(rowOf(tag).facts).toContain("Not for basic actions and items");
+    const battle = nextRound(cast(makeBattle(), [tag]).newBattle);
+    const costOf = (type: CombatAction["type"]) =>
+      getActionPointCost("defender", battle, { ...costly, type }) - 60;
+    expect([costOf("jutsu"), costOf("basic"), costOf("item")]).toEqual([
+      TEMPORAL_AP_DELTA,
+      0,
+      0,
+    ]);
+  });
+
+  it("strengthens jutsu, but not the one that says so", () => {
+    const tag = makeTag("increasepotency", {
+      target: "SELF",
+      power: 50,
+      calculation: "percentage",
+      affectedTag: ["damage"],
+      rounds: 2,
+    });
+    expect(rowOf(tag).facts).toContain("Not for this jutsu itself");
+    const lossWith = (effects: ZodAllTags[]) =>
+      lossOf(makeBattle(), cast(makeBattle(), effects).newBattle);
+    expect(lossWith([tag, formula])).toBe(lossWith([formula]));
+    const instant = { ...tag, instant: true };
+    expect(rowOf(instant).facts).not.toContain("Not for this jutsu itself");
+    expect(lossWith([instant, formula])).toBeGreaterThan(lossWith([formula]));
+  });
+
+  it("deals more damage to a weak fighter, and none more with a factor of one", () => {
+    const weakness = (dmgModifier: number) =>
+      makeTag("weakness", { power: 100, rounds: 2, elements: ["Fire"], dmgModifier });
+    expect(fillJutsuSentence(rowOf(weakness(2)))).toBe(
+      "100% chance that certain hits deal the target 2 times the damage",
+    );
+    expect(rowOf(weakness(1)).sentence).toBe("Does nothing in battle");
+    const lossWith = (effects: ZodAllTags[], type: "damage" | "pierce" = "damage") => {
+      const battle = nextRound(cast(makeBattle(), effects).newBattle);
+      const hit = hitOf(type, { elements: ["Fire"] });
+      return lossOf(battle, cast(structuredClone(battle), [hit]).newBattle);
+    };
+    const plain = lossWith([]);
+    expect(lossWith([weakness(2)]) / plain).toBeCloseTo(2, 2);
+    expect(lossWith([weakness(1)])).toBe(plain);
+    expect(lossWith([weakness(2)], "pierce") / lossWith([], "pierce")).toBeCloseTo(2);
+  });
+});
+
+describe("what a protection stops", () => {
+  const rounds = { rounds: 3 };
+  const buff = makeTag("increasestat", { ...rounds, direction: "offence", power: 10 });
+  const debuff = makeTag("decreasestat", {
+    ...rounds,
+    direction: "offence",
+    power: 10,
+  });
+  const sure = { power: 100, ...rounds };
+  const cases: [TagType, ZodAllTags][] = [
+    ["buffprevent", buff],
+    ["debuffprevent", debuff],
+    ["clearprevent", makeTag("clear", sure)],
+    ["cleanseprevent", makeTag("cleanse", sure)],
+    ["fleeprevent", makeTag("flee", sure)],
+    ["healprevent", makeTag("heal", { power: 5, calculation: "static", rounds: 0 })],
+    ["moveprevent", makeTag("redirection", { power: 2, direction: "push", rounds: 0 })],
+    ["onehitkillprevent", makeTag("onehitkill", { ...sure, rounds: 0 })],
+    ["robprevent", makeTag("rob", { power: 100, robPercentage: 10, rounds: 0 })],
+    ["sealprevent", makeTag("seal", sure)],
+    ["stunprevent", makeTag("stun", { ...sure, apReduction: 20 })],
+  ];
+  const stateOf = (battle: CompleteBattle, added: string) => {
+    const user = userOf(battle, "defender");
+    return JSON.stringify([
+      [user.curHealth, user.longitude, user.latitude, user.money, user.fledBattle],
+      // What the protected fighter has beside the protection itself.
+      battle.usersEffects.flatMap(({ type, rounds: left }) =>
+        type === added || left === 0 ? [] : [type],
+      ),
+    ]);
+  };
+
+  it.each(cases)("%s", (type, threat) => {
+    const protection = makeTag(type as "stunprevent", { power: 100, rounds: 4 });
+    const outcome = (opening: ZodAllTags[], effects: ZodAllTags[]) => {
+      const battle = nextRound(
+        cast(makeBattle(), [buff, debuff, ...opening]).newBattle,
+      );
+      return stateOf(cast(rested(battle), effects).newBattle, type);
+    };
+    expect(outcome([], [threat])).not.toBe(outcome([], []));
+    expect(outcome([protection], [threat])).toBe(outcome([protection], []));
+  });
+});
+
+describe("an immunity", () => {
+  it("keeps an effect off from the cast on", () => {
+    const immunity = makeTag("immunity", {
+      target: "INHERIT",
+      blocks: "stunprevent",
+      rounds: 1,
+    });
+    expect(rowOf(immunity).sentence).toBe(
+      "New stun prevention has no effect on the target",
+    );
+    expect(rowOf(immunity).notes).toEqual(["This round and the next"]);
+    const blocked = makeTag("stunprevent", { power: 100, rounds: 4 });
+    const other = makeTag("healprevent", { power: 100, rounds: 4 });
+    let battle = cast(makeBattle(), [immunity]).newBattle;
+    const seen = [0, 1, 2].map((round) => {
+      if (round > 0) battle = passTurns(nextRound(battle));
+      const { newBattle } = cast(rested(structuredClone(battle)), [blocked, other]);
+      return ["stunprevent", "healprevent"].map((prevent) =>
+        newBattle.usersEffects.some(({ type }) => type === prevent),
+      );
+    });
+    expect(seen).toEqual([
+      [false, true],
+      [false, true],
+      [true, true],
+    ]);
+  });
+});
+
+describe("what a fighter can still do", () => {
+  const ITEM = "smoke";
+  const jutsus = {
+    plain: makeJutsu({ id: "plain" }),
+    weapon: makeJutsu({ id: "weapon", jutsuWeapon: "SWORD" }),
+    elemental: makeJutsu({
+      id: "elemental",
+      actionCostPerc: 60,
+      elementClassification: "Fire",
+    }),
+    cheap: makeJutsu({
+      id: "cheap",
+      actionCostPerc: 40,
+      elementClassification: "Fire",
+    }),
+    summoning: makeJutsu({ id: "summoning", effects: [makeTag("summon", {})] }),
+    extra: makeJutsu({ id: "extra" }),
+  };
+  const own = Object.keys(jutsus).filter((id) => id !== "extra");
+  const armed = (effects: ZodAllTags[]) => {
+    const battle = makeBattle();
+    battle.extraState.jutsus = jutsus as Record<string, Jutsu>;
+    battle.extraState.items = {
+      [ITEM]: makeWeapon({ id: ITEM, itemType: "CONSUMABLE" }),
+    };
+    const user = userOf(battle, "attacker");
+    user.jutsus = own.map((jutsuId) => ({
+      id: jutsuId,
+      jutsuId,
+      level: 1,
+      equipped: true,
+    })) as unknown as BattleUserState["jutsus"];
+    user.items = [makeBattleUserItem({ id: ITEM, itemId: ITEM })];
+    return cast(battle, effects).newBattle;
+  };
+  const actionsOf = (battle: CompleteBattle) => {
+    const actions = availableUserActions(battle, "attacker");
+    return {
+      basic: actions.flatMap(({ type, id }) => (type === "basic" ? [id] : [])),
+      jutsu: actions.flatMap(({ type, id }) => (type === "jutsu" ? [id] : [])),
+      items: actions.filter(({ type }) => type === "item").length,
+    };
+  };
+  const free = actionsOf(nextRound(armed([])));
+
+  it("has every action without an effect", () => {
+    expect(free.jutsu.sort()).toEqual([...own].sort());
+    expect(free.items).toBe(1);
+  });
+
+  it.each([
+    ["disarm", ["weapon"], "{n} chance to disarm you"],
+    [
+      "elementalseal",
+      ["elemental"],
+      "{n} chance that you cannot use elemental jutsu that cost 60 AP",
+    ],
+    ["summonprevent", ["summoning"], "{n} chance that you cannot summon"],
+  ] as const)("%s takes away %j", (type, lost, sentence) => {
+    const tag = makeTag(type, { target: "SELF", power: 100, rounds: 1 });
+    expect(rowOf(tag).sentence).toBe(sentence);
+    const { jutsu, items } = actionsOf(nextRound(armed([tag])));
+    expect(free.jutsu.filter((id) => !jutsu.includes(id))).toEqual([...lost]);
+    expect(items).toBe(1);
+  });
+
+  it("moves, uses items and ends the turn while hidden, and no more", () => {
+    const tag = makeTag("stealth", { target: "SELF", power: 100, rounds: 1 });
+    expect(rowOf(tag).facts).toContain(
+      "A hidden fighter can only move, use items, and end the turn",
+    );
+    expect(actionsOf(nextRound(armed([tag])))).toEqual({
+      // Replacement is a way to move.
+      basic: ["move", "replacementTechnique", "wait"],
+      jutsu: [],
+      items: 1,
+    });
+  });
+
+  it("does not move while held in place", () => {
+    const tag = makeTag("moveprevent", { target: "SELF", power: 100, rounds: 1 });
+    const { basic, jutsu } = actionsOf(nextRound(armed([tag])));
+    expect(basic).not.toContain("move");
+    expect(jutsu).toHaveLength(free.jutsu.length);
+  });
+
+  it("has the jutsu given to them from the cast on", () => {
+    const tag = makeTag("injectjutsus", {
+      target: "SELF",
+      jutsuIds: ["extra"],
+      rounds: 1,
+    });
+    expect(rowOf(tag).sentence).toBe("Gives you 1 more jutsu to use");
+    expect(rowOf(tag).notes).toEqual(["This round and the next"]);
+    let battle = armed([tag]);
+    const has = [0, 1, 2].map((round) => {
+      if (round > 0) battle = passTurns(nextRound(battle));
+      return actionsOf(battle).jutsu.includes("extra");
+    });
+    expect(has).toEqual([true, true, false]);
+  });
+
+  it("enters sage mode with the cast", () => {
+    const tag = makeTag("activatesagemode", { target: "SELF" });
+    expect(rowOf(tag)).toMatchObject({ sentence: "Puts you in sage mode", notes: [] });
+    const battle = makeBattle();
+    battle.extraState.sageModes = {
+      sage: { effects: [], activationRounds: 2, chakraCostPerc: 0, staminaCostPerc: 0 },
+    } as unknown as CompleteBattle["extraState"]["sageModes"];
+    Object.assign(userOf(battle, "attacker"), {
+      sageModeId: "sage",
+      sageMasteryExperience: 0,
+    });
+    const { newBattle } = cast(battle, [tag], { id: SAGE_MODE_ACTIVATION_JUTSU_ID });
+    expect(userOf(newBattle, "attacker").sageModeActivated).toBeTruthy();
+  });
+});
+
+describe("where fighters end up", () => {
+  const FAR = { longitude: 5, latitude: 2 };
+  const spread = () =>
+    makeBattle(
+      fighters().map((user) =>
+        user.userId === "defender" ? { ...user, ...FAR } : user,
+      ),
+    );
+  /** The columns of the attacker and the defender, who share a row. */
+  const columnsAfter = (effect: ZodAllTags, target: AttackTarget, at = FAR) => {
+    const battle = spread();
+    const action = makeCombatAction({ target, range: 4, effects: [effect] });
+    insertAction({ battle, action, actorId: "attacker", ...at, grid: GRID });
+    const after = applyEffects(battle, "attacker", action).newBattle;
+    return ["attacker", "defender"].map((id) => userOf(after, id).longitude);
+  };
+  const redirect = (direction: "pull" | "push", power: number) =>
+    makeTag("redirection", { direction, power, rounds: 0 });
+
+  it.each([
+    ["pull", 1, "Pulls the target closer by up to 1 tiles", [2, 4]],
+    ["pull", 9, "Pulls the target closer by up to 9 tiles", [2, 3]],
+    ["push", 1, "Pushes the target away by up to 1 tiles", [2, 6]],
+  ] as const)("redirection, %s %s", (direction, power, sentence, columns) => {
+    const tag = redirect(direction, power);
+    expect(fillJutsuSentence(rowOf(tag))).toBe(sentence);
+    expect(rowOf(tag).notes).toEqual([]);
+    expect(columnsAfter(tag, "OPPONENT")).toEqual([...columns]);
+  });
+
+  it("swap", () => {
+    const tag = makeTag("swap", { power: 100, rounds: 0 });
+    expect(rowOf(tag).sentence).toBe("{n} chance to swap places with the target");
+    expect(columnsAfter(tag, "OPPONENT")).toEqual([5, 2]);
+  });
+
+  it("move", () => {
+    const tag = makeTag("move", { rounds: 0 });
+    expect(rowOf(tag, "EMPTY_GROUND").sentence).toBe(
+      "Moves you across the battlefield",
+    );
+    const at = { longitude: 3, latitude: 2 };
+    expect(columnsAfter(tag, "EMPTY_GROUND", at)).toEqual([3, 5]);
+  });
+
+  it("a barrier between them holds back hits of others", () => {
+    const barrier = makeTag("barrier", {
+      power: 50,
+      curHealth: 1500,
+      maxHealth: 1500,
+      absorbPercentage: 75,
+      rounds: 1,
+    });
+    expect(rowOf(barrier, "EMPTY_GROUND").notes).toEqual([
+      "1,500 health",
+      "Absorbs 75% of others' hits through it",
+      "This round and the next",
+    ]);
+    const raise = (battle: CompleteBattle) => {
+      const action = makeCombatAction({
+        target: "EMPTY_GROUND",
+        range: 4,
+        effects: [barrier],
+      });
+      const at = { longitude: 3, latitude: 2 };
+      insertAction({ battle, action, actorId: "attacker", ...at, grid: GRID });
+      return applyEffects(battle, "attacker", action).newBattle;
+    };
+    const walled = raise(spread());
+    expect(walled.groundEffects).toMatchObject([{ curHealth: 1500 }]);
+    /** What the victim loses to a hit, or a round later to one that lasts. */
+    const lossBy = (
+      actorId: string,
+      victim: string,
+      from: CompleteBattle,
+      target: AttackTarget = "OPPONENT",
+      rounds = 0,
+      then = (struck: CompleteBattle) => struck,
+    ) => {
+      const hitting = structuredClone(from);
+      const hit = makeCombatAction({
+        target,
+        range: 4,
+        effects: [hitOf("damage", { rounds })],
+      });
+      const { longitude, latitude } = userOf(hitting, victim);
+      insertAction({
+        battle: hitting,
+        action: hit,
+        actorId,
+        longitude,
+        latitude,
+        grid: GRID,
+      });
+      const struck = applyEffects(hitting, actorId, hit).newBattle;
+      if (rounds === 0) return lossOf(from, struck, victim);
+      const later = structuredClone(nextRound(then(struck)));
+      return lossOf(later, passTurns(structuredClone(later)), victim);
+    };
+    const open = lossBy("defender", "attacker", spread());
+    expect(lossBy("defender", "attacker", walled) / open).toBeCloseTo(0.25, 2);
+    expect(lossBy("attacker", "defender", walled) / open).toBeCloseTo(1, 2);
+    expect(rowOf(barrier, "EMPTY_GROUND").facts).toContain(
+      "Damage over time goes through it, as does damage from the ground that was there before",
+    );
+    const lasting = [spread(), walled].map((from) =>
+      lossBy("defender", "attacker", from, "OPPONENT", 1),
+    );
+    expect(lasting[1]).toBe(lasting[0]!);
+    const grounded = [spread(), walled].map((from) =>
+      lossBy("defender", "attacker", from, "GROUND", 1),
+    );
+    expect(grounded[1]! / grounded[0]!).toBeCloseTo(0.25, 2);
+    expect(lossBy("defender", "attacker", spread(), "GROUND", 1, raise)).toBe(
+      grounded[0]!,
+    );
+    const isThere = [walled, nextRound(structuredClone(walled))].map(
+      ({ groundEffects }) => groundEffects.length,
+    );
+    expect(isThere).toEqual([1, 1]);
+    const ended = nextRound(nextRound(structuredClone(walled)));
+    expect(ended.groundEffects).toEqual([]);
+  });
+});
+
+describe("whom an effect on the ground takes", () => {
+  it.each([
+    ["FRIENDLY", "Each ally takes 30% more damage", "Hits each ally", ["attacker"]],
+    ["ENEMIES", "Each opponent takes 30% more damage", undefined, ["defender"]],
+    [
+      "ALL",
+      "Everyone takes 30% more damage",
+      "Hits everyone",
+      ["attacker", "defender"],
+    ],
+  ] as const)("%s", (friendlyFire, sentence, note, expected) => {
+    const status = makeTag("increasedamagetaken", {
+      friendlyFire,
+      power: 30,
+      rounds: 2,
+    });
+    expect(fillJutsuSentence(rowOf(status, "GROUND"))).toBe(sentence);
+    const isAlly = friendlyFire === "FRIENDLY";
+    expect(rowOf(status, "GROUND").facts.includes("You count as an ally")).toBe(isAlly);
+    const damage = hitOf("damage", { friendlyFire });
+    const notes = rowOf(damage, "GROUND").notes;
+    expect(notes.find((text) => text.startsWith("Hits"))).toBe(note);
+    // A circle around the defender covers the attacker beside them.
+    const area = { target: "GROUND", method: "AOE_CIRCLE_SPAWN" } as const;
+    const { newBattle } = cast(makeBattle(), [damage], area);
+    const hit = ["attacker", "defender"].filter(
+      (id) => lossOf(makeBattle(), newBattle, id) > 0,
+    );
+    expect(hit).toEqual([...expected]);
+  });
+});
+
+describe("the main generals", () => {
+  it("are the chosen ones, or else the highest", () => {
+    const damage = hitOf("damage", {
+      calculation: "formula",
+      generalTypes: ["Highest"],
+    });
+    expect(rowOf(damage).notes).toEqual(["Scales with your two main generals"]);
+    expect(rowOf(damage).facts).toContain(
+      "The main generals are the two chosen in the battle settings, or else the highest",
+    );
+    const stats = { strength: 40, intelligence: 30, willpower: 20, speed: 10 };
+    expect(getHighestGenerals(stats)).toEqual(["strength", "intelligence"]);
+    const chosen = { preferredGeneral1: "Speed", preferredGeneral2: "Willpower" };
+    expect(getHighestGenerals({ ...stats, ...chosen })).toEqual(["speed", "willpower"]);
+  });
+
+  it("change twice when they are named as well", () => {
+    const change = (generalTypes: string[]) => {
+      const tag = makeTag("decreasestat", {
+        power: 10,
+        calculation: "percentage",
+        direction: "none",
+        generalTypes,
+        rounds: 2,
+      } as never) as ZodAllTags;
+      const user = userOf(makeBattle(), "defender");
+      // Battles store what a decrease takes as a negative strength.
+      adjustStats({ ...makeEffect("decreasestat", tag as never), power: -10 }, user);
+      const { strength, intelligence, willpower, speed } = user;
+      return {
+        text: fillJutsuSentence(rowOf(tag)),
+        generals: [strength, intelligence, willpower, speed],
+      };
+    };
+    // The fighters here have Strength and Intelligence as their main generals.
+    const every = ["Strength", "Intelligence", "Willpower", "Speed"];
+    expect(change([...every, "Highest"])).toEqual({
+      text: "Lowers the target's generals by 10%, the two main ones twice",
+      generals: [80, 80, 90, 90],
+    });
+    expect(change(["Strength", "Highest"])).toEqual({
+      text: "Lowers the target's Strength and two main generals by 10%",
+      generals: [80, 90, 100, 100],
+    });
+    expect(change(["Highest"])).toMatchObject({
+      generals: [90, 90, 100, 100],
+    });
   });
 });
 
@@ -735,30 +1627,6 @@ describe("which pools and stats an effect moves", () => {
     ]);
   });
 
-  it("raise the two highest generals of whoever has the effect", () => {
-    const tag = makeTag("increasestat", {
-      target: "SELF",
-      power: 10,
-      direction: "offence",
-      generalTypes: ["Speed", "Highest"],
-      rounds: 2,
-    });
-    expect(fillJutsuSentence(rowOf(tag))).toBe(
-      "Raises your offence, Speed, and two highest generals by 10%",
-    );
-    const attacker = { highestGenerals: ["strength", "willpower"] } as const;
-    const user = {
-      ...userOf(makeBattle(), "attacker"),
-      ...structuredClone(attacker),
-    } as unknown as BattleUserState;
-    const effect = makeEffect("increasestat", tag, { targetId: "attacker" });
-    adjustStats({ ...effect, isNew: false, castThisRound: false } as never, user);
-    const { offence, defence, strength, intelligence, willpower, speed } = user;
-    expect([offence, defence, strength, intelligence, willpower, speed]).toEqual([
-      110, 100, 110, 100, 110, 110,
-    ]);
-  });
-
   it("raise the masteries they name", () => {
     const masteryTypes = ["Ninjutsu", "Sage"] as const;
     const tag = makeTag("increasemastery", {
@@ -842,14 +1710,23 @@ describe("creatures", () => {
     expect((copy?.offence ?? 0) / (copy?.defence ?? 1)).toBeGreaterThan(4);
   });
 
-  it("stay for the round of the cast and all their rounds", () => {
-    let battle = call(tag, 50, 100);
-    const isThere = [!!creatureOf(battle)];
-    for (let round = 1; round <= 3; round += 1) {
-      battle = nextRound(battle);
-      isThere.push(!!creatureOf(battle));
-      battle = passTurns(battle);
-    }
-    expect(isThere).toEqual([true, true, true, false]);
-  });
+  it.each([
+    ["summon", tag],
+    ["clone", makeTag("clone", { power: 40, rounds: 2 })],
+  ] as const)(
+    "stay for the round of the cast and all their rounds: %s",
+    (_type, effect) => {
+      expect(rowOf(effect, "EMPTY_GROUND").notes.at(-1)).toBe(
+        "This round and the next 2",
+      );
+      let battle = call(effect, 50, 100);
+      const isThere = [!!creatureOf(battle)];
+      for (let round = 1; round <= 3; round += 1) {
+        battle = nextRound(battle);
+        isThere.push(!!creatureOf(battle));
+        battle = passTurns(battle);
+      }
+      expect(isThere).toEqual([true, true, true, false]);
+    },
+  );
 });

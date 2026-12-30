@@ -5,7 +5,6 @@ import { useState } from "react";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
-import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import { JutsuBarStatus } from "@/layout/jutsus/JutsuBarStatus";
 import type { JutsuMenu } from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuLimits } from "@/layout/jutsus/JutsuLimits";
@@ -22,7 +21,8 @@ import { cn } from "@/libs/shadui";
 export function JutsuActionBar({
   equipped,
   loadout,
-  training,
+  refusal,
+  outcome,
   choice,
   serverNow,
   locks,
@@ -37,7 +37,6 @@ export function JutsuActionBar({
   equipped: UserJutsuWithRelations[];
   /** Counts every equipped jutsu, also hidden ones, which take a place as well. */
   loadout: JutsuLoadoutControl;
-  training: Pick<JutsuTraining, "outcome">;
   choice: JutsuPlaceChoice;
   serverNow: number;
   locks: JutsuLocks | undefined;
@@ -50,7 +49,7 @@ export function JutsuActionBar({
   /** Undefined where the page shows it in its title row. */
   loadoutSelector: React.ReactNode;
   menu: React.ReactNode;
-}) {
+} & Pick<React.ComponentProps<typeof JutsuBarStatus>, "refusal" | "outcome">) {
   const [pinnedLimit, setPinnedLimit] = useState<string | null>(null);
   const [pointedLimit, setPointedLimit] = useState<string | null>(null);
   const markedLimit = pointedLimit ?? pinnedLimit;
@@ -75,10 +74,10 @@ export function JutsuActionBar({
         <div className="min-w-0 flex-1">
           <JutsuBarStatus
             loadout={loadout}
-            training={training}
+            refusal={refusal}
+            outcome={outcome}
             chosen={choice.row}
             targets={equipped}
-            openId={openId}
           />
         </div>
         {choice.row ? (

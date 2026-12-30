@@ -23,7 +23,7 @@ export const useLearnableJutsu = ({
   userData: NonNullable<UserWithRelations>;
   /** Undefined until they are read. */
   userItems: UserItemWithItem[] | undefined;
-  /** What the first page opens with; undefined until it is known. */
+  /** What the first page opens with, as it stands now; undefined until it is known. */
   priorities: JutsuPriorities | undefined;
 }) => {
   const isShown = view.mode === "learn";
@@ -50,6 +50,13 @@ export const useLearnableJutsu = ({
   // A row that moved between two reads can arrive on both pages.
   const jutsus = pages && uniqueJutsus(pages.flatMap((page) => page.data));
   const { values, debounced } = view.filter.cf;
+  // The opening ones come first; one marked since then stands on its usual page.
+  const loadedIds = new Set(jutsus?.map(({ id }) => id));
+  const hasFavorites =
+    loadedIds.size >= (input.favoriteIds?.length ?? 0) &&
+    !!priorities?.favoriteIds.every(
+      (id) => loadedIds.has(id) || input.favoriteIds?.includes(id),
+    );
 
   return {
     jutsus,
@@ -60,13 +67,8 @@ export const useLearnableJutsu = ({
         : undefined,
     /** The jutsu shown are those of the filter before. */
     isUpdating: isPlaceholderData || values.name !== debounced.name,
-    /** The filter in use has further pages. Favorites open the catalogue. */
-    hasMore:
-      hasNextPage &&
-      !(
-        view.category === "favorites" &&
-        (jutsus?.length ?? 0) >= (input.favoriteIds?.length ?? 0)
-      ),
+    /** The filter in use has further pages with something to show. */
+    hasMore: hasNextPage && !(view.category === "favorites" && hasFavorites),
     isReadingMore: query.isFetchingNextPage,
     /** The first page for this filter could not be read; there is nothing to show. */
     isFailed: isError && !data,
@@ -101,5 +103,5 @@ const getCatalogueFilter = (
   ...getFilter(filter),
 });
 
-/** Jutsu that open the catalogue: favorites, then those in training or waiting. */
+/** Jutsu that open the catalogue: favorites to learn, then those in training or waiting. */
 export type JutsuPriorities = { favoriteIds: string[]; trainingIds: string[] };

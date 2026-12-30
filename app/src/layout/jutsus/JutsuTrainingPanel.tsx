@@ -71,49 +71,35 @@ export function JutsuTrainButton({
   );
 }
 
-/** Under the buttons: why training was refused or cannot start here, and how many levels. */
+/** Under the buttons: why training cannot start here, and how many levels. */
 export function JutsuTrainingNotes({
   jutsu,
   offer,
-  training: { outcome },
 }: {
   jutsu: Jutsu;
   offer: JutsuTrainingOffer;
-  training: Pick<JutsuTraining, "outcome">;
 }) {
   const eliteHours =
     (MAX_JUTSU_TRAIN_TIME_MS * ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER) / 3_600_000;
   return (
     <div className="text-muted-foreground text-scaled-12/16 flex flex-col gap-[4px]">
-      {outcome && !outcome.success && outcome.jutsuId === jutsu.id && (
-        <p
-          role="alert"
-          className="text-destructive text-scaled-13/17 font-semibold dark:text-red-400"
-        >
-          {outcome.message}
-        </p>
+      {offer.note && (
+        <p className="text-warning text-scaled-13/17 font-semibold">{offer.note}</p>
       )}
-      {offer.isOffered && (
-        <>
-          {offer.note && (
-            <p className="text-warning text-scaled-13/17 font-semibold">{offer.note}</p>
-          )}
-          {offer.maxLevels > 1 && (
-            <JutsuStepper
-              label="Levels at once"
-              value={offer.levels}
-              max={offer.maxLevels}
-              onChange={offer.setLevels}
-            />
-          )}
-          {jutsu.requiredRank === "ELITE JONIN" && (
-            <p>
-              Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long
-              to train, up to {eliteHours} hours per level. Training Grounds cap: level{" "}
-              {JUTSU_LEVEL_CAP}.
-            </p>
-          )}
-        </>
+      {offer.maxLevels > 1 && (
+        <JutsuStepper
+          label="Levels at once"
+          value={offer.levels}
+          max={offer.maxLevels}
+          onChange={offer.setLevels}
+        />
+      )}
+      {jutsu.requiredRank === "ELITE JONIN" && (
+        <p>
+          Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long to
+          train, up to {eliteHours} hours per level. Training Grounds cap: level{" "}
+          {JUTSU_LEVEL_CAP}.
+        </p>
       )}
     </div>
   );

@@ -93,7 +93,6 @@ it("leaves the giver one level and stops the receiver at the highest", () => {
 });
 
 it("costs reputation once the free transfers are used up", () => {
-  expect(getJutsuTransferCost({ free: 1, used: 0 }, false)).toBe(0);
-  expect(getJutsuTransferCost({ free: 1, used: 1 }, false)).toBe(JUTSU_TRANSFER_COST);
-  expect(getJutsuTransferCost({ free: 0, used: 3 }, true)).toBe(0);
+  expect(getJutsuTransferCost({ free: 1, used: 0 })).toBe(0);
+  expect(getJutsuTransferCost({ free: 1, used: 1 })).toBe(JUTSU_TRANSFER_COST);
 });

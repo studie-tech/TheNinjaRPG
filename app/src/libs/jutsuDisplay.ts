@@ -11,6 +11,7 @@ import {
   ABSORB_CAP_RATIO,
   AFTERBURN_CAP_RATIO,
   DAMAGE_LEECH_CAP_RATIO,
+  damageDerivedTagTypes,
   damageModifierTypes,
   REFLECT_CAP_RATIO,
 } from "@/libs/combat/constants";
@@ -23,7 +24,7 @@ import {
   potencyScope,
   scalesWithText,
 } from "@/libs/itemStats";
-import { formatConjunctionList, humanizeIdentifier } from "@/utils/string";
+import { formatConjunctionList, humanizeIdentifier, upperFirst } from "@/utils/string";
 import { PreventTagTypes, type ZodAllTags } from "@/validators/combat";
 
 /** What a jutsu can do for its user, in the order the filter shows it. */
@@ -76,12 +77,13 @@ export const compareJutsuEffects = (
   jutsu: EffectSource,
   from: number,
   to: number | null,
-): JutsuEffectRow[] =>
-  jutsu.effects.flatMap((effect, index): JutsuEffectRow[] => {
+): JutsuEffectRow[] => {
+  let isMainExplained = false;
+  return jutsu.effects.flatMap((effect, index): JutsuEffectRow[] => {
     const mark = markOf(effect, jutsu);
     if (!mark) return [];
     // Numbers are written like the ryo and XP beside them.
-    const use = { itemType: "JUTSU", target: jutsu.target, locale: "en-US" };
+    const use = { itemType: "JUTSU", locale: "en-US" };
     const [now] = effectRows([effect], from, use);
     const [next] = to === null ? [] : effectRows([effect], to, use);
     if (!now) return [];
@@ -90,6 +92,17 @@ export const compareJutsuEffects = (
     const idle = sentence && idleNote(effect, jutsu);
     const works = !!sentence && !idle;
     const strength = strengthText(now);
+    const notes = works ? notesOf(effect, jutsu, now) : idle ? [idle] : [];
+    const facts = works ? [...now.facts, ...battleFacts(effect, jutsu, now)] : [];
+    // The words are explained once, where they come first.
+    if (
+      works &&
+      !isMainExplained &&
+      NAMES_MAIN_GENERALS.test([sentence, ...notes].join())
+    ) {
+      isMainExplained = true;
+      facts.push(MAIN_GENERALS_FACT);
+    }
     return [
       {
         ...compared({
@@ -101,12 +114,13 @@ export const compareJutsuEffects = (
         key: `${effect.type}-${index}`,
         mark,
         sentence: sentence || "Does nothing in battle",
-        notes: works ? notesOf(effect, jutsu, now) : idle ? [idle] : [],
-        facts: works ? [...now.facts, ...battleFacts(effect, now)] : [],
-        effect: now,
+        notes,
+        facts,
+        type: effect.type,
       },
     ];
   });
+};
 
 /** What a jutsu takes from each pool at one level or at two; pools it spares are left out. */
 export const compareJutsuCosts = (
@@ -188,15 +202,20 @@ const sentenceOf = (effect: ZodAllTags, jutsu: EffectSource) => {
   const { says } = display;
   const text = typeof says === "function" ? says(effect as StoredFields) : says;
   if (typeof text === "string") return text;
-  return receiverOf(effect, jutsu) === "you" ? text.you : text.target;
+  const receiver = receiverOf(effect, jutsu);
+  if (receiver === "you") return text.you;
+  if (!isOnGround(effect, jutsu)) return text.target;
+  return upperFirst(text.target.replace(/the target/gi, GROUND_RECEIVERS[receiver]));
 };
 
 /** What stands under the sentence of an effect that works. */
 const notesOf = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
   [
     ...row.amounts,
+    ...barrierNotes(effect),
     effect.type === "summon" || effect.type === "clone" ? "At your level" : "",
     timingNote(effect, jutsu),
+    groundDamageNote(effect, jutsu),
     multiplierNote(effect, jutsu),
     ...reachNotes(effect, row),
   ].filter(Boolean);
@@ -213,8 +232,7 @@ const idleNote = (effect: ZodAllTags, jutsu: EffectSource) => {
   if (isOnGround(effect, jutsu) && FIGHTER_ONLY_TYPES.includes(type))
     return "Does nothing on the ground";
   const lacksAmount =
-    (type === "stun" && apReduction === undefined) ||
-    (type === "rob" && !robPercentage);
+    (type === "stun" && !apReduction) || (type === "rob" && !robPercentage);
   return lacksAmount || reachesNobody(effect, jutsu) ? "Does nothing in battle" : "";
 };
 
@@ -230,7 +248,8 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
   if (acts === "once") return "";
   if (rounds === 0) return type === "consume" ? "Only for this jutsu's own hits" : "";
   const isGround = isOnGround(effect, jutsu);
-  const place = isGround && !CREATURE_TYPES.includes(type) ? ", on its tiles" : "";
+  const place =
+    isGround && !CREATURE_TYPES.includes(type) ? ", on the tiles it hits" : "";
   const isAtOnce =
     acts === "now" ||
     acts === "pulses" ||
@@ -259,75 +278,127 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
   return `${startsNow ? `At once and ${later}` : upperFirst(later)}${place}`;
 };
 
+/** What a barrier withstands and holds back. Its caster's own hits go through it. */
+const barrierNotes = (effect: ZodAllTags) => {
+  if (effect.type !== "barrier") return [];
+  const health = Math.min(effect.curHealth, effect.maxHealth);
+  return [
+    `${health.toLocaleString("en-US")} health`,
+    `Absorbs ${effect.absorbPercentage}% of others' hits through it`,
+  ];
+};
+
+/** Whom damage on the ground hits, unless it is only opponents, as one would expect. */
+const groundDamageNote = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const display = displayOf(effect);
+  const receiver = receiverOf(effect, jutsu);
+  return display?.group === "Damage" &&
+    display.acts === "strikes" &&
+    isOnGround(effect, jutsu) &&
+    (receiver === "ally" || receiver === "anyone")
+    ? `Hits ${GROUND_RECEIVERS[receiver]}`
+    : "";
+};
+
 /**
  * What battles multiply the strength of damage with. The modifier for later rounds counts
  * for every hit that does not land with the cast, but never on the ground.
  */
 const multiplierNote = (effect: ZodAllTags, jutsu: EffectSource) => {
   if (displayOf(effect)?.group !== "Damage") return "";
-  const { rounds, calculation, dmgModifier, residualModifier } = effect as StoredFields;
+  const { rounds, dmgModifier, residualModifier } = effect as StoredFields;
   const isGround = isOnGround(effect, jutsu);
   // Battles take 0 as not set.
   const first = dmgModifier || 1;
   const later = first * ((!isGround && residualModifier) || 1);
-  const whole = calculation === "formula" ? "its power" : "that";
   const lands = rounds === 0 || isGround || (rounds && isInstant(effect, jutsu));
   if (lands && rounds !== 0 && first !== later)
-    return `Deals ${percentText(first)} of ${whole} at once, then ${percentText(later)}`;
+    return `Hits at ${percentText(first)} power at once, then at ${percentText(later)}`;
   const share = lands ? first : later;
   if (share === 1) return "";
   const isSingle = rounds === 0 || (rounds === 1 && !lands);
-  return `${isSingle ? "Deals" : "Each hit deals"} ${percentText(share)} of ${whole}`;
+  return `${isSingle ? "Hits" : "Each hit"} at ${percentText(share)} power`;
 };
 
 const percentText = (share: number) => `${Math.round(share * 10000) / 100}%`;
 
 /** The elements of damage and what an effect grows with or is limited to. */
 const reachNotes = (effect: ZodAllTags, row: EffectRow) => {
+  const { type } = effect;
   const isDamage = displayOf(effect)?.group === "Damage";
   const elements =
     isDamage && "elements" in effect
       ? (effect.elements ?? []).filter((element) => element !== "None")
       : [];
-  // Named all together, the generals limit nothing; wounds never read theirs.
-  const names = GeneralTypes.filter((name) => name !== "Highest");
+  // Naming all generals is no limit worth a note; wounds never read theirs.
   const isUnlimited =
-    effect.type === "wound" ||
-    (!isDamage &&
-      row.scalesWith.length === names.length &&
-      names.every((name) => row.scalesWith.includes(name)));
-  const scalesWith = row.scalesWith.map((name) =>
-    name === "Highest" ? `your ${HIGHEST_GENERALS}` : name,
-  );
-  if (damageModifierTypes.includes(effect.type) && scalesWith.length > 0) {
-    const kinds = scalesWith.map((name) => (name === "None" ? "non-elemental" : name));
+    row.scalesWith.length === 0 ||
+    type === "wound" ||
+    (!isDamage && namesEveryGeneral(row));
+  if (isUnlimited) return [elements.join(", ")];
+  if (damageModifierTypes.includes(type)) {
+    const kinds = row.scalesWith.map((name) =>
+      name === "None" ? "non-elemental" : name,
+    );
     return [`Only ${formatConjunctionList(kinds)} damage`];
   }
-  const reach = isUnlimited ? "" : scalesWithText({ type: row.type, scalesWith });
-  return [elements.join(", "), upperFirst(reach)];
+  if (damageDerivedTagTypes.includes(type)) {
+    // One general in common with the hit is enough, and piercing hits need none.
+    const generals = row.scalesWith
+      .map((name) => (name === "Highest" ? "one of your main generals" : name))
+      .join(" or ");
+    return [
+      PIERCED_TYPES.includes(type)
+        ? `Only from hits that use ${generals}`
+        : `Only from piercing hits and those that use ${generals}`,
+    ];
+  }
+  const scalesWith = row.scalesWith.map((name) =>
+    name === "Highest" ? `your ${MAIN_GENERALS}` : name,
+  );
+  return [elements.join(", "), upperFirst(scalesWithText({ type, scalesWith }))];
 };
 
 /** Limits of an effect in battle that its sentence leaves out, one sentence each. */
-const battleFacts = (effect: ZodAllTags, { power }: EffectRow) => {
+const battleFacts = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) => {
   const { type } = effect;
+  const { poolsAffected = ["Health"] } = effect as StoredFields;
   const cap = SHARE_CAPS[type];
   return [
-    DIRECT_HIT_TYPES.includes(type) && "Lasting damage on a fighter does not count",
+    isOnGround(effect, jutsu) &&
+      receiverOf(effect, jutsu) === "ally" &&
+      !CREATURE_TYPES.includes(type) &&
+      "You count as an ally",
+    DIRECT_HIT_TYPES.includes(type) &&
+      "Damage over time does not count, unless it comes from the ground",
+    // It acts with its cast only, and lasting damage first comes back after that.
+    type === "vamp" && "Damage in later rounds does not count",
     PIERCED_TYPES.includes(type) && "Piercing damage does not count",
-    cap && `Never more than ${percentText(cap)} of a hit`,
+    damageDerivedTagTypes.includes(type) &&
+      type !== "wound" &&
+      namesEveryGeneral(row) &&
+      `Hits that use no general ${PIERCED_TYPES.includes(type) ? "do not count" : "count only when they pierce"}`,
+    type === "pierce" &&
+      "Effects that make fighters deal or take more or less damage do not change it",
+    type === "barrier" &&
+      "Damage over time goes through it, as does damage from the ground that was there before",
+    cap && type !== "absorb" && `Never more than ${percentText(cap)} of a hit`,
+    cap &&
+      type === "absorb" &&
+      poolsAffected.includes("Health") &&
+      `Never more than ${percentText(cap)} of a hit as health`,
     type === "curse" && "Absorb and vamp do nothing meanwhile",
     type === "curse" && "Removed early, it does not heal",
     type === "diffuse" && "A hit that would defeat is not put off",
     type === "finalstand" &&
-      (power ?? 0) < 100 &&
+      (row.power ?? 0) < 100 &&
       "The chance is rolled again with every action, and a miss ends it",
     type === "rob" && "Only in 1v1 combat against a player",
+    type === "stealth" && "A hidden fighter can only move, use items, and end the turn",
     type.startsWith("time") && "Not for basic actions and items",
     type.endsWith("potency") && !effect.instant && "Not for this jutsu itself",
   ].filter((fact): fact is string => !!fact);
 };
-
-const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** How an effect acts; undefined for one that does nothing in battle. */
 const actsOf = (effect: ZodAllTags): Acts | undefined => {
@@ -364,12 +435,30 @@ const reachesNobody = (effect: ZodAllTags, jutsu: EffectSource) => {
   );
 };
 
-/** Whether an effect certainly lands on the side it does not help the player on. */
+/**
+ * Whether an effect lands on the side it does not help the player on. A jutsu for any other
+ * fighter is meant for opponents when it harms them, so what else it gives them is a drawback.
+ */
 const isDrawback = (effect: ZodAllTags, jutsu: EffectSource) => {
   const side = displayOf(effect)?.side;
   const receiver = receiverOf(effect, jutsu);
   if (side === "opponent") return receiver === "you" || receiver === "ally";
-  return side === "friend" && receiver === "opponent";
+  if (side !== "friend") return false;
+  if (receiver !== "anyone" || isOnGround(effect, jutsu))
+    return receiver === "opponent";
+  return jutsu.effects.some((other) => harmsTarget(other, jutsu));
+};
+
+/** Whether an effect works against the fighter its jutsu is aimed at. */
+const harmsTarget = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const receiver = receiverOf(effect, jutsu);
+  return (
+    displayOf(effect)?.side === "opponent" &&
+    (receiver === "anyone" || receiver === "opponent") &&
+    !isOnGround(effect, jutsu) &&
+    !!sentenceOf(effect, jutsu) &&
+    !idleNote(effect, jutsu)
+  );
 };
 
 /**
@@ -427,10 +516,10 @@ const deals =
   };
 
 /** "Raises your maximum health by {n}"; "" for nothing to change. */
-const changes = (verb: "Raises" | "Lowers", what: string): Says =>
+const changes = (verb: "Raises" | "Lowers", what: string, rest = ""): Says =>
   what && {
-    you: `${verb} your ${what} by {n}`,
-    target: `${verb} the target's ${what} by {n}`,
+    you: `${verb} your ${what} by {n}${rest}`,
+    target: `${verb} the target's ${what} by {n}${rest}`,
   };
 
 /** "health, chakra, and stamina": the pools battles have, in one order. */
@@ -469,17 +558,25 @@ const costs =
     );
   };
 
-/** The stats a change moves; "Highest" stands for two generals of whoever has the effect. */
-const statNames = ({ direction, generalTypes = [] }: StoredFields) => {
-  const named = generalTypes.filter((name) => name !== "Highest");
-  const isEvery = named.length === GeneralTypes.length - 1;
-  return formatConjunctionList([
-    ...(direction === "offence" || direction === "both" ? ["offence"] : []),
-    ...(direction === "defence" || direction === "both" ? ["defence"] : []),
-    ...(isEvery ? ["generals"] : named),
-    ...(generalTypes.includes("Highest") ? [HIGHEST_GENERALS] : []),
-  ]);
-};
+/**
+ * The stats a change moves. "Highest" stands for two generals of whoever has the effect, and
+ * battles change those again when they are named as well.
+ */
+const statChange =
+  (verb: "Raises" | "Lowers") =>
+  (effect: StoredFields): Says => {
+    const { direction, generalTypes = [] } = effect;
+    const named = NAMED_GENERALS.filter((name) => generalTypes.includes(name));
+    const isEvery = named.length === NAMED_GENERALS.length;
+    const isMain = generalTypes.includes("Highest");
+    const stats = formatConjunctionList([
+      ...(direction === "offence" || direction === "both" ? ["offence"] : []),
+      ...(direction === "defence" || direction === "both" ? ["defence"] : []),
+      ...(isEvery ? ["generals"] : named),
+      ...(isMain && !isEvery ? [MAIN_GENERALS] : []),
+    ]);
+    return changes(verb, stats, isMain && isEvery ? ", the two main ones twice" : "");
+  };
 
 const masteryNames = ({ masteryTypes = [] }: StoredFields) =>
   masteryTypes.length > 0 ? `${formatConjunctionList(masteryTypes)} mastery` : "";
@@ -526,7 +623,9 @@ const temporal = (change: "more" | "less"): Says => ({
 
 /**
  * How the jutsu window sorts, names and times each effect type. A new type has to be added
- * here before it compiles, and `jutsuEffectBattle.test.ts` holds it against real battles.
+ * here before it compiles. `jutsuDisplay.test.ts` holds the exact sentence of each type, so
+ * a new one needs its line there. `jutsuEffectBattle.test.ts` runs the types in real battles:
+ * when each acts, which way it changes what its sentence names, and which damage it counts.
  */
 export const JUTSU_EFFECTS: Record<
   Exclude<ZodAllTags["type"], "unknown">,
@@ -641,9 +740,9 @@ export const JUTSU_EFFECTS: Record<
     `{n} chance to copy up to ${COPY_MAX_TAGS} of the target's buffs to yourself`,
   ),
   curse: friend("Boost", "next", {
-    you: "Stores {n} of the damage you deal and take, and heals you for half of it at the end",
+    you: "Stores {n} of the damage you deal and take, and heals half of it at the end",
     target:
-      "Stores {n} of the damage the target deals and takes, and heals them for half of it at the end",
+      "Stores {n} of the damage the target deals and takes, and heals half of it at the end",
   }),
   decreasecooldown: friend("Boost", "now", (effect) =>
     changes("Lowers", basicActions(effect, "cooldown")),
@@ -663,9 +762,7 @@ export const JUTSU_EFFECTS: Record<
   increaserange: friend("Boost", "now", (effect) =>
     changes("Raises", basicActions(effect, "range")),
   ),
-  increasestat: friend("Boost", "next", (effect) =>
-    changes("Raises", statNames(effect)),
-  ),
+  increasestat: friend("Boost", "next", statChange("Raises")),
   injectjutsus: friend("Boost", "now", ({ jutsuIds = [] }) =>
     jutsuIds.length > 0
       ? {
@@ -712,9 +809,7 @@ export const JUTSU_EFFECTS: Record<
     changes("Lowers", maxPools(effect)),
   ),
   decreasepotency: opponent("Weaken", "now", potency("Lowers")),
-  decreasestat: opponent("Weaken", "next", (effect) =>
-    changes("Lowers", statNames(effect)),
-  ),
+  decreasestat: opponent("Weaken", "next", statChange("Lowers")),
   drain: opponent("Weaken", "ticks", (effect) => {
     const amount = poolAmount(effect, "your");
     return (
@@ -753,10 +848,14 @@ export const JUTSU_EFFECTS: Record<
     you: "{n} chance to seal your bloodline",
     target: "{n} chance to seal the target's bloodline",
   }),
-  weakness: opponent("Weaken", "now", ({ dmgModifier }) => ({
-    you: `{n} chance that certain hits deal you ${dmgModifier || 1} times the damage`,
-    target: `{n} chance that certain hits deal the target ${dmgModifier || 1} times the damage`,
-  })),
+  weakness: opponent("Weaken", "now", ({ dmgModifier = 1 }) =>
+    dmgModifier > 1
+      ? {
+          you: `{n} chance that certain hits deal you ${dmgModifier} times the damage`,
+          target: `{n} chance that certain hits deal the target ${dmgModifier} times the damage`,
+        }
+      : "",
+  ),
   wound: opponent("Weaken", "ticks", {
     you: "You take {n} of this jutsu's damage again",
     target: "The target takes {n} of this jutsu's damage again",
@@ -844,8 +943,26 @@ export const JUTSU_EFFECTS: Record<
 
 const NO_DURATION = "Does nothing, as it has no duration";
 
-/** "Highest" is two generals: the ones chosen in the battle settings, or else the best. */
-const HIGHEST_GENERALS = "two highest generals";
+/** What "Highest" stands for in battle, explained by `MAIN_GENERALS_FACT`. */
+const MAIN_GENERALS = "two main generals";
+
+const MAIN_GENERALS_FACT =
+  "The main generals are the two chosen in the battle settings, or else the highest";
+
+/** The two ways a sentence or note speaks of them. */
+const NAMES_MAIN_GENERALS = /main (generals|ones)/;
+
+const NAMED_GENERALS = GeneralTypes.filter((name) => name !== "Highest");
+
+const namesEveryGeneral = ({ scalesWith }: EffectRow) =>
+  NAMED_GENERALS.every((name) => scalesWith.includes(name));
+
+/** Whom an effect on the ground takes for its target: all of these on its tiles. */
+const GROUND_RECEIVERS: Record<Exclude<Receiver, "you">, string> = {
+  ally: "each ally",
+  opponent: "each opponent",
+  anyone: "everyone",
+};
 
 /** Fighters that come to the battlefield, or stand in its way: no tiles to step on. */
 const CREATURE_TYPES: string[] = ["barrier", "clone", "summon"];
@@ -901,7 +1018,7 @@ const NEVER_INSTANT_TYPES: string[] = [
   ),
 ];
 
-/** Conversions of damage that leave out what a lasting effect on a fighter deals. */
+/** Conversions that count only the hit of a cast and hits from the ground. */
 const DIRECT_HIT_TYPES: string[] = [
   "absorb",
   "afterburn",
@@ -910,11 +1027,10 @@ const DIRECT_HIT_TYPES: string[] = [
   "parry",
   "recoil",
   "reflect",
-  "vamp",
 ];
 
 /** Conversions of damage that leave out piercing hits. */
-const PIERCED_TYPES: string[] = ["afterburn", "parry", "recoil"];
+const PIERCED_TYPES: string[] = ["afterburn", "diffuse", "parry", "recoil"];
 
 /** The most battles convert of a hit, however strong the effects together are. */
 const SHARE_CAPS: Partial<Record<string, number>> = {
@@ -952,8 +1068,7 @@ export type JutsuEffectRow = JutsuLevelChange & {
   notes: string[];
   /** What else there is to say, one sentence each: "+0.4 per level". */
   facts: string[];
-  /** The effect at the first level. */
-  effect: EffectRow;
+  type: ZodAllTags["type"];
 };
 
 /** What a jutsu takes from one pool. */

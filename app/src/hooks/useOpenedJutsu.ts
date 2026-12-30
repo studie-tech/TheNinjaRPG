@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { isNarrowPage } from "@/layout/items/controls";
+import { isTyping } from "@/utils/dom";
 
 /**
  * The jutsu whose details are open, owned or not, held by its id. One that is forgotten or
@@ -19,7 +20,6 @@ export const useOpenedJutsu = ({
   userJutsus,
   catalogue,
   onOpen,
-  onClose,
 }: {
   rootRef: RefObject<HTMLElement | null>;
   listRef: RefObject<HTMLElement | null>;
@@ -29,8 +29,6 @@ export const useOpenedJutsu = ({
   catalogue: Jutsu[] | undefined;
   /** Another jutsu is about to open. */
   onOpen: () => void;
-  /** The player closes the details. */
-  onClose: () => void;
 }) => {
   /** What gets the focus back once the details close. */
   const openerRef = useRef<JutsuOpener | null>(null);
@@ -52,12 +50,13 @@ export const useOpenedJutsu = ({
     { id: openId ?? "" },
     { enabled: !!openId && !!userJutsus && !listed },
   );
-  const jutsu: Jutsu | undefined =
-    listed ?? (openId && read.data?.id === openId ? read.data : undefined);
+  // A search can take it out of the catalogue, and what was shown stays until it is read.
+  const [last, setLast] = useState<Jutsu>();
+  if (listed && listed !== last) setLast(listed);
+  const jutsu = [listed, read.data, last].find((entry) => entry && entry.id === openId);
   const hasJutsu = !!jutsu;
 
   const close = () => {
-    onClose();
     placeRef.current = measurePlace(listRef.current, openId);
     openerRef.current = opened;
     setOpened(null);
@@ -84,8 +83,10 @@ export const useOpenedJutsu = ({
 
   useEffect(() => {
     if (!openId || !hasJutsu) return;
-    // A mouse goes on in the list beside the details; the keyboard goes on in them.
-    if (!isNarrowPage(rootRef.current?.clientWidth ?? 0) && !isKeyboardFocus()) return;
+    // A mouse goes on in the list beside the details, and typing in its field; the keyboard
+    // goes on in the details.
+    const isBeside = !isNarrowPage(rootRef.current?.clientWidth ?? 0);
+    if (isBeside && (isTyping() || !isKeyboardFocus())) return;
     headingRef.current?.focus({ preventScroll: true });
   }, [openId, hasJutsu, rootRef, headingRef]);
 

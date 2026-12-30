@@ -93,10 +93,7 @@ function TransferWindow({
   )?.userJutsu;
   const maxLevels = receiver ? getMaxTransferLevels(giver, receiver) : 0;
   const levels = Math.min(wantedLevels, maxLevels);
-  const cost =
-    allowance || isFree
-      ? getJutsuTransferCost(allowance ?? NO_FREE, isFree)
-      : undefined;
+  const cost = isFree ? 0 : allowance && getJutsuTransferCost(allowance);
   const missing = Math.max(0, (cost ?? 0) - reputation);
   const kind = `${formatEnumLabel(giver.jutsu.jutsuType).toLowerCase()} jutsu of rank ${giver.jutsu.jutsuRank}`;
 
@@ -261,6 +258,7 @@ function TransferWindow({
             }
             onClick={() =>
               receiver &&
+              cost !== undefined &&
               transferLevel.mutate(
                 {
                   fromJutsuId: giver.jutsuId,
@@ -416,9 +414,6 @@ function Notice({ children }: { children: React.ReactNode }) {
     </p>
   );
 }
-
-/** Without free transfers of a time that is not known. */
-const NO_FREE = { free: 0, used: 0 };
 
 /** The free transfers of the last days, which decide what the next one costs. */
 export type JutsuTransferHistory = {

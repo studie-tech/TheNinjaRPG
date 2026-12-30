@@ -11,6 +11,7 @@ import {
   formatAttackTarget,
   formatBattleUsageType,
   formatEnumLabel,
+  lowerFirst,
 } from "@/utils/string";
 
 /** A jutsu's elements and class in a few words: "Lightning Ninjutsu", "Bloodline jutsu". */
@@ -126,15 +127,13 @@ export const getJutsuEffectFacts = (
 ): { key: string; title: string; text: string }[] =>
   compareJutsuEffects(jutsu, level, null).flatMap((row) => {
     const facts = [
-      row.effect.type === "elementaldamage" && element && `Yours is ${element}`,
+      row.type === "elementaldamage" && element && `Yours is ${element}`,
       ...row.facts,
     ].filter(Boolean);
     return facts.length > 0
       ? [{ key: row.key, title: fillJutsuSentence(row), text: facts.join(". ") }]
       : [];
   });
-
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** For a skill or bloodline the viewer cannot look up. */
 const UNKNOWN = "Not known";

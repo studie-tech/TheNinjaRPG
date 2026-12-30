@@ -23,7 +23,10 @@ export function JutsuOpenDetails({
   access,
   lesson,
   ...details
-}: Omit<React.ComponentProps<typeof JutsuDetails>, "offer" | "trainButtonId"> & {
+}: Omit<
+  React.ComponentProps<typeof JutsuDetails>,
+  "offer" | "trainButtonId" | "closeButtonId"
+> & {
   trainingAccess: JutsuTrainingPlace;
   access: JutsuTrainingAccess | undefined;
   lesson: JutsuLesson;
@@ -48,16 +51,24 @@ export function JutsuOpenDetails({
           ? "tutorial-traininggrounds-trainJutsu-proceed"
           : undefined
       }
+      closeButtonId={getCloseButtonId(lesson, jutsu.id)}
     />
   );
 }
 
 /** In place of the details while the opened jutsu is read, or when it could not be. */
-export function JutsuUnreadDetails({ opened }: { opened: OpenedJutsu }) {
+export function JutsuUnreadDetails({
+  opened,
+  lesson,
+}: {
+  opened: OpenedJutsu;
+  lesson: JutsuLesson;
+}) {
   return (
     <section aria-label="Jutsu details" className={JUTSU_DETAILS_PANE}>
       <div className="bg-muted/50 min-h-full p-[12px]">
         <Button
+          id={getCloseButtonId(lesson, opened.openId)}
           variant="ghost"
           size="icon"
           aria-label="Close"
@@ -82,6 +93,12 @@ export function JutsuUnreadDetails({ opened }: { opened: OpenedJutsu }) {
     </section>
   );
 }
+
+/** On phones the details of another jutsu cover the one the lesson teaches. */
+const getCloseButtonId = (
+  { isOn, jutsuId }: Pick<JutsuLesson, "isOn" | "jutsuId">,
+  openId: string | null,
+) => (isOn && openId !== jutsuId ? "tutorial-jutsu-close" : undefined);
 
 /** Why the opened jutsu cannot be used now, also one that is in no list. */
 export const getJutsuLock = (
