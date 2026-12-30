@@ -230,10 +230,13 @@ it("offers an accessory its one place, taken or not", () => {
   });
   renderMenu(ring, {
     allUserItems: [ring, necklace, ...worn],
-    getBlockedReason: () => "One accessory at a time",
+    getBlockedReason: () => "Unequip Necklace first",
   });
   openMenu("Ring");
-  const entry = screen.getByRole("menuitem", { name: "Accessory In use" });
+  const entry = screen.getByRole("menuitem", {
+    name: "Accessory Unequip Necklace first",
+  });
+  expect(within(entry).getByText("Unequip Necklace first")).toBeDefined();
   expect(entry.getAttribute("aria-disabled")).toBe("true");
 });
 

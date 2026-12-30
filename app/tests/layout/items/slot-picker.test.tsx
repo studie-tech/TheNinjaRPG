@@ -333,14 +333,31 @@ it("lists the potions a pouch slot takes with what they do", () => {
   expect(onEquip).toHaveBeenCalledWith("Full Potion", "ITEM_3");
 });
 
+const inPouch = (id: string, itemType: string, equipped: ItemSlot = "NONE") => {
+  const base = gear(id, "RARE", 50, equipped);
+  return {
+    ...base,
+    item: { ...base.item, itemType, slot: "ITEM" },
+  } as UserItemWithRelations;
+};
+
+it("explains how to use the last free place from the backpack when a pouch item fits", () => {
+  const pouch = ([1, 2, 3, 4, 5] as const).map((place) =>
+    inPouch(`Pill ${place}`, "CONSUMABLE", `ITEM_${place}`),
+  );
+  const userItems = [...pouch, inPouch("Potion", "CONSUMABLE")];
+  renderPicker({ slot: "ITEM_6", userItems });
+  expect(screen.getByText(/No accessories in your bags/)).toBeDefined();
+  expect(screen.getByText(/equip a pouch item here from your backpack/)).toBeDefined();
+  expect(screen.queryByText("0 items fit")).toBeNull();
+  expect(screen.queryByRole("list")).toBeNull();
+  cleanup();
+  renderPicker({ slot: "ITEM_6", userItems, getBlockedReason: () => "Needs a skill" });
+  expect(screen.getByText("No accessories in your bags.")).toBeDefined();
+  expect(screen.queryByText(/pouch item/)).toBeNull();
+});
+
 it("lists only accessories in the accessory's place, wherever that lies", () => {
-  const inPouch = (id: string, itemType: string, equipped: ItemSlot = "NONE") => {
-    const base = gear(id, "RARE", 50, equipped);
-    return {
-      ...base,
-      item: { ...base.item, itemType, slot: "ITEM" },
-    } as UserItemWithRelations;
-  };
   const userItems = [
     inPouch("Moon Ring", "ACCESSORY", "ITEM_4"),
     inPouch("Sun Ring", "ACCESSORY"),

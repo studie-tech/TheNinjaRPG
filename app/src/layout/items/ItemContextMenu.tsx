@@ -160,6 +160,8 @@ function ItemMenuEntries({
   }
 
   const slots = offeredSlots(item, itemSlots);
+  const asAccessory =
+    item.itemType === "ACCESSORY" && slots[0] === itemSlots.accessorySlot;
   const isMeal = item.itemType === "MEAL";
   const canConsume = !isMeal && nonCombatConsume(item, userData);
   const hasVariants =
@@ -251,13 +253,23 @@ function ItemMenuEntries({
       {slots.length > 0 && (
         <>
           <ContextMenuSeparator />
-          <ContextMenuLabel>
-            {item.itemType === "ACCESSORY" && slots[0] === itemSlots.accessorySlot
-              ? "Equip as"
-              : "Equip in"}
-          </ContextMenuLabel>
+          <ContextMenuLabel>{asAccessory ? "Equip as" : "Equip in"}</ContextMenuLabel>
           {slots.map((slot) => {
             const reason = getBlockedReason(userItem, slot);
+            if (reason && asAccessory) {
+              return (
+                <ContextMenuItem
+                  key={slot}
+                  disabled
+                  className="flex-wrap gap-y-0 data-[disabled]:opacity-100"
+                >
+                  <span className="opacity-50">{slotName(slot, itemSlots)}</span>{" "}
+                  <span className="text-destructive w-0 min-w-full text-xs wrap-anywhere dark:text-red-400">
+                    {reason}
+                  </span>
+                </ContextMenuItem>
+              );
+            }
             const occupied = allUserItems.some((ui) => ui.equipped === slot);
             return (
               <ContextMenuItem

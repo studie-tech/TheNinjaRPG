@@ -24,7 +24,7 @@ import {
   shortDifferences,
   shownEffectRows,
 } from "@/libs/itemStats";
-import { inSlot, rankSlotCandidates, slotName } from "@/libs/itemsPage";
+import { inSlot, offeredSlots, rankSlotCandidates, slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -50,6 +50,16 @@ export function SlotPicker({
   const label = slotName(slot, itemSlots);
   const current = userItems.find((ui) => ui.equipped === slot);
   const candidates = rankSlotCandidates(userItems, slot, getBlockedReason, itemSlots);
+  const noAccessories = slot === itemSlots.accessorySlot && candidates.length === 0;
+  const canEquipFromBackpack =
+    noAccessories &&
+    !current &&
+    userItems.some(
+      (ui) =>
+        ui.equipped === "NONE" &&
+        offeredSlots(ui.item, itemSlots).includes(slot) &&
+        !getBlockedReason(ui, slot),
+    );
 
   return (
     <section
@@ -61,9 +71,11 @@ export function SlotPicker({
         <h2 className="text-scaled-18/22 font-bold">
           <span className="sr-only">Change</span> {label}
         </h2>
-        <span className="text-muted-foreground text-scaled-13">
-          {candidates.length === 1 ? "1 item fits" : `${candidates.length} items fit`}
-        </span>
+        {!noAccessories && (
+          <span className="text-muted-foreground text-scaled-13">
+            {candidates.length === 1 ? "1 item fits" : `${candidates.length} items fit`}
+          </span>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -162,7 +174,11 @@ export function SlotPicker({
         </ul>
       ) : (
         <p className="text-muted-foreground text-scaled-13/18 py-[16px] text-center">
-          Nothing in your bags fits this slot
+          {noAccessories
+            ? "No accessories in your bags."
+            : "Nothing in your bags fits this slot"}
+          {canEquipFromBackpack &&
+            " You can equip a pouch item here from your backpack."}
         </p>
       )}
     </section>
