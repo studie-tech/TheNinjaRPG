@@ -399,8 +399,8 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
   // card, so presets are compared by tapping them in turn and the confirmation stays
   // where the player is looking. `items-start` keeps the neighbours at their own height.
   // From @xl (432px at the default scale: the classic centre column, not a phone's page)
-  // four cards stand side by side with their art on top. Below it they are rows of two with
-  // the art beside the name, so all four and an open Assign fit above a phone's lesson.
+  // four cards stand side by side with their art on top. In rows of two, show the art
+  // beside the name only from 22rem so "Intelligence" fits even with larger text.
   return (
     <div className="@container">
       <div
@@ -440,7 +440,7 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
                 aria-pressed={isSelected}
                 aria-disabled={isLocked}
                 className={cn(
-                  "focus-visible:ring-ring flex w-full items-center gap-2 rounded-md text-left focus-visible:ring-2 focus-visible:outline-hidden @xl:flex-col @xl:gap-0 @xl:text-center",
+                  "focus-visible:ring-ring flex w-full items-center justify-center gap-2 rounded-md text-center focus-visible:ring-2 focus-visible:outline-hidden @[22rem]:justify-start @[22rem]:text-left @xl:flex-col @xl:gap-0 @xl:text-center",
                   isDisabled
                     ? "cursor-not-allowed"
                     : isLocked
@@ -453,11 +453,11 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
               >
                 <Image
                   src={option.image}
-                  alt={option.name}
+                  alt=""
                   width={128}
                   height={128}
                   className={cn(
-                    "w-16 shrink-0 rounded-lg @xl:w-full",
+                    "hidden w-16 shrink-0 rounded-lg @[22rem]:block @xl:w-full",
                     isDisabled && "opacity-50",
                   )}
                   priority={true}

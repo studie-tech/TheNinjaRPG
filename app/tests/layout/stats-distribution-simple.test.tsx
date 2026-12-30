@@ -116,7 +116,9 @@ describe("simple experience presets", () => {
     const accept = vi.fn();
     const view = mount(accept);
     fireEvent.click(preset(view, "Mind"));
-    fireEvent.click(preset(view, "Tactics"));
+    fireEvent.click(
+      view.getByRole("button", { name: "Tactics Intelligence and speed" }),
+    );
     expect(preset(view, "Mind").getAttribute("aria-pressed")).toBe("false");
     expect(preset(view, "Tactics").getAttribute("aria-pressed")).toBe("true");
     expect(view.queryByRole("list", { name: "Mind split" })).toBeNull();
