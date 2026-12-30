@@ -70,7 +70,7 @@ it.each([
       vi.spyOn(Logbook, "LogbookEntry").mockImplementation(() => (
         <button type="button">Read the letter</button>
       ));
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
         () => ({ top, bottom: top + 132 }) as DOMRect,
       );
       const quest = { ...letterQuest(), questType: "medical" as const };
