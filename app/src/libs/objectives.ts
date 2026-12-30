@@ -621,9 +621,13 @@ const EDGE_ID_SEPARATOR: Record<ObjectiveLink["kind"], string> = {
 /**
  * Summarize direct and packaged rewards in the same composition used for payout.
  * @param reward - Quest or objective rewards, including editable snapshots.
+ * @param options - Explain conditional grants on previews before the player commits.
  * @returns Display entries for the combined reward payload, or an empty list.
  */
-export const getRewardArray = (reward?: QuestRewardType) => {
+export const getRewardArray = (
+  reward?: QuestRewardType,
+  options?: { showRequirements: boolean },
+) => {
   const rewards: string[] = [];
   if (!reward) return rewards;
   if (reward.reward_level) rewards.push(`level ${reward.reward_level}`);
@@ -656,19 +660,27 @@ export const getRewardArray = (reward?: QuestRewardType) => {
     rewards.push(`${questReward.reward_seichi_silver} seichi silver`);
   }
   if (questReward.reward_clanpoints) {
-    rewards.push(`${questReward.reward_clanpoints} clan points`);
+    rewards.push(
+      `${questReward.reward_clanpoints} clan points${options?.showRequirements ? " (clan members only)" : ""}`,
+    );
   }
   if (questReward.reward_anbupoints) {
-    rewards.push(`${questReward.reward_anbupoints} anbu points`);
+    rewards.push(
+      `${questReward.reward_anbupoints} anbu points${options?.showRequirements ? " (ANBU members only)" : ""}`,
+    );
   }
   if (questReward.reward_exp) {
     rewards.push(`${questReward.reward_exp} exp`);
   }
   if (questReward.reward_pet_experience) {
-    rewards.push(`${questReward.reward_pet_experience} pet experience`);
+    rewards.push(
+      `${questReward.reward_pet_experience} pet experience${options?.showRequirements ? " (battle-ready companions only)" : ""}`,
+    );
   }
   if (questReward.reward_tokens) {
-    rewards.push(`${questReward.reward_tokens} village tokens`);
+    rewards.push(
+      `${questReward.reward_tokens} village tokens${options?.showRequirements ? " (village members only)" : ""}`,
+    );
   }
   if (questReward.reward_prestige) {
     rewards.push(`${questReward.reward_prestige} prestige`);

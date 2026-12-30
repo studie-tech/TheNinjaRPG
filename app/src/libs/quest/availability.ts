@@ -278,18 +278,17 @@ export const isAvailableUserQuests = (
   // Level check - user must be >= requiredLevel and <= maxLevel
   const userLevel = getUnscaledLevel(user);
   // The cap gates entering a Pyramid; a run's own fights can carry the player past it.
-  const maxLevel = isOpenPyramidRun(questAndUserQuestInfo)
-    ? null
-    : questAndUserQuestInfo.maxLevel;
+  const maxLevel =
+    !questAndUserQuestInfo.maxLevel || isOpenPyramidRun(questAndUserQuestInfo)
+      ? null
+      : getQuestMaxLevel({
+          maxLevel: questAndUserQuestInfo.maxLevel,
+          content: questAndUserQuestInfo.content,
+        });
   const levelCheck =
     (!questAndUserQuestInfo.requiredLevel ||
       userLevel >= questAndUserQuestInfo.requiredLevel) &&
-    (!maxLevel ||
-      userLevel <=
-        getQuestMaxLevel({
-          maxLevel,
-          content: questAndUserQuestInfo.content,
-        }));
+    (!maxLevel || userLevel <= maxLevel);
 
   // Lifetime completion cap. Period-capped quests (retryDelay != "none") are gated solely by
   // periodCapCheck below; applying the lifetime cap to them as well would permanently block a
@@ -504,7 +503,7 @@ export const listUpcomingQuests = <
               image: entry.image,
               description: entry.description,
               requiredLevel: entry.requiredLevel,
-              maxLevel: entry.maxLevel,
+              maxLevel: getQuestMaxLevel(entry),
               block,
             },
           ]

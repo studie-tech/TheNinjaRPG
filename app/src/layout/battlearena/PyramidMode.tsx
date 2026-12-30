@@ -16,6 +16,7 @@ import { QuestTeams } from "@/layout/QuestTeams";
 import { orderTowers, type TowerState, towerState } from "@/libs/battleArena";
 import { getRewardArray } from "@/libs/objectives";
 import { hasPendingQuestTimer } from "@/libs/quest";
+import { getQuestMaxLevel } from "@/libs/quest/availability";
 import {
   formatQuestEntryCost,
   getPyramidClimb,
@@ -137,7 +138,9 @@ export function PyramidMode() {
         {ordered.map((tower) => {
           const state = towerState(tower, activeTower);
           const climb = state.kind === "climbing" ? activeClimb : tower.climb;
-          const rewards = getRewardArray(tower.content.reward);
+          const rewards = getRewardArray(tower.content.reward, {
+            showRequirements: true,
+          });
           const requirements = tower.entryRequirements.map((required) => ({
             ...required,
             name: itemName(required.itemId, required.name),
@@ -199,7 +202,7 @@ export function PyramidMode() {
                   <p className="text-muted-foreground text-xs">
                     Level{" "}
                     <b className="text-foreground">
-                      {tower.requiredLevel}–{tower.maxLevel}
+                      {tower.requiredLevel}–{getQuestMaxLevel(tower)}
                     </b>
                     {tower.maxAttempts === QUEST_LIMIT_UNLIMITED &&
                       tower.maxCompletes === QUEST_LIMIT_UNLIMITED &&

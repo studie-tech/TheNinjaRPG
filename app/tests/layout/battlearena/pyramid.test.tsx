@@ -8,12 +8,13 @@ import {
   within,
 } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
-import { QUEST_LIMIT_UNLIMITED } from "@/drizzle/constants";
+import { MAX_PLAYER_LEVEL, QUEST_LIMIT_UNLIMITED } from "@/drizzle/constants";
 import * as questStart from "@/hooks/useQuestStartCacheUpdate";
 import { climbLabelFontSize, PyramidMode } from "@/layout/battlearena/PyramidMode";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import * as questTeams from "@/layout/QuestTeams";
+import { QuestReward } from "@/validators/rewardPackages";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -293,7 +294,19 @@ it("separates floor XP from the finish and allows entry with no active pet", () 
     tower("climb", "A short climb", {
       maxAttempts: QUEST_LIMIT_UNLIMITED,
       maxCompletes: QUEST_LIMIT_UNLIMITED,
-      content: { reward: { reward_pet_experience: 600 }, isolated: false },
+      content: {
+        reward: QuestReward.parse({
+          reward_pet_experience: 600,
+          reward_packages: [
+            {
+              id: "p",
+              name: "Team",
+              rewards: { reward_clanpoints: 9, reward_tokens: 5 },
+            },
+          ],
+        }),
+        isolated: false,
+      },
       climb: { total: 3, petXP: 100, restart: true },
     }),
   ];
@@ -306,7 +319,14 @@ it("separates floor XP from the finish and allows entry with no active pet", () 
   expect(
     climb.getByRole("link", { name: "Check companion" }).getAttribute("href"),
   ).toBe("/profile?tab=pet");
-  expect(climb.getByText("Finish · 600 pet experience")).toBeDefined();
+  expect(climb.getByText(`1–${MAX_PLAYER_LEVEL}`)).toBeDefined();
+  expect(
+    climb.getByText("Finish · 600 pet experience (battle-ready companions only)"),
+  ).toBeDefined();
+  expect(climb.getByText("Finish · 9 clan points (clan members only)")).toBeDefined();
+  expect(
+    climb.getByText("Finish · 5 village tokens (village members only)"),
+  ).toBeDefined();
   expect(
     climb.getByRole("button", { name: "Climb tower" }).hasAttribute("disabled"),
   ).toBe(false);
