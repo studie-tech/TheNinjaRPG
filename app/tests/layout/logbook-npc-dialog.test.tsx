@@ -433,8 +433,9 @@ const renderCompactEntry = (
   objectives: Record<string, unknown>[],
   goals: Record<string, unknown>[],
   reward: Record<string, unknown> = {},
-  questType: "starter" | "tier" | "daily" = "starter",
+  questType: "starter" | "tier" | "daily" | "battlepyramid" = "starter",
   maxLevel = 100,
+  rewardMode?: "choose",
 ) => {
   mockUserContextValue({
     data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
@@ -448,7 +449,7 @@ const renderCompactEntry = (
     questType,
     description: "",
     consecutiveObjectives: true,
-    content: { objectives, reward },
+    content: { objectives, reward, rewardMode },
   };
   return render(
     <logbook.LogbookEntry
@@ -577,6 +578,48 @@ describe("claims in the dock", () => {
     // The finished trip takes one line: no location or map details in the dock.
     expect(screen.queryByText("Sector:")).toBeNull();
     expect(arrived.querySelector('[aria-label="Done"]')).toBeTruthy();
+  });
+
+  it("offers the current floor alone, then one claim with only the unpaid final floor", () => {
+    const floor = {
+      id: "first",
+      task: "start_battle",
+      completionOutcome: "Win",
+      nextObjectiveId: "last",
+      reward_pet_experience: 1000,
+    };
+    const steps = [
+      floor,
+      { ...floor, id: "last", nextObjectiveId: "finish" },
+      { id: "finish", task: "win_quest" },
+    ];
+    const first = { id: "first", done: true, selectedNextObjectiveId: "last" };
+    const goals = [
+      { ...first, collected: true },
+      { id: "last", done: true, selectedNextObjectiveId: "finish" },
+      { id: "finish", done: true },
+    ];
+    const reward = { reward_pet_experience: 5000 };
+    renderCompactEntry(steps, [first], reward, "battlepyramid");
+    expect(screen.getByRole("button", { name: /^Claim/ }).textContent).toContain(
+      "Claim 1,000 pet XP if your active companion is ready for battle",
+    );
+    cleanup();
+    renderCompactEntry(steps, goals, reward, "battlepyramid");
+    expect(screen.getByRole("button", { name: /^Claim/ }).textContent).toContain(
+      "Claim 6,000 pet XP if your active companion is ready for battle",
+    );
+    cleanup();
+    renderCompactEntry(
+      steps,
+      goals,
+      { reward_exp: 25, reward_money: 30 },
+      "battlepyramid",
+      100,
+      "choose",
+    );
+    expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Claim/ })).toBeNull();
   });
 
   it("offers one tier claim for the final reward and only the unpaid steps", () => {

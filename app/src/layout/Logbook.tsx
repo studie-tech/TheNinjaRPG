@@ -77,6 +77,7 @@ import { isReducedMissionReward } from "@/libs/quest/rewards";
 import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import {
   getIsolatedPyramid,
+  getPyramidClimb,
   hasQuestContentChanged,
   isBetweenPyramidBattles,
   isManagedQuestRun,
@@ -655,6 +656,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const isPaused =
     quest.questType === "battlepyramid" &&
     isQuestAttemptPaused(userQuest, userData ? getContentRole(userData) : "USER");
+  const climb =
+    !isPaused && quest.questType === "battlepyramid" && (!hideTitle || allDone)
+      ? getPyramidClimb(quest, tracker)
+      : undefined;
   const canProgress =
     !isPaused &&
     (canAttemptAwakeAction(userData) ||
@@ -949,7 +954,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   };
 
   const showAbandonControl = !isAbandoned && !props.compact && !!questStartedAt;
+  // A fixed climb ends with one claim. Don't bury it under a row for every past fight.
   const objectiveCards = (include: (index: number) => boolean) =>
+    !(allDone && climb && climb.cleared === climb.total) &&
     quest.content.objectives?.some((_, index) => include(index)) && (
       <div
         className={cn(
@@ -1138,8 +1145,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
               ? getRewardClaimLabel(
                   collapseRewards([
                     ...rewardPayloads(quest.content.reward),
-                    // A completed tier pays all uncollected steps in the same claim.
-                    ...(quest.questType === "tier"
+                    ...(claimsObjectivesTogether(quest)
                       ? quest.content.objectives.flatMap((step, index) =>
                           isWaitingClaim(index) ? rewardPayloads(step) : [],
                         )
@@ -1270,9 +1276,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {!hideTitle && (
           <div className={cn(showScene ? "px-3 pt-3" : "")}>
             <div className={"text-xl font-bold"}>
-              Current {capitalizeFirstLetter(quest.questType)}
+              {quest.questType === "battlepyramid"
+                ? "Battle Pyramid"
+                : `Current ${capitalizeFirstLetter(quest.questType)}`}
             </div>
             <div className="font-bold text-sm">{quest.name}</div>
+            {climb?.cleared !== undefined && (
+              <div>
+                {climb.cleared} of {climb.total} floors cleared
+              </div>
+            )}
           </div>
         )}
         {/* The narrow dock scrolls; its claim leads the entry instead of trailing the objectives. */}
@@ -1482,7 +1495,7 @@ export const QuestObjectives: React.FC<{
         tracker={tracker}
         questType={quest.questType}
         acceptsQuickPvp={acceptsQuickPvp(quest)}
-        claimWithQuest={allDone && quest.questType === "tier"}
+        claimWithQuest={allDone && claimsObjectivesTogether(quest)}
         checkRewards={checkRewards}
         key={objective.id}
         titlePrefix={quest.consecutiveObjectives ? "Objective: " : `${i + 1}. `}
@@ -1496,6 +1509,10 @@ export const QuestObjectives: React.FC<{
     );
   });
 };
+
+/** These entries show a single claim that includes unpaid steps at completion. */
+const claimsObjectivesTogether = (quest: UserQuest["quest"]) =>
+  quest.questType === "tier" || quest.questType === "battlepyramid";
 
 /** One part of a quest's dialogue and the player's answer to it. */
 const QuestDialogueText: React.FC<{ entry: QuestDialogueEntry }> = ({ entry }) => (
