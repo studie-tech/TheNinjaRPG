@@ -518,18 +518,20 @@ export const settleJutsuTrainingQueue = async (
   achievements?: Quest[],
 ) => {
   const mayStart = !preloaded || hasDueTimedJob(preloaded, now);
-  const [waiting, owned, students] = await Promise.all([
+  // The sidebar and queue poll only settle due rows. Fetch their milestones alongside
+  // the queue data, reusing the catalogue already loaded by profile and combat.
+  const [waiting, owned, students, definitions] = await Promise.all([
     preloaded ?? fetchJutsuTrainingQueue(client, userId),
     selectUserJutsuForSettleJutsus(client, userId),
     mayStart ? fetchStudents(client, userId) : undefined,
+    achievements ?? (mayStart ? fetchAchievementCatalogue(client) : undefined),
   ]);
   if (waiting.length === 0) return 0;
   const lastFinish = latestDate(owned.map((row) => row.finishTraining));
-  // Profile and battle already loaded these definitions. Only a startable queue
-  // needs them on its own, before the transaction that claims the waiting row.
+  // Stopping training can bring a future row forward despite its scheduled time.
   const catalogue =
     (!lastFinish || lastFinish <= now) && waiting.some(({ jutsu }) => jutsu)
-      ? (achievements ?? (await fetchAchievementCatalogue(client)))
+      ? (definitions ?? (await fetchAchievementCatalogue(client)))
       : [];
   const milestones = catalogue.filter((quest) =>
     quest.content.objectives.some((objective) => objective.task === "jutsus_mastered"),
