@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import * as navigation from "next/navigation";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as ContentBox from "@/layout/ContentBox";
@@ -10,15 +11,28 @@ import { HuntingArrival } from "@/layout/HuntingArrival";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import * as Modal from "@/layout/Modal";
 import { AUTO_WAKE_MESSAGE, actionStatusMessage } from "@/libs/actionReadiness";
+import { huntingVictoryReceipt } from "@/libs/hunting/contracts";
 import * as toast from "@/libs/toast";
 import { optimisticGlobalTravelStart } from "@/libs/travel";
 import { pushToCombat } from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
+import type { HuntingReceipt } from "@/validators/hunting";
 import type { UserDeltaResponse } from "@/validators/userCache";
-import { huntingContract, huntingHabitatContent } from "../setup/hunting";
+import {
+  huntingBattleState,
+  huntingContract,
+  huntingHabitatContent,
+} from "../setup/hunting";
 import { mockUserContextValue } from "../setup/userContext";
 
 const now = new Date();
+const victory = huntingVictoryReceipt(
+  huntingBattleState(),
+  "hunt",
+  "Won",
+  now,
+  () => 1,
+);
 const session = {
   content: huntingHabitatContent(),
   id: "session",
@@ -37,7 +51,8 @@ let user: {
   huntingExperience?: number;
 };
 let currentSession: typeof session | null;
-let boardSession: typeof session | null;
+let boardSession: (typeof session & { lastResult?: HuntingReceipt }) | null;
+let materialArt: RouterOutputs["hunting"]["getBoard"]["materialArt"];
 let boardProgress: { contractId: string; used: number; cooldownUntil: Date | null }[];
 let respond: (result: UserDeltaResponse) => Promise<void>;
 const updateUser = vi.fn(async () => undefined);
@@ -60,6 +75,7 @@ beforeEach(() => {
   currentSession = null;
   boardSession = null;
   boardProgress = [];
+  materialArt = {};
   const board = {
     user: { ...user, huntingExperience: 123 },
     session: null,
@@ -103,6 +119,7 @@ beforeEach(() => {
             ...board,
             user: { ...board.user, ...user },
             session: boardSession,
+            materialArt,
             progress: boardProgress,
           },
           isLoading: false,
@@ -339,6 +356,43 @@ it("hides nonmatching habitats and combines rank, creature and material filters"
   fireEvent.change(view.getByLabelText("Material filter"), { target: { value: "" } });
   expect(view.getByRole("heading", { name: "Forest" })).toBeTruthy();
   expect(view.queryByRole("heading", { name: "Desert" })).toBeNull();
+});
+
+it.each([
+  { action: "finishing", lastResult: { ...victory } },
+  { action: "switching", lastResult: { ...victory } },
+  { action: "switching before the result loads", lastResult: undefined },
+])("keeps the combat receipt's artwork after $action", ({ action, lastResult }) => {
+  boardSession = { ...session, lastResult };
+  materialArt = { hide: { image: "/hide.webp", rarity: "EPIC" } };
+  const view = render(<HuntingBoard victory={victory} />);
+  const hide = () => view.getByRole("listitem").querySelector('img[src*="hide.webp"]');
+  expect(hide()).toBeTruthy();
+
+  boardSession =
+    action === "finishing"
+      ? null
+      : { ...session, id: "replacement", contractId: "lizard" };
+  materialArt =
+    action === "finishing" ? {} : { scales: { image: "/scales.webp", rarity: "RARE" } };
+  view.rerender(<HuntingBoard victory={victory} />);
+  expect(view.getByRole("listitem").textContent).toContain("Boar hide ×2");
+  expect(hide()).toBeTruthy();
+
+  view.rerender(<HuntingBoard victory={{ ...victory, battleId: "next" }} />);
+  expect(view.getByRole("listitem").querySelector("img")).toBeNull();
+});
+
+it("honors art removed from a live receipt even after the session ends", () => {
+  boardSession = { ...session, lastResult: victory };
+  materialArt = { hide: { image: "/hide.webp", rarity: "EPIC" } };
+  const view = render(<HuntingBoard victory={victory} />);
+  materialArt = {};
+  view.rerender(<HuntingBoard victory={victory} />);
+  expect(view.getByRole("listitem").querySelector("img")).toBeNull();
+  boardSession = null;
+  view.rerender(<HuntingBoard victory={victory} />);
+  expect(view.getByRole("listitem").querySelector("img")).toBeNull();
 });
 
 it("renders accepted terms independently of the updated contract board", () => {

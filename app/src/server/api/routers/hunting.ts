@@ -23,6 +23,7 @@ import {
   insertHuntingHabitatForSave,
   insertHuntingProgressForAccept,
   listHuntableItems,
+  listHuntableItemsForBoard,
   listHuntingHabitats,
   listHuntingProgressForGetBoard,
   listItemForSave,
@@ -117,7 +118,7 @@ export const huntingRouter = createTRPCRouter({
         listHuntingHabitats(ctx.drizzle),
         findHuntingSessionForUser(ctx.drizzle, ctx),
         listHuntingProgressForGetBoard(ctx.drizzle, ctx),
-        listHuntableItems(ctx.drizzle),
+        listHuntableItemsForBoard(ctx.drizzle),
         listUserDataForGetBoard(ctx.drizzle),
       ],
     );
@@ -140,12 +141,27 @@ export const huntingRouter = createTRPCRouter({
     ];
     const aiIds = new Set(contracts.map((c) => c.aiId));
     const itemIds = new Set(contracts.flatMap((c) => c.rewards.map((r) => r.itemId)));
+    // A persisted receipt can outlive its terms. The combat screen can also supply
+    // a victory for the accepted contract before a receipt is available on the board.
+    const receiptIds = new Set(
+      (
+        session?.lastResult?.materials ??
+        session?.content?.contracts.find((c) => c.id === session.contractId)?.rewards
+      )?.map((r) => r.itemId),
+    );
     return {
       user,
       habitats: visibleHabitats,
       session,
       progress,
-      materials: materials.filter((m) => itemIds.has(m.id)),
+      materials: materials
+        .filter((m) => itemIds.has(m.id))
+        .map(({ id, name }) => ({ id, name })),
+      materialArt: Object.fromEntries(
+        materials
+          .filter((m) => receiptIds.has(m.id) && !m.hidden && m.image)
+          .map(({ id, image, rarity }) => [id, { image, rarity }]),
+      ),
       creatures: creatures.filter((c) => aiIds.has(c.userId)),
       serverTime: new Date(),
     };

@@ -1038,6 +1038,9 @@ const rollDroppedItems = (battle: CompleteBattle, targets: BattleUserState[]) =>
           droppedItems.push({
             itemId: ui.itemId,
             name: itemData?.name ?? "Item",
+            ...(itemData?.hidden === false && itemData.image
+              ? { art: { image: itemData.image, rarity: itemData.rarity } }
+              : {}),
             userItemId: ui.id,
             fromUserId: t.userId,
           });

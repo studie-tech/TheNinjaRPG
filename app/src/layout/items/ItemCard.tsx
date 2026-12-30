@@ -7,8 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { ItemRarity } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
 import { useItemDrag } from "@/hooks/useItemDrag";
-import ContentImage from "@/layout/ContentImage";
 import DurabilityBar from "@/layout/DurabilityBar";
+import { ItemArt, rarityLabel } from "@/layout/items/ItemArt";
 import { applyActiveVariant, showsItemLevelBadge } from "@/libs/item";
 import { itemKindWord } from "@/libs/itemStats";
 import { itemPlaceName } from "@/libs/itemsPage";
@@ -16,6 +16,13 @@ import { isKessenGood, shortBlockReason } from "@/libs/kessen/cardSale";
 import { isKessenPackId } from "@/libs/kessen/packs";
 import { cn } from "@/libs/shadui";
 import { capitalizeFirstLetter } from "@/utils/string";
+
+export {
+  ItemArt,
+  rarityFrameClass,
+  rarityLabel,
+  rarityTextClass,
+} from "@/layout/items/ItemArt";
 
 /**
  * One backpack item as a tile in its rarity's soft colour: the whole picture under a thin
@@ -233,57 +240,6 @@ export function ItemCard({
 }
 
 /**
- * An item's picture on its rarity texture: whole and centred whatever the box's shape, under
- * a thin edge in the rarity's colour and a shade at the foot for the labels there. The box
- * takes its size and corners from `className`; badges go in as children.
- */
-export function ItemArt({
-  image,
-  alt,
-  rarity,
-  isShaded = true,
-  edgeClass = rarityFrameClass[rarity],
-  className,
-  children,
-}: {
-  image: string | null | undefined;
-  alt: string;
-  rarity: ItemRarity;
-  /** Without labels on the art the shade can stay off. */
-  isShaded?: boolean;
-  /** The edge's colour, where it marks something other than the rarity. */
-  edgeClass?: string;
-  className?: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <span className={cn("relative block shrink-0 overflow-hidden", className)}>
-      {/* ContentImage fills its box with the texture first, however large the box, then the
-          art. The art keeps its square shape at the box's full height; its sides fade into
-          the texture where the box is wider. */}
-      <span className="absolute inset-0 block [&_img]:rounded-none! [&>div:first-child]:max-h-none! [&>div:first-child]:max-w-none! [&>div:last-child]:right-auto! [&>div:last-child]:w-auto! [&>div:last-child]:rounded-none! [&>div:last-child]:[mask-image:linear-gradient(90deg,transparent,black_6%,black_94%,transparent)]">
-        <ContentImage
-          image={image}
-          alt={alt}
-          rarity={rarity}
-          className="h-full max-h-none w-full max-w-none"
-          hideBorder
-        />
-      </span>
-      <span
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute inset-0 z-[1] rounded-[inherit] border-2",
-          edgeClass,
-          isShaded && "bg-linear-to-b from-transparent from-50% to-black/65",
-        )}
-      />
-      {children}
-    </span>
-  );
-}
-
-/**
  * The dark summary of an item, beside its tile, while the pointer rests on it with Shift
  * held; pressing Shift over the item opens it and letting go closes it. Plain hovering
  * still reports itself through `onOpenChange`, which lights up the item's slots. The
@@ -404,22 +360,6 @@ const FAVORITE_STAR =
 /** Data-transfer type carrying a dragged user item's id. */
 export const USER_ITEM_DRAG_TYPE = "application/x-tnr-user-item";
 
-/** Player-facing rarity names shared by cards and inspectors. */
-export const rarityLabel: Record<ItemRarity, string> = {
-  COMMON: "Common",
-  RARE: "Rare",
-  EPIC: "Epic",
-  LEGENDARY: "Legendary",
-};
-
-/** Rarity text colors shared by cards and inspectors. */
-export const rarityTextClass: Record<ItemRarity, string> = {
-  COMMON: "text-slate-600 dark:text-slate-300",
-  RARE: "text-blue-700 dark:text-blue-300",
-  EPIC: "text-violet-700 dark:text-violet-300",
-  LEGENDARY: "text-amber-700 dark:text-amber-300",
-};
-
 /** An item's kind after its rarity: "Dagger", "Meal", "Card pack", or a card's own kind. */
 export const kindLabel = (userItem: Pick<UserItemWithRelations, "item">) =>
   userItem.item.itemType === "CARD"
@@ -451,14 +391,6 @@ const cardMarker = (userItem: UserItemWithRelations) =>
 
 /** The tag the backpack puts on stacks received since the last visit. */
 export const NEW_TAG = "New";
-
-/** Rarity frame colours around item art, in the backpack and on the equipment figure. */
-export const rarityFrameClass: Record<ItemRarity, string> = {
-  COMMON: "border-slate-400",
-  RARE: "border-blue-500",
-  EPIC: "border-violet-500",
-  LEGENDARY: "border-amber-500",
-};
 
 /** A small mark in the rarity's colour, beside its name. */
 export const rarityDotClass: Record<ItemRarity, string> = {

@@ -1,8 +1,8 @@
 import { afterEach, expect, it } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, within } from "@testing-library/react";
 import { CombatNotices, CombatRewards, HuntingRewards } from "@/layout/CombatRewards";
 import { WIN_TRACKER_TASKS } from "@/libs/combat/settlement";
-import type { CombatResult } from "@/libs/combat/types";
+import type { CombatResult, DroppedItem } from "@/libs/combat/types";
 import type { HuntingReceipt } from "@/validators/hunting";
 
 afterEach(cleanup);
@@ -107,7 +107,8 @@ it("preserves ordinary rewards, mastery names, signed territory changes, bountie
     "Shrine HP in sector 724: -17.00",
     "War Shrine HP (Siege): +18.00",
     "Bounty claimed: 19 Ryo",
-    "Looted: Boar hide",
+    "Looted:",
+    "Boar hide",
     "PvP Energy reward: 0",
   ])
     expect(summary.textContent).toContain(reward);
@@ -258,8 +259,10 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
   );
   const summary = view.getByRole("region", { name: "Hunting result" });
   expect(summary.textContent).toContain("Victory Settled · Forest Boar Hunt");
-  expect(summary.textContent).toContain("Guaranteed: 2× Boar hide");
-  expect(summary.textContent).toContain("Bonus: 1× Boar tusk");
+  expect(tileTexts(within(summary).getByRole("list", { name: "Materials:" }))).toEqual([
+    "Boar hide ×2",
+    "Bonus Boar tusk",
+  ]);
   expect(summary.textContent).toContain("+250 hunting experience");
   expect(summary.textContent).toContain("1 successful hunts remaining");
   expect(view.queryByRole("region", { name: "Combat rewards" })).toBeNull();
@@ -287,7 +290,7 @@ it.each(["Lost", "Fled", "Draw"] as const)(
     expect(view.container.textContent).toContain(
       "No completion rewards. Your hunt allowance and preparation are preserved;",
     );
-    expect(view.container.textContent).not.toContain("Guaranteed");
+    expect(view.queryByRole("list")).toBeNull();
   },
 );
 
@@ -302,10 +305,86 @@ it("shows the final-hunt cooldown and handles a receipt without material drops",
       }}
     />,
   );
+  expect(view.queryByRole("list")).toBeNull();
   expect(view.container.textContent).toContain("0 successful hunts remaining");
   expect(view.container.textContent).toContain("Contract cooldown until");
   expect(view.container.textContent).toContain("+250 hunting experience");
 });
+
+it("groups equal drops without a query provider", () => {
+  const view = renderLoot(["hide", "kunai", "hide", "hide"]);
+  const loot = view.getByRole("list", { name: "Looted:" });
+  expect(tileTexts(loot)).toEqual(["hide name ×3", "kunai name"]);
+});
+
+it("shows a drop's picture on its rarity edge without repeating its name", () => {
+  const view = renderLoot(["hide"], { image: "/hide.webp", rarity: "EPIC" });
+  const tile = view.getByRole("listitem");
+  expect(tile.querySelector('img[src*="hide.webp"]')).toBeTruthy();
+  expect([...tile.querySelectorAll("img")].every((img) => img.alt === "")).toBe(true);
+  expect(tile.querySelector(".border-violet-500")).toBeTruthy();
+  expect(tile.textContent?.trim()).toBe("hide name");
+});
+
+it.each([
+  { id: "legacy", art: undefined },
+  { id: "blank", art: { image: "", rarity: "EPIC" } },
+] as const)("keeps the name and a neutral parcel for $id art", ({ id, art }) => {
+  const tile = renderLoot([id], art).getByRole("listitem");
+  expect(tile.querySelector("img")).toBeNull();
+  expect(tile.querySelector("svg")).toBeTruthy();
+  expect(tile.querySelector(".border-border")).toBeTruthy();
+  expect(tile.querySelector(".animate-pulse")).toBeNull();
+  expect(tile.textContent?.trim()).toBe(`${id} name`);
+});
+
+it("adds up equal materials but keeps a bonus find apart from the guaranteed ones", () => {
+  const hide = { itemId: "hide", name: "Boar hide" };
+  const view = render(
+    <HuntingRewards
+      materialArt={{ hide: { image: "/hide.webp", rarity: "EPIC" } }}
+      receipt={{
+        ...huntingReceipt(),
+        materials: [
+          { ...hide, quantity: 2, bonus: false },
+          { ...hide, quantity: 1, bonus: true },
+          { ...hide, quantity: 3, bonus: false },
+          { itemId: "relic", name: "", quantity: 1, bonus: false },
+        ],
+      }}
+    />,
+  );
+  expect(view.container.querySelectorAll('img[src*="hide.webp"]')).toHaveLength(2);
+  expect(tileTexts(view.getByRole("list"))).toEqual([
+    "Boar hide ×5",
+    "Bonus Boar hide",
+    "Unknown item",
+  ]);
+});
+
+/** Tiles as read aloud, in order. */
+const tileTexts = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("listitem")
+    .map((tile) => tile.textContent?.trim());
+
+const renderLoot = (itemIds: string[], art?: DroppedItem["art"]) =>
+  render(
+    <CombatRewards
+      result={combatResult({
+        droppedItems: itemIds.map((itemId, index) => ({
+          itemId,
+          name: `${itemId} name`,
+          art,
+          userItemId: `row-${index}`,
+          fromUserId: "foe",
+        })),
+      })}
+      isOutlaw={false}
+      showPvpEnergy={false}
+      isQuest={false}
+    />,
+  );
 
 /** Explicit settled-result fixture keeps display coverage independent of combat calculations. */
 function combatResult(overrides: Partial<CombatResult> = {}): CombatResult {

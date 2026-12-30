@@ -2,7 +2,6 @@
 
 import { atom, useAtom, useSetAtom } from "jotai";
 import {
-  Check,
   Coins,
   Gift,
   type LucideIcon,
@@ -15,9 +14,9 @@ import {
 import type React from "react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import Image from "@/layout/Image";
+import { ItemRarities } from "@/drizzle/constants";
+import { ItemArt, rarityLabel } from "@/layout/items/ItemArt";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Modal from "@/layout/Modal";
 import {
@@ -27,6 +26,7 @@ import {
 } from "@/libs/rewardChoice";
 import { cn } from "@/libs/shadui";
 import { showRewardToast } from "@/libs/toast";
+import { formatQuantity } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { RewardChoiceDisplay } from "@/validators/rewards";
 
@@ -227,6 +227,12 @@ export const PendingRewardChoices: React.FC<{ className?: string }> = ({
   );
 };
 
+/**
+ * One reward to pick, as a toggle. The chosen card gets a doubled edge, a tint and a filled
+ * "Selected" label in the theme's ring colour. Some themes give the ring and every edge the
+ * same colour, so thickness and fill have to carry the difference. All of it is drawn inside
+ * the card's box, so nothing on or around it moves.
+ */
 const RewardChoiceCard: React.FC<{
   card: RewardChoiceDisplay["cards"][number];
   isSelected: boolean;
@@ -234,6 +240,8 @@ const RewardChoiceCard: React.FC<{
   onToggle: () => void;
 }> = ({ card, isSelected, isBlocked, onToggle }) => {
   const Icon = getAmountIcon(card.field);
+  // Items carry a rarity here; jutsu and bloodlines carry their letter rank.
+  const rarity = ItemRarities.find((value) => value === card.rarity);
   const isAmountCard = !card.contentId && card.field !== "reward_package";
   return (
     <button
@@ -245,35 +253,40 @@ const RewardChoiceCard: React.FC<{
         "relative flex flex-col items-center gap-1 rounded-lg border-2 bg-card p-2 text-center transition sm:gap-2 sm:p-3",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isSelected
-          ? "border-red-600 shadow-[0_0_12px_rgba(220,38,38,0.6)]"
-          : "border-border hover:border-red-400",
+          ? "border-ring bg-[color-mix(in_srgb,hsl(var(--ring))_8%,hsl(var(--card)))] shadow-[inset_0_0_0_2px_hsl(var(--ring))]"
+          : "border-border hover:border-ring hover:bg-[color-mix(in_srgb,hsl(var(--ring))_8%,hsl(var(--card)))]",
         isBlocked && "opacity-50",
       )}
     >
-      {card.rarity && (
-        <Badge variant="secondary" className="uppercase tracking-wide">
-          {card.rarity}
-        </Badge>
-      )}
-      <div className="flex h-14 w-14 items-center justify-center sm:h-24 sm:w-24">
-        {card.image ? (
-          <Image
-            src={card.image}
-            alt={card.name}
-            width={96}
-            height={96}
-            className="h-14 w-14 rounded-md object-contain sm:h-24 sm:w-24"
-          />
-        ) : (
+      {card.image ? (
+        <ItemArt
+          image={card.image}
+          // The card's own text names it.
+          alt=""
+          rarity={rarity}
+          isShaded={false}
+          className="isolate h-[56px] w-[56px] rounded-[12px] sm:h-[96px] sm:w-[96px] [&_img]:object-contain"
+        />
+      ) : (
+        <span className="flex h-[56px] w-[56px] items-center justify-center sm:h-[96px] sm:w-[96px]">
           <Icon className="h-10 w-10 text-amber-500 sm:h-16 sm:w-16" aria-hidden />
-        )}
-      </div>
+        </span>
+      )}
       <div className="font-bold text-sm leading-tight sm:text-lg">
-        {isAmountCard ? `${card.amount.toLocaleString()} ${card.name}` : card.name}
+        {isAmountCard
+          ? `${card.amount.toLocaleString()} ${card.name}`
+          : formatQuantity(card.name, card.amount)}
       </div>
-      <div className="text-orange-500 text-xs sm:text-sm">
+      <div className="text-foreground text-xs sm:text-sm">
         {REWARD_CHOICE_CATEGORY_LABELS[card.field]}
-        {!isAmountCard && card.amount > 1 && ` · x${card.amount}`}
+        {card.rarity && (
+          <>
+            {", "}
+            <span className="font-semibold">
+              {rarity ? rarityLabel[rarity] : `${card.rarity}-rank`}
+            </span>
+          </>
+        )}
       </div>
       {card.includedRewards && (
         <ul className="max-h-48 w-full overflow-y-auto text-left text-xs sm:text-sm">
@@ -291,18 +304,10 @@ const RewardChoiceCard: React.FC<{
       )}
       <div
         className={cn(
-          "mt-auto flex items-center gap-2 text-xs sm:text-sm",
-          isSelected ? "font-semibold text-red-600" : "text-muted-foreground",
+          "mt-auto rounded-[6px] px-[8px] py-[2px] text-xs sm:text-sm",
+          isSelected ? "bg-ring text-card font-semibold" : "text-muted-foreground",
         )}
       >
-        <span
-          className={cn(
-            "flex h-4 w-4 items-center justify-center rounded-full border",
-            isSelected ? "border-red-600 bg-red-600 text-white" : "border-current",
-          )}
-        >
-          {isSelected && <Check className="h-3 w-3" />}
-        </span>
         {card.unavailableReason ? (
           card.unavailableReason
         ) : isSelected ? (
