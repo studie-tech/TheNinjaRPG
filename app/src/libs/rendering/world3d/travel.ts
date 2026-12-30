@@ -690,7 +690,18 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         continue;
       }
       const foot = project(pose.foot);
-      const top = project({ ...pose.foot, y: pose.foot.y + pose.height });
+      // A pin faces the camera. Its height above its pivot is not foreshortened
+      // by the camera tilt like the height of a standing figure.
+      const pin = anchor.kind === "objective" ? guided?.image : undefined;
+      const base = pin?.parent;
+      const top =
+        pin && base
+          ? project(base.position).y -
+            travelPixelsPerMetre(screenCamera(), height, base.position) *
+              base.scale.y *
+              pin.scale.y *
+              (1 - pin.center.y)
+          : project({ ...pose.foot, y: pose.foot.y + pose.height }).y;
       const tileBack = project({ ...pose.foot, z: pose.foot.z - Math.sqrt(3) });
       const tileFront = project({ ...pose.foot, z: pose.foot.z + Math.sqrt(3) });
       const tile = pose.tile;
@@ -709,7 +720,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       anchors.report(id, {
         x: foot.x,
         foot: foot.y,
-        top: top.y,
+        top,
         tile: Math.max(
           1,
           Math.hypot(tileFront.x - tileBack.x, tileFront.y - tileBack.y),

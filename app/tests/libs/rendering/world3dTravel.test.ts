@@ -2011,6 +2011,52 @@ it("keeps an objective's highlighted hex on its walk destination when the camera
   expect(anchors.pointOf("objective")).toBeNull();
 });
 
+it.each([false, true])(
+  "reports the guided sprite's screen top in CSS pixels (perspective %s)",
+  async (perspective) => {
+    const f = stillMap();
+    f.state.thirdPerson = perspective;
+    f.state.viewer = viewerWithRescueQuest(f.state, 4, 3);
+    f.state.cameraFocus = { kind: "objective" };
+    const { canvas } = f.game;
+    canvas.width = 780;
+    canvas.height = 1320;
+    Object.defineProperties(canvas, {
+      clientWidth: { value: 390 },
+      clientHeight: { value: 660 },
+    });
+    canvas.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 390, height: 660 }) as DOMRect;
+    const anchors = createMapAnchors();
+    const scene = await createWorldTravelScene({ ...f.options, anchors });
+    anchors.follow("exam", { kind: "objective" }, vi.fn());
+    f.game.camera.lookAt(f.game.controls.target);
+    f.advance(1000);
+    await Promise.resolve();
+    f.advance(1200);
+    const marker = f.game.scene
+      .getObjectsByProperty("isMesh", true)
+      .find((mesh) => mesh.userData.actorKey === "quest:rescue:ridge")!;
+    const image = marker.parent!.children.find((child) => child instanceof Sprite)!;
+    const camera = perspective
+      ? (f.game.setPerspective.mock.lastCall![0] as PerspectiveCamera)
+      : f.game.camera;
+    image.scale.y = 1.8;
+    for (const [index, centre] of [0, 0.5].entries()) {
+      image.center.y = centre;
+      scene.recenter();
+      f.advance(1400 + index * 200);
+      const height = image.getWorldScale(new Vector3()).y * (1 - centre);
+      const top = image
+        .getWorldPosition(new Vector3())
+        .add(new Vector3(0, height, 0).applyQuaternion(camera.quaternion))
+        .project(camera);
+      expect(anchors.pointOf("exam")!.top).toBeCloseTo((1 - top.y) * 330);
+    }
+    scene.dispose();
+  },
+);
+
 it("keeps the guided image above a roof for the same taps as its highlight", async () => {
   const f = stillMap();
   f.state.viewer = viewerWithRescueQuest(f.state, 6, 4);
