@@ -37,8 +37,8 @@ and [allowed mentions](https://docs.discord.com/developers/resources/message#all
 - Raids: start, then end with boss defeat or timeout. Hidden/unconfigured raids are omitted.
 - Wars: village wars, sector wars and faction raids name the attacker and defender at
   declaration and show the winner or draw at the end. Objective wars include combat opening time.
-  World War alerts give the participant count at the start and report the winner, draw or
-  cancellation at the end.
+  When a World War starts, alerts report the participant count and any wars it cancels.
+  World War end alerts report the winner or draw. Administrative removal sends no end alert.
 - Territory Wars: the next event's warning enters the 30-minute window after the previous
   event's actual resolution plus `TERRITORY_WAR_INTERVAL_HOURS`. Start alerts name the
   selected sector; end alerts include every rewarded winner, or explain that nobody scored.
