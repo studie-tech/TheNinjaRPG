@@ -26,20 +26,20 @@ export function HuntAction({
   moving: () => boolean;
   signRef: RefObject<TravelSnapshot["huntSign"]>;
 }) {
-  const { data: position } = useUserDataSelector((u) =>
-    u.sector === sector && canAttemptAwakeAction(u)
-      ? { x: u.longitude, y: u.latitude }
-      : undefined,
-  );
+  // Crossing an unrelated tile leaves the visible prompt unchanged.
+  const { data: reached } = useUserDataSelector((u) => {
+    if (u.sector !== sector || !canAttemptAwakeAction(u)) return;
+    return trails.findIndex((hunt) => {
+      const point = huntDestination(hunt);
+      return point.x === u.longitude && point.y === u.latitude;
+    });
+  });
   const quarryId = useId();
   const allowanceId = useId();
   const [selected, select] = useState<{ id: string; from?: string }>();
   const { message, accept, action, start, pending, pusher, timeDiff } =
     useHuntingActions(undefined, sector);
-  const underfoot = trails.find((h) => {
-    const at = huntDestination(h);
-    return at.x === position?.x && at.y === position.y;
-  });
+  const underfoot = reached === undefined ? undefined : trails[reached];
   const selectedHunt = trails.find((h) => h.contractId === selected?.id);
   const hunt =
     underfoot && underfoot.contractId !== selected?.from
@@ -54,7 +54,7 @@ export function HuntAction({
       signRef.current = undefined;
     };
   }, [signRef, onSite, hunt, sector]);
-  if (!hunt || !position) return null;
+  if (!hunt || reached === undefined) return null;
   const { session, claim, name, remaining, sign, preparationSeconds } = hunt;
   const allowance = huntingAllowanceLabel(hunt.rank, remaining);
   const track = () => {
@@ -207,14 +207,25 @@ export function HuntTracks({
   trails: LocalHunt[];
   anchors: MapAnchors;
 }) {
-  const { data: position } = useUserDataSelector((u) => ({
-    x: u.longitude,
-    y: u.latitude,
-  }));
-  return trails.map((hunt) => {
-    const path = hunt.session?.readyAt ? hunt.path.slice(0, -1) : [hunt.track];
-    const crossed = path.findIndex((p) => p.x === position?.x && p.y === position.y);
-    return path.slice(crossed + 1).map((point) => (
+  // The profile observer shares equal offsets while the hunter is off the path.
+  const { data: offsets } = useUserDataSelector((u) =>
+    trails.map((hunt) => {
+      if (hunt.sector !== u.sector) return 0;
+      const here = (point: SectorCoordinate) =>
+        point.x === u.longitude && point.y === u.latitude;
+      if (!hunt.session?.readyAt) return here(hunt.track) ? 1 : 0;
+      const crossed = hunt.path.findIndex(here);
+      return crossed < hunt.path.length - 1 ? crossed + 1 : 0;
+    }),
+  );
+  return trails.map((hunt, i) => {
+    const start = offsets?.[i] ?? 0;
+    const marks = hunt.session?.readyAt
+      ? hunt.path.slice(start, -1)
+      : start
+        ? []
+        : [hunt.track];
+    return marks.map((point) => (
       <MapAnchored
         key={`${hunt.contractId}:${point.x},${point.y}`}
         anchors={anchors}
