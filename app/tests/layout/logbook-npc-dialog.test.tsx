@@ -1292,6 +1292,98 @@ describe("quest update travel", () => {
     return { entry, quest, user, store: getDefaultStore() };
   };
 
+  it.each<[boolean, boolean]>([
+    [true, true],
+    [false, true],
+    [true, false],
+    [false, false],
+  ])(
+    "shows a solo reader event’s selected ending before one claim (compact %s, quest payout %s)",
+    (compact, questPayout) => {
+      const prize = {
+        reward_items: [{ ids: ["silver"], number: 80, quantity: 1 }],
+        reward_money: 5,
+      };
+      const quest = trackerQuest(
+        "ball",
+        [
+          {
+            id: "ask",
+            task: "dialog",
+            nextObjectiveId: [
+              { text: "Stay", nextObjectiveId: "fight" },
+              { text: "Leave", nextObjectiveId: "left" },
+            ],
+          },
+          {
+            id: "fight",
+            task: "start_battle",
+            completionOutcome: "Win",
+            opponentAIs: [{ ids: ["guard"], number: 1 }],
+            nextObjectiveId: "win",
+          },
+          { id: "left", task: "win_quest", description: "The room is empty." },
+          {
+            id: "win",
+            task: "win_quest",
+            description: "The servant catches the forks.",
+            ...(questPayout ? {} : prize),
+            sceneBackground: "hall",
+            sector: 180,
+            longitude: 5,
+            latitude: 23,
+          },
+        ],
+        "event",
+        {
+          consecutiveObjectives: true,
+          content: {
+            reward: questPayout ? prize : {},
+            postDialogue: { topics: [], meeting: { reader: {} } },
+          },
+        },
+      );
+      const { user } = letterEntry("sector", quest);
+      user.questData = trackerUser(
+        [quest],
+        [
+          {
+            id: quest.id,
+            goals: [
+              {
+                id: "ask",
+                done: true,
+                collected: true,
+                selectedNextObjectiveId: "fight",
+              },
+              { id: "fight", done: true, selectedNextObjectiveId: "win" },
+              { id: "win", done: true },
+            ],
+          },
+        ],
+      ).questData;
+      const view = render(
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+          compact={compact}
+          showScene={!compact}
+        />,
+      );
+      const line = screen.getByText("The servant catches the forks.");
+      expect(screen.queryByText("The room is empty.")).toBeNull();
+      expect(screen.queryByText(/Start Battle|Sector:/)).toBeNull();
+      const claims = screen.getAllByRole("button", { name: /^Claim/ });
+      expect(claims).toHaveLength(1);
+      expect(claims[0]?.textContent).toContain("5 ryo");
+      expect(screen.getAllByText(/chance of up to 1 item/)).toHaveLength(1);
+      expect(view.container.querySelector("p:empty")).toBeNull();
+      expect(
+        line.compareDocumentPosition(claims[0]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
+
   it.each<["sector" | "default", string, boolean]>([
     ["sector", "reader", true],
     ["default", "reader", true],

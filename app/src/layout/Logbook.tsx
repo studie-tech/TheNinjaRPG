@@ -52,6 +52,7 @@ import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   dialogChoiceContentId,
   getActiveObjective,
+  getRewardArray,
   getRewardClaimLabel,
   getSeenQuestDialogue,
   getTerminalVictory,
@@ -781,8 +782,25 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const briefingNotes = hasBriefingNotes(quest);
   const meeting = dialogueMeeting(quest, activeObjective?.id);
   const fieldNotes = hasFieldNotes(quest) || briefingNotes;
-  const showScene =
-    props.showScene &&
+  // The final fight may close before the quest update opens. Keep the earned
+  // illustration with its claim when the player returns via the Logbook.
+  const soloCompletion =
+    !quest.teamEnabled &&
+    !userQuest.pendingRewardChoice &&
+    allDone &&
+    !tracker.failed &&
+    !userQuest.completed &&
+    !userQuest.endAt &&
+    !userData?.tutorialActive &&
+    !userData?.encounter;
+  const readerEvent =
+    soloCompletion &&
+    quest.questType === "event" &&
+    !!meeting?.reader &&
+    quest.consecutiveObjectives &&
+    !isRewardChoiceQuest(quest.content);
+  const canShowScene =
+    (props.showScene || readerEvent) &&
     !userData?.encounter &&
     (quest.questType === "medical" ||
       (!fieldNotes &&
@@ -790,6 +808,34 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           !!quest.content.postDialogue.meeting ||
           supportsResidentBriefing(quest))));
   const privateReader = !!(meeting?.reader || quest.content.postDialogue?.field);
+  // A reader or a live quest giver can offer several endings. Follow the earned
+  // branch so a conversation on a different route never replaces the summary.
+  const soloOverworld = quest.questType === "overworld" && !quest.teamEnabled;
+  const endingPath =
+    canShowScene &&
+    (privateReader || soloOverworld) &&
+    allDone &&
+    quest.consecutiveObjectives &&
+    !tracker.failed
+      ? selectedObjectivePath(quest.content.objectives, tracker).ids
+      : undefined;
+  const endingId =
+    privateReader ||
+    (endingPath &&
+      quest.content.objectives.some(
+        (o) =>
+          o.task === "dialog" &&
+          o.liveSpeaker &&
+          o.overworldPlacementId &&
+          endingPath.includes(o.id),
+      ))
+      ? endingPath?.at(-1)
+      : undefined;
+  const ending = endingId
+    ? quest.content.objectives.find((o) => o.id === endingId && o.task === "win_quest")
+    : undefined;
+  const readerEnding = readerEvent && !!ending?.description?.trim();
+  const showScene = canShowScene && (props.showScene || readerEnding);
   const liveDialog =
     activeObjective?.task === "dialog" &&
     !!userData?.encounter?.steps.some(
@@ -884,49 +930,30 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       ? { objectiveId: victory.id, text: victory.successDescription?.trim() ?? "" }
       : latest;
   const earlierDialogue = victory ? dialogue : dialogue.slice(1);
-  // A reader or a live quest giver can offer several endings. Follow the earned
-  // branch so a conversation on a different route never replaces the summary.
-  const soloOverworld = quest.questType === "overworld" && !quest.teamEnabled;
   // The prize picker also collects the final win. Keep intermediate claims
   // available and never replace a lesson or an in-world hand-in.
   const combineWinClaim =
-    !quest.teamEnabled &&
+    soloCompletion &&
     (isRewardChoiceQuest(quest.content)
       ? quest.questType === "special"
-      : soloOverworld) &&
-    allDone &&
+      : soloOverworld || readerEnding) &&
     canProgress &&
-    !tracker.failed &&
-    !userQuest.completed &&
-    !userQuest.endAt &&
-    !userQuest.pendingRewardChoice &&
-    !userData?.tutorialActive &&
-    !userData?.encounter &&
     quest.content.objectives.some(
       (step, index) => step.task === "win_quest" && isWaitingClaim(index),
     );
-  const endingPath =
-    showScene &&
-    (privateReader || soloOverworld) &&
-    allDone &&
-    quest.consecutiveObjectives &&
-    !tracker.failed
-      ? selectedObjectivePath(quest.content.objectives, tracker).ids
-      : undefined;
-  const endingId =
-    privateReader ||
-    (endingPath &&
-      quest.content.objectives.some(
-        (o) =>
-          o.task === "dialog" &&
-          o.liveSpeaker &&
-          o.overworldPlacementId &&
-          endingPath.includes(o.id),
-      ))
-      ? endingPath?.at(-1)
-      : undefined;
-  const ending = endingId
-    ? quest.content.objectives.find((o) => o.id === endingId && o.task === "win_quest")
+  // Keep the drop chance visible without directing winners to a completed
+  // battle's map coordinates. Include only unpaid steps on the earned path.
+  const readerPayout = readerEnding
+    ? [
+        quest.content.reward,
+        ...(combineWinClaim
+          ? quest.content.objectives.filter((_, index) => isWaitingClaim(index))
+          : []),
+      ]
+        .flatMap((reward) =>
+          getRewardArray(reward, { showRequirements: true, countItemUnits: true }),
+        )
+        .join(", ")
     : undefined;
   const sceneObjective = activeObjective ?? ending;
   const scene = quest.consecutiveObjectives ? sceneObjective : undefined;
@@ -1262,6 +1289,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const fieldNote = isLogbookDialog && !!userData?.encounter;
   const hasQuestAction =
     (allDone || liveDialog || journey?.isLesson || fieldNote) && !userQuest.completed;
+  const claimAfterScene = !props.compact || readerEnding;
   const questAction = hasQuestAction && canProgress && (
     <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
       {fieldNote ? (
@@ -1467,7 +1495,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
               : ""}
           </div>
         )}
-        {props.compact ? questAction : !focusesTutorialClaim && questSummary}
+        {props.compact
+          ? !claimAfterScene && questAction
+          : !focusesTutorialClaim && questSummary}
         {(fieldNotes || quest.content.postDialogue?.briefing) && !isPaused && (
           <ResidentVisitButton
             userQuest={userQuest}
@@ -1508,7 +1538,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             {progressBlockedMessage}
           </p>
         )}
-        {leadsWithObjectiveClaim && !focusesTutorialClaim
+        {readerPayout ? <p className="px-3 text-sm">{readerPayout}</p> : null}
+        {!(readerEnding && combineWinClaim && readerPayout) &&
+        leadsWithObjectiveClaim &&
+        !focusesTutorialClaim
           ? objectiveCards(isWaitingClaim)
           : null}
         {canProgress &&
@@ -1581,7 +1614,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           </div>
         )}
         {props.compact || focusesTutorialClaim ? questSummary : null}
-        {!props.compact && questAction}
+        {claimAfterScene && questAction}
       </div>
     </Post>
   );
