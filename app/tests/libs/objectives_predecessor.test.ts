@@ -206,6 +206,45 @@ describe("the selected objective path", () => {
     expect(isQuestComplete(travelQuest, arrived)).toBe(false);
   });
 
+  it("resumes fixed victories at the first missing win when stored links are absent", () => {
+    const patrol = {
+      consecutiveObjectives: true,
+      content: {
+        objectives: ["a", "b", "c", "d"].map((id, i, ids) => ({
+          id,
+          task: "defeat_opponents",
+          sectorType: "specific",
+          locationType: "specific",
+          completionOutcome: "Win",
+          nextObjectiveId: ids[i + 1],
+        })),
+      },
+    } as unknown as Quest;
+    for (const [wins, next] of [
+      ["a", "b"],
+      ["abc", "d"],
+      ["acd", "b"],
+      ["abcd", ""],
+    ] as const) {
+      const saved = tracker([...wins]);
+      expect(getActiveObjective(patrol, saved)?.id).toBe(next || undefined);
+      expect(isQuestComplete(patrol, saved)).toBe(!next);
+      expect(saved).toEqual(tracker([...wins]));
+    }
+    const selected = track([{ id: "a", done: true, selected: "c" }]);
+    expect(getActiveObjective(patrol, selected)?.id).toBe("c");
+    for (const patch of [
+      { failObjectiveId: "d" },
+      { resetObjectiveId: "a" },
+      { completionOutcome: "Any" },
+      { task: "dialog", nextObjectiveId: [{ nextObjectiveId: "b" }] },
+    ]) {
+      const choice = structuredClone(patrol);
+      Object.assign(choice.content.objectives[0]!, patch);
+      expect(isQuestObjectiveAvailable(choice, tracker(["a"]), 1)).toBe(false);
+    }
+  });
+
   it("completes once the last selected objective is done", () => {
     const pending = track([{ id: "battle", done: true, selected: "won" }]);
     expect(isQuestComplete(quest, pending)).toBe(false);

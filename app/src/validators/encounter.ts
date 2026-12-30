@@ -448,6 +448,27 @@ type EncounterQuest = {
   };
 };
 
+/** Every stop requires a victory at its own mark and has no alternate outcome. */
+export function isFixedBattleRoute(
+  objectives: EncounterQuest["content"]["objectives"],
+) {
+  return (
+    objectives.length > 0 &&
+    objectives.every(
+      (o) =>
+        o.task === "defeat_opponents" &&
+        o.completionOutcome === "Win" &&
+        o.sectorType === "specific" &&
+        o.locationType === "specific" &&
+        !o.overworldPlacementId &&
+        !o.failObjectiveId &&
+        !o.resetObjectiveId &&
+        !Array.isArray(o.nextObjectiveId) &&
+        !o.combatLesson,
+    )
+  );
+}
+
 /** A patrol of fixed duels can offer a briefing without moving the fights to village posts. */
 export function supportsResidentBriefing(quest: EncounterQuest) {
   return (
@@ -456,17 +477,7 @@ export function supportsResidentBriefing(quest: EncounterQuest) {
       quest.consecutiveObjectives &&
       !quest.teamEnabled &&
       !quest.content.encounter &&
-      quest.content.objectives.length > 0 &&
-      quest.content.objectives.every(
-        (o) =>
-          o.task === "defeat_opponents" &&
-          o.completionOutcome === "Win" &&
-          o.sectorType === "specific" &&
-          o.locationType === "specific" &&
-          !o.overworldPlacementId &&
-          !o.failObjectiveId &&
-          !o.combatLesson,
-      ))
+      isFixedBattleRoute(quest.content.objectives))
   );
 }
 
