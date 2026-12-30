@@ -13,7 +13,6 @@ import {
 import type { BloodrightArt } from "@/libs/bloodrightArt";
 import {
   BLOODRIGHT_EMBLEM_EDGE,
-  BLOODRIGHT_LIGHT_TRAVEL_MS,
   type BloodrightFrame,
   bloodrightRing,
 } from "@/libs/bloodrightLayout";
@@ -606,7 +605,8 @@ type SparkState = {
 
 /** Added to a share of the accent for the picture's darkest color. */
 const GROUND = [0.042, 0.011, 0.035];
-const RUN_SECONDS = BLOODRIGHT_LIGHT_TRAVEL_MS / 1000;
+/** Travel time from the option to the emblem. */
+const RUN_SECONDS = 0.42;
 /** How long each part burns in after the branch light arrives. */
 const BURN_SECONDS = 0.9;
 const COOL_SECONDS = 0.75;

@@ -7,8 +7,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { MAX_BLOODRIGHT_OPTIONS } from "@/drizzle/constants";
 import { useGameScene } from "@/hooks/game-scene";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { useVisualEffects } from "@/hooks/visual-effects";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import { bloodrightArt } from "@/libs/bloodrightArt";
@@ -19,7 +17,6 @@ import {
 } from "@/libs/bloodrightEffects";
 import {
   BLOODRIGHT_EMBLEM_EDGE,
-  BLOODRIGHT_LIGHT_TRAVEL_MS,
   BLOODRIGHT_PICTURES,
   type BloodrightFrame,
   type BloodrightRing,
@@ -135,9 +132,9 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
   useEffect(() => {
     if (isReady) scene.current?.setPreview(previewId);
   }, [previewId, isReady, scene]);
-  const lit = useLitCount(activeIds.length);
+  const activeCount = activeIds.length;
   const shown = options.find(({ id }) => id === (previewId ?? selectedId));
-  const free = MAX_BLOODRIGHT_OPTIONS - activeIds.length;
+  const free = MAX_BLOODRIGHT_OPTIONS - activeCount;
   const used = activeIds.flatMap((id) => options.filter((option) => option.id === id));
   const available = options.filter(
     (option) => option.gains.length && !activeIds.includes(option.id),
@@ -163,7 +160,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
             image={bloodline.image}
             frame={frame}
             ring={ring}
-            active={activeIds.length}
+            active={activeCount}
           />
         )}
         <div
@@ -186,7 +183,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
         </h3>
         <div
           role="img"
-          aria-label={`${activeIds.length} of ${MAX_BLOODRIGHT_OPTIONS} active`}
+          aria-label={`${activeCount} of ${MAX_BLOODRIGHT_OPTIONS} active`}
           className="absolute top-18 right-12 flex -translate-y-1/2 items-center gap-6.5"
         >
           <svg
@@ -203,7 +200,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
                 <g
                   className={cn(
                     "motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(.34,1.8,.6,1)]",
-                    index >= lit && "scale-0",
+                    index >= activeCount && "scale-0",
                   )}
                 >
                   <path d="M0-6.2 6.2 0 0 6.2-6.2 0Z" className="fill-(--bloodright)" />
@@ -213,10 +210,10 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
             ))}
           </svg>
           <span
-            key={lit}
+            key={activeCount}
             className="bloodright-count text-[calc(20*var(--spacing))] font-extrabold"
           >
-            {lit}/{MAX_BLOODRIGHT_OPTIONS}
+            {activeCount}/{MAX_BLOODRIGHT_OPTIONS}
           </span>
         </div>
         {options.map((option, index) => {
@@ -295,7 +292,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
             isWide={isWide}
           />
         ) : (
-          (isWide || !activeIds.length) && (
+          (isWide || !activeCount) && (
             <div
               className={cn(
                 "absolute text-center",
@@ -314,7 +311,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
             </div>
           )
         )}
-        {(isWide || (!shown && !!activeIds.length)) && (
+        {(isWide || (!shown && !!activeCount)) && (
           <ActiveList
             options={used}
             picks={picks}
@@ -613,23 +610,6 @@ const purchaseStatus = (option: PictureOption) =>
   option.gains.length ? "Active" : "Owned";
 
 const loadScene = () => import("@/libs/rendering/scenes/bloodright");
-
-/** The count beside the name grows when the light reaches the emblem, not before. */
-const useLitCount = (count: number) => {
-  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const { visualEffects } = useVisualEffects();
-  const [lit, setLit] = useState(count);
-  const isInstant = reducedMotion || !visualEffects.spriteAnimations || lit > count;
-  useEffect(() => {
-    if (lit === count) return;
-    const timer = setTimeout(
-      () => setLit(count),
-      isInstant ? 0 : BLOODRIGHT_LIGHT_TRAVEL_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [count, lit, isInstant]);
-  return isInstant ? count : lit;
-};
 
 /** Names truncate at a readable minimum. Gains scale to show the full value. */
 const fitText = (text: string, size: number, width: number, minimum?: number) => {

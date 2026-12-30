@@ -22,8 +22,6 @@ const CIRCLE_RADIUS = 16;
 const CIRCLE_GAP = 4;
 /** Where a lit branch meets the emblem. */
 export const BLOODRIGHT_EMBLEM_EDGE = 71.3;
-/** The count advances when the branch light reaches the emblem. */
-export const BLOODRIGHT_LIGHT_TRAVEL_MS = 420;
 
 /** Even places around the emblem, clockwise from the top, for any number of options. */
 export const bloodrightRing = (count: number, frame: BloodrightFrame) => {

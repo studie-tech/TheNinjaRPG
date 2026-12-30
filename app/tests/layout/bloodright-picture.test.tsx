@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import type React from "react";
 import * as client from "@/app/_trpc/client";
 import * as gameScene from "@/hooks/game-scene";
-import * as media from "@/hooks/useMediaQuery";
 import { Bloodright } from "@/layout/Bloodright";
 import { BloodrightPicture } from "@/layout/BloodrightPicture";
 import type { ZodAllTags } from "@/validators/combat";
@@ -196,14 +195,14 @@ describe("Bloodright picture", () => {
     expect(view.onActivate).toHaveBeenCalledWith("option-0");
   });
 
-  it("settles the visible count when reduced motion interrupts activation", () => {
-    const motion = vi.spyOn(media, "useMediaQuery").mockReturnValue(false);
+  it("shows each confirmed count immediately through rapid activations and a refund", () => {
     const view = show();
     view.updateActive(["option-0"]);
-    expect(view.getByText("0/5")).toBeTruthy();
-    motion.mockReturnValue(true);
-    view.updateActive(["option-0"]);
-    expect(view.getByText("1/5")).toBeTruthy();
+    expect(view.getByRole("img", { name: "1 of 5 active" }).textContent).toBe("1/5");
+    view.updateActive(["option-0", "option-1"]);
+    expect(view.getByRole("img", { name: "2 of 5 active" }).textContent).toBe("2/5");
+    view.updateActive(["option-1"]);
+    expect(view.getByRole("img", { name: "1 of 5 active" }).textContent).toBe("1/5");
   });
 
   it("keeps outdated purchases refundable without promising an inactive gain", () => {
