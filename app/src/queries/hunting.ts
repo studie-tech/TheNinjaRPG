@@ -85,6 +85,13 @@ export const listHuntingProgressForGetBoard = (
     where: eq(huntingProgress.userId, ctx.userId),
   });
 
+/** Board labels and receipt art share a read. Stacking rules are only needed at admission. */
+export const listHuntableItemsForBoard = (client: Pick<DrizzleClient, "query">) =>
+  client.query.item.findMany({
+    columns: { id: true, name: true, image: true, rarity: true, hidden: true },
+    where: eq(item.canBeHunted, true),
+  });
+
 /** Build the huntable item catalogue with names and stacking rules. */
 export const listHuntableItems = (client: Pick<DrizzleClient, "query">) =>
   client.query.item.findMany({

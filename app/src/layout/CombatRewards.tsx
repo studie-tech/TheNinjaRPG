@@ -1,6 +1,5 @@
 import { type ReactNode, useId } from "react";
-import { api } from "@/app/_trpc/client";
-import { ItemArt } from "@/layout/items/ItemCard";
+import { ItemArt } from "@/layout/items/ItemArt";
 import {
   ITEM_BROKEN_NOTICE,
   ITEM_DURABILITY_CRITICAL_NOTICE,
@@ -8,14 +7,14 @@ import {
   SHRINE_CAPTURED_NOTICE,
   SHRINE_RECAPTURED_NOTICE,
 } from "@/libs/combat/constants";
-import type { CombatResult } from "@/libs/combat/types";
+import type { CombatResult, DroppedItem } from "@/libs/combat/types";
 import { getHuntingRank } from "@/libs/hunting";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
 import { capitalizeFirstLetter, formatAmount, formatQuantity } from "@/utils/string";
 import type { HuntingReceipt } from "@/validators/hunting";
 
-/** Present settled combat rewards; rendering grants nothing and only loads loot pictures. */
+/** Present settled combat rewards using the art included with the drops. */
 export function CombatRewards({
   result,
   isOutlaw,
@@ -148,7 +147,7 @@ export function CombatRewards({
       ))}
       <ReceivedItems
         title="Looted"
-        items={droppedItems.map(({ itemId, name }) => ({ itemId, name, quantity: 1 }))}
+        items={droppedItems.map((drop) => ({ ...drop, quantity: 1 }))}
       />
       {isQuest && (
         <p className="text-muted-foreground text-sm sm:col-span-2">
@@ -196,7 +195,13 @@ export function CombatNotices({ notices }: { notices: string[] }) {
 }
 
 /** Reuse the combat summary for persisted hunting receipts, including failed encounters. */
-export function HuntingRewards({ receipt }: { receipt: HuntingReceipt }) {
+export function HuntingRewards({
+  receipt,
+  materialArt,
+}: {
+  receipt: HuntingReceipt;
+  materialArt?: Record<string, DroppedItem["art"]>;
+}) {
   return (
     <RewardSummary
       title={`${receipt.outcome === "Won" ? "Victory Settled" : receipt.outcome} · ${receipt.contractName}`}
@@ -204,7 +209,13 @@ export function HuntingRewards({ receipt }: { receipt: HuntingReceipt }) {
     >
       {receipt.outcome === "Won" ? (
         <>
-          <ReceivedItems title="Materials" items={receipt.materials} />
+          <ReceivedItems
+            title="Materials"
+            items={receipt.materials.map((material) => ({
+              ...material,
+              art: materialArt?.[material.itemId],
+            }))}
+          />
           <p>
             +{receipt.experience.toLocaleString()} hunting experience ·{" "}
             {getHuntingRank(receipt.totalExperience)}
@@ -245,26 +256,19 @@ function ReceivedItems({ title, items }: { title: string; items: ReceivedItem[] 
   );
 }
 
-/**
- * One won item. Name and quantity come with the result; the picture and rarity load by item
- * into a box of fixed size, which keeps its plain look for an item that cannot be loaded.
- */
+/** Keep the same parcel and label for hidden, missing and older drops without art. */
 function ReceivedItemTile({ item }: { item: ReceivedItem }) {
-  const { data, isLoading } = api.item.get.useQuery({ id: item.itemId });
   return (
     // Text and tile width follow the text size setting; the picture keeps its size.
     <li className="w-[max(76px,6.3rem)]">
       <ItemArt
-        image={data?.image}
+        image={item.art?.image}
         // The name stands right below.
         alt=""
         // Rarity alone would show a creation loader for settled loot without art.
-        rarity={data?.image ? data.rarity : undefined}
+        rarity={item.art?.image ? item.art.rarity : undefined}
         isShaded={false}
-        className={cn(
-          "isolate mx-auto h-[76px] w-[76px] rounded-[12px]",
-          isLoading && "animate-pulse motion-reduce:animate-none",
-        )}
+        className="isolate mx-auto h-[76px] w-[76px] rounded-[12px]"
       >
         {item.bonus && (
           <span className="absolute top-[5px] left-[5px] z-10 rounded-[6px] bg-amber-200 px-[5px] text-[0.92rem]/[1.45] font-bold text-amber-950 dark:bg-amber-900 dark:text-amber-50">
@@ -348,4 +352,7 @@ const getNoticeKind = (notice: string): (typeof NOTICE_GROUPS)[number]["kind"] =
       : "quest";
 
 /** An item a fight paid out; `bonus` marks a find beyond the guaranteed ones. */
-type ReceivedItem = { itemId: string; name: string; quantity: number; bonus?: boolean };
+type ReceivedItem = Pick<DroppedItem, "itemId" | "name" | "art"> & {
+  quantity: number;
+  bonus?: boolean;
+};

@@ -20,6 +20,7 @@ import {
   userItem,
   userQueue,
 } from "@/drizzle/schema";
+import { huntingVictoryReceipt } from "@/libs/hunting/contracts";
 import { Pusher } from "@/libs/pusher";
 import { huntingRouter } from "@/routers/hunting";
 import { profileRouter } from "@/routers/profile";
@@ -35,6 +36,7 @@ import {
   insertUsers,
 } from "../../setup/factories";
 import {
+  huntingBattleState,
   huntingContract,
   huntingHabitatContent,
   huntingMap,
@@ -405,6 +407,7 @@ describeWithDatabase("Hunting lifecycle", () => {
     ]);
     const hunter = await callerFor(huntingRouter, "hunter");
     const board = await hunter.getBoard();
+    expect(board.materialArt).toEqual({});
     expect(board.creatures.map((c) => c.userId)).toEqual(["enemy"]);
     expect(board.materials.map((m) => m.id).sort()).toEqual(["hide", "tusk"]);
     const staff = await callerFor(huntingRouter, "staff");
@@ -413,6 +416,31 @@ describeWithDatabase("Hunting lifecycle", () => {
       creatures: [],
       materials: [],
     });
+  });
+  it("limits public art to the receipt or the accepted victory terms", async () => {
+    const { hunter } = await accept();
+    const db = await getTestDatabase();
+    await db.update(item).set({ hidden: true }).where(eq(item.id, "tusk"));
+    const art = { image: "/item.png", rarity: "COMMON" };
+    expect((await hunter.getBoard()).materialArt).toEqual({ hide: art });
+
+    await insertItems([{ id: "legacy", name: "Legacy hide", canBeHunted: true }]);
+    const receipt = huntingVictoryReceipt(huntingBattleState(), "hunt", "Won");
+    await db.update(huntingSession).set({
+      content: null,
+      lastResult: {
+        ...receipt,
+        materials: ["legacy", "tusk", "missing"].map((itemId) => ({
+          itemId,
+          name: itemId,
+          quantity: 1,
+          bonus: false,
+        })),
+      },
+    });
+    const board = await hunter.getBoard();
+    expect(board.materialArt).toEqual({ legacy: art });
+    expect(board.session?.lastResult?.materials).toHaveLength(3);
   });
   it("preserves partial allowances when switching or finishing, and prepares each new session once", async () => {
     const { hunter, session } = await accept();

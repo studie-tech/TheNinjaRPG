@@ -480,6 +480,25 @@ describe("calcBattleResult bounties and drops", () => {
     ]);
   });
 
+  it("includes only public art from the battle catalog in drops", () => {
+    const art = { image: "/loot.webp", rarity: "EPIC" };
+    const items = ["visible", "hidden"].map((itemId) => ({
+      id: itemId,
+      itemId,
+      dropChancePerc: 100,
+    })) as never;
+    const result = settle({
+      foe: { isAi: true, items },
+      extraState: {
+        items: {
+          visible: { ...art, hidden: false },
+          hidden: { ...art, hidden: true },
+        },
+      },
+    });
+    expect(result.droppedItems.map((drop) => drop.art)).toEqual([art, undefined]);
+  });
+
   it("drops nothing for a loser", () => {
     rollSequence();
     const items = [{ id: "kept", itemId: "named", dropChancePerc: 100 }] as never;

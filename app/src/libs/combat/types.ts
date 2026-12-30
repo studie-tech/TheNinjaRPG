@@ -709,6 +709,7 @@ export type ReturnedBattle = Omit<CompleteBattle, "usersState" | "extraState"> &
 export type BattleRoundContext = Pick<ReturnedBattle, "round">;
 
 export type DroppedItem = {
+  art?: Pick<Item, "image" | "rarity">;
   itemId: string;
   name: string;
   userItemId: string;

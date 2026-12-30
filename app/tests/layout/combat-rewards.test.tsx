@@ -1,30 +1,11 @@
-import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { afterEach, expect, it } from "bun:test";
 import { cleanup, render, within } from "@testing-library/react";
-import * as client from "@/app/_trpc/client";
 import { CombatNotices, CombatRewards, HuntingRewards } from "@/layout/CombatRewards";
 import { WIN_TRACKER_TASKS } from "@/libs/combat/settlement";
-import type { CombatResult } from "@/libs/combat/types";
+import type { CombatResult, DroppedItem } from "@/libs/combat/types";
 import type { HuntingReceipt } from "@/validators/hunting";
 
-/** What `item.get` answers per item id; an id left out is still loading, null is missing. */
-let catalog: Record<string, { image: string; rarity: string } | null>;
-const getItem = vi.fn(({ id }: { id: string }) => ({
-  data: catalog[id],
-  isLoading: catalog[id] === undefined,
-}));
-
-beforeEach(() => {
-  catalog = {};
-  getItem.mockClear();
-  Object.assign(vi.spyOn(client, "api" as never), {
-    item: { get: { useQuery: getItem } },
-  });
-});
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
+afterEach(cleanup);
 
 it("reads battle notices in sections: quest progress, war, then equipment", () => {
   const view = render(
@@ -330,18 +311,16 @@ it("shows the final-hunt cooldown and handles a receipt without material drops",
   expect(view.container.textContent).toContain("+250 hunting experience");
 });
 
-it("groups equal drops and reads each item once", () => {
+it("groups equal drops without a query provider", () => {
   const view = renderLoot(["hide", "kunai", "hide", "hide"]);
   const loot = view.getByRole("list", { name: "Looted:" });
   expect(tileTexts(loot)).toEqual(["hide name ×3", "kunai name"]);
   // The name follows the player's text size setting, which scales rem.
   expect(within(loot).getByText("kunai name").className).not.toMatch(/text-\[\d+px\]/);
-  expect(getItem.mock.calls.map(([input]) => input.id)).toEqual(["hide", "kunai"]);
 });
 
 it("shows a drop's picture on its rarity edge without repeating its name", () => {
-  catalog = { hide: { image: "/hide.webp", rarity: "EPIC" } };
-  const view = renderLoot(["hide"]);
+  const view = renderLoot(["hide"], { image: "/hide.webp", rarity: "EPIC" });
   const tile = view.getByRole("listitem");
   expect(tile.querySelector('img[src*="hide.webp"]')).toBeTruthy();
   expect([...tile.querySelectorAll("img")].every((img) => img.alt === "")).toBe(true);
@@ -349,27 +328,24 @@ it("shows a drop's picture on its rarity edge without repeating its name", () =>
   expect(tile.textContent?.trim()).toBe("hide name");
 });
 
-it("keeps name and tile size while a picture loads or cannot be loaded", () => {
-  catalog = { gone: null, blank: { image: "", rarity: "EPIC" } };
-  const view = renderLoot(["loading", "gone", "blank"]);
-  const [loading, gone, blank] = view.getAllByRole("listitem");
-  for (const tile of [loading, gone, blank]) {
-    expect(tile?.querySelector("img")).toBeNull();
-    expect(tile?.querySelector("svg")).toBeTruthy();
-    expect(tile?.querySelector(".border-border")).toBeTruthy();
-    expect(tile?.firstElementChild?.className).toContain("h-[76px]");
-  }
-  expect(loading?.querySelector(".animate-pulse")).toBeTruthy();
-  expect(gone?.querySelector(".animate-pulse")).toBeNull();
-  expect(gone?.textContent).toContain("gone name");
-  expect(blank?.querySelector(".animate-pulse")).toBeNull();
-  expect(blank?.textContent?.trim()).toBe("blank name");
+it.each([
+  { id: "legacy", art: undefined },
+  { id: "blank", art: { image: "", rarity: "EPIC" } },
+] as const)("keeps the name and a neutral parcel for $id art", ({ id, art }) => {
+  const tile = renderLoot([id], art).getByRole("listitem");
+  expect(tile.querySelector("img")).toBeNull();
+  expect(tile.querySelector("svg")).toBeTruthy();
+  expect(tile.querySelector(".border-border")).toBeTruthy();
+  expect(tile.firstElementChild?.className).toContain("h-[76px]");
+  expect(tile.querySelector(".animate-pulse")).toBeNull();
+  expect(tile.textContent?.trim()).toBe(`${id} name`);
 });
 
 it("adds up equal materials but keeps a bonus find apart from the guaranteed ones", () => {
   const hide = { itemId: "hide", name: "Boar hide" };
   const view = render(
     <HuntingRewards
+      materialArt={{ hide: { image: "/hide.webp", rarity: "EPIC" } }}
       receipt={{
         ...huntingReceipt(),
         materials: [
@@ -381,6 +357,7 @@ it("adds up equal materials but keeps a bonus find apart from the guaranteed one
       }}
     />,
   );
+  expect(view.container.querySelectorAll('img[src*="hide.webp"]')).toHaveLength(2);
   expect(tileTexts(view.getByRole("list"))).toEqual([
     "Boar hide ×5",
     "Bonus Boar hide",
@@ -394,13 +371,14 @@ const tileTexts = (list: HTMLElement) =>
     .getAllByRole("listitem")
     .map((tile) => tile.textContent?.trim());
 
-const renderLoot = (itemIds: string[]) =>
+const renderLoot = (itemIds: string[], art?: DroppedItem["art"]) =>
   render(
     <CombatRewards
       result={combatResult({
         droppedItems: itemIds.map((itemId, index) => ({
           itemId,
           name: `${itemId} name`,
+          art,
           userItemId: `row-${index}`,
           fromUserId: "foe",
         })),

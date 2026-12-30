@@ -215,7 +215,9 @@ export function HuntingBoard({
         {user?.occupation !== "HUNTER" && (
           <p>Select the Hunter occupation to accept contracts.</p>
         )}
-        {!sessionOnly && receipt && <HuntingRewards receipt={receipt} />}
+        {!sessionOnly && receipt && (
+          <HuntingRewards receipt={receipt} materialArt={data?.materialArt} />
+        )}
         {session && (
           <div className="space-y-3 rounded border bg-muted/30 p-4">
             <h3 className="font-semibold text-lg">
