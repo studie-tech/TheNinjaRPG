@@ -148,7 +148,6 @@ import {
   filterQuestTrackersForDbPersist,
   getNewTrackers,
   getQuestTargetSectorsToCheck,
-  snapQuestTargetsToReachable,
 } from "@/libs/quest";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
 import {
@@ -383,6 +382,7 @@ import {
   synchronizeQuestParty,
 } from "@/server/utils/questParty";
 import { withQuestDefinitions } from "@/server/utils/questRevisions";
+import { checkQuestTargets } from "@/server/utils/questTargets";
 import {
   awardRecruitRankMilestonesSafely,
   fetchRecruitMilestoneSummary,
@@ -4031,7 +4031,7 @@ const fetchUpdatedUserOnce = async (
           return null;
         },
       );
-      if (sectorMaps && snapQuestTargetsToReachable(user, trackers, sectorMaps)) {
+      if (sectorMaps && checkQuestTargets(user, trackers, sectorMaps)) {
         consequences.push({ type: "update_user", ids: ["location_update"] });
       }
     }

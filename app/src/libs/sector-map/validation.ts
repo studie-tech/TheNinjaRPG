@@ -201,18 +201,21 @@ export const getConnectedWalkableKeys = (
  * when it is walkable and connected to the sector's "spawn.default" anchor,
  * else the nearest such tile by Chebyshev distance. Maps whose spawn anchor is
  * missing or outside the map fall back to plain walkability. Returns null only when
- * the map has no walkable tiles at all.
+ * the map has no reachable destination accepted by the caller. A destination
+ * filter does not change ordinary movement or disconnect neighboring streets.
  */
 export const findNearestReachableCoordinate = (
   map: Pick<NormalizedSectorMap, "width" | "height" | "tiles" | "anchors">,
   coordinate: SectorCoordinate,
+  accepts?: (position: SectorCoordinate) => boolean,
 ): SectorCoordinate | null => {
   const spawn = resolveSectorAnchor(map, "spawn.default");
   const connected = spawn ? getConnectedWalkableKeys(map, spawn) : new Set<string>();
   const isReachable = (candidate: SectorCoordinate) =>
-    connected.size > 0
+    (connected.size > 0
       ? connected.has(getSectorTileKey(candidate.x, candidate.y))
-      : isWalkableCoordinate(map, candidate);
+      : isWalkableCoordinate(map, candidate)) &&
+    (!accepts || accepts(candidate));
   if (isReachable(coordinate)) return { x: coordinate.x, y: coordinate.y };
 
   // Ties on Chebyshev distance prefer the smaller Manhattan offset, so the

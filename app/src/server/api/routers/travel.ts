@@ -953,6 +953,13 @@ export const travelRouter = createTRPCRouter({
             entry.quest.content.objectives.some(
               (objective) =>
                 objective.task === "deliver_item" ||
+                // Only a full profile has the home buildings needed to validate a pending duel.
+                (objective.task === "defeat_opponents" &&
+                  objective.sectorType === "user_village" &&
+                  user.village?.sector === user.sector &&
+                  !arrival.questData
+                    .find((t) => t.id === entry.questId)
+                    ?.goals.find((g) => g.id === objective.id)?.done) ||
                 ("sectorType" in objective && objective.sectorType === "enemy_village"),
             ),
         );

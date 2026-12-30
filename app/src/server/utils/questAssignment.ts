@@ -9,11 +9,7 @@ import {
   RESTRICTED_QUEST_TYPES,
 } from "@/drizzle/constants";
 import { type Quest, questHistory, type UserData, userData } from "@/drizzle/schema";
-import {
-  getNewTrackers,
-  getQuestTargetSectorsToCheck,
-  snapQuestTargetsToReachable,
-} from "@/libs/quest";
+import { getNewTrackers, getQuestTargetSectorsToCheck } from "@/libs/quest";
 import { isAvailableUserQuests, isTierQuestUnlocked } from "@/libs/quest/availability";
 import {
   isQuestRankAllowed,
@@ -66,6 +62,7 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { hydrateQuestCollections } from "@/server/utils/questCollections";
 import { getQuestEntryCharges, payQuestEntryAtStart } from "@/server/utils/questEntry";
 import { removeQuestTrackerByQuestId } from "@/server/utils/questRewards";
+import { checkQuestTargets } from "@/server/utils/questTargets";
 import { regenTicksSql, userRegenerationGainSql } from "@/server/utils/regeneration";
 import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
 import { chunkArray } from "@/utils/array";
@@ -694,7 +691,7 @@ export const upsertQuestEntry = async (
         return null;
       },
     );
-    if (maps) snapQuestTargetsToReachable(user, trackers, maps);
+    if (maps) checkQuestTargets(user, trackers, maps);
   }
   const accountWrite = updateUserDataForUpsertQuestEntry(
     client,

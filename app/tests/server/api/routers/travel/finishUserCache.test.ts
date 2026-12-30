@@ -894,18 +894,33 @@ describeWithDatabase("confirmed arrival profile updates", () => {
     ).toEqual(checkpoint);
   });
 
-  it.each(["daily", "delivery", "achievement"] as const)(
+  it.each(["daily", "delivery", "achievement", "home duel"] as const)(
     "retains progression reconciliation for %s objectives",
     async (scenario) => {
       const db = await getTestDatabase();
-      const questType = scenario === "delivery" ? "story" : scenario;
+      const duel = scenario === "home duel";
+      const questType = scenario === "delivery" || duel ? "story" : scenario;
+      if (duel) {
+        await db
+          .insert(village)
+          .values({ id: "duel-home", name: "Duel Home", sector: 2, kageId: "kage" });
+        await db
+          .update(userData)
+          .set({ villageId: "duel-home", isOutlaw: false })
+          .where(eq(userData.userId, userId));
+      }
       const objective = AllObjectives.parse({
         id: "target",
-        task: scenario === "delivery" ? "deliver_item" : "move_to_location",
+        task: duel
+          ? "defeat_opponents"
+          : scenario === "delivery"
+            ? "deliver_item"
+            : "move_to_location",
+        opponentAIs: [{ ids: ["patrol"], number: 1 }],
         sector: 2,
         longitude: 4,
         latitude: 5,
-        sectorType: "specific",
+        sectorType: duel ? "user_village" : "specific",
         sectorList: [],
         locationType: "specific",
         hideLocation: true,

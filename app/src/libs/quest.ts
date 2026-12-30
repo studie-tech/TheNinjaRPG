@@ -44,7 +44,7 @@ import {
   hasQuestContentChanged,
   isBetweenPyramidBattles,
 } from "@/libs/questRun";
-import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import { findNearestReachableCoordinate } from "@/libs/sector-map/validation";
 import { pupHandoverBlockMessage } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -2052,6 +2052,7 @@ export const snapQuestTargetsToReachable = (
     number,
     Pick<NormalizedSectorMap, "width" | "height" | "tiles" | "anchors">
   >,
+  canFightAtHome?: (position: SectorCoordinate) => boolean,
 ) => {
   let changed = false;
   for (const { goal, objective, anchor, tutorialAnchor } of getLocatedGoalsToCheck(
@@ -2078,10 +2079,20 @@ export const snapQuestTargetsToReachable = (
     const reachable =
       post ||
       (map
-        ? findNearestReachableCoordinate(map, {
-            x: goal.longitude as number,
-            y: goal.latitude as number,
-          })
+        ? findNearestReachableCoordinate(
+            map,
+            {
+              x: goal.longitude as number,
+              y: goal.latitude as number,
+            },
+            objective.task === "defeat_opponents" &&
+              objective.sectorType === "user_village" &&
+              goal.sector === user.village?.sector &&
+              !goal.done &&
+              !goal.collected
+              ? canFightAtHome
+              : undefined,
+          )
         : null);
     if (!reachable) continue;
     if (
