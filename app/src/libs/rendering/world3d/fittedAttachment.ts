@@ -11,6 +11,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from "three";
+import { createFittedGearMaterial } from "@/libs/rendering/world3d/characterShading";
 import items from "@/libs/rendering/world3d/fittedAttachments.json";
 import type { FittedPart } from "@/libs/rendering/world3d/fittedClothing";
 import {
@@ -1406,7 +1407,22 @@ export const fittedAttachmentMesh = (
       ),
     );
   }
-  const mesh = new Mesh(geometry, source.material.clone());
+  const rounded = choice.socket === "Head" && roomyHeadgear.has(choice.profile);
+  // A stacked crown has a separate mount sized to the outer shell.
+  const fitShell = rounded && !attachments?.some((part) => part.profile === "crown");
+  const fire =
+    choice.profile === "flame-aura" ||
+    choice.profile === "flame-fists" ||
+    choice.profile === "single-hand-flames";
+  const mesh = new Mesh(
+    geometry,
+    fire ||
+      !source.material.vertexColors ||
+      source.material.transparent ||
+      source.material.userData.characterFlame
+      ? source.material.clone()
+      : createFittedGearMaterial(source.material, rounded),
+  );
   mesh.name =
     choice.profile === "dagger" && choice.socket === "Hips"
       ? "ThrownDagger"
@@ -1440,11 +1456,6 @@ export const fittedAttachmentMesh = (
       (!blade &&
         (longTrim ||
           (body === "male" && choice.profile === "facial-hair-de1a02c754"))));
-  // A stacked crown has a separate mount sized to the outer shell.
-  const fitShell =
-    choice.socket === "Head" &&
-    roomyHeadgear.has(choice.profile) &&
-    !attachments?.some((part) => part.profile === "crown");
   const followsFace =
     face && headInverse && (choice.profile === "mask" || isBeard(choice.profile));
   if (
@@ -1551,10 +1562,6 @@ export const fittedAttachmentMesh = (
     );
   }
   mesh.frustumCulled = false;
-  const fire =
-    choice.profile === "flame-aura" ||
-    choice.profile === "flame-fists" ||
-    choice.profile === "single-hand-flames";
   // Keep the fire along the wrist, clear of the leading knuckles and the casting elbow.
   const handFire =
     combatHeight &&

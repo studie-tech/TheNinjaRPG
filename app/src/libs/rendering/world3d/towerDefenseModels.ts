@@ -108,16 +108,12 @@ export const createTowerDefenseModels = async (
       dispose,
       /** Keep the equipped paint independent of grip visibility and later gear detail swaps. */
       equipKnife: (item: Mesh, view: Vector3) => {
-        if (
-          disposed ||
-          pools.has("blade") ||
-          !(item.material instanceof MeshBasicMaterial)
-        )
-          return;
-        const blade = new Mesh(
-          characterContactGeometry(item.geometry),
-          item.material.clone(),
-        );
+        if (disposed || pools.has("blade") || Array.isArray(item.material)) return;
+        // Three clones the palette but omits the fitted lighting hooks.
+        const material = item.material.clone();
+        material.onBeforeCompile = item.material.onBeforeCompile;
+        material.customProgramCacheKey = item.material.customProgramCacheKey;
+        const blade = new Mesh(characterContactGeometry(item.geometry), material);
         bladeNormal.copy(view).normalize();
         const pool = createProjectilePool(blade, "blade");
         pools.set("blade", pool);

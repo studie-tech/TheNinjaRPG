@@ -5,12 +5,16 @@ import {
   type MeshBasicMaterial,
   MeshDepthMaterial,
   MeshDistanceMaterial,
-  MeshLambertMaterial,
+  type MeshLambertMaterial,
   RGBADepthPacking,
   type SkinnedMesh,
   type Vector3,
   type Vector4,
 } from "three";
+import {
+  fittedLambertMaterial,
+  shadeRoundedHead,
+} from "@/libs/rendering/world3d/characterShading";
 import { configureFittedSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
@@ -581,36 +585,22 @@ export const fittedHairGeometry = (
  * continuous crown underneath them so thin, double-sided locks catch the
  * same sunlight on both sides, without a separate normal stream. */
 export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
-  const material = new MeshLambertMaterial({
-    map: source.map,
-    vertexColors: source.vertexColors,
-    color: source.color,
-    side: source.side,
-    name: source.name,
-  });
+  const material = fittedLambertMaterial(source);
   material.onBeforeCompile = (shader) => {
-    // Three opts into flat shading when the mesh has no normal attribute.
-    // The radial normal follows the skin and offsets shadow samples.
-    shader.vertexShader =
-      "varying float lockCrest;\n#undef FLAT_SHADED\n#ifndef HAS_NORMAL\n#define HAS_NORMAL\n#endif\n" +
-      shader.vertexShader.replace(
-        "#include <beginnormal_vertex>",
-        `lockCrest = position.y + 4.1*position.x*position.x + .12*position.z
-          + .002*sin(187.*position.x+105.*position.z);
-      vec3 crown = position - vec3(0.,.94,0.);
-      vec3 objectNormal = normalize(vec3(1.25*crown.x, max(-.032,crown.y), .9*crown.z));`,
-      );
+    const crest = "varying float lockCrest;\n";
+    shader.vertexShader = crest + shader.vertexShader;
+    shadeRoundedHead(
+      shader,
+      `lockCrest = position.y + 4.1*position.x*position.x + .12*position.z
+          + .002*sin(187.*position.x+105.*position.z);`,
+    );
     shader.fragmentShader =
-      "varying float lockCrest;\n#undef FLAT_SHADED\n" +
+      crest +
       shader.fragmentShader
         .replace(
           "#include <color_fragment>",
           // MSAA can extrapolate vertex dyes outside thin triangles.
           "#include <color_fragment>\n diffuseColor.rgb = saturate(diffuseColor.rgb);",
-        )
-        .replace(
-          "#include <normal_fragment_begin>",
-          "vec3 normal = normalize(vNormal);",
         )
         .replace(
           "#include <opaque_fragment>",

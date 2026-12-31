@@ -1,5 +1,7 @@
 import {
   Color,
+  type MeshBasicMaterial,
+  MeshLambertMaterial,
   type MeshStandardMaterial,
   type Object3D,
   SRGBColorSpace,
@@ -281,6 +283,101 @@ const armInk = `
   pigment = mix(pigment, pigment * .22 + vec3(.014,.012,.034), tattooInk);
 `;
 
+// Evaluate a diagonal weave in bind space. Fade it before threads become
+// subpixel, and leave bright trim, highlights and skin alone.
+const fabricWeave = `
+  float weave(vec3 p) {
+    vec2 uv = vec2(p.x+.53*p.z, p.y-.81*p.z) * 370.;
+    vec2 thread = vec2(uv.x+uv.y,uv.x-uv.y);
+    vec2 footprint = fwidth(thread);
+    vec2 weight = 1.-smoothstep(vec2(.19),vec2(.55),footprint);
+    vec2 yarn = abs(fract(thread)-.5)-.25;
+    return dot(weight,yarn)*.35;
+  }
+`;
+
+/** Preserve the authored base and dye channels when lighting a rigid or skinned surface. */
+export const fittedLambertMaterial = (source: MeshBasicMaterial) =>
+  new MeshLambertMaterial({
+    name: source.name,
+    color: source.color,
+    map: source.map,
+    vertexColors: source.vertexColors,
+    side: source.side,
+    alphaTest: source.alphaTest,
+    opacity: source.opacity,
+  });
+
+/** Supply a continuous head normal in the mesh's own rest space. Three selects
+ * flat shading for geometry without normals. Both shader stages need to agree
+ * on the varying before skinning, instancing and shadow bias are applied. */
+export const shadeRoundedHead = (
+  shader: { vertexShader: string; fragmentShader: string },
+  crest = "",
+) => {
+  // The crowd renderer bakes rigid attachments into the same bind space
+  // as hair. An individually mounted shell stays local to the head socket.
+  const normal = `${crest}
+    #ifdef USE_SKINNING
+      vec3 crown = position - vec3(0.,.94,0.);
+      vec3 objectNormal = normalize(vec3(1.25*crown.x, max(-.032,crown.y), .9*crown.z));
+    #else
+      vec3 objectNormal = normalize(vec3(1.16*position.x, max(position.y-.013,-.012),position.z-.006));
+    #endif
+  `;
+  shader.vertexShader =
+    "#undef FLAT_SHADED\n#ifndef HAS_NORMAL\n#define HAS_NORMAL\n#endif\n" +
+    shader.vertexShader.replace("#include <beginnormal_vertex>", normal);
+  shader.fragmentShader =
+    "#undef FLAT_SHADED\n" +
+    shader.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      "vec3 normal = normalize(vNormal);",
+    );
+};
+
+/** Keep painted gear readable in shade while the sky and key catch its edges. */
+export const createFittedGearMaterial = (
+  source: MeshBasicMaterial,
+  rounded: boolean,
+) => {
+  const material = fittedLambertMaterial(source);
+  material.customProgramCacheKey = () => (rounded ? "rounded-gear" : "rigid-gear");
+  material.onBeforeCompile = (shader) => {
+    const point = "varying vec3 gearPoint;\n";
+    shader.vertexShader =
+      point +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\ngearPoint = position;",
+      );
+    shader.fragmentShader = point + fabricWeave + shader.fragmentShader;
+    if (rounded) shadeRoundedHead(shader);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `#if NUM_HEMI_LIGHTS > 0 && NUM_DIR_LIGHTS > 0
+        vec3 light = directionalLights[0].color;
+        float day = smoothstep(.34,1.52,hemisphereLights[0].skyColor.b);
+        vec3 paint = saturate(diffuseColor.rgb);
+        vec3 fill = mix(vec3(.23,.30,.49),vec3(.59,.53,.58),day);
+        float edge = 1.-abs(normal.z);
+        float facingLight = dot(normal,directionalLights[0].direction);
+        float grazing = smoothstep(.16,.84,facingLight);
+        outgoingLight = paint*fill + .50*outgoingLight
+          + grazing*edge*edge * light * (.023+.11*paint);
+        float silk = smoothstep(.73,.98,facingLight) * smoothstep(.21,.89,edge);
+        outgoingLight += vec3(.047,.036,.027)*day*silk;
+        float fabric = 1.-smoothstep(.055,.16,max(paint.r,max(paint.g,paint.b)));
+        outgoingLight *= 1. + fabric*weave(gearPoint);
+      #else
+        outgoingLight = diffuseColor.rgb;
+      #endif
+      #include <opaque_fragment>`,
+    );
+  };
+  return material;
+};
+
 /** Resolve travel lighting per draw so a shared look keeps its preview colours. */
 export const configurePaintedClothing = (
   material: MeshStandardMaterial,
@@ -334,6 +431,7 @@ export const shadePaintedClothing = (shader: {
       "#include <begin_vertex>\npaintedPoint = position;",
     );
   shader.fragmentShader =
+    fabricWeave +
     `uniform bool characterSunlight;
     uniform bool characterDaylight;
     uniform vec4 portraitEyes;
@@ -436,7 +534,7 @@ const shadeOutfitLight = (shader: { fragmentShader: string }, painted = false) =
           *(excess/(2.1+excess));
       ${painted ? travelDaylight : ""}
     #endif
-    outgoingLight*=mix(fill,vec3(.39,.34,.45),edge*.86);
+    outgoingLight*=mix(fill,vec3(.39,.34,.45),edge*.49);
     ${painted ? portraitPlanes : ""}
     #include <opaque_fragment>`,
   );
@@ -462,7 +560,7 @@ const portraitPlanes = `
       paint *= mix(vec3(1.),vec3(1.02,.96,.96),blush);
       float brow = smoothstep(.001,.022,-face.y);
       tone *= mix(vec3(1.),vec3(.82,.69,.74),brow);
-      float detail = 1.-smoothstep(.00065,.002,pixel);
+      float detail = 1.-smoothstep(.00085,.0024,pixel);
       if (expression.x<.46 && detail > 0. && abs(face.y)<.010 && abs(face.x-portraitEyes.x)<.014) {
         // Nest the eye in the socket with a shaded upper lid and a fine
         // reflected edge on the lower lid. Follow the tilt of each eye.
@@ -473,8 +571,8 @@ const portraitPlanes = `
         float weight = detail*(1.-smoothstep(.14,.46,expression.x))*(1.-smoothstep(.58,1.04,abs(lid.x)));
         float shadow=1.-smoothstep(.07,.55,abs(fold));
         float highlight=1.-smoothstep(.01,.17,abs(under-.11)+.34*abs(lid.x+.26));
-        paint *= 1.-vec3(.22,.37,.31)*shadow*weight;
-        paint += vec3(.14,.11,.095)*highlight*weight;
+        paint *= 1.-vec3(.39,.53,.47)*shadow*weight;
+        paint += vec3(.19,.135,.11)*highlight*weight;
         if (abs(lid.x)<.54) {
           // Work inside the illustrated iris so the original lash line and dye
           // still define the eye. Both catchlights face the same light source.
@@ -491,10 +589,10 @@ const portraitPlanes = `
           rays = 2.*rays*rays-1.;
           rays = 2.*rays*rays-1.;
           vec3 iris = mix(paint*.59, paint*(.98+.24*rays) + vec3(.02,.035,.066), bottom);
-          iris = mix(iris,vec3(.014,.007,.033),.86*pupil);
-          iris += ring*bottom*(.25*paint+vec3(.09,.15,.22));
-          iris += (.5+.5*rays)*smoothstep(.38,.57,radius)*bottom*vec3(.074,.05,.024);
-          float shine = 1.-smoothstep(.112-aa,.15+aa,length((eye-vec2(-.42,-.19))*vec2(.83,1.15)));
+          iris = mix(iris,vec3(.005,.003,.013),.96*pupil);
+          iris += ring*bottom*(.25*paint+vec3(.16,.135,.10));
+          iris += (.5+.5*rays)*smoothstep(.38,.57,radius)*bottom*vec3(.085,.056,.031);
+          float shine = 1.-smoothstep(.135-aa,.19+aa,length((eye-vec2(-.42,-.19))*vec2(.83,1.15)));
           float spark = 1.-smoothstep(.046-aa,.09+aa,length(eye-vec2(.46,.29)));
           iris = mix(iris,vec3(1.42,1.48,1.57) * (1.7-.7*openSky),max(shine,spark*.87));
           float lashes = smoothstep(-.47,-.25,eye.y)*(1.-smoothstep(.63,.78,eye.y));
@@ -541,11 +639,12 @@ const clothBounce = `
     // bright surfaces and cloth already receiving direct sunlight.
     float dye = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
     float cloth = smoothstep(.001,.005,dye)*(1.-smoothstep(.024,.12,dye));
+    outgoingLight *= 1. + cloth*weave(paintedPoint);
     cloth *= 1. - smoothstep(.80,.86,paintedPoint.y);
     float sunlit = smoothstep(.016*dye+.0001,.26*dye+.0003,luminance(reflectedLight.directDiffuse));
     float facingSky = smoothstep(-.8,.65,normal.y);
     vec3 sky = hemisphereLights[0].skyColor;
-    outgoingLight += vec3(.029,.024,.016)*sky*day*cloth*(1.-sunlit)*(.41+.57*facingSky+.30*form);
+    outgoingLight += vec3(.014,.015,.022)*sky*day*cloth*(1.-sunlit)*(.41+.57*facingSky+.30*form);
     if (characterSunlight) {
       // The sun direction and the animated normal are both in view space.
       // Let the shadowed direct term gate the glint inside the dark contour.
@@ -555,7 +654,7 @@ const clothBounce = `
       // follows the normal even when the direct light falls behind a roof.
       float dusk = (1.-day)*cloth;
       outgoingLight += dusk * (sky * (.014 + .026*form + .021*facingSky) + tint * rim * .018);
-      float glint = mix(.051 + .128*cloth, .032*cloth, day);
+      float glint = mix(.051 + .128*cloth, .013 + .081*cloth, day);
       outgoingLight += tint * glint * rim * toward * sunlit;
       #if NUM_POINT_LIGHTS > 0
         // Let nearby lanterns wrap a little around the grazing edges of
@@ -587,7 +686,7 @@ const travelDaylight = `
       vec3 skyShade = mix(vec3(.60,.66,.82),vec3(1.),keyBand);
       outgoingLight *= mix(vec3(1.),skyShade,bright*day);
       vec3 bounceTint = vec3(.12,.052,.045) + snow * vec3(.23,.095,0.);
-      vec3 foldLight = vec3(.057,.032,.016) * cloth * rim * sunlit;
+      vec3 foldLight = vec3(.14,.08,.044) * cloth * rim * sunlit;
       outgoingLight += day * (diffuseColor.rgb * wrap * bounceTint + foldLight);
     }
   #endif

@@ -14,6 +14,7 @@ import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { generateFieldTerrain } from "@/libs/rendering/sectorGenerationClient";
 import * as arena from "@/libs/rendering/world3d/arenaScenery";
 import * as motionCrowds from "@/libs/rendering/world3d/characterMotionCrowds";
+import { createFittedGearMaterial } from "@/libs/rendering/world3d/characterShading";
 import { createWorldEffectParticles } from "@/libs/rendering/world3d/effectParticles";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { createTowerDefenseActors } from "@/libs/rendering/world3d/towerDefenseActors";
@@ -656,10 +657,12 @@ describe("native defence ground and equipment", () => {
       1e-5,
     );
     model.render(1, 800, false, point, enemies, hero);
+    const paint = new MeshBasicMaterial({ color: 0x884433, vertexColors: true });
     const knife = new Mesh(
       new BoxGeometry(1, 0.2, 0.05),
-      new MeshBasicMaterial({ color: 0x884433 }),
+      createFittedGearMaterial(paint, false),
     );
+    paint.dispose();
     knife.name = "Kunai";
     knife.geometry.name = "grip";
     knife.geometry.userData.flight = [
@@ -678,7 +681,10 @@ describe("native defence ground and equipment", () => {
     expect(blades.geometry).not.toBe(knife.geometry);
     expect(blades.material).not.toBe(knife.material);
     knife.material.color.set(0x000000);
-    expect((blades.material as MeshBasicMaterial).color.getHex()).toBe(0x884433);
+    const flying = blades.material as typeof knife.material;
+    expect(flying.color.getHex()).toBe(0x884433);
+    expect(flying.onBeforeCompile).toBe(knife.material.onBeforeCompile);
+    expect(flying.customProgramCacheKey()).toBe(knife.material.customProgramCacheKey());
     enemies.set(7, { x: 6, y: 6 });
     const hand = new Vector3(0.35, 1.8, 0.12);
     for (const from of ["hero", "clone"] as const)
