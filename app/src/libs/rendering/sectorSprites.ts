@@ -1,5 +1,4 @@
 import { type Grid, ring } from "honeycomb-grid";
-import { IMG_SECTOR_USER_MARKER } from "@/drizzle/constants";
 import type { MapAsset, VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { groupMapLocations } from "@/libs/mapLocations";
@@ -32,14 +31,8 @@ import {
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { getSectorTileKey, postCells } from "@/libs/sector-map/validation";
 import {
-  getVillageWallSpriteSpec,
-  STONE_VILLAGE_WALL_KIT,
-} from "@/libs/sector-map/village-wall-assets";
-import {
   getVillageWallDecorationClearanceKeys,
   getVillageWallFoundationKeys,
-  selectVillageWallTowerVertices,
-  VILLAGE_WALL_CORNERS,
   type VillageWallPlan,
 } from "@/libs/sector-map/village-walls";
 import { aleaUint32 } from "@/utils/math";
@@ -297,7 +290,6 @@ export const sectorSpriteDescriptions = (options: {
       ),
     );
   }
-  if (wall) sprites.push(...villageWallDescriptions(grid, wall));
   const shelf = theme?.submergedShelf
     ? grid.getHex({ col: theme.submergedShelf[0], row: theme.submergedShelf[1] })
     : undefined;
@@ -396,19 +388,6 @@ export const sectorSpriteDescriptions = (options: {
         locationId: location.id,
       });
     }
-    sprites.push({
-      id: `location-pin:${location.id}`,
-      kind: "questStructure",
-      image: IMG_SECTOR_USER_MARKER,
-      mask: IMG_SECTOR_USER_MARKER,
-      size: tile.height * 1.05,
-      width: tile.height * 0.85,
-      x: tile.x + tile.width * 0.45,
-      y: tile.y,
-      groundY: tile.y,
-      locationId: location.id,
-      tint: entries.some((entry) => entry.active) ? 0xffdf66 : 0x9acddd,
-    });
   }
   if (!lightLayout && theme) {
     const gardens = villageGardenDescriptions(
@@ -449,7 +428,7 @@ export const sectorSpriteDescriptions = (options: {
                     ? (sprite.size * sprite.frame.width) / sprite.frame.height
                     : sprite.size,
                   height: sprite.size,
-                  anchorX: sprite.anchorX ?? 0.5,
+                  anchorX: 0.5,
                   anchorY: sprite.anchorY ?? 0.5,
                   rotation: sprite.rotation ?? 0,
                 }),
@@ -838,159 +817,6 @@ const groundDetailCluster = (options: {
   });
 };
 
-const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) => {
-  const sprites: WorldSpriteDescription[] = [];
-  const vertices = new Map<string, { x: number; y: number; height: number }>();
-  const endOn = new Set(
-    plan.vertices
-      .filter((vertex) =>
-        vertex.edges.every((index) => {
-          const edge = plan.edges[index];
-          return edge && edge.axis !== "horizontal";
-        }),
-      )
-      .map((vertex) => vertex.id),
-  );
-  const steepEdges = new Set(
-    plan.edges.flatMap((edge, index) =>
-      edge.vertices.some((vertex) => endOn.has(vertex)) ? [index] : [],
-    ),
-  );
-  const openEdges = new Set<number>();
-  const gateSpans = new Map<number, readonly [string, string]>();
-  const verticesById = new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));
-  for (const edge of plan.edges) {
-    const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = VILLAGE_WALL_CORNERS[edge.direction];
-    if (!tile || !corners) continue;
-    for (const [index, corner] of corners.entries()) {
-      const point = tile.corners[corner];
-      const id = edge.vertices[index];
-      if (point && id) vertices.set(id, { ...point, height: tile.height });
-    }
-  }
-  for (const [index, edge] of plan.edges.entries()) {
-    if (edge.kind !== "gate") continue;
-    const steep = steepEdges.has(index);
-    openEdges.add(index);
-    // Roofed gates span adjacent panels; depth-facing openings leave room for upright posts and a walker.
-    const extend = (endpoint: string) => {
-      let previous = index,
-        vertex = endpoint;
-      for (let step = 0; step < (steep ? 2 : 1); step++) {
-        const next = verticesById
-          .get(vertex)
-          ?.edges.find(
-            (other) =>
-              other !== previous &&
-              !openEdges.has(other) &&
-              plan.edges[other]?.kind === "wall" &&
-              (!steep || steepEdges.has(other)),
-          );
-        const neighbor = next === undefined ? undefined : plan.edges[next];
-        if (!neighbor || next === undefined) break;
-        openEdges.add(next);
-        vertex =
-          neighbor.vertices[0] === vertex ? neighbor.vertices[1] : neighbor.vertices[0];
-        previous = next;
-      }
-      return vertex;
-    };
-    gateSpans.set(index, [extend(edge.vertices[0]), extend(edge.vertices[1])]);
-  }
-  const gateVertices = new Set<string>();
-  const jambs = new Map<string, { x: number; y: number }>();
-  for (const [edgeIndex, edge] of plan.edges.entries()) {
-    const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = VILLAGE_WALL_CORNERS[edge.direction];
-    if (!tile || !corners) continue;
-    const span = gateSpans.get(edgeIndex);
-    const roofedGate = !!span && !steepEdges.has(edgeIndex);
-    const first = span ? vertices.get(span[0]) : tile.corners[corners[0]],
-      second = span ? vertices.get(span[1]) : tile.corners[corners[1]];
-    if (!first || !second) continue;
-    if (openEdges.has(edgeIndex)) {
-      for (const vertex of edge.vertices) gateVertices.add(vertex);
-      if (!roofedGate) {
-        if (span)
-          for (const id of span) {
-            const point = vertices.get(id);
-            if (point) jambs.set(id, point);
-          }
-        continue;
-      }
-    }
-    const left = first.x < second.x ? first : second,
-      right = first.x < second.x ? second : first;
-    const spec = getVillageWallSpriteSpec(
-      STONE_VILLAGE_WALL_KIT,
-      edge.kind,
-      edge.axis,
-      roofedGate ? (right.y - left.y) / (right.x - left.x) : undefined,
-    );
-    const [a, b] = spec.connectors;
-    const dx = b.x - a.x;
-    const width = (right.x - left.x) / dx;
-    const height =
-      roofedGate && spec.frame
-        ? (width * spec.frame.height) / spec.frame.width
-        : tile.height * spec.height;
-    sprites.push({
-      id: `wall:${edge.vertices.join(":")}`,
-      kind: "village_wall_panel",
-      shadowCaster: "wall",
-      image: spec.url,
-      frame: spec.frame,
-      size: height,
-      width,
-      shearY: (right.y - left.y + (b.y - a.y) * height) / (right.x - left.x),
-      anchorX: (a.x + b.x) / 2,
-      anchorY: (a.y + b.y) / 2,
-      x: (first.x + second.x) / 2,
-      y: (first.y + second.y) / 2,
-      groundY: (first.y + second.y) / 2,
-      nearest: true,
-      rendition: 256,
-    });
-  }
-  const towerVertices = new Set(
-    plan.contours.flatMap((contour) =>
-      selectVillageWallTowerVertices(
-        contour,
-        gateVertices,
-        STONE_VILLAGE_WALL_KIT.maxTowers,
-      ),
-    ),
-  );
-  for (const vertex of plan.vertices) {
-    const point = vertices.get(vertex.id);
-    if (!point) continue;
-    const tower = towerVertices.has(vertex.id) && !gateVertices.has(vertex.id);
-    const jamb = jambs.get(vertex.id);
-    const seam =
-      vertex.edges.some((edge) => steepEdges.has(edge)) &&
-      vertex.edges.some((edge) => !steepEdges.has(edge));
-    if (!tower && !jamb && (!seam || gateVertices.has(vertex.id))) continue;
-    const spec = tower ? STONE_VILLAGE_WALL_KIT.tower : STONE_VILLAGE_WALL_KIT.pier;
-    sprites.push({
-      id: `wall-vertex:${vertex.id}`,
-      kind: tower ? "village_wall_tower" : "village_wall_pier",
-      shadowCaster: "column",
-      image: spec.url,
-      frame: spec.frame,
-      size: point.height * spec.scale,
-      x: jamb?.x ?? point.x,
-      y: jamb?.y ?? point.y,
-      groundY: point.y,
-      anchorY: spec.anchorY,
-      nearest: true,
-      preserveAspect: true,
-      rendition: 256,
-    });
-  }
-  return sprites;
-};
-
 /** Bundled scenery supplies a physical caster independently of its painted silhouette. */
 export const decorationShadowShape = (key: string): WorldShadowShape =>
   /cedar|pine|\.tall$/.test(key)
@@ -1033,25 +859,18 @@ export type WorldSpriteDescription = {
   groundY: number;
   /** Authored ground contact before image-anchor lift; physical models retain map offsets without sprite-height bias. */
   groundPoint?: { x: number; y: number };
-  width?: number;
-  anchorX?: number;
   anchorY?: number;
   preserveAspect?: boolean;
   rendition?: number;
   nearest?: boolean;
-  /** Masked location pins bypass physical lighting and material registration. */
-  mask?: string;
-  tint?: number;
   /** Partial coverage lets the animated water remain visible over submerged scenery. */
   opacity?: number;
   small?: boolean;
   wind?: number | null;
   /** Camera-plane rotation is reserved for flat, non-casting decorations. */
   rotation?: number;
-  /** Ground-plane Y shear aligns wall contacts while keeping vertical posts upright. */
-  shearY?: number;
   structureId?: string;
   locationId?: string;
 };
 
-export type WorldShadowShape = "canopy" | "conifer" | "building" | "wall" | "column";
+export type WorldShadowShape = "canopy" | "conifer" | "building" | "column";

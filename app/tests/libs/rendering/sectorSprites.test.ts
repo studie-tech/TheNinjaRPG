@@ -245,26 +245,29 @@ describe("sector scenery recipes", () => {
     expect(sprite.frame).toEqual(art.frame);
     expect(sprite).toMatchObject({ image: art.filepath, rendition: 0 });
   });
-  it("draws one building for co-located objectives with an independent pin", () => {
-    const sprites = descriptions([location, { ...location, id: "second" }]);
-    expect(sprites).toHaveLength(2);
-    expect(new Set(sprites.map((sprite) => sprite.locationId)).size).toBe(1);
-    expect(sprites[0]).toMatchObject({ preserveAspect: true, size: 48, anchorY: 0.85 });
-    expect(sprites[0]?.mask).toBeUndefined();
+  it("uses the active objective's building for co-located objectives", () => {
+    const sprites = descriptions([
+      location,
+      { ...location, id: "watchtower", active: true },
+    ]);
+    expect(sprites).toHaveLength(1);
+    expect(sprites[0]).toMatchObject({
+      locationId: "watchtower",
+      preserveAspect: true,
+      size: 48,
+      anchorY: 0.85,
+    });
   });
   it("changes art without changing the authored entrance or mutating its source", () => {
     const before = structuredClone(location);
     const first = descriptions([location]),
       second = descriptions([location], [{ ...asset, imageUrl: "replacement.png" }]);
     expect(first[0]?.image).toBe("tower.png");
-    expect(second[0]?.image).toBe("replacement.png");
-    expect(first[1]).toEqual(second[1]);
+    expect(second).toEqual([{ ...first[0]!, image: "replacement.png" }]);
     expect(location).toEqual(before);
   });
-  it("keeps a usable arrival pin when the artwork is unavailable", () => {
-    const sprites = descriptions([location], []);
-    expect(sprites).toHaveLength(1);
-    expect(sprites[0]?.locationId).toBe("tower");
+  it("keeps the arrival tile clear when the artwork is unavailable", () => {
+    expect(descriptions([location], [])).toEqual([]);
   });
   it.each([
     "cactus.barrel",
@@ -283,7 +286,7 @@ describe("sector scenery recipes", () => {
     "tree.green.wide",
     "tree.snow.pine",
   ])(
-    "resolves the native %s artwork at a quest arrival without moving its pin",
+    "keeps the quest entrance and owner fixed when replacing native %s artwork",
     (key) => {
       const registered = DECORATION_ASSETS_BY_KEY.get(key)!;
       const tile = { col: 3, row: 4, x: 60, y: 80, width: 20, height: 20 };
@@ -319,10 +322,14 @@ describe("sector scenery recipes", () => {
         location.id,
       ]);
       const replacement = draw("creator-replacement.webp");
-      expect(replacement[0]).toMatchObject({ image: "creator-replacement.webp" });
+      expect(replacement[0]).toMatchObject({
+        image: "creator-replacement.webp",
+        size: 20 * asset.renderScale * 1.7,
+        locationId: location.id,
+        x: 60,
+        groundY: 80,
+      });
       expect(replacement[0]?.frame).toBeUndefined();
-      expect(replacement[0]?.size).toBe(20 * asset.renderScale * 1.7);
-      expect(replacement[1]).toEqual(sprites[1]);
     },
   );
   it("restores overlapping decoration after its private entrance ends", () => {

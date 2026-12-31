@@ -1244,7 +1244,7 @@ const renderThenMove = async (
     expect(moved.userQuests).toBe(actor.userQuests);
     expect(refreshed).toEqual(locations);
     expect(group.children).toEqual(sprites);
-    expect(group.children).toHaveLength(groupMapLocations(locations).length * 2);
+    expect(group.children).toHaveLength(groupMapLocations(locations).length);
     expect(actor).toEqual(original);
     return refreshed;
   } finally {

@@ -20,10 +20,6 @@ import { DECORATION_ASSETS_BY_KEY } from "@/libs/sector-map/decorations";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import {
-  getVillageWallSpriteSpec,
-  STONE_VILLAGE_WALL_KIT,
-} from "@/libs/sector-map/village-wall-assets";
 
 /** A dry town split by a river with one crossing exercises decorative route planning. */
 const town = () => {
@@ -297,7 +293,7 @@ describe("village landscape", () => {
       expect(target.frame).toMatchObject({ width, height: frameHeight });
     },
   );
-  it("joins every closed wall panel to its real hex corners with upright gate piers", () => {
+  it("reserves wall tiles without adding scenery or changing movement", () => {
     const { map } = town();
     map.width = map.height = 27;
     map.tiles = Array.from({ length: 729 }, (_, i) => ({
@@ -315,6 +311,10 @@ describe("village landscape", () => {
       mergeTerrainSpecs([]),
       "VILLAGE",
     );
+    const edge = wall!.edges[0]!;
+    map.objects = [
+      { id: "tree", type: "decoration", ...edge.tile, assetKey: "tree.green.round" },
+    ];
     const before = grid.toArray().map((tile) => [tile.cost, tile.blocked]);
     const sprites = sectorSpriteDescriptions({
       grid,
@@ -324,192 +324,8 @@ describe("village landscape", () => {
       lightLayout: false,
       decorations: DECORATION_ASSETS_BY_KEY,
     });
-    const corners = [
-      [2, 3],
-      [5, 0],
-      [3, 4],
-      [1, 2],
-      [4, 5],
-      [0, 1],
-    ];
-    const axes = new Set<string>();
-    for (const edge of wall!.edges) {
-      if (edge.kind === "gate") continue;
-      const panel = sprites.find(
-        (sprite) => sprite.id === `wall:${edge.vertices.join(":")}`,
-      );
-      if (!panel) continue;
-      axes.add(edge.axis);
-      const spec = getVillageWallSpriteSpec(
-        STONE_VILLAGE_WALL_KIT,
-        edge.kind,
-        edge.axis,
-      );
-      expect(panel.image).toBe(spec.url);
-      const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y })!;
-      const endpoints = corners[edge.direction]!.map(
-        (index) => tile.corners[index]!,
-      ).sort((a, b) => a.x - b.x);
-      for (const [index, contact] of spec.connectors.entries()) {
-        const x = panel.x + (contact.x - panel.anchorX!) * panel.width!;
-        const y =
-          panel.y -
-          (contact.y - panel.anchorY!) * panel.size +
-          (x - panel.x) * (panel.shearY ?? 0);
-        expect(x).toBeCloseTo(endpoints[index]!.x);
-        expect(y).toBeCloseTo(endpoints[index]!.y);
-      }
-    }
-    expect(axes.size).toBe(3);
-    const piers = sprites.filter((sprite) => sprite.kind === "village_wall_pier");
-    expect(piers.length).toBeGreaterThan(0);
-    for (const pier of piers) {
-      expect(pier.width).toBeUndefined();
-      expect(pier.preserveAspect).toBe(true);
-      expect(pier.anchorY).toBe(STONE_VILLAGE_WALL_KIT.pier.anchorY);
-    }
+    expect(sprites).toEqual([]);
     expect(grid.toArray().map((tile) => [tile.cost, tile.blocked])).toEqual(before);
-  });
-  it("preserves roofed gate proportions across broad openings and leaves the passage clear", () => {
-    const { map } = town();
-    map.width = map.height = 27;
-    map.tiles = Array.from({ length: 729 }, (_, i) => ({
-      ...map.tiles[0]!,
-      x: i % 27,
-      y: Math.floor(i / 27),
-      zone: "village",
-    }));
-    const { grid, villageWallPlan: wall } = prepareSectorGrid(
-      1024,
-      alea(1),
-      1,
-      [{ longitude: 13, latitude: 13, hasPage: 1 }] as VillageStructure[],
-      map,
-      mergeTerrainSpecs([]),
-      "VILLAGE",
-    );
-    const before = grid.toArray().map((tile) => [tile.cost, tile.blocked]);
-    const corners = [
-      [2, 3],
-      [5, 0],
-      [3, 4],
-      [1, 2],
-      [4, 5],
-      [0, 1],
-    ];
-    const axes = new Set<string>();
-    for (const [index, edge] of wall!.edges.entries()) {
-      const plan = {
-        ...wall!,
-        edges: wall!.edges.map((candidate, i) => ({
-          ...candidate,
-          kind: i === index ? ("gate" as const) : ("wall" as const),
-        })),
-      };
-      const sprites = sectorSpriteDescriptions({
-        grid,
-        map,
-        structures: [],
-        wall: plan,
-        lightLayout: false,
-        decorations: DECORATION_ASSETS_BY_KEY,
-      });
-      const gate = sprites.find(
-        (sprite) => sprite.id === `wall:${edge.vertices.join(":")}`,
-      );
-      if (!gate) continue; // Depth-facing gates use an open passage between upright piers.
-      axes.add(edge.axis);
-      expect(gate.width! / gate.size).toBeCloseTo(
-        gate.frame!.width / gate.frame!.height,
-      );
-      expect(Math.abs(gate.shearY ?? 0)).toBeLessThan(0.3);
-      const ends = edge.vertices
-        .map((vertex) => {
-          const other =
-            plan.edges[
-              plan.vertices
-                .find((v) => v.id === vertex)!
-                .edges.find((i) => i !== index)!
-            ]!;
-          expect(
-            sprites.some((sprite) => sprite.id === `wall:${other.vertices.join(":")}`),
-          ).toBe(false);
-          const id = other.vertices.find((id) => id !== vertex)!;
-          const tile = grid.getHex({ col: other.tile.x, row: other.tile.y })!;
-          return tile.corners[corners[other.direction]![other.vertices.indexOf(id)]!]!;
-        })
-        .sort((a, b) => a.x - b.x);
-      const spec = getVillageWallSpriteSpec(
-        STONE_VILLAGE_WALL_KIT,
-        "gate",
-        edge.axis,
-        (ends[1]!.y - ends[0]!.y) / (ends[1]!.x - ends[0]!.x),
-      );
-      expect(gate.frame).toEqual(spec.frame);
-      for (const [i, contact] of spec.connectors.entries()) {
-        const x = gate.x + (contact.x - gate.anchorX!) * gate.width!;
-        const y =
-          gate.y -
-          (contact.y - gate.anchorY!) * gate.size +
-          (x - gate.x) * (gate.shearY ?? 0);
-        expect(x).toBeCloseTo(ends[i]!.x);
-        expect(y).toBeCloseTo(ends[i]!.y);
-      }
-    }
-    expect(axes.size).toBe(3);
-    expect(grid.toArray().map((tile) => [tile.cost, tile.blocked])).toEqual(before);
-  });
-  it("keeps nearby road gates from consuming the same wall segment", () => {
-    const { map } = town();
-    map.width = map.height = 27;
-    map.tiles = Array.from({ length: 729 }, (_, i) => ({
-      ...map.tiles[0]!,
-      x: i % 27,
-      y: Math.floor(i / 27),
-      zone:
-        Math.floor(i / 27) === 11 && [12, 13, 14].includes(i % 27) ? "road" : "village",
-    }));
-    const { grid, villageWallPlan: wall } = prepareSectorGrid(
-      1024,
-      alea(1),
-      1,
-      [{ longitude: 13, latitude: 13, hasPage: 1 }] as VillageStructure[],
-      map,
-      mergeTerrainSpecs([]),
-      "VILLAGE",
-    );
-    const sprites = sectorSpriteDescriptions({
-      grid,
-      map,
-      structures: [],
-      wall,
-      lightLayout: false,
-      decorations: DECORATION_ASSETS_BY_KEY,
-    });
-    const gates = wall!.edges
-      .filter((edge) => edge.kind === "gate")
-      .map(
-        (edge) =>
-          sprites.find((sprite) => sprite.id === `wall:${edge.vertices.join(":")}`)!,
-      );
-    expect(gates).toHaveLength(2);
-    const intervals = gates
-      .map((gate) => {
-        expect(gate.width! / gate.size).toBeCloseTo(
-          gate.frame!.width / gate.frame!.height,
-        );
-        expect(gate.size).toBeGreaterThan(
-          grid.getHex({ col: 13, row: 13 })!.height * 1.2,
-        );
-        const spec = Object.values(STONE_VILLAGE_WALL_KIT.gates).find(
-          (spec) => spec.frame!.x === gate.frame!.x,
-        )!;
-        return spec.connectors.map(
-          (contact) => gate.x + (contact.x - gate.anchorX!) * gate.width!,
-        );
-      })
-      .sort((a, b) => a[0]! - b[0]!);
-    expect(intervals[0]![1]!).toBeLessThanOrEqual(intervals[1]![0]! + 0.001);
   });
   it("connects disconnected authored streets to the service network", () => {
     const { grid, structures } = town();
