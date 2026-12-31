@@ -2,6 +2,7 @@
 
 import {
   MessageCircle,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -19,12 +20,14 @@ import {
 import { useActivityDock } from "@/hooks/useActivityDock";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import Footer from "@/layout/Footer";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
 import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import { usePublicPathname } from "@/utils/routing";
 import { type GameFrameProps, GameLayout } from "./GameLayout";
 import { SectorPlayerStatus } from "./SectorPlayerStatus";
 import { SectorTravelHost } from "./SectorTravelHost";
@@ -63,6 +66,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   const isDesktop = useMediaQuery(SIDEBAR_COLUMNS_SHOWN_QUERY);
   const { swapSides } = useActivityDock();
   const isGuidedTutorial = isTutorialActive(userData);
+  const pathname = usePublicPathname();
   const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null);
   const [viewTarget, setViewTarget] = useState<HTMLDivElement | null>(null);
   const travelNavigation = useMemo(
@@ -183,6 +187,18 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
             {playerMenu}
           </div>
           {userData && <SectorPlayerStatus hasLocation={!!location} />}
+          {/* Leaving this frame must not depend on finding Settings inside a drawer. */}
+          <Link
+            href="/layouts"
+            className="sector-tool sector-sidebar-toggle flex-none"
+            aria-label="Change game layout"
+            aria-current={pathname === "/layouts" ? "page" : undefined}
+            title="Change game layout"
+            data-sector-layout-switch
+          >
+            <Palette aria-hidden="true" />
+            <span className="sector-menu-label">Layout</span>
+          </Link>
           <div className="sector-header-menu" hidden={rightSideBarOpen}>
             {gameMenu}
           </div>
