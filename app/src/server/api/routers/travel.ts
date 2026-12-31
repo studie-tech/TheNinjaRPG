@@ -839,7 +839,7 @@ export const travelRouter = createTRPCRouter({
         endTime,
         ctx,
         departureSector,
-        user,
+        readiness.initial,
         readiness,
       );
       if (result.rowsAffected === 1) {
@@ -1261,7 +1261,7 @@ export const travelRouter = createTRPCRouter({
         updateUserDataForMoveInSector(
           ctx.drizzle,
           targetSector,
-          originalUser,
+          readiness.initial,
           destination,
           location,
           userId,

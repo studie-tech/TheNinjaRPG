@@ -1304,15 +1304,10 @@ export const updateRaidProgress = async (
   // Find the boss in the battle state (exclude summons, which also have isAi=true)
   const boss = curBattle.usersState.find((u) => u.isAi && !u.isSummon);
 
-  // Find this user in the battle
-  const user = curBattle.usersState.find(
-    (u) => u.userId === userId && !u.isAi && !u.isSummon,
-  );
-
-  // Get all human players (attackers) for damage distribution calculation
   const attackers = curBattle.usersState.filter((u) => !u.isAi && !u.isSummon);
+  const attackerIndex = attackers.findIndex((u) => u.userId === userId);
 
-  if (!boss || !user || raidInitialBossHp <= 0 || attackers.length === 0) {
+  if (!boss || attackerIndex < 0 || raidInitialBossHp <= 0) {
     return;
   }
 
@@ -1321,15 +1316,18 @@ export const updateRaidProgress = async (
   // (e.g. an AI give-up or forfeit) can never be counted as raid damage
   const hpLost = Math.max(0, raidInitialBossHp - Math.max(0, boss.curHealth));
   const attackerDamage = attackers.reduce((sum, u) => sum + (u.damageDealt ?? 0), 0);
-  const totalDamage = Math.min(hpLost, attackerDamage);
+  const totalDamage = Math.floor(Math.min(hpLost, attackerDamage));
 
   // Only record damage if it's positive
   if (totalDamage <= 0) {
     return;
   }
 
-  // Calculate this user's share of damage (equal distribution)
-  const userDamage = Math.floor(totalDamage / attackers.length);
+  // Assign each remaining whole point once in battle roster order. Independent
+  // teammate claims must account for the last HP even when it is below team size.
+  const remainder = totalDamage % attackers.length;
+  const userDamage =
+    Math.floor(totalDamage / attackers.length) + (attackerIndex < remainder ? 1 : 0);
   if (userDamage <= 0) {
     return;
   }

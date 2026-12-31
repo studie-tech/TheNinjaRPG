@@ -253,6 +253,32 @@ describe("updateRaidProgress", () => {
     expect(calls).toEqual([]);
   });
 
+  it.each([101, 1])(
+    "settles all %i points of lethal damage even when the team cannot split them evenly",
+    async (hp) => {
+      const { client, participationValues, calls } = createRaidProgressClient({
+        bossHpAfterDecrement: 0,
+      });
+      const battle = raidBattle({
+        raidInitialBossHp: hp,
+        extraUsers: [makeBattleUser("teammate", { isAi: false, isSummon: false })],
+      });
+      await updateRaidProgress(client, battle, "teammate");
+      await updateRaidProgress(client, battle, USER_ID);
+      expect(participationValues).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: USER_ID, damageDealt: Math.ceil(hp / 2) }),
+      );
+      if (hp > 1)
+        expect(participationValues).toHaveBeenCalledWith(
+          expect.objectContaining({
+            userId: "teammate",
+            damageDealt: Math.floor(hp / 2),
+          }),
+        );
+      expect(calls.filter((call) => call === "hp")).toHaveLength(hp > 1 ? 2 : 1);
+    },
+  );
+
   it("splits battle damage evenly across human attackers and ignores summons", async () => {
     const { client, participationValues } = createRaidProgressClient({
       bossHpAfterDecrement: 500,

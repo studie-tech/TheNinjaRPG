@@ -382,7 +382,7 @@ export const updateUserDataForStartGlobalMove = (
     Partial<Pick<UserData, "occupation" | "questData">>,
   readiness?: ActionReadinessWrite,
 ) => {
-  const work = interruptFieldWork(user);
+  const work = interruptFieldWork(user, readiness?.set.questData);
   return client
     .update(userData)
     .set({
@@ -429,7 +429,7 @@ export const updateUserDataForMoveInSector = (
   villageId: undefined | null | string,
   readiness?: ActionReadinessWrite,
 ) => {
-  const work = interruptFieldWork(originalUser);
+  const work = interruptFieldWork(originalUser, readiness?.set.questData);
   return client
     .update(userData)
     .set({

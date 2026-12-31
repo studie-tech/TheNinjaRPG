@@ -114,6 +114,7 @@ export const reopenFieldAttempt = (
 /** Keep the attempt identity through interruptions. A later start must issue its own timer. */
 export const interruptFieldWork = (
   user: Partial<Pick<UserData, "occupation" | "questData" | "updatedAt">>,
+  projected?: ActionReadinessWrite["set"]["questData"],
 ) => {
   const index = user.questData?.findIndex((t) => !!t.fieldWork?.timer) ?? -1;
   if (index < 0 || !user.updatedAt)
@@ -126,14 +127,24 @@ export const interruptFieldWork = (
           : undefined,
     };
   const path = `$[${index}].fieldWork.timer`;
+  const timerId = user.questData?.[index]?.fieldWork?.timer?.id;
+  // Auto-wake can reorder trackers while settling training. Guard the stored
+  // index, but interrupt by timer identity in the projected progress.
+  const questData = Array.isArray(projected)
+    ? projected.map((tracker) =>
+        tracker.fieldWork?.timer && tracker.fieldWork.timer.id === timerId
+          ? { ...tracker, fieldWork: { ...tracker.fieldWork, timer: undefined } }
+          : tracker,
+      )
+    : sql`JSON_REMOVE(${userData.questData},${path})`;
   return {
     set: {
       updatedAt: sql`GREATEST(CURRENT_TIMESTAMP(3), TIMESTAMPADD(MICROSECOND,1000,${userData.updatedAt}))`,
-      questData: sql`JSON_REMOVE(${userData.questData},${path})`,
+      questData,
     },
     where: and(
       eq(userData.updatedAt, user.updatedAt),
-      sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.questData},${`${path}.id`}))=${user.questData?.[index]?.fieldWork?.timer?.id}`,
+      sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.questData},${`${path}.id`}))=${timerId}`,
     ),
   };
 };
