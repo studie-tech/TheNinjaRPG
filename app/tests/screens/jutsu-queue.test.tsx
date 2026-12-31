@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import { calcJutsuTrainCost } from "@/libs/train";
 import { flushRadixFocus } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import {
@@ -325,21 +326,58 @@ describe("the training queue", () => {
 
   it("keeps a waiting level whose jutsu a battle has raised as high", async () => {
     vi.useFakeTimers();
+    server.capacity = 5;
     run("quake");
-    server.waiting = [wait("gale", 6), wait("mend", 6)];
+    const lines = [wait("gale", 6), wait("mend", 6)];
+    // Like the server, which counts the waiting levels from the stored one.
+    const numbered = () => ({
+      capacity: server.capacity,
+      waiting: lines.map((job) => ({
+        ...job,
+        level: server.rows.find((row) => row.jutsuId === job.jutsuId)!.level + 1,
+      })),
+    });
+    answers["jutsu.getTrainingQueue"] = numbered;
     const queries = await show({ isLoaded: false });
     await pass(100);
     press("Train");
+    const gale = await openTile("Gale");
+    const offer = () => within(gale).getByRole("button", { name: /^Train to level/ });
+    expect(offer().getAttribute("aria-label")).toStartWith("Train to level 7,");
+
     server.rows = server.rows.map((row) =>
       row.jutsuId === "gale" ? { ...row, level: 6 } : row,
     );
+    const readRows = async () => {
+      await pass(1000);
+      await act(
+        async () => void queries.invalidateQueries({ queryKey: rowsKey, exact: false }),
+      );
+      await pass(100);
+    };
+    // A read that fails is not repeated until the jutsu are read again.
+    answers["jutsu.getTrainingQueue"] = () => {
+      throw new Error("down");
+    };
+    await readRows();
     await pass(1000);
-    await act(
-      async () => void queries.invalidateQueries({ queryKey: rowsKey, exact: false }),
-    );
-    await pass(100);
-    expect(callsOf("jutsu.getTrainingQueue")).toHaveLength(1);
+    expect(callsOf("jutsu.getTrainingQueue")).toHaveLength(2);
     expect(waitingNames()).toEqual(["Gale, level 6", "Mend, level 6"]);
+
+    const read = deferred<void>();
+    answers["jutsu.getTrainingQueue"] = () => read.promise.then(numbered);
+    await readRows();
+    expect(callsOf("jutsu.getTrainingQueue")).toHaveLength(3);
+    expect(waitingNames()).toEqual(["Gale, level 6", "Mend, level 6"]);
+
+    await act(async () => read.resolve());
+    await pass(1000);
+    expect(waitingNames()).toEqual(["Gale, level 7", "Mend, level 6"]);
+    const price = calcJutsuTrainCost(owned("gale").jutsu, 7);
+    expect(offer().getAttribute("aria-label")).toMatch(
+      new RegExp(`^Train to level 8, .*, ${price} ryo$`),
+    );
+    expect(callsOf("jutsu.getTrainingQueue")).toHaveLength(3);
   });
 
   it("reads the queue again when a battle raised the jutsu in training to a waiting level", async () => {
