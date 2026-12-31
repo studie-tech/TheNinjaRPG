@@ -4876,22 +4876,22 @@
     "name": "PairedKatana",
     "media": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1YXoVS6bo95WClq4K0wxZUmJcvThgdVenO3P",
-        "sha256": "c40f03271b8e597b2baaab93c1461af3f7d05f790c5409d31c734e0a4751c13b",
-        "bytes": 4063,
-        "decodedBytes": 11644
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ87cPe1kkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "sha256": "e87ed46e93fc934e795c0d3817df5fe54a93bc66579b67244666b44c066c8dbd",
+        "bytes": 7186,
+        "decodedBytes": 21316
       },
       "medium": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2Hj4DodnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
-        "sha256": "3dd8582c84f5d30f4a126d2a9f947ec81f9f9a00ac583b1ed26c48f5a81ae8da",
-        "bytes": 3315,
-        "decodedBytes": 9048
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFvmMQnG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "sha256": "ee996d8155e9191b619ca4f0fffb7f38746c02c2084de3c4207aaf802a59630e",
+        "bytes": 5249,
+        "decodedBytes": 14428
       },
       "distant": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTXqZrBp5IU29dZYJPoOKSh5vmlqatMub3Eig",
-        "sha256": "2f7ab06653d293d71d70b93c6a3eaf8465bef26db35e2d5a0ab3012753cf7514",
-        "bytes": 2457,
-        "decodedBytes": 6068
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxwXjE6WZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "sha256": "f28e8eeae85762da319a115d329b1445977bd0835f511340690b71eed275db31",
+        "bytes": 3359,
+        "decodedBytes": 8736
       }
     },
     "sockets": {
@@ -4899,30 +4899,30 @@
         "RightStow": {
           "bone": "Spine2",
           "position": [
-            -0.038848618784530387,
-            -0.0149,
-            -0.06732209944751381
+            -0.10750304356849581,
+            0.10353095529405801,
+            -0.06187427550398714
           ],
           "quaternion": [
-            0.4994335979751462,
             0.8655569795235253,
-            0.037077072432640724,
-            -0.0015770578735223343
+            -0.4994335979751462,
+            -0.0015770578735223343,
+            -0.037077072432640724
           ],
           "scale": 0.9999999999999999
         },
         "LeftStow": {
           "bone": "Spine2",
           "position": [
-            0.04661657458563536,
-            0.0009917127071823204,
-            -0.0717646408839779
+            -0.011941021086129058,
+            -0.11952196432876014,
+            -0.10033843370919984
           ],
           "quaternion": [
-            -0.5263021169084291,
             0.843689190615169,
-            0.04361653878724789,
-            0.0963962080221402
+            0.5263021169084291,
+            0.0963962080221402,
+            -0.04361653878724789
           ],
           "scale": 0.9999999999999999
         },
@@ -4946,30 +4946,30 @@
         "RightStow": {
           "bone": "Spine2",
           "position": [
-            -0.040750877192982454,
-            -0.0007169590643274854,
-            -0.10220350877192982
+            0.03031771937721238,
+            -0.1109521018752393,
+            -0.1296079652747225
           ],
           "quaternion": [
-            0.8741428240938663,
             -0.4655393705390149,
-            -0.1344379788312363,
-            0.03276961109182754
+            -0.8741428240938663,
+            0.03276961109182754,
+            0.1344379788312363
           ],
           "scale": 0.9780350877192983
         },
         "LeftStow": {
           "bone": "Spine2",
           "position": [
-            0.03712573099415204,
-            0.012339766081871345,
-            -0.06520058479532163
+            -0.029877017077621075,
+            -0.08944171359574231,
+            -0.0970581879344147
           ],
           "quaternion": [
-            -0.4763298330773588,
             0.8680496909216566,
-            0.11169752569417951,
-            0.08439956732774295
+            0.4763298330773588,
+            0.08439956732774295,
+            -0.11169752569417951
           ],
           "scale": 0.9193529824561402
         },
@@ -4991,12 +4991,12 @@
       }
     },
     "heldTriangles": {
-      "176": 76,
-      "264": 116,
-      "336": 152,
-      "100": 76,
-      "148": 116,
-      "184": 152
+      "154": 130,
+      "266": 234,
+      "284": 130,
+      "402": 370,
+      "500": 234,
+      "772": 370
     }
   },
   "wayfinder-compass-spike-kit": {
@@ -7148,21 +7148,21 @@
     "name": "GuardScarf",
     "media": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmjXYwY26OYrIJuNP1pvSyz29edFtKbngjRc",
-        "sha256": "e9f390e7e2fd0e0eb1736920775e44617f73eb61ac97beeb0bc527206f0e7ee4",
-        "bytes": 7774,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAaknAGoZUC4muiGcQNzjfEndY5y1w20B8hTW",
+        "sha256": "2eb20635bd9afc41567b5e8c5314aa747cb32f28f87f9c1ce2a5527de7560f0c",
+        "bytes": 7943,
         "decodedBytes": 12040
       },
       "medium": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHUxJ1VQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "sha256": "b6f7831a27aa393503f0b878fffb11c2bb60752da8dbdd01cb7237750ccaca89",
-        "bytes": 4396,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOzm1YpVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+        "sha256": "ab4c765389d87ad719601d91d68a324550d896b151311e1bebe5bdbad162baf5",
+        "bytes": 4521,
         "decodedBytes": 6808
       },
       "distant": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8Q3l2gkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "sha256": "fd8a22ddd3ec3412ee0bb0fe6c2d98a328b91a6ba445b2df76849cd233373805",
-        "bytes": 1913,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0ubjWFgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+        "sha256": "50d33724f86acf0a087d0033f99967b6cb996210fddf1b75dbdaceea9015dc31",
+        "bytes": 1917,
         "decodedBytes": 2992
       }
     },
@@ -7700,21 +7700,21 @@
     "name": "MaskedCrestHelm",
     "media": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCfNoaO26OYrIJuNP1pvSyz29edFtKbngjRcA",
-        "sha256": "1f1761a56844d56dec7229a1b8e62196adacd83fe59f57e7bcbf1bbb39ca7941",
-        "bytes": 17508,
-        "decodedBytes": 36908
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuvRvL7CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "sha256": "aba55e6e188378125159cecca4f5b1ded8dc1c5a0816adab7de262751dc16f9b",
+        "bytes": 19744,
+        "decodedBytes": 40860
       },
       "medium": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Su4yDmgrYldRWJcD6vE10SjNsXHeA9pVMfQ",
-        "sha256": "8a41f64fabfbeb8cef85afa162957f7ef3bd99ddb0180369c2434404588b96f6",
-        "bytes": 8533,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJE3hgutLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+        "sha256": "4e7563a0f3b3b63ff5af355ffb236296996e96e2ef43cbbabfbe4991a877f0f9",
+        "bytes": 9014,
         "decodedBytes": 16544
       },
       "distant": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAa8dAwdoZUC4muiGcQNzjfEndY5y1w20B8hT",
-        "sha256": "0af6fdcd2297414f6283eb033d3cc792faffbdb1fc00eb1c222a1404a0512631",
-        "bytes": 5627,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2tYpGinMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "sha256": "dd5468cb5a95eaaf4fea39ff5a9e28b1c1692f6b0db4a6d55eea964712976f4f",
+        "bytes": 5913,
         "decodedBytes": 10796
       }
     },

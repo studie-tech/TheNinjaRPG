@@ -396,9 +396,9 @@ it("draws one short katana and releases just the spare from the rear strap", () 
   } as const;
   const rear = { ...grip, socket: "LeftStow" } as const;
   for (const [total, blade] of [
-    [336, 152],
-    [264, 116],
-    [176, 76],
+    [772, 370],
+    [500, 234],
+    [284, 130],
   ] as const) {
     const source = stowedBlade();
     source.geometry.setAttribute(
