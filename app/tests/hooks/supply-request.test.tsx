@@ -138,14 +138,91 @@ it.each(["confirmed", "rejected", "lost response"] as const)(
         outcome === "rejected" ? "first" : "next",
       );
     });
-    if (outcome === "confirmed")
+    if (outcome === "confirmed") {
+      expect(updateUser).toHaveBeenCalledTimes(1);
       expect(updateUser).toHaveBeenCalledWith(
         expect.objectContaining({ userDelta: { money: -10000 } }),
         { revision: 42 },
       );
-    if (outcome === "lost response") expect(updateUser).toHaveBeenCalledWith(undefined);
+    }
+    if (outcome === "lost response")
+      expect(updateUser).toHaveBeenCalledWith(undefined, { revision: undefined });
     if (outcome === "rejected")
       expect(view.result.current.result?.message).toBe("Task changed");
+  },
+);
+
+it.each(["withheld debit", "projected debit"] as const)(
+  "refreshes the profile on a recovered roll only for %s",
+  async (mode) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    clients.push(client);
+    const updateUser = vi.fn(async () => true);
+    mockUserContextValue({
+      data: { occupation: "CRAFTING", money: 20000 },
+      prepareUserUpdate: () => 42,
+      updateUser,
+    } as never);
+    vi.spyOn(inventoryCache, "useInventoryCacheUpdate").mockReturnValue({} as never);
+    const userRecovery = { userId: "crafter", activity: { status: "AWAKE" as const } };
+    const trpc = fakeTrpcClient((path) => {
+      if (path === "occupation.getProfessionTask") return { task: { itemId: "first" } };
+      if (path === "occupation.rollProfessionTask") {
+        return {
+          success: true,
+          message: "Rolled",
+          userRecovery,
+          ...(mode === "projected debit" ? { userDelta: { money: -10000 } } : {}),
+        };
+      }
+      throw new Error(path);
+    });
+    const view = renderHook(() => useProfessionTask(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <TrpcTestProviders client={trpc} queryClient={client}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    });
+    await waitFor(() =>
+      expect(view.result.current.request.data?.task?.itemId).toBe("first"),
+    );
+    act(() =>
+      view.result.current.roll({
+        occupation: "CRAFTING",
+        taskDay: "2026-12-31",
+        itemId: "first",
+        quantity: 1,
+        auctionMaxPrice: 20,
+        experience: 12,
+        rolls: 0,
+        rollCost: 10000,
+      }),
+    );
+    await waitFor(() => expect(view.result.current.result?.success).toBe(true));
+    if (mode === "withheld debit") {
+      expect(updateUser).toHaveBeenCalledTimes(2);
+      expect(updateUser).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ success: true, userRecovery }),
+        { revision: 42 },
+      );
+      expect(updateUser).toHaveBeenNthCalledWith(2, undefined, {
+        revision: undefined,
+      });
+    } else {
+      expect(updateUser).toHaveBeenCalledTimes(1);
+      expect(updateUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: true,
+          userRecovery,
+          userDelta: { money: -10000 },
+        }),
+        { revision: 42 },
+      );
+    }
   },
 );
 it.each(["confirmed", "lost response"] as const)(

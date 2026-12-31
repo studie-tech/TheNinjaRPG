@@ -32,12 +32,17 @@ export const useProfessionTask = () => {
     },
     onSuccess: async (data, _input, revision) => {
       setResult(data);
-      if (data.success) await updateUser(data, { revision });
+      if (!data.success) return;
+      await updateUser(data, { revision });
+      // Recovery disables updateUser's fallback refetch; settlement withholding still needs an authoritative read.
+      if (data.userRecovery && data.userDelta?.money === undefined) {
+        await updateUser(undefined, { revision: undefined });
+      }
     },
     onError: async (error) => {
       setResult({ success: false, message: error.message });
       // A lost response may have committed both the debit and the replacement.
-      await updateUser(undefined);
+      await updateUser(undefined, { revision: undefined });
     },
     onSettled: async () => {
       await utils.occupation.getProfessionTask.invalidate();

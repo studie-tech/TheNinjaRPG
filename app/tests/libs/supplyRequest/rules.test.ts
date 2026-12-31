@@ -2,6 +2,7 @@ import { expect, it } from "bun:test";
 import {
   getSupplyRequestInventoryUpdate,
   getSupplyRequestUserUpdate,
+  getTaskRollUserUpdate,
 } from "@/deltas/supplyRequest";
 import {
   CRAFTING_REQUIRED_EXP,
@@ -226,6 +227,17 @@ it("withholds inventory projection when queue settlement changed other stacks", 
   ).toEqual([
     { id: "stock", itemId: "herb", beforeQuantity: 250, quantity: 50, updatedAt },
   ]);
+});
+
+it("withholds the task roll debit when user or progression settlement requires a refresh", () => {
+  expect(getTaskRollUserUpdate(10000, today, false, false)).toEqual({
+    userDelta: { money: -10000 },
+    userPatch: { updatedAt: today },
+  });
+  expect(getTaskRollUserUpdate(10000, today, true, false)).toEqual({});
+  expect(getTaskRollUserUpdate(10000, today, false, true)).toEqual({});
+  expect(getTaskRollUserUpdate(10000, today, undefined, false)).toEqual({});
+  expect(getTaskRollUserUpdate(10000, today, false, undefined)).toEqual({});
 });
 
 it("withholds the entire profile projection when progression needs reconciliation", () => {

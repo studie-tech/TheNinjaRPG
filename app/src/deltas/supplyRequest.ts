@@ -7,9 +7,10 @@ import type { QuestConsequence } from "@/libs/quest";
 export const getTaskRollUserUpdate = (
   cost: number,
   updatedAt: Date,
+  requiresUserRefresh: boolean | undefined,
   requiresProgressionRefresh: boolean | undefined,
 ) =>
-  requiresProgressionRefresh === false
+  requiresUserRefresh === false && requiresProgressionRefresh === false
     ? { userDelta: { money: -cost }, userPatch: { updatedAt } }
     : {};
 

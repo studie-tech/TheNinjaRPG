@@ -183,6 +183,7 @@ export const supplyRequestProcedures = {
           ...getTaskRollUserUpdate(
             task.rollCost,
             updatedAt,
+            updatedUser.requiresUserRefresh,
             updatedUser.requiresProgressionRefresh,
           ),
         },
