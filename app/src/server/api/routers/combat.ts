@@ -2640,6 +2640,7 @@ export const initiateBattle = async (
 ): Promise<
   BaseServerResponse & {
     battleId?: string;
+    battle?: ReturnedBattle;
     requiresUserRefresh?: boolean;
     userPatch?: UserCachePatch;
     userDelta?: UserDelta;

@@ -620,7 +620,7 @@ function MissionDialogue({
       }
       showActionReadinessToast(result);
       if ("battleId" in result) {
-        loadBattle(result.battleId);
+        loadBattle(result.battleId, result.battle);
         setStage(null);
         await updateUser(result, { revision });
         pushToCombat(router, result.battleId);

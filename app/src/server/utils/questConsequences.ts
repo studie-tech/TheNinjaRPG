@@ -1258,6 +1258,7 @@ export const startSoloQuestBattle = (
       userIds: [user.userId],
       // Only a deliberate post challenge may wake or discharge the player.
       actionUserId: postAttempt ? user.userId : undefined,
+      returnBattle: !!postAttempt,
       cacheUserId: user.userId,
       targetIds: opponent.ids,
       allyAiIds: opponent.allyAiIds,

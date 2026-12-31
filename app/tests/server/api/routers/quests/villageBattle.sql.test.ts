@@ -303,9 +303,10 @@ describeWithDatabase("village battle admission", () => {
         npcOutfit: true,
       });
     }
-    expect(results).toContainEqual(
-      expect.objectContaining({ success: true, battleId: saved?.id }),
-    );
+    const started = results.find((result) => result.success && "battleId" in result);
+    expect(started?.battleId).toBe(saved?.id);
+    expect(started?.battle).toMatchObject({ id: saved?.id, background: "ocean" });
+    expect(started?.battle?.extraState.questData).toEqual({});
     expect(
       saved?.extraState.questData[userId]?.find((t) => t.id === source.questId)
         ?.goals[0]?.done,

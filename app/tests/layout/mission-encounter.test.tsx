@@ -1602,10 +1602,11 @@ it.each(["default", "sector"] as const)(
     const result = {
       success: true,
       battleId,
+      battle: { id: battleId, background: "ocean" },
       userPatch: { status: "BATTLE", battleId },
     };
     await act(() => handlers.onSuccess(result, input, revision));
-    expect(loadBattle).toHaveBeenCalledWith(battleId);
+    expect(loadBattle).toHaveBeenCalledWith(battleId, result.battle);
     expect(updateUser).toHaveBeenLastCalledWith(result, { revision: 7 });
     expect(push).toHaveBeenCalledWith("/combat");
     expect(getDefaultStore().get(missionEncounterAtom)).toBeNull();
