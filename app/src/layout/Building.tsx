@@ -107,7 +107,8 @@ const Building: React.FC<BuildingProps> = (props) => {
           />
         </div>
       )}
-      <div className="grid min-w-0 items-center">
+      {/* Reserve the square before lazy images load so the story pointer stays above the dock. */}
+      <div className="grid w-full max-w-[200px] min-w-0 items-center">
         <Link {...buildingLink(structure.route, structure)} className="group block">
           <Image
             className={cn(
