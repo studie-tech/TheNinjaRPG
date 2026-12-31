@@ -14,7 +14,6 @@ export const worldSpriteBounds = (sprite: {
   anchorX: number;
   anchorY: number;
   rotation: number;
-  shearY?: number;
 }): WorldBounds => {
   const cosine = Math.cos(sprite.rotation),
     sine = Math.sin(sprite.rotation);
@@ -30,9 +29,8 @@ export const worldSpriteBounds = (sprite: {
       (sprite.anchorY - 1) * sprite.height,
       sprite.anchorY * sprite.height,
     ]) {
-      const shearedY = y + x * (sprite.shearY ?? 0);
-      const px = sprite.x + x * cosine - shearedY * sine;
-      const py = sprite.y + x * sine + shearedY * cosine;
+      const px = sprite.x + x * cosine - y * sine;
+      const py = sprite.y + x * sine + y * cosine;
       minX = Math.min(minX, px);
       maxX = Math.max(maxX, px);
       minY = Math.min(minY, py);
@@ -42,11 +40,8 @@ export const worldSpriteBounds = (sprite: {
   return { minX, minY, maxX, maxY };
 };
 
-export const boundsOverlap = (a: WorldBounds, b: WorldBounds, padding = 0) =>
-  a.maxX + padding >= b.minX &&
-  a.minX - padding <= b.maxX &&
-  a.maxY + padding >= b.minY &&
-  a.minY - padding <= b.maxY;
+export const boundsOverlap = (a: WorldBounds, b: WorldBounds) =>
+  a.maxX >= b.minX && a.minX <= b.maxX && a.maxY >= b.minY && a.minY <= b.maxY;
 
 type VisibleObject = { visible: boolean; parent: VisibleObject | null };
 export type WorldBounds = { minX: number; minY: number; maxX: number; maxY: number };

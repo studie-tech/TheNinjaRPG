@@ -289,7 +289,6 @@ describe("village landscape", () => {
       expect(target.x).toBe(tile.x);
       expect(target.groundY).toBeCloseTo(tile.y + tile.height * (height * 0.1 - 0.5));
       expect(target.size).toBeCloseTo(tile.height * height);
-      expect(target.preserveAspect).toBe(true);
       expect(target.frame).toMatchObject({ width, height: frameHeight });
     },
   );

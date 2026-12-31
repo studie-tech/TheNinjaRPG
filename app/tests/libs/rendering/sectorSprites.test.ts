@@ -182,7 +182,7 @@ describe("sector scenery recipes", () => {
     });
     expect(sprite.frame).toBeUndefined();
   });
-  it("renders a synthetic wilderness shrine with its native artwork, physical materials and forecourt", () => {
+  it("places a synthetic wilderness shrine with its artwork and forecourt", () => {
     const structure = createShrineStructure(
       {
         formatVersion: 1,
@@ -204,20 +204,13 @@ describe("sector scenery recipes", () => {
       structureId: "sector-shrine",
       image: art.filepath,
       frame: art.frame,
-      rendition: 0,
-      nearest: true,
-      shadowCaster: "building",
-    });
-    expect(sprite.worldMaterial).toEqual({
-      material: art.material,
-      surfaces: art.surfaces,
     });
     expect(sprite.entrance).toMatchObject({
-      hasCourt: true,
+      y: sprite.groundY,
       courtSlope: art.courtSlope,
     });
   });
-  it("gives imported faction buildings matched materials and paving outside themed settlements", () => {
+  it("preserves imported faction artwork and paving outside themed settlements", () => {
     const art = {
       ...WORLD_STRUCTURE_ART["syndicate/bank"]!,
       sourceImage: "uploaded-faction-bank.webp",
@@ -234,16 +227,12 @@ describe("sector scenery recipes", () => {
       worldArt: art,
     };
     const sprite = descriptions([], [], [], [structure])[0]!;
-    expect(sprite.worldMaterial).toEqual({
-      material: art.material,
-      surfaces: art.surfaces,
-    });
     expect(sprite.entrance).toMatchObject({
-      hasCourt: true,
+      y: sprite.groundY,
       courtSlope: art.courtSlope,
     });
     expect(sprite.frame).toEqual(art.frame);
-    expect(sprite).toMatchObject({ image: art.filepath, rendition: 0 });
+    expect(sprite.image).toBe(art.filepath);
   });
   it("uses the active objective's building for co-located objectives", () => {
     const sprites = descriptions([
@@ -253,7 +242,6 @@ describe("sector scenery recipes", () => {
     expect(sprites).toHaveLength(1);
     expect(sprites[0]).toMatchObject({
       locationId: "watchtower",
-      preserveAspect: true,
       size: 48,
       anchorY: 0.85,
     });

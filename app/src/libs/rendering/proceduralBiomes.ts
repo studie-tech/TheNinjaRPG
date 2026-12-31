@@ -1,9 +1,6 @@
 import type { CombatBiome } from "@/drizzle/constants";
 import type { TerrainHex } from "@/libs/hexgrid";
-import {
-  decorationShadowShape,
-  type WorldSpriteDescription,
-} from "@/libs/rendering/sectorSprites";
+import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import {
   resolveWorldDecoration,
   resolveWorldTerrain,
@@ -22,9 +19,6 @@ const decorationArt = (key: string, biome?: CombatBiome) => {
     filepath: art.filepath,
     rock: key.startsWith("rock."),
     frame: art.frame,
-    shadow: art.shadow,
-    shadowCaster:
-      art.shadow || art.windAffected ? decorationShadowShape(art.key) : undefined,
     heightScale: art.heightScale,
   };
 };
@@ -109,14 +103,11 @@ export const getProceduralTerrain = (
 type AssetType = {
   filepath: string;
   frame?: DecorationAsset["frame"];
-  shadow?: number;
-  shadowCaster?: WorldSpriteDescription["shadowCaster"];
   heightScale?: number;
   chance: number;
   scale: number;
   scaleVariation?: number;
   posVariation?: number;
-  windAffected?: boolean;
   small?: true;
   rock?: boolean;
   randomRotation?: boolean;
@@ -133,8 +124,6 @@ const groundDetailProps = (assets: DecorationAsset[], chance: number): AssetType
     scaleVariation: 0.15,
     posVariation: 0.3,
     small: true,
-    windAffected: asset.windAffected,
-    shadowCaster: asset.windAffected ? "canopy" : undefined,
   }));
 
 // Ground assets settings default
@@ -150,7 +139,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: true,
     small: true,
   },
   {
@@ -159,7 +147,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: true,
     small: true,
   },
   {
@@ -168,7 +155,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 0.7,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: true,
     small: true,
   },
   {
@@ -177,7 +163,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: false,
     small: true,
   },
   // Green Trees
@@ -187,7 +172,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 2,
     scaleVariation: 0.7,
     posVariation: 0.25,
-    windAffected: true,
   },
   {
     ...decorationArt("tree.green.tall"),
@@ -195,7 +179,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 2,
     scaleVariation: 0.7,
     posVariation: 0.25,
-    windAffected: true,
   },
   {
     ...decorationArt("tree.green.wide"),
@@ -203,7 +186,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 2,
     scaleVariation: 0.7,
     posVariation: 0.25,
-    windAffected: true,
   },
 ];
 
@@ -217,7 +199,6 @@ const DESSERT_ASSET_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: false,
   },
   {
     ...decorationArt("cactus.barrel"),
@@ -225,7 +206,6 @@ const DESSERT_ASSET_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: false,
   },
   {
     ...decorationArt("cactus.cluster"),
@@ -233,7 +213,6 @@ const DESSERT_ASSET_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: false,
   },
   // Stones
   {
@@ -302,7 +281,6 @@ const SNOW_ASSET_PROPS: AssetType[] = [
     scale: 2,
     scaleVariation: 0.7,
     posVariation: 0.25,
-    windAffected: true,
   },
 ];
 
@@ -358,18 +336,11 @@ export const proceduralDecoration = (
     kind: "decoration",
     image: selected.filepath,
     frame: selected.frame,
-    shadow: selected.shadow,
-    shadowCaster: selected.shadowCaster,
-    preserveAspect: !!selected.frame,
     size: size * hex.height,
     x,
     y,
     groundY: y - (size * hex.height) / 2,
     small: selected.small === true,
-    // Keep enlarged pixel-art scenery crisp without increasing canvas resolution.
-    rendition: selected.small ? 50 : 128,
-    nearest: true,
-    wind: selected.windAffected ? (Math.floor(rand * 4) * Math.PI) / 2 : null,
     rotation: !selected.frame && selected.randomRotation ? rand * Math.PI * 2 : 0,
   };
   return { cost, description };
@@ -436,23 +407,16 @@ export const fieldObstacleDescription = (
   if (!choice) throw new Error(`No ${kind} art for ${biome}`);
   const art = decorationArt(choice.key, choice.biome);
   const size = choice.scale * (0.85 + roll * 0.3) * (art.heightScale ?? 1);
-  const asset = DECORATION_ASSETS_BY_KEY.get(choice.key);
   return {
     id,
     kind: "decoration",
     image: art.filepath,
     frame: art.frame,
-    shadow: art.shadow,
-    shadowCaster: art.shadowCaster,
-    preserveAspect: !!art.frame,
     size: size * hexHeight,
     x,
     y: groundY + (size * hexHeight) / 2,
     groundY,
     small: false,
-    rendition: 128,
-    nearest: true,
-    wind: kind === "tree" && asset?.windAffected ? 0 : null,
     rotation: 0,
   };
 };

@@ -6,7 +6,11 @@ import {
   getVillageRoadLayout,
   isOnVillageRoad,
 } from "@/libs/rendering/villageLandscape";
-import { boundsOverlap, worldSpriteBounds } from "@/libs/rendering/visibility";
+import {
+  boundsOverlap,
+  type WorldBounds,
+  worldSpriteBounds,
+} from "@/libs/rendering/visibility";
 import {
   BIOME_DECORATIONS,
   hasWorldWaterDepth,
@@ -17,7 +21,6 @@ import {
 } from "@/libs/rendering/worldArt";
 import {
   getWorldForecourtBounds,
-  getWorldForecourtSize,
   getWorldStructureEntrance,
   resolveWorldStructure,
   WORLD_STRUCTURE_ANCHOR_Y,
@@ -179,12 +182,6 @@ export const sectorSpriteDescriptions = (options: {
         },
         image: asset.filepath,
         frame: asset.frame,
-        shadow: asset.shadow,
-        shadowCaster:
-          asset.shadow || asset.windAffected
-            ? decorationShadowShape(asset.key)
-            : undefined,
-        preserveAspect: !!asset.frame,
         size: h * scale,
         x: x + tile.width * (object.offsetX ?? 0),
         y:
@@ -193,9 +190,6 @@ export const sectorSpriteDescriptions = (options: {
           h * (object.offsetY ?? 0),
         groundY: y + h * (SPRITE_GROUND_LIFT * scale - 0.5 + (object.offsetY ?? 0)),
         small: asset.small === true,
-        rendition: asset.small ? 50 : 128,
-        nearest: true,
-        wind: asset.windAffected ? (Math.floor(seed * 4) * Math.PI) / 2 : null,
         rotation: asset.randomRotation ? seed * Math.PI * 2 : 0,
       });
       const cover = asset.key.startsWith("tree.snow.")
@@ -238,7 +232,6 @@ export const sectorSpriteDescriptions = (options: {
         y,
         // Depth follows the building base while its image remains centered.
         groundY: y - (isBuilding ? size * (BUILDING_BASE_ANCHOR_Y - 0.5) : 0),
-        rendition: 200,
       });
     }
   }
@@ -270,11 +263,7 @@ export const sectorSpriteDescriptions = (options: {
         image: lantern.filepath,
         frame: lantern.frame,
         size: tile.height * 0.8,
-        preserveAspect: true,
-        nearest: true,
         anchorY: 1,
-        shadow: 0.1,
-        shadowCaster: "column",
         x: tile.x + tile.width * 0.35,
         y: tile.y,
         groundY: tile.y,
@@ -300,14 +289,12 @@ export const sectorSpriteDescriptions = (options: {
       kind: "decoration",
       image: "/world-art/submerged-rock-shelf.webp",
       size: shelf.height * 1.5,
-      preserveAspect: true,
-      nearest: true,
-      opacity: 0.5,
       x: shelf.x,
       y: shelf.y - shelf.height * 0.2,
       groundY: shelf.y,
     });
   }
+  const courts: WorldBounds[] = [];
   const campuses = new Set<string>();
   for (const structure of structures) {
     if (structure.hasPage === 0) continue;
@@ -323,33 +310,27 @@ export const sectorSpriteDescriptions = (options: {
     if (art && campuses.has(campus)) continue;
     if (art) campuses.add(campus);
     const height = tile.height * (art?.height ?? 3);
+    const entrance = art
+      ? {
+          ...getWorldStructureEntrance(tile, height, art),
+          hasPrecinct: !!theme?.shrinePrecinct && structure.route === "/shrine",
+        }
+      : undefined;
+    if (entrance && !lightLayout)
+      courts.push(getWorldForecourtBounds(tile.height, entrance));
     sprites.push({
       id: structure.id,
       kind: "structure",
       image: art?.filepath ?? structure.image,
       frame: art?.frame,
-      worldMaterial: art
-        ? { material: art.material, surfaces: art.surfaces }
-        : undefined,
-      shadow: art?.shadow,
-      shadowCaster: art ? "building" : undefined,
-      preserveAspect: true,
-      nearest: true,
       anchorY: art ? WORLD_STRUCTURE_ANCHOR_Y : undefined,
-      entrance: art
-        ? {
-            ...getWorldStructureEntrance(tile, height, art),
-            hasCourt: true,
-            hasPrecinct: !!theme?.shrinePrecinct && structure.route === "/shrine",
-          }
-        : undefined,
+      entrance,
       size: height,
       x: tile.x,
       y: art ? tile.y : tile.y + tile.height / 10,
-      groundY: art
-        ? getWorldStructureEntrance(tile, height, art).y
-        : tile.y + tile.height / 10 - height * (BUILDING_BASE_ANCHOR_Y - 0.5),
-      rendition: art ? 0 : 200,
+      groundY:
+        entrance?.y ??
+        tile.y + tile.height / 10 - height * (BUILDING_BASE_ANCHOR_Y - 0.5),
       structureId: structure.id,
     });
   }
@@ -379,12 +360,10 @@ export const sectorSpriteDescriptions = (options: {
           asset.renderScale *
           location.scale *
           (artwork?.heightScale ?? 1),
-        preserveAspect: true,
         x: tile.x,
         y: tile.y + tile.height / 10,
         groundY: tile.y,
         anchorY: BUILDING_BASE_ANCHOR_Y,
-        rendition: 512,
         locationId: location.id,
       });
     }
@@ -400,10 +379,6 @@ export const sectorSpriteDescriptions = (options: {
       sprites,
     );
     const h = grid.toArray()[0]?.height ?? 0;
-    const courts = sprites.flatMap(({ entrance }) => {
-      if (!entrance?.hasCourt) return [];
-      return [getWorldForecourtBounds(h, entrance)];
-    });
     // Clear full canopies from paved approaches; creator-supplied scenery stays authoritative.
     for (let index = sprites.length - 1; index >= 0; index--) {
       const sprite = sprites[index];
@@ -440,23 +415,6 @@ export const sectorSpriteDescriptions = (options: {
     sprites.push(...gardens);
   }
   if (groundDetails.length) {
-    const h = grid.toArray()[0]?.height ?? 0;
-    const approaches = sprites.flatMap(({ entrance }) => {
-      if (!entrance) return [];
-      const court = entrance.hasCourt
-        ? getWorldForecourtSize(h, entrance.hasPrecinct, entrance.courtScale)
-        : { width: entrance.width + h * 0.4, depth: h * 0.9, overlap: h * 0.2 };
-      return [
-        entrance.hasCourt
-          ? getWorldForecourtBounds(h, entrance)
-          : {
-              minX: entrance.x - court.width / 2,
-              maxX: entrance.x + court.width / 2,
-              minY: entrance.y - court.depth,
-              maxY: entrance.y + court.overlap,
-            },
-      ];
-    });
     const accepted: WorldSpriteDescription[] = [];
     for (const detail of groundDetails) {
       if (accepted.length >= MAX_SECTOR_GROUND_DETAILS) break;
@@ -484,7 +442,7 @@ export const sectorSpriteDescriptions = (options: {
             options.roads?.has(key) ||
             occupied.has(key) ||
             (roadLayout && isOnVillageRoad(point, roadLayout, detail.size * 0.3)) ||
-            approaches.some(
+            courts.some(
               (bounds) =>
                 point.x >= bounds.minX &&
                 point.x <= bounds.maxX &&
@@ -507,7 +465,7 @@ export const sectorSpriteDescriptions = (options: {
   return sprites.sort((a, b) => b.groundY - a.groundY);
 };
 
-/** Static atlas sprites share culling/material batches; density stays bounded on large sectors. */
+/** Bound the density of low cover on large sectors. */
 export const MAX_SECTOR_GROUND_DETAILS = 768;
 
 /** Upright custom building artwork meets terrain below its image center. */
@@ -640,15 +598,7 @@ const villageGardenDescriptions = (
             : index === 0 && asset.key === "woodland.rocks"
               ? 1.2
               : (GARDEN_HEIGHTS[asset.key] ?? 0.4)),
-        preserveAspect: true,
-        nearest: true,
         anchorY: 1,
-        shadow: (asset.shadow ?? 0) * 0.4,
-        shadowCaster:
-          asset.shadow || asset.windAffected
-            ? decorationShadowShape(asset.key)
-            : undefined,
-        wind: asset.windAffected ? ((index % 4) * Math.PI) / 2 : null,
         x,
         y,
         groundY: y,
@@ -803,13 +753,8 @@ const groundDetailCluster = (options: {
       frame: asset.frame,
       size:
         tile.height * (asset.renderScale ?? 0.28) * scale * (0.9 + (value % 5) * 0.05),
-      preserveAspect: true,
-      nearest: true,
       anchorY: 1,
       small: true,
-      rendition: 50,
-      shadowCaster: asset.windAffected ? "canopy" : undefined,
-      wind: asset.windAffected ? ((value % 4) * Math.PI) / 2 : null,
       x: x + dx,
       y: groundY,
       groundY,
@@ -817,42 +762,15 @@ const groundDetailCluster = (options: {
   });
 };
 
-/** Bundled scenery supplies a physical caster independently of its painted silhouette. */
-export const decorationShadowShape = (key: string): WorldShadowShape =>
-  /cedar|pine|\.tall$/.test(key)
-    ? "conifer"
-    : /tree|oak|bamboo|grass|fern|bush|reeds|juniper|sprig/.test(key)
-      ? "canopy"
-      : /dojo|house|shrine|market/.test(key)
-        ? "building"
-        : "column";
-
-/**
- * Placement/dimensions use Y-up world units; size is height and groundY orders depth.
- * Anchors are image fractions; rotation/wind phase are radians. rendition is a CDN pixel width.
- */
+/** Placement uses Y-up world units. Size is height and groundY orders depth. */
 export type WorldSpriteDescription = {
   id: string;
   kind: string;
   image: string;
-  /** Persisted numerical maps can accompany custom or catalogue structure artwork. */
-  worldMaterial?: { material: string; surfaces: string };
-  /** Pixel rectangle in a shared atlas; the scene owns only the texture view. */
+  /** The source image and atlas rectangle identify the scenery model. */
   frame?: { x: number; y: number; width: number; height: number };
-  /** Contact-shadow depth in sprite-height units; absent for artwork with baked grounding. */
-  shadow?: number;
-  /** Opt-in shadow casting/occlusion profile; unmasked artwork receives light independently. */
-  shadowCaster?: WorldShadowShape;
   /** Known stair contact for a short decorative approach; never changes navigation. */
-  entrance?: {
-    x: number;
-    y: number;
-    width: number;
-    hasCourt?: boolean;
-    hasPrecinct?: boolean;
-    courtSlope?: number;
-    courtScale?: number;
-  };
+  entrance?: ReturnType<typeof getWorldStructureEntrance> & { hasPrecinct: boolean };
   x: number;
   y: number;
   size: number;
@@ -860,17 +778,9 @@ export type WorldSpriteDescription = {
   /** Authored ground contact before image-anchor lift; physical models retain map offsets without sprite-height bias. */
   groundPoint?: { x: number; y: number };
   anchorY?: number;
-  preserveAspect?: boolean;
-  rendition?: number;
-  nearest?: boolean;
-  /** Partial coverage lets the animated water remain visible over submerged scenery. */
-  opacity?: number;
   small?: boolean;
-  wind?: number | null;
-  /** Camera-plane rotation is reserved for flat, non-casting decorations. */
+  /** Rotation about the vertical axis, in radians. */
   rotation?: number;
   structureId?: string;
   locationId?: string;
 };
-
-export type WorldShadowShape = "canopy" | "conifer" | "building" | "column";

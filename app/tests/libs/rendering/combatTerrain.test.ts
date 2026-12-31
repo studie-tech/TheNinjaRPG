@@ -118,8 +118,6 @@ describe("combat terrain preparation", () => {
         expect([2, 6]).toContain(tile.cost);
       }
       for (const sprite of first.scenery) {
-        expect(sprite.nearest).toBe(true);
-        expect(sprite.rendition).toBe(sprite.small ? 50 : 128);
         const coordinates = sprite.id.replace("scenery:", "").split(",").map(Number);
         if (
           isCombatTile(

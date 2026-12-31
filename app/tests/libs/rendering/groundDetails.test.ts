@@ -119,21 +119,9 @@ describe("small world ground details", () => {
         expect(frames).toContainEqual(detail.frame);
         expect(detail).toMatchObject({
           image: "/world-art/ground-details.webp",
-          nearest: true,
           small: true,
           anchorY: 1,
         });
-        const asset = WORLD_UNDERSTORY[biome].find(
-          (asset) => JSON.stringify(asset.frame) === JSON.stringify(detail.frame),
-        )!;
-        if (asset.windAffected) {
-          expect(detail.wind).toBeGreaterThanOrEqual(0);
-          expect(detail.wind).toBeLessThan(2 * Math.PI);
-          expect(detail.shadowCaster).toBe("canopy");
-        } else {
-          expect(detail.wind).toBeNull();
-          expect(detail.shadowCaster).toBeUndefined();
-        }
         expect(detail.size).toBeLessThanOrEqual(grid.toArray()[0]!.height * 0.4);
       }
       expect(
