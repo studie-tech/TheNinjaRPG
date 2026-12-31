@@ -29,7 +29,7 @@ import { availableQuestLetterRanks } from "@/libs/rank";
 import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { isVillageInvolvedInAnyWar } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
-import { getRandomElement } from "@/utils/array";
+import { secureRandomInt } from "@/utils/math";
 import { canAbandonQuestType, getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter, formatAmount } from "@/utils/string";
 import { canAccessStructure, type SectorVillage } from "@/utils/village";
@@ -214,12 +214,12 @@ export const filterMissionHallQuests = <
 export const pickMissionHallQuest = <T extends { history: { startedAt: Date } | null }>(
   quests: T[],
 ): T | undefined => {
+  if (!quests.length) return undefined;
+  const unstarted = quests.filter((quest) => !quest.history);
+  if (unstarted.length) return unstarted[secureRandomInt(unstarted.length)];
   const lastStarted = (quest: T) => quest.history?.startedAt.getTime() ?? -Infinity;
   const byAge = [...quests].sort((a, b) => lastStarted(a) - lastStarted(b));
-  const unstarted = byAge.filter((quest) => !quest.history);
-  return getRandomElement(
-    unstarted.length > 0 ? unstarted : byAge.slice(0, Math.ceil(byAge.length / 2)),
-  );
+  return byAge[secureRandomInt(Math.ceil(byAge.length / 2))];
 };
 
 /** A player can have multiple events, but cannot start the same quest twice. */

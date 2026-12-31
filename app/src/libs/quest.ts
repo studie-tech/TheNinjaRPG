@@ -52,6 +52,7 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { getRandomElement, isInArray, shuffle } from "@/utils/array";
 import { getUnique } from "@/utils/grouping";
+import { secureRandomInt } from "@/utils/math";
 import {
   formatSecondsToTimeDisplay,
   getCollectDeadline,
@@ -1792,8 +1793,9 @@ const instantiateGoalLocation = (
       status.longitude = objective.longitude;
       status.latitude = objective.latitude;
     } else if (objective.locationType === "random") {
-      status.longitude = Math.ceil(Math.random() * (SECTOR_WIDTH - 1));
-      status.latitude = Math.ceil(Math.random() * (SECTOR_HEIGHT - 1));
+      // Roll once when assigning a goal. Random destinations exclude row and column zero.
+      status.longitude = 1 + secureRandomInt(SECTOR_WIDTH - 1);
+      status.latitude = 1 + secureRandomInt(SECTOR_HEIGHT - 1);
     }
     if (status.longitude !== undefined && status.latitude !== undefined) {
       consequences.push({ type: "update_user", ids: ["location_update"] });

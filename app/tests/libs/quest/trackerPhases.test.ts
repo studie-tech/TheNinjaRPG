@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { SECTOR_HEIGHT, SECTOR_WIDTH } from "@/drizzle/constants";
 import { getNewTrackers } from "@/libs/quest";
 import {
   AllObjectives,
@@ -261,6 +262,8 @@ describe("getNewTrackers location instantiation", () => {
     });
     expect(goal?.longitude).toBeGreaterThan(0);
     expect(goal?.latitude).toBeGreaterThan(0);
+    expect(goal?.longitude).toBeLessThan(SECTOR_WIDTH);
+    expect(goal?.latitude).toBeLessThan(SECTOR_HEIGHT);
     expect(objective).toMatchObject({
       locationType: "specific",
       longitude: goal?.longitude,
