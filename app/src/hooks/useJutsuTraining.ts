@@ -75,10 +75,15 @@ export const useJutsuTraining = ({
 
   // A level that starts leaves the queue before it shows at its jutsu, whichever read or
   // device started it. Until the jutsu are read as well the list stays as it was, or the level
-  // would be nowhere. Only one the player took out is gone at once.
+  // would be nowhere. One the player took out is gone at once, and so is one that its jutsu
+  // shows already: a waiting level is always above the stored one, which counts the training.
   const [removedId, setRemovedId] = useState<string>();
   const [lastWaiting, setLastWaiting] = useState(queue.data?.waiting);
-  const kept = lastWaiting?.filter(({ id }) => id !== removedId);
+  const kept = lastWaiting?.filter(
+    ({ id, jutsuId, level }) =>
+      id !== removedId &&
+      level > (userJutsus?.find((row) => row.jutsuId === jutsuId)?.level ?? 0),
+  );
   const hasOwned = !!userJutsus;
   const isOwnedBehind =
     hasOwned &&
@@ -207,8 +212,9 @@ export const useJutsuTraining = ({
 
   const running = findJutsuInTraining(userJutsus, serverNow);
   const activeFinish = running?.finishTraining ?? null;
+  const isQueueBehind = queue.dataUpdatedAt < ownedAt;
   const waiting = scheduleWaitingJutsu(
-    (isOwnedBehind && kept) || queue.data?.waiting || [],
+    ((isOwnedBehind || isQueueBehind) && kept) || queue.data?.waiting || [],
     activeFinish,
     new Date(serverNow),
   );

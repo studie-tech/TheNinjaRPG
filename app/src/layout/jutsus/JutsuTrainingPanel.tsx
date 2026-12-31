@@ -27,7 +27,8 @@ export function JutsuTrainingFoot({ id, offer, headingRef }: JutsuTrainingProps)
 
 /**
  * The same as a dark bar over the buttons of an owned jutsu, for the time the player looks
- * at training. It is there all along, so that the foot has one height.
+ * at training. It is there all along, so the foot is never lower than it. Its parts stand at
+ * its end, so a second line of text or a refusal above them moves neither button nor stepper.
  */
 export function JutsuTrainingBar({
   ref,
@@ -56,7 +57,7 @@ export function JutsuTrainingBar({
       inert={!isOpen}
       aria-hidden={!isOpen}
       className={cn(
-        "bg-primary text-primary-foreground z-10 flex flex-col justify-between gap-[10px] px-[16px] pt-[11px] [grid-area:1/1]",
+        "bg-primary text-primary-foreground z-10 flex flex-col justify-end gap-[10px] px-[16px] pt-[11px] [grid-area:1/1]",
         SHEET_END,
         isOpen
           ? "motion-safe:animate-in motion-safe:slide-in-from-bottom motion-safe:duration-300"
@@ -111,8 +112,8 @@ function TrainingRow({
           {note}
         </p>
       )}
-      <div className="flex min-h-[44px] items-center gap-[10px]">
-        <p className="min-w-0 flex-1">
+      <div className="flex min-h-[44px] items-end gap-[10px]">
+        <p className="min-w-0 flex-1 self-center">
           {toLevel !== undefined && (
             <b className="text-scaled-14/18 block">
               {isOnDark

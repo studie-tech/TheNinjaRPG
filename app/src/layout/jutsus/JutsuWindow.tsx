@@ -468,10 +468,10 @@ export function JutsuWindow({
           className={cn(
             // Phones leave room for what stands above it, the page's title and in the Training
             // Grounds their tabs, which grow with the text, and for the game's bars, of which
-            // the lower one is 5rem high, so the window ends in view. Wide windows are as high as the screen,
-            // up to where the list shows five rows of tiles. Shorter screens scroll the page
-            // instead of the list alone. The sector layout shows pages in a dialog, which
-            // leaves some 200px less.
+            // the lower one is 5rem high, so the window ends in view. Wide windows are as high
+            // as the screen, up to where the list shows five rows of tiles. Shorter screens
+            // scroll the page instead of the list alone. The sector layout shows pages in a
+            // dialog, which leaves some 200px less.
             hasLoadout
               ? "[--above:160px] [--least:340px]"
               : "[--above:calc(100px+11.25rem)] [--least:265px]",

@@ -295,8 +295,9 @@ export function JutsuDetails({
           >
             {!isBarOpen && notices}
             {/* Read a moment later than the rest, they stand above it: the foot grows upward,
-                so no button moves under a finger. */}
-            {!!evolutions?.length && (
+                so no button moves under a finger, unless the screen is so low that the whole
+                dialog scrolls. The open bar needs no room for them. */}
+            {!isBarOpen && !!evolutions?.length && (
               <fieldset aria-label="Evolutions" className={ACTION_ROW}>
                 {evolutions.map((evolution) => (
                   <JutsuEvolveDialog

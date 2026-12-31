@@ -82,7 +82,10 @@ export function JutsuDragFollower({
   );
 }
 
-/** A frame around the place it stands in, for as long as that takes a jutsu out of the loadout. */
+/**
+ * A frame around the place it stands in, for as long as that takes a jutsu out of the
+ * loadout.
+ */
 export function JutsuListDrop() {
   const isOffered = useJutsuDrag((drag) => drag.from === "slot");
   const isOver = useJutsuDrag((drag) => drag.place === "list");
