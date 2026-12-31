@@ -263,6 +263,50 @@ it("previews live replies from Quest Flow without replacing their targets when a
   expect(setObjectives.mock.calls[0]?.[0][1]).toEqual(dialog);
 });
 
+it("keeps briefing and hand-in separate from stops with matching IDs", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const stop = {
+    task: "move_to_location",
+    sectorType: "user_village",
+    locationType: "specific",
+  };
+  const objectives = [
+    { ...stop, id: "briefing", nextObjectiveId: "return" },
+    { ...stop, id: "return" },
+  ];
+  function Editor() {
+    const [encounter, change] = useState<VillageEncounter>();
+    const quest = trackerQuest("letters", objectives, "mission", {
+      consecutiveObjectives: true,
+      content: { encounter },
+    }) as unknown as ZodQuestFormType;
+    return (
+      <VillageEncounterEditor
+        quest={quest}
+        change={change}
+        setObjectives={vi.fn()}
+        disabled={false}
+      />
+    );
+  }
+  const view = render(<Editor />);
+  fireEvent.click(view.getByText("Set up live dialogue"));
+  const tabs = ["Briefing", "1 · Post", "Hand-in", "2 · Post"];
+  const line = () =>
+    view.getByLabelText(/^(Narration|Spoken line)$/) as HTMLTextAreaElement;
+  for (const tab of tabs) {
+    fireEvent.click(view.getByText(tab));
+    fireEvent.change(line(), { target: { value: tab } });
+  }
+  for (const tab of tabs) {
+    fireEvent.click(view.getByText(tab));
+    expect(line().value).toBe(tab);
+  }
+});
+
 it("rehearses each field battle map and keeps new stops and the hand-in at home", () => {
   const map = (sector: number, key: string, name: string) =>
     sectorMap(4, 3, undefined, {
@@ -628,15 +672,13 @@ it("can write an optional briefing and ending for fixed solo event battles", () 
       quest={
         trackerQuest(
           "patrol",
-          [
-            {
-              id: "ice",
-              task: "defeat_opponents",
-              completionOutcome: "Win",
-              locationType: "specific",
-              sectorType: "specific",
-            },
-          ],
+          ["briefing", "ending"].map((id) => ({
+            id,
+            task: "defeat_opponents",
+            completionOutcome: "Win",
+            locationType: "specific",
+            sectorType: "specific",
+          })),
           "event",
           {
             consecutiveObjectives: true,
@@ -651,8 +693,13 @@ it("can write an optional briefing and ending for fixed solo event battles", () 
   const view = render(entry());
   fireEvent.click(view.getByText("Add conversation"));
   const scene = change.mock.calls[0]?.[0];
-  expect(scene.topics[0].objectiveId).toBe("ice");
+  expect(scene.topics[0].objectiveId).toBe("briefing");
   view.rerender(entry(scene));
+  fireEvent.change(view.getByLabelText("Spoken line"), { target: { value: "Start." } });
+  expect(change.mock.calls.at(-1)?.[0].briefing.line).toBe("Start.");
+  fireEvent.click(view.getByText("2 · Topic"));
+  fireEvent.change(view.getByLabelText("Spoken line"), { target: { value: "Hello." } });
+  expect(change.mock.calls.at(-1)?.[0].topics[1].line).toBe("Hello.");
   fireEvent.click(view.getByText("Ending"));
   fireEvent.change(view.getByLabelText("Spoken line"), { target: { value: "Six." } });
   expect(change.mock.calls.at(-1)?.[0].ending.line).toBe("Six.");

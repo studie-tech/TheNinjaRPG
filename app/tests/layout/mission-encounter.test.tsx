@@ -30,7 +30,11 @@ import { getActiveObjective } from "@/libs/objectives";
 import * as pagination from "@/libs/pagination";
 import { applyQuestResets } from "@/libs/quest";
 import { stageFieldVisit } from "@/libs/quest/fieldVisit";
-import { missionEncounterAtom, missionFocusAtom } from "@/libs/quest/missionEncounter";
+import {
+  mapDialogueActiveAtom,
+  missionEncounterAtom,
+  missionFocusAtom,
+} from "@/libs/quest/missionEncounter";
 import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
@@ -303,7 +307,7 @@ it.each(["mission", "errand"] as const)(
   },
 );
 
-function renderCopiesEncounter(active: "arrival" | "ask") {
+function renderCopiesEncounter(active: "arrival" | "ask", narrated = false) {
   const { interact, checkRewards, useMutation } = mockEncounter();
   const updateUser = vi.fn(async () => true);
   const line = { line: "Which copy?", questions: [] };
@@ -363,7 +367,7 @@ function renderCopiesEncounter(active: "arrival" | "ask") {
     key: "desk",
     x: 2,
     y: 3,
-    post: { side: 1, resident: dutyOfficer },
+    post: { side: 1, resident: narrated ? undefined : dutyOfficer },
   });
   getDefaultStore().set(missionEncounterAtom, "interact");
   const frame: MissionFrame = {};
@@ -1088,6 +1092,22 @@ it("waits for the resident before enabling replies and allows a greeting if fram
   expect(view.getByText(dutyOfficer.greeting)).toBeTruthy();
 });
 
+it("holds map input for a timed narration without a resident or prop", () => {
+  vi.useFakeTimers();
+  const { frame, button } = renderCopiesEncounter("arrival", true);
+  act(() => vi.advanceTimersByTime(430));
+  expect(button("Sort copies · 30s")).toBeTruthy();
+  expect(frame.dialogue?.speaker).toBeUndefined();
+  const store = getDefaultStore();
+  expect(store.get(mapDialogueActiveAtom)).toBe(true);
+  fireEvent.click(button("Leave conversation"));
+  expect(store.get(mapDialogueActiveAtom)).toBe(false);
+  for (const stage of ["resume", "walking"] as const) {
+    act(() => store.set(missionEncounterAtom, stage));
+    expect(store.get(mapDialogueActiveAtom)).toBe(false);
+  }
+});
+
 it("clears the timer and open question as another tab advances at the same post", async () => {
   const {
     view,
@@ -1759,6 +1779,7 @@ it.each([true, false])(
     );
     const view = render(turn("greet"));
     expect(frame.npcSpeaker).toMatchObject({ key, holdAt: 500 });
+    expect(getDefaultStore().get(mapDialogueActiveAtom)).toBe(true);
     expect(fallback).not.toHaveBeenCalled();
     if (framed) act(() => frame.npcSpeaker?.onFramed?.());
     act(() => vi.advanceTimersByTime(2800));
@@ -1777,5 +1798,6 @@ it.each([true, false])(
     expect(choose).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(frame.npcSpeaker).toBeUndefined();
+    expect(getDefaultStore().get(mapDialogueActiveAtom)).toBe(false);
   },
 );

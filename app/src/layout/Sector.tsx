@@ -146,6 +146,7 @@ import { encounterJourney } from "@/libs/quest/encounter";
 import { giverPage, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
   isVillageAssignment,
+  mapDialogueActiveAtom,
   missionEncounterAtom,
   missionFocusAtom,
   selectMissionAtom,
@@ -289,6 +290,7 @@ const Sector = (props: SectorProps) => {
   );
   const liveZoomRef = useRef<number | null>(null);
   const encounter = useAtomValue(missionEncounterAtom);
+  const dialogueActive = useAtomValue(mapDialogueActiveAtom);
   const openVisit = useSetAtom(missionEncounterAtom);
   const selectMission = useSetAtom(selectMissionAtom);
   const focusId = useAtomValue(missionFocusAtom);
@@ -2976,8 +2978,7 @@ const Sector = (props: SectorProps) => {
   };
 
   const isMapClickSuppressed = () =>
-    !!missionFrame.current.npcSpeaker ||
-    !!missionFrame.current.dialogue?.speaker ||
+    travelSnapshot.current.dialogueActive ||
     showSorroundingRef.current ||
     performance.now() < ignoreMapClicksUntilRef.current;
   const characterActionSnapshot = () => ({
@@ -3409,6 +3410,7 @@ const Sector = (props: SectorProps) => {
       ? () => void resources.refetch()
       : undefined;
   const inputs = {
+    dialogueActive,
     resources: fieldSites,
     pickup: pickup && {
       key: questLocationId(pickup.questId, pickup.objectiveId),

@@ -1,4 +1,4 @@
-import { atom } from "jotai";
+import { atom, type ExtractAtomValue } from "jotai";
 import { VILLAGE_ENCOUNTER_QUEST_TYPES } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { getVillageEncounter } from "@/libs/quest/encounter";
@@ -37,6 +37,20 @@ export const missionEncounterAtom = atom<
   | "reward"
   | null
 >(null);
+
+export const isMissionDialogue = (
+  stage: ExtractAtomValue<typeof missionEncounterAtom>,
+) => !!stage && stage !== "walking" && stage !== "resume";
+
+/** Placed NPCs can have a conversation without selecting a mission. */
+export const openPlacedConversationsAtom = atom(0);
+
+/** Dialogue owns map input even when a narrated post has no camera subject. */
+export const mapDialogueActiveAtom = atom(
+  (get) =>
+    isMissionDialogue(get(missionEncounterAtom)) ||
+    get(openPlacedConversationsAtom) > 0,
+);
 
 /** Change routes and stage together so a different speaker never inherits a reply or walking state. */
 export const selectMissionAtom = atom(

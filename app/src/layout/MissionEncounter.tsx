@@ -43,8 +43,10 @@ import {
 } from "@/libs/quest/encounter";
 import type { stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
+  isMissionDialogue,
   missionEncounterAtom,
   missionFocusAtom,
+  openPlacedConversationsAtom,
   type ResidentVisit,
   selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
@@ -660,7 +662,7 @@ function MissionDialogue({
     onSettled: () => choice.release(),
   });
   const { mutate } = interaction;
-  const talking = !!stage && stage !== "walking" && stage !== "resume";
+  const talking = isMissionDialogue(stage);
   const offer = stage === "offer";
   const reward = stage === "reward";
   const briefing = stage === "briefing";
@@ -1258,6 +1260,11 @@ export function PlacedConversation({
   speaker?: { key: string; name: string; at: number; questName: string };
   updateFrame: Props["updateFrame"];
 }) {
+  const countConversations = useSetAtom(openPlacedConversationsAtom);
+  useLayoutEffect(() => {
+    countConversations((count) => count + 1);
+    return () => countConversations((count) => count - 1);
+  }, [countConversations]);
   const [framed, setFramed] = useState(false);
   const [fallback, setFallback] = useState(false);
   const key = speaker?.key;

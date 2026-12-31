@@ -27,6 +27,7 @@ import type * as StoryDock from "@/layout/StoryDock";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { getStoryDockItem } from "@/libs/storyGuidance";
 import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import {
@@ -191,6 +192,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   cleanup();
+  getDefaultStore().set(missionEncounterAtom, null);
   await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -457,6 +459,25 @@ it("returns from the globe with the center shortcut and restores Village without
   fireEvent.keyDown(document.body, { key: "v" });
   expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
   expect(mutation.mutate).not.toHaveBeenCalled();
+});
+
+it("opens the sector to resume a route and allows the globe while walking", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+    </TravelNavigationHarness>,
+  );
+  const store = getDefaultStore();
+  const globe = view.getByRole("button", { name: "Show global map" });
+  fireEvent.click(globe);
+  act(() => store.set(missionEncounterAtom, "resume"));
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+  act(() => store.set(missionEncounterAtom, "walking"));
+  fireEvent.click(globe);
+  expect(view.getByRole("button", { name: "Show sector map" })).toBe(globe);
+  expect(store.get(missionEncounterAtom)).toBe("walking");
+  act(() => store.set(missionEncounterAtom, "interact"));
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
 });
 
 it("keeps the global view during an active journey", () => {

@@ -29,7 +29,10 @@ import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { getGameLayout } from "@/libs/gameLayouts";
 import { getMainNavbarLinks } from "@/libs/menus";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import {
+  missionEncounterAtom,
+  openPlacedConversationsAtom,
+} from "@/libs/quest/missionEncounter";
 import { useScreenNavigation } from "@/screens/ScreenNavigationContext";
 import {
   TravelNavigationContext,
@@ -960,22 +963,30 @@ describe("responsive sector menus", () => {
     expect(view.getByRole("status").textContent).toBe("bank");
   });
 
-  it("keeps menu shortcuts out of village conversations and restores them on exit", () => {
-    const input = props();
-    const store = getDefaultStore();
-    store.set(missionEncounterAtom, "interact");
-    try {
-      const view = render(<SectorGameLayout {...input} />);
+  it.each(["village", "placed NPC"])(
+    "keeps menu shortcuts out of %s conversations and restores them on exit",
+    (kind) => {
+      const input = props();
+      const store = getDefaultStore();
+      if (kind === "village") store.set(missionEncounterAtom, "interact");
+      else store.set(openPlacedConversationsAtom, 1);
+      try {
+        const view = render(<SectorGameLayout {...input} />);
+        for (const key of "mrv/12345678") {
+          expect(fireEvent.keyDown(document.body, { key })).toBe(true);
+        }
+        expect(input.onRightSideBarOpenChange).not.toHaveBeenCalled();
+        expect(view.queryByRole("dialog")).toBeNull();
+      } finally {
+        act(() => {
+          store.set(missionEncounterAtom, null);
+          store.set(openPlacedConversationsAtom, 0);
+        });
+      }
       fireEvent.keyDown(document.body, { key: "m" });
-      fireEvent.keyDown(document.body, { key: "r" });
-      expect(input.onRightSideBarOpenChange).not.toHaveBeenCalled();
-      expect(view.queryByRole("dialog")).toBeNull();
-    } finally {
-      act(() => store.set(missionEncounterAtom, null));
-    }
-    fireEvent.keyDown(document.body, { key: "m" });
-    expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
-  });
+      expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
+    },
+  );
 
   it("opens the twelve game links before personalized pins and leaves typing alone", async () => {
     const input = props();

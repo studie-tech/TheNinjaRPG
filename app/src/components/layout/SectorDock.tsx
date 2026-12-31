@@ -19,7 +19,7 @@ import { storyPointedIdAtom } from "@/hooks/useStoryGuidance";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import Link from "@/layout/Link";
 import type { NavBarDropdownLink } from "@/libs/menus";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { mapDialogueActiveAtom } from "@/libs/quest/missionEncounter";
 import { isTravelKeyBlocked } from "@/libs/travel";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import {
@@ -62,7 +62,7 @@ export function SectorDock({
   const buildingLink = useBuildingLink();
   const pathname = usePublicPathname();
   const storyTarget = useAtomValue(storyPointedIdAtom);
-  const encounter = useAtomValue(missionEncounterAtom);
+  const dialogueActive = useAtomValue(mapDialogueActiveAtom);
   const isGuidedVillage =
     isTutorialActive(userData) ||
     (userData?.tutorialOn !== false && storyTarget === "tutorial-village");
@@ -88,7 +88,7 @@ export function SectorDock({
   };
   useEffect(() => {
     // Portalled menus can cover dialogue choices even while the dock itself is hidden.
-    if (encounter && encounter !== "walking" && encounter !== "resume") return;
+    if (dialogueActive) return;
     if (pathname !== "/travel" || leftSideBarOpen || rightSideBarOpen || panel) return;
     const shortcut = (event: KeyboardEvent) => {
       if (event.repeat || event.shiftKey || isTravelKeyBlocked(event)) return;
@@ -111,7 +111,7 @@ export function SectorDock({
     return () => document.removeEventListener("keydown", shortcut);
   }, [
     pathname,
-    encounter,
+    dialogueActive,
     leftSideBarOpen,
     rightSideBarOpen,
     panel,

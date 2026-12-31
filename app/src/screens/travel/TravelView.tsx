@@ -218,7 +218,9 @@ export function TravelView({
   const destination = navigation?.destination;
   const setDestination = navigation?.setDestination;
   useEffect(() => {
-    if ((!destination && !encounter) || !isInteractive) return;
+    // A resumed route opens the sector. Once walking, the player can consult the globe.
+    const needsSector = destination || (encounter && encounter !== "walking");
+    if (!needsSector || !isInteractive) return;
     if (isTraveling || !sectorLink) setDestination?.(null);
     else if (isGlobal) setActiveTab(sectorLink);
   }, [

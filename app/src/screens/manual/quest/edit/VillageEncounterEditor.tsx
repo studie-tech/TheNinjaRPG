@@ -57,6 +57,8 @@ import {
 
 const field =
   "mt-1 mb-2 w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-foreground";
+// Objective IDs may themselves be "briefing", "return" or "ending".
+const objectiveTab = (id: string) => `objective:${id}`;
 const blank = { line: "", questions: [] };
 const blankStep = (
   objectiveId: string,
@@ -105,7 +107,7 @@ export function VillageEncounterEditor({
     data?.villages.filter((v) => usesEncounterPosts(quest.requiredVillage, scene, v)) ??
     [];
   const village = villages.find((v) => v.id === locationId) ?? villages[0];
-  const patrol = fields.find((f) => f.objectiveId === tab);
+  const patrol = fields.find((f) => objectiveTab(f.objectiveId) === tab);
   const fieldMaps = sectors.map((sector) => ({
     id: String(sector),
     name: `Sector ${sector}`,
@@ -194,8 +196,8 @@ export function VillageEncounterEditor({
         </div>
       </ContentBox>
     );
-  const step = steps.find((s) => s.objectiveId === tab);
-  const objective = objectives.find((o) => o.id === tab);
+  const step = steps.find((s) => objectiveTab(s.objectiveId) === tab);
+  const objective = objectives.find((o) => o.id === step?.objectiveId);
   const battle = objective?.task === "defeat_opponents";
   const lesson = objective?.task === "start_battle";
   const replies = objective?.task === "dialog" ? objective.nextObjectiveId : undefined;
@@ -278,7 +280,7 @@ export function VillageEncounterEditor({
         ? scene.handIn
         : { ...scene.handIn, objectiveId: next.id },
     });
-    select(next.id);
+    select(objectiveTab(next.id));
   };
   return (
     <ContentBox title="Village encounter" initialBreak>
@@ -354,7 +356,7 @@ export function VillageEncounterEditor({
                               ]
                             : steps.filter((s) => s.objectiveId !== o.id),
                         });
-                        select(add ? o.id : "briefing");
+                        select(add ? objectiveTab(o.id) : "briefing");
                       }}
                     />
                     <span className="truncate">
@@ -368,7 +370,10 @@ export function VillageEncounterEditor({
         <div className="flex flex-wrap gap-1">
           {[
             ["briefing", "Briefing"],
-            ...steps.map((s, i) => [s.objectiveId, `${i + 1} · ${s.anchor || "Post"}`]),
+            ...steps.map((s, i) => [
+              objectiveTab(s.objectiveId),
+              `${i + 1} · ${s.anchor || "Post"}`,
+            ]),
             ["return", "Hand-in"],
           ].map(([key, title]) => (
             <Button
@@ -982,7 +987,7 @@ export function PostDialogueEditor({
                 variant="outline"
                 disabled={disabled || !objectives.length}
                 onClick={() => {
-                  select(objectives[0]?.id ?? "");
+                  select(objectiveTab(objectives[0]?.id ?? ""));
                   change({ topics: [] });
                 }}
               >
@@ -1001,15 +1006,15 @@ export function PostDialogueEditor({
   const board = data?.villages.find((v) => v.id === VILLAGE_SYNDICATE_ID);
   const village = villages.find((v) => v.id === villageId) ?? villages[0];
   const local = !scene.briefing;
+  const selected = topics.find((t) => objectiveTab(t.objectiveId) === tab);
   const activeTab =
-    local && !topics.some((t) => t.objectiveId === tab)
-      ? (scene.topics[0]?.objectiveId ?? topics[0]?.objectiveId)
-      : tab;
+    selected?.objectiveId ??
+    (local ? (scene.topics[0]?.objectiveId ?? topics[0]?.objectiveId) : undefined);
   const current = scene.topics.find((t) => t.objectiveId === activeTab);
+  const topic = topics.find((t) => t.objectiveId === activeTab);
   const greetings = current && "greetings" in current ? current.greetings : [];
   const greeting = greetings.find((g) => g.villageId === village?.id);
   const anchor = local ? greeting?.anchor : briefingAnchor(scene, village?.id);
-  const topic = topics.find((t) => t.objectiveId === activeTab);
   const ending = tab === "ending";
   const dialogue =
     topic ?? (ending ? (scene.ending ?? { ...blank, label: "" }) : scene.briefing);
@@ -1103,7 +1108,7 @@ export function PostDialogueEditor({
               key={t.objectiveId}
               size="sm"
               variant={topic === t ? "default" : "outline"}
-              onClick={() => select(t.objectiveId)}
+              onClick={() => select(objectiveTab(t.objectiveId))}
             >
               {i + 1} · {local ? t.objectiveId : t.label || "Topic"}
             </Button>
