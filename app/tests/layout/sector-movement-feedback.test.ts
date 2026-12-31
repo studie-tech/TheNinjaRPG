@@ -247,14 +247,17 @@ it("records a committed crossing even when another mutation reconciled the profi
 
 it("clears the interrupted gathering timer on a local walk and preserves a restarted attempt", async () => {
   const { scope, commitMovePosition } = setup();
+  const attempt = {
+    historyId: "attempt",
+    startedAt: 1000,
+    mapId: "coast",
+    revision: 1,
+  };
   const field = (id: string) =>
     QuestTracker.parse({
       id: "copper",
       fieldWork: {
-        historyId: "attempt",
-        startedAt: 1000,
-        mapId: "coast",
-        revision: 1,
+        ...attempt,
         timer: { id, start: 1000, deadline: 13000, bonus: 0 },
       },
       goals: [{ id: "collect", sector: 1, longitude: 4, latitude: 3 }],
@@ -282,7 +285,7 @@ it("clears the interrupted gathering timer on a local walk and preserves a resta
   expect(hasPendingQuestTimer(departure.questData)).toBeTrue();
   expect(hasPendingQuestTimer(patch.questData)).toBeFalse();
   expect(patch.questData).toEqual([
-    { ...gathering, fieldWork: { ...gathering.fieldWork, timer: undefined } },
+    { ...gathering, fieldWork: { ...attempt, timer: undefined } },
   ]);
 
   scope.updateUser.mockImplementationOnce(async () => {
