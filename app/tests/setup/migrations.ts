@@ -16,9 +16,10 @@ export const readMigration = async (file: string) => {
 };
 
 /** Repeatable catalog writes run against the current schema. Sector revisions and
- * the source column removal run against their own pre-migration sandbox. */
+ * quest content have dedicated fixtures and must not run against catalog tests. */
 export const readCatalogMigration = async () =>
   (await readMigration("0240_fine_hardball.sql"))
+    .split("-- World quest posts", 1)[0]!
     .split(/;\n/)
     .filter((statement) => !statement.includes("SectorMap"))
     .join(";\n");
