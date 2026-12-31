@@ -15,8 +15,10 @@ import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { profileRouter } from "@/server/api/routers/profile";
 import { makeBattleUser, makeCompleteBattle } from "../../../../setup/combat";
 import { insertJutsus, insertUsers, jutsuRow } from "../../../../setup/factories";
+import { beforeStatements } from "../../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -157,6 +159,52 @@ describeWithDatabase("Elite Jonin jutsu progression", () => {
     });
     expect(queued).toHaveLength(2);
     expect(queued.every((row) => row.durationSeconds === 5 * 3600)).toBe(true);
+  });
+
+  it("says whether all levels bought at once were taken or only the first one", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ federalStatus: "GOLD" })
+      .where(eq(userData.userId, USER));
+    const reset = async () => {
+      await db
+        .update(userJutsu)
+        .set({ level: 10, finishTraining: null })
+        .where(eq(userJutsu.id, "owned-elite"));
+      await db.delete(userQueue).where(eq(userQueue.userId, USER));
+    };
+    const readState = async () => ({
+      level: (await db.query.userJutsu.findFirst({
+        where: eq(userJutsu.id, "owned-elite"),
+      }))!.level,
+      queued: (await db.query.userQueue.findMany({ where: eq(userQueue.userId, USER) }))
+        .length,
+    });
+
+    await reset();
+    const full = await callerForDatabase(jutsuRouter, USER, db).startTraining({
+      jutsuId: "elite",
+      levels: 3,
+    });
+    expect(full).toMatchObject({ success: true, isPartial: false });
+    expect(await readState()).toEqual({ level: 11, queued: 2 });
+
+    // The ryo is spent elsewhere once the first level is paid, before the others are.
+    await reset();
+    const raced = beforeStatements(
+      db,
+      userData,
+      [() => db.update(userData).set({ money: 0 }).where(eq(userData.userId, USER))],
+      { when: (values) => "money" in values },
+    );
+    const partial = await callerForDatabase(jutsuRouter, USER, raced).startTraining({
+      jutsuId: "elite",
+      levels: 3,
+    });
+    expect(partial).toMatchObject({ success: true, isPartial: true });
+    expect(partial.message).toContain("You don't have enough money");
+    expect(await readState()).toEqual({ level: 11, queued: 0 });
   });
 
   it("stores five-hour training and sidebar start times while retaining the cap of 20", async () => {

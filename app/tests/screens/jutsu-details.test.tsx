@@ -320,6 +320,13 @@ describe("the way through the jutsu", () => {
       ...document.querySelectorAll("[data-jutsu-details] fieldset"),
     ].map((group) => group.getAttribute("aria-label"));
     expect([first, second]).toEqual(["Evolutions", "Actions"]);
+    // The open Train bar needs no room for it.
+    const hasRow = () =>
+      !!screen.queryByRole("group", { name: "Evolutions", hidden: true });
+    press("Train", details("Gale")!);
+    expect(hasRow()).toBe(false);
+    press("Cancel", details("Gale")!);
+    expect(hasRow()).toBe(true);
     press("Close");
     // The lists for training offer none, so only the text that names them asks.
     press("Train");

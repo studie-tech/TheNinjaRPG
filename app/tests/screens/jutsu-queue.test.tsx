@@ -24,6 +24,7 @@ import {
 import { testApi } from "../setup/trpc";
 
 const queueKey = getQueryKey(testApi.jutsu.getTrainingQueue);
+const rowsKey = getQueryKey(testApi.jutsu.getUserJutsus);
 
 beforeEach(() => {
   openMyJutsu();
@@ -271,6 +272,54 @@ describe("the training queue", () => {
         }),
       ).toBe(true);
       expect(waitingNames()).toEqual(["Mend, level 6"]);
+    },
+  );
+
+  it.each([
+    ["with a further level of the same jutsu behind it", "gale", 6],
+    ["of a jutsu that is not learned yet", "storm", 1],
+  ])(
+    "shows a started level once when the jutsu are read before the queue, %s",
+    async (_case, jutsuId, level) => {
+      vi.useFakeTimers();
+      run("quake");
+      server.waiting = [
+        wait(jutsuId, level),
+        wait(jutsuId, level + 1),
+        wait("mend", 6),
+      ];
+      const queries = await show({ isLoaded: false });
+      await pass(100);
+      press("Train");
+      const name = server.waiting[0]!.name;
+      const behind = [`${name}, level ${level + 1}`, "Mend, level 6"];
+      expect(waitingNames()).toEqual([`${name}, level ${level}`, ...behind]);
+
+      // Another reader starts the next level, and only the jutsu are read again.
+      stopTraining();
+      server.waiting = server.waiting.slice(1);
+      if (level === 1) server.rows = [...server.rows, owned(jutsuId, { level: 0 })];
+      run(jutsuId);
+      const read = async (queryKey: typeof queueKey) => {
+        await pass(1000);
+        await act(
+          async () => void queries.invalidateQueries({ queryKey, exact: false }),
+        );
+        await pass(100);
+      };
+      const isRunning = () =>
+        !!within(queue()).queryByRole("button", {
+          name: new RegExp(`^${name}, in training to level ${level},`),
+        });
+      await read(rowsKey);
+      expect(isRunning()).toBe(true);
+      expect(waitingNames()).toEqual(behind);
+
+      // The queue is read as well, and a further read of the jutsu would take its time.
+      answers["jutsu.getUserJutsus"] = () => deferred<void>().promise;
+      await read(queueKey);
+      expect(isRunning()).toBe(true);
+      expect(waitingNames()).toEqual(behind);
     },
   );
 
