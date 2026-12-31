@@ -4,6 +4,7 @@ import { waitFor } from "@testing-library/react";
 import { createTRPCClient } from "@trpc/client";
 import { createTRPCQueryUtils } from "@trpc/react-query";
 import { getCombatInventoryUpdate } from "@/deltas/combat";
+import { refreshSettledRaid } from "@/hooks/useBattleCacheUpdate";
 import { shouldInvalidateEndedBattleCaches } from "@/libs/combat/battleMaps";
 import { maskBattle } from "@/libs/combat/masking";
 import type { AppRouter } from "@/server/api/root";
@@ -84,6 +85,7 @@ it.each([
         endedBattleInvalidationRef: { current: null },
         completionRevisionRef: { current: null },
         shouldInvalidateEndedBattleCaches,
+        refreshSettledRaid,
         prepareUserUpdate: () => 1,
         updateUser: vi.fn(async () => {}),
         prepareInventoryUpdate: vi.fn(),

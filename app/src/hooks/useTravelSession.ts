@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
-import { getTravelPositionPatch } from "@/deltas/travel";
+import { getDepartureFieldTimerId, getTravelPositionPatch } from "@/deltas/travel";
 import {
   MAP_WAR_TORN_BATTLEGROUND_COLOR,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
@@ -342,6 +342,7 @@ export function useTravelSession(isInteractive = true) {
           userId: userData.userId,
           status: userData.status,
           travelFinishAt: userData.travelFinishAt ?? null,
+          fieldTimerId: getDepartureFieldTimerId(userData.questData),
         };
         // startGlobalMoveSchema coerces the sector, so the mutate input type is unknown.
         const destinationSector = Number(variables.sector);
@@ -391,11 +392,14 @@ export function useTravelSession(isInteractive = true) {
           setShowModal(false);
           setActiveTab(globalLink);
 
-          const profileApplied = await updateUser(getTravelPositionPatch(result.data), {
-            revision: previous?.revision,
-            refetch: false,
-            userRecovery: result.userRecovery,
-          });
+          const profileApplied = await updateUser(
+            getTravelPositionPatch(result.data, previous?.fieldTimerId),
+            {
+              revision: previous?.revision,
+              refetch: false,
+              userRecovery: result.userRecovery,
+            },
+          );
           // Keep confirmed travel visible when a stale profile rejects its patch and the recovery read cannot complete.
           if (!profileApplied) {
             const admissionUserId = previous?.userId ?? userData?.userId;

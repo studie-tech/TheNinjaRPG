@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import * as toastUi from "@/components/ui/use-toast";
-import { getSectorPresenceUpdate, getTravelPositionPatch } from "@/deltas/travel";
+import {
+  getDepartureFieldTimerId,
+  getSectorPresenceUpdate,
+  getTravelPositionPatch,
+} from "@/deltas/travel";
 import { STEALTH_SENSORY_DEFAULT } from "@/drizzle/constants";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
 import { Pusher, updateUserOnMap } from "@/libs/pusher";
+import { hasPendingQuestTimer } from "@/libs/quest";
 import {
   type FootingEvent,
   insideTravelCell,
@@ -13,6 +18,7 @@ import {
 import { calcStealthDuration, isUserCurrentlyStealthed } from "@/libs/stealth";
 import * as toast from "@/libs/toast";
 import { isAutoAttackActive, keepEarlyFooting } from "@/libs/travel";
+import { QuestTracker } from "@/validators/objectives";
 import { actualShowMutationToast } from "../setup/preload";
 import { readSource, runInScope, sliceCall } from "../setup/sourceSlice";
 
@@ -72,6 +78,7 @@ const setup = (autoAttackMode = false) => {
     `${block("  const commitMovePosition = async (", "\n\n  /** Restore every movement")}\nreturn commitMovePosition;`,
     {
       ...scope,
+      getDepartureFieldTimerId,
       getTravelPositionPatch,
       updateUser: (patch: unknown, ...args: unknown[]) =>
         scope.updateUser(
@@ -236,6 +243,55 @@ it("records a committed crossing even when another mutation reconciled the profi
   scope.userRef.current = { ...landed } as never;
   await commitMovePosition(landed, mutation);
   expect(scope.updateUser).toHaveBeenCalledTimes(1);
+});
+
+it("clears the interrupted gathering timer on a local walk and preserves a restarted attempt", async () => {
+  const { scope, commitMovePosition } = setup();
+  const field = (id: string) =>
+    QuestTracker.parse({
+      id: "copper",
+      fieldWork: {
+        historyId: "attempt",
+        startedAt: 1000,
+        mapId: "coast",
+        revision: 1,
+        timer: { id, start: 1000, deadline: 13000, bonus: 0 },
+      },
+      goals: [{ id: "collect", sector: 1, longitude: 4, latitude: 3 }],
+    });
+  const gathering = field("work");
+  const departure = {
+    sector: 1,
+    longitude: 4,
+    latitude: 3,
+    location: "",
+    questData: [gathering],
+  };
+  const landing = { sector: 1, longitude: 5, latitude: 3, location: "" };
+  const mutation = {
+    revision: 4,
+    fieldTimerId: getDepartureFieldTimerId(departure.questData),
+  };
+  scope.userRef.current = departure;
+  scope.updateUser.mockResolvedValueOnce(true);
+  await commitMovePosition(landing, mutation);
+  const patch = scope.updateUser.mock.calls[0]?.[0] as Pick<
+    typeof departure,
+    "questData"
+  >;
+  expect(hasPendingQuestTimer(departure.questData)).toBeTrue();
+  expect(hasPendingQuestTimer(patch.questData)).toBeFalse();
+  expect(patch.questData).toEqual([
+    { ...gathering, fieldWork: { ...gathering.fieldWork, timer: undefined } },
+  ]);
+
+  scope.updateUser.mockImplementationOnce(async () => {
+    scope.userRef.current = { ...departure, questData: [field("restart")] } as never;
+    return false;
+  });
+  await commitMovePosition(landing, mutation);
+  expect(scope.updateUser.mock.calls[2]?.[0]).toMatchObject(landing);
+  expect(scope.updateUser.mock.calls[2]?.[0]).not.toHaveProperty("questData");
 });
 
 it("keeps a mission on local walks and preserves a newer one at the destination", async () => {

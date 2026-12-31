@@ -20,7 +20,11 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { getInventoryQuantities } from "@/deltas/item";
 import type { UserUpdateOptions } from "@/deltas/profile";
-import { getSectorPresenceUpdate, getTravelPositionPatch } from "@/deltas/travel";
+import {
+  getDepartureFieldTimerId,
+  getSectorPresenceUpdate,
+  getTravelPositionPatch,
+} from "@/deltas/travel";
 import {
   IMG_AVATAR_DEFAULT,
   SECTOR_WALK_STEP_MS,
@@ -1533,7 +1537,7 @@ const Sector = (props: SectorProps) => {
       location: string;
     },
     walk: Promise<void>,
-    mutation: UserUpdateOptions,
+    mutation: MoveUpdateOptions,
     requestTarget: TravelSnapshot["routeTarget"],
     isPositionCommitted = false,
   ): Promise<void> => {
@@ -1692,7 +1696,7 @@ const Sector = (props: SectorProps) => {
       entryLongitude?: number | null;
       entryLatitude?: number | null;
     },
-    mutation: UserUpdateOptions,
+    mutation: MoveUpdateOptions,
     requestTarget: TravelSnapshot["routeTarget"],
   ) => {
     if (!userData || moveSupersededRef.current) return;
@@ -1812,7 +1816,7 @@ const Sector = (props: SectorProps) => {
     crossDest: TravelSnapshot["routeTarget"],
     edge: SectorPoint,
     location: string,
-    mutation: UserUpdateOptions,
+    mutation: MoveUpdateOptions,
     requestTarget: TravelSnapshot["routeTarget"],
   ) => {
     const nav = windowNavRef.current;
@@ -1870,9 +1874,12 @@ const Sector = (props: SectorProps) => {
    */
   const commitMovePosition = async (
     position: { sector: number; longitude: number; latitude: number; location: string },
-    mutation: UserUpdateOptions,
+    mutation: MoveUpdateOptions,
   ) => {
-    const patch = getTravelPositionPatch({ ...position, updatedAt: new Date() });
+    const patch = getTravelPositionPatch(
+      { ...position, updatedAt: new Date() },
+      mutation.fieldTimerId,
+    );
     if (await updateUser(patch, mutation)) return;
     const current = userRef.current;
     if (
@@ -1881,7 +1888,9 @@ const Sector = (props: SectorProps) => {
       (current.sector !== position.sector ||
         current.longitude !== position.longitude ||
         current.latitude !== position.latitude ||
-        current.location !== position.location)
+        current.location !== position.location ||
+        (mutation.fieldTimerId &&
+          getDepartureFieldTimerId(current.questData) === mutation.fieldTimerId))
     )
       await updateUser(patch);
   };
@@ -1929,7 +1938,7 @@ const Sector = (props: SectorProps) => {
   /** Commit the server result after an optimistic client walk. */
   const reconcileCrossing = async (
     res: Awaited<ReturnType<typeof moveStepAsync>>,
-    mutation: UserUpdateOptions,
+    mutation: MoveUpdateOptions,
     requestTarget: TravelSnapshot["routeTarget"],
   ) => {
     if (moveSupersededRef.current) return;
@@ -2007,6 +2016,7 @@ const Sector = (props: SectorProps) => {
         entryCommitted: false,
         target: moveTargetRef.current,
         sector: prepareSectorUpdate(),
+        fieldTimerId: getDepartureFieldTimerId(userRef.current?.questData),
         userRevision: prepareUserUpdate(),
       };
     },
@@ -2015,6 +2025,7 @@ const Sector = (props: SectorProps) => {
       const walk = context?.walk ?? Promise.resolve();
       const mutation = {
         revision: context?.userRevision,
+        fieldTimerId: context?.fieldTimerId,
         refetch: false,
         userRecovery: res.userRecovery,
       };
@@ -4412,6 +4423,10 @@ const OBJECTIVE_PIN = { width: 1.5, height: 1.75 };
 /** Whether a lesson asks the player to tap their objective's marker on the map. */
 const marksObjective = (step: { elementIds?: readonly string[] } | undefined) =>
   !!step?.elementIds?.includes(TUTORIAL_OBJECTIVE_MARKER_ID);
+
+type MoveUpdateOptions = UserUpdateOptions & {
+  fieldTimerId?: string;
+};
 
 type PendingArrival = { presence?: ReturnType<typeof getSectorPresenceUpdate> };
 

@@ -5,13 +5,33 @@ import { getPublicQuestUser } from "@/libs/quest/projection";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 
-/** Clear only a departed sector's war mission, preserving any newer attempt at the destination. */
+/** Capture the single active field timer before travel can interrupt it. */
+export const getDepartureFieldTimerId = (trackers: UserData["questData"] | undefined) =>
+  trackers?.find((t) => t.fieldWork?.timer)?.fieldWork?.timer?.id;
+
+/** Interrupt only the field timer and sector mission active at departure. */
 export const getTravelPositionPatch =
-  <T extends { sector: number }>(position: T) =>
-  (current: Pick<UserData, "sector" | "warMission">) =>
-    current.sector !== position.sector && current.warMission?.sector === current.sector
-      ? { ...position, warMission: null }
-      : position;
+  <T extends { sector: number }>(position: T, fieldTimerId?: string) =>
+  (current: Pick<UserData, "sector" | "warMission" | "questData">) => {
+    const patch =
+      current.sector !== position.sector &&
+      current.warMission?.sector === current.sector
+        ? { ...position, warMission: null }
+        : position;
+    if (!fieldTimerId || !current.questData) return patch;
+    const tracker = current.questData.find(
+      (t) => t.fieldWork?.timer?.id === fieldTimerId,
+    );
+    if (!tracker?.fieldWork) return patch;
+    const stopped = {
+      ...tracker,
+      fieldWork: { ...tracker.fieldWork, timer: undefined },
+    };
+    return {
+      ...patch,
+      questData: current.questData.map((t) => (t === tracker ? stopped : t)),
+    };
+  };
 
 /** Project confirmed robbery credits and faction counters when no live stealth roll can change the actor. */
 export const getRobPlayerUserUpdate = ({
