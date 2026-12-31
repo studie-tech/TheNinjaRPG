@@ -93,12 +93,10 @@ describe("renderer context loss", () => {
     onError: (error: unknown) => void,
     {
       resolution = 1,
-      backgroundAlpha = 0,
       beforeInit,
       height = () => 100,
     }: {
       resolution?: number;
-      backgroundAlpha?: number;
       beforeInit?: () => Promise<void>;
       height?: () => number;
     } = {},
@@ -169,7 +167,6 @@ describe("renderer context loss", () => {
         mount,
         signal: new window.AbortController().signal,
         height,
-        backgroundAlpha,
         onError,
       });
       games.push(game);
@@ -412,17 +409,6 @@ describe("renderer context loss", () => {
     expect(init).toHaveBeenCalledTimes(2);
   });
 
-  it("ignores a disposed scene's background update after its renderer is reused", async () => {
-    const { game, create } = await start(vi.fn(), { backgroundAlpha: 1 });
-    game.dispose();
-    const next = await create();
-    expect(next.game.renderer).toBe(game.renderer);
-    next.game.setBackground(0x123456);
-    const color = next.game.renderer.background.color;
-    game.setBackground(0xabcdef);
-    expect(next.game.renderer.background.color).toEqual(color);
-  });
-
   it("never parks a preview renderer, whose canvas its caller restyles", async () => {
     const { init, destroy, create } = await start(vi.fn());
     const preview = await create("battlefield-preview");
@@ -552,7 +538,6 @@ describe("renderer context loss", () => {
     expect(render).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
     expect(resize).not.toHaveBeenCalled();
-    await game.afterFrame();
 
     game.setPaused(false);
     runFrame(5200);

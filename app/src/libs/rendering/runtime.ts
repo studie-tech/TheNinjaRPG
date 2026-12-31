@@ -1,10 +1,4 @@
-import {
-  Container,
-  GlProgram,
-  type Shader,
-  UniformGroup,
-  WebGLRenderer,
-} from "pixi.js";
+import { Container, GlProgram, WebGLRenderer } from "pixi.js";
 import { setGameSceneVisible } from "@/libs/gameSceneVisibility";
 import { createSceneAssets } from "@/libs/rendering/assets";
 import { premultipliedClearColor } from "@/libs/rendering/color";
@@ -121,11 +115,6 @@ export const createGameRenderer = async (options: {
     options.onError(error);
   });
   const stage = new Container();
-  // This group is shared by every animated terrain batch; publish it once per frame.
-  const animation = new UniformGroup(
-    { uTime: { value: 0, type: "f32" } },
-    { isStatic: true },
-  );
   stage.eventMode = "none";
   const assets = createSceneAssets();
   const canvas = renderer.canvas as HTMLCanvasElement;
@@ -148,7 +137,6 @@ export const createGameRenderer = async (options: {
     },
     invalidate: () => invalidate(),
   });
-  const visualEffects = qualityController.visualEffects;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let visible = true;
   let paused = false;
@@ -172,8 +160,6 @@ export const createGameRenderer = async (options: {
   let resize: (width: number, height: number) => void = () => {};
   const listeners = new AbortController();
   const cleanups = new Set<() => void>();
-  /** Work waiting for this scene's next display refresh; it resumes in a task after it. */
-  const frameWaiters = new Set<() => void>();
 
   const markContextLost = () => {
     if (contextLost) return;
@@ -194,24 +180,18 @@ export const createGameRenderer = async (options: {
       now - presentedAt <
       frames.minimumInterval(dirty ? MAX_FRAME_RATE : frameRate)
     ) {
-      resumeWaiters();
       return;
     }
     const forced = dirty;
     dirty = false;
     const startedAt = telemetry.measuring ? performance.now() : 0;
     try {
-      const reducedMotion = motion.matches;
-      animation.uniforms.uTime =
-        reducedMotion || !visualEffects.spriteAnimations ? 0 : now / 1000;
-      animation.update();
       const changed = update({
         now,
         delta: previousTime === null ? 0 : Math.min(0.1, (now - previousTime) / 1000),
-        reducedMotion,
+        reducedMotion: motion.matches,
       });
       previousTime = now;
-      resumeWaiters();
       // A scene reporting an unchanged picture keeps its previous frame on screen.
       if (changed === false && !forced) {
         measuredAt = pacedAt = null;
@@ -275,14 +255,6 @@ export const createGameRenderer = async (options: {
       clearTimeout(wake);
       wake = null;
     }
-  };
-  const resumeWaiters = () => {
-    if (!frameWaiters.size) return;
-    const waiters = [...frameWaiters];
-    frameWaiters.clear();
-    setTimeout(() => {
-      for (const resume of waiters) resume();
-    }, 0);
   };
   const updateQuality = qualityController.update;
   const observer = new IntersectionObserver(([entry]) => {
@@ -359,8 +331,6 @@ export const createGameRenderer = async (options: {
     stage.destroy({ children: true, texture: false, textureSource: false });
     for (const cleanup of cleanups) cleanup();
     cleanups.clear();
-    for (const resume of frameWaiters) resume();
-    frameWaiters.clear();
     assets.dispose();
     release(isReusable && !contextLost);
   };
@@ -369,21 +339,13 @@ export const createGameRenderer = async (options: {
   updateSubscription();
   return {
     stage,
-    animation,
-    visualEffects,
+    visualEffects: qualityController.visualEffects,
     renderer,
     canvas,
     assets,
     signal,
     listen,
     invalidate,
-    /** Async scene work may resume after disposal, when another scene owns this renderer. */
-    setBackground: (color: number) => {
-      if (disposed) return;
-      renderer.background.color = premultipliedClearColor(color, backgroundAlpha);
-      renderer.background.alpha = backgroundAlpha;
-      invalidate();
-    },
     /**
      * False renders only after invalidation; true keeps visible scenes presenting at
      * the requested target rate, which slows ambient-only motion. Invalidations still present promptly.
@@ -423,35 +385,7 @@ export const createGameRenderer = async (options: {
       if (disposed) cleanup();
       else cleanups.add(cleanup);
     },
-    disown: (cleanup: () => void) => {
-      cleanups.delete(cleanup);
-    },
     isDisposed: () => disposed,
-    /**
-     * Resolves in a task after the scene's next display refresh, whether or not it presents
-     * on it, so long jobs split across it never run back to back without a frame between
-     * them. A scene that is not drawing resumes after a short timeout instead.
-     */
-    afterFrame: () =>
-      new Promise<void>((resolve) => {
-        if (disposed || !unsubscribe) {
-          setTimeout(resolve, 0);
-          return;
-        }
-        let done = false;
-        const resume = () => {
-          if (done) return;
-          done = true;
-          frameWaiters.delete(resume);
-          resolve();
-        };
-        frameWaiters.add(resume);
-        setTimeout(resume, AFTER_FRAME_TIMEOUT_MS);
-      }),
-    /** Links shaders' programs now, so the frame that first draws them does not stall on it. */
-    compileShaders: (...shaders: Shader[]) => {
-      for (const shader of shaders) renderer.shader.bind(shader, true);
-    },
     /** A callback returning false reports an unchanged picture, which skips the render. */
     setUpdate: (callback: FrameUpdate) => {
       update = callback;
@@ -466,8 +400,6 @@ export const createGameRenderer = async (options: {
 
 export type GameRenderer = Awaited<ReturnType<typeof createGameRenderer>>;
 
-/** Work waiting for a frame resumes anyway after this long, e.g. while frames are slow. */
-const AFTER_FRAME_TIMEOUT_MS = 250;
 /**
  * now is frame-clock milliseconds (RAF live, scene time in captures). Live delta
  * is seconds, capped at 0.1 and reset on resume. reducedMotion reflects the OS
