@@ -26,7 +26,6 @@ import type { JutsuActions } from "@/hooks/useJutsuActions";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
-import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import Image from "@/layout/Image";
 import { CardActionButton } from "@/layout/items/CardAction";
 import { SHEET_END, THIN_SCROLL } from "@/layout/items/controls";
@@ -122,7 +121,6 @@ export function JutsuDetails({
   }, [hasReskin, headingRef]);
 
   const [isBarAsked, setIsBarAsked] = useState(false);
-  const [hasBarOpened, setHasBarOpened] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
   const trainRef = useRef<HTMLButtonElement>(null);
@@ -132,11 +130,7 @@ export function JutsuDetails({
   const canOpenBar = offer.isOffered && !isOnlyTraining;
   const isBarOpen = isBarAsked && canOpenBar;
   if (isBarAsked && !canOpenBar) setIsBarAsked(false);
-  // Its buttons and those under it lie in one place, and its opener closes it as well. Only
-  // the bar's coming and going counts, not that of another jutsu.
-  const barGuard = useSecondPressGuard(isBarOpen, hasBarOpened);
   const toggleBar = () => {
-    setHasBarOpened(true);
     offer.setLevels(1);
     setHasStarted(false);
     setIsBarAsked(!isBarOpen);
@@ -218,7 +212,6 @@ export function JutsuDetails({
             >
               {canOpenBar && (
                 <Button
-                  {...barGuard}
                   ref={trainRef}
                   id={isBarOpen ? undefined : trainButtonId}
                   variant={isBarOpen ? "default" : "outline"}
@@ -292,7 +285,6 @@ export function JutsuDetails({
       ) : (
         <div className="grid shrink-0 overflow-hidden">
           <div
-            {...barGuard}
             inert={isBarOpen}
             aria-hidden={isBarOpen}
             className={cn(FOOT, "[grid-area:1/1]", isBarOpen && "invisible")}
@@ -385,7 +377,6 @@ export function JutsuDetails({
               notices={isBarOpen && notices}
               headingRef={headingRef}
               isOpen={isBarOpen}
-              guard={barGuard}
               onClose={toggleBar}
               onStarted={() => {
                 setIsBarAsked(false);

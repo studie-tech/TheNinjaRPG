@@ -6,7 +6,6 @@ import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { useFocusAfterPending } from "@/hooks/useFocusAfterPending";
 import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
-import type { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { BIG_ACTION, SHEET_END } from "@/layout/items/controls";
 import { JutsuStepper } from "@/layout/jutsus/JutsuStepper";
 import { cn } from "@/libs/shadui";
@@ -38,7 +37,6 @@ export function JutsuTrainingBar({
   notices,
   headingRef,
   isOpen,
-  guard,
   onClose,
   onStarted,
 }: JutsuTrainingProps & {
@@ -48,8 +46,6 @@ export function JutsuTrainingBar({
   /** What came of the last action, as the bar covers the place where it stands otherwise. */
   notices: React.ReactNode;
   isOpen: boolean;
-  /** Keeps the press that opened it off its buttons, not off the number of levels. */
-  guard: ReturnType<typeof useSecondPressGuard>;
   onClose: () => void;
   onStarted: () => void;
 }) {
@@ -69,7 +65,7 @@ export function JutsuTrainingBar({
     >
       {notices}
       <TrainingRow offer={offer} isOnDark />
-      <div {...guard} className="grid grid-cols-2 gap-[9px]">
+      <div className="grid grid-cols-2 gap-[9px]">
         <Button
           variant="ghost"
           onClick={onClose}

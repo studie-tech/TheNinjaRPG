@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Jutsu, UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
+import { useDoublePressFilter } from "@/hooks/useDoublePressFilter";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import { useFocusKeeper } from "@/hooks/useFocusKeeper";
@@ -22,7 +23,6 @@ import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
 import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
 import { useOpenedJutsu } from "@/hooks/useOpenedJutsu";
-import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
 import { FRAME_SURFACE } from "@/layout/items/controls";
@@ -151,8 +151,7 @@ export function JutsuWindow({
     onClose: () => {
       loadout.clearRefusal();
       queue.clearRefusal();
-      // Once its jutsu is gone, an evolution is told above the list.
-      if (!actions.evolved) actions.clearFeedback();
+      actions.clearFeedback();
     },
   });
   const { openId, row: openRow } = opened;
@@ -208,13 +207,6 @@ export function JutsuWindow({
     else loadout.clearRefusal();
     queue.clearRefusal();
   };
-  // The details and the sheet make room for a choice and leave with it, and the second half
-  // of a double tap must press nothing of what stood behind them.
-  const secondPressGuard = useSecondPressGuard(choice.turn, choice.turn > 0);
-
-  // The same on the chip, whose second press would fold the queue up again.
-  const chipGuard = useSecondPressGuard(isQueueOpen, isQueueOpen);
-
   const hasTraining = !!queue.running || queue.waiting.length > 0;
   // The chip it unfolds from goes with the last level, or where a list has the queue.
   if (isQueueOpen && (!hasTraining || view.canTrain)) setIsQueueOpen(false);
@@ -360,6 +352,7 @@ export function JutsuWindow({
   });
 
   useFocusKeeper({ rootRef, listRef });
+  const doublePressFilter = useDoublePressFilter();
 
   // The loadout menu and the running training share one place in the page's title row, so
   // both are there or here together and the title row shares out its width once.
@@ -400,8 +393,6 @@ export function JutsuWindow({
     >
       <PopoverTrigger asChild>
         <JutsuTrainingChip
-          {...chipGuard}
-          inert={isSheetOpen}
           training={queue}
           isNarrow={!!titlePlace}
           hasWords={!!titlePlace || !search.isSearching}
@@ -431,6 +422,7 @@ export function JutsuWindow({
           openId={openId}
           onOpen={(jutsuId) => {
             setIsQueueOpen(false);
+            setIsSheetAsked(false);
             opened.show(jutsuId, "queue");
           }}
           isBusy={isBusy}
@@ -457,9 +449,13 @@ export function JutsuWindow({
 
   return (
     <TooltipProvider>
-      <div ref={rootRef} data-jutsu-window className="@container">
+      <div
+        ref={rootRef}
+        data-jutsu-window
+        {...doublePressFilter}
+        className="@container"
+      >
         <div
-          {...secondPressGuard}
           className={cn(
             // Phones leave some 220px to the game's bars above and below. Wide windows are as
             // high as the screen, up to where the list shows five rows of tiles. Shorter
@@ -609,8 +605,7 @@ export function JutsuWindow({
             <>
               {loadoutSelector && (
                 <div
-                  // An open sheet covers the window, of which this is a part.
-                  inert={!showsLoadout || isSheetOpen}
+                  inert={!showsLoadout}
                   className={cn(
                     "max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden",
                     !showsLoadout && "invisible",

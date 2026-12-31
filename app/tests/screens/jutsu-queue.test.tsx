@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { flushRadixFocus } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import {
+  alerts,
   answers,
   bar,
   callsOf,
@@ -19,7 +20,6 @@ import {
   setWidth,
   show,
 } from "../setup/myJutsu";
-import { pressAtOnce, stopClocks, waitOutSecondPress } from "../setup/secondPress";
 
 beforeEach(() => {
   openMyJutsu();
@@ -81,13 +81,11 @@ describe("the training queue", () => {
 
     askToStop();
     answers["jutsu.stopTraining"] = () => ({ success: false, message: "Not now" });
-    await waitOutSecondPress();
     press("Stop training", dialog());
     await waitFor(() =>
       expect(within(dialog()).getByRole("alert").textContent).toBe("Not now"),
     );
     answers["jutsu.stopTraining"] = stopTraining;
-    await waitOutSecondPress();
     press("Stop training", dialog());
     await waitFor(() => within(queue()).getByText("Nothing in training"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -114,7 +112,7 @@ describe("the training queue", () => {
     // What another cross came to is no answer to the question either.
     answers["jutsu.cancelQueuedTraining"] = () => ({ success: false, message: "Late" });
     press(/^Remove Gale/, queue());
-    await waitFor(() => expect(alerts()).toEqual(["Late"]));
+    await waitFor(() => expect(alerts()).toEqual(["Gale: Late"]));
     await waitFor(() =>
       expect(stopCross().getAttribute("aria-disabled")).toBe("false"),
     );
@@ -122,16 +120,32 @@ describe("the training queue", () => {
     expect(dialog().textContent).not.toContain("Late");
   });
 
-  it("does not stop the level with a double click on its cross", async () => {
+  it("does not answer the question about the next level with the last one's refusal", async () => {
     run("quake");
+    server.waiting = [wait("gale", 6)];
+    // It ends in the moment in which the player gives it up.
+    answers["jutsu.stopTraining"] = () => {
+      server.rows = server.rows.map((row) => ({ ...row, finishTraining: null }));
+      server.waiting = [];
+      run("gale");
+      return { success: false, message: "Not training any jutsu" };
+    };
     await showTrain();
-    stopClocks();
     askToStop();
-    pressAtOnce(within(dialog()).getByRole("button", { name: "Stop training" }));
-    // A request goes out a moment after its press.
-    await act(() => flushRadixFocus());
-    expect(callsOf("jutsu.stopTraining")).toEqual([]);
-    expect(dialog()).toBeTruthy();
+    press("Stop training", dialog());
+    await waitFor(() => within(queue()).getByText(/^Level 6 at/));
+    expect(!!screen.queryByRole("dialog")).toBe(false);
+    askToStop();
+    expect(dialog().textContent).toContain("Gale to level 6");
+    expect(dialog().querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("names a refused level that is neither owned nor in a list", async () => {
+    server.waiting = [wait("storm", 1)];
+    answers["jutsu.cancelQueuedTraining"] = () => ({ success: false, message: "No" });
+    await showTrain();
+    press(/^Remove Storm/, queue());
+    await waitFor(() => expect(alerts()).toEqual(["Storm: No"]));
   });
 
   it.each([660, NARROW])(
@@ -148,7 +162,7 @@ describe("the training queue", () => {
       await showTrain();
       press(/^Remove Gale/, queue());
       const told = await within(queue()).findByRole("alert");
-      expect(told.textContent).toBe("That queued training already started");
+      expect(told.textContent).toBe("Gale: That queued training already started");
       expect(alerts()).toHaveLength(1);
       // Read there, it is over with the list.
       press("Owned");
@@ -204,6 +218,46 @@ describe("the training queue", () => {
     expect(callsOf("jutsu.stopTraining")).toEqual([]);
   });
 
+  it("stays unfolded away from the grounds while the next level starts", async () => {
+    vi.useFakeTimers();
+    server.grounds = { access: false, deniedMessage: "Travel there first." };
+    run("quake", 60_000);
+    const end = Date.now() + 60_000;
+    server.waiting = [wait("gale", 6)];
+    answers["jutsu.getTrainingQueue"] = () => {
+      const hasStarted = Date.now() >= end && server.waiting.length > 0;
+      if (hasStarted) {
+        server.waiting = [];
+        run("gale");
+      }
+      return { capacity: server.capacity, waiting: server.waiting, hasStarted };
+    };
+    await show({ isLoaded: false });
+    await pass(100);
+    press(/^In training: Quake/);
+    await pass(10);
+    const readRows = answers["jutsu.getUserJutsus"]!;
+    const read = deferred<void>();
+    answers["jutsu.getUserJutsus"] = (input) =>
+      read.promise.then(() => readRows(input));
+    await pass(65_000);
+    expect(server.waiting).toEqual([]);
+    // The level has left the queue and does not show at its jutsu yet.
+    expect(!!within(queue()).queryByRole("button", { name: /^Gale, level 6/ })).toBe(
+      true,
+    );
+    expect(
+      !!screen.queryByRole("button", { name: /^In training: 1 waiting/, hidden: true }),
+    ).toBe(true);
+    read.resolve();
+    await pass(100);
+    expect(
+      !!within(queue()).queryByRole("button", {
+        name: /^Gale, in training to level 6/,
+      }),
+    ).toBe(true);
+  });
+
   it("holds the crosses while a change is on its way", async () => {
     run("quake");
     server.waiting = [wait("gale", 6)];
@@ -232,7 +286,6 @@ describe("the training queue", () => {
       within(unfolded).getByRole("button", { name: /^Stop training Quake/ }),
     );
     const question = await screen.findByRole("dialog", { name: "Stop jutsu training" });
-    await waitOutSecondPress();
     press("Stop training", question);
     await waitFor(() => expect(callsOf("jutsu.stopTraining")).toHaveLength(1));
     await waitFor(() =>
@@ -249,21 +302,17 @@ describe("the training queue", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("unfolds away from the grounds with the focus on itself, and stays with a double click", async () => {
+  it("unfolds away from the grounds with the focus on itself", async () => {
     server.grounds = { access: false, deniedMessage: "Travel there first." };
     run("quake");
     await show();
-    stopClocks();
     const chip = screen.getByRole("button", { name: /^In training: Quake/ });
     fireEvent.click(chip);
-    const unfolded = await screen.findByRole("dialog", { name: "Training queue" });
+    await screen.findByRole("dialog", { name: "Training queue" });
     await act(() => flushRadixFocus());
     expect(document.activeElement === queue()).toBe(true);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    pressAtOnce(chip);
-    expect(unfolded.isConnected).toBe(true);
-    waitOutSecondPress();
-    pressAtOnce(chip);
+    fireEvent.click(chip);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -281,7 +330,7 @@ describe("the training queue", () => {
     const unfolded = await screen.findByRole("dialog", { name: "Training queue" });
     press(/^Remove Gale/, unfolded);
     const told = await within(unfolded).findByRole("alert");
-    expect(told.textContent).toBe("That queued training already started");
+    expect(told.textContent).toBe("Gale: That queued training already started");
     expect(alerts()).toHaveLength(1);
     pressEscape();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -298,8 +347,8 @@ describe("the training queue", () => {
     pressEscape();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await act(async () => answer.resolve({ success: false, message: "Too late" }));
-    await waitFor(() => within(bar()).getByText("Too late"));
-    expect(alerts()).toEqual(["Too late"]);
+    await waitFor(() => within(bar()).getByText("Gale: Too late"));
+    expect(alerts()).toEqual(["Gale: Too late"]);
   });
 });
 
@@ -340,9 +389,6 @@ const showTrain = async () => {
   await waitFor(() => expect(list().textContent).not.toContain("Loading jutsu"));
   await waitFor(() => expect(queue().getAttribute("aria-busy")).toBe("false"));
 };
-/** Everything refused that is told, wherever that is. */
-const alerts = () =>
-  [...document.querySelectorAll("[role=alert]")].map(({ textContent }) => textContent);
 const queue = () =>
   screen.getByRole("region", { name: "Training queue", hidden: true });
 const stopCross = () => queue().querySelector<HTMLElement>("[data-jutsu-queue-stop]")!;

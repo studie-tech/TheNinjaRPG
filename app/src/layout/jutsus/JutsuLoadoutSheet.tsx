@@ -5,7 +5,6 @@ import type React from "react";
 import { useEffect, useRef } from "react";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import { useJutsuDrag } from "@/hooks/useJutsuDrag";
-import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { resetSheetPull, useSheetPull } from "@/hooks/useSheetPull";
 import Image from "@/layout/Image";
 import { THIN_SCROLL } from "@/layout/items/controls";
@@ -43,9 +42,6 @@ export function JutsuLoadoutSheet({
     canPull: () => isNarrow && isOpen && !isDragging,
     onClose,
   });
-
-  // It comes up over the line that opens it, where a double tap would press a slot.
-  const secondPressGuard = useSecondPressGuard(isOpen, isNarrow);
 
   /** Tab goes round in the open sheet, as what it covers is out of reach. */
   const keepFocus = (event: React.KeyboardEvent<HTMLElement>) => {
@@ -102,7 +98,6 @@ export function JutsuLoadoutSheet({
       <div
         ref={panelRef}
         {...pull}
-        {...secondPressGuard}
         {...(isOpen && {
           role: "dialog",
           "aria-label": "Loadout",

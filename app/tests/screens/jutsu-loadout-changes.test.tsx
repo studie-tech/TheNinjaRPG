@@ -32,7 +32,6 @@ import {
   slotNames,
   tile,
 } from "../setup/myJutsu";
-import { pressAtOnce, stopClocks, waitOutSecondPress } from "../setup/secondPress";
 import { testApi } from "../setup/trpc";
 
 /** What lies under the pointer. */
@@ -142,7 +141,7 @@ describe("choosing a place", () => {
     expect(slot("worn0").getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(slot("worn0"));
     expect(within(bar()).getByRole("alert").textContent).toBe(
-      "You cannot equip more than 1 heal jutsu",
+      "Mend: You cannot equip more than 1 heal jutsu",
     );
     expect(changes()).toEqual([]);
     expect(choices()[3]).toBe("Replace Worn3");
@@ -150,35 +149,6 @@ describe("choosing a place", () => {
     await waitFor(() => expect(slotNames()[3]).toBe("Mend"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
-
-  it.each([660, NARROW])(
-    "is neither made nor followed by a second press in the same moment (%ipx)",
-    async (width) => {
-      setWidth(width);
-      fillBar();
-      await show();
-      const equip = within(await openTile("Gale")).getByRole("button", {
-        name: "Equip",
-      });
-      stopClocks();
-      fireEvent.click(equip);
-      // The slots stand where the button was.
-      pressAtOnce(slot("worn2"));
-      expect(slotNames()).not.toContain("Gale");
-      expect(choices()).toHaveLength(8);
-      waitOutSecondPress();
-      pressAtOnce(slot("worn2"));
-      await waitFor(() => expect(slotNames()[2]).toBe("Gale"));
-      // On a phone the list is back where the sheet was.
-      pressAtOnce(slot("gale"));
-      pressAtOnce(tile("Mend"));
-      expect(document.querySelector("[data-jutsu-details]")).toBeNull();
-      await waitFor(() => expect(changes()).toHaveLength(1));
-      waitOutSecondPress();
-      pressAtOnce(tile("Mend"));
-      expect(details("Mend")).toBeTruthy();
-    },
-  );
 
   it("starts at the first possible place and says when there is none", async () => {
     const heal = { effects: [makeTag("heal", { power: 10 })] };
@@ -561,7 +531,7 @@ describe("dragging", () => {
     drop();
     expect(changes()).toEqual([]);
     expect(within(bar()).getByRole("alert").textContent).toBe(
-      "You cannot equip more than 1 heal jutsu",
+      "Mend: You cannot equip more than 1 heal jutsu",
     );
     await openTile("Gale");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -575,7 +545,7 @@ describe("dragging", () => {
     await dragOver(tile("Gale"), slot("quake"));
     drop();
     await waitFor(() =>
-      expect(within(bar()).getByRole("alert").textContent).toBe("Not now"),
+      expect(within(bar()).getByRole("alert").textContent).toBe("Gale: Not now"),
     );
     expect(slotNames()).toEqual(["Quake", "Fireball"]);
     answers["jutsu.arrangeLoadout"] = accept;
@@ -953,27 +923,15 @@ describe("the loadout of a narrow window", () => {
     press("Equip", await openTile("Gale"));
     fireEvent.click(slot("worn2"));
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("Not now");
+    expect(alert.textContent).toBe("Gale: Not now");
     expect(bar().contains(alert)).toBe(false);
     await waitFor(() => expect(focused()).toStartWith("Gale, level 5"));
     fireEvent.click(line());
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(within(bar()).getByRole("alert").textContent).toBe("Not now");
+    expect(within(bar()).getByRole("alert").textContent).toBe("Gale: Not now");
     // Read in the sheet, it is not told over the line again.
     press("Close", sheet()!);
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("opens no jutsu with a double tap on the line", async () => {
-    await show();
-    stopClocks();
-    fireEvent.click(line());
-    pressAtOnce(slot("quake"));
-    expect(sheet()).toBeTruthy();
-    expect(details("Quake")).toBeNull();
-    waitOutSecondPress();
-    pressAtOnce(slot("quake"));
-    expect(details("Quake")).toBeTruthy();
   });
 
   it("shows its places while a jutsu is dragged out of the list", async () => {
@@ -1185,7 +1143,7 @@ describe("the lists for training", () => {
       drop();
       press("Train");
       await act(async () => answer.resolve());
-      expect((await screen.findByRole("alert")).textContent).toBe("Not now");
+      expect((await screen.findByRole("alert")).textContent).toBe("Gale: Not now");
     },
   );
 });
@@ -1251,15 +1209,24 @@ describe("the loadout menu", () => {
     expect(screen.getByTestId("menu").closest("[inert], .invisible")).toBeNull();
   });
 
-  it("is out of reach in the title row while the sheet covers the window", async () => {
+  it("works in the title row with the slots in view, and so does the training there", async () => {
     setWidth(NARROW);
+    server.grounds = { access: false, deniedMessage: "Travel there first." };
+    const quake = server.rows.find(({ jutsuId }) => jutsuId === "quake")!;
+    quake.trainingStartedAt = new Date();
+    quake.finishTraining = new Date(Date.now() + 3_600_000);
     await show();
-    const isInReach = () => !screen.getByTestId("menu").closest("[inert]");
-    expect(isInReach()).toBe(true);
     press(/^Loadout, /);
-    expect(isInReach()).toBe(false);
-    press("Close", bar());
-    expect(isInReach()).toBe(true);
+    expect(screen.getByTestId("menu").closest("[inert]")).toBeNull();
+    const chip = screen.getByRole("button", { name: /^In training: Quake/ });
+    expect(chip.closest("[inert]")).toBeNull();
+    fireEvent.click(chip);
+    const queue = await screen.findByRole("dialog", { name: "Training queue" });
+    // The details take the place of both, so the focus finds its way back after them.
+    press(/^Quake, in training/, queue);
+    press("Close", details("Quake")!);
+    expect(!!screen.queryByRole("dialog", { name: "Loadout" })).toBe(false);
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it("ends a choice and forgets a refusal when another loadout is selected", async () => {

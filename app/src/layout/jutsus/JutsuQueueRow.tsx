@@ -165,7 +165,6 @@ export function JutsuQueueRow({
                 proceed_loading_label="Stopping"
                 isLoading={pending?.action === "stop"}
                 keepOpenOnAccept
-                guardsSecondPress
                 onClose={() => {
                   setTriedStop(undefined);
                   // Read in the question, it is told nowhere else.
@@ -187,7 +186,10 @@ export function JutsuQueueRow({
                   refunded.
                 </p>
                 {stopRefusal && (
-                  <p role="alert" className="text-destructive pt-2 dark:text-red-400">
+                  <p
+                    role="alert"
+                    className="text-destructive text-scaled-14/20 pt-2 font-semibold dark:text-red-400"
+                  >
                     {stopRefusal}
                   </p>
                 )}

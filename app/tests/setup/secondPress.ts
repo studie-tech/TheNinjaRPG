@@ -24,10 +24,46 @@ export const waitOutSecondPress = () =>
 export const stampedAt = <T extends Event>(event: T, timeStamp: number) =>
   Object.defineProperty(event, "timeStamp", { value: timeStamp });
 
-/** The second half of a double click: a press on `target` in this very moment. */
-export const pressAtOnce = (target: Element) =>
-  fireEvent(target, stampedAt(createEvent.click(target), performance.now()));
+/**
+ * One press with a mouse or finger, in the events browsers send and their order. Unlike
+ * `fireEvent.click`, which stands for the keyboard, it has a place and a time. `whilePressed`
+ * runs before the release. A control that went away meanwhile gets no click.
+ */
+export const tap = (
+  target: Element,
+  {
+    at = performance.now(),
+    x = 100,
+    y = 100,
+    pointerType = "mouse",
+    button = 0,
+    whilePressed,
+  }: {
+    /** When it goes down, on the clock of performance.now(). */
+    at?: number;
+    x?: number;
+    y?: number;
+    pointerType?: "mouse" | "touch";
+    button?: number;
+    whilePressed?: () => void;
+  } = {},
+) => {
+  const place = { clientX: x, clientY: y, button };
+  const pointer = { ...place, pointerType, pointerId: 1, isPrimary: true };
+  const send = (event: Event, timeStamp: number) =>
+    target.isConnected && fireEvent(target, stampedAt(event, timeStamp));
+  const up = at + PRESS_MS;
+  const mouse = [createEvent.mouseDown, createEvent.mouseUp] as const;
+  const [down, release] = mouse.map((create) => create(target, place));
+  send(createEvent.pointerDown(target, pointer), at);
+  // For a finger both come after its release.
+  if (pointerType === "mouse") send(down!, at);
+  whilePressed?.();
+  send(createEvent.pointerUp(target, pointer), up);
+  if (pointerType === "touch") send(down!, up);
+  send(release!, up);
+  if (button === 0) send(createEvent.click(target, { ...place, detail: 1 }), up);
+};
 
-/** The same for what closes a dialog or popover: a press beside it, on `target`. */
-export const pointAtOnce = (target: Element) =>
-  fireEvent(target, stampedAt(createEvent.pointerDown(target), performance.now()));
+/** How long a press of `tap` takes. */
+export const PRESS_MS = 50;

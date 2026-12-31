@@ -29,12 +29,6 @@ import {
   slots,
   tile,
 } from "../setup/myJutsu";
-import {
-  pointAtOnce,
-  pressAtOnce,
-  stopClocks,
-  waitOutSecondPress,
-} from "../setup/secondPress";
 
 beforeEach(() => {
   openMyJutsu();
@@ -68,125 +62,6 @@ const drag = (panel: HTMLElement, way: [x: number, y: number][]) => {
 
 /** Radix moves the focus a task later, in which answers can arrive as well. */
 const settle = () => act(() => flushRadixFocus());
-
-describe("a double click", () => {
-  const within_ = (name: string | RegExp) =>
-    within(document.querySelector<HTMLElement>("[data-jutsu-details]")!).getByRole(
-      "button",
-      { name },
-    );
-
-  it.each([
-    ["Owned", "Gale", "Equip", "jutsu.arrangeLoadout"],
-    ["Train", "Gale", /^Train to level 6/, "jutsu.startTraining"],
-    ["To learn", "Spark", /^Learn, /, "jutsu.startTraining"],
-  ] as const)(
-    "in %s opens the jutsu alone, whatever button is then under the mouse",
-    async (mode, jutsu, button, path) => {
-      server.catalogue = [[owned("spark").jutsu]];
-      answers[path] = () => ({ success: false, message: "No" });
-      await show();
-      if (mode !== "Owned") press(mode);
-      await waitFor(() => tile(jutsu));
-      stopClocks();
-      await openTile(jutsu);
-      const control = await waitFor(() => {
-        const found = within_(button) as HTMLButtonElement;
-        expect(found.disabled).toBe(false);
-        return found;
-      });
-      pressAtOnce(control);
-      // A request goes out a moment after its press.
-      await settle();
-      expect(callsOf(path)).toEqual([]);
-      waitOutSecondPress();
-      pressAtOnce(control);
-      await waitFor(() => expect(callsOf(path)).toHaveLength(1));
-    },
-  );
-
-  it("does not go on or close the details again, while keys and swipes work at once", async () => {
-    server.rows = ["mend", "gale", "storm"].map((id) => owned(id));
-    server.jutsuIds = [];
-    await show();
-    stopClocks();
-    const panel = await openTile("Mend");
-    await settle();
-    pressAtOnce(within_("Next jutsu"));
-    pointAtOnce(document.body);
-    expect(shown()).toBe("Mend");
-    pressKey("ArrowRight");
-    expect(shown()).toBe("Gale");
-    const name = panel.querySelector("h2")!;
-    const touch = { clientX: 200, clientY: 200 };
-    fireEvent.touchStart(name, { touches: [touch], changedTouches: [touch] });
-    fireEvent.touchEnd(name, { changedTouches: [{ ...touch, clientX: 100 }] });
-    expect(shown()).toBe("Storm");
-    // Later presses follow each other as quickly as the player wants.
-    waitOutSecondPress();
-    const seen = [1, 2, 3].map(() => {
-      pressAtOnce(within_("Next jutsu"));
-      return shown();
-    });
-    expect(seen).toEqual(["Mend", "Gale", "Storm"]);
-    pointAtOnce(document.body);
-    await waitFor(() => expect(shown()).toBeUndefined());
-  });
-
-  it("on Train, Cancel or Start presses nothing under it, but the number of levels", async () => {
-    answers["jutsu.startTraining"] = () => ({
-      success: true,
-      message: "Started",
-      userPatch: {},
-      data: { money: 1, questData: null },
-    });
-    await show();
-    await openTile("Gale");
-    waitOutSecondPress();
-    const train = within_("Train");
-    fireEvent.click(train);
-    const start = await waitFor(() => {
-      const found = within_(/^Start training/) as HTMLButtonElement;
-      expect(found.disabled).toBe(false);
-      return found;
-    });
-    pressAtOnce(train);
-    pressAtOnce(start);
-    await settle();
-    expect(callsOf("jutsu.startTraining")).toEqual([]);
-    expect(train.getAttribute("aria-expanded")).toBe("true");
-    pressAtOnce(within_("One level more"));
-    pressAtOnce(within_("One level more"));
-    expect(within_(/^Start training: Train to level 8/)).toBeTruthy();
-
-    fireEvent.click(within_("Cancel"));
-    pressAtOnce(within_("Equip"));
-    pressAtOnce(train);
-    expect(train.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(train);
-    fireEvent.click(within_(/^Start training/));
-    await waitFor(() => expect(train.getAttribute("aria-expanded")).toBe("false"));
-    await waitFor(() =>
-      expect((within_("Equip") as HTMLButtonElement).disabled).toBe(false),
-    );
-    pressAtOnce(within_("Equip"));
-    await settle();
-    expect(callsOf("jutsu.startTraining")).toHaveLength(1);
-    expect(callsOf("jutsu.arrangeLoadout")).toEqual([]);
-    waitOutSecondPress();
-    pressAtOnce(within_("Equip"));
-    await waitFor(() => expect(callsOf("jutsu.arrangeLoadout")).toHaveLength(1));
-  });
-
-  it("on Next reaches the buttons of the next jutsu without a wait", async () => {
-    await show();
-    await openTile("Mend");
-    waitOutSecondPress();
-    pressAtOnce(within_("Next jutsu"));
-    pressAtOnce(within_("Equip"));
-    await waitFor(() => expect(callsOf("jutsu.arrangeLoadout")).toHaveLength(1));
-  });
-});
 
 describe("the way through the jutsu", () => {
   beforeEach(() => {
@@ -691,7 +566,6 @@ describe("the dialog", () => {
     press("Transfer levels", await openTile("Gale"));
     const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
     press(/^Mend, level 3/, dialog);
-    await waitOutSecondPress();
     press("Transfer 1 level", dialog);
     await waitFor(() => expect(!!otherDialog()).toBe(false));
     await settle();

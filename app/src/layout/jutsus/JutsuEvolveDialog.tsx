@@ -52,10 +52,12 @@ export function JutsuEvolveDialog({
           icon={CircleFadingArrowUp}
           label="Evolve"
           hoverText={`Evolve to ${evolution.name}`}
+          // For the mouse alone: the focus comes back here after the question, when what
+          // came of it is told just above.
+          onFocus={(event) => event.preventDefault()}
         />
       }
       isLoading={evolve.isPending}
-      guardsSecondPress
       onAccept={(event) => {
         event.preventDefault();
         if (!canEvolve) return;
