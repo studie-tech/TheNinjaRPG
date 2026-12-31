@@ -743,7 +743,9 @@ export const upsertQuestEntry = async (
       JSON.stringify(reconciled.trackers) === JSON.stringify(trackers);
   }
   return {
-    recoveryCommitted: !readiness || (accountResult?.rowsAffected ?? 0) > 0,
+    // Item receipts apply readiness at debit but still require a confirmed tracker write.
+    recoveryCommitted:
+      (!readiness && source !== "item") || (accountResult?.rowsAffected ?? 0) > 0,
     entry,
     userCacheEligible,
   };

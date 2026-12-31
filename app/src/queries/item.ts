@@ -1992,6 +1992,7 @@ export const executeUserPetForClaim = (
   grantsRecipes: boolean,
   petCapacity: number,
   rewardSpeciesUpdatedAt: undefined | Date,
+  claimedAt: Date,
   readiness?: ActionReadinessWrite,
 ) =>
   client.execute(sql`
@@ -1999,7 +2000,7 @@ export const executeUserPetForClaim = (
           INNER JOIN ${userItem} ON ${userItem.userId} = ${userData.userId}
           SET ${actionReadinessSqlSet(readiness, ["curHealth", "curChakra", "curStamina"])}
               ${readiness?.set.status ? sql`${userData.status} = 'AWAKE',` : sql``}
-              ${userData.updatedAt} = ${getNextUserSnapshotAt(user.updatedAt)},
+              ${userData.updatedAt} = ${claimedAt},
               ${userData.curHealth} = ${updates.curHealth},
               ${userData.curChakra} = ${updates.curChakra},
               ${userData.curStamina} = ${updates.curStamina},

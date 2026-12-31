@@ -3228,8 +3228,11 @@ export const itemRouter = createTRPCRouter({
         const grantedRewards = processedRewards
           ? structuredClone(processedRewards)
           : null;
-        // Quest assignment mutates the projection. Keep the original trackers for deadlock retries.
-        const consumptionUser = grantedQuest ? structuredClone(user) : user;
+        const claimedAt = getNextUserSnapshotAt(user.updatedAt);
+        // Assignment guards the post-debit snapshot and mutates trackers. Isolate deadlock retries.
+        const consumptionUser = grantedQuest
+          ? structuredClone({ ...user, updatedAt: claimedAt })
+          : user;
         // Claim the account, apply its effects and debit the stack together. A run
         // or battle that wins the account race leaves the item available for retry.
         // Drizzle cannot express this joined UPDATE. Empty stacks are cleaned up
@@ -3252,6 +3255,7 @@ export const itemRouter = createTRPCRouter({
             missingRecipes.length > 0,
             petCapacity,
             rewardSpeciesUpdatedAt,
+            claimedAt,
             readiness,
           );
         const consumeResult = await (inTransaction ? claim() : retryOnDeadlock(claim));

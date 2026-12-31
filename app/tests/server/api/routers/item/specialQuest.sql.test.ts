@@ -21,7 +21,7 @@ import {
   NonCombatQuestTag,
   UnlockRecipeTag,
 } from "@/validators/combat";
-import { DialogObjective } from "@/validators/objectives";
+import { DialogObjective, QuestTracker } from "@/validators/objectives";
 import { ObjectiveReward, PostProcessedRewardSchema } from "@/validators/rewards";
 import {
   insertItems,
@@ -31,6 +31,7 @@ import {
   insertUsers,
 } from "../../../../setup/factories";
 import {
+  aroundStatements,
   failStatements,
   inTransactions,
   overrideQuery,
@@ -219,6 +220,57 @@ describeWithDatabase("item-only Special quest grants", () => {
         (tracker) => tracker.id === "special",
       ),
     ).toBe(true);
+  });
+
+  it("keeps a cancelled gathering attempt alongside the new Special tracker", async () => {
+    const db = await getTestDatabase();
+    const startedAt = new Date();
+    await insertQuests([{ id: "ore", questType: "gathering", hidden: false }]);
+    await insertQuestHistory([
+      {
+        id: "attempt",
+        userId: "hero",
+        questId: "ore",
+        questType: "gathering",
+        startedAt,
+      },
+    ]);
+    const gathering = QuestTracker.parse({
+      id: "ore",
+      fieldWork: {
+        historyId: "attempt",
+        startedAt: startedAt.getTime(),
+        mapId: "mine",
+        revision: 1,
+      },
+    });
+    await db
+      .update(userData)
+      .set({ questData: [gathering] })
+      .where(eq(userData.userId, "hero"));
+
+    expect(await consume()).toMatchObject({ success: true });
+    expect((await db.query.userData.findFirst())?.questData).toEqual(
+      expect.arrayContaining([gathering, expect.objectContaining({ id: "special" })]),
+    );
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
+  });
+
+  it("rolls back the scroll and quest history when the tracker write loses its guard", async () => {
+    const db = await getTestDatabase();
+    const conflict = inTransactions(db, (tx) =>
+      aroundStatements(tx, userData, async () => ({ rowsAffected: 0 }), {
+        when: (values) => "questData" in values,
+      }),
+    );
+    const result = await callerForDatabase(itemRouter, "hero", conflict).consume({
+      userItemId: "scroll-stack",
+      requestId: "tracker-conflict",
+    });
+    expect(result).toMatchObject({ success: false });
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 5 });
+    expect(await db.query.questHistory.findMany()).toHaveLength(0);
+    expect(await db.query.actionLog.findMany()).toHaveLength(0);
   });
 
   it("replays both grants when a matching recipe scroll commits before the quest history read", async () => {
