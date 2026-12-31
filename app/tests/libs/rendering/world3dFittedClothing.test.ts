@@ -1669,6 +1669,13 @@ it("reserves each blade mount before placing a thrown dagger", () => {
 const sheathSource = () => {
   const geometry = new BufferGeometry();
   geometry.setAttribute(
+    "position",
+    new BufferAttribute(
+      new Float32Array([0.06, 0, 0.065, 0, 0, -0.07, 0.04, -0.075, 0]),
+      3,
+    ),
+  );
+  geometry.setAttribute(
     "uv",
     new BufferAttribute(new Float32Array([1, 0, 0, 1, 0, 0]), 2),
   );
@@ -2118,6 +2125,32 @@ it("pairs a shadow skin with its blank face and keeps eye emission independent o
   expect(read([body, head])?.dyes.glow).toBeUndefined();
   expect(read([body, { ...head, profile: "head-hard" }])).toBeUndefined();
   expect(read([body, head, { ...eyes, color: "unknown" }])).toBeUndefined();
+});
+
+it("fits headgear around the eyes without shifting the collar or reshaping shared models", () => {
+  const source = sheathSource();
+  const points = source.geometry.getAttribute("position");
+  const helmet = fittedAttachmentMesh(source, "male", {
+    socket: "Head",
+    profile: "headwear-85d99e4047",
+    color: "black",
+    secondary: "gold",
+  });
+  const hood = fittedAttachmentMesh(source, "female", {
+    socket: "Head",
+    profile: "hood",
+    color: "gray",
+  });
+  for (const item of [helmet, hood]) {
+    const fit = item.mesh.geometry.getAttribute("position");
+    expect(fit.getX(0)).toBeLessThan(points.getX(0));
+    expect(fit.getZ(0)).toBe(points.getZ(0));
+    expect(fit.getZ(1)).toBeGreaterThan(points.getZ(1));
+    expect(fit.getX(2)).toBe(points.getX(2));
+    expect(fit.getZ(2)).toBe(0);
+    item.dispose();
+  }
+  expect(points.getX(0)).toBeCloseTo(0.06, 6);
 });
 
 it("fits headwear to a worn bow and preserves the crowned brim and other mounts", () => {

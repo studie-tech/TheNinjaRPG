@@ -970,6 +970,73 @@ const dyeSurface = (source: BufferGeometry, choice: FittedAttachment) => {
   return geometry;
 };
 
+// Shells with clearance around the skull. Fitted caps, integrated hair and
+// close visors already follow the scalp, especially on the distant models.
+const roomyHeadgear = new Set<FittedAttachment["profile"]>([
+  "headwear-85d99e4047",
+  "helmet",
+  "headwear-6c7ff7217b",
+  "hood",
+  "hood-horned",
+  "rounded-hood",
+  "headwear-1477253d20",
+  "headwear-67c0b038be",
+  "headwear-bb1602bcf7",
+  "headwear-71a0d74ebd",
+  "headwear-1937fffde3",
+  "watch-coif",
+  "headwear-43568c5d3f",
+  "watch-hood",
+  "shoal-cowl",
+  "field-cowl",
+  "talon-cowl",
+  "ember-cowl",
+  "void-cowl",
+  "lynx-cowl",
+  "tide-cowl",
+  "scaled-guard-hood",
+  "scaled-serpent-hood",
+  "dusk-visor",
+  "cross-visor",
+  "chapel-helm",
+  "hollow-sun-hood",
+  "pyre-cowl",
+]);
+
+/** Fit once in head-socket space, keeping the eye plane and the rear collar fixed. */
+const fitHeadgear = (
+  geometry: BufferGeometry,
+  body: CharacterBody,
+  profile: FittedAttachment["profile"],
+) => {
+  const pos = geometry.getAttribute("position");
+  const female = body === "female";
+  const pointedVisor = !female && profile === "headwear-85d99e4047";
+  const depth = female ? 0.05 : 0.1;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i);
+    // Ease out behind the jaw where the neck joins the moving head.
+    const nape =
+      (1 - MathUtils.smoothstep(y, -0.052, -0.014)) *
+      (1 - MathUtils.smoothstep(z, 0, 0.033));
+    const width = pointedVisor
+      ? 0.772 + 0.08 * MathUtils.smoothstep(y, -0.045, 0)
+      : female
+        ? 0.92
+        : 0.87;
+    pos.setXYZ(
+      i,
+      x * MathUtils.lerp(width, 1, nape),
+      pointedVisor ? y - 0.14 * Math.max(0, y - 0.025) : y,
+      MathUtils.lerp(z, 0.065, depth * (1 - nape)),
+    );
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
 // The hat includes the locks beneath it. Tuck the ends above the collar and
 // fold only the outer rim around the grips, keeping the lining against the hair.
 const foldVolleyBrim = (
@@ -1373,12 +1440,18 @@ export const fittedAttachmentMesh = (
       (!blade &&
         (longTrim ||
           (body === "male" && choice.profile === "facial-hair-de1a02c754"))));
+  // A stacked crown has a separate mount sized to the outer shell.
+  const fitShell =
+    choice.socket === "Head" &&
+    roomyHeadgear.has(choice.profile) &&
+    !attachments?.some((part) => part.profile === "crown");
   const followsFace =
     face && headInverse && (choice.profile === "mask" || isBeard(choice.profile));
   if (
     (swingingBeard ||
       combatBeard ||
       followsFace ||
+      fitShell ||
       (freeHands &&
         (choice.profile === "daybreak-train" ||
           choice.profile === "thread-streamers" ||
@@ -1467,6 +1540,7 @@ export const fittedAttachmentMesh = (
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
   }
+  if (fitShell) fitHeadgear(geometry, body, choice.profile);
   if (followsFace) {
     mesh.updateMatrix();
     applyFittedFace(
