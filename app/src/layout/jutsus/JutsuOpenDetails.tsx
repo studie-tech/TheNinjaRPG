@@ -99,13 +99,14 @@ export function JutsuOpenDetails({
         // The focus goes back to the jutsu, which may stand elsewhere by then.
         onCloseAutoFocus={(event) => event.preventDefault()}
         onTouchStart={({ touches, target, currentTarget }) => {
-          const [touch] = touches;
+          const touch = touches[0];
           swipeRef.current =
             touch && touches.length === 1 && currentTarget.contains(target as Node)
               ? { x: touch.clientX, y: touch.clientY }
               : null;
         }}
-        onTouchEnd={({ changedTouches: [touch] }) => {
+        onTouchEnd={({ changedTouches }) => {
+          const touch = changedTouches[0];
           const start = swipeRef.current;
           swipeRef.current = null;
           if (!start || !touch) return;

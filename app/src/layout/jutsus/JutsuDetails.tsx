@@ -207,7 +207,7 @@ export function JutsuDetails({
             <DialogTitle
               ref={headingRef}
               tabIndex={-1}
-              className="text-scaled-20/23 font-bold tracking-normal break-words outline-none"
+              className="text-foreground text-scaled-20/23 font-bold tracking-normal break-words outline-none"
             >
               {jutsu.name}
             </DialogTitle>
@@ -427,7 +427,8 @@ function Progress({
     .at(-1);
   if (!userJutsu && !goal) return null;
   return (
-    <div className="mt-[8px] flex min-h-[calc(52px*var(--font-scale,1))] items-center gap-[14px]">
+    // As high as with the line of a waiting level, so the name never moves for it.
+    <div className="mt-[8px] flex min-h-[calc(56px*var(--font-scale,1))] items-center gap-[14px]">
       <div className="min-w-0 flex-1">
         {userJutsu && (
           <>

@@ -40,7 +40,6 @@ const mount = () => {
       useLearnableJutsu({
         view,
         userData: { ...server.user, rank } as never,
-        userItems: [],
         priorities: { favoriteIds, trainingIds: [] },
       });
       return view;
@@ -107,7 +106,6 @@ it("reads on for favorites only until it holds all of them, also one marked sinc
         learnable: useLearnableJutsu({
           view,
           userData: server.user as never,
-          userItems: undefined,
           priorities: { favoriteIds, trainingIds: [] },
         }),
       };
