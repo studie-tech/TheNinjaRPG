@@ -1660,7 +1660,19 @@
             "sha256": "b443eb2e1848bda0d53c516b78435210c74770c7d8772908af2a18dad992863d",
             "bytes": 149089,
             "decodedBytes": 252376
+          },
+          "academy": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYt7egvOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+            "sha256": "d03dbfe6c9d2b5c0145a894c670a831390373f14edfa8a226ff1276fbc2d1023",
+            "bytes": 249920,
+            "decodedBytes": 411284
           }
+        },
+        "academyCollar": {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlQKMitrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
+          "sha256": "be017d675014c51d31a9c96ed135a91fad7f4534538b7f0d884a40ea6c74760a",
+          "bytes": 145796,
+          "decodedBytes": 169488
         }
       },
       "armarmour": {
@@ -4082,7 +4094,19 @@
             "sha256": "e057d8dba92f78749378415ac42d5371901d207201c8e7af258515574f567bda",
             "bytes": 78314,
             "decodedBytes": 133112
+          },
+          "academy": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuXthwVCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+            "sha256": "279ee349f6b7beadc94efd43df80f7b84e9a65f0809f835d588e8e31d11e56ac",
+            "bytes": 87310,
+            "decodedBytes": 168836
           }
+        },
+        "academyCollar": {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcLJ8HnSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+          "sha256": "ef041c0786cc1783af5fe3a4fc41204a262f0e26919722fd28ba2cefd2b531ea",
+          "bytes": 78374,
+          "decodedBytes": 89412
         }
       },
       "armarmour": {
@@ -6456,7 +6480,19 @@
             "sha256": "6659d210825f5f52035d7fc04b3937983b2aafd52feecec12055a43c636fd5e9",
             "bytes": 31930,
             "decodedBytes": 57284
+          },
+          "academy": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJru3I1ThuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+            "sha256": "983cbc8afc9d04f6569fbb7891c398d53da35ddbaa20b1eb98c8a9a658948214",
+            "bytes": 27821,
+            "decodedBytes": 59864
           }
+        },
+        "academyCollar": {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXjuO7wqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv",
+          "sha256": "65582e01fa29a30eb0f762b1cd8b94d769fbcb09bde8cf06976b8c0a14344266",
+          "bytes": 39504,
+          "decodedBytes": 49072
         }
       },
       "belt": {

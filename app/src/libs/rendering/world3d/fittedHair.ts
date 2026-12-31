@@ -141,6 +141,8 @@ export const acquireFittedHair = (
   tuck?: LockFit,
   style?: HairProfile,
 ) => {
+  // Textured sets carry their own colours and are owned by the model lease.
+  if (material.map) return { geometry: source, material, dispose: () => {} };
   const dye = hairColorKey(color);
   const key = `${tuck ?? style ?? ""}:${dye}`;
   const styles = worn.get(source) ?? new Map<string, DyedHair>();
@@ -580,6 +582,7 @@ export const fittedHairGeometry = (
  * same sunlight on both sides, without a separate normal stream. */
 export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
   const material = new MeshLambertMaterial({
+    map: source.map,
     vertexColors: source.vertexColors,
     color: source.color,
     side: source.side,
@@ -638,6 +641,9 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
         float shine = smoothstep(.07,.82,facingLight) * smoothstep(.36,.91,plane);
         vec3 dye = diffuseColor.rgb;
         vec3 glint = .31*dye + vec3(.102,.105,.157);
+        #ifdef USE_MAP
+          glint *= .25;
+        #endif
         float sheen = .45*satin + (.60*satin+1.32*silk)*smoothstep(.21,.89,abs(facet.x+.64*facet.y));
         vec3 base = dye * mix(vec3(.29,.32,.49),vec3(.69,.64,.64),day)
           + .55 * reflectedLight.indirectDiffuse + .72 * light;

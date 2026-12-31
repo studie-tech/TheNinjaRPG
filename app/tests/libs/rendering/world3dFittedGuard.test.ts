@@ -1,5 +1,7 @@
 import { expect, it } from "bun:test";
+import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { wornFittedAttachments } from "@/libs/rendering/world3d/fittedAttachment";
+import { wornFittedParts } from "@/libs/rendering/world3d/fittedClothing";
 import {
   fitsBladePair,
   unarmedGuard,
@@ -7,8 +9,10 @@ import {
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import {
   fitsCombatOutfit,
+  fittedOutfitVariant,
   prepareCombatOutfit,
 } from "@/libs/rendering/world3d/fittedGuard";
+import { wornFittedHair } from "@/libs/rendering/world3d/fittedHair";
 import {
   foxTailPants,
   foxTailShorts,
@@ -4251,4 +4255,24 @@ it("selects the main grip behind the bow without changing the travel mounts", ()
       "LeftStow",
     ]);
   }
+});
+
+it("pairs the Academy ponytail and wrap only with the matching mask and collar", () => {
+  const look = {
+    body: LEMU_APPEARANCE.body,
+    parts: wornFittedParts(LEMU_APPEARANCE),
+    hair: wornFittedHair(LEMU_APPEARANCE),
+  };
+  const mask = wornFittedAttachments(LEMU_APPEARANCE);
+  expect(fittedOutfitVariant(look, mask)?.hair).toBe("academy");
+  expect(fittedOutfitVariant(look, [])?.hair).toBeUndefined();
+  expect(
+    fittedOutfitVariant({ ...look, parts: ["shirt"] }, mask)?.hair,
+  ).toBeUndefined();
+  expect(
+    fittedOutfitVariant(
+      { ...look, hair: { profile: "hair-long", color: "black" } },
+      mask,
+    )?.hair,
+  ).toBeUndefined();
 });

@@ -252,8 +252,13 @@ const loadFittedLook = async (
     (ref) => acquireModelMedia(ref),
   );
   const armoured = slots.some(coversForearms);
+  const variant = attachments?.length
+    ? fittedOutfitVariant({ body, hair: choice, parts: slots }, attachments)
+    : undefined;
   const parts = slots.map((slot) => {
     // The fitted cut omits hardware or sleeves covered by the equipped item.
+    if (variant?.hair === "academy" && slot === "tactical-cuirass")
+      return acquireModelMedia(references[detail].female.variants.academyCollar);
     if (slot === "pants" && (slots.includes("belt") || slots.includes("sash")))
       return acquireModelMedia(refs.variants.belt);
     if (slot === "pants" && slots.some(coversThighs))
@@ -269,9 +274,6 @@ const loadFittedLook = async (
       return acquireModelMedia(refs.variants.armarmour);
     return acquireModelMedia(refs[slot]);
   });
-  const variant = attachments?.length
-    ? fittedOutfitVariant({ body, hair: choice, parts: slots }, attachments)
-    : undefined;
   const swordLocks =
     body === "female" &&
     choice?.profile === "hairstyle-0f0698794a" &&
@@ -355,10 +357,13 @@ const loadFittedLook = async (
     }
     return [{ style, lease: acquireModelMedia(file) }];
   });
+  // The Academy wrap shares the ponytail's skin so it can flex from jaw to collar.
   const props =
-    attachments?.map((choice) =>
-      acquireFittedAttachment(choice, body, detail, variant?.mount),
-    ) ?? [];
+    drape === "academy"
+      ? []
+      : (attachments?.map((choice) =>
+          acquireFittedAttachment(choice, body, detail, variant?.mount),
+        ) ?? []);
   // The thrown blade and its waist holster share one model file and dye channels.
   const dagger = attachments?.find(
     (part) => part.profile === "dagger" && part.socket === "Hips",
@@ -2485,7 +2490,10 @@ export const createFittedLook = async (
     samples.length = 0;
     for (const [index, part] of visible.hair.entries()) {
       const mesh = hair[index];
-      if (mesh) mesh.geometry = part.geometry;
+      if (mesh) {
+        mesh.geometry = part.geometry;
+        mesh.material.map = part.material.map;
+      }
     }
     for (const part of [skin, ...hair]) {
       const sample = bindFittedStride(part);

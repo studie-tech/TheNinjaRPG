@@ -1015,6 +1015,7 @@ const scarfReaper = kit("Spine2:long-field-scarf", "Spine2:silk-reaper");
 
 export type FittedOutfitVariant = {
   hair?:
+    | "academy"
     | "wavyCloak"
     | "longCloak"
     | "longScarf"
@@ -1149,6 +1150,15 @@ export const fittedOutfitVariant = (
       return { mount: "watchScarf", recoil: true };
     return;
   }
+  if (
+    hair?.profile === "hair-long" &&
+    hair.color === "purple" &&
+    parts.includes("tactical-cuirass") &&
+    items.length === 1 &&
+    items[0]?.profile === "mask" &&
+    items[0].color === "black"
+  )
+    return { hair: "academy" };
   if (
     items.some(
       ({ profile, socket }) =>
