@@ -61,7 +61,7 @@ export const prepareWorldCombatTerrain = (
   );
   applyTerrainField(
     field.grid,
-    createTerrainField(field.grid, cells, { singleStep: true }),
+    createTerrainField(cells, { singleStep: true }),
     (tile) => !!tile.spec?.isWater,
   );
   // The spectator terrain shares the biome noise, but never consumes gameplay

@@ -126,11 +126,7 @@ export const prepareWorldArenaTerrain = (
       relief: tile.level * 2 - 1,
     });
   }
-  applyTerrainField(
-    grid,
-    createTerrainField(grid, cells),
-    (tile) => !!tile.spec?.isWater,
-  );
+  applyTerrainField(grid, createTerrainField(cells), (tile) => !!tile.spec?.isWater);
   for (const [i, block] of options.blocks.entries()) {
     if (block.kind !== "tree" && block.kind !== "rock") continue;
     const p = terrainPoint(block.x, block.y);

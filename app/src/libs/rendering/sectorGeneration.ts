@@ -260,7 +260,7 @@ const createGenerationWindow = (
         cells.set(unified, sectorFieldCell(tile, { settled, footprints, relief }));
     }
   }
-  const field = createTerrainField(nav.pathFinder.grid, cells);
+  const field = createTerrainField(cells);
   for (const entry of request.entries) {
     const { sector } = entry.source;
     const current = fieldGrids.get(sector);
@@ -324,8 +324,7 @@ const sectorField = (
       const unified = nav.toUnified(dx, dy, tile.col, tile.row);
       return unified ? field.level(unified) : 0;
     },
-    sample: (point) => field.sample(toWindow(point)),
-    at: (point) => field.at(toWindow(point)),
+    frostAt: (point) => field.frostAt(toWindow(point)),
   };
 };
 

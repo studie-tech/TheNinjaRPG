@@ -43,17 +43,13 @@ export type TerrainCell = {
   relief?: number;
 };
 
-export type WaterSample = { depth: number; frozen: number };
-
 /**
- * Integer terraces and shared-vertex water samples for one grid. Land terraces
+ * Integer terraces and shared-vertex frost fractions for one grid. Land terraces
  * are 0..MAX_LAND_TERRACE; stock water reports its seabed as -1..-MAX_SEABED_DEPTH.
  */
 export type TerrainField = {
   level: (tile: TerrainHex) => number;
-  sample: (point: { x: number; y: number }) => WaterSample;
-  /** The cell containing a point, which may lie in a neighbouring sector; null past the field's edge. */
-  at: (point: { x: number; y: number }) => { water: boolean; level: number } | null;
+  frostAt: (point: { x: number; y: number }) => number;
 };
 
 /**
@@ -65,7 +61,6 @@ export type TerrainField = {
  * as the window moves.
  */
 export const createTerrainField = (
-  grid: Grid<TerrainHex>,
   cells: ReadonlyMap<TerrainHex, TerrainCell>,
   options?: { singleStep?: boolean },
 ): TerrainField => {
@@ -181,36 +176,22 @@ export const createTerrainField = (
       }
     }
   }
-  const vertices = new Map<number, { depth: number; frozen: number; count: number }>();
+  const vertices = new Map<number, { frozen: number; count: number }>();
   for (const tile of cells.keys()) {
-    const value = offshore.get(tile);
-    const depth = Math.min(SHORE_REACH, value?.distance ?? SHORE_REACH);
+    const frozen = offshore.get(tile)?.frozen ?? 0;
     for (const point of tile.corners) {
       const key = vertexKey(point);
-      const sample = vertices.get(key) ?? { depth: 0, frozen: 0, count: 0 };
-      sample.depth += depth;
-      sample.frozen += value?.frozen ?? 0;
+      const sample = vertices.get(key) ?? { frozen: 0, count: 0 };
+      sample.frozen += frozen;
       sample.count++;
       vertices.set(key, sample);
     }
   }
   return {
     level: (tile) => levels.get(tile) ?? 0,
-    at: (point) => {
-      const tile = grid.pointToHex(point, { allowOutside: false });
-      const cell = tile && cells.get(tile);
-      return tile && cell
-        ? { water: !!cell.isWater, level: levels.get(tile) ?? 0 }
-        : null;
-    },
-    sample: (point) => {
+    frostAt: (point) => {
       const sample = vertices.get(vertexKey(point));
-      return sample
-        ? {
-            depth: Math.min(1, sample.depth / sample.count / SHORE_REACH),
-            frozen: sample.frozen / sample.count,
-          }
-        : { depth: 1, frozen: 0 };
+      return sample ? sample.frozen / sample.count : 0;
     },
   };
 };
@@ -228,7 +209,7 @@ export const applyTerrainField = (
       : Math.max(0, field.level(tile));
     if (water) {
       const corners = tile.corners;
-      const frost = corners.reduce((sum, point) => sum + field.sample(point).frozen, 0);
+      const frost = corners.reduce((sum, point) => sum + field.frostAt(point), 0);
       tile.frozen = frost / corners.length >= 0.5;
     } else tile.frozen = false;
   }

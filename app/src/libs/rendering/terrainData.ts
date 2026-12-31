@@ -19,7 +19,7 @@ export const createLocalWaterField = (grid: Grid<TerrainHex>) => {
       frost: terrainFrost(tile.spec?.key ?? ""),
       flat: true,
     });
-  return createTerrainField(grid, cells);
+  return createTerrainField(cells);
 };
 
 /**
@@ -68,7 +68,7 @@ export const createSectorTerrainField = (
   };
   const cells = new Map<TerrainHex, TerrainCell>();
   for (const tile of grid) cells.set(tile, sectorFieldCell(tile, options));
-  return createTerrainField(grid, cells);
+  return createTerrainField(cells);
 };
 
 /** Frost class of a stock terrain key; snow and ice coasts freeze their stock water. */
