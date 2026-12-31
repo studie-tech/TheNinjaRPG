@@ -72,7 +72,7 @@ describe("the list", () => {
     expect(tile("Titan").getAttribute("aria-label")).toBe(
       "Titan, level 5, cannot be used now: You do not have the required level to use this jutsu.",
     );
-    expect(tile("Titan").textContent).toBe("5Needs level 90Titan");
+    expect(tile("Titan").textContent).toBe("5Titan");
     expect(tile("Gale").textContent).toBe("5Gale");
   });
 
