@@ -162,6 +162,110 @@ export const setSilhouetteIndexCount = (
   storeView(geometry, 1, variants, cut);
 };
 
+// Full outfits keep one vertex layout. Each gear primitive can supply two
+// index cuts baked against its own extent and a subpixel projection error.
+// The band names include the hysteresis margin, in projected actor pixels.
+const gearViews: ViewCache = new WeakMap();
+const garmentParts = new WeakMap<BufferGeometry, readonly BufferGeometry[]>();
+
+/** Preserve the offsets of intact garment primitives in the shared body draw. */
+export const registerGearParts = (
+  body: BufferGeometry,
+  parts: readonly BufferGeometry[],
+) => {
+  if (parts.some((part) => part.userData.gear280 || part.userData.gear520))
+    garmentParts.set(body, parts);
+};
+
+// Each packed triangle occupies six bytes, or eight unpadded base64 characters.
+// Check local vertex bounds before applying offsets into a merged body.
+const gearIndices = (part: BufferGeometry, key: string) => {
+  const packed: unknown = part.userData[key];
+  if (
+    !part.index ||
+    typeof packed !== "string" ||
+    !packed.length ||
+    packed.length % 8 ||
+    packed.length >= (part.index.count * 8) / 3
+  )
+    return;
+  const vertices = part.getAttribute("position").count;
+  try {
+    const bytes = atob(packed);
+    if (!bytes.length || bytes.length % 6) return;
+    const cut = new Uint16Array(bytes.length / 2);
+    for (let i = 0; i < cut.length; i++) {
+      const index = bytes.charCodeAt(2 * i) | (bytes.charCodeAt(2 * i + 1) << 8);
+      if (index >= vertices) return;
+      cut[i] = index;
+    }
+    return cut;
+  } catch {
+    // Invalid optional metadata leaves the full surface intact.
+    return;
+  }
+};
+
+const gearView = (source: BufferGeometry, level: 2 | 3) => {
+  const cached = gearViews.get(source)?.get(level);
+  if (cached) return cached;
+  const key = level === 2 ? "gear280" : "gear520";
+  const parts = garmentParts.get(source);
+  if (!parts)
+    return storeView(
+      source,
+      level,
+      gearViews,
+      gearIndices(source, key) ?? new Uint16Array(),
+    );
+  if (!source.index) return source;
+  const cut =
+    source.index.array instanceof Uint32Array
+      ? new Uint32Array(source.index.count)
+      : new Uint16Array(source.index.count);
+  let length = 0;
+  let offset = 0;
+  for (const part of parts) {
+    if (!part.index) return source;
+    const indices = gearIndices(part, key) ?? part.index.array;
+    if (offset === 0) {
+      cut.set(indices);
+      length = indices.length;
+    } else {
+      for (const i of indices) cut[length++] = offset + i;
+    }
+    offset += part.getAttribute("position").count;
+  }
+  return storeView(source, level, gearViews, cut.subarray(0, length));
+};
+
+/** Swap only indices at projected-size crossings. No new leases, skinning or paint jobs. */
+export const bindGearDetail = (meshes: readonly Mesh[]) => {
+  const parts = meshes.flatMap((mesh) => {
+    const source: BufferGeometry = mesh.geometry;
+    return garmentParts.has(source) ||
+      source.userData.gear280 ||
+      source.userData.gear520
+      ? [{ mesh, source }]
+      : [];
+  });
+  if (!parts.length) return;
+  let level: 2 | 3 | undefined;
+  return (pixels: number) => {
+    const next = !(pixels > 0)
+      ? undefined
+      : pixels <= (level === 2 ? 280 : 264)
+        ? 2
+        : pixels <= (level === undefined ? 504 : 520)
+          ? 3
+          : undefined;
+    if (next === level) return;
+    level = next;
+    for (const { mesh, source } of parts)
+      mesh.geometry = next === undefined ? source : gearView(source, next);
+  };
+};
+
 const templates = new WeakSet<Mesh>();
 
 /**

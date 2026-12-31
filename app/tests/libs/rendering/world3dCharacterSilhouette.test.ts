@@ -17,6 +17,7 @@ import {
   type SilhouetteInput,
 } from "@/libs/rendering/world3d/characterIndices";
 import {
+  bindGearDetail,
   bindTravelShadow,
   characterContactGeometry,
   cloneSilhouetteGarments,
@@ -28,6 +29,7 @@ import {
   registerDecoySilhouette,
   registerDecoySkin,
   registerGarmentSeam,
+  registerGearParts,
   registerRaiderSilhouette,
   registerSilhouetteCopy,
   registerSilhouetteGarments,
@@ -1410,4 +1412,80 @@ it("shares only identical posed corners in tiny traveller shadows", () => {
   shape.dispose();
   expect(dispose).toHaveBeenCalledTimes(1);
   mesh.material.dispose();
+});
+
+const gearPanel = () => {
+  const part = new BufferGeometry();
+  part.setAttribute("position", new BufferAttribute(new Float32Array(15), 3));
+  part.setIndex([0, 1, 2, 2, 3, 4, 0, 2, 4]);
+  return part;
+};
+
+it("shares gear cuts without switching other actors or their contact surface", () => {
+  const source = gearPanel();
+  source.userData.gear280 = "AAABAAIA";
+  source.userData.gear520 = "AAABAAIAAgADAAQA";
+  const a = new Mesh(source);
+  const b = new Mesh(source);
+  const zoom = bindGearDetail([a]);
+  const other = bindGearDetail([b]);
+  zoom?.(505);
+  expect(a.geometry).toBe(source);
+  zoom?.(504);
+  const middle = a.geometry;
+  expect(middle.index?.count).toBe(6);
+  zoom?.(520);
+  expect(a.geometry).toBe(middle);
+  zoom?.(264);
+  const small = a.geometry;
+  expect(small.index?.count).toBe(3);
+  expect(small.attributes).toBe(source.attributes);
+  expect(characterContactGeometry(small)).toBe(source);
+  expect(b.geometry).toBe(source);
+  other?.(200);
+  expect(b.geometry).toBe(small);
+  zoom?.(280);
+  expect(a.geometry).toBe(small);
+  zoom?.(281);
+  expect(a.geometry).toBe(middle);
+  zoom?.(521);
+  expect(a.geometry).toBe(source);
+  other?.(Infinity);
+  expect(b.geometry).toBe(source);
+  const disposed = vi.fn();
+  small.addEventListener("dispose", disposed);
+  middle.addEventListener("dispose", disposed);
+  source.dispose();
+  expect(disposed).toHaveBeenCalledTimes(2);
+});
+
+it("rebases fitted trim indices while leaving the body and uncut layers intact", () => {
+  const skin = gearPanel();
+  const trim = gearPanel();
+  trim.userData.gear280 = "AAABAAIA";
+  const body = new BufferGeometry();
+  body.setIndex([
+    0, 1, 2, 2, 3, 4, 0, 2, 4, 5, 6, 7, 7, 8, 9, 5, 7, 9, 10, 11, 12, 12, 13, 14, 10,
+    12, 14,
+  ]);
+  registerGearParts(body, [skin, trim, skin]);
+  const actor = new Mesh(body);
+  const zoom = bindGearDetail([actor]);
+  zoom?.(210);
+  expect(Array.from(actor.geometry.index?.array ?? [])).toEqual([
+    0, 1, 2, 2, 3, 4, 0, 2, 4, 5, 6, 7, 10, 11, 12, 12, 13, 14, 10, 12, 14,
+  ]);
+  zoom?.(420);
+  expect(actor.geometry).toBe(body);
+});
+
+it("keeps the original gear when the optional cut is malformed or escapes its part", () => {
+  expect(bindGearDetail([new Mesh(gearPanel())])).toBeUndefined();
+  for (const packed of ["!!!!!!!!", "AAABAAUA", "AAAAAA==", "bad"]) {
+    const source = gearPanel();
+    source.userData.gear280 = packed;
+    const mesh = new Mesh(source);
+    bindGearDetail([mesh])?.(230);
+    expect(mesh.geometry).toBe(source);
+  }
 });

@@ -18,6 +18,7 @@ import {
   shadeShadowFace,
 } from "@/libs/rendering/world3d/characterShading";
 import {
+  bindGearDetail,
   createCharacterSilhouette,
   fittedSilhouetteHeight,
 } from "@/libs/rendering/world3d/characterSilhouette";
@@ -2273,6 +2274,7 @@ export const createFittedLook = async (
   onError?: (error: unknown) => void,
   height = Infinity,
 ) => {
+  let gearDetail: ReturnType<typeof bindGearDetail>;
   let visible = await loadFittedLook(look, detail, signal, height);
   let desired = detail;
   const silhouette = createCharacterSilhouette(invalidate, true, look.travelSilhouette);
@@ -2497,6 +2499,11 @@ export const createFittedLook = async (
     if (glow && !shadow)
       cloth.emissiveMap = (visible.skin.material as MeshStandardMaterial).emissiveMap;
     cloth.vertexColors = skin.geometry.hasAttribute("color");
+    gearDetail =
+      detail === "full"
+        ? bindGearDetail([skin, ...hair, ...visible.carried.map((part) => part.mesh)])
+        : undefined;
+    gearDetail?.(height);
   };
   apply();
   const releaseShadows = bindFittedShadows([skin, ...hair]);
@@ -2732,6 +2739,7 @@ export const createFittedLook = async (
     setDetail: (next: CharacterModelDetail, pixels = height) => {
       if (disposed) return;
       height = pixels;
+      gearDetail?.(pixels);
       silhouette.update(scene, fittedSilhouetteHeight(detail, height));
       if (desired !== next) {
         desired = next;

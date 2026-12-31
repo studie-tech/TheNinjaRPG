@@ -636,10 +636,10 @@
     "name": "Mask",
     "media": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMNYdYEtsO4cexqW2RDgkE3zZbNXSFGitmnar",
-        "sha256": "a6f1c8afbff772697855842fa446408191ecf0d7a85f861ca1a0e35764101e54",
-        "bytes": 5070,
-        "decodedBytes": 8256
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAfhlinoZUC4muiGcQNzjfEndY5y1w20B8hTW",
+        "sha256": "028c75f06dbd1eb4f11f0495a40d241e5503e96173edce20349a84f52e4eb876",
+        "bytes": 6272,
+        "decodedBytes": 10616
       },
       "medium": {
         "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJc8eXAAvSnxBpQqGNDcTHbLmYz8uXAl3oa54t",
@@ -7700,10 +7700,10 @@
     "name": "MaskedCrestHelm",
     "media": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVyutxEF2veAXohUuE59nTQHRJIYjtiG18aF4",
-        "sha256": "f825c47f0069ef0158e9f832f8b31e21f5427ce13a7819c311663ea1abb5da7f",
-        "bytes": 13186,
-        "decodedBytes": 25608
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCfNoaO26OYrIJuNP1pvSyz29edFtKbngjRcA",
+        "sha256": "1f1761a56844d56dec7229a1b8e62196adacd83fe59f57e7bcbf1bbb39ca7941",
+        "bytes": 17508,
+        "decodedBytes": 36908
       },
       "medium": {
         "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Su4yDmgrYldRWJcD6vE10SjNsXHeA9pVMfQ",

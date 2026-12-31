@@ -17,6 +17,7 @@ import {
   cloneSilhouetteGarments,
   type FittedProjection,
   prepareFittedSilhouettes,
+  registerGearParts,
   registerSilhouetteGarments,
 } from "@/libs/rendering/world3d/characterSilhouette";
 import type { FittedDyes } from "@/libs/rendering/world3d/fittedDyes";
@@ -597,6 +598,8 @@ const fitClothing = (
       ? body.geometry.clone()
       : body.geometry;
   if (!geometry) throw new Error("Incompatible garment geometry");
+  if (detail === "full" && geometryList.length > 1)
+    registerGearParts(geometry, geometryList);
   if (detail === "medium" && geometryList.length > 1)
     registerSilhouetteGarments(geometry, neutral.getAttribute("position").count);
   // The barrel guard has rigid wooden shells over an articulated undersuit.
