@@ -38,6 +38,8 @@ export const useJutsuLoadoutControl = ({
 }) => {
   const { data: limits } = api.misc.getJutsuEquipLimits.useQuery();
   const [done, setDone] = useState("");
+  /** What the jutsu of the last change was called then, as it can be forgotten elsewhere. */
+  const [askedName, setAskedName] = useState("");
 
   // The loadout counts every equipped jutsu, as the server does.
   const equipped = userJutsus?.filter((row) => row.equipped);
@@ -73,6 +75,8 @@ export const useJutsuLoadoutControl = ({
     const planned = isChanging ? undefined : preview(change);
     if (!planned) return false;
     setDone("");
+    const asked = userJutsus?.find(({ jutsuId }) => jutsuId === change.jutsuId);
+    setAskedName(asked?.jutsu.name ?? "");
     onSubmit?.();
     if (planned.refusal) {
       refuse(change, planned.refusal.message);
@@ -100,7 +104,7 @@ export const useJutsuLoadoutControl = ({
     isBusy,
     /** Nothing about the loadout can be changed now. */
     isChanging,
-    refusal,
+    refusal: refusal && { ...refusal, name: askedName },
     /** Forgets what became of the last change. */
     clearRefusal: () => {
       setDone("");

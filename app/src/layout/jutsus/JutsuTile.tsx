@@ -12,7 +12,8 @@ import type { JutsuTrainingSign as Sign } from "@/libs/jutsuSections";
 import { cn } from "@/libs/shadui";
 
 /**
- * One jutsu of the list: its picture with level and star, and its name. Why it cannot be used
+ * One jutsu of the list: its picture with level and star, and its name, on phones without the
+ * release or style it may begin with, as only two short lines fit there. Why it cannot be used
  * and what training it takes stand in its details; what it does is also told while the mouse
  * rests on it. An owned one can be dragged into the loadout; one that is not learned has no
  * level.
@@ -48,6 +49,8 @@ export function JutsuTile({
   /** The entries of its right-click menu. */
   menu: JutsuMenu;
 }) {
+  const release = RELEASE.exec(jutsu.name)?.[0] ?? "";
+  const ownName = jutsu.name.slice(release.length);
   const isMaxed = !!owned && owned.level >= getJutsuMaxLevel(jutsu);
   const name = [
     jutsu.name,
@@ -113,16 +116,20 @@ export function JutsuTile({
         <span
           className={cn(
             "text-scaled-13/16 mt-[6px] line-clamp-2 font-bold break-words",
-            LONG_WORD.test(jutsu.name) &&
+            LONG_WORD.test(ownName) &&
               "@max-[600px]:text-scaled-11/16 @max-[600px]:tracking-tight",
           )}
         >
-          {jutsu.name}
+          {release && <span className="@max-[600px]:hidden">{release}</span>}
+          {ownName}
         </span>
       </button>
     </TileMenu>
   );
 }
+
+/** "Fire Release: " or "Eight Fist Style: ", with the rest of the name behind it. */
+const RELEASE = /^(?:[^\s:]+ )+(?:Release|Style): *(?=\S)/;
 
 /** A word that would break in the middle at the usual size, on a phone with four in a row. */
 const LONG_WORD = /[\p{L}']{11,}/u;

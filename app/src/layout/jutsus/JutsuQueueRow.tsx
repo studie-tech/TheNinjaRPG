@@ -154,6 +154,8 @@ export function JutsuQueueRow({
                   <button
                     type="button"
                     data-jutsu-queue-stop
+                    // The level can end by itself with its question open.
+                    onClick={() => !isBusy && leaving.expect(`${runningKey}`)}
                     className={cn(CROSS, "left-[calc(var(--place)-16px)]")}
                   >
                     <CrossFace className="bg-destructive text-destructive-foreground" />
@@ -166,16 +168,15 @@ export function JutsuQueueRow({
                 isLoading={pending?.action === "stop"}
                 keepOpenOnAccept
                 onClose={() => {
+                  leaving.forget();
                   setTriedStop(undefined);
                   // Read in the question, it is told nowhere else.
                   if (stopRefusal) training.clearRefusal();
                 }}
                 onAccept={(_event, { close }) => {
                   setTriedStop(runningKey);
-                  leaving.expect(`${runningKey}`);
-                  void training.stop(running.jutsuId).then((isStopped) => {
+                  void training.stop(running).then((isStopped) => {
                     if (isStopped) close();
-                    else leaving.forget();
                   });
                 }}
               >

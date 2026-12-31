@@ -114,6 +114,38 @@ describe("the list", () => {
     );
   });
 
+  it("leaves the release or style at the start of a name out on phones", async () => {
+    const names = {
+      gale: "Fire Release: Inferno",
+      mend: "Eight Fist Style: Dance of Interception",
+      storm: "Water Release Crushing Tides",
+      wave: "Summoning: Titanoboa",
+      ember: "Fire Release:",
+    };
+    server.rows = Object.entries(names).map(([id, name]) => owned(id, { name }));
+    server.jutsuIds = [];
+    await show();
+    await waitFor(() => tile("Fire Release: Inferno"));
+    const parts = Object.keys(names).map((id) => {
+      const entry = document.querySelector<HTMLElement>(`[data-jutsu-tile="${id}"]`)!;
+      const text = entry.lastElementChild!;
+      expect(text.textContent).toBe(names[id as keyof typeof names]);
+      expect(entry.ariaLabel).toStartWith(
+        `${names[id as keyof typeof names]}, level 5`,
+      );
+      const isSmall = text.className.includes("@max-[600px]:text-scaled-11/16");
+      return [text.querySelector(".\\@max-\\[600px\\]\\:hidden")?.textContent, isSmall];
+    });
+    expect(parts).toEqual([
+      ["Fire Release: ", false],
+      // Its size goes by the words that are left.
+      ["Eight Fist Style: ", true],
+      [undefined, false],
+      [undefined, false],
+      [undefined, false],
+    ]);
+  });
+
   it("narrows by category", async () => {
     await show();
     await waitFor(() => tile("Mend"));

@@ -171,15 +171,18 @@ function RoundIcon({ icon: Icon, className }: FactLook) {
   );
 }
 
-/** The value at the higher level: green where it serves the player, red where it does not. */
+/**
+ * The value at the higher level: its arrow shows where the number goes, its colour and the
+ * spoken word whether that serves the player.
+ */
 function Change({
-  change: { to, changed, tone },
+  change: { to, changed, way, tone },
   isCost = false,
   isFresh,
   className,
 }: {
-  change: Pick<JutsuCostRow, "to" | "changed" | "tone">;
-  /** A lower value is the better one. */
+  change: Pick<JutsuCostRow, "to" | "changed" | "way" | "tone">;
+  /** What the jutsu takes, which has words of its own. */
   isCost?: boolean;
   isFresh: boolean;
   className?: string;
@@ -196,7 +199,7 @@ function Change({
           isFresh && "motion-safe:animate-[jutsu-fresh_1.5s_ease-out]",
         )}
       >
-        <span aria-hidden>{!tone ? "→" : isBetter === isCost ? "▼" : "▲"} </span>
+        <span aria-hidden>{way ? { up: "▲", down: "▼" }[way] : "→"} </span>
         {tone && <span className="sr-only">{isBetter ? better : worse}: </span>}
         {to}
       </span>

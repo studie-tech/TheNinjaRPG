@@ -1,14 +1,17 @@
 "use client";
 
 import type React from "react";
-import { useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getFixedArea } from "@/utils/dom";
 
 /**
  * Touch handlers that let a sheet follow a finger pulling it down, and close it once it went
  * far or fast enough; else it goes back up. A pull starts anywhere on the sheet where the
- * text under the finger is scrolled to its top. Closed, the sheet stays where it was let go
- * of until its owner takes it away; one that stays mounted resets it with `resetSheetPull`.
+ * text under the finger is scrolled to its top, or on a part that does not scroll with it
+ * (`data-sheet-head`), and the page behind stays still meanwhile.
+ * Closed, the sheet stays where it was let go of until its owner takes it away; one that
+ * stays mounted resets it with `resetSheet`. Spread everything but `sheet`, its element once
+ * it is there, on the sheet.
  */
 export const useSheetPull = ({
   canPull,
@@ -20,16 +23,51 @@ export const useSheetPull = ({
   /** The finger turned out to pull, so this touch is no other gesture. */
   onPull?: () => void;
   onClose: () => void;
-}): Pick<
+}): { sheet: HTMLElement | null; ref: (sheet: HTMLElement | null) => void } & Pick<
   React.DOMAttributes<HTMLElement>,
-  "onTouchStart" | "onTouchMove" | "onTouchEnd" | "onTouchCancel"
+  "onTouchStart" | "onTouchEnd" | "onTouchCancel"
 > => {
+  const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const pull = useRef<{ x: number; y: number; at: number; isOn: boolean } | null>(null);
-  const letGo = (sheet: HTMLElement) => {
-    if (pull.current?.isOn) resetSheetPull(sheet);
+  const letGo = (moved: HTMLElement) => {
+    if (pull.current?.isOn) putBack(moved);
     pull.current = null;
   };
+
+  const onTouchMove = useEffectEvent((event: TouchEvent, moved: HTMLElement) => {
+    const touch = event.touches[0];
+    if (!pull.current || !touch) return;
+    if (!canPull(moved)) return letGo(moved);
+    const [x, y] = [touch.clientX - pull.current.x, touch.clientY - pull.current.y];
+    // Sideways and upwards belong to swipes and scrolling.
+    const isDownwards = y > Math.abs(x);
+    // The browser would scroll the page as well, or load it anew at its top. It settles that
+    // with the first move, before the pull is certain.
+    if ((pull.current.isOn || isDownwards) && event.cancelable) event.preventDefault();
+    if (!pull.current.isOn) {
+      if (Math.max(Math.abs(x), Math.abs(y)) < START_PX) return;
+      if (!isDownwards) {
+        pull.current = null;
+        return;
+      }
+      pull.current.isOn = true;
+      onPull?.();
+    }
+    moved.style.transition = "none";
+    moved.style.transform = `translateY(${Math.max(0, y)}px)`;
+  });
+  // React's own listener cannot keep the browser from scrolling. This one has to be there
+  // before the finger comes down, as iOS ignores one added later.
+  useEffect(() => {
+    if (!sheet) return;
+    const listener = (event: TouchEvent) => onTouchMove(event, sheet);
+    sheet.addEventListener("touchmove", listener, { passive: false });
+    return () => sheet.removeEventListener("touchmove", listener);
+  }, [sheet]);
+
   return {
+    sheet,
+    ref: setSheet,
     onTouchStart: ({ touches, target, currentTarget, timeStamp }) => {
       letGo(currentTarget);
       const touch = touches[0];
@@ -41,25 +79,6 @@ export const useSheetPull = ({
         at: timeStamp,
         isOn: false,
       };
-    },
-    onTouchMove: ({ touches, currentTarget }) => {
-      if (!pull.current) return;
-      const touch = touches[0];
-      if (!touch) return;
-      if (!canPull(currentTarget)) return letGo(currentTarget);
-      const [x, y] = [touch.clientX - pull.current.x, touch.clientY - pull.current.y];
-      if (!pull.current.isOn) {
-        if (Math.max(Math.abs(x), Math.abs(y)) < START_PX) return;
-        // Sideways and upwards belong to swipes and scrolling.
-        if (y <= Math.abs(x)) {
-          pull.current = null;
-          return;
-        }
-        pull.current.isOn = true;
-        onPull?.();
-      }
-      currentTarget.style.transition = "none";
-      currentTarget.style.transform = `translateY(${Math.max(0, y)}px)`;
     },
     onTouchEnd: ({ changedTouches, currentTarget, timeStamp }) => {
       const touch = changedTouches[0];
@@ -77,8 +96,13 @@ export const useSheetPull = ({
   };
 };
 
-/** Puts a pulled sheet back in its place. */
-export const resetSheetPull = (sheet: HTMLElement) => {
+/** Puts a pulled sheet back in its place, and what it holds at its top. */
+export const resetSheet = (sheet: HTMLElement) => {
+  putBack(sheet);
+  sheet.scrollTop = 0;
+};
+
+const putBack = (sheet: HTMLElement) => {
   sheet.style.transition = "";
   sheet.style.transform = "";
 };
@@ -91,6 +115,7 @@ export const isAtBottomEdge = (sheet: HTMLElement) =>
 const isScrolledUp = (target: EventTarget, sheet: HTMLElement) => {
   // Dialogs opened from the sheet stand elsewhere in the page.
   if (!(target instanceof Element) || !sheet.contains(target)) return false;
+  if (target.closest("[data-sheet-head]")) return true;
   for (let element: Element | null = target; element; element = element.parentElement) {
     if (element.scrollTop > 0) return false;
     if (element === sheet) break;

@@ -20,6 +20,7 @@ import {
   JutsuLoadoutSharing,
   type JutsuLoadoutSharingMode,
 } from "@/layout/JutsuLoadoutSharing";
+import { focusLoadoutLine } from "@/layout/jutsus/JutsuLoadoutSheet";
 import { JutsuRenameDialog } from "@/layout/jutsus/JutsuRenameDialog";
 import Modal from "@/layout/Modal";
 import type { UserWithRelations } from "@/routers/profile";
@@ -34,6 +35,7 @@ export function JutsuLoadoutMenu({
   equippedCount,
   actions,
   isDisabled,
+  isInView,
   canRename,
   onReplace,
 }: {
@@ -42,6 +44,8 @@ export function JutsuLoadoutMenu({
   actions: Pick<JutsuActions, "unequipAll" | "buySlot">;
   /** The loadout or a jutsu is being changed. */
   isDisabled: boolean;
+  /** False while the sheet it stands in is closed. */
+  isInView: boolean;
   canRename: boolean;
   /** The player turns to an entry that changes the whole loadout. */
   onReplace: () => void;
@@ -49,6 +53,8 @@ export function JutsuLoadoutMenu({
   const utils = api.useUtils();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
+  // A sheet that is pulled down leaves nothing of it behind.
+  if (isOpen && !isInView) setIsOpen(false);
   const [sharingMode, setSharingMode] = useState<JutsuLoadoutSharingMode | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const { unequipAll, buySlot } = actions;
@@ -89,7 +95,10 @@ export function JutsuLoadoutMenu({
           className="max-h-(--radix-popover-content-available-height) w-64 space-y-1 overflow-y-auto p-2"
           onCloseAutoFocus={(event) => {
             // A selected action transfers focus to its dialog.
-            if (sharingMode || question) event.preventDefault();
+            if (sharingMode || question) return event.preventDefault();
+            if (isInView) return;
+            event.preventDefault();
+            focusLoadoutLine(triggerRef.current);
           }}
         >
           {canRename && hasSeveral && (

@@ -100,13 +100,18 @@ export function JutsuDetails({
   transferHistory,
   onAskPlace,
   onSetKey,
+  hasStayed,
   isMoreOpen,
   onMoreChange,
   headingRef,
 }: JutsuDetailsProps) {
   const jutsuId = jutsu.id;
   const activeReskin = userJutsu?.activeReskin;
-  const { data: evolutions } = api.jutsu.getEvolutions.useQuery({ jutsuId });
+  const isOnlyTraining = isTraining || !userJutsu;
+  const { data: evolutions } = api.jutsu.getEvolutions.useQuery(
+    { jutsuId },
+    { enabled: hasStayed && (!isOnlyTraining || isMoreOpen) },
+  );
   const { level, from, to } = offer;
   // The dialogs read it as they mount; one that mounts later was not asked for.
   const [startsWith, setStartsWith] = useState(askedAction);
@@ -126,7 +131,6 @@ export function JutsuDetails({
   const trainRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const barId = useId();
-  const isOnlyTraining = isTraining || !userJutsu;
   const canOpenBar = offer.isOffered && !isOnlyTraining;
   const isBarOpen = isBarAsked && canOpenBar;
   if (isBarAsked && !canOpenBar) setIsBarAsked(false);
@@ -176,7 +180,7 @@ export function JutsuDetails({
       <div
         ref={bodyRef}
         className={cn(
-          "@container min-h-[130px] flex-1 overflow-y-auto px-[16px] sm:px-[20px]",
+          "@container relative min-h-[130px] flex-1 overflow-y-auto px-[16px] sm:px-[20px]",
           THIN_SCROLL,
         )}
       >
@@ -290,6 +294,23 @@ export function JutsuDetails({
             className={cn(FOOT, "[grid-area:1/1]", isBarOpen && "invisible")}
           >
             {!isBarOpen && notices}
+            {/* Read a moment later than the rest, they stand above it: the foot grows upward,
+                so no button moves under a finger. */}
+            {!!evolutions?.length && (
+              <fieldset aria-label="Evolutions" className={ACTION_ROW}>
+                {evolutions.map((evolution) => (
+                  <JutsuEvolveDialog
+                    key={evolution.id}
+                    userJutsu={userJutsu}
+                    level={level}
+                    evolution={evolution}
+                    userData={userData}
+                    evolve={actions.evolve}
+                    isDisabled={isBusy}
+                  />
+                ))}
+              </fieldset>
+            )}
             <fieldset aria-label="Actions" className={ACTION_ROW}>
               {hasLoadout && userJutsu.equipped && canMove && (
                 <CardActionButton
@@ -346,17 +367,6 @@ export function JutsuDetails({
                 startsOpen={startsWith === "forget"}
                 isDisabled={isBusy}
               />
-              {evolutions?.map((evolution) => (
-                <JutsuEvolveDialog
-                  key={evolution.id}
-                  userJutsu={userJutsu}
-                  level={level}
-                  evolution={evolution}
-                  userData={userData}
-                  evolve={actions.evolve}
-                  isDisabled={isBusy}
-                />
-              ))}
             </fieldset>
             {hasLoadout && (
               <JutsuEquipButton
@@ -414,6 +424,7 @@ function Progress({
   const goal = [training.running, ...training.waiting]
     .filter((job) => job?.jutsuId === jutsu.id)
     .at(-1);
+  const isRunning = training.running?.jutsuId === jutsu.id;
   if (!userJutsu && !goal) return null;
   return (
     // As high as with the line of a waiting level, so the name never moves for it.
@@ -460,7 +471,9 @@ function Progress({
           >
             <Clock className="h-[14px] w-[14px] shrink-0" aria-hidden />
             <span>
-              <span className="sr-only">In training, level </span>
+              <span className="sr-only">
+                {isRunning ? "In training" : "Waiting for training"}, level{" "}
+              </span>
               {goal.level} at {goal.doneAt}
             </span>
           </p>
@@ -688,6 +701,8 @@ interface JutsuDetailsProps {
   onAskPlace: () => void;
   /** Asks for the jutsu's battle key. */
   onSetKey: () => void;
+  /** The player looks at it, and is not on the way past it to another one. */
+  hasStayed: boolean;
   isMoreOpen: boolean;
   onMoreChange: (isOpen: boolean) => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;

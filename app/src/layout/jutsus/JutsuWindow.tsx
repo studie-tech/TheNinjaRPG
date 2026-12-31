@@ -157,13 +157,13 @@ export function JutsuWindow({
   const { openId, row: openRow } = opened;
   const training: JutsuTraining = {
     ...queue,
-    start: async (jutsuId, levels) => {
+    start: async (jutsu, levels) => {
       if (isBusy) return false;
       clearOutcomes();
-      const isStarted = await queue.start(jutsuId, levels);
+      const isStarted = await queue.start(jutsu, levels);
       // The lesson goes on at the queue.
-      if (isStarted && lesson.isOn && jutsuId === lesson.jutsuId)
-        opened.closeOnly(jutsuId);
+      if (isStarted && lesson.isOn && jutsu.id === lesson.jutsuId)
+        opened.closeOnly(jutsu.id);
       return isStarted;
     },
     cancel: async (job) => {
@@ -171,10 +171,10 @@ export function JutsuWindow({
       clearOutcomes();
       return queue.cancel(job);
     },
-    stop: async (jutsuId) => {
+    stop: async (running) => {
       if (isBusy) return false;
       clearOutcomes();
-      return queue.stop(jutsuId);
+      return queue.stop(running);
     },
   };
 
@@ -207,6 +207,14 @@ export function JutsuWindow({
     else loadout.clearRefusal();
     queue.clearRefusal();
   };
+  /**
+   * The open sheet keeps the keyboard to itself, so it has it again once something closes that
+   * unfolded from the page's title row.
+   */
+  const focusSheet = () =>
+    rootRef.current
+      ?.querySelector<HTMLElement>("[role=dialog]")
+      ?.focus({ preventScroll: true });
   const hasTraining = !!queue.running || queue.waiting.length > 0;
   // The chip it unfolds from goes with the last level, or where a list has the queue.
   if (isQueueOpen && (!hasTraining || view.canTrain)) setIsQueueOpen(false);
@@ -218,9 +226,6 @@ export function JutsuWindow({
     outcome: queue.outcome,
     openId,
     isQueueShown: mode === "train" || isQueueOpen,
-    nameOf: (jutsuId) =>
-      findJutsu(jutsuId)?.name ??
-      queue.waiting.find((job) => job.jutsuId === jutsuId)?.name,
   });
   const { refusal, outcome } = news.foot;
   /** The player leaves the queue, and with it what was refused there. */
@@ -254,7 +259,6 @@ export function JutsuWindow({
         userJutsu={userJutsu}
         lock={locks?.get(jutsu.id)}
         hasLoadout={showsLoadout}
-        isOpen={openId === jutsu.id}
         hotkey={hotkeys.byAction[jutsu.id]?.toUpperCase()}
         loadout={loadout}
         training={training}
@@ -363,7 +367,8 @@ export function JutsuWindow({
       variant="dropdown"
       size="large"
       renamable={!titlePlace}
-      disabled={loadout.isPending || actions.isPending || queue.isPending}
+      // Also while a selection is sent, as it can go on in another place meanwhile.
+      disabled={isBusy}
       onSelecting={(isSelecting) => {
         setIsSelectingLoadout(isSelecting);
         if (!isSelecting) return;
@@ -410,12 +415,16 @@ export function JutsuWindow({
             ?.focus();
         }}
         onCloseAutoFocus={(event) => {
+          if (isSheetOpen) {
+            event.preventDefault();
+            return focusSheet();
+          }
           if (hasTraining) return;
           // The chip is gone, which would have the focus.
           event.preventDefault();
           if (isFocusLost()) listRef.current?.focus({ preventScroll: true });
         }}
-        className="@container max-h-(--radix-popover-content-available-height) w-[min(340px,calc(100vw-16px))] overflow-y-auto rounded-[14px] p-0"
+        className="@container relative max-h-(--radix-popover-content-available-height) w-[min(340px,calc(100vw-16px))] overflow-y-auto rounded-[14px] p-0"
       >
         <JutsuQueueRow
           training={training}
@@ -457,16 +466,21 @@ export function JutsuWindow({
       >
         <div
           className={cn(
-            // Phones leave room for the page's title and the game's bars, of which the lower one
-            // is 5rem high, so the line of the loadout is in view at once. Wide windows are as
-            // high as the screen, up to where the list shows five rows of tiles. Shorter
-            // screens scroll the page instead of the list alone. The sector layout shows pages
-            // in a dialog, which leaves some 200px less.
-            "relative flex h-[clamp(340px,calc(100dvh-160px-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
+            // Phones leave room for what stands above it, the page's title and in the Training
+            // Grounds their tabs, which grow with the text, and for the game's bars, of which
+            // the lower one is 5rem high, so the window ends in view. Wide windows are as high as the screen,
+            // up to where the list shows five rows of tiles. Shorter screens scroll the page
+            // instead of the list alone. The sector layout shows pages in a dialog, which
+            // leaves some 200px less.
+            hasLoadout
+              ? "[--above:160px] [--least:340px]"
+              : "[--above:calc(100px+11.25rem)] [--least:265px]",
+            // Its layers stay among themselves, below the bars of the game.
+            "relative isolate flex h-[clamp(var(--least),calc(100dvh-var(--above)-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
             FRAME_SURFACE,
           )}
         >
-          <JutsuSheetBackground isCovered={isSheetOpen}>
+          <JutsuSheetBackground isNarrow={isNarrow} isCovered={isSheetOpen}>
             <JutsuHeader
               modes={modes}
               view={view}
@@ -535,7 +549,8 @@ export function JutsuWindow({
                     onClear={view.clearAll}
                   />
                 </div>
-                <JutsuListDrop />
+                {/* In a narrow window the sheet has it. */}
+                {!isNarrow && <JutsuListDrop />}
               </div>
             </div>
 
@@ -549,6 +564,7 @@ export function JutsuWindow({
                 equipped={slotted}
                 count={loadout.equipped?.length}
                 maxEquip={loadout.maxEquip}
+                locks={locks}
                 isOpen={isSheetOpen}
                 onOpen={() => setIsSheetAsked(true)}
               />
@@ -563,7 +579,6 @@ export function JutsuWindow({
             <JutsuLoadoutSheet
               isNarrow={isNarrow}
               isOpen={isSheetOpen}
-              isChoosing={!!choice.row}
               onClose={closeSheet}
             >
               <JutsuActionBar
@@ -589,6 +604,7 @@ export function JutsuWindow({
                     equippedCount={loadout.equipped?.length ?? 0}
                     actions={actions}
                     isDisabled={isBusy}
+                    isInView={!hasSheet || isSheetOpen}
                     canRename={!!titlePlace}
                     onReplace={clearOutcomes}
                   />
@@ -605,8 +621,13 @@ export function JutsuWindow({
           createPortal(
             <>
               {loadoutSelector && (
+                // biome-ignore lint/a11y/noStaticElementInteractions: hears where the focus of the menu in it goes
                 <div
                   inert={!showsLoadout}
+                  onFocus={({ currentTarget, target }) => {
+                    // The opened menu stands elsewhere in the page and keeps it.
+                    if (isSheetOpen && currentTarget.contains(target)) focusSheet();
+                  }}
                   className={cn(
                     "max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden",
                     !showsLoadout && "invisible",

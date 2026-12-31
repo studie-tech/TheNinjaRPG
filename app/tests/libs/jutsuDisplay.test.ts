@@ -710,6 +710,27 @@ describe("comparing two levels", () => {
     ]);
   });
 
+  it("tells the way of a number apart from whether that serves the player", () => {
+    const recoil = makeTag("recoil", {
+      power: 10,
+      powerPerLevel: 1,
+      rounds: 2,
+      target: "SELF",
+    });
+    const ways = [
+      ...compareJutsuEffects(thunderboltSpear, 2, 4),
+      ...compareJutsuEffects(jutsuWith([recoil], "OPPONENT"), 2, 4),
+      ...compareJutsuCosts(thunderboltSpear, 2, 4),
+    ].map(({ way, tone }) => [way, tone]);
+    expect(ways).toEqual([
+      ["up", "better"],
+      ["up", "better"],
+      ["up", "worse"],
+      ["down", "better"],
+      [undefined, undefined],
+    ]);
+  });
+
   it("shows one level alone when there is nothing to compare with", () => {
     const rows = [
       ...compareJutsuEffects(thunderboltSpear, 25, null),

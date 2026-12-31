@@ -157,6 +157,24 @@ describe("what became of a change", () => {
     await waitFor(() => expect(alerts()).toEqual(["Spark: Not now"]));
   });
 
+  it("names a refused jutsu also once it was forgotten elsewhere", async () => {
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.arrangeLoadout"] = () => answer.promise;
+    const queries = await show();
+    press("Equip", await openTile("Gale"));
+    press("Previous jutsu");
+    await act(async () => {
+      server.rows = server.rows.filter(({ jutsuId }) => jutsuId !== "gale");
+      answer.resolve({ success: false, message: "Not now" });
+    });
+    await waitFor(() => expect(alerts()).toEqual(["Gale: Not now"]));
+    await act(async () => void (await queries.refetchQueries()));
+    await waitFor(() =>
+      expect(document.querySelector('[data-jutsu-tile="gale"]')).toBeNull(),
+    );
+    expect(alerts()).toEqual(["Gale: Not now"]);
+  });
+
   it("does not repeat a refusal of another jutsu once the details close", async () => {
     const answer = deferred<{ success: boolean; message: string }>();
     answers["jutsu.arrangeLoadout"] = () => answer.promise;

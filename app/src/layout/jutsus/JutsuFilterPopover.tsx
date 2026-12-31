@@ -87,7 +87,7 @@ export function JutsuFilterPopover({
         (event.currentTarget as HTMLElement | null)?.focus();
       }}
     >
-      <div className={cn(WINDOW_BODY, "pb-[14px]")}>
+      <div className={cn(WINDOW_BODY, "relative pb-[14px]")}>
         <Choices title="What it does" className="grid grid-cols-2 gap-[2px]">
           {JUTSU_EFFECT_GROUPS.map((name) => (
             <Choice

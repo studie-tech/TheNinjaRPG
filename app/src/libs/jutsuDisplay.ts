@@ -108,7 +108,8 @@ export const compareJutsuEffects = (
           from: strength,
           // What does nothing is no better at a higher level.
           to: next && works ? strengthText(next) : null,
-          gain: mark === "Drawback" ? -growth : growth,
+          growth,
+          isLessBetter: mark === "Drawback",
         }),
         key: `${effect.type}-${index}`,
         mark,
@@ -139,7 +140,8 @@ export const compareJutsuCosts = (
         ...compared({
           from: poolCostText(cost),
           to: next === undefined ? null : poolCostText(next),
-          gain: cost - (next ?? cost),
+          growth: (next ?? cost) - cost,
+          isLessBetter: true,
         }),
         key,
         label,
@@ -158,18 +160,19 @@ export const fillJutsuSentence = ({
 export const STRENGTH_PLACE = "{n}";
 
 const compared = ({
-  gain,
+  growth,
+  isLessBetter,
   ...row
 }: Pick<JutsuLevelChange, "from" | "to"> & {
-  /** Positive when the second level is better for the player. */
-  gain: number;
+  /** How much higher the number is at the second level. */
+  growth: number;
+  /** A lower number serves the player. */
+  isLessBetter: boolean;
 }): JutsuLevelChange => {
   const changed = row.to !== null && row.to !== row.from;
-  return {
-    ...row,
-    changed,
-    tone: !changed || gain === 0 ? undefined : gain > 0 ? "better" : "worse",
-  };
+  const way = !changed || growth === 0 ? undefined : growth > 0 ? "up" : "down";
+  const tone = way && ((way === "down") === isLessBetter ? "better" : "worse");
+  return { ...row, changed, way, tone };
 };
 
 const poolCostText = (cost: number) =>
@@ -412,6 +415,8 @@ const battleFacts = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
       (row.power ?? 0) < 100 &&
       "The chance is rolled again with every action, and a miss ends it",
     type === "rob" && "Only in 1v1 combat against a player",
+    // The details name only its rounds, not that the one of the cast comes on top.
+    (type === "summon" || type === "clone") && timingNote(effect, jutsu),
     (type === "summon" || type === "clone") &&
       (type === "summon" && effect.playerControlled
         ? "It has your level, and you control it"
@@ -1082,6 +1087,8 @@ type JutsuLevelChange = {
   to: string | null;
   /** The two values read differently. */
   changed: boolean;
+  /** Where the number goes; undefined while it stays the same. */
+  way: "up" | "down" | undefined;
   /** Whether a change is good for the player. */
   tone: ComparedStat["tone"];
 };

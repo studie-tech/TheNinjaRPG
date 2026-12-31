@@ -1,44 +1,43 @@
 "use client";
 
-import { ChevronUp } from "lucide-react";
+import { ChevronUp, Lock } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef } from "react";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import { useJutsuDrag } from "@/hooks/useJutsuDrag";
-import { resetSheetPull, useSheetPull } from "@/hooks/useSheetPull";
+import { resetSheet, useSheetPull } from "@/hooks/useSheetPull";
 import Image from "@/layout/Image";
 import { THIN_SCROLL } from "@/layout/items/controls";
+import { JutsuListDrop } from "@/layout/jutsus/JutsuDragFollower";
 import { SheetHandle } from "@/layout/SheetHandle";
+import type { JutsuLocks } from "@/libs/jutsuRequirements";
 import { cn } from "@/libs/shadui";
 import { getTabStops } from "@/utils/dom";
 
 /**
- * Where the loadout stands: the foot of a wide window, and in a narrow one a sheet over the
- * list's lower part. That one comes up when it is opened, and for as long as a jutsu is
- * dragged, when the list above it stays in reach; a pull down closes it. The loadout is
- * there all the time, so a drag has its places at once and a dialog opened from it outlives a
- * turned phone.
+ * Where the loadout stands: the foot of a wide window, and in a narrow one a sheet over its
+ * lower part, which on low screens leaves little of the window in view. That one comes up when
+ * it is opened, at its top, and for as long as a jutsu is dragged; a pull down closes it. A
+ * jutsu dragged out of one of its places can be let go anywhere above it. The loadout is there
+ * all the time, so a drag has its places at once and a dialog opened from it outlives a turned
+ * phone.
  */
 export function JutsuLoadoutSheet({
   isNarrow,
   isOpen,
-  isChoosing,
   onClose,
   children,
 }: {
   isNarrow: boolean;
   /** The player opened it, or has to choose a place; only in narrow windows. */
   isOpen: boolean;
-  /** A place is being chosen, whose question takes the focus to the slots. */
-  isChoosing: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const isDragging = useJutsuDrag((drag) => !!drag.jutsuId);
   const isShown = !isNarrow || isOpen || isDragging;
   // A long press on a slot drags its jutsu instead.
-  const pull = useSheetPull({
+  const { sheet, ...pull } = useSheetPull({
     canPull: () => isNarrow && isOpen && !isDragging,
     onClose,
   });
@@ -61,23 +60,15 @@ export function JutsuLoadoutSheet({
 
   const wasOpenRef = useRef(false);
   useEffect(() => {
-    const wasOpen = wasOpenRef.current;
+    if (!sheet || wasOpenRef.current === isOpen) return;
     wasOpenRef.current = isOpen;
-    const panel = panelRef.current;
-    if (!panel || wasOpen === isOpen) return;
-    resetSheetPull(panel);
-    if (isOpen) {
-      if (!isChoosing) panel.focus();
-      return;
-    }
+    resetSheet(sheet);
+    // The question for a place takes the focus on to the slots.
+    if (isOpen) return sheet.focus();
     // Whatever closed it may have taken the focus elsewhere already.
     const active = document.activeElement;
-    if (active !== document.body && !panel.contains(active)) return;
-    panel
-      .closest("[data-jutsu-window]")
-      ?.querySelector<HTMLElement>("[data-jutsu-loadout-line]")
-      ?.focus({ preventScroll: true });
-  }, [isOpen, isChoosing]);
+    if (active === document.body || sheet.contains(active)) focusLoadoutLine(sheet);
+  }, [isOpen, sheet]);
 
   return (
     <div
@@ -95,8 +86,12 @@ export function JutsuLoadoutSheet({
           className="animate-in fade-in-0 pointer-events-auto absolute inset-0 bg-black/60 motion-reduce:animate-none"
         />
       )}
+      {isNarrow && (
+        <div className="relative min-h-0 flex-1">
+          <JutsuListDrop />
+        </div>
+      )}
       <div
-        ref={panelRef}
         {...pull}
         {...(isOpen && {
           role: "dialog",
@@ -107,8 +102,9 @@ export function JutsuLoadoutSheet({
         style={{ visibility: isShown ? undefined : "hidden" }}
         className={cn(
           isNarrow &&
-            // Its first line starts below the handle.
-            "bg-card text-card-foreground pointer-events-auto relative max-h-[calc(100%-56px)] overflow-y-auto overscroll-contain rounded-t-[18px] pt-[8px] shadow-[0_-8px_30px_rgb(0_0_0/0.35)] outline-none",
+            // The sector layout has a limit of its own for the dialogs of the page. What the
+            // focus goes to stays clear of the first row, which does not scroll.
+            "bg-card text-card-foreground pointer-events-auto relative max-h-[calc(100%-56px)]! scroll-pt-[72px] overflow-y-auto overscroll-contain rounded-t-[18px] shadow-[0_-8px_30px_rgb(0_0_0/0.35)] outline-none",
           isNarrow && THIN_SCROLL,
           // Without a transition it is visible, and can take the focus, from the first moment.
           isNarrow &&
@@ -116,27 +112,46 @@ export function JutsuLoadoutSheet({
             "animate-in slide-in-from-bottom-8 fade-in-0 transition-none duration-150 motion-reduce:animate-none",
         )}
       >
-        {isNarrow && <SheetHandle />}
+        {isNarrow && (
+          <div data-sheet-head className="sticky top-0 z-20">
+            <SheetHandle />
+          </div>
+        )}
         {children}
       </div>
     </div>
   );
 }
 
+/** Gives the focus to the line that stands for the closed sheet, from anywhere in its window. */
+export const focusLoadoutLine = (inside: HTMLElement | null) =>
+  inside
+    ?.closest("[data-jutsu-window]")
+    ?.querySelector<HTMLElement>("[data-jutsu-loadout-line]")
+    ?.focus({ preventScroll: true });
+
 /**
  * Everything of the window beside the loadout. An open sheet takes it out of reach, except
- * while a jutsu is dragged out of it onto the list.
+ * while a jutsu is dragged. What a narrow window still shows of it above the sheet, with or
+ * without a part of the list, takes a jutsu out of the loadout.
  */
 export function JutsuSheetBackground({
+  isNarrow,
   isCovered,
   children,
 }: {
+  isNarrow: boolean;
   isCovered: boolean;
   children: React.ReactNode;
 }) {
   const isDragging = useJutsuDrag((drag) => !!drag.jutsuId);
+  const isFromSlot = useJutsuDrag((drag) => drag.from === "slot");
   return (
-    <div inert={isCovered && !isDragging} className="flex min-h-0 flex-1 flex-col">
+    <div
+      inert={isCovered && !isDragging}
+      data-jutsu-list-area={isNarrow && isFromSlot ? "" : undefined}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       {children}
     </div>
   );
@@ -147,6 +162,7 @@ export function JutsuLoadoutLine({
   equipped,
   count,
   maxEquip,
+  locks,
   isOpen,
   onOpen,
 }: {
@@ -155,9 +171,17 @@ export function JutsuLoadoutLine({
   /** How many places are taken; undefined until that is known. */
   count: number | undefined;
   maxEquip: number;
+  /** What cannot be used now; undefined until that is known. */
+  locks: JutsuLocks | undefined;
   isOpen: boolean;
   onOpen: () => void;
 }) {
+  const lockedCount = equipped.filter(({ jutsuId }) => locks?.has(jutsuId)).length;
+  const name = [
+    "Loadout",
+    count !== undefined && `${count} of ${maxEquip} equipped`,
+    lockedCount > 0 && `${lockedCount} cannot be used now`,
+  ];
   return (
     <button
       type="button"
@@ -165,16 +189,21 @@ export function JutsuLoadoutLine({
       data-jutsu-loadout-line
       aria-haspopup="dialog"
       aria-expanded={isOpen}
-      aria-label={
-        count === undefined ? "Loadout" : `Loadout, ${count} of ${maxEquip} equipped`
-      }
+      aria-label={name.filter(Boolean).join(", ")}
       onClick={onOpen}
       className="text-scaled-13/18 flex h-[54px] w-full shrink-0 cursor-pointer items-center gap-[10px] border-t border-current/15 px-[12px] text-left font-bold outline-none hover:bg-current/5 focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
     >
-      <span className="tabular-nums">
+      <span className="shrink-0 whitespace-nowrap tabular-nums">
         {count === undefined ? "Loadout" : `${count}/${maxEquip} equipped`}
       </span>
-      <span className="ml-auto flex">
+      {lockedCount > 0 && (
+        <span className="flex shrink-0 items-center gap-[3px] tabular-nums">
+          <Lock className="h-[15px] w-[15px] shrink-0" aria-hidden />
+          {lockedCount}
+        </span>
+      )}
+      {/* One that does not fit beside the words goes to a second row, out of view. */}
+      <span className="flex h-[32px] min-w-0 flex-1 flex-wrap justify-end overflow-hidden">
         {equipped.slice(0, LINE_PICTURES).map(({ jutsuId, jutsu }) => (
           <Image
             key={jutsuId}
@@ -182,7 +211,10 @@ export function JutsuLoadoutLine({
             alt=""
             width={96}
             height={96}
-            className="bg-muted border-card -ml-[8px] h-[32px] w-[32px] rounded-[8px] border-2 object-cover first:ml-0"
+            className={cn(
+              "bg-muted border-card -ml-[8px] h-[32px] w-[32px] rounded-[8px] border-2 object-cover first:ml-0",
+              locks?.has(jutsuId) && "grayscale",
+            )}
           />
         ))}
       </span>
@@ -191,5 +223,5 @@ export function JutsuLoadoutLine({
   );
 }
 
-/** How many pictures the line has room for. */
+/** How many pictures the line shows at most. */
 const LINE_PICTURES = 6;
