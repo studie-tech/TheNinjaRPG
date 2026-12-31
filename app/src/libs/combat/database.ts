@@ -351,6 +351,14 @@ export const updateBattle = async (
       return null;
     }
   } else {
+    // Reserve an early exit's share alongside leftBattle in the same version claim.
+    if (
+      result &&
+      user &&
+      newBattle.battleType === "RAID" &&
+      newBattle.extraState.raidQuestId
+    )
+      user.raidDamageShare = getRaidDamageShare(newBattle, userId);
     newBattle.version = Math.max(newBattle.version, fetchedVersion + 1);
     const updateBattleState = (database: DrizzleClient) =>
       updateBattleForUpdateBattleState(
@@ -1276,61 +1284,43 @@ export const updateVillageAnbuClan = async (
   ]);
 };
 
-/**
- * Update raid boss progress and participation records after a RAID battle ends.
- * Handles boss HP reduction, damage tracking per player, and defeat notifications.
- *
- * Protection against duplicate processing:
- * 1. Each user deducts only their share of damage (totalDamage / numAttackers)
- * 2. battleCount is the optimistic lock: first battle inserts, later battles
- *    UPDATE only while battleCount still equals the start-of-battle value
- * 3. A duplicate unique key or a missed battleCount UPDATE skips HP and inbox writes
- * 4. This ensures each user's damage is only counted once, regardless of how
- *    many times their endpoint is called
- */
+/** Divide outstanding whole points in roster order, including any last HP below team size. */
+const getRaidDamageShare = (battle: CompleteBattle, userId: string) => {
+  const attackers = battle.usersState.filter((u) => !u.isAi && !u.isSummon);
+  const reserved = attackers.find((u) => u.userId === userId)?.raidDamageShare;
+  if (reserved !== undefined) return reserved;
+
+  const pending = attackers.filter((u) => u.raidDamageShare === undefined);
+  const index = pending.findIndex((u) => u.userId === userId);
+  const boss = battle.usersState.find((u) => u.isAi && !u.isSummon);
+  const initialHp = battle.extraState.raidInitialBossHp ?? 0;
+  if (!boss || index < 0 || initialHp <= 0) return 0;
+
+  // Cap HP loss by all attackers' damage so a boss forfeit cannot grant damage.
+  const hpLost = Math.max(0, initialHp - Math.max(0, boss.curHealth));
+  const attackerDamage = attackers.reduce((sum, u) => sum + (u.damageDealt ?? 0), 0);
+  const totalDamage = Math.floor(Math.min(hpLost, attackerDamage));
+  const allocated = attackers.reduce((sum, u) => sum + (u.raidDamageShare ?? 0), 0);
+  const remaining = Math.max(0, totalDamage - allocated);
+  return (
+    Math.floor(remaining / pending.length) +
+    (index < remaining % pending.length ? 1 : 0)
+  );
+};
+
+/** Claim one fighter's raid damage before reducing shared boss HP and notifying them. */
 export const updateRaidProgress = async (
   client: DrizzleClient,
   curBattle: CompleteBattle,
   userId: string,
 ) => {
-  // Guard: Only process RAID battles with a raid quest ID
   if (curBattle.battleType !== "RAID" || !curBattle.extraState.raidQuestId) {
     return;
   }
 
   const raidQuestId = curBattle.extraState.raidQuestId;
-  const raidInitialBossHp = curBattle.extraState.raidInitialBossHp ?? 0;
-
-  // Find the boss in the battle state (exclude summons, which also have isAi=true)
-  const boss = curBattle.usersState.find((u) => u.isAi && !u.isSummon);
-
-  const attackers = curBattle.usersState.filter((u) => !u.isAi && !u.isSummon);
-  const attackerIndex = attackers.findIndex((u) => u.userId === userId);
-
-  if (!boss || attackerIndex < 0 || raidInitialBossHp <= 0) {
-    return;
-  }
-
-  // Calculate total damage dealt to the boss this battle, capped by the damage the
-  // attackers were actually credited with so that an HP loss not caused by them
-  // (e.g. an AI give-up or forfeit) can never be counted as raid damage
-  const hpLost = Math.max(0, raidInitialBossHp - Math.max(0, boss.curHealth));
-  const attackerDamage = attackers.reduce((sum, u) => sum + (u.damageDealt ?? 0), 0);
-  const totalDamage = Math.floor(Math.min(hpLost, attackerDamage));
-
-  // Only record damage if it's positive
-  if (totalDamage <= 0) {
-    return;
-  }
-
-  // Assign each remaining whole point once in battle roster order. Independent
-  // teammate claims must account for the last HP even when it is below team size.
-  const remainder = totalDamage % attackers.length;
-  const userDamage =
-    Math.floor(totalDamage / attackers.length) + (attackerIndex < remainder ? 1 : 0);
-  if (userDamage <= 0) {
-    return;
-  }
+  const userDamage = getRaidDamageShare(curBattle, userId);
+  if (userDamage <= 0) return;
 
   // Get the battleCount at the start of this battle (0 if user hasn't participated before)
   const startBattleCount = curBattle.extraState.raidStartBattleCount?.[userId] ?? 0;

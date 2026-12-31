@@ -290,6 +290,8 @@ export type CombatUserFields = {
   fledBattle: boolean;
   /** This participant reserved the village/side's PvP mission credit at settlement. */
   villageMissionPvpCredited?: boolean;
+  /** Damage reserved on an early raid exit. Zero also removes this fighter from later splits. */
+  raidDamageShare?: number;
   moneyStolen: number;
   allyVillage: boolean;
   /** One entry per successful action, including repeated casts; serialized for end-of-battle quest progress. */

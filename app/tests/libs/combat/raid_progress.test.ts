@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { notification, quest, raidParticipation, userData } from "@/drizzle/schema";
-import { updateRaidProgress } from "@/libs/combat/database";
+import {
+  battle as battleTable,
+  notification,
+  quest,
+  raidParticipation,
+  userData,
+} from "@/drizzle/schema";
+import { updateBattle, updateRaidProgress } from "@/libs/combat/database";
+import { calcBattleResult } from "@/libs/combat/settlement";
 import type { CompleteBattle } from "@/libs/combat/types";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 import { insertQuests, insertUsers } from "../../setup/factories";
@@ -99,6 +106,9 @@ const createRaidProgressClient = ({
     return { rowsAffected: 1 };
   });
 
+  const saveBattle = vi.fn((_row: Pick<CompleteBattle, "usersState">) => ({
+    where: async () => ({ rowsAffected: 1 }),
+  }));
   const client = {
     insert: vi.fn((table: unknown) => {
       if (table === raidParticipation) {
@@ -112,6 +122,7 @@ const createRaidProgressClient = ({
       throw new Error("unexpected insert");
     }),
     update: vi.fn((table: unknown) => {
+      if (table === battleTable) return { set: saveBattle };
       if (table === raidParticipation) {
         return { set: vi.fn().mockReturnValue({ where: claimUpdateWhere }) };
       }
@@ -136,6 +147,7 @@ const createRaidProgressClient = ({
     findFirst,
     notificationValues,
     participationValues,
+    saveBattle,
   };
 };
 
@@ -276,6 +288,44 @@ describe("updateRaidProgress", () => {
           }),
         );
       expect(calls.filter((call) => call === "hp")).toHaveLength(hp > 1 ? 2 : 1);
+    },
+  );
+
+  it.each([
+    { hp: 100, openingDamage: 20, earlyShare: 10 },
+    { hp: 1, openingDamage: 0, earlyShare: 0 },
+  ])(
+    "accounts for all $hp HP after an early knockout",
+    async ({ hp, openingDamage, earlyShare }) => {
+      const { client, participationValues, saveBattle } = createRaidProgressClient({
+        bossHpAfterDecrement: hp - earlyShare,
+      });
+      const battle = raidBattle({
+        raidInitialBossHp: hp,
+        bossHealth: hp - openingDamage,
+        extraUsers: [makeBattleUser("teammate", { isAi: false, isSummon: false })],
+      });
+      battle.version = 1;
+      battle.usersState[0]!.curHealth = 0;
+      battle.usersState[1]!.direction = "left";
+      const result = calcBattleResult(battle, USER_ID, []);
+      expect(result).not.toBeNull();
+      const claim = await updateBattle(client, result, USER_ID, battle, battle.version);
+      expect(claim?.battleOver).toBe(false);
+      const saved = structuredClone(saveBattle.mock.calls[0]![0].usersState);
+      await updateRaidProgress(client, battle, USER_ID);
+      if (earlyShare)
+        expect(participationValues).toHaveBeenCalledWith(
+          expect.objectContaining({ userId: USER_ID, damageDealt: earlyShare }),
+        );
+      else expect(participationValues).not.toHaveBeenCalled();
+
+      saved[1]!.curHealth = 0;
+      saved[2]!.damageDealt = hp - openingDamage;
+      await updateRaidProgress(client, { ...battle, usersState: saved }, "teammate");
+      expect(participationValues).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: "teammate", damageDealt: hp - earlyShare }),
+      );
     },
   );
 
