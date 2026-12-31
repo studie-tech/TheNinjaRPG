@@ -3930,6 +3930,7 @@ const Sector = (props: SectorProps) => {
       <div
         data-sector-corner-actions
         data-map-hud=""
+        inert={dialogueActive}
         className="pointer-events-none absolute right-3 bottom-3 z-20 flex max-w-(--sector-actions-width) flex-col items-end gap-2 sm:right-4 sm:bottom-4"
       >
         {delivery &&
