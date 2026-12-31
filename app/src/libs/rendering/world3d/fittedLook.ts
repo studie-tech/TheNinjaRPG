@@ -255,7 +255,11 @@ const loadFittedLook = async (
   const variant = attachments?.length
     ? fittedOutfitVariant({ body, hair: choice, parts: slots }, attachments)
     : undefined;
+  const uniform: Partial<Record<FittedPart, ModelMediaReference>> | undefined =
+    variant?.courier ? references[detail].male.variants.courier : undefined;
   const parts = slots.map((slot) => {
+    const fitted = uniform?.[slot];
+    if (fitted) return acquireModelMedia(fitted);
     // The fitted cut omits hardware or sleeves covered by the equipped item.
     if (variant?.hair === "academy" && slot === "tactical-cuirass")
       return acquireModelMedia(references[detail].female.variants.academyCollar);
@@ -357,12 +361,17 @@ const loadFittedLook = async (
     }
     return [{ style, lease: acquireModelMedia(file) }];
   });
+  // The courier helm includes its own jaw guard. Keep the mask in the loadout
+  // for stance selection without drawing a second surface under the visor.
+  const equipmentSlots = variant?.courier
+    ? attachments?.filter(({ profile }) => profile !== "mask")
+    : attachments;
   // The Academy wrap shares the ponytail's skin so it can flex from jaw to collar.
   const props =
     drape === "academy"
       ? []
-      : (attachments?.map((choice) =>
-          acquireFittedAttachment(choice, body, detail, variant?.mount),
+      : (equipmentSlots?.map((choice) =>
+          acquireFittedAttachment(choice, body, detail, variant),
         ) ?? []);
   // The thrown blade and its waist holster share one model file and dye channels.
   const dagger = attachments?.find(
@@ -2158,7 +2167,7 @@ const loadFittedLook = async (
       layers,
       dyes,
       patches,
-      face,
+      variant?.courier ? { ...face, visor: true } : face,
       detail,
       initial,
       {

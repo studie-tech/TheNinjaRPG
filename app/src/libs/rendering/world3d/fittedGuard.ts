@@ -1051,6 +1051,7 @@ export type FittedOutfitVariant = {
     | "platedScarf"
     | "cowlBlade";
   recoil?: boolean;
+  courier?: boolean;
 };
 
 const matchesLayers = (
@@ -1123,7 +1124,11 @@ export const fittedOutfitVariant = (
       parts.includes("lacquer-pauldrons") &&
       parts.includes("scarf")
     )
-      return { mount: "platedScarf", recoil: true };
+      return {
+        mount: "platedScarf",
+        recoil: true,
+        courier: matchesCarrier(courierGuard[1], wardrobe, items),
+      };
     if (items.some((item) => item.socket === "Head" && item.profile === "field-cowl")) {
       if (key === scribe || key === mantleScarf) return { recoil: true };
       if (key === cowlKatana) return { mount: "mantleBlade", recoil: true };
@@ -2111,6 +2116,21 @@ const fieldGuards: [string, CarrierFit][] = [
   ]),
 ];
 
+const courierGuard = fieldGuard(
+  [
+    "shoes-eee79e3fc1",
+    "panelled-field-trousers",
+    "belt",
+    "tunic-26461ceca3",
+    "lacquer-pauldrons",
+    "scarf",
+    "gloves",
+  ],
+  null,
+  ["headwear-85d99e4047", "mask"],
+  pairedScarf,
+);
+
 const bladeGuards: [string, CarrierFit][] = [
   [
     kit("Spine2:solstice-wheel"),
@@ -2594,20 +2614,7 @@ const bladeGuards: [string, CarrierFit][] = [
     ["headwear-85d99e4047"],
     kit("RightStow:sword"),
   ),
-  fieldGuard(
-    [
-      "shoes-eee79e3fc1",
-      "panelled-field-trousers",
-      "belt",
-      "tunic-26461ceca3",
-      "lacquer-pauldrons",
-      "scarf",
-      "gloves",
-    ],
-    null,
-    ["headwear-85d99e4047", "mask"],
-    pairedScarf,
-  ),
+  courierGuard,
   fieldGuard(
     [
       "field-wrap-trousers",

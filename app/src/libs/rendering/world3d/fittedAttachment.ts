@@ -858,11 +858,15 @@ export const acquireFittedAttachment = (
   choice: FittedAttachment,
   body: CharacterBody,
   detail: CharacterModelDetail,
-  mount?: FittedOutfitVariant["mount"],
+  variant?: FittedOutfitVariant,
 ) => {
   const item = items[choice.profile];
   const media =
-    mount === "armouredScarf" && "armoured" in item ? item.armoured : item.media;
+    variant?.courier && "courier" in item
+      ? item.courier
+      : variant?.mount === "armouredScarf" && "armoured" in item
+        ? item.armoured
+        : item.media;
   const name =
     "stowedName" in item &&
     (choice.socket === "LeftStow" ||

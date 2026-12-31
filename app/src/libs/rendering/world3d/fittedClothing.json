@@ -439,6 +439,32 @@
             "bytes": 150069,
             "decodedBytes": 252024
           }
+        },
+        "courier": {
+          "belt": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zrFGGw6bo95WClq4K0wxZUmJcvThgdVenO3",
+            "sha256": "3f6c0a3641f721499d5645f7772ae24eef75bb5c4d57efb2d135a70512e29185",
+            "bytes": 17082,
+            "decodedBytes": 45704
+          },
+          "scarf": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHVew3HQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+            "sha256": "0e11b990dc345a46c4e3a64580ad5fb32d02da668f99c9d22023e00d62006191",
+            "bytes": 47800,
+            "decodedBytes": 63396
+          },
+          "tunic-26461ceca3": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwmQL8xT2j854CWbaITZyegfXimvd7s16cO0h",
+            "sha256": "4dd685256df6524eadd8c75fed1b4f5c16e942d05775b1793de976f7dabe206d",
+            "bytes": 171499,
+            "decodedBytes": 194608
+          },
+          "lacquer-pauldrons": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJC7WxFR26OYrIJuNP1pvSyz29edFtKbngjRcA",
+            "sha256": "31556f8012826286bc04f143693d3d572567150bb156e43cca05041863e34fd9",
+            "bytes": 17967,
+            "decodedBytes": 44284
+          }
         }
       },
       "armarmour": {
@@ -2873,6 +2899,32 @@
             "bytes": 78391,
             "decodedBytes": 131984
           }
+        },
+        "courier": {
+          "belt": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqFmaYAdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+            "sha256": "c8f883e1b847e727ff4e0e509042ed4871970428bd3c5833283ec63c2220aeb9",
+            "bytes": 10062,
+            "decodedBytes": 29584
+          },
+          "scarf": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qVtHfF797jl4ubX8xrRqTZasyMp2WA5eLGU",
+            "sha256": "fbf40fa36ba96f0de9bdeb7fdc8bf6934a0cbcf225af468d669636c56f2fdce0",
+            "bytes": 28789,
+            "decodedBytes": 41928
+          },
+          "tunic-26461ceca3": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkuN8tq3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
+            "sha256": "7e31cebc6ff2fcc7682f29a6d09f3aa0e8bad39ca8ab0f3da2d4e560e71f54fb",
+            "bytes": 78419,
+            "decodedBytes": 89156
+          },
+          "lacquer-pauldrons": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFHJhjAG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+            "sha256": "cd0f15d015d4fc446c7a1a3848bf665fa189ddeac6e4f4915e3e55d36b9182c2",
+            "bytes": 9702,
+            "decodedBytes": 26124
+          }
         }
       },
       "armarmour": {
@@ -5282,6 +5334,32 @@
             "sha256": "6952a917068b772b6aabae3755c9ffd92a3545952cb514ba0ba81549bc151859",
             "bytes": 32551,
             "decodedBytes": 57536
+          }
+        },
+        "courier": {
+          "belt": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ20Y2DonMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+            "sha256": "c6645265eaf36d6cd5eb9e4cb98b2a52cde69cef6689fcd2bc80fdbc3c14f244",
+            "bytes": 5494,
+            "decodedBytes": 18656
+          },
+          "scarf": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpZnfJOdkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
+            "sha256": "83fa73f434914fadac99f3f49c2c3240d6cc73e9e2b7ee256b55609f662825c2",
+            "bytes": 13251,
+            "decodedBytes": 23424
+          },
+          "tunic-26461ceca3": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuddlx8CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+            "sha256": "a629644d61eea5fe34964630bb0f656b1aac54df975309b9f2264abcad38dac8",
+            "bytes": 38434,
+            "decodedBytes": 47764
+          },
+          "lacquer-pauldrons": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoYGhCrXZ9MPZpHJ7VliuEWDfATdxhv62SXnm",
+            "sha256": "5d483fe74619512c1c5f7d121fab20aab21cfbf95291b0599acb7d7c4ce89e00",
+            "bytes": 5616,
+            "decodedBytes": 18436
           }
         }
       },

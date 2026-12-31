@@ -20,7 +20,7 @@ const contours = {
   },
 } as const;
 type Contour = readonly [number, number, number, number];
-export type FittedFace = { body: CharacterBody; contour: Contour };
+export type FittedFace = { body: CharacterBody; contour: Contour; visor?: boolean };
 
 /** Select the head surface and colours for the active body. */
 export const wornFittedFace = ({
@@ -39,7 +39,7 @@ const step = MathUtils.smoothstep;
  * the same coordinates as the skin, so its fit follows the selected contour. */
 export const applyFittedFace = (
   geometry: BufferGeometry,
-  { body, contour }: FittedFace,
+  { body, contour, visor }: FittedFace,
   count: number,
   toBody?: Matrix4,
 ) => {
@@ -49,6 +49,8 @@ export const applyFittedFace = (
   const fromBody = toBody?.clone().invert();
   const position = geometry.getAttribute("position");
   const normal = geometry.getAttribute("normal");
+  // Bake the brow shadow into the wearer's private face colours once per fit.
+  const shadow = visor && !toBody ? geometry.getAttribute("color") : undefined;
   const shape = (v: Vector3) => {
     if (toBody) v.applyMatrix4(toBody);
     const x = v.x * height,
@@ -105,6 +107,10 @@ export const applyFittedFace = (
     if (!toBody && original.y < 0.84) continue;
     if (!shape(point.copy(original))) continue;
     position.setXYZ(i, point.x, point.y, point.z);
+    if (shadow) {
+      const light = 0.14 + 0.36 * MathUtils.clamp((0.935 - point.y) * 80, 0, 1);
+      shadow.setXYZ(i, light, light * 0.88, light * 0.77);
+    }
     if (!normal) continue;
     // Transport the authored normal with two local tangents. Recomputing normals
     // from the triangle index would expose UV splits on the chin and cheeks.

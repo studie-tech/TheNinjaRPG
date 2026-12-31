@@ -42,6 +42,7 @@ import { fittedOutfitVariant } from "@/libs/rendering/world3d/fittedGuard";
 import { wornFittedHair } from "@/libs/rendering/world3d/fittedHair";
 import * as fittedPaint from "@/libs/rendering/world3d/fittedPaintClient";
 import { foxTailPants, foxTailShorts } from "@/libs/rendering/world3d/foxEquipment";
+import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 
 import { facialHairStyleProfiles, hairStyleProfiles } from "@/validators/register";
 
@@ -525,6 +526,30 @@ it("requires the full scarf and stow combination to clear the guard", () => {
     expect(fittedPortraitClip(action, [scarf, spear])).toBeUndefined();
     expect(fittedPortraitClip(action, [scarf])).toBeUndefined();
   }
+});
+
+it("fits the courier visor only on the complete masked uniform", () => {
+  const courier = worldNpcAppearances.find(({ files }) =>
+    files.includes("ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp"),
+  );
+  if (!courier) throw new Error("Missing courier appearance");
+  const equipment = {
+    category: "equipment" as const,
+    replacesBodyParts: [],
+    defaultColor: "gray",
+    defaultEyes: "blue",
+  };
+  const look = fittedAppearance(courier.appearance, {
+    designs: {
+      "trousers-dc67cb83f6": { ...equipment, replacementSlots: ["legs"] },
+      "shoes-eee79e3fc1": { ...equipment, replacementSlots: ["feet"] },
+    },
+  });
+  expect(fittedOutfitVariant(look, look.attachments)?.courier).toBe(true);
+  const uncovered = look.attachments.filter(({ profile }) => profile !== "mask");
+  const variant = fittedOutfitVariant(look, uncovered);
+  expect(variant?.mount).toBe("platedScarf");
+  expect(variant?.courier).toBe(false);
 });
 
 it("keeps the armoured scarf specific to its mask and shoulder plates", () => {

@@ -4997,6 +4997,26 @@
       "402": 370,
       "500": 234,
       "772": 370
+    },
+    "courier": {
+      "full": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJo0sz65Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "sha256": "d88982a79f812172409c94a46cde9b23dd965fe5293b062f2d999831582fbb4c",
+        "bytes": 7979,
+        "decodedBytes": 21316
+      },
+      "medium": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeAbtO2yV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "sha256": "08dd8f20170ce8a43bfb1d1be4f523ecc4a775d4e8c5501c9c3b0b87a1ab06e7",
+        "bytes": 5814,
+        "decodedBytes": 14428
+      },
+      "distant": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWLPt9UXvszvj71yaSYC0MDOmbko5q9JAGuLH",
+        "sha256": "455dcb769043db7246cab85e84795c0dacb0e7da86d5940f637a7943ea6ba22d",
+        "bytes": 3700,
+        "decodedBytes": 8736
+      }
     }
   },
   "wayfinder-compass-spike-kit": {
@@ -7419,6 +7439,26 @@
         "bytes": 1712,
         "decodedBytes": 2988
       }
+    },
+    "courier": {
+      "full": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVYmMndF2veAXohUuE59nTQHRJIYjtiG18aF4",
+        "sha256": "5aa234e254a56a3d5ffad2114b03b156732618b0cd55beb3e88467ae18bd9e96",
+        "bytes": 7450,
+        "decodedBytes": 12716
+      },
+      "medium": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0kbTLAgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+        "sha256": "c99440f3bf30a08f8119793b606731cf577684c60354dc0b5d40b46dea860c2b",
+        "bytes": 4576,
+        "decodedBytes": 8316
+      },
+      "distant": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJghKzMLcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+        "sha256": "c76467ebde670871d9dfddab04b1bb197a9aff36112d93bb8cd260a4978208c3",
+        "bytes": 2121,
+        "decodedBytes": 3268
+      }
     }
   },
   "ridged-guard-visor": {
@@ -7758,6 +7798,26 @@
             1.0881169590643276
           ]
         }
+      }
+    },
+    "courier": {
+      "full": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQHqIYSjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "sha256": "d79b1dd0111dfb4cd35a9924d476145f63ed8da91c4420113ad8f6173687347f",
+        "bytes": 20550,
+        "decodedBytes": 40344
+      },
+      "medium": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5TSOYU797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+        "sha256": "4e4d9d15c71cfb24524ac837fd05b867faab7e8d9f8dc9db7eaebc9a658897aa",
+        "bytes": 9701,
+        "decodedBytes": 18004
+      },
+      "distant": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJME7eu4tsO4cexqW2RDgkE3zZbNXSFGitmnar",
+        "sha256": "8dc9c6cc22538f723e4e9a240c03b11267af69655f47944f8d73587634029ba8",
+        "bytes": 5793,
+        "decodedBytes": 10832
       }
     }
   },
