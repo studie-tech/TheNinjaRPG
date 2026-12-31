@@ -191,12 +191,10 @@ import {
   selectSageModeForResolveRewardChoiceDisplays,
   selectTitleForResolveRewardChoiceDisplays,
   updateQuestForUpdate,
-  updateQuestHistoryForAbandon,
   updateQuestHistoryForClaimRewardChoice,
   updateQuestHistoryForClaimRewardChoice2,
   updateQuestHistoryForUpdate,
   updateQuestHistoryForUpdate2,
-  updateUserDataForAbandon,
   updateUserQuestData,
 } from "@/queries/quests";
 import { fetchSectorVillage } from "@/queries/village";
@@ -899,45 +897,16 @@ export const questsRouter = createTRPCRouter({
         return errorResponse(
           "Finish or flee your current battle before abandoning this run.",
         );
-      // Derived
+      // Every abandonment replaces the full tracker list. Guard the account and close
+      // the attempt together so a concurrent field timer cannot be lost or restored.
       const trackers = user.questData?.filter((q) => q.id !== input.id) ?? [];
       const questData = filterQuestTrackersForDbPersist(trackers, user);
-      // Hunting, gathering and isolated attempts also hold account state, so abandoning
-      // them takes the same joined release as a managed run.
-      const managedRun =
-        isManagedQuestRun({
-          questType: current.questType,
-          content: current.quest.content,
-        }) ||
-        current.questType === "hunting" ||
-        current.questType === "gathering" ||
-        current.isolated;
       const now = new Date();
-      if (managedRun) {
-        // Drizzle has no multi-table UPDATE builder. One joined write releases the run
-        // and its account/NPC state together; a combat or snapshot race changes neither.
-        const result = await retryOnDeadlock(() =>
-          executeResultForAbandon(
-            ctx.drizzle,
-            user,
-            now,
-            questData,
-            input,
-            ctx,
-            current,
-          ),
-        );
-        // MySQL counts both changed tables, so a successful joined claim can affect two rows.
-        if (result.rowsAffected === 0)
-          return errorResponse(
-            "The run changed or entered combat. Finish or flee the battle, then try again.",
-          );
-      } else {
-        await Promise.all([
-          updateQuestHistoryForAbandon(ctx.drizzle, current, now),
-          updateUserDataForAbandon(ctx.drizzle, questData, input, ctx, now),
-        ]);
-      }
+      const result = await retryOnDeadlock(() =>
+        executeResultForAbandon(ctx.drizzle, user, now, questData, input, ctx, current),
+      );
+      if (result.rowsAffected === 0)
+        return errorResponse("Your quest or status changed. Please try again.");
       const canProject =
         snapshot.requiresProgressionRefresh === false &&
         !current.quest.teamEnabled &&
@@ -946,9 +915,7 @@ export const questsRouter = createTRPCRouter({
       Object.assign(user, {
         questData: trackers,
         questFinishAt: now,
-        ...(managedRun
-          ? { updatedAt: getNextUserSnapshotAt(user.updatedAt, now) }
-          : {}),
+        updatedAt: getNextUserSnapshotAt(user.updatedAt, now),
         ...(user.activeNpcQuestId === input.id ? { activeNpcQuestId: null } : {}),
         userQuests: user.userQuests.filter((entry) => entry.id !== current.id),
       });

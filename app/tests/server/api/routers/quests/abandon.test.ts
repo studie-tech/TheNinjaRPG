@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import type { SQL } from "drizzle-orm";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { questsRouter } from "@/server/api/routers/quests";
 import type { DrizzleClient } from "@/server/db";
 import { resetServerModuleStubs, stubProfile } from "../../../../setup/serverModules";
@@ -16,6 +18,9 @@ describe("quest abandonment", () => {
           userId: "hero",
           role: "USER",
           status: "AWAKE",
+          updatedAt: new Date(),
+          maxEnergy: 100,
+          regeneration: 0,
           userQuests: [
             {
               id: "attempt",
@@ -29,22 +34,16 @@ describe("quest abandonment", () => {
           questData: [{ id: "contract", goals: [] }, otherTracker],
         },
       })) as never);
-      const where = vi.fn().mockResolvedValue({ rowsAffected: 1 });
-      const set = vi.fn((_value: Record<string, unknown>) => ({ where }));
-      const update = vi.fn(() => ({ set }));
+      const execute = vi.fn(async (_query: SQL) => ({ rowsAffected: 2 }));
       const result = await callerForDatabase(questsRouter, "hero", {
-        update,
+        execute,
       } as unknown as DrizzleClient).abandon({ id: "contract" });
 
       expect(result).toEqual({ success: true, message: "Quest abandoned" });
-      expect(update).toHaveBeenCalledTimes(2);
-      expect(set).toHaveBeenCalledWith({ completed: 0, endAt: expect.any(Date) });
-      expect(set).toHaveBeenCalledWith(
-        expect.objectContaining({
-          questData: [otherTracker],
-          questFinishAt: expect.any(Date),
-        }),
-      );
+      expect(execute).toHaveBeenCalledTimes(1);
+      const { params } = new MySqlDialect().sqlToQuery(execute.mock.calls[0]![0]);
+      expect(params).toContain(JSON.stringify([otherTracker]));
+      expect(params).toContain("attempt");
     },
   );
 
@@ -59,6 +58,9 @@ describe("quest abandonment", () => {
           userId: "hero",
           role,
           status: "AWAKE",
+          updatedAt: new Date(),
+          maxEnergy: 100,
+          regeneration: 0,
           userQuests: [
             {
               id: "attempt",
@@ -72,10 +74,9 @@ describe("quest abandonment", () => {
           questData: [{ id: "contract", goals: [] }],
         },
       })) as never);
-      const where = vi.fn().mockResolvedValue({ rowsAffected: 1 });
-      const update = vi.fn(() => ({ set: () => ({ where }) }));
+      const execute = vi.fn().mockResolvedValue({ rowsAffected: 2 });
       const result = await callerForDatabase(questsRouter, "hero", {
-        update,
+        execute,
       } as unknown as DrizzleClient).abandon({ id: "contract" });
 
       expect(result).toEqual(
@@ -83,7 +84,7 @@ describe("quest abandonment", () => {
           ? { success: true, message: "Quest abandoned" }
           : { success: false, message: "Cannot abandon anbu quest type." },
       );
-      expect(update).toHaveBeenCalledTimes(allowed ? 2 : 0);
+      expect(execute).toHaveBeenCalledTimes(allowed ? 1 : 0);
     },
   );
 });

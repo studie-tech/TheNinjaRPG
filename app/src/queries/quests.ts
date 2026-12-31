@@ -519,7 +519,7 @@ export const selectQuestForStartRandom = (
       ),
     );
 
-/** Execute the database statement for `abandon`. */
+/** Drizzle lacks a multi-table UPDATE builder for closing an attempt and releasing its account state. */
 export const executeResultForAbandon = (
   client: Pick<DrizzleClient, "execute">,
   user: Parameters<typeof userRegenerationGainSql>[0] &
@@ -550,43 +550,6 @@ export const executeResultForAbandon = (
               AND ${questHistory.endAt} IS NULL
               AND ${questHistory.completed} = 0
           `);
-
-/**
- * Build the `questHistory` update for `abandon`, setting `completed` and `endAt`,
- * using predicates on `id`, `endAt`, `completed`.
- */
-export const updateQuestHistoryForAbandon = (
-  client: Pick<DrizzleClient, "update">,
-  current: { id: string },
-  now = new Date(),
-) =>
-  client
-    .update(questHistory)
-    .set({ completed: 0, endAt: now })
-    .where(
-      and(
-        eq(questHistory.id, current.id),
-        isNull(questHistory.endAt),
-        eq(questHistory.completed, 0),
-      ),
-    );
-
-/** Build the `userData` update for `abandon`, using predicates on `userId`. */
-export const updateUserDataForAbandon = (
-  client: Pick<DrizzleClient, "update">,
-  questData: import("@/validators/objectives").QuestTrackerType[],
-  input: { id: string },
-  ctx: { userId: string },
-  now = new Date(),
-) =>
-  client
-    .update(userData)
-    .set({
-      questFinishAt: now,
-      questData,
-      activeNpcQuestId: sql`IF(${userData.activeNpcQuestId} = ${input.id}, NULL, ${userData.activeNpcQuestId})`,
-    })
-    .where(eq(userData.userId, ctx.userId));
 
 /** Build the `questHistory` listing for `getQuestHistory`, using predicates on `userId`. */
 export const listQuestHistoryForGetQuestHistory = (

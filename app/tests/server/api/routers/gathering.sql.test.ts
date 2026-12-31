@@ -889,6 +889,29 @@ describeWithDatabase("personal gathering", () => {
     setSystemTime(new Date(timer.deadline));
     expect((await caller.gathering.work(finish)).success).toBe(true);
   });
+  it("keeps a field timer started during an unrelated quest abandonment", async () => {
+    const db = await getTestDatabase();
+    const id = "story";
+    await insertQuests([{ id, questType: "story", hidden: false }]);
+    await insertQuestHistory([{ userId, questId: id, questType: "story" }]);
+    const raced = beforeStatements(db, questHistory, [setup]);
+    const stale = callerForDatabase(appRouter, userId, raced);
+    expect((await stale.quests.abandon({ id })).success).toBe(false);
+    const story = () =>
+      db.query.questHistory.findFirst({ where: eq(questHistory.questId, id) });
+    expect((await story())?.endAt).toBeNull();
+
+    const caller = callerForDatabase(appRouter, userId, db);
+    const before = await db.query.userData.findFirst();
+    const retry = await caller.quests.abandon({ id });
+    expect(retry.success).toBe(true);
+    expect((await story())?.endAt).toBeInstanceOf(Date);
+    const after = await db.query.userData.findFirst();
+    expect(after!.updatedAt.getTime()).toBeGreaterThan(before!.updatedAt.getTime());
+    expect(retry.userPatch?.updatedAt).toEqual(after!.updatedAt);
+    const [site] = await caller.gathering.sources({ sector });
+    expect(site?.timer).toBeDefined();
+  });
   it("abandons a field receipt without a payout and never accepts its stale timer again", async () => {
     const { db, caller, site, timer, finish } = await setup();
     expect((await caller.quests.abandon({ id: questId })).success).toBe(true);
