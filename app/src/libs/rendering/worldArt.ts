@@ -9,37 +9,28 @@ import { isBunnyCdnUrl, transformImageUrl } from "@/utils/image";
 /** Shared atlas views keep woodland scenery at one pixel density and lighting direction. */
 export const WOODLAND_DECORATIONS: DecorationAsset[] = (
   [
-    ["oak", 22.5, 38, 124.5, 138, 3.6, 0.25],
-    ["golden-tree", 184, 41, 119.5, 137.5, 3.5, 0.225],
-    ["cedar", 338.5, 34, 110, 147, 4, 0.275],
-    ["bamboo", 497.5, 36.5, 105.5, 143.5, 3.2, 0.15],
-    ["dojo", 20, 207.5, 127, 139, 4.8, 0.175],
-    ["tea-house", 181, 227, 128.5, 119.5, 3.8, 0.15],
-    ["shrine", 341.5, 222, 119, 124, 3.6, 0.15],
-    ["torii", 496, 205.5, 115, 142.5, 3.5, 0.11],
-    ["rocks", 16.5, 379.5, 133.5, 104, 1.15, 0.12],
-    ["flower-bush", 186, 394.5, 112.5, 90.5, 0.85, 0],
-    ["lantern", 353, 375, 86, 111.5, 1.1, 0.12],
-    ["market", 487, 369, 126.5, 116, 2.8, 0.25],
-    ["reeds", 26.5, 507.5, 112.5, 98.5, 1.1, 0],
-    ["fence", 186, 519.5, 116, 86.5, 0.9, 0.1],
-    ["ninja", 350.5, 512, 72, 95.5, 1.1, 0.18],
-    ["stones", 497.5, 521, 103.5, 85, 0.55, 0],
+    ["oak", 22.5, 38, 124.5, 138, 3.6],
+    ["golden-tree", 184, 41, 119.5, 137.5, 3.5],
+    ["cedar", 338.5, 34, 110, 147, 4],
+    ["bamboo", 497.5, 36.5, 105.5, 143.5, 3.2],
+    ["dojo", 20, 207.5, 127, 139, 4.8],
+    ["tea-house", 181, 227, 128.5, 119.5, 3.8],
+    ["shrine", 341.5, 222, 119, 124, 3.6],
+    ["torii", 496, 205.5, 115, 142.5, 3.5],
+    ["rocks", 16.5, 379.5, 133.5, 104, 1.15],
+    ["flower-bush", 186, 394.5, 112.5, 90.5, 0.85],
+    ["lantern", 353, 375, 86, 111.5, 1.1],
+    ["market", 487, 369, 126.5, 116, 2.8],
+    ["reeds", 26.5, 507.5, 112.5, 98.5, 1.1],
+    ["fence", 186, 519.5, 116, 86.5, 0.9],
+    ["ninja", 350.5, 512, 72, 95.5, 1.1],
+    ["stones", 497.5, 521, 103.5, 85, 0.55],
   ] as const
-).map(([key, x, y, width, height, renderScale, shadow]) => ({
+).map(([key, x, y, width, height, renderScale]) => ({
   key: `woodland.${key}`,
   filepath: "/world-art/woodland-village.webp",
   frame: { x, y, width, height },
   renderScale,
-  shadow,
-  windAffected: [
-    "oak",
-    "golden-tree",
-    "cedar",
-    "bamboo",
-    "flower-bush",
-    "reeds",
-  ].includes(key),
 }));
 
 const woodlandByKey = new Map(WOODLAND_DECORATIONS.map((asset) => [asset.key, asset]));
@@ -68,8 +59,6 @@ export const BIOME_DECORATIONS: DecorationAsset[] = (
   key,
   filepath: "/world-art/biome-scenery.webp",
   frame: { x: x - 1, y: y - 1, width: width + 2, height: height + 2 },
-  shadow: key.startsWith("tree.") || key.startsWith("cactus.") ? 0.1 : 0,
-  windAffected: key.startsWith("tree.") || ["world.reeds", "world.shrub"].includes(key),
 }));
 const biomeByKey = new Map(BIOME_DECORATIONS.map((asset) => [asset.key, asset]));
 /** Dry mineral views share one small atlas; damp regions retain their moss-covered rocks. */
@@ -85,7 +74,6 @@ const desertRockArt = new Map<string, DecorationAsset>(
     key,
     {
       key,
-      shadow: 0,
       filepath: "/world-art/desert-rocks.webp",
       frame: { x, y: 2, width, height },
     },
@@ -116,17 +104,7 @@ export const GROUND_DETAIL_ART: DecorationAsset[] = (
   filepath: "/world-art/ground-details.webp",
   frame: { x, y, width, height },
   renderScale,
-  shadow: 0,
   small: true,
-  windAffected: [
-    "grass",
-    "fern",
-    "flowers",
-    "snow-grass",
-    "snow-juniper",
-    "dry-grass",
-    "desert-sprig",
-  ].includes(key),
 }));
 const groundDetailByKey = new Map(GROUND_DETAIL_ART.map((asset) => [asset.key, asset]));
 const groundDetails = (keys: string[]) =>
@@ -188,9 +166,7 @@ export const resolveWorldDecoration = (
     ...asset,
     filepath: replacement.filepath,
     frame: replacement.frame,
-    shadow: replacement.shadow ?? 0,
     heightScale: DECORATION_HEIGHTS[asset.key] ?? 1.2,
-    windAffected: replacement.windAffected ?? asset.key.startsWith("tree."),
     randomRotation: false,
   };
 };
@@ -275,65 +251,48 @@ const STOCK_TERRAIN_COLORS: Record<
 /** Landmark planting and street materials distinguish settlements without altering their entrances. */
 export const VILLAGE_ART: Record<number, VillageArt> = {
   724: {
-    understory: ["#847955", "#7c7252", "#72694b"],
-    court: ["#bfc0aa", "#b6b79f", "#acae98"],
     grove: "woodland.cedar",
     garden: ["woodland.torii", "woodland.flower-bush", "woodland.lantern"],
     roads: ["#b09f74", "#a7966a", "#9d8c61"],
   },
   1490: {
-    understory: ["#75816a", "#6d7962", "#64705c"],
-    court: ["#b2bdb4", "#a7b3ab", "#9eaaa2"],
     grove: "woodland.bamboo",
     garden: ["woodland.bamboo", "woodland.rocks", "woodland.lantern"],
     roads: ["#b0b4a3", "#a6ad9e", "#9ca493"],
   },
   555: {
     shrinePrecinct: true,
-    understory: ["#8b8160", "#847a5b", "#797252"],
-    court: ["#c8bb9d", "#bfb193", "#b5a88c"],
     grove: "woodland.golden-tree",
     garden: ["woodland.flower-bush", "woodland.fence", "woodland.lantern"],
     roads: ["#c5b38b", "#bda780", "#b2a077"],
   },
   301: {
-    understory: ["#7c8065", "#74785e", "#6b7055"],
-    court: ["#b4b0a0", "#aaa796", "#a09f8d"],
     grove: "woodland.cedar",
     garden: ["woodland.rocks", "woodland.bamboo", "woodland.fence"],
     roads: ["#a49270", "#9a8968", "#91815f"],
   },
   222: {
     submergedShelf: [3, 4],
-    understory: ["#8d8967", "#847f60", "#797559"],
-    court: ["#c4b89c", "#bcae93", "#b1a389"],
     garden: ["woodland.torii", "woodland.flower-bush", "world.reeds"],
     roads: ["#b9ad8b", "#b0a481", "#a39876"],
   },
   1335: {
-    understory: ["#737d69", "#6b7562", "#626d5b"],
-    court: ["#bdaf99", "#b2a690", "#a79b87"],
     garden: ["world.reeds", "woodland.rocks", "woodland.lantern"],
     roads: ["#b8a685", "#af9e7d", "#a69576"],
   },
   177: {
-    court: ["#b6c0c0", "#aab7b9", "#a1afb1"],
     garden: ["tree.snow.pine", "ice.floe", "ice.floe"],
     roads: ["#a8b0af", "#9ea8a8", "#939f9f"],
   },
   1538: {
-    court: ["#c9b18f", "#bea784", "#b59d7a"],
     garden: ["cactus.saguaro", "cactus.barrel", "rock.sand"],
     roads: ["#b9a17d", "#b09874", "#a58e6c"],
   },
   1062: {
-    court: ["#bba88e", "#b4a085", "#aa947c"],
     garden: ["rock.slate", "cactus.cluster", "cactus.barrel"],
     roads: ["#9d8873", "#947e6a", "#8c7663"],
   },
   352: {
-    understory: ["#897c63", "#80735b", "#756a53"],
-    court: ["#b7b6a7", "#aaa99b", "#a19f91"],
     grove: "woodland.cedar",
     garden: ["woodland.tea-house", "woodland.rocks", "world.reeds"],
     roads: ["#a4957e", "#9b8b73", "#91826c"],
@@ -345,8 +304,6 @@ type VillageArt = {
   submergedShelf?: readonly [number, number];
   grove?: string;
   shrinePrecinct?: boolean;
-  understory?: readonly [string, string, string];
   garden: readonly [string, string, string];
   roads: readonly [string, string, string];
-  court: readonly [string, string, string];
 };

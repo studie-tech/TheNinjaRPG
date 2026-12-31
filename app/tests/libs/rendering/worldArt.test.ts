@@ -22,20 +22,10 @@ describe("world art skinning", () => {
     const before = structuredClone(grass);
     const art = resolveWorldDecoration(grass);
     expect(art.frame).toBeDefined();
-    expect(art.windAffected).toBe(true);
     expect(art.heightScale).toBeLessThan(0.3);
     expect(grass).toEqual(before);
     const ice = resolveWorldDecoration(DECORATION_ASSETS_BY_KEY.get("ice.floe")!);
     expect(ice.randomRotation).toBe(false);
-    expect(ice.windAffected).toBe(false);
-    expect(
-      resolveWorldDecoration(DECORATION_ASSETS_BY_KEY.get("tree.green.round")!)
-        .windAffected,
-    ).toBe(true);
-    expect(
-      resolveWorldDecoration(DECORATION_ASSETS_BY_KEY.get("cactus.saguaro")!)
-        .windAffected,
-    ).toBe(false);
     expect(ice.heightScale).toBeLessThan(0.5);
     const custom = { ...grass, filepath: "custom-grass.png", renderScale: 1.4 };
     expect(resolveWorldDecoration(custom)).toBe(custom);
