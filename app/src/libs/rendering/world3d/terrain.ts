@@ -5,7 +5,7 @@ import { type LinearColor, linearRenderColor } from "@/libs/rendering/color";
 import { LAND_STEP, SEABED_STEP } from "@/libs/rendering/terrainElevation";
 import { terrainBuffers } from "@/libs/rendering/world3d/terrainBuffers";
 import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
-import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
+import { resolveWorldTerrainColors } from "@/libs/rendering/worldArt";
 import { WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
 import { BUILTIN_TERRAINS_BY_KEY, type TerrainSpec } from "@/libs/sector-map/terrains";
 import { getNeighborCoordinates, getSectorTileKey } from "@/libs/sector-map/validation";
@@ -165,7 +165,7 @@ export const buildWorldTerrain = (
     if (!palette.isWater) {
       let colours = palettes.get(palette);
       if (!colours) {
-        const [low, mid, high] = resolveWorldTerrain(palette).colors;
+        const [low, mid, high] = resolveWorldTerrainColors(palette);
         colours = [
           linearRenderColor(low),
           linearRenderColor(mid),

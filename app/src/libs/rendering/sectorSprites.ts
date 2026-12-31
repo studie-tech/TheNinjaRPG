@@ -47,6 +47,7 @@ export const sectorSpriteDescriptions = (options: {
   decorations: Map<string, DecorationAsset>;
   structures: VillageStructure[];
   wall: VillageWallPlan | null;
+  wallsToClear?: ReadonlySet<string>;
   lightLayout: boolean;
   roads?: ReadonlySet<string>;
   roadLayout?: ReturnType<typeof getVillageRoadLayout>;
@@ -55,18 +56,53 @@ export const sectorSpriteDescriptions = (options: {
     Partial<Pick<MapAsset, "key">>)[];
 }) => {
   const { grid, map, decorations, structures, wall, lightLayout } = options;
-  const roadLayout =
-    options.roadLayout ??
-    (options.roads ? getVillageRoadLayout(grid, options.roads) : null);
-  const sprites: WorldSpriteDescription[] = [];
-  const groundDetails: WorldSpriteDescription[] = [];
-  const theme = VILLAGE_ART[map.sector];
-  const grove = WOODLAND_DECORATIONS.find((asset) => asset.key === theme?.grove);
-  const interior = new Set(wall?.interior.map((point) => `${point.x},${point.y}`));
   const placed = (options.locations ?? []).filter(
     (location) =>
       Number.isFinite(location.longitude) && Number.isFinite(location.latitude),
   );
+  const locations: WorldSpriteDescription[] = [];
+  for (const entries of groupMapLocations(placed)) {
+    const location = entries[0];
+    if (!location) continue;
+    const tile = grid.getHex({ col: location.longitude, row: location.latitude });
+    if (!tile) continue;
+    const asset = options.mapAssets?.find(
+      (candidate) => candidate.id === location.assetId,
+    );
+    if (asset) {
+      const registered = asset.key && decorations.get(asset.key);
+      const artwork = registered
+        ? resolveWorldDecoration(
+            { ...registered, filepath: asset.imageUrl },
+            tile.spec?.battleBiome,
+          )
+        : undefined;
+      locations.push({
+        id: `location:${location.id}`,
+        kind: "questStructure",
+        image: artwork?.filepath ?? asset.imageUrl,
+        frame: artwork?.frame,
+        size:
+          tile.height *
+          asset.renderScale *
+          location.scale *
+          (artwork?.heightScale ?? 1),
+        x: tile.x,
+        y: tile.y + tile.height / 10,
+        groundY: tile.y,
+        anchorY: BUILDING_BASE_ANCHOR_Y,
+        locationId: location.id,
+      });
+    }
+  }
+  if (lightLayout) return locations.sort(byGroundY);
+
+  const sprites: WorldSpriteDescription[] = [];
+  const roadLayout =
+    options.roadLayout ??
+    (options.roads ? getVillageRoadLayout(grid, options.roads) : null);
+  const groundDetails: WorldSpriteDescription[] = [];
+  const theme = VILLAGE_ART[map.sector];
   const occupied = new Set(
     placed.map((location) => `${location.longitude},${location.latitude}`),
   );
@@ -75,19 +111,20 @@ export const sectorSpriteDescriptions = (options: {
       for (const cell of postCells(anchor))
         occupied.add(getSectorTileKey(cell.x, cell.y));
   }
-  const clearance = wall
-    ? getVillageWallDecorationClearanceKeys(wall)
-    : new Set<string>();
+  const clearance =
+    options.wallsToClear ??
+    (wall ? getVillageWallDecorationClearanceKeys(wall) : new Set<string>());
+  const foundations = wall ? getVillageWallFoundationKeys(wall) : new Set<string>();
   // Low cover may sit near masonry; the foundation and full gate approaches stay clear.
   const groundClearance = wall
-    ? new Set([
-        ...getVillageWallFoundationKeys(wall),
-        ...getVillageWallDecorationClearanceKeys({
-          edges: wall.edges.filter((edge) => edge.kind === "gate"),
-        }),
-      ])
-    : new Set<string>();
-  if (!lightLayout) {
+    ? getVillageWallDecorationClearanceKeys({
+        foundationKeys: foundations,
+        edges: wall.edges.filter((edge) => edge.kind === "gate"),
+      })
+    : foundations;
+  if (map.objects.length) {
+    const grove = WOODLAND_DECORATIONS.find((asset) => asset.key === theme?.grove);
+    const interior = new Set(wall?.interior.map((point) => `${point.x},${point.y}`));
     for (const object of map.objects) {
       if (object.type !== "decoration" || !object.assetKey) continue;
       const tile = grid.getHex({ col: object.x, row: object.y });
@@ -219,7 +256,7 @@ export const sectorSpriteDescriptions = (options: {
       }
     }
   }
-  if (!lightLayout && options.roads) {
+  if (options.roads) {
     const lantern = WOODLAND_DECORATIONS.find(
       (asset) => asset.key === "woodland.lantern",
     );
@@ -257,7 +294,7 @@ export const sectorSpriteDescriptions = (options: {
       ...groundMarginDescriptions(
         grid,
         groundClearance,
-        wall ? getVillageWallFoundationKeys(wall) : new Set(),
+        foundations,
         options.roads,
         map.sector,
       ),
@@ -266,7 +303,7 @@ export const sectorSpriteDescriptions = (options: {
   const shelf = theme?.submergedShelf
     ? grid.getHex({ col: theme.submergedShelf[0], row: theme.submergedShelf[1] })
     : undefined;
-  if (!lightLayout && shelf && hasWorldWaterDepth(shelf.spec)) {
+  if (shelf && hasWorldWaterDepth(shelf.spec)) {
     // A single broad formation continues the bank beneath the water without changing movement.
     sprites.push({
       id: "submerged-shelf",
@@ -279,65 +316,30 @@ export const sectorSpriteDescriptions = (options: {
     });
   }
   const courts: WorldBounds[] = [];
-  if (!lightLayout) {
-    // Co-located stock services share one forecourt. The native structure layout owns their models and destinations.
-    const campuses = new Set<string>();
-    for (const structure of structures) {
-      if (structure.hasPage === 0) continue;
-      const campus = getSectorTileKey(structure.longitude, structure.latitude);
-      if (campuses.has(campus)) continue;
-      const tile = grid.getHex({ col: structure.longitude, row: structure.latitude });
-      if (!tile) continue;
-      const art = resolveWorldStructure(
-        structure.image,
-        structure.route,
-        structure.worldArt,
-      );
-      if (!art) continue;
-      campuses.add(campus);
-      courts.push(
-        getWorldForecourtBounds(tile.height, {
-          ...getWorldStructureEntrance(tile, tile.height * art.height, art),
-          hasPrecinct: !!theme?.shrinePrecinct && structure.route === "/shrine",
-        }),
-      );
-    }
-  }
-  for (const entries of groupMapLocations(placed)) {
-    const location = entries[0];
-    if (!location) continue;
-    const tile = grid.getHex({ col: location.longitude, row: location.latitude });
+  // Co-located stock services share one forecourt. The native structure layout owns their models and destinations.
+  const campuses = new Set<string>();
+  for (const structure of structures) {
+    if (structure.hasPage === 0) continue;
+    const campus = getSectorTileKey(structure.longitude, structure.latitude);
+    if (campuses.has(campus)) continue;
+    const tile = grid.getHex({ col: structure.longitude, row: structure.latitude });
     if (!tile) continue;
-    const asset = options.mapAssets?.find(
-      (candidate) => candidate.id === location.assetId,
+    const art = resolveWorldStructure(
+      structure.image,
+      structure.route,
+      structure.worldArt,
     );
-    if (asset) {
-      const registered = asset.key && decorations.get(asset.key);
-      const artwork = registered
-        ? resolveWorldDecoration(
-            { ...registered, filepath: asset.imageUrl },
-            tile.spec?.battleBiome,
-          )
-        : undefined;
-      sprites.push({
-        id: `location:${location.id}`,
-        kind: "questStructure",
-        image: artwork?.filepath ?? asset.imageUrl,
-        frame: artwork?.frame,
-        size:
-          tile.height *
-          asset.renderScale *
-          location.scale *
-          (artwork?.heightScale ?? 1),
-        x: tile.x,
-        y: tile.y + tile.height / 10,
-        groundY: tile.y,
-        anchorY: BUILDING_BASE_ANCHOR_Y,
-        locationId: location.id,
-      });
-    }
+    if (!art) continue;
+    campuses.add(campus);
+    courts.push(
+      getWorldForecourtBounds(tile.height, {
+        ...getWorldStructureEntrance(tile, tile.height * art.height, art),
+        hasPrecinct: !!theme?.shrinePrecinct && structure.route === "/shrine",
+      }),
+    );
   }
-  if (!lightLayout && theme) {
+  sprites.push(...locations);
+  if (theme) {
     const gardens = villageGardenDescriptions(
       grid,
       map.sector,
@@ -431,8 +433,11 @@ export const sectorSpriteDescriptions = (options: {
     }
     sprites.push(...accepted);
   }
-  return sprites.sort((a, b) => b.groundY - a.groundY);
+  return sprites.sort(byGroundY);
 };
+
+const byGroundY = (a: WorldSpriteDescription, b: WorldSpriteDescription) =>
+  b.groundY - a.groundY;
 
 /** Bound the density of low cover on large sectors. */
 export const MAX_SECTOR_GROUND_DETAILS = 768;

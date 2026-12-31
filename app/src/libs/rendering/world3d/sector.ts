@@ -130,6 +130,7 @@ export const createWorldSector = async (
         decorations: data.decorationAssets,
         structures: data.structures ?? [],
         wall: villageWallPlan,
+        wallsToClear,
         lightLayout: options.lightLayout ?? false,
         roads,
         roadLayout,

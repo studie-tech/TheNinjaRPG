@@ -244,6 +244,25 @@ describe("sector scenery recipes", () => {
     expect(cleared.length).toBeLessThan(open.length);
     expect(draw([unknown, structure, shared])).toEqual(cleared);
   });
+  it("keeps only grouped quest entrances in depth order in light layout", () => {
+    const sprites = sectorSpriteDescriptions({
+      grid,
+      map: { sector: 0, objects } as NormalizedSectorMap,
+      structures: [],
+      wall: null,
+      lightLayout: true,
+      locations: [
+        { ...location, id: "lower", latitude: 2 },
+        { ...location, latitude: 7 },
+        { ...location, latitude: 7, id: "active", active: true },
+      ],
+      mapAssets: [asset],
+      decorations: new Map([
+        ["tree", { key: "tree", filepath: "tree.png", renderScale: 2 }],
+      ]),
+    });
+    expect(sprites.map((sprite) => sprite.locationId)).toEqual(["active", "lower"]);
+  });
   it("uses the active objective's building for co-located objectives", () => {
     const sprites = descriptions([
       location,

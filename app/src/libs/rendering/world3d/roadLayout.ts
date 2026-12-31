@@ -24,7 +24,7 @@ import {
   worldTerrainHeight,
 } from "@/libs/rendering/world3d/terrain";
 import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
-import { resolveWorldTerrain, VILLAGE_ART } from "@/libs/rendering/worldArt";
+import { resolveWorldTerrainColors, VILLAGE_ART } from "@/libs/rendering/worldArt";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 
 /** Clip narrow village lanes to their physical cells; boardwalks retain real plank edges and a walkable deck. */
@@ -63,7 +63,7 @@ export const buildWorldRoadBuffers = async (
     winter = isWinterLandscape(grid),
     pathColour = linearRenderColor(winter ? "#b3adb0" : palette[1]),
     snow = winter && BUILTIN_TERRAINS_BY_KEY.get("snow"),
-    verge = snow ? linearRenderColor(resolveWorldTerrain(snow).colors[1]) : pathColour,
+    verge = snow ? linearRenderColor(resolveWorldTerrainColors(snow)[1]) : pathColour,
     wood = ["#9c8256", "#a68b60", "#947b53"].map(linearRenderColor);
   const add = (points: Pair[], tiles: TerrainHex[], bridge: boolean, angle = 0) => {
     const candidates = new Set(

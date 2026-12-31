@@ -205,24 +205,12 @@ export const hasWorldWaterDepth = (spec: TerrainSpec | undefined) => {
   );
 };
 
-/** Recess of the stock ocean's water surface, as a fraction of the tile edge. */
-export const STOCK_OCEAN_DEPRESSION = 0.18;
-
 /** Stock materials share the scenery palette; custom terrain colors remain authoritative. */
-export const resolveWorldTerrain = (spec: TerrainSpec) => {
+export const resolveWorldTerrainColors = (spec: TerrainSpec) => {
   const stock = STOCK_TERRAIN_COLORS[spec.key];
   return stock && spec.colors.join(",").toLowerCase() === stock.source
-    ? {
-        ...spec,
-        colors: stock.colors,
-        depression:
-          spec.key === "ocean"
-            ? STOCK_OCEAN_DEPRESSION
-            : spec.key === "ice"
-              ? 0
-              : spec.depression,
-      }
-    : spec;
+    ? stock.colors
+    : spec.colors;
 };
 
 const STOCK_TERRAIN_COLORS: Record<

@@ -125,12 +125,16 @@ export const createSectorWorkerHandler = () => {
           for (const tile of grid)
             tile.authored = getSectorTile(source.map, { x: tile.col, y: tile.row });
           const roadLayout = getVillageRoadLayout(grid, roads);
+          const wallsToClear = wall
+            ? getVillageWallDecorationClearanceKeys(wall)
+            : new Set<string>();
           const descriptions = sectorSpriteDescriptions({
             map: source.map,
             grid,
             decorations: library.decorations,
             structures: source.structures,
             wall: wall ?? null,
+            wallsToClear,
             lightLayout: false,
             roads,
             roadLayout,
@@ -146,7 +150,7 @@ export const createSectorWorkerHandler = () => {
             sector: source.sector,
             sites: scenery.sites,
             roads: roadLayout,
-            walls: wall ? getVillageWallDecorationClearanceKeys(wall) : new Set(),
+            walls: wallsToClear,
             anchors: source.map.anchors.flatMap(postCells),
           });
         }
