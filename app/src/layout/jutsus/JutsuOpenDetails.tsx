@@ -88,7 +88,13 @@ export function JutsuOpenDetails({
 
   /** Where a finger went down on the text. */
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
-  const pull = useSheetPull({ canPull: isAtBottomEdge, onClose: close });
+  const pull = useSheetPull({
+    canPull: isAtBottomEdge,
+    onPull: () => {
+      swipeRef.current = null;
+    },
+    onClose: close,
+  });
   const isFavorite = !!openId && !!favorites.favoriteJutsuIds?.includes(openId);
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>

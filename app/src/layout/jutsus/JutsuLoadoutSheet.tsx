@@ -11,6 +11,7 @@ import Image from "@/layout/Image";
 import { THIN_SCROLL } from "@/layout/items/controls";
 import { SheetHandle } from "@/layout/SheetHandle";
 import { cn } from "@/libs/shadui";
+import { getTabStops } from "@/utils/dom";
 
 /**
  * Where the loadout stands: the foot of a wide window, and in a narrow one a sheet over the
@@ -45,6 +46,22 @@ export function JutsuLoadoutSheet({
 
   // It comes up over the line that opens it, where a double tap would press a slot.
   const secondPressGuard = useSecondPressGuard(isOpen, isNarrow);
+
+  /** Tab goes round in the open sheet, as what it covers is out of reach. */
+  const keepFocus = (event: React.KeyboardEvent<HTMLElement>) => {
+    const { key, shiftKey, target, currentTarget } = event;
+    if (key !== "Tab" || isDragging) return;
+    // Menus opened from it stand elsewhere in the page and look after the key themselves.
+    if (!currentTarget.contains(target as Node)) return;
+    const stops = getTabStops(currentTarget);
+    const [first, last] = [stops[0], stops[stops.length - 1]];
+    const isAtEnd = shiftKey
+      ? target === first || target === currentTarget
+      : target === last;
+    if (!isAtEnd) return;
+    event.preventDefault();
+    (shiftKey ? last : first)?.focus();
+  };
 
   const wasOpenRef = useRef(false);
   useEffect(() => {
@@ -86,12 +103,17 @@ export function JutsuLoadoutSheet({
         ref={panelRef}
         {...pull}
         {...secondPressGuard}
-        {...(isOpen && { role: "dialog", "aria-label": "Loadout" })}
+        {...(isOpen && {
+          role: "dialog",
+          "aria-label": "Loadout",
+          onKeyDown: keepFocus,
+        })}
         tabIndex={isNarrow ? -1 : undefined}
         style={{ visibility: isShown ? undefined : "hidden" }}
         className={cn(
           isNarrow &&
-            "bg-card text-card-foreground pointer-events-auto relative max-h-[calc(100%-56px)] overflow-y-auto overscroll-contain rounded-t-[18px] shadow-[0_-8px_30px_rgb(0_0_0/0.35)] outline-none",
+            // Its first line starts below the handle.
+            "bg-card text-card-foreground pointer-events-auto relative max-h-[calc(100%-56px)] overflow-y-auto overscroll-contain rounded-t-[18px] pt-[8px] shadow-[0_-8px_30px_rgb(0_0_0/0.35)] outline-none",
           isNarrow && THIN_SCROLL,
           // Without a transition it is visible, and can take the focus, from the first moment.
           isNarrow &&

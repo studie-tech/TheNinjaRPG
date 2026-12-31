@@ -11,12 +11,14 @@ import {
 } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { PortalContainerContext } from "@/components/ui/portal-container";
 import JutsuFiltering, { getFilter, useFiltering } from "@/layout/JutsuFiltering";
 import { JutsuFilterPopover } from "@/layout/jutsus/JutsuFilterPopover";
 import {
   flushRadixFocus,
   installBrowserGlobals,
   restoreBrowserGlobals,
+  swapProperty,
 } from "../setup/browserGlobals";
 import {
   pointAtOnce,
@@ -24,6 +26,7 @@ import {
   stopClocks,
   waitOutSecondPress,
 } from "../setup/secondPress";
+import { readSource } from "../setup/sourceSlice";
 import { mockUserContextValue } from "../setup/userContext";
 
 let state: ReturnType<typeof useFiltering>;
@@ -173,5 +176,65 @@ describe("a double click on the tool", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Filter" }) === null).toBe(true),
     );
+  });
+});
+
+describe("the room it takes", () => {
+  /** An element's place in the window, as a browser would tell it. */
+  const standAt = (element: Element, top: number, bottom: number) => {
+    const rect = { x: 0, y: top, left: 0, top, right: 390, bottom, width: 390 };
+    element.getBoundingClientRect = () =>
+      ({ ...rect, height: bottom - top }) as DOMRect;
+    swapProperty(element, "clientWidth", 390);
+    swapProperty(element, "clientHeight", bottom - top);
+  };
+  let restores: (() => void)[];
+  beforeEach(() => {
+    restores = [
+      swapProperty(document.documentElement, "clientWidth", 390),
+      swapProperty(document.documentElement, "clientHeight", 844),
+    ];
+  });
+  afterEach(() => {
+    for (const restore of restores) restore();
+  });
+
+  it.each([
+    ["the window", false, 844],
+    ["the layer it is drawn in", true, 784 - 57],
+  ])("ends inside %s", async (_name, hasLayer, room) => {
+    const layer = document.createElement("div");
+    layer.className = "sector-screen-layer";
+    document.body.append(layer);
+    standAt(layer, 57, 784);
+    try {
+      render(
+        <PortalContainerContext value={hasLayer ? layer : null}>
+          <Unfolded />
+        </PortalContainerContext>,
+      );
+      const filter = screen.getByRole("dialog", { name: "Filter" });
+      expect(layer.contains(filter)).toBe(hasLayer);
+      // Some 8px stay free at both ends.
+      await waitFor(() =>
+        expect(
+          filter.parentElement!.style.getPropertyValue(
+            "--radix-popper-available-height",
+          ),
+        ).toBe(`${room - 16}px`),
+      );
+      // The limit of the layer's dialogs would take the place of its own.
+      const limited =
+        /(\.sector-screen-layer\s+\[role="dialog"\][^{]*),\s*\.sector-screen-layer/.exec(
+          readSource("styles/layout-sector.css"),
+        )![1]!;
+      expect(filter.matches(limited)).toBe(false);
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      layer.append(dialog);
+      expect(dialog.matches(limited)).toBe(true);
+    } finally {
+      layer.remove();
+    }
   });
 });
