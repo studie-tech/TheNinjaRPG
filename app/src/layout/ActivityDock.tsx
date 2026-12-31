@@ -292,7 +292,7 @@ export function ActivityDock({
   }, [user?.tutorialOn, setOpen, setTab]);
   // A lesson waiting on the Quests tab: the tab leads with its quest, marks as much as
   // the lesson asks, and hands back to the lesson once that quest moves on.
-  const questsLesson = getQuestsTabLesson(user);
+  const questsLesson = getQuestsTabLesson(user, world);
   const lessonQuest = questsLesson
     ? user?.userQuests?.find((entry) => entry.questId === questsLesson.questId)
     : undefined;
@@ -472,6 +472,7 @@ export function ActivityDock({
                 "@max-[34rem]/dock:[&_.text-sm]:text-lg @max-[34rem]/dock:[&_.text-xs]:text-sm",
                 // A short lesson still leaves the list room to read.
                 lessonHeight !== null &&
+                  !(world && questsLesson) &&
                   isTutorialRunning &&
                   "max-md:h-[max(var(--activity-dock-lesson-height),16rem)]",
               )}
@@ -598,7 +599,13 @@ function ActivityQuests({
   const ordered = [...quests].sort((a, b) => rank(b) - rank(a));
   return (
     <div className="space-y-2 p-3">
-      {spotlight && <Spotlight box={spotlight.control} marks={spotlight.lit} />}
+      {spotlight && (
+        <Spotlight
+          box={spotlight.control}
+          marks={spotlight.lit}
+          scene={spotlight.quest}
+        />
+      )}
       {lesson ? (
         <p
           data-quests-prompt=""
@@ -667,6 +674,7 @@ const useQuestControlBox = (
 ) => {
   const [spotlight, setSpotlight] = useState<{
     control: SpotlightBox;
+    quest: SpotlightBox | null;
     lit: SpotlightMark[];
   } | null>(null);
   useEffect(() => {
@@ -692,6 +700,8 @@ const useQuestControlBox = (
       }
       const prompt = scroller.querySelector("[data-quests-prompt]");
       const box = getVisibleBox(control, view);
+      const card = control.closest("[data-lesson-quest]");
+      const quest = card && getVisibleBox(card, view);
       const promptBox = prompt && getVisibleBox(prompt, view);
       setSpotlight((prev) => {
         const lit = promptBox ? [{ key: "prompt", label: "", box: promptBox }] : [];
@@ -699,12 +709,13 @@ const useQuestControlBox = (
         const isUnmoved =
           prev &&
           isSameBox(prev.control, box) &&
+          (prev.quest && quest ? isSameBox(prev.quest, quest) : prev.quest === quest) &&
           prev.lit.length === lit.length &&
           prev.lit.every((mark, i) => {
             const other = lit[i];
             return !!other && isSameBox(mark.box, other.box);
           });
-        return isUnmoved ? prev : { control: box, lit };
+        return isUnmoved ? prev : { control: box, lit, quest };
       });
       return control;
     });

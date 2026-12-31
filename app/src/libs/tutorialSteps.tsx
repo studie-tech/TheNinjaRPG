@@ -68,6 +68,8 @@ export interface TutorialStepConfig {
   sceneLead?: { description: string; action: string };
   /** Figures the sector map shows while the player is on the step. */
   mapScene?: TutorialMapScene;
+  /** A conversation that takes the place of a hosted page in World Centric. */
+  worldVisit?: { page: string; cast: readonly StoryRole[] };
   /**
    * The page whose scene takes the step's answer or reward, when its own controls do. The
    * lesson's button waits for a stuck player there, and shows at once on any other page.
@@ -115,7 +117,7 @@ export interface TutorialStepConfig {
    * nothing left to do; the step then offers its Next button, labelled `nextLabel`,
    * instead of moving on.
    */
-  afterAction?: { description: string; action: string; nextLabel?: string };
+  afterAction?: { description: string; nextLabel: string };
   /** Skipped while the player has no unassigned experience to spend. */
   needsUnassignedExperience?: boolean;
   /**
@@ -254,8 +256,7 @@ const sceneAnswers = {
 const bondkeeperElder = { name: "Bondkeeper elder", image: IMG_BONDKEEPER_ELDER };
 export const BONDKEEPER_SIGNAL = {
   speaker: bondkeeperElder,
-  description:
-    "Hear those two notes? Our hounds yelp twice to ask someone to follow. You answered him.",
+  description: "Our hounds yelp twice for help.",
 };
 // The trip's confirmation and arrival timer, ahead of the controls that lead to them.
 const globalTravelElements = [
@@ -351,7 +352,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "arrival",
     title: "Welcome to Horizon",
     description:
-      "There you are! I'm <b>Lemu</b>, your instructor from today. Welcome to <b>Horizon</b>, where every shinobi begins. Come, walk with me.",
+      "Welcome to Horizon! I’m <b>Lemu</b>, your instructor. Walk with me. I want to show you something.",
     action: "Tap the marked ground to walk over to me.",
     ...mapSceneTarget,
     page: "/travel",
@@ -363,7 +364,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "arrival",
     title: "A violet flash",
     description:
-      "Did you hear that pup? The masked one’s after him. That’s a smoke double in our way. Take a breath. I’m right beside you.",
+      "That hunter is a masked courier! Break his smoke double so we can follow the pup.",
     action: "Tap the smoke double to attack it.",
     // The double on the map is the answer; the dock's own button helps a stuck player.
     teachOnPage: true,
@@ -446,9 +447,9 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     // the way to it should the claim not be ready there yet.
     afterFight: {
       description:
-        "Only smoke... and the masked one is long gone, after the pup. Still, you held your ground on your very first day, and that earns a <b>reward</b>.",
+        "You held your ground. The courier got away, but we have a trail. Your quest <b>reward</b> is extra XP.",
       claimAction: "Tap Claim to collect your reward.",
-      action: "Tap Continue to collect your reward.",
+      action: "Continue to your logbook to claim it.",
     },
     // The profile tells the beat again beside the Claim.
     description:
@@ -530,8 +531,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "Your training continues",
     description:
-      "You've already begun the <b>Academy Trials</b> and earned your first reward. Your <b>logbook</b> tracks your quests and rewards. Let's continue your training.",
-    action: "Answer me in the Academy Trials to begin your academy training.",
+      "You’ve earned your first reward. Your logbook tracks the <b>Academy Trials</b> from here.",
+    action: "Answer Lemu to start training.",
     elementIds: ["tutorial-dialog-options", starterLogbookEntry],
     teachOnPage: true,
     page: "/academy",
@@ -570,7 +571,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "Train with Energy",
     description:
-      "Pick a stat, and the Energy chosen above goes into it at once. <b>Max</b> spends all you have. That double hit hard, so start with Offence.",
+      "Training spends <b>Energy</b>. Max uses all of it. Start with Offence to hit harder.",
     action: "Tap Offence to train it.",
     elementIds: ["tutorial-traininggrounds-offence", "tutorial-Stats"],
     elementActions: openStatsTab,
@@ -615,14 +616,18 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "Your first jutsu",
     description:
-      "Now, a real technique. I've put <b>Sonic Slash</b> first in the <b>Jutsu</b> tab: a piercing blade strike from a few tiles away. That double wouldn't have lasted. It costs a little ryo.",
+      "Defence will train as your Energy refills. Spend a little ryo to learn <b>Sonic Slash</b>, a ranged strike.",
     action: "Tap Sonic Slash, then Learn.",
     elementIds: [
       "tutorial-traininggrounds-trainJutsu-proceed",
       `tutorial-combat-action-${TUTORIAL_JUTSU_ID}`,
       "tutorial-Jutsu",
     ],
-    elementActions: openJutsuTab,
+    elementActions: {
+      ...openJutsuTab,
+      [`tutorial-combat-action-${TUTORIAL_JUTSU_ID}`]: "Select Sonic Slash.",
+      "tutorial-traininggrounds-trainJutsu-proceed": "Tap Learn.",
+    },
     page: "/traininggrounds",
     objectiveId: STARTER_QUEST_OBJECTIVES.jutsu,
     advanceOn: "trainJutsu",
@@ -645,9 +650,9 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     teaches: ["training"],
     title: "Objective complete",
     description:
-      "Your first trial, done! Rewards wait on the <b>Quests</b> tab here too, with no trip to your profile.",
+      "Sonic Slash is equipped. You can use it while it trains. Collect your reward here.",
     action: "Open Quests and claim your reward there.",
-    questsTab: { prompt: "Claim your reward here. Then I'll go on." },
+    questsTab: { prompt: "Claim your training XP." },
     page: TUTORIAL_ANY_PAGE,
     relatedValue: TUTORIAL_STARTER_QUEST_ID,
     objectiveId: STARTER_QUEST_OBJECTIVES.jutsu,
@@ -710,7 +715,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "tools",
     title: "Shuriken",
     description:
-      "I had <b>Shuriken</b> put out front. They hit from range and are used up as you throw them. What you buy goes straight into a free slot, ready for battle.",
+      "Shuriken hit from a distance. Each throw uses one. They go straight into a free battle slot.",
     action: `Tap Shuriken, then buy ${EXPRESS_TRIALS_SHURIKEN}.`,
     elementIds: [
       "tutorial-itemshop-confirmPurchase-proceed",
@@ -718,6 +723,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       "tutorial-itemshop-item",
       `tutorial-combat-action-${TUTORIAL_ITEM_ID}`,
     ],
+    elementActions: {
+      "tutorial-itemshop-item": "Select Shuriken.",
+      "tutorial-itemshop-confirmPurchase-proceed": `Buy ${EXPRESS_TRIALS_SHURIKEN} Shuriken.`,
+    },
     page: "/itemshop",
     advanceOn: "buyItem",
   },
@@ -818,6 +827,11 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       "I've marked the ridge on the <b>Global</b> map, which opens turned towards it. Trips take a moment: watch the timer while you travel. I'm right behind you.",
     action: "Open the Global map, tap the marked sector, then confirm with Travel.",
     elementIds: [...globalTravelElements, "tutorial-globe-target", "tutorial-Global"],
+    elementActions: {
+      "tutorial-Global": "Open the Global map.",
+      "tutorial-globe-target": "Tap the mission pin on the ridge.",
+      "tutorial-global-travel-proceed": "Confirm with Travel.",
+    },
     teachOnPage: true,
     page: "/travel",
     relatedValue: TUTORIAL_CAPTURE_SECTOR,
@@ -853,7 +867,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     teaches: ["missions"],
     title: "Safe and sound",
     description:
-      "Easy, little one. The courier’s gone. See the violet veins in this scrap of metal? There’s a scorch the same colour on his collar. Let’s get him home.",
+      "Easy, little one. You’re safe. His collar’s scorched violet, just like the metal the courier dropped. Let’s get him home.",
     action: "Claim your reward.",
     ...sceneAnswers,
     scenePage: "/travel",
@@ -908,9 +922,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       "Look at its collar tag: it's from the Bondkeeper Sanctuary on <b>Wake Island</b>. Open your map, and let's take it home.",
     description:
       "Its tag says <b>Wake Island</b>, a short trip from here: neutral ground every village shares, and where your Genin exam is held.",
-    action: "Travel to Wake Island on the Global map.",
+    action: "Tap the Wake Island flag on the globe, then confirm Travel.",
     // The second trip points at its entry alone; the lesson's own trip keeps its ring.
     elementIds: ["tutorial-auto-travel-proceed", "tutorial-Global"],
+    elementActions: { "tutorial-Global": "Open the Global map." },
     revealId: "tutorial-global-map",
     teachOnPage: true,
     page: "/travel",
@@ -946,6 +961,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "bond-return-pup",
     chapter: "bond",
     title: "Home at last",
+    worldVisit: { page: "/pets", cast: ["pup"] },
     speaker: bondkeeperElder,
     description:
       "I know that tag. Come here, little one. Let’s see whether you remember my whistle.",
@@ -961,7 +977,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     teaches: ["companions"],
     title: "Your first companion",
     speaker: bondkeeperElder,
-    description: `${BONDKEEPER_SIGNAL.description} Your <b>first bond is free</b>. Take the pup home or design your own.`,
+    description: `${BONDKEEPER_SIGNAL.description} Your <b>first bond is free</b>.`,
     action: "Adopt the pup, or tap Design my own.",
     // The page gives its ids to the one control the player needs next.
     elementIds: [
@@ -1006,6 +1022,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "genin-debrief",
     chapter: "genin",
     title: "Graduation",
+    worldVisit: { page: "/pets", cast: ["lemu"] },
     description:
       "I asked you to get between them. You stayed until he was home. You’ve passed all three trials. Keep quiet about this sliver. I’ll take it to the archives myself.",
     action: "Answer me to complete the Academy Trials.",
@@ -1237,8 +1254,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     wayLead:
       "One last stop: the <b>Dashboard</b> on your profile, which gathers everything waiting for you each day.",
     description:
-      "This Dashboard is home base: <b>Right now</b> lists everything waiting for you today. Start with the first day of your daily streak.",
-    action: "Claim day 1 of your streak.",
+      "This Dashboard is home base: <b>Right now</b> lists everything waiting for you today. Check your daily streak here.",
+    action: "Claim today’s streak reward.",
     elementIds: [
       "tutorial-dashboard-streak",
       "tutorial-dashboard-now",
@@ -1249,9 +1266,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     advanceOn: "claimStreak",
     afterAction: {
       description:
-        "Day 1 is yours. When you’re ready, ask your instructor at the <b>Academy</b> for the letter I left you.",
-      action: "Tap Finish when you're ready.",
-      nextLabel: "Finish",
+        "You’re ready, Genin. I left a letter at the <b>Academy</b>. Look for <b>Chapter 8</b> on your Dashboard.",
+      nextLabel: "Finish tutorial",
     },
   },
 ];

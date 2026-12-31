@@ -118,6 +118,7 @@ export const Spotlight = ({
     <div
       ref={layerRef}
       data-battle-focus-layer
+      data-tutorial-spotlight
       className={cn(
         "pointer-events-none fixed inset-0",
         isUnderDock ? "z-[39]" : "z-[60]",

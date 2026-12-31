@@ -207,6 +207,7 @@ export const createWorldTravelActors = (options: {
     marker: boolean,
   ) => number;
   turnTarget?: () => number | undefined;
+  speakerFacing?: (x: number, z: number, yaw: number) => number;
   obscuresSpeaker?: (foot: Vector3) => boolean;
   footing?: (id: string) => TravelFooting | undefined;
   standingOffset?: (
@@ -1073,6 +1074,8 @@ export const createWorldTravelActors = (options: {
               post?.closeUp && dx * dx + dz * dz > (3 * WORLD_HEX_RADIUS) ** 2
                 ? post.root.rotation.y
                 : Math.atan2(dx, dz);
+            if (!own && !post && options.speakerFacing)
+              record.yaw = options.speakerFacing(x, z, record.yaw);
           }
         }
         if (work && !walking && !air) {

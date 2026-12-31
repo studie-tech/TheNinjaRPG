@@ -358,6 +358,25 @@ const MARKER_LAYOUT: Record<
   glow: { width: 2.6, height: 2.6, lift: -1.3, texels: [120, 120] },
 };
 
+const BADGE_Y = 34;
+
+/** Aim the tutorial at the painted badge, including a pin clamped to the horizon. */
+export const globePinCenter = (
+  pin: GlobeMarker,
+  camera: GlobeCamera,
+  radius: number,
+) => {
+  const anchor = globeMarkerAnchor(pin.point, camera, radius, !!pin.edge);
+  if (!anchor.isVisible) return null;
+  const { x, y, scale } = globeProject(anchor.point, camera);
+  const { lift, height, width, shift, texels } = MARKER_LAYOUT[pin.kind];
+  return {
+    size: width * scale,
+    x: x + (shift ?? 0) * scale,
+    y: y - (lift + height * (1 - BADGE_Y / texels[1])) * scale,
+  };
+};
+
 /** Banner in the village colour flying from a pole whose foot is the anchor. */
 const drawLabel = (
   context: CanvasRenderingContext2D,
@@ -460,11 +479,11 @@ const drawBadge = (
     context.fill();
   }
   context.beginPath();
-  context.arc(36, 34, 30, 0, Math.PI * 2);
+  context.arc(36, BADGE_Y, 30, 0, Math.PI * 2);
   context.fillStyle = rim;
   context.fill();
   context.beginPath();
-  context.arc(36, 34, 25, 0, Math.PI * 2);
+  context.arc(36, BADGE_Y, 25, 0, Math.PI * 2);
   context.fillStyle = fill;
   context.fill();
   context.beginPath();

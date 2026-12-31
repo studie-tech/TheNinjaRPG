@@ -2,7 +2,7 @@ import type { RegistrationSchema } from "@/validators/register";
 
 type RegistrationField = keyof RegistrationSchema;
 
-/** Zero-based registration carousel step on which each form field is shown */
+/** Zero-based registration step on which each form field is shown */
 export const REGISTRATION_FIELD_STEPS: Record<RegistrationField, number> = {
   username: 0,
   gender: 0,

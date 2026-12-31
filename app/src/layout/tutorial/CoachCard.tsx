@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Loader2, MousePointerClick } from "lucide-react";
+import { ChevronDown, CircleHelp, Loader2, MousePointerClick } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getSpotlightKeepRects } from "@/layout/tutorial/Spotlight";
@@ -17,6 +17,7 @@ import { cn } from "@/libs/shadui";
  */
 export const CoachCard = ({
   title,
+  compact,
   eyebrow,
   progress,
   action,
@@ -34,6 +35,8 @@ export const CoachCard = ({
   startFolded = false,
 }: {
   title: string;
+  /** Keep chapter details and exit controls in reach without covering the world. */
+  compact?: "world" | "combat";
   eyebrow?: string;
   progress?: { position: number; total: number };
   /** The call to action, in the amber callout. */
@@ -67,6 +70,12 @@ export const CoachCard = ({
   /** Opens with the lead folded, for a target the open lesson would cover. */
   startFolded?: boolean;
 }) => {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const condensed = compact && !!progress && !!action;
+  const showDetails = !condensed || detailsOpen;
+  // A highlighted combat action needs only its prompt. Help reveals the
+  // explanation, and a missed input immediately brings the guidance back.
+  const showLead = showDetails || compact !== "combat" || !!nudge;
   const cardRef = useRef<HTMLDivElement>(null);
   const leadRef = useRef<HTMLDivElement>(null);
   const [foldedKey, setFoldedKey] = useState<string | null>(null);
@@ -122,9 +131,9 @@ export const CoachCard = ({
       {portrait}
       {/* Above the portrait, whose hand reaches under the lesson text. */}
       <div className="relative z-[1] min-w-0 flex-1">
-        <header className="flex items-start gap-2 px-4 pt-3 md:px-5 @max-[34rem]/dock:pt-2">
+        <header className="flex items-center gap-2 px-4 pt-3 md:px-5 @max-[34rem]/dock:pt-2">
           <div className="min-w-0 flex-1">
-            {eyebrow && (
+            {showDetails && eyebrow && (
               <p
                 className={cn(
                   "text-muted-foreground truncate text-xs font-semibold tracking-wider uppercase @max-[34rem]/dock:text-sm @max-[34rem]/dock:tracking-normal @max-[34rem]/dock:whitespace-normal",
@@ -140,9 +149,21 @@ export const CoachCard = ({
               {title}
             </h2>
           </div>
+          {condensed && (
+            <button
+              type="button"
+              aria-label="Tutorial help and options"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen(!detailsOpen)}
+              className="-my-2 flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-medium text-amber-100 hover:bg-white/10"
+            >
+              <CircleHelp className="size-5" aria-hidden="true" />
+              {detailsOpen ? "Less" : "Help"}
+            </button>
+          )}
           {!progress && dismissButton}
         </header>
-        {progress && (
+        {progress && showDetails && (
           <div className="flex items-center gap-3 px-4 pt-2 md:px-5 @max-[34rem]/dock:pt-1.5">
             <div
               className="flex flex-1 gap-1"
@@ -174,6 +195,7 @@ export const CoachCard = ({
         dock is a phone held at reading distance, where it reads a step larger. */}
           <div
             className={cn(
+              !showLead && !isBusy && !errorMessage && "has-[>fieldset:empty]:hidden",
               "min-w-0 flex-1 max-h-[min(40dvh,420px,calc(100dvh-22rem))] space-y-3 overflow-y-auto overscroll-contain px-4 py-3 md:px-5 @max-[34rem]/dock:max-h-[min(30dvh,420px,calc(100dvh-22rem))] @max-[34rem]/dock:space-y-2 @max-[34rem]/dock:py-2",
               "@max-[34rem]/dock:[&_.text-base]:text-lg @max-[34rem]/dock:[&_.text-base]:leading-normal @max-[34rem]/dock:[&_.text-sm]:text-base",
             )}
@@ -194,7 +216,7 @@ export const CoachCard = ({
               </p>
             )}
             <fieldset disabled={isBusy} className="contents">
-              {lead && (
+              {lead && showLead && (
                 <div
                   ref={leadRef}
                   data-lead-folded={isFolded || undefined}
@@ -208,7 +230,7 @@ export const CoachCard = ({
                   {lead}
                 </div>
               )}
-              {isFolded && (
+              {isFolded && showLead && (
                 <button
                   type="button"
                   aria-expanded={false}
@@ -228,7 +250,10 @@ export const CoachCard = ({
           {(action || nudge || footer) && (
             <fieldset
               disabled={isBusy}
-              className="border-border bg-card space-y-3 rounded-b-xl border-t px-4 py-3 md:px-5 @max-[34rem]/dock:space-y-2 @max-[34rem]/dock:py-2 @min-[44rem]/dock:max-w-72 @min-[44rem]/dock:shrink-0 @min-[44rem]/dock:self-end @min-[44rem]/dock:border-t-0"
+              className={cn(
+                !compact && "border-t border-border",
+                "bg-card space-y-3 rounded-b-xl px-4 py-3 md:px-5 @max-[34rem]/dock:space-y-2 @max-[34rem]/dock:py-2 @min-[44rem]/dock:max-w-72 @min-[44rem]/dock:shrink-0 @min-[44rem]/dock:self-end @min-[44rem]/dock:border-t-0",
+              )}
             >
               {(action || nudge) &&
                 (action && onAction ? (
@@ -240,7 +265,7 @@ export const CoachCard = ({
                     onClick={onAction}
                     className={cn(
                       ACTION_CALLOUT,
-                      "w-full cursor-default text-left",
+                      "w-full cursor-pointer items-center text-left hover:bg-amber-500/25",
                       nudge && NUDGED_CALLOUT,
                     )}
                   >
@@ -249,6 +274,12 @@ export const CoachCard = ({
                       nudge={nudge?.text}
                       showsControl
                     />
+                    <span
+                      aria-hidden="true"
+                      className="ml-auto shrink-0 rounded border border-amber-500/40 px-2 py-1 text-sm"
+                    >
+                      Show me
+                    </span>
                   </button>
                 ) : (
                   <p

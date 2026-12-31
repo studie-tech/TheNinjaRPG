@@ -4,6 +4,7 @@ import {
   createMapAnchors,
   isOnCanvas,
   type MapAnchorPoint,
+  waypointPlacement,
 } from "@/libs/mapAnchors";
 
 const point = (patch: Partial<MapAnchorPoint> = {}): MapAnchorPoint => ({
@@ -18,6 +19,20 @@ const point = (patch: Partial<MapAnchorPoint> = {}): MapAnchorPoint => ({
 const lemu = { kind: "actor", key: "npc:lemu:0:0" } as const;
 
 describe("map anchors", () => {
+  it("keeps a waypoint above its subject and points to the correct edge behind the camera", () => {
+    expect(waypointPlacement(point({ top: 150 }))).toEqual({
+      x: 100,
+      y: 124,
+      angle: 0,
+    });
+    expect(waypointPlacement(point({ x: -10 }))).toEqual({ x: 30, y: 150, angle: 90 });
+    expect(waypointPlacement(point({ x: -10, behind: true }))).toEqual({
+      x: 370,
+      y: 150,
+      angle: -90,
+    });
+    expect(waypointPlacement(point({ foot: -20 })).angle).toBe(180);
+  });
   it("tells the scene what overlays hold on to, until they let go", () => {
     const anchors = createMapAnchors();
     const stop = anchors.follow("bubble", lemu, vi.fn());

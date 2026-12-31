@@ -344,7 +344,9 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         className={cn(
           "relative w-full",
           props.isGreyed &&
-            (lesson ? "opacity-60 hover:opacity-80" : "opacity-20 hover:opacity-80"),
+            (lesson || (!settings.combatMode && settings.selectedId !== undefined)
+              ? "opacity-60 hover:opacity-80"
+              : "opacity-20 hover:opacity-80"),
         )}
       >
         {item.assetType === "SFX" && item.url ? (
@@ -459,7 +461,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
           <Popover>
             <PopoverTrigger
               aria-label={`Details for ${name}`}
-              className="absolute bottom-1 left-1 z-10"
+              className="action-details absolute bottom-1 left-1 z-10 rounded-full bg-slate-950/85"
               onClick={(e) => {
                 e.stopPropagation();
               }}
@@ -519,6 +521,13 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
           </div>
         )}
       </div>
+      {settings.combatMode &&
+        settings.battle?.extraState.tutorialGuided &&
+        !settings.showLabels && (
+          <span aria-hidden="true" className="guided-action-name">
+            {name}
+          </span>
+        )}
       {settings.showLabels && (
         // biome-ignore lint/a11y/useKeyWithClickEvents: pointer shortcut for the action control above, which handles keyboard selection
         // biome-ignore lint/a11y/noStaticElementInteractions: a span avoids nesting buttons in catalogs that wrap the tile

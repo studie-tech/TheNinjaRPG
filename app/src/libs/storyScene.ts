@@ -46,6 +46,10 @@ export type StoryScene = {
   lines: StoryLine[];
   /** Tile the lesson points at: the ground beside Lemu, or where the double appears. */
   marker: Tile;
+  /** Lemu leads from the player's side to the meeting point after the welcome. */
+  lead?: Tile[];
+  /** A straight run into the ambush, shared by the cast and the tracking camera. */
+  crossing?: NpcWalk;
   /**
    * Milliseconds from the start: the smoke, and the moment the player answers, when the
    * figure they answer stands on the map. Its last figures may still be on their way out.
@@ -71,7 +75,7 @@ const YELP_UNTIL = 3200;
 const PUP_STARTS_AT = 500;
 const COURIER_STARTS_AT = 1100;
 /** The masked figure calls its order as it comes to a stop. */
-const ORDER_LEAD_MS = 600;
+const ORDER_LEAD_MS = 400;
 /**
  * The masked figure stops for one breath to raise the double, and runs once the double
  * stands in the smoke.
@@ -95,9 +99,12 @@ export const planStoryScene = (info: {
   isCovered: (tile: Tile) => boolean;
   startAt: number;
   previousLemu?: Tile;
+  /** A ground-level scene needs a clear path between the figures. */
+  clearFooting?: (tile: Tile) => boolean;
+  clearApproach?: (tile: Tile) => boolean;
   ridge?: Tile;
 }): StoryScene | undefined => {
-  const { kind, player, isOpen, isCovered, startAt, previousLemu } = info;
+  const { kind, player, isOpen, isCovered, startAt, previousLemu, clearFooting } = info;
   const key = (tile: Tile) => getSectorTileKey(tile.x, tile.y);
   const distance = (a: Tile, b: Tile) => oddQHexDistance(a.x, a.y, b.x, b.y);
   const still = (tile: Tile): NpcWalk => ({
@@ -173,11 +180,18 @@ export const planStoryScene = (info: {
     let pair: { lemu: Tile; marker: Tile; cost: number } | undefined;
     for (const lemu of tiles) {
       if (distance(lemu, player) !== 3) continue;
-      const speaker = standing(lemu);
+      const speaker = standing(lemu) + (info.clearApproach?.(lemu) === false ? 80 : 0);
       for (const marker of getNeighborCoordinates(lemu)) {
         const landing = landings.get(key(marker));
         if (landing === undefined) continue;
-        const cost = speaker + landing;
+        const approach = pathTo(reach, marker);
+        const cost =
+          speaker +
+          landing +
+          (clearFooting &&
+          (approach.length > 3 || !approach.slice(1).every(clearFooting))
+            ? 100
+            : 0);
         if (!pair || cost < pair.cost) pair = { lemu, marker, cost };
       }
     }
@@ -186,6 +200,7 @@ export const planStoryScene = (info: {
     return {
       kind,
       cast: [always("lemu", lemu)],
+      lead: [...pathTo(reach, marker).slice(1), lemu],
       lines: [says("lemu", "greeting")],
       marker,
       smokeAt: 0,
@@ -194,14 +209,25 @@ export const planStoryScene = (info: {
   }
 
   // The double stands two tiles away, to the east if it can: between player and ridge.
-  const double = best(
-    tiles.filter((tile) => distance(tile, player) === 2),
-    (tile) => standing(tile) - (tile.x - player.x),
-  );
+  const candidates = tiles.filter((tile) => distance(tile, player) === 2);
+  const lane =
+    kind === "ambush" && clearFooting
+      ? crossingLane(
+          candidates,
+          player,
+          previousLemu,
+          (at) => isOpen(at) && clearFooting(at),
+        )
+      : undefined;
+  const double =
+    lane?.centre ?? best(candidates, (tile) => standing(tile) - (tile.x - player.x));
   if (!double) return undefined;
   // Lemu keeps at the player's side, away from the double.
   const sides = getNeighborCoordinates(player).filter(
-    (tile) => reach.has(key(tile)) && distance(tile, double) >= 2,
+    (tile) =>
+      reach.has(key(tile)) &&
+      distance(tile, double) >= 2 &&
+      !lane?.path.some((at) => key(at) === key(tile)),
   );
   const lemu =
     previousLemu && sides.some((tile) => key(tile) === key(previousLemu))
@@ -223,40 +249,49 @@ export const planStoryScene = (info: {
   // The chase crosses in front of the player and Lemu, from the east edge to the west.
   const isFree = (tile: Tile) =>
     isOpen(tile) && key(tile) !== key(player) && key(tile) !== key(lemu);
-  const ground = walkFrom(double, isFree, CHASE_TILES + 2);
+  const ground = lane ? undefined : walkFrom(double, isFree, CHASE_TILES + 2);
   const far = (direction: 1 | -1) =>
+    ground &&
     best(
       [...ground.values()].map((entry) => entry.tile),
       (tile) => -direction * (tile.x - player.x) * 4 + Math.abs(tile.y - player.y),
     );
   const east = far(1);
   const west = far(-1);
-  const arrival = east && pathTo(ground, east).reverse();
-  const flight = west && pathTo(ground, west);
+  const arrival = lane
+    ? lane.path.slice(0, 4)
+    : ground && east && pathTo(ground, east).reverse();
+  const flight = lane ? lane.path.slice(3) : ground && west && pathTo(ground, west);
   if (!arrival || !flight || arrival.length < 3 || flight.length < 3) return undefined;
 
-  const pupPath = [...arrival, ...flight.slice(1)];
+  // Give the pup a head start in the close shot. Both models can load
+  // immediately without sharing a pose while the camera settles.
+  const approach = lane ? arrival.slice(1) : arrival;
+  const pupPath = [...approach, ...flight.slice(1)];
   const pupWalk = {
     tiles: pupPath,
-    startAt: startAt + PUP_STARTS_AT,
-    stepMs: PUP_STEP_MS,
+    startAt: startAt + (lane ? 660 : PUP_STARTS_AT),
+    stepMs: lane ? 540 : PUP_STEP_MS,
   };
   const courierWalk = {
     tiles: arrival,
-    startAt: startAt + COURIER_STARTS_AT,
-    stepMs: COURIER_STEP_MS,
+    startAt: startAt + (lane ? 950 : COURIER_STARTS_AT),
+    stepMs: lane ? 490 : COURIER_STEP_MS,
   };
-  const reached = COURIER_STARTS_AT + (arrival.length - 1) * COURIER_STEP_MS;
+  const reached =
+    courierWalk.startAt - startAt + (arrival.length - 1) * courierWalk.stepMs;
   // The double is the player's to strike from the moment it stands on the map.
   const doubleAt = reached + DOUBLE_DELAY_MS;
-  const leaves = reached + COURIER_PAUSE_MS;
-  const flightEnds = leaves + (flight.length - 1) * FLIGHT_STEP_MS;
+  const leaves = lane ? reached + SMOKE_DELAY_MS : reached + COURIER_PAUSE_MS;
+  const fleeStep = lane ? courierWalk.stepMs : FLIGHT_STEP_MS;
+  const flightEnds = leaves + (flight.length - 1) * fleeStep;
   const lemuPath =
     previousLemu && reach.has(key(previousLemu))
       ? pathTo(walkFrom(previousLemu, isOpen, CHASE_TILES), lemu)
       : [];
   return {
     kind,
+    crossing: lane ? { ...pupWalk, tiles: approach } : undefined,
     cast: [
       {
         role: "lemu",
@@ -269,7 +304,7 @@ export const planStoryScene = (info: {
       {
         role: "pup",
         from: 0,
-        until: PUP_STARTS_AT + (pupPath.length - 1) * PUP_STEP_MS,
+        until: pupWalk.startAt - startAt + (pupPath.length - 1) * pupWalk.stepMs,
         walk: pupWalk,
       },
       { role: "courier", from: 0, until: leaves, walk: courierWalk },
@@ -277,7 +312,7 @@ export const planStoryScene = (info: {
         role: "courier",
         from: leaves,
         until: flightEnds,
-        walk: { tiles: flight, startAt: startAt + leaves, stepMs: FLIGHT_STEP_MS },
+        walk: { tiles: flight, startAt: startAt + leaves, stepMs: fleeStep },
       },
       {
         role: "double",
@@ -289,7 +324,12 @@ export const planStoryScene = (info: {
     // The hunter's order hands over to Lemu's call to strike as the double appears.
     lines: [
       says("lemu", "warning", WARNING_AT, reached - ORDER_LEAD_MS),
-      says("pup", "yelp", PUP_STARTS_AT + YELP_FROM, PUP_STARTS_AT + YELP_UNTIL),
+      says(
+        "pup",
+        "yelp",
+        lane ? 1350 : PUP_STARTS_AT + YELP_FROM,
+        lane ? reached - ORDER_LEAD_MS : PUP_STARTS_AT + YELP_UNTIL,
+      ),
       says("courier", "order", reached - ORDER_LEAD_MS, doubleAt),
       says("lemu", "challenge", doubleAt),
     ],
@@ -366,6 +406,45 @@ export const planStoryMeeting = (info: {
     smokeAt: 0,
     endsAt: 0,
   };
+};
+
+/** Prefer a straight crossing clear of the player, instructor and scenery. Odd-q
+ * neighbours keep their compass direction across even and odd columns. */
+const crossingLane = (
+  candidates: Tile[],
+  player: Tile,
+  instructor: Tile | undefined,
+  clear: (tile: Tile) => boolean,
+) => {
+  const available = (at: Tile) =>
+    !(at.x === player.x && at.y === player.y) &&
+    !(at.x === instructor?.x && at.y === instructor.y) &&
+    clear(at);
+  const extend = (centre: Tile, side: number) => {
+    const tiles: Tile[] = [];
+    let at = centre;
+    for (let i = 0; i < 3; i++) {
+      at = getNeighborCoordinates(at)[side]!;
+      if (!available(at)) return;
+      tiles.push(at);
+    }
+    return tiles;
+  };
+  // Look across the direction of travel so the runners pass in silhouette.
+  for (const centre of candidates.sort(
+    (a, b) => Math.abs(a.y - player.y) - Math.abs(b.y - player.y),
+  )) {
+    if (!available(centre)) continue;
+    for (const [a, b] of [
+      [0, 1],
+      [2, 5],
+      [3, 4],
+    ] as const) {
+      const first = extend(centre, a);
+      const last = first && extend(centre, b);
+      if (first && last) return { centre, path: [...first.reverse(), centre, ...last] };
+    }
+  }
 };
 
 /** Where an actor on a walk stands at `now`, between two of its tiles. */

@@ -1,4 +1,5 @@
 import { atom, useSetAtom } from "jotai";
+import { ChevronRight, Swords } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -96,6 +97,8 @@ const OPENING_KINDS: Record<string, Exclude<StorySceneKind, "meeting">> = {
 export const useStoryScene = (info: {
   userId?: string;
   step: TutorialStepConfig | undefined;
+  /** A live World Centric scene can hold the speaker for the player's reply. */
+  isWorldCentric?: boolean;
   /** A Trials scene follows the attempt even when lessons are off. */
   trials?: ReturnType<typeof getTrialsMapScene>;
   /** The selected hall marker has been reached and the visible walk has stopped. */
@@ -239,6 +242,12 @@ export const useStoryScene = (info: {
             ...ground,
             kind: repeat ? "standoff" : kind,
             previousLemu: lemuRef.current,
+            clearApproach: infoRef.current.isWorldCentric
+              ? (at) => scenery.clearApproach(sector, player, at)
+              : undefined,
+            clearFooting: infoRef.current.isWorldCentric
+              ? (at) => !scenery.isTileCovered(sector, at, "footing")
+              : undefined,
             ridge: trials?.ridge,
           });
     if (!plan && kind === "ambush")
@@ -360,7 +369,7 @@ export const useStoryScene = (info: {
         (line.id === "meeting"
           ? (captain?.line ?? (says && spokenTextOf(says, step, offer)))
           : line.id === "challenge" && missedChase
-            ? "First that violet flash, then two little yelps. A masked hunter’s after the pup. Break the smoke double and we can follow."
+            ? "A pup just ran past with a masked courier on its heels. Break his smoke double so we can follow!"
             : lineText(line.id, step));
       return text
         ? [
@@ -373,6 +382,7 @@ export const useStoryScene = (info: {
               },
               speaker:
                 captain?.name ??
+                step.speaker?.name ??
                 (line.role === "pup" ? undefined : CAST_NAMES[line.role]),
               tone: line.id === "yelp" ? ("shout" as const) : ("say" as const),
               text: typeof text === "string" ? parseHtml(text) : text,
@@ -391,32 +401,132 @@ export const useStoryScene = (info: {
 
   // The third-person camera briefly turns to the speaker, then releases the view.
   // Never take the camera away from a player walking towards the ridge.
-  const speaking = lines.at(-1)?.anchor;
-  const speakerKey =
-    !guided &&
-    !trials?.examMarker &&
-    speaking?.kind === "actor" &&
-    (spoken.includes("challenge") || spoken.includes("meeting"))
-      ? speaking.key
-      : undefined;
+  const lastLine = lines.at(-1);
+  const speaking = lastLine?.anchor;
+  // A reply releases the camera. Only the player can start moving.
+  const [departure, depart] = useState<{ plan: StoryScene; at: number }>();
+  const departed = scene && departure?.plan === scene.plan ? departure : undefined;
+  const { isWorldCentric } = info;
+  const walkMarker = trials?.examMarker;
+  const exchange = (() => {
+    if (!guided || !scene || !step || !isWorldCentric || departed) return;
+    const { plan } = scene;
+    if (plan.kind === "greeting" || plan.kind === "ridge" || walkMarker) {
+      const rescue = plan.kind === "ridge";
+      if (!rescue && !lastLine) return;
+      return {
+        title: rescue
+          ? "The missing pup"
+          : walkMarker
+            ? "Genin exam"
+            : "Horizon · Ninja Academy",
+        name: rescue ? "Cornered on the ridge" : lastLine?.speaker,
+        line: rescue
+          ? "The courier blocks your path. Get between them and the pup."
+          : lastLine?.text,
+        replies: (
+          <button
+            type="button"
+            className="mission-choice"
+            onClick={() => depart({ plan, at: info.getNow() })}
+          >
+            <ChevronRight size={18} />
+            {rescue
+              ? "I’ll reach the pup"
+              : walkMarker
+                ? "I’m ready"
+                : "I’ll follow you"}
+          </button>
+        ),
+      };
+    }
+    if (!lastLine) return;
+    if (canAttack)
+      return {
+        title: isRematch ? "Genin exam" : "A violet flash",
+        name: isRematch ? lastLine.speaker : `${lastLine.speaker}, beside you`,
+        line: lastLine.text,
+        replies: (
+          <button
+            type="button"
+            className="mission-choice"
+            disabled={fight.isPending}
+            onClick={fight.start}
+          >
+            <Swords size={18} />
+            {fight.isPending
+              ? "Entering battle…"
+              : isRematch
+                ? "Challenge the clone"
+                : "Attack smoke double"}
+          </button>
+        ),
+      };
+    // Village selection has its own comparison panel and must keep the dock accessible.
+    if (!isVillageChoice && offer && (offer.claim || offer.dialog?.answers.length))
+      return {
+        title: step.title,
+        name: lastLine.speaker,
+        line: lastLine.text,
+        replies: <StoryAnswers offer={offer} inScene />,
+      };
+  })();
+  const holdShot = !!exchange;
+  // Show the subject of Lemu's warning or inspection without making it speak.
+  const showPup =
+    holdShot &&
+    !!art?.[CAST_AI_IDS.pup] &&
+    (scene?.plan.kind === "ridge" || mapScene?.cast.includes("pup"));
+  const silent = !!showPup || (holdShot && canAttack);
+  const speakerKey = showPup
+    ? storyRoleKey("pup")
+    : holdShot && canAttack
+      ? storyRoleKey(foe)
+      : (!guided || !!isWorldCentric) &&
+          speaking?.kind === "actor" &&
+          (holdShot ||
+            (!guided && spoken.includes("challenge")) ||
+            (spoken.includes("meeting") && !walkMarker && !isRematch))
+        ? speaking.key
+        : undefined;
   const [refocus, turnToSpeaker] = useState(0);
   const [closeUp, setCloseUp] = useState<{
     key: string;
     since: number;
     silent: boolean;
+    holdAt?: number;
   }>();
   useEffect(() => {
     if (!speakerKey) return;
-    setCloseUp({ key: speakerKey, since: performance.now(), silent: false });
-    const timer = talkingId ? undefined : setTimeout(() => setCloseUp(undefined), 3500);
+    setCloseUp({
+      key: speakerKey,
+      since: performance.now(),
+      silent,
+      holdAt: showPup ? infoRef.current.getNow() : undefined,
+    });
+    const timer =
+      talkingId || holdShot ? undefined : setTimeout(() => setCloseUp(undefined), 3500);
     return () => {
       clearTimeout(timer);
       setCloseUp(undefined);
     };
-  }, [speakerKey, scene, stepId, talkingId, refocus]);
+  }, [speakerKey, scene, holdShot, talkingId, refocus, silent, showPup]);
 
-  // Prepare stationary meetings once. Only the opening chase has a moving cast.
-  const walkMarker = trials?.examMarker;
+  // Only Lemu walks on the player's reply. Hold the final pose for as long
+  // as the player wants to look around or approach from another direction.
+  const lead = guided && isWorldCentric ? scene?.plan.lead : undefined;
+  const guide = useMemo(() => {
+    if (!scene || !lead) return;
+    const actors = storySceneActors(scene.plan, 0, {}, sector);
+    const lemu = actors[0];
+    if (lemu)
+      lemu.npcWalk = {
+        tiles: departed ? lead : lead.slice(0, 1),
+        startAt: departed?.at ?? scene.startAt,
+        stepMs: 650,
+      };
+    return actors;
+  }, [scene, lead, departed, sector]);
   const stationary = useMemo(() => {
     const actors =
       scene?.plan.kind === "meeting"
@@ -444,6 +554,7 @@ export const useStoryScene = (info: {
       return users;
     }
     const cast =
+      guide ??
       stationary ??
       (scene &&
         storySceneActors(
@@ -455,6 +566,7 @@ export const useStoryScene = (info: {
         ));
     if (!cast) return users;
     const key =
+      guide ??
       stationary ??
       `${scene?.key}:${scene?.startAt}:${cast
         .map(
@@ -479,6 +591,8 @@ export const useStoryScene = (info: {
   const marker: MapAnchor | null = scene
     ? { kind: "tile", ...scene.plan.marker, sector: info.sector }
     : null;
+  const follow = departed && lead ? lead.at(-1) : undefined;
+  const destination = follow ?? walkMarker;
   const target =
     guided && canAttack && foe && !fight.isPending
       ? actorAnchor(foe)
@@ -487,7 +601,37 @@ export const useStoryScene = (info: {
         : null;
   return {
     withCast: (users: SectorUser[]) => withCastRef.current(users),
-    lines,
+    // The chase is the bridge between two conversations. Avoid briefly
+    // restoring the menus and a prompt to attack a double that hasn't arrived.
+    showingChase:
+      !!isWorldCentric &&
+      guided &&
+      scene?.plan.kind === "ambush" &&
+      !scene.missedChase &&
+      !spoken.includes("challenge"),
+    exchange,
+    crossing: scene?.plan.crossing,
+    follow,
+    waypoint: lead
+      ? actorAnchor("lemu")
+      : walkMarker
+        ? { kind: "tile" as const, sector, ...walkMarker }
+        : art?.[CAST_AI_IDS.pup]
+          ? { kind: "actor" as const, key: storyRoleKey("pup"), height: 0.65 }
+          : marker,
+    walking:
+      guided && isWorldCentric && departed
+        ? lead
+          ? "Follow Lemu"
+          : walkMarker
+            ? "Step onto the exam marker"
+            : "Reach the pup"
+        : undefined,
+    // A walking instruction heard in the close-up would cover the waypoint.
+    lines:
+      isWorldCentric && guided && (scene?.plan.kind === "greeting" || walkMarker)
+        ? []
+        : lines,
     closeUp: speakerKey && speakerKey === closeUp?.key ? closeUp : undefined,
     onStoryTap: ((placementId) => {
       if (report && officer && placementId === storyPlacementId(officer.role)) {
@@ -553,7 +697,14 @@ export const useStoryScene = (info: {
     marker,
     target,
     // Holding the camera also disables building doors. Unguided speech gets only the close-up.
-    cameraFocus: guided && !walkMarker ? (target ?? speaking) : undefined,
+    cameraFocus:
+      departed && destination
+        ? { kind: "tile" as const, sector, ...destination }
+        : guided && !walkMarker
+          ? isWorldCentric && scene?.plan.kind === "ambush"
+            ? (target ?? marker)
+            : (target ?? (departed ? marker : speaking))
+          : undefined,
     flash: scene?.plan.kind === "ambush" && !scene.missedChase ? flash : 0,
     smoke: scene?.plan.kind === "ambush" && !scene.missedChase ? smoke : 0,
   };
@@ -562,7 +713,7 @@ export const useStoryScene = (info: {
 /** What the scene asks of the rendered map. */
 type StoryScenery = Pick<
   Awaited<ReturnType<typeof createWorldTravelScene>>,
-  "sceneryReady" | "isTileCovered"
+  "sceneryReady" | "isTileCovered" | "clearApproach"
 >;
 
 /** Long enough after a tap on the map for the click that follows a touch to have come. */

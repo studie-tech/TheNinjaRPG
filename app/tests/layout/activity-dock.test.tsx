@@ -675,8 +675,9 @@ it("spotlights the claim and its callout in the Quests tab", () => {
       ctrlKey: false,
     });
     expect(document.querySelector("[data-spotlight-keep]")).toBeTruthy();
-    // The callout is uncovered beside the claim, and wears no ring of its own.
-    expect(document.querySelectorAll('mask rect[fill="black"]').length).toBe(2);
+    // The callout and the quest explaining the claim stay lit without extra rings.
+    expect(document.querySelector("mask [data-spotlight-lit-scene]")).toBeTruthy();
+    expect(document.querySelectorAll('mask rect[fill="black"]').length).toBe(3);
     expect(document.querySelectorAll(".border-dashed").length).toBe(0);
   } finally {
     if (rect)

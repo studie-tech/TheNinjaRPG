@@ -120,6 +120,25 @@ describe("planStoryScene", () => {
     expect(new Set(probes).size).toBe(probes.length);
   });
 
+  it("stages a clear continuous run with a head start and holds the pup in shot until it passes the marker", () => {
+    const scene = staged("ambush", { clearFooting: (at) => at.x !== player.x + 2 });
+    const crossing = scene.crossing!;
+    const pup = scene.cast.find((actor) => actor.role === "pup")!;
+    const courier = scene.cast.find((actor) => actor.role === "courier")!;
+    expect(pup.walk.tiles[0]).not.toEqual(courier.walk.tiles[0]);
+    expect(crossing.tiles.at(-1)).toEqual(scene.marker);
+    expect(pup.walk.tiles.every((tile) => tile.x !== player.x + 2)).toBe(true);
+    expect(distance(pup.walk.tiles[0]!, pup.walk.tiles.at(-1)!)).toBe(
+      pup.walk.tiles.length - 1,
+    );
+    expect(pup.until).toBeGreaterThan(
+      crossing.startAt - START + (crossing.tiles.length - 1) * crossing.stepMs,
+    );
+    expect(courier.until).toBeLessThan(scene.endsAt);
+    const warning = scene.lines.find((line) => line.id === "warning")!;
+    expect(warning.until - warning.from).toBeGreaterThanOrEqual(1600);
+  });
+
   it("runs the chase step by step past the player, never through them or Lemu", () => {
     const scene = staged("ambush");
     const lemu = standingOf(scene, "lemu");

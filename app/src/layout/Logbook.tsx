@@ -1178,6 +1178,17 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         />
       </div>
     );
+  // Keep the next assignment out of the narrow lesson until the player collects this one.
+  const compactClaim = focusesTutorialClaim && props.compact;
+  const dialogueSection = latestDialogue?.text && (
+    <section aria-label={fieldNotes ? "Field notes" : "Quest dialogue"}>
+      <h3 className="font-bold">{fieldNotes ? "Field notes" : "Dialogue"}</h3>
+      <QuestDialogueText entry={latestDialogue} />
+    </section>
+  );
+  const otherObjectives =
+    !ending?.description?.trim() &&
+    objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index));
   // The quest's reward and story. The narrow dock leads with what the player does now,
   // so there they follow the objectives.
   const finalRewards = (
@@ -1195,7 +1206,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     <>
       {/* Without a title the reward line shares the top row with the abandon button. */}
       <div className={cn("pt-2", hideTitle && showAbandonControl && "pr-10")}>
-        {focusesTutorialClaim ? (
+        {focusesTutorialClaim && !compactClaim ? (
           <details>
             <summary className="cursor-pointer font-semibold">
               Final quest rewards
@@ -1216,16 +1227,22 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       />
     </>
   );
+  // A phone-sized scene leaves only a few lines for text over the artwork.
+  // Keep the guided dialogue in the same scroll as its answer.
+  const lessonDialogue = isTrialsQuest && userData?.tutorialActive && isLogbookDialog;
   const illustration = showScene && (
     <>
       <QuestDialogScene
         background={background}
         characters={characters}
-        description={privateReader ? undefined : shownText}
+        description={privateReader || lessonDialogue ? undefined : shownText}
       />
       {/* Keep a private reader’s terms on the same scroll as the choices. */}
-      {privateReader && shownText && (
-        <div data-reading-text className="px-3">
+      {(privateReader || lessonDialogue) && shownText && (
+        <div
+          data-reading-text
+          className={cn("px-3", lessonDialogue && "py-3 text-[14px] leading-snug")}
+        >
           {parseHtml(shownText)}
         </div>
       )}
@@ -1236,8 +1253,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     !isAnsweredInLesson &&
     isLogbookDialog && (
       // The tutorial ring frames the heading with the answers it names.
-      <div id="tutorial-dialog-options" className="w-full">
-        <h2 className="flex items-center pl-2 text-lg font-bold">
+      <div id="tutorial-dialog-options" className="w-fit max-w-full">
+        <h2
+          className={cn(
+            "flex items-center pl-2 text-lg font-bold",
+            lessonDialogue && !isCheckingRewards && "sr-only",
+          )}
+        >
           Dialog Options
           {isCheckingRewards && (
             <Loader2
@@ -1261,7 +1283,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
               <Button
                 key={`${index}-${entry.text}`}
                 type="button"
-                className="h-auto max-w-full text-left whitespace-normal"
+                className={cn(
+                  "h-auto max-w-full text-left whitespace-normal",
+                  lessonDialogue && "min-h-14 text-[14px]",
+                )}
                 onClick={() =>
                   checkRewards({
                     questId: quest.id,
@@ -1504,12 +1529,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           />
         )}
         {!illustratedLetter && illustration}
-        {latestDialogue?.text && (
-          <section aria-label={fieldNotes ? "Field notes" : "Quest dialogue"}>
-            <h3 className="font-bold">{fieldNotes ? "Field notes" : "Dialogue"}</h3>
-            <QuestDialogueText entry={latestDialogue} />
-          </section>
-        )}
+        {!compactClaim && dialogueSection}
         {fieldSceneId && (
           <details
             key={fieldSceneId}
@@ -1593,8 +1613,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             </p>
           )}
 
-        {!ending?.description?.trim() &&
-          objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
+        {!compactClaim && otherObjectives}
         {canProgress && routeChange && (
           <div className={cn("text-center", showScene && "px-3 pb-3")}>
             <Button
@@ -1609,7 +1628,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             <p className="text-sm">{routeChange.description}</p>
           </div>
         )}
-        {props.compact || focusesTutorialClaim ? questSummary : null}
+        {compactClaim ? (
+          <details>
+            <summary className="cursor-pointer font-semibold">Quest details</summary>
+            {dialogueSection}
+            {otherObjectives}
+            {questSummary}
+          </details>
+        ) : props.compact || focusesTutorialClaim ? (
+          questSummary
+        ) : null}
         {claimAfterScene && questAction}
       </div>
     </Post>

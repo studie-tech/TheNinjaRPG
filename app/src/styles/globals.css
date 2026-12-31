@@ -1555,3 +1555,16 @@ html[data-combat-emphasis="both"] [data-combat-keyword] {
 html[data-mobile-activity-nav="true"] [data-activity-dock]:not(:has([data-dodge-highlight="true"])) {
   bottom: calc(var(--game-bottom-nav-h, 0px) + 1rem);
 }
+
+/* Character creation and the live world share this surface across route layouts. */
+.world-glass,
+.minigame-run .arena-status,
+.sector-player-status {
+  border: 1px solid #cfa86fb0;
+  background: linear-gradient(165deg, #213247f5, #0e1624f5);
+  color: #fff5e0;
+  box-shadow:
+    0 4px 14px #0005,
+    inset 0 0 0 2px #16192682;
+  border-radius: 12px;
+}

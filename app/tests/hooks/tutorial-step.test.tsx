@@ -175,7 +175,7 @@ describe("useTutorialStep combat subscriptions", () => {
     );
     expect(result.current.currentStep?.title).toBe("Your call");
     expect(result.current.currentStep?.action).toBe(
-      "70 AP · Select Basic Attack, then tap your opponent.",
+      "1 tile away · Basic Attack is in reach.",
     );
     expect(result.current.currentStep?.elementIds).toEqual([]);
     expect(result.current.combatTarget).toBeUndefined();
@@ -327,7 +327,7 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.title).toBe(TUTORIAL_STEPS[tutorialStep]?.title);
     expect(result.current.currentStep?.description).toContain("<b>reward</b>");
     expect(result.current.currentStep?.action).toBe(
-      "Tap Continue to collect your reward.",
+      "Continue to your logbook to claim it.",
     );
     // The result screen's own claim comes first; Continue is the way while it is not there.
     expect(result.current.currentStep?.elementIds).toEqual([
@@ -402,7 +402,7 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.elementActions).toBeUndefined();
     act(() => store.set(UserContext.combatHeldResultAtom, undefined));
     expect(result.current.currentStep?.action).toBe(
-      "Tap Continue to collect your reward.",
+      "Continue to your logbook to claim it.",
     );
     expect(result.current.currentStep?.elementIds).toEqual([
       "tutorial-fight-claim",
@@ -505,8 +505,8 @@ describe("useTutorialStep combat coaching", () => {
   });
 
   it.each([
-    [1, "100 AP · Select Basic Attack, then tap your opponent."],
-    [3, "100 AP · Select Move to get closer, then attack your opponent."],
+    [1, "1 tile away · Basic Attack is in reach."],
+    [3, "3 tiles away · Select Move to get closer."],
   ] as const)(
     "gives a next action with the opponent %d tiles away",
     (distance, action) => {
@@ -574,6 +574,15 @@ describe("useTutorialStep on the way to a step's page", () => {
     unmount();
     return { currentStep, stepNumber, arrivedStep };
   };
+
+  it("stages the sanctuary conversations around the companion picker only in World Centric", () => {
+    expect(at("bond-return-pup", "/pets").currentStep?.mapScene).toBeUndefined();
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    expect(at("bond-return-pup", "/pets").currentStep?.mapScene?.cast).toEqual(["pup"]);
+    expect(at("bond-adopt", "/pets").currentStep?.mapScene).toBeUndefined();
+    expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual(["lemu"]);
+    expect(at("genin-debrief", "/travel").currentStep?.mapScene).toBeUndefined();
+  });
 
   it("guides World Centric players to the dock at home and on Wake Island", () => {
     vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");

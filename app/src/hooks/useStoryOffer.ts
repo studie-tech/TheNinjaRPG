@@ -19,7 +19,7 @@ export type StoryAnswer = { text: string; choose: () => void };
 export type StoryOffer = {
   questId: string;
   isPending: boolean;
-  claim?: { label: string; claim: () => void };
+  claim?: { label: string; parts?: string[]; claim: () => void };
   dialog?: {
     id: string;
     description: string;
@@ -60,7 +60,11 @@ export const useStoryOffer = (
     return claim?.isReady
       ? {
           ...base,
-          claim: { label: claim.label, claim: () => checkRewards({ questId }) },
+          claim: {
+            label: claim.label,
+            parts: claim.parts,
+            claim: () => checkRewards({ questId }),
+          },
         }
       : undefined;
   }

@@ -25,6 +25,7 @@ import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
 import Link from "@/layout/Link";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
+import { ConversationPanel, revealConversation } from "@/layout/map/MapSpeech";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { CompanionPostTask } from "@/layout/PetTasks";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
@@ -1334,59 +1335,7 @@ function ConversationLoader() {
   );
 }
 
-function ConversationPanel({
-  label,
-  title,
-  name,
-  line,
-  details,
-  replies,
-}: {
-  label: string;
-  title: ReactNode;
-  name: ReactNode;
-  line: ReactNode;
-  details?: ReactNode;
-  replies: ReactNode;
-}) {
-  const world = useActiveLayout() === "sector";
-  return (
-    <section
-      data-map-hud=""
-      data-mission-scene=""
-      ref={world ? undefined : revealConversation}
-      aria-label={label}
-      className="absolute inset-0 z-30 flex flex-col justify-end bg-linear-to-t from-[#030811]/95 via-[#040812]/10 to-transparent text-amber-50"
-    >
-      <div className="mx-auto grid max-h-[60%] w-full max-w-[840px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
-        {/* A tall reply list can push a short greeting below the two-column viewport. */}
-        <div
-          aria-live="polite"
-          className="text-shadow-black text-shadow-lg sm:sticky sm:bottom-0"
-        >
-          <p className="text-[11px] font-bold tracking-[.12em] text-amber-200 uppercase sm:tracking-[.2em]">
-            {title}
-          </p>
-          <h2 className="my-1 font-serif text-3xl font-bold text-white">{name}</h2>
-          <p className="text-[clamp(14px,1.3vw,18px)] leading-snug font-medium">
-            {line}
-          </p>
-          {details}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1 text-[14px] font-semibold">
-          {replies}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 const postUnavailable = "The post is unavailable. Reload the map and try again.";
-
-/** The Travel page can leave the map’s mission prompt and replies below the fold. */
-function revealConversation(control: HTMLElement | null) {
-  control?.scrollIntoView({ block: "nearest" });
-}
 
 /** Resolve an authored objective against its active sector, including coordinates at zero. */
 function tileInSector(goal: ObjectiveTrackerType | undefined, sector: number) {

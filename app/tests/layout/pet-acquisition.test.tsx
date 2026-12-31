@@ -1507,10 +1507,12 @@ it("offers the rescued pup only after it has been handed to the Bondkeepers", as
     expect(offer.textContent).toContain("The pup you rescued");
     expect(offer.textContent).not.toMatch(/hound/i);
 
-    // Both free paths read as equals, with the cost of later companions up front.
+    // Show the free offer with both choices and price additional companions separately.
     expect(offer.textContent).toContain("Design your own");
     expect(offer.textContent).not.toContain("(optional)");
-    expect(offer.textContent).toContain("You get one free companion");
+    const choices = offer.querySelector("#tutorial-sanctuary-pup");
+    expect(choices?.textContent).toContain("You get one free companion");
+    expect(choices?.textContent).not.toContain("additional companion");
     expect(handedOver.view.queryByRole("group", { name: "Species" })).toBeNull();
     expect(handedOver.view.queryByRole("button", { name: "Continue" })).toBeNull();
     // The lesson points at one control at a time: the choice, then the designer's.

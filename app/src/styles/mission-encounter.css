@@ -1,5 +1,7 @@
 /* Conversation keeps the running map behind its choices and gives input back on exit. */
-body:has([data-mission-scene]) > [data-activity-dock],
+/* The guide replaces lesson panels while the player walks. Keep the stick live. */
+.sector-game:has([data-guided-walk]) :is(.sector-header, .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-travel-actions]),
+body:has([data-mission-scene], [data-guided-walk]) > :is([data-activity-dock], [data-tutorial-spotlight]),
 .sector-game:has([data-mission-scene]) :is(.sector-header, .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-sector-touch-controls]),
 [data-map-root]:has([data-mission-scene]) :is(.mission-prompt, [data-map-hud="navigation"], [data-travel-minimap], [data-sector-touch-controls]) {
   visibility: hidden;
@@ -27,7 +29,7 @@ html:not([data-game-layout="sector"]) [data-map-root]:has([data-sector-touch-con
   align-items: center;
   gap: 0.6rem;
   padding: 0.7rem 1rem;
-  min-height: 40px;
+  min-height: 46px;
   text-align: left;
   background: linear-gradient(90deg, #09121ee6, #09121e92);
   border-left: 2px solid #e6c27b77;

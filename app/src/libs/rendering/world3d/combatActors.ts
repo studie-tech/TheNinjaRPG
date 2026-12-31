@@ -1456,7 +1456,14 @@ export const createWorldCombatActors = (options: {
         // Leave an existing substitute on screen until its replacement has loaded.
         if (!visual && !(appearance && record.visual?.portrait === portrait)) {
           try {
-            const fallback = await loadWorldBillboard(portrait, 2.4, controller.signal);
+            // Companion portraits have a transparent margin beneath their paws.
+            // Anchor that margin to the tile and leave the master visible beside them.
+            const fallback = await loadWorldBillboard(
+              portrait,
+              user.petId ? 1.45 : 2.4,
+              controller.signal,
+            );
+            if (user.petId) fallback.sprite.center.y = 0.1;
             visual = { controller, fallback, portrait };
           } catch (error) {
             if (!controller.signal.aborted) options.onError(error);

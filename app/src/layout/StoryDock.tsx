@@ -402,7 +402,7 @@ const cardFor = (
           </p>
         ),
         footer: showButton ? (
-          <LinkFooter href="/academy">Take me there</LinkFooter>
+          <LinkFooter href="/academy">Continue story</LinkFooter>
         ) : undefined,
       };
     }

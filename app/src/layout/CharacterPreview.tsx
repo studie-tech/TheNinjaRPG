@@ -31,6 +31,7 @@ export const CharacterPreview = ({
   label = "Your ninja",
   appearance,
   allowHeadZoom = false,
+  initialFocus = "body",
   inspection,
   bare,
   onAnimationDuration,
@@ -43,6 +44,8 @@ export const CharacterPreview = ({
   className?: string;
   label?: string;
   allowHeadZoom?: boolean;
+  /** Open on a portrait when identity comes before outfit selection. */
+  initialFocus?: "body" | "head";
   inspection?: CharacterPreviewInspection;
   /**
    * The figure alone, for placing among other controls: `className` then sizes the
@@ -61,7 +64,7 @@ export const CharacterPreview = ({
   const mount = useRef<HTMLDivElement>(null);
   const [retry, setRetry] = useState(0);
   const [rendererAttempt, setRendererAttempt] = useState(0);
-  const [focus, setFocus] = useState<"body" | "head">("body");
+  const [focus, setFocus] = useState(initialFocus);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [updating, setUpdating] = useState(false);

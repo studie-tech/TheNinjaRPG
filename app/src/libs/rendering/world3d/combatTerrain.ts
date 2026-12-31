@@ -112,6 +112,7 @@ export const prepareCombatScenery = (
     "grid" | "scenery" | "surface"
   >,
   eye: { x: number; y: number; z: number },
+  guidedFighters: { longitude: number; latitude: number }[] = [],
 ) => {
   const layout = worldSceneryLayout(data.scenery, data.surface, published);
   const obstacles: CombatObstacle[] = [];
@@ -119,16 +120,43 @@ export const prepareCombatScenery = (
   const forwardX = length ? eye.x / length : 0,
     forwardZ = length ? eye.z / length : 0,
     reachPerMetre = length / eye.y;
+  // Project each tree onto this terrace along the opening sightline. A crown
+  // can reach across hexes, but a steep view clears it sooner. Rocks and
+  // cacti need only their base clearance.
+  const gapTo = (o: CombatObstacle, x: number, z: number, ground: number) => {
+    const dx = o.x - x,
+      dz = o.z - z;
+    const reach = o.top === undefined ? 0 : Math.max(0, o.top - ground) * reachPerMetre;
+    const along = Math.min(reach, Math.max(0, dx * forwardX + dz * forwardZ));
+    return Math.hypot(dx - along * forwardX, dz - along * forwardZ) - o.radius;
+  };
   const maxOffset = WORLD_HEX_RADIUS * 0.55;
+  // A canopy on the approach can hide both the fighter and the lesson's target.
+  // Reserve one stride around each start once, without changing movement costs.
+  const starts = guidedFighters.flatMap(({ longitude, latitude }) => {
+    const tile = data.grid.getHex({ col: longitude, row: latitude });
+    return tile
+      ? [{ ...worldGroundPoint(tile, tile.width), y: worldGroundHeight(tile) }]
+      : [];
+  });
   for (const [id, { definition, matrices }] of layout.groups) {
     const tree = isWorldTree(id);
     if (!tree && !id.startsWith("rock.") && !id.startsWith("cactus.")) continue;
-    for (const { elements: m } of matrices) {
+    for (let i = matrices.length - 1; i >= 0; i--) {
+      const m = matrices[i]!.elements;
       const height = definition.displayHeight * Math.hypot(m[0], m[2]);
       // Leave space for a wide fighting stance and the root flare or stone cluster.
       const radius = tree ? 0.95 + height * 0.12 : 0.8 + Math.min(1, height * 0.6);
       const top = tree ? m[13] + definition.displayHeight * m[5] : undefined;
-      obstacles.push({ x: m[12], z: m[14], radius, top });
+      const obstacle = { x: m[12], z: m[14], radius, top };
+      if (
+        tree &&
+        starts.some((at) => gapTo(obstacle, at.x, at.z, at.y) < WORLD_HEX_RADIUS * 2)
+      ) {
+        matrices.splice(i, 1);
+        continue;
+      }
+      obstacles.push(obstacle);
     }
   }
   const positions = new Map<TerrainHex, { x: number; z: number }>();
@@ -136,22 +164,13 @@ export const prepareCombatScenery = (
     for (const tile of data.grid) {
       const centre = worldGroundPoint(tile, tile.width);
       const ground = worldGroundHeight(tile);
-      // Project each tree onto this terrace along the opening sightline. A crown
-      // can reach across hexes, but a steep view clears it sooner. Rocks and
-      // cacti need only their base clearance.
-      const gapTo = (o: CombatObstacle, x: number, z: number) => {
-        const dx = o.x - x,
-          dz = o.z - z;
-        const reach =
-          o.top === undefined ? 0 : Math.max(0, o.top - ground) * reachPerMetre;
-        const along = Math.min(reach, Math.max(0, dx * forwardX + dz * forwardZ));
-        return Math.hypot(dx - along * forwardX, dz - along * forwardZ) - o.radius;
-      };
-      const nearby = obstacles.filter((o) => gapTo(o, centre.x, centre.z) < maxOffset);
+      const nearby = obstacles.filter(
+        (o) => gapTo(o, centre.x, centre.z, ground) < maxOffset,
+      );
       if (!nearby.length) continue;
       const clearance = (x: number, z: number) => {
         let gap = Infinity;
-        for (const o of nearby) gap = Math.min(gap, gapTo(o, x, z));
+        for (const o of nearby) gap = Math.min(gap, gapTo(o, x, z, ground));
         return gap;
       };
       let best = clearance(centre.x, centre.z);

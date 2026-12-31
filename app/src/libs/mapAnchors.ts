@@ -1,7 +1,12 @@
 /** Something on a map that an overlay holds on to. */
 export type MapAnchor =
   /** A character, by its actor key (see `travelActorKey`); it may walk. */
-  | { kind: "actor"; key: string }
+  | {
+      kind: "actor";
+      key: string;
+      /** Head height in world units for non-human speakers. */
+      height?: number;
+    }
   /** A tile of the sector map. */
   | { kind: "tile"; sector: number; x: number; y: number }
   /** A service building in a particular sector. */
@@ -20,6 +25,8 @@ export type MapAnchorPoint = {
   /** The canvas it was measured on. A point outside it is off screen. */
   width: number;
   height: number;
+  /** Behind a perspective camera the projected X coordinate is mirrored. */
+  behind?: boolean;
   /** Projected tile corners in canvas CSS pixels, when a physical map can rotate. */
   polygon?: readonly { x: number; y: number }[];
 };
@@ -75,6 +82,7 @@ export type MapAnchors = ReturnType<typeof createMapAnchors>;
 /** Scenes submit fresh projections each frame. Compare them without building string keys. */
 const samePixels = (a: MapAnchorPoint, b: MapAnchorPoint) => {
   if (
+    a.behind !== b.behind ||
     Math.round(a.x) !== Math.round(b.x) ||
     Math.round(a.foot) !== Math.round(b.foot) ||
     Math.round(a.top) !== Math.round(b.top) ||
@@ -103,6 +111,7 @@ const samePixels = (a: MapAnchorPoint, b: MapAnchorPoint) => {
 
 /** Whether a point lies on its canvas. */
 export const isOnCanvas = (point: MapAnchorPoint) =>
+  !point.behind &&
   point.x >= 0 &&
   point.x <= point.width &&
   point.foot >= 0 &&
@@ -165,4 +174,16 @@ export const buildingEntrance = (point: MapAnchorPoint) => {
     size: Math.min(44, Math.max(24, point.tile * 0.35)),
     touch: 44,
   };
+};
+
+/** Point down over a subject in view, or toward the nearest turn at a safe screen edge. */
+export const waypointPlacement = (point: MapAnchorPoint) => {
+  const { x, width, height, top, foot, behind } = point;
+  const edge = 30;
+  if (behind || x < edge || x > width - edge) {
+    const right = behind ? x < width / 2 : x > width / 2;
+    return { x: right ? width - edge : edge, y: height / 2, angle: right ? -90 : 90 };
+  }
+  if (foot < 0) return { x, y: 82, angle: 180 };
+  return { x, y: Math.min(height - 70, Math.max(82, top - 26)), angle: 0 };
 };

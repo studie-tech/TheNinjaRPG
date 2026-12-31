@@ -102,7 +102,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     : new Vector3(0, 40, 35);
   // Keep small boards synchronous. On a viewport-sized field, place fighters
   // while the worker builds the surrounding ground, before owning a WebGL context.
-  const place = () => prepareCombatScenery(data, opening);
+  const lesson =
+    initial.battle.extraState.combatLesson || initial.battle.extraState.tutorialGuided;
+  const place = () =>
+    prepareCombatScenery(data, opening, lesson ? initial.battle.usersState : undefined);
   const [buffers, { layout, positions }] = options.fillViewport
     ? await Promise.all([
         generateFieldTerrain(data.surface, options.signal),
@@ -1385,7 +1388,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     options.signal.addEventListener("abort", dispose, { once: true });
     cleanup = dispose;
     let stopLessonFit: (() => void) | undefined;
-    if (chase && initial.userId && initial.battle.extraState.combatLesson) {
+    if (chase && initial.userId && lesson) {
       stopLessonFit = watchTravelViewport(fitLesson);
       fitLesson();
     }
@@ -1554,7 +1557,9 @@ const formationAngle = (
       const aspect = field.clientWidth / Math.max(1, field.clientHeight);
       // A guided duel shares the height of a phone with the instructor's panel.
       const side =
-        snapshot.userId && snapshot.battle.extraState.combatLesson
+        snapshot.userId &&
+        (snapshot.battle.extraState.combatLesson ||
+          snapshot.battle.extraState.tutorialGuided)
           ? 0.88
           : MathUtils.clamp(
               Math.max(aspect * 0.46, WORLD_HEX_RADIUS / distance),

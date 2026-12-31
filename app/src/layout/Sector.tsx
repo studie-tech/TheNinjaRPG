@@ -3,7 +3,7 @@
 import { getMutationKey } from "@trpc/react-query";
 import type { Grid } from "honeycomb-grid";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Swords, UserRound } from "lucide-react";
+import { LocateFixed, Swords, UserRound } from "lucide-react";
 import type React from "react";
 import {
   useCallback,
@@ -81,8 +81,8 @@ import {
 import Modal from "@/layout/Modal";
 import { FieldAction } from "@/layout/map/FieldAction";
 import { HuntAction, HuntTracks } from "@/layout/map/HuntAction";
-import { MapAnchored } from "@/layout/map/MapAnchored";
-import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
+import { MapAnchored, MapWaypoint } from "@/layout/map/MapAnchored";
+import { ConversationPanel, MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
 import { TravelStick } from "@/layout/map/TravelControls";
 import { TravelMinimap } from "@/layout/map/TravelMinimap";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
@@ -193,6 +193,7 @@ import type {
   SectorPoint,
   SectorUser,
 } from "@/libs/sector-map/world-types";
+import { cn } from "@/libs/shadui";
 import { subscribeSharedChannel } from "@/libs/sharedChannel";
 import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { isStoryPlacementId } from "@/libs/storyActors";
@@ -295,7 +296,7 @@ const Sector = (props: SectorProps) => {
   const selectMission = useSetAtom(selectMissionAtom);
   const focusId = useAtomValue(missionFocusAtom);
   const missionFrame = useRef<MissionFrame>({});
-  const cameraFocusRef = useRef<MapAnchor | null>(null);
+  const cameraFocusRef = useRef<TravelSnapshot["cameraFocus"]>(null);
   const storySpeakerRef =
     useRef<ReturnType<typeof useStoryScene>["closeUp"]>(undefined);
   // Global travel lands a tutorial player within a few tiles of the capture
@@ -496,8 +497,11 @@ const Sector = (props: SectorProps) => {
       sector,
       Date.now() - timeDiffRef.current,
     );
-  // Guided lessons frame the speaker and the next required tile together.
-  const thirdPerson = !isTutorialActive(profile);
+  // Guided play still owns quest interactions. Only the camera and movement
+  // follow the layout, so a nearby errand cannot replace a lesson.
+  const exploring = !isTutorialActive(profile);
+  const hasMinimap = !!props.onOpenWorldMap;
+  const thirdPerson = exploring || hasMinimap;
   // A final answer can claim a quest and remove its tracker without a close click.
   const logbookModalQuestId =
     requestedQuestId &&
@@ -508,7 +512,7 @@ const Sector = (props: SectorProps) => {
   const hasForegroundDialog = !!(
     npcDialog ||
     arrivalNpc ||
-    (thirdPerson && (logbookModalQuestId || (encounter && encounter !== "walking")))
+    (exploring && (logbookModalQuestId || (encounter && encounter !== "walking")))
   );
   const trials = useMemo(
     () =>
@@ -772,7 +776,7 @@ const Sector = (props: SectorProps) => {
     [userQuests, questData, sector],
   );
   // The officer can also draw an ordinary errand and send the player back to the hall.
-  const assignments = thirdPerson
+  const assignments = exploring
     ? userQuests?.filter(
         (q) =>
           !q.endAt &&
@@ -845,7 +849,6 @@ const Sector = (props: SectorProps) => {
   const userSector = userData?.sector;
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
-  const hasMinimap = !!props.onOpenWorldMap;
   const hasTouchInput = useMediaQuery("(any-pointer: coarse)");
   // The stick doubles as a compass in layouts without a minimap.
   const showTravelStick = thirdPerson && (hasTouchInput || !hasMinimap);
@@ -856,7 +859,7 @@ const Sector = (props: SectorProps) => {
             {
               userQuests,
               questData: questData ?? null,
-              tutorialOn: !thirdPerson,
+              tutorialOn: !exploring,
               isOutlaw: profile?.isOutlaw,
               villageId: profile?.villageId,
             },
@@ -870,7 +873,7 @@ const Sector = (props: SectorProps) => {
       questData,
       currentStep,
       data?.questPlacements,
-      thirdPerson,
+      exploring,
       profile?.isOutlaw,
       profile?.villageId,
     ],
@@ -996,8 +999,19 @@ const Sector = (props: SectorProps) => {
     }
   };
 
+  // Give the player room to explore without losing the instructor or leaving
+  // the sector. The walker checks this before predicting a new tile.
+  const withinLesson = (destination: number, x: number, y: number) => {
+    const guide = travelSnapshot.current.follow;
+    return (
+      !guide ||
+      (destination === sectorRef.current &&
+        oddQHexDistance(x, y, guide.x, guide.y) <= 5)
+    );
+  };
   /** Keyboard and pointer destinations share the same pending crossing and walk queue. */
   const selectTravelTile = (destination: number, x: number, y: number) => {
+    if (!withinLesson(destination, x, y)) return;
     if (destination === sectorRef.current) {
       setTarget({ x, y });
       return;
@@ -2099,7 +2113,7 @@ const Sector = (props: SectorProps) => {
     },
     // React Query stays pending until animation, reconciliation and any
     // crossing finish, preserving the ANBU auto-attack and movement gates.
-    onSettled: async (_data, _error, input, context) => {
+    onSettled: async (result, _error, input, context) => {
       walkAnimatingRef.current = false;
       movePendingRef.current = false;
       movePathRef.current = undefined;
@@ -2123,7 +2137,17 @@ const Sector = (props: SectorProps) => {
         if (!input?.arrival) document.body.style.cursor = "default";
         continueMovement();
         if (!isEntryAtDestination) autoAttackRef.current();
-        if (!movePendingRef.current) void completeTutorialAction("sectorWalk");
+        const arrived = result?.success && result.data;
+        const guide = travelSnapshot.current.follow;
+        if (
+          !movePendingRef.current &&
+          arrived &&
+          (!guide ||
+            (arrived.sector === sectorRef.current &&
+              oddQHexDistance(arrived.longitude, arrived.latitude, guide.x, guide.y) <=
+                1))
+        )
+          void completeTutorialAction("sectorWalk");
       } else if (!context?.entryCommitted) {
         // Navigation can outlive a committed move. Refresh rather than apply an
         // older location over a later action in this account's profile cache.
@@ -3076,8 +3100,11 @@ const Sector = (props: SectorProps) => {
       selectTravelTile(clickedSector, hex.col, hex.row);
     }
   };
-  const takeStep = (next: SectorFooting) =>
+  const [hasStepped, setHasStepped] = useState(false);
+  const takeStep = (next: SectorFooting) => {
+    if (!hasStepped && travelSnapshot.current.follow) setHasStepped(true);
     selectTravelTile(next.sector, next.col, next.row);
+  };
   const { sectorVillage } = useSectorVillage(
     villageStructures?.length && !profile?.isOutlaw && profile?.sector === sector
       ? profile
@@ -3222,6 +3249,7 @@ const Sector = (props: SectorProps) => {
             brightness: getWorldCycleBrightness(lightDate),
           };
         },
+        canStep: ({ sector, col, row }) => withinLesson(sector, col, row),
         canBatchStep: (cell, origin, next) => {
           const { sector, col, row } = cell;
           const user = userRef.current;
@@ -3303,6 +3331,7 @@ const Sector = (props: SectorProps) => {
   }, [fetchedUsers, arrivalRevision, travel.isReady]);
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
+    isWorldCentric: hasMinimap,
     userId: profile?.userId,
     step:
       props.isActive && profile?.status === "AWAKE" && !hasForegroundDialog
@@ -3334,7 +3363,7 @@ const Sector = (props: SectorProps) => {
   // The travel scene reconciles its actors when this set's identity changes.
   // Joined, so the set below keeps its identity while the ids stay the same.
   const lessonDialogIds =
-    currentStep?.chapter === "exam" || thirdPerson
+    currentStep?.chapter === "exam" || exploring
       ? storyScene.dialogId
       : getMapConversationObjectiveIds(props.isActive ? currentStep : undefined).join();
   const ridge = storyScene.ridge;
@@ -3354,7 +3383,7 @@ const Sector = (props: SectorProps) => {
   const hunts = useHuntTrails(
     sector,
     props.isActive &&
-      thirdPerson &&
+      exploring &&
       profile?.occupation === "HUNTER" &&
       profile.sector === sector,
     sectorMap?.anchors,
@@ -3365,7 +3394,7 @@ const Sector = (props: SectorProps) => {
   const pickup = userData && timedPickup(userData);
   const handoff = useSingleFlight();
   const delivery =
-    props.isActive && thirdPerson && profile?.sector === sector && userData
+    props.isActive && exploring && profile?.sector === sector && userData
       ? pendingFieldDelivery(userData)
       : undefined;
   const deliver = () => {
@@ -3400,7 +3429,7 @@ const Sector = (props: SectorProps) => {
   };
   const gathers =
     props.isActive &&
-    thirdPerson &&
+    exploring &&
     profile?.sector === sector &&
     profile.occupation === "GATHERING";
   const resources = api.gathering.sources.useQuery({ sector }, { enabled: gathers });
@@ -3409,8 +3438,10 @@ const Sector = (props: SectorProps) => {
     gathers && resources.isError && !resources.isFetching && !fieldSites?.length
       ? () => void resources.refetch()
       : undefined;
+  const { exchange } = storyScene;
   const inputs = {
-    dialogueActive,
+    follow: storyScene.follow,
+    dialogueActive: dialogueActive || !!exchange || storyScene.showingChase,
     resources: fieldSites,
     pickup: pickup && {
       key: questLocationId(pickup.questId, pickup.objectiveId),
@@ -3440,7 +3471,10 @@ const Sector = (props: SectorProps) => {
       : null);
   useLayoutEffect(() => {
     onStoryTapRef.current = storyScene.onStoryTap;
-    cameraFocusRef.current = cameraFocus;
+    cameraFocusRef.current =
+      storyScene.showingChase && cameraFocus
+        ? { ...cameraFocus, isCrossing: true, crossing: storyScene.crossing }
+        : cameraFocus;
     storySpeakerRef.current = storyScene.closeUp;
   });
   // A tutorial player's first battle downloads while its lesson waits for their tap.
@@ -3636,7 +3670,7 @@ const Sector = (props: SectorProps) => {
       : undefined;
   const field = useMemo(
     () =>
-      thirdPerson &&
+      exploring &&
       sectorMap?.sector === sector &&
       userSector === sector &&
       userQuests &&
@@ -3651,7 +3685,7 @@ const Sector = (props: SectorProps) => {
           )
         : undefined,
     [
-      thirdPerson,
+      exploring,
       sectorMap,
       sector,
       userSector,
@@ -3713,6 +3747,16 @@ const Sector = (props: SectorProps) => {
         <div
           hidden={travel.error}
           id="tutorial-travel-sector"
+          data-mission-scene={storyScene.showingChase ? "" : undefined}
+          data-guided-walk={
+            storyScene.walking ??
+            (hasMinimap &&
+            currentStep?.advanceOn === "sectorWalk" &&
+            !travel.isReady &&
+            !travel.error
+              ? "loading"
+              : undefined)
+          }
           ref={mountRef}
           tabIndex={-1}
           aria-busy={!travel.isReady && !travel.error}
@@ -3721,7 +3765,7 @@ const Sector = (props: SectorProps) => {
         {props.isActive &&
           travel.isReady &&
           profile?.status === "AWAKE" &&
-          thirdPerson &&
+          exploring &&
           (encounter ||
             liveQuestId ||
             field ||
@@ -3749,7 +3793,7 @@ const Sector = (props: SectorProps) => {
             a story scene points at, so guidance rings the tile to tap. */}
         <MapAnchored
           anchors={mapAnchors}
-          anchor={ridge ?? OBJECTIVE_ANCHOR}
+          anchor={exchange ? null : (ridge ?? OBJECTIVE_ANCHOR)}
           box={TILE_HEX_BOX}
           shape="hex"
           pin={ridge ? undefined : OBJECTIVE_PIN}
@@ -3758,7 +3802,7 @@ const Sector = (props: SectorProps) => {
         />
         <MapAnchored
           anchors={mapAnchors}
-          anchor={storyScene.target}
+          anchor={exchange ? null : storyScene.target}
           box={TILE_HEX_BOX}
           shape="hex"
           id="tutorial-map-target"
@@ -3783,12 +3827,17 @@ const Sector = (props: SectorProps) => {
         {hunts.trails?.length && !hasForegroundDialog && !props.showSorrounding ? (
           <HuntTracks anchors={mapAnchors} trails={hunts.trails} />
         ) : null}
-        <MapSpeech
-          anchors={mapAnchors}
-          lines={storyScene.lines}
-          avoid={speechAvoids}
-          onPlaced={announceTutorialLayout}
-        />
+        {exchange ? (
+          <ConversationPanel label={exchange.title} {...exchange} />
+        ) : (
+          <MapSpeech
+            anchors={mapAnchors}
+            lines={storyScene.lines}
+            subtitles={storyScene.showingChase}
+            avoid={speechAvoids}
+            onPlaced={announceTutorialLayout}
+          />
+        )}
         {showWorldLoader && !travel.isReady && !travel.error && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
             <WorldLoader />
@@ -3826,10 +3875,37 @@ const Sector = (props: SectorProps) => {
             </div>
           </aside>
         )}
+        {storyScene.walking && storyScene.waypoint && (
+          <MapWaypoint anchors={mapAnchors} anchor={storyScene.waypoint} />
+        )}
+        {storyScene.walking && (
+          <button
+            type="button"
+            data-map-hud="guide"
+            className="world-glass absolute top-5 left-1/2 z-10 flex min-h-12 -translate-x-1/2 items-center gap-2 rounded-full px-4 font-bold text-white whitespace-nowrap"
+            title="Look toward the objective"
+            onClick={() => travel.scene.current?.recenter(true)}
+          >
+            <LocateFixed size={18} className="text-amber-300" />
+            {storyScene.walking}
+          </button>
+        )}
         {clock && !hasMinimap && (
           <div data-map-hud="navigation" className="absolute top-3 right-3 z-10">
             {clock}
           </div>
+        )}
+        {storyScene.follow && !hasStepped && (
+          <span
+            className={cn(
+              "world-glass pointer-events-none absolute z-10 rounded-full px-3 py-1.5 font-semibold text-white",
+              showTravelStick
+                ? "bottom-[calc(var(--sector-bottom-nav-space)+9rem)] left-4"
+                : "bottom-9 left-1/2 -translate-x-1/2",
+            )}
+          >
+            {showTravelStick ? "Drag to move" : "W A S D · Move"}
+          </span>
         )}
         {showTravelStick && travel.isReady && !props.showSorrounding && (
           <TravelStick
@@ -3959,7 +4035,7 @@ const Sector = (props: SectorProps) => {
         {(reader || residentPosts?.length) &&
         props.isActive &&
         travel.isReady &&
-        thirdPerson &&
+        exploring &&
         profile?.status === "AWAKE" &&
         sectorMap?.sector === sector &&
         !hasForegroundDialog &&
@@ -4012,7 +4088,7 @@ const Sector = (props: SectorProps) => {
         ) : null}
         {props.isActive &&
           travel.isReady &&
-          thirdPerson &&
+          exploring &&
           !hasForegroundDialog &&
           !props.showSorrounding &&
           !encounter &&

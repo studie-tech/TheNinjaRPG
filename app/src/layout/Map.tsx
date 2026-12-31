@@ -155,6 +155,7 @@ const GlobalMap: React.FC<MapProps> = (props) => {
           marker.style.display = at ? "" : "none";
           if (at) {
             marker.style.left = `${(at.x / at.width) * 100}%`;
+            marker.style.width = `${(at.size / at.width) * 100}%`;
             marker.style.top = `${(at.y / at.height) * 100}%`;
           }
           window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
@@ -184,7 +185,7 @@ const GlobalMap: React.FC<MapProps> = (props) => {
             ref={focusMarkerRef}
             id="tutorial-globe-target"
             aria-hidden="true"
-            className="pointer-events-none absolute h-10 w-10 -translate-x-1/2 -translate-y-1/2"
+            className="pointer-events-none absolute aspect-square min-w-10 -translate-x-1/2 -translate-y-1/2"
             style={{ display: "none" }}
           />
         )}

@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import { type Mesh, UniformGroup } from "pixi.js";
 import type { GameRenderer } from "@/libs/rendering/runtime";
-import { createGlobeMarkers } from "@/libs/rendering/scenes/globeMarkers";
+import {
+  createGlobeMarkers,
+  globePinCenter,
+} from "@/libs/rendering/scenes/globeMarkers";
 import { globeProject } from "@/libs/rendering/scenes/globeProjection";
 
 afterEach(() => vi.restoreAllMocks());
@@ -100,6 +103,12 @@ it("selects a landmark's sector from its banner and its pole, not the tile behin
     expect(at(-0.3, 0.2)).toBe(222);
     expect(at(0.9, 0.5)).toBeNull();
     expect(at(0, -0.3)).toBeNull();
+    const pin = { kind: "quest", sector: 227, point, clickable: true } as const;
+    markers.set([pin]);
+    const center = globePinCenter(pin, camera, 10);
+    expect(center?.y).toBeLessThan(foot.y - 0.6 * foot.scale);
+    expect(center && markers.pick(center.x, center.y)).toBe(227);
+    expect(at(0, 0.02)).toBe(227);
   } finally {
     for (const cleanup of cleanups) cleanup();
     markers.container.destroy();

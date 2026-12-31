@@ -107,6 +107,7 @@ export const configureWorldFoliage = (
       },
       worldNeedles: { value: needles },
       worldSpeakerDepth: { value: 0 },
+      worldGuideDepth: { value: 0 },
       worldPalm: { value: palm },
       worldPineSnow: { value: profile.startsWith("tree.snow.pine") },
       worldShrub: { value: shrub },
@@ -166,11 +167,14 @@ ${shader.fragmentShader}`.replace(
         // Leave the main view's program in place while drawing the lake.
         if (camera.userData.worldReflection) {
           uniforms.worldSpeakerDepth.value = 0;
+          uniforms.worldGuideDepth.value = 0;
           return;
         }
         uniforms.worldSpeakerDepth.value = camera.userData.speakerDepth ?? 0;
+        uniforms.worldGuideDepth.value = camera.userData.guideDepth ?? 0;
         const fade =
-          !uniforms.worldSurfaceClose.value && uniforms.worldSpeakerDepth.value > 0;
+          !uniforms.worldSurfaceClose.value &&
+          (uniforms.worldSpeakerDepth.value > 0 || uniforms.worldGuideDepth.value > 0);
         if (fadeOnly !== fade) {
           fadeOnly = fade;
           material.needsUpdate = true;
@@ -200,6 +204,7 @@ ${shader.fragmentShader}`.replace(
         uniform bool worldHigh;
         uniform vec4 worldViewTarget;
         uniform float worldSpeakerDepth;
+        uniform float worldGuideDepth;
         uniform bool worldNeedles;
         uniform bool worldPalm;
         uniform vec3 worldBlossom;
@@ -452,7 +457,7 @@ const foliage = `
   // Clip bark only in front of the face during dialogue. Keep the existing
   // soft fade for the leaves and solid bark along ordinary travel routes.
   if (bark && worldSpeakerDepth > 0. && vViewPosition.z < worldSpeakerDepth) discard;
-  float clearDepth = max(.75, worldSpeakerDepth);
+  float clearDepth = max(max(.75, worldSpeakerDepth), worldGuideDepth);
   if (!bark && worldViewTarget.w > 0. && vViewPosition.z < clearDepth + .9) {
     float coverage = smoothstep(clearDepth, clearDepth + .9, vViewPosition.z);
     if (rand(gl_FragCoord.xy) >= coverage) discard;

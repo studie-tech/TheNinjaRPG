@@ -170,16 +170,20 @@ const LayoutSwitcher: React.FC<LayoutSwitcherProps> = ({
     isKnownAnonymous &&
     PublicFrame &&
     (isPixelLanding || definition.publicFrame === "page");
-  const content = showsPublicFrame ? (
-    <PublicFrame>{children}</PublicFrame>
-  ) : (
-    <GameFrame
-      initialIsSignedIn={initialIsSignedIn}
-      isLoadingWorld={shownLayout === "sector" && !canUseSectorLayout}
-    >
-      {children}
-    </GameFrame>
-  );
+  // Registration has no player yet. It supplies its own frame and live preview.
+  const content =
+    pathname === "/register" ? (
+      <GlobalAudioProvider userData={undefined}>{children}</GlobalAudioProvider>
+    ) : showsPublicFrame ? (
+      <PublicFrame>{children}</PublicFrame>
+    ) : (
+      <GameFrame
+        initialIsSignedIn={initialIsSignedIn}
+        isLoadingWorld={shownLayout === "sector" && !canUseSectorLayout}
+      >
+        {children}
+      </GameFrame>
+    );
 
   return (
     <LayoutContextProvider

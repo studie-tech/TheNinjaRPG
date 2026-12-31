@@ -64,7 +64,10 @@ const sprintSpeed = (Math.sqrt(3) * WORLD_HEX_RADIUS * 1000) / SECTOR_WALK_STEP_
 
 /** Keep input, tile handoff and precise stopping points independent of camera projection. */
 export const createSectorWalker = (
-  options: Pick<TravelSceneOptions, "onStep" | "onFooting" | "canBatchStep"> & {
+  options: Pick<
+    TravelSceneOptions,
+    "onStep" | "onFooting" | "canBatchStep" | "canStep"
+  > & {
     hasSector?: (sector: number) => boolean;
   },
   wake: () => void,
@@ -384,6 +387,7 @@ export const createSectorWalker = (
         const preview = border ? previewSector(sector) : undefined;
         if (
           landing &&
+          options.canStep?.(landing) !== false &&
           (preview === undefined ||
             (sprint &&
               preview === cell.sector &&
@@ -602,6 +606,9 @@ export const createChaseCamera = (
     direction = new Vector3();
   const lastTarget = new Vector3(Infinity, 0, 0),
     lastBoom = new Vector3();
+  const crossingEye = new Vector3();
+  let crossingStart: Vector3 | undefined;
+  let crossingAspect = 0;
   const probe = new Vector3(),
     shoulder = new Vector3(),
     sight = new Vector3();
@@ -639,6 +646,17 @@ export const createChaseCamera = (
     clickToMove: () => clickToMove,
     sprintIntensity: () => rush,
     dialogueFocus: () => framingSpeaker,
+    // A wall can put the chosen shot well off the listener's axis. Keep the
+    // actor looking just beside the lens in that case, using the settled shot
+    // rather than chasing the moving camera during the cut.
+    speakerFacing: (x: number, z: number, yaw: number) => {
+      if (speakerYaw === undefined || face.x !== x || face.z !== z) return yaw;
+      const view = Math.atan2(eye.x - x, eye.z - z);
+      const offset =
+        MathUtils.euclideanModulo(yaw - view + Math.PI, 2 * Math.PI) - Math.PI;
+      const angle = lowSpeaker ? 0.48 : 0.14;
+      return view + MathUtils.clamp(offset, -angle, angle);
+    },
     /** Keep other bodies out of the close-up without changing their world positions. */
     obscuresSpeaker: (foot: Vector3) => {
       if (framingSpeaker < 0.8) return false;
@@ -820,10 +838,15 @@ export const createChaseCamera = (
         closeUp: boolean;
         detailScale?: number;
         detailFocus?: number;
+        /** Give moving actors room to enter and leave the shot. */
+        isCrossing?: boolean;
+        runIn?: Vector3;
+        progress?: number;
       },
       postYaw?: number,
       heldModel?: Object3D,
     ) => {
+      if (!site?.runIn) crossingStart = undefined;
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
       if (turnToQuarry || quarryAim) {
@@ -922,7 +945,8 @@ export const createChaseCamera = (
       // beyond street range so the camera never flies through the intervening buildings.
       if (subject) {
         distantShot = subject.distanceToSquared(orbit.target) > streetRadius ** 2;
-        propTilt = landmark ? Math.max(0, 1.08 - aspect) * 0.25 : 0;
+        propTilt =
+          landmark && !site?.isCrossing ? Math.max(0, 1.08 - aspect) * 0.25 : 0;
         if (site?.closeUp) propTilt = Math.min(propTilt, 0.085);
       }
       framingSpeaker =
@@ -1085,13 +1109,14 @@ export const createChaseCamera = (
             }
           }
         }
-        if (lowSpeaker) propTilt = 0.17;
+        // Stacked replies on a phone need the extra lift beneath a low companion.
+        if (lowSpeaker) propTilt = aspect < 1 ? 0.17 : 0.14;
         probe.set(speaker.x, speaker.y + (lowSpeaker?.height ?? 1.37), speaker.z);
         if (speakerYaw !== yaw || !face.equals(probe) || speakerAspect !== aspect) {
           speakerAspect = aspect;
           // A long greeting can cover the bottom 60% even on a square map.
           const range = lowSpeaker
-            ? Math.max(2.02, (1.65 * lowSpeaker.length) / Math.min(aspect, 0.7))
+            ? Math.max(2.4, (1.8 * lowSpeaker.length) / Math.min(aspect, 0.7))
             : 2.02;
           const rise = lowSpeaker ? lowSpeaker.height + range * 0.38 : 1.65;
           speakerYaw = yaw;
@@ -1124,19 +1149,55 @@ export const createChaseCamera = (
             0.86 * size,
           )
           .add(landmark);
+      } else if (landmark && site?.runIn) {
+        // A fixed eye pans with the pup, then holds on the courier. Checking
+        // both ends and the middle avoids swinging through scenery mid-shot.
+        const start = site.runIn;
+        const heading = Math.atan2(start.x - landmark.x, start.z - landmark.z);
+        const progress = site.progress ?? 0;
+        face.copy(landmark).lerp(start, (1 - progress) * (aspect < 1 ? 0.96 : 0.8));
+        face.y += 0.64;
+        if (start !== crossingStart || aspect !== crossingAspect) {
+          crossingStart = start;
+          crossingAspect = aspect;
+          let best = -1;
+          const angle = aspect < 1 ? 0.67 : 1.22;
+          for (const turn of [angle, -angle, 0.28, -0.28, 0]) {
+            eye
+              .setFromCylindricalCoords(5.8, heading + Math.PI + turn, 2.4)
+              .add(landmark);
+            let clear = 1;
+            for (const t of [0, 0.33, 0.67, 1]) {
+              probe.copy(landmark).lerp(start, t);
+              probe.y += 0.6;
+              clear = Math.min(clear, cameraLimit?.(probe, eye, true) ?? 1);
+            }
+            if (clear > best) {
+              best = clear;
+              crossingEye.copy(eye);
+            }
+            if (clear === 1) break;
+          }
+        }
+        eye.copy(crossingEye);
       } else if (landmark) {
         // Frame the player and the actual prop above the dialogue. Narrow screens
         // look along the approach so the gap between them takes less screen width.
-        face.copy(landmark).lerp(foot, 0.45);
+        // In portrait a moving subject needs the width of the shot to itself.
+        const track = site?.isCrossing && aspect < 1;
+        face.copy(landmark).lerp(foot, track ? 0.04 : 0.45);
         face.y += 0.36;
         const yaw = Math.atan2(foot.x - landmark.x, foot.z - landmark.z);
         const angle = MathUtils.clamp(aspect * 0.82, 0.34, 1.18);
-        const distance = Math.max(
-          5.3,
-          (Math.hypot(foot.x - landmark.x, foot.z - landmark.z) * Math.sin(angle) +
-            2.4) /
-            (0.62 * aspect),
-        );
+        const distance = track
+          ? 7.8
+          : (site?.isCrossing ? 2.5 : 0) +
+            Math.max(
+              5.3,
+              (Math.hypot(foot.x - landmark.x, foot.z - landmark.z) * Math.sin(angle) +
+                2.4) /
+                (0.62 * aspect),
+            );
         const height = distance * 0.52;
         // A wall can hide both shoulders. Try looking back from the other side
         // of the prop before lifting the camera over the clearest line of sight.
@@ -1149,7 +1210,9 @@ export const createChaseCamera = (
           if (!cameraLimit) break;
           const visible = cameraLimit(landmark, eye, true);
           if (visible <= bestClearance) continue;
-          const clearance = Math.min(visible, cameraLimit(probe, eye, true));
+          const clearance = track
+            ? visible
+            : Math.min(visible, cameraLimit(probe, eye, true));
           if (clearance > bestClearance) {
             bestClearance = clearance;
             heading = view;
@@ -1171,9 +1234,10 @@ export const createChaseCamera = (
       if (framingSpeaker) camera.position.lerp(eye, framingSpeaker);
       // A speaker can stand between trees on every shoulder. Clear the view only
       // along the final close-up, never across the flight to a distant post.
-      camera.userData.speakerDepth = speaker
-        ? eye.distanceTo(face) * MathUtils.smoothstep(framingSpeaker, 0.7, 1)
-        : 0;
+      camera.userData.speakerDepth =
+        speaker || site?.runIn
+          ? eye.distanceTo(face) * MathUtils.smoothstep(framingSpeaker, 0.7, 1)
+          : 0;
       camera.lookAt(
         framingSpeaker
           ? aim.copy(orbit.target).lerp(face, framingSpeaker)

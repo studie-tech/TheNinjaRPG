@@ -134,7 +134,7 @@ it("offers Join only once a village is picked, and a new tap changes the pick", 
   render(chooser(onChoose));
   await act(flushRadixFocus);
   expect(document.getElementById("tutorial-village-confirm")).toBeNull();
-  expect(screen.getByText(/Tap a village to pick it, then join/)).toBeTruthy();
+  expect(screen.getByText(/Select a village to see the Join button/)).toBeTruthy();
 
   fireEvent.click(screen.getByText("Akikaze"));
   expect(screen.getByRole("button", { name: "Join Akikaze" })).toBeTruthy();

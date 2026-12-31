@@ -1250,6 +1250,8 @@ const PlayerTutorialAssistant: React.FC<
       goal?.latitude ?? ("latitude" in objective ? objective.latitude : undefined);
     if (sector === undefined || longitude === undefined || latitude === undefined)
       return;
+    // Approaching a local objective is a playable part of the lesson.
+    if (isWorldCentric && sector === userData?.sector) return;
     return getTravelHref({ sector, longitude, latitude });
   })();
   const autoTravelHref = currentTutorialStep?.autoTravelLabel
@@ -1410,7 +1412,8 @@ const PlayerTutorialAssistant: React.FC<
   // What a step only shows is pressed to go on, as its Next button is.
   const isHighlightNext = !!currentTutorialStep?.showNextButton && !elementAction;
   // Point at the highlight only when the step wants it pressed.
-  const showPointer = !!stepAction || isHighlightNext;
+  const isArrivalTimer = highlight?.elementId === "tutorial-travel-arrival";
+  const showPointer = !isArrivalTimer && (!!stepAction || isHighlightNext);
   // An idle player is pointed at Next itself, and the highlight keeps its ring alone.
   const isNextNudged =
     isHighlightNext && nudgesNext && idleKey === lessonKey && !isModalDialogOpen;
@@ -1766,7 +1769,7 @@ const PlayerTutorialAssistant: React.FC<
 
   // Keep the instruction as plain text unless it can reveal a control or restore pointers.
   const showInstructed = (() => {
-    if (sceneLead) return;
+    if (sceneLead || isArrivalTimer) return;
     if (isHighlightNext) {
       if (!nudgesNext || !lessonKey) return;
       return () => {
@@ -1852,10 +1855,22 @@ const PlayerTutorialAssistant: React.FC<
           // The real control under the hole takes the press.
           <Spotlight
             box={highlight}
+            dim={
+              !(
+                isWorldCentric &&
+                pathname === "/combat" &&
+                highlight.elementId.startsWith("tutorial-combat-action-")
+              )
+            }
             scene={highlight.scene}
             marks={marks}
             ping={showPointer}
-            pointer={showPointer && !isNextNudged}
+            pointer={
+              showPointer &&
+              !isNextNudged &&
+              highlight.elementId !== "tutorial-sanctuary-pup" &&
+              highlight.elementId !== "tutorial-stats-distribution"
+            }
             shape={highlight.shape}
             pin={highlight.pin}
             holeClassName="pointer-events-none bg-transparent"
@@ -1871,6 +1886,12 @@ const PlayerTutorialAssistant: React.FC<
           eyebrow={isQuestOverlay ? "Active quest" : chapterEyebrow}
           progress={isQuestOverlay ? undefined : chapterProgress}
           stepId={currentTutorialStep.id}
+          isCombat={
+            pathname === "/combat" &&
+            !!currentTutorialStep.elementIds?.some((id) =>
+              id.startsWith("tutorial-combat-"),
+            )
+          }
           // A fight's instructions are short and change with every action, so they stay
           // open; a rematch's advice and the post-battle result step can fold to clear
           // the page. Fold state is scoped by route and dialog layer so folding or
@@ -1883,12 +1904,20 @@ const PlayerTutorialAssistant: React.FC<
               ? undefined
               : `${currentTutorialStep.id}:${foldScope}`
           }
-          action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
+          action={
+            isQuestOverlay || (isWorldCentric && isHighlightNext)
+              ? undefined
+              : (sceneLead?.action ?? stepAction)
+          }
           nudge={isQuestOverlay ? undefined : fightNudge}
           onAction={showInstructed}
           isBusy={isDisablingTutorial}
           errorMessage={disableTutorialError}
-          onOpenDisableModal={openDisableModal}
+          onOpenDisableModal={
+            currentTutorialStep.afterAction && currentTutorialStep.showNextButton
+              ? undefined
+              : openDisableModal
+          }
           disableLabel={disableLabel}
           characterImage={currentTutorialStep.speaker?.image ?? characterImage}
           dodgeHighlight={panelDodgesHighlight}
@@ -2152,6 +2181,7 @@ const AssistantDialog: React.FC<{
   eyebrow?: string;
   progress?: { position: number; total: number };
   stepId?: string;
+  isCombat?: boolean;
   action?: string;
   /** Shows the control the call to action names; see `CoachCard`. */
   onAction?: () => void;
@@ -2186,6 +2216,7 @@ const AssistantDialog: React.FC<{
   eyebrow,
   progress,
   stepId,
+  isCombat,
   action,
   onAction,
   nudge,
@@ -2205,6 +2236,7 @@ const AssistantDialog: React.FC<{
   foldKey,
 }) => {
   const sectionRef = React.useRef<HTMLElement>(null);
+  const world = useActiveLayout() === "sector";
   const lemuImage = characterImage || IMG_URL_ASSISTANT;
   // A speaker already standing in the page's quest scene is not shown twice.
   const isSpeakerInScene = useAtomValue(sceneCharactersAtom).some((scene) =>
@@ -2245,6 +2277,7 @@ const AssistantDialog: React.FC<{
       className="pointer-events-auto"
     >
       <CoachCard
+        compact={world ? (isCombat ? "combat" : "world") : undefined}
         title={title}
         eyebrow={eyebrow}
         progress={progress}
@@ -2275,7 +2308,9 @@ const AssistantDialog: React.FC<{
         onDismiss={onOpenDisableModal}
         dismissLabel={disableLabel}
         portrait={
-          isSpeakerInScene ? undefined : <AssistantPortrait image={lemuImage} />
+          world || isSpeakerInScene ? undefined : (
+            <AssistantPortrait image={lemuImage} />
+          )
         }
         isBusy={isBusy}
         errorMessage={errorMessage}
@@ -2879,7 +2914,10 @@ const useHighlightPlacement = <Step extends { id: string }>({
       // A dialog stays where it is however the page behind it scrolls.
       const openDialog =
         highlightInfo.element.closest<HTMLElement>(OPEN_DIALOG_SELECTOR);
-      const dialog = openDialog === view.scroller ? null : openDialog;
+      // The sector page scrolls inside its dialog frame. Only a separate modal
+      // (such as a purchase confirmation inside that page) should hold the scroll.
+      const dialog =
+        view.scroller && openDialog?.contains(view.scroller) ? null : openDialog;
       // A dialog the window's height re-centred no longer sits where the dock stepped aside
       // from it, so the dock is placed again rather than left over its controls.
       if (
@@ -3280,6 +3318,7 @@ const usePlacedLesson = (
           ? {
               ...savedStep,
               ...savedStep.afterAction,
+              action: undefined,
               elementIds: [],
               advanceOn: undefined,
               showNextButton: true,

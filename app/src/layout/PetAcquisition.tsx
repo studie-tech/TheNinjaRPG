@@ -447,7 +447,7 @@ export function PetAcquisition() {
           {isFetching ? "Checking collection..." : "Refresh collection"}
         </Button>
       )}
-      {!acquiredPetId && (
+      {!acquiredPetId && !isPupOffered && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium">
@@ -1188,19 +1188,18 @@ const FirstCompanionChoice: React.FC<{
   const pupName = name.trim() || SANCTUARY_PUP.name;
   return (
     <section aria-labelledby="first-companion-title" className="@container mb-4">
-      <h3 id="first-companion-title" className="text-lg font-bold">
+      <h3 id="first-companion-title" className="sr-only">
         Choose your first companion
       </h3>
-      <p className="mb-3 text-sm">
-        Either path is free. You get one free companion; each one after it costs{" "}
-        {PET_REPLACEMENT_COST} reputation or {PET_SEICHI_SILVER_COST} Seichi Silver.
-      </p>
       {/* Side by side in the classic centre column (about 650px), stacked on a phone. */}
       <div
         id={isGuided ? "tutorial-sanctuary-pup" : undefined}
         data-spotlight-panel=""
-        className="grid gap-3 @xl:grid-cols-2"
+        className="grid gap-3 text-base @xl:grid-cols-2 [&_button]:min-h-14 [&_button]:text-base [&_input]:min-h-12"
       >
+        <p className="text-center font-semibold @xl:col-span-2">
+          You get one free companion.
+        </p>
         <div className="flex flex-col gap-3 rounded-lg border-2 border-violet-500/50 bg-violet-500/10 p-4">
           <div className="grow">
             <p className="flex items-center gap-2 font-bold">
@@ -1211,8 +1210,7 @@ const FirstCompanionChoice: React.FC<{
               {hasRescuedPup
                 ? "The pup you rescued won't leave your side."
                 : "The Sanctuary pup noses your hand."}{" "}
-              Its collar still carries a faint violet scorch. Keep the name the
-              Bondkeepers chose, or give it your own.
+              In battle, its collar sparks violet and its coat turns black.
             </p>
           </div>
           <div className="space-y-1">
@@ -1306,6 +1304,10 @@ const FirstCompanionChoice: React.FC<{
           </Button>
         </div>
       </div>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Each additional companion costs {PET_REPLACEMENT_COST} reputation or{" "}
+        {PET_SEICHI_SILVER_COST} Seichi Silver.
+      </p>
     </section>
   );
 };

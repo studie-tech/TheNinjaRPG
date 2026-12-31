@@ -119,6 +119,11 @@ describe("physical combat terrain", () => {
       ((foot.x - centre.x) * eye.z - (foot.z - centre.z) * eye.x) /
       Math.hypot(eye.x, eye.z);
     expect(across).toBeGreaterThan(1);
+    const guided = prepareCombatScenery(data, eye, [
+      { longitude: tile.col, latitude: tile.row },
+    ]);
+    expect(guided.positions.has(tile)).toBe(false);
+    expect(guided.layout.groups.size).toBeGreaterThan(0);
     expect(prepareCombatScenery(data, { ...eye, y: 160 }).positions.has(tile)).toBe(
       false,
     );

@@ -239,3 +239,25 @@ describe("coach card skip control", () => {
     ).not.toBeNull();
   });
 });
+
+it("keeps the active move in view while help reveals costs and tutorial options", () => {
+  const onDismiss = vi.fn();
+  const view = render(
+    <CoachCard
+      compact="combat"
+      title="Close the distance"
+      progress={{ position: 2, total: 4 }}
+      lead="Moving costs 10 AP."
+      action="Select Move."
+      onDismiss={onDismiss}
+    />,
+  );
+  expect(view.getByText("Select Move.")).toBeTruthy();
+  expect(view.queryByText("Moving costs 10 AP.")).toBeNull();
+  const help = view.getByRole("button", { name: "Tutorial help and options" });
+  fireEvent.click(help);
+  expect(help.getAttribute("aria-expanded")).toBe("true");
+  expect(view.getByText("Moving costs 10 AP.")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Skip tutorial" }));
+  expect(onDismiss).toHaveBeenCalledTimes(1);
+});

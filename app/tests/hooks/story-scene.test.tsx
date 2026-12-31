@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
 import {
@@ -42,7 +42,11 @@ const art = Object.fromEntries(
   ]),
 );
 let castArt: Record<string, StoryActorArt>;
-const scenery = { sceneryReady: async () => undefined, isTileCovered: () => false };
+const scenery = {
+  clearApproach: () => true,
+  sceneryReady: async () => undefined,
+  isTileCovered: () => false,
+};
 const start = vi.fn();
 let now = 1_000_000;
 
@@ -65,10 +69,11 @@ afterEach(() => {
 });
 
 /** The ambush staged around a player in the middle of an open map. */
-const stage = async () => {
+const stage = async (step = ambush, isWorldCentric = false) => {
   const view = renderHook(() =>
     useStoryScene({
-      step: ambush,
+      step,
+      isWorldCentric,
       sector: 301,
       map,
       getPosition: () => ({ x: 14, y: 14 }),
@@ -92,6 +97,45 @@ const pass = (ms: number) =>
 const doubleId = storyPlacementId("double");
 const castOf = (view: Awaited<ReturnType<typeof stage>>) =>
   view.result.current.withCast([]);
+
+it("holds the welcome until the player chooses to walk and releases the camera for the route", async () => {
+  const view = await stage(
+    TUTORIAL_STEPS.find((step) => step.id === "arrival-welcome"),
+    true,
+  );
+  pass(20_000);
+  const scene = view.result.current;
+  expect(scene.closeUp?.key).toContain("story-lemu");
+  expect(scene.lines).toEqual([]);
+  expect(scene.follow).toBeUndefined();
+  const startTile = castOf(view)[0]?.npcWalk?.tiles[0];
+  const menu = render(<>{scene.exchange?.replies}</>);
+  fireEvent.click(menu.getByRole("button", { name: "I’ll follow you" }));
+  const trail = castOf(view)[0]?.npcWalk?.tiles;
+  expect(trail?.[0]).toEqual(startTile);
+  expect(trail?.length).toBeGreaterThan(1);
+  expect(view.result.current.follow).toEqual(trail?.at(-1));
+  pass(60_000);
+  expect(view.result.current.walking).toBe("Follow Lemu");
+  expect(view.result.current.exchange).toBeUndefined();
+  expect(view.result.current.closeUp).toBeUndefined();
+  expect(start).not.toHaveBeenCalled();
+});
+
+it("shows the double during the warning and waits for the player's challenge", async () => {
+  const view = await stage(ambush, true);
+  expect(view.result.current.showingChase).toBe(true);
+  pass(20_000);
+  expect(view.result.current.showingChase).toBe(false);
+  expect(view.result.current.closeUp).toMatchObject({
+    key: `npc:${doubleId}:0:0`,
+    silent: true,
+  });
+  expect(start).not.toHaveBeenCalled();
+  const menu = render(<>{view.result.current.exchange?.replies}</>);
+  fireEvent.click(menu.getByRole("button", { name: "Attack smoke double" }));
+  expect(start).toHaveBeenCalledTimes(1);
+});
 
 it("gives the double its attack control the moment it appears, while the hunter still flees", async () => {
   const view = await stage();
@@ -211,6 +255,7 @@ it("marks the live pup and directs both ridge taps to the walk", async () => {
       step: guided
         ? TUTORIAL_STEPS.find((step) => step.id === TUTORIAL_CAPTURE_STEP_ID)
         : undefined,
+      isWorldCentric: true,
       trials: { key: "attempt", id: TUTORIAL_CAPTURE_STEP_ID, ridge },
       sector: 227,
       map,
@@ -230,6 +275,19 @@ it("marks the live pup and directs both ridge taps to the walk", async () => {
     expect(actor.npcInteractionType).toBe("AMBIENT");
     expect(view.result.current.onStoryTap(actor.userId)).toEqual({ walkTo: ridge });
   }
+  expect(view.result.current.closeUp?.key).toContain("story-pup");
+  const menu = render(<>{view.result.current.exchange?.replies}</>);
+  fireEvent.click(menu.getByRole("button", { name: "I’ll reach the pup" }));
+  expect(view.result.current.walking).toBe("Reach the pup");
+  expect(view.result.current.waypoint).toMatchObject({
+    kind: "actor",
+    key: expect.stringContaining("story-pup"),
+  });
+  expect(view.result.current.cameraFocus).toEqual({
+    kind: "tile",
+    sector: 227,
+    ...ridge,
+  });
   x = 11;
   guided = false;
   view.rerender();
@@ -251,6 +309,31 @@ const atWake = {
   getNow: () => now,
   onCastChange: () => undefined,
 };
+
+it("clears the proctor's instruction for the walk to the exam marker", async () => {
+  const marker = { x: 13, y: 8 };
+  castArt = { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "exam.webp" } };
+  const view = renderHook(() =>
+    useStoryScene({
+      ...atWake,
+      step: TUTORIAL_STEPS.find((step) => step.id === "exam-walk"),
+      isWorldCentric: true,
+      trials: { key: "wake", id: "exam-walk", examMarker: marker },
+    }),
+  );
+  await act(async () => undefined);
+  pass(2_000);
+  const menu = render(<>{view.result.current.exchange?.replies}</>);
+  fireEvent.click(menu.getByRole("button", { name: "I’m ready" }));
+  expect(view.result.current.lines).toEqual([]);
+  expect(view.result.current.walking).toBe("Step onto the exam marker");
+  expect(view.result.current.waypoint).toEqual({
+    kind: "tile",
+    sector: wake.sector,
+    ...marker,
+  });
+  expect(start).not.toHaveBeenCalled();
+});
 
 it("keeps the first test automatic and only lets the clone take a rematch", async () => {
   const marker = { x: 13, y: 8 };

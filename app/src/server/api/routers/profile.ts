@@ -1138,7 +1138,7 @@ export const profileRouter = createTRPCRouter({
           ? getUserProgressionUpdate(progressedUser, publishedAchievementIds)
           : {}),
         success: true,
-        message: `User leveled up to ${newLevel}${skillPointMessage}`,
+        message: `You reached level ${newLevel}${skillPointMessage || "!"}`,
       };
     }),
   // Get all information on logged in user

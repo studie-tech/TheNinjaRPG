@@ -550,17 +550,6 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
 }
 
 /* World controls leave the map interactive in the gaps between groups. */
-.world-glass,
-.minigame-run .arena-status,
-.sector-player-status {
-  border: 1px solid #cfa86fb0;
-  background: linear-gradient(165deg, #213247f5, #0e1624f5);
-  color: #fff5e0;
-  box-shadow:
-    0 4px 14px #0005,
-    inset 0 0 0 2px #16192682;
-  border-radius: 12px;
-}
 .world-actions,
 .world-pins,
 .world-tools {

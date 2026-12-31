@@ -18,6 +18,7 @@ import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
 import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import {
   TravelNavigationContext,
   useTravelNavigation,
@@ -200,7 +201,14 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         <QueueNotice className="sector-queue flex-none rounded-none border-x-0" />
 
         <main ref={mainRef} id="game-content" tabIndex={-1} className="sector-map-main">
-          <SectorTravelHost isGuidedTutorial={isGuidedTutorial}>
+          <SectorTravelHost
+            isGuidedTutorial={isGuidedTutorial}
+            storyPage={
+              isGuidedTutorial && userData?.status === "AWAKE"
+                ? TUTORIAL_STEPS[userData.tutorialStep]?.worldVisit?.page
+                : undefined
+            }
+          >
             {children}
           </SectorTravelHost>
         </main>

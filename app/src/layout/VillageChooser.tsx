@@ -1,5 +1,6 @@
 "use client";
 
+import { Circle, CircleCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -105,13 +106,16 @@ export const VillageChooser: React.FC<{
                   id={`tutorial-village-choice-${option.text.toLowerCase()}`}
                   aria-pressed={selected?.text === option.text}
                   disabled={isPending}
-                  onClick={() => setSelected(option)}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setSelected(option);
+                  }}
                   className={cn(
                     // A single column lays each village out sideways with a thumbnail of
                     // its art, so a phone shows every village at once.
-                    "group bg-card hover:border-primary focus-visible:border-primary focus-visible:ring-ring focus-visible:ring-offset-background flex h-full w-full flex-row overflow-hidden rounded-xl border-2 text-left shadow-sm transition focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none @2xl:flex-col",
+                    "group bg-card hover:border-primary focus-visible:ring-sky-400 focus-visible:ring-offset-background flex h-full w-full flex-row overflow-hidden rounded-xl border-2 text-left shadow-sm transition focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none @2xl:flex-col",
                     selected?.text === option.text &&
-                      "border-primary ring-primary ring-2",
+                      "border-primary ring-primary ring-2 dark:border-amber-300 dark:ring-amber-300",
                   )}
                 >
                   {village?.villageGraphic && (
@@ -139,6 +143,17 @@ export const VillageChooser: React.FC<{
                       <span className="text-lg font-bold @2xl:text-xl">
                         {option.text}
                       </span>
+                      {selected?.text === option.text ? (
+                        <CircleCheck
+                          className="ml-auto size-6 text-primary dark:text-amber-300"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Circle
+                          className="ml-auto size-6 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      )}
                       {village?.needsShinobi && (
                         <Badge variant="secondary">Needs shinobi</Badge>
                       )}
@@ -177,7 +192,7 @@ export const VillageChooser: React.FC<{
                 choice during the exam.
               </>
             ) : (
-              "Tap a village to pick it, then join. You can change your pick until you join."
+              "Select a village to see the Join button. You can change your pick until you join."
             )}
           </p>
           <div className="flex flex-col gap-1 @lg:flex-row-reverse @lg:justify-center @lg:gap-2">

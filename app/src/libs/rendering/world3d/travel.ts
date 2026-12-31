@@ -1,4 +1,4 @@
-import type { Sprite, Vector3Like } from "three";
+import type { Sprite } from "three";
 import {
   Box3,
   BufferGeometry,
@@ -7,6 +7,7 @@ import {
   Group,
   Line,
   LineBasicMaterial,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -197,7 +198,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     dirty = true;
   let viewerId: string | undefined;
   let previewSector: number | undefined;
-  let framedActor: Vector3Like | undefined;
+  const crossing = {
+    root: { position: new Vector3() },
+    closeUp: false,
+    isCrossing: true,
+    runIn: undefined as Vector3 | undefined,
+    progress: 0,
+  };
+  let framedLesson: MapAnchor | undefined;
   const readerArrival = createReaderArrival();
   let framedSign: { x: number; y: number } | undefined;
   let manualCamera = false,
@@ -556,6 +564,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     },
     footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
     turnTarget: walker.turnTarget,
+    speakerFacing: (x, z, yaw) => chase?.speakerFacing(x, z, yaw) ?? yaw,
     obscuresSpeaker: (foot) => chase?.obscuresSpeaker(foot) ?? false,
     signal: options.signal,
     invalidate: wake,
@@ -627,7 +636,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     if (anchor.kind !== "tile") {
       const record =
         anchor.kind === "actor" ? actors.records.get(anchor.key) : firstObjective();
-      return record ? travelActorAnchor(record) : null;
+      if (!record) return null;
+      const pose = travelActorAnchor(record);
+      if (anchor.kind === "actor" && anchor.height !== undefined)
+        pose.height = anchor.height;
+      return pose;
     }
     const foot = point(anchor.sector, anchor.x, anchor.y);
     return foot
@@ -648,7 +661,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const { width, height } = rect;
     const project = (at: { x: number; y: number; z: number }) => {
       const p = new Vector3(at.x, at.y, at.z).project(screenCamera());
-      return { x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2 };
+      return {
+        x: ((p.x + 1) * width) / 2,
+        y: ((1 - p.y) * height) / 2,
+        behind: p.z > 1,
+      };
     };
     for (const [id, { anchor }] of anchors.wanted()) {
       if (anchor.kind === "structure") {
@@ -719,6 +736,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           : undefined;
       anchors.report(id, {
         x: foot.x,
+        behind: foot.behind,
         foot: foot.y,
         top,
         tile: Math.max(
@@ -1118,11 +1136,58 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           ? actors.records.get(snapshot.speaker.key)
           : undefined;
       const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
-      // Test a new lesson actor once. Leave the player's subsequent orbit alone.
-      const actor = snapshot.cameraFocus?.kind === "actor" ? focus?.foot : undefined;
-      if (actor && actor !== framedActor && own && !chase && !manualCamera)
-        clearMapSightLine(game.controls, own, actor, cameraLimit);
-      framedActor = actor;
+      // Aim once per lesson target. Movement and manual orbit then keep control.
+      const lesson = snapshot.cameraFocus;
+      // Use the two-subject camera while the chase crosses the player's path.
+      // Stay on the action while the ambusher loads instead of cutting to empty ground.
+      const awaitingActor =
+        lesson?.kind === "actor" &&
+        lesson.key === snapshot.speaker?.key &&
+        !speaker?.model &&
+        !speaker?.fallback;
+      const frameCrossing = (lesson?.isCrossing || awaitingActor) && focus;
+      if (frameCrossing) {
+        crossing.root.position.copy(frameCrossing.foot);
+        const run = lesson?.crossing;
+        const first = run?.tiles[0];
+        const start = first && point(snapshot.sector, first.x, first.y);
+        if (run && start) {
+          crossing.runIn ??= new Vector3();
+          crossing.runIn.copy(start);
+          crossing.progress = MathUtils.clamp(
+            ((snapshot.weatherTime ?? now) - run.startAt) /
+              ((run.tiles.length - 1) * run.stepMs),
+            0,
+            1,
+          );
+        } else crossing.runIn = undefined;
+      }
+      if (!lesson || !focus || frameCrossing) framedLesson = undefined;
+      else if (
+        own &&
+        !manualCamera &&
+        !snapshot.speaker &&
+        (lesson.kind !== framedLesson?.kind ||
+          (lesson.kind === "actor" &&
+            framedLesson.kind === "actor" &&
+            lesson.key !== framedLesson.key) ||
+          (lesson.kind === "tile" &&
+            framedLesson.kind === "tile" &&
+            (lesson.x !== framedLesson.x ||
+              lesson.y !== framedLesson.y ||
+              lesson.sector !== framedLesson.sector)))
+      ) {
+        if (chase)
+          chase.faceQuarry(
+            own,
+            focus.foot,
+            actors.records.values(),
+            entry?.model.scenery.sightLine(),
+          );
+        else if (lesson.kind === "actor")
+          clearMapSightLine(game.controls, own, focus.foot, cameraLimit);
+        framedLesson = lesson;
+      }
       // Turn once on arrival. Manual orbit remains free while the hunter inspects the scene.
       const sign =
         !manualCamera &&
@@ -1209,10 +1274,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               leap.lift() ?? viewer?.lift,
               // Aim at the post while the model loads so detail selection uses
               // the dialogue distance even for a remote Mission Hall briefing.
-              speaker?.root.position,
-              speaker
+              frameCrossing ? undefined : speaker?.root.position,
+              speaker && !frameCrossing
                 ? undefined
                 : (site ??
+                    (frameCrossing ? crossing : undefined) ??
                     (work &&
                     work.site.x === snapshot.col &&
                     work.site.y === snapshot.row &&
@@ -1223,6 +1289,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               site?.closeUp ? speaker?.yaw : undefined,
               snapshot.speaker?.holdAt !== undefined ? speaker?.model?.root : undefined,
             ) || switchedView;
+        // Keep the guided player visible through branches without hiding solid trunks.
+        chase.camera.userData.guideDepth =
+          lesson && !snapshot.speaker && !frameCrossing
+            ? Math.min(7, chase.camera.position.distanceTo(chase.target))
+            : 0;
         if (!initialBase && (speaker?.model || speaker?.fallback))
           snapshot.speaker?.onFramed?.();
       } else if (own && !manualCamera) {
@@ -2152,7 +2223,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         unsubscribeFrame = undefined;
       } else wake();
     },
-    recenter: () => {
+    recenter: (faceLesson = false) => {
+      if (faceLesson) framedLesson = undefined;
       manualCamera = false;
       wake();
     },
@@ -2172,6 +2244,19 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     /** The current sector is installed only after its scenery owners have settled. */
     sceneryReady: () => currentSceneryReady,
     /** Test actual scene triangles along the camera ray, including instanced scenery. */
+    /** Screen a short follow route from just behind the player's shoulder. */
+    clearApproach: (
+      sector: number,
+      from: { x: number; y: number },
+      to: { x: number; y: number },
+    ) => {
+      const a = point(sector, from.x, from.y);
+      const b = point(sector, to.x, to.y);
+      if (!a || !b) return false;
+      const subject = new Vector3(b.x, b.y + 1, b.z);
+      const eye = new Vector3(a.x, a.y + 2, a.z).lerp(subject, -0.45);
+      return cameraLimit(subject, eye, true) === 1;
+    },
     isTileCovered: (
       sector: number,
       at: { x: number; y: number },

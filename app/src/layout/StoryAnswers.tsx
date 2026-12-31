@@ -10,10 +10,12 @@ import type { StoryOffer } from "@/hooks/useStoryOffer";
  * which need more room than a bubble. The element's id is what a lesson points at.
  */
 export const StoryAnswers = ({
+  inScene,
   offer,
   onTalk,
   talkLabel = "Answer",
 }: {
+  inScene?: boolean;
   offer: StoryOffer;
   onTalk?: () => void;
   talkLabel?: string;
@@ -32,6 +34,32 @@ export const StoryAnswers = ({
             : { text: talkLabel, choose: onTalk ?? (() => undefined) },
         ]
       : (offer.dialog?.answers ?? []);
+  if (inScene)
+    return (
+      <>
+        {controls.map((control) => (
+          <button
+            type="button"
+            className="mission-choice"
+            key={control.text}
+            disabled={offer.isPending}
+            onClick={control.choose}
+          >
+            {busy ?? (offer.claim ? <Gift size={18} /> : null)}
+            {offer.claim?.parts && offer.claim.parts.length > 1 ? (
+              <span>
+                Claim {offer.claim.parts[0]}
+                <span className="block text-sm font-medium text-amber-100">
+                  {offer.claim.parts.slice(1).join(" · ")}
+                </span>
+              </span>
+            ) : (
+              control.text
+            )}
+          </button>
+        ))}
+      </>
+    );
   return (
     <div id="tutorial-story-answers" className="flex flex-wrap justify-end gap-2">
       {controls.map((control, index) => (

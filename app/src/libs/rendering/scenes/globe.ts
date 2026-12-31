@@ -24,6 +24,7 @@ import {
 import {
   createGlobeMarkers,
   type GlobeMarker,
+  globePinCenter,
 } from "@/libs/rendering/scenes/globeMarkers";
 import {
   createGlobeAtmosphere,
@@ -38,7 +39,6 @@ import {
   type GlobeCamera,
   globeCameraBasis,
   globeDistanceLimits,
-  globeProject,
   globeSectorAt,
 } from "@/libs/rendering/scenes/globeProjection";
 import {
@@ -77,7 +77,7 @@ export const createGlobeScene = async (options: {
    * Where the focused sector sits while a tutorial travel step points at it, in the
    * same units as `onHover`, or null while it faces away. Called when it moves.
    */
-  onFocusPoint?: (at: GlobeHoverPoint | null) => void;
+  onFocusPoint?: (at: (GlobeHoverPoint & { size: number }) | null) => void;
   /** Fit the canvas to the foot of the first screen (the travel page): taller than it is wide on phones only. */
   fillViewport?: boolean;
 }) => {
@@ -287,30 +287,18 @@ export const createGlobeScene = async (options: {
       },
     );
     let focusPointKey = "";
-    const reportFocusPoint = (basis: ReturnType<typeof globeCameraBasis>) => {
-      const point =
-        state.isTravelStep &&
-        state.focusSector !== null &&
-        state.focusSector !== undefined
-          ? surfacePoint(map, state.focusSector)
-          : null;
-      const facing =
-        point &&
-        point.x * basis.forward.x +
-          point.y * basis.forward.y +
-          point.z * basis.forward.z >
-          0;
-      const projected = point && facing ? globeProject(point, camera) : null;
+    let focusPin: GlobeMarker | undefined;
+    const reportFocusPoint = () => {
+      const projected = focusPin && globePinCenter(focusPin, camera, radius);
       const key = projected
-        ? `${Math.round(projected.x)}:${Math.round(projected.y)}:${camera.width}:${camera.height}`
+        ? `${Math.round(projected.x)}:${Math.round(projected.y)}:${Math.round(projected.size)}:${camera.width}:${camera.height}`
         : "";
       if (key === focusPointKey) return;
       focusPointKey = key;
       options.onFocusPoint?.(
         projected
           ? {
-              x: projected.x,
-              y: projected.y,
+              ...projected,
               width: camera.width,
               height: camera.height,
             }
@@ -497,6 +485,10 @@ export const createGlobeScene = async (options: {
             edge: true,
           });
       }
+      focusPin = state.isTravelStep
+        ? (tags.find((pin) => pin.sector === state.focusSector) ??
+          standing.find((pin) => pin.sector === state.focusSector))
+        : undefined;
       const nextMarkers = [...ground, ...standing, ...banners, ...tags, ...avatars];
       const markersKey = JSON.stringify(nextMarkers);
       if (markersKey !== previousMarkersKey) {
@@ -642,7 +634,7 @@ export const createGlobeScene = async (options: {
         : (1 - Math.cos(((Date.now() % 2000) / 2000) * Math.PI * 2)) / 2;
       uniforms.uniforms.uPhase = phase;
       uniforms.update();
-      reportFocusPoint(basis);
+      reportFocusPoint();
       // Without rotation, travel or input only water, clouds and marker pulses move; reduced
       // motion freezes those too, leaving the slow sky colour and artwork that loads late.
       game.setAnimating(

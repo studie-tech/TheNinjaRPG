@@ -939,6 +939,30 @@ body:has([data-world-stage])
   padding: 5px;
   scrollbar-width: thin;
 }
+/* Associate the highlighted artwork with the action named by the instructor. */
+.guided-action-name {
+  display: none;
+}
+.battle-abilities [data-tutorial-spotlit] .guided-action-name {
+  display: block;
+  position: absolute;
+  inset: auto 1px 1px;
+  pointer-events: none;
+  border-radius: 0 0 7px 7px;
+  background: #071121eb;
+  color: #ffecbb;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  padding: 2px;
+}
+/* Leave the bottom edge clear for the action name, even on a narrow phone. */
+.battle-abilities [data-tutorial-spotlit]:has(.guided-action-name) .action-details {
+  top: 2px;
+  right: 2px;
+  left: auto;
+  bottom: auto;
+}
 .battle-action-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1111,12 +1135,25 @@ body:has([data-world-stage])
     width: clamp(48px, calc((100vw - 52px) / 5.5), 64px);
     scroll-snap-align: start;
   }
+  /* Keep the complete starter kit in reach after Sonic Slash unlocks.
+     Larger loadouts keep the partial action that signals horizontal scrolling. */
+  .battle-action-strip:has(> :nth-child(6):last-child) > [id^="tutorial-combat-action-"] {
+    flex-shrink: 1;
+    min-width: 44px;
+  }
 }
-/* Keep the resting lesson above both rows. A dodging lesson sets its own top. */
+/* Keep the lesson above the full row of abilities, even when it extends into
+   the side gutters. A dock dodging a guided tile sets its own top. */
+@media (min-width: 871px) and (min-height: 540px) {
+  body:has(.battle-action-strip)
+    [data-activity-dock][data-battle-focus-layer]:not(:has([data-dodge-highlight="true"])) {
+    bottom: calc(max(env(safe-area-inset-bottom), 0.75rem) + 84px);
+  }
+}
 @media (max-width: 870px) and (min-height: 540px) {
   body:has(.battle-action-strip)
     [data-activity-dock][data-battle-focus-layer]:not(:has([data-dodge-highlight="true"])) {
-    bottom: calc(max(env(safe-area-inset-bottom), 0.75rem) + 128px);
+    bottom: calc(max(env(safe-area-inset-bottom), 0.75rem) + 112px);
   }
 }
 @media (max-height: 510px) and (orientation: landscape) {

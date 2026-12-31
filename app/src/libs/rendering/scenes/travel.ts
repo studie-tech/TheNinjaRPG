@@ -18,6 +18,7 @@ import type {
 import type { WindowNav } from "@/libs/sector-map/navigation";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
+import type { NpcWalk } from "@/libs/sector-map/world-types";
 import { clamp } from "@/utils/math";
 import type { MapLocation } from "@/validators/mapLocation";
 
@@ -48,6 +49,8 @@ export type TravelSceneOptions = {
     locationId: string | null,
     pointerType: string | null,
   ) => void;
+  /** A guided walk can keep manual steering inside the lesson area. */
+  canStep?: (cell: TravelCell) => boolean;
   /** Whether the runner can omit this tile between the retained origin and next stride. */
   canBatchStep?: (
     cell: SectorFooting,
@@ -107,7 +110,7 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   locations: MapLocation[];
   mapAssets: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
   /** Kept in view with the viewer: the camera follows the point halfway between them. */
-  cameraFocus?: MapAnchor | null;
+  cameraFocus?: (MapAnchor & { isCrossing?: boolean; crossing?: NpcWalk }) | null;
   /** A track underfoot and its first step, before the animal appears. */
   huntSign?: { sector: number; track: SectorCoordinate; target: SectorCoordinate };
   /** Physical object under the player's hands during a timed collection. */

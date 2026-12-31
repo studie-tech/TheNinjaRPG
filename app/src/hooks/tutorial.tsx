@@ -26,6 +26,7 @@ import {
   getTutorialStartedStepIndex,
   getTutorialStepPath,
   hasStruckThisRound,
+  playableLesson,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_COMBAT_TILE_ID,
   TUTORIAL_FIGHT_CLAIM_ID,
@@ -100,7 +101,11 @@ export const useTutorialStep = () => {
     isTutorialActive(userData) &&
     !!TUTORIAL_STEPS[savedStepNumber]?.arrivesAt &&
     TUTORIAL_STEPS[savedStepNumber]?.arrivesAt === pathname;
-  const stepNumber = hasArrived ? savedStepNumber + 1 : savedStepNumber;
+  const reached = hasArrived ? savedStepNumber + 1 : savedStepNumber;
+  const stepNumber =
+    isWorldCentric && isTutorialActive(userData)
+      ? playableLesson(TUTORIAL_STEPS, reached)
+      : reached;
   // A switched-off tutorial has no current step. Callers use `currentStep` to
   // pin UI (hide training sections, pin shop rows, force quest tabs), so a
   // player who stopped the tutorial mid-way must not keep that UI forever.
@@ -306,6 +311,15 @@ export const useTutorialStep = () => {
     if (!staticStep) return staticStep;
     if (pathname !== "/combat") {
       if (way) return getWayStep(staticStep, way);
+      if (isWorldCentric && staticStep.worldVisit?.page === pathname)
+        return {
+          ...staticStep,
+          mapScene: {
+            cast: staticStep.worldVisit.cast,
+            offers: "answer",
+            says: { from: "lesson" },
+          },
+        } satisfies TutorialStepConfig;
       if (isWorldCentric && staticStep.elementIds?.includes("tutorial-village"))
         return { ...staticStep, action: WORLD_VILLAGE_ACTION, requiresGameMenu: false };
       return staticStep;
@@ -448,7 +462,7 @@ export const useTutorialStep = () => {
     if (isPending || nextStep === savedStepNumber) return;
     // A failed save is already rolled back by the mutation.
     await saveTutorialStep({
-      step: nextStep,
+      step: isWorldCentric ? playableLesson(TUTORIAL_STEPS, nextStep) : nextStep,
       fingerprint: TUTORIAL_STEPS_FINGERPRINT,
     }).catch(() => undefined);
   };
@@ -676,9 +690,12 @@ const describeGuidedTurn = (
         ...base,
         title: isOneTileAway ? "One more tile" : "Close the distance",
         description: isOneTileAway
-          ? "One step and your opponent is in reach. Moving one tile costs 10 AP."
+          ? "One step puts you in reach. It costs 10 Action Points (AP)."
           : "Your opponent is out of reach. Moving one tile costs 10 AP.",
-        action: `Select ${name}.`,
+        action:
+          step.id === "combat-fight"
+            ? `Select ${name} · 10\u00a0Action\u00a0Points\u00a0(AP)`
+            : `Select ${name}.`,
         elementIds: [`tutorial-combat-action-${guidance.actionId}`],
       };
     }
@@ -707,12 +724,14 @@ const describeGuidedTurn = (
         : "Pick your target",
     description:
       guidance.reason === "move"
-        ? "Highlighted tiles are within reach. Step onto a tile next to your opponent."
-        : "Tap your opponent on the battlefield to attack.",
+        ? "A basic attack reaches an adjacent tile."
+        : `${name} is ready. The gold outline marks your target.`,
     action:
       guidance.reason === "move"
         ? "Tap a highlighted tile next to your opponent."
-        : "Tap your opponent.",
+        : guidance.actionId === TUTORIAL_JUTSU_ID
+          ? "Sonic Slash reaches from here. Tap your opponent."
+          : "Tap your opponent.",
     elementIds: [TUTORIAL_COMBAT_TILE_ID, "tutorial-combat-field"],
   };
 };
@@ -800,9 +819,11 @@ const describeCoachedTurn = (
             ? `You have ${actionPoints} AP, and your opponent is ${away} away. In reach right now: ${inReach.join(", ")}. Watch your chakra and stamina too: jutsu spend chakra, basic attacks stamina.`
             : `You have ${actionPoints} AP, and your opponent is ${away} away, out of reach of everything you have. Close the distance first.`,
         action:
-          inReach.length > 0
-            ? `${actionPoints} AP · Select ${inReach.length === 1 ? inReach[0] : "an in-range attack"}, then tap your opponent.`
-            : `${actionPoints} AP · Select Move to get closer, then attack your opponent.`,
+          inReach.length === 1
+            ? `${away} away · ${inReach[0]} is in reach.`
+            : inReach.length > 1
+              ? `${away} away · Choose an attack in range.`
+              : `${away} away · Select Move to get closer.`,
       };
   }
 };

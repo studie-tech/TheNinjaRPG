@@ -138,6 +138,22 @@ it("protects a dirty sector editor when closing the screen from its frame", () =
   expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
 });
 
+it("keeps the sanctuary live for the handoff and opens adoption on the same route", async () => {
+  pathname = "/pets";
+  const host = (storyPage?: string) => (
+    <SectorTravelHost isGuidedTutorial storyPage={storyPage}>
+      <p>Adopt a companion</p>
+    </SectorTravelHost>
+  );
+  const view = render(host("/pets"));
+  expect(view.getByText("Map active")).toBeTruthy();
+  expect(view.queryByText("Adopt a companion")).toBeNull();
+  view.rerender(host());
+  expect(view.getByText("Map paused")).toBeTruthy();
+  expect(await view.findByText("Adopt a companion")).toBeTruthy();
+  expect(starts).toBe(1);
+});
+
 it("keeps one session across travel, direct building entries, back and forward", async () => {
   const view = render(
     <SectorTravelHost isGuidedTutorial={false}>

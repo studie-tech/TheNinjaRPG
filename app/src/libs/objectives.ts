@@ -538,7 +538,7 @@ const countRewardUnits = (items: ObjectiveRewardType["reward_items"]) => {
 };
 
 /** Pet XP depends on the active companion's readiness when the player claims. */
-export const getRewardClaimLabel = (
+const rewardClaimParts = (
   reward: Partial<
     Pick<
       ObjectiveRewardType,
@@ -554,7 +554,7 @@ export const getRewardClaimLabel = (
   const guaranteed = options?.countItemUnits
     ? countRewardUnits(reward.reward_items ?? []).guaranteed
     : 0;
-  const parts = [
+  return [
     reward.reward_rank && reward.reward_rank !== "NONE"
       ? `${capitalizeFirstLetter(reward.reward_rank.toLowerCase())} rank`
       : "",
@@ -565,8 +565,14 @@ export const getRewardClaimLabel = (
       ? `${reward.reward_pet_experience.toLocaleString()} pet XP if your active companion is ready for battle`
       : "",
   ].filter(Boolean);
-  return parts.length ? `Claim ${parts.join(" + ")}` : "Claim reward";
 };
+
+const claimLabel = (parts: string[]) =>
+  parts.length ? `Claim ${parts.join(" + ")}` : "Claim reward";
+
+/** Name every guaranteed reward on the claim control. */
+export const getRewardClaimLabel = (...args: Parameters<typeof rewardClaimParts>) =>
+  claimLabel(rewardClaimParts(...args));
 
 /**
  * The reward of one objective, or of the whole quest for the objective that wins it:
@@ -582,15 +588,17 @@ export const getQuestClaim = (
   const goal = tracker.goals.find((entry) => entry.id === objective.id);
   // Winning collects itself; what is left to claim is the finished quest.
   const isQuestWin = objective.task === "win_quest";
+  const parts = rewardClaimParts(
+    isQuestWin ? collapseRewards(rewardPayloads(quest.content.reward)) : objective,
+  );
   return {
     isReady: isQuestWin
       ? isQuestComplete(quest, tracker)
       : !!goal?.done && !goal.collected,
     text: objective.description,
     // A won quest pays out from its Quests entry's claim, named the same here.
-    label: getRewardClaimLabel(
-      isQuestWin ? collapseRewards(rewardPayloads(quest.content.reward)) : objective,
-    ),
+    label: claimLabel(parts),
+    parts,
   };
 };
 

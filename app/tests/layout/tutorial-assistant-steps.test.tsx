@@ -1287,10 +1287,10 @@ describe("fight placement", () => {
     const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
     const view = show(claim, {}, "/combat");
     expect(lesson(view, TUTORIAL_STEPS[claim]!.title)).toBeTruthy();
-    expect(view.getByText("Tap Continue to collect your reward.")).toBeTruthy();
+    expect(view.getByText("Continue to your logbook to claim it.")).toBeTruthy();
     expect(
       view
-        .getByText("you held your ground on your very first day", { exact: false })
+        .getByText("You held your ground", { exact: false })
         .className.includes("max-md:hidden"),
     ).toBe(false);
   });
@@ -1301,12 +1301,12 @@ describe("fight placement", () => {
     const view = show(claim, {}, "/combat");
     const panel = document.getElementById("tutorial-assistant-panel")!;
     expect(panel.querySelectorAll("fieldset")).toHaveLength(1);
-    expect(view.queryByText("Tap Continue to collect your reward.")).toBeNull();
+    expect(view.queryByText("Continue to your logbook to claim it.")).toBeNull();
     act(() => {
       getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
     });
     expect(panel.querySelectorAll("fieldset")).toHaveLength(2);
-    expect(view.getByText("Tap Continue to collect your reward.")).toBeTruthy();
+    expect(view.getByText("Continue to your logbook to claim it.")).toBeTruthy();
     expect(panel.querySelector("[data-lead-folded]")).toBeNull();
   });
 
@@ -1475,7 +1475,7 @@ describe("dashboard farewell", () => {
     const view = show(dashboard);
     const region = await waitFor(() => lesson(view, step.title));
     expect(region.textContent).toContain(step.action!);
-    expect(view.queryByRole("button", { name: "Finish" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Finish tutorial" })).toBeNull();
     fireEvent.keyDown(window, { key: "Enter" });
     await act(async () => {});
     expect(state.saveStep).not.toHaveBeenCalled();
@@ -1488,9 +1488,9 @@ describe("dashboard farewell", () => {
     expect(region.textContent).toContain(
       textOf(parseHtml(step.afterAction!.description)),
     );
-    expect(region.textContent).toContain(step.afterAction!.action);
+    expect(region.textContent).not.toContain("Skip tutorial");
     expect(region.textContent).not.toContain(step.action!);
-    fireEvent.click(view.getByRole("button", { name: "Finish" }));
+    fireEvent.click(view.getByRole("button", { name: "Finish tutorial" }));
     await waitFor(() =>
       expect(state.saveStep).toHaveBeenCalledWith({
         step: dashboard + 1,
@@ -1499,11 +1499,27 @@ describe("dashboard farewell", () => {
     );
   });
 
+  it("hands a new Genin over to the Academy when the first reward is due tomorrow", async () => {
+    state.streaks = {
+      ...claimed,
+      streaks: claimed.streaks.map((streak) => ({
+        ...streak,
+        currentDay: 0,
+        nextDayNumber: 1,
+      })),
+    };
+    const view = show(dashboard);
+    const region = await waitFor(() => lesson(view, step.title));
+    expect(region.textContent).toContain("Chapter 8");
+    expect(region.textContent).not.toContain("Day 1 is yours");
+    expect(view.getByRole("button", { name: "Finish tutorial" })).toBeTruthy();
+  });
+
   it("says farewell when the streak has no day to claim at all", async () => {
     state.streaks = { streaks: [], activeRecurringConfig: null };
     const view = show(dashboard);
     await waitFor(() => lesson(view, step.title));
-    expect(view.getByRole("button", { name: "Finish" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Finish tutorial" })).toBeTruthy();
   });
 });
 
@@ -2799,7 +2815,11 @@ describe("quest steps", () => {
     );
     const step = TUTORIAL_STEPS[index]!;
     const map = sectorMap(30, 30, undefined, { sector: TUTORIAL_HOME_SECTOR });
-    const scenery = { sceneryReady: async () => undefined, isTileCovered: () => false };
+    const scenery = {
+      clearApproach: () => true,
+      sceneryReady: async () => undefined,
+      isTileCovered: () => false,
+    };
     spies.push(vi.spyOn(logbook, "LogbookEntry").mockImplementation(() => null));
     const Proctor = () => {
       const scene = useStoryScene({
@@ -3263,7 +3283,7 @@ describe("quest steps", () => {
     expect(TUTORIAL_STEPS[index]?.id).toBe("tools-claim-jutsu");
     expect(getQuestsTabLesson({ tutorialOn: true, tutorialStep: index })).toEqual({
       questId: String(TUTORIAL_STEPS[index]?.relatedValue),
-      prompt: "Claim your reward here. Then I'll go on.",
+      prompt: "Claim your training XP.",
     });
     expect(getQuestsTabLesson({ tutorialOn: false, tutorialStep: index })).toBeNull();
     expect(getQuestsTabLesson({ tutorialOn: true, tutorialStep: 0 })).toBeNull();

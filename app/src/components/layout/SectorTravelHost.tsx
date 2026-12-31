@@ -38,7 +38,9 @@ const TravelScreen = dynamic(
 export function SectorTravelHost({
   children,
   isGuidedTutorial,
+  storyPage,
 }: {
+  storyPage?: string;
   children: ReactNode;
   isGuidedTutorial: boolean;
 }) {
@@ -60,7 +62,9 @@ export function SectorTravelHost({
     closeScreen();
   };
   const [playing, setPlaying] = useState(false);
-  const isScreenOpen = pathname !== "/travel";
+  // Keep the address and live sector while the visit is a conversation.
+  // The page mounts when the player actually needs its controls.
+  const isScreenOpen = pathname !== "/travel" && pathname !== storyPage;
   const staged = isScreenOpen && playing;
   const contentRef = useRef<HTMLDivElement>(null);
   const [pageTarget, setPageTarget] = useState<HTMLDivElement | null>(null);

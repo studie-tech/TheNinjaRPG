@@ -117,6 +117,7 @@ const renderDialogStep = (
   /** The conversation's objective, and the saved lesson the tutorial is on. */
   lesson: {
     dialogId?: string;
+    compact?: boolean;
     tutorialStep?: number;
     questId?: string;
     sector?: number;
@@ -170,6 +171,7 @@ const renderDialogStep = (
   };
   return render(
     <logbook.LogbookEntry
+      compact={lesson.compact}
       userQuest={
         {
           id: "larry",
@@ -355,6 +357,16 @@ describe("logbook dialog steps", () => {
     renderDialogStep("larry-placement");
     expect(screen.queryByRole("button", { name: "Tell me more" })).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("continues in person");
+  });
+
+  it("keeps the next conversation in the compact quest details until the lesson reward is claimed", () => {
+    renderDialogStep(undefined, false, true, { compact: true });
+    const details = screen.getByText("Quest details").closest("details");
+    expect(details?.open).toBe(false);
+    expect(details?.contains(screen.getByText("Hello there"))).toBe(true);
+    expect(
+      details?.contains(screen.getByRole("button", { name: "Claim 1,000 XP" })),
+    ).toBe(false);
   });
 
   it("leads a tutorial claim with the earned reward, keeps dialogue visible and folds the final payout", () => {

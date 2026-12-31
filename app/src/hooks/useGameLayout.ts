@@ -47,6 +47,22 @@ export const useAvailableGameLayouts = () => {
   return GAME_LAYOUTS.filter((layout) => layout.id !== "sector" || canUseSectorLayout);
 };
 
+/** Store a confirmed preference, including the default for a newly created character.
+ * LayoutSwitcher still requires a matching signed-in profile to mount the world. */
+export const useApplyLayoutChoice = () => {
+  const changeLayout = useChangeLayout();
+  const router = useNavigationRouter();
+  return useCallback(
+    (layout: GameLayoutId) => {
+      safeLocalStorageSetItem(LAYOUT_PREFERENCE_COOKIE, JSON.stringify(layout));
+      persistLayoutPreferenceCookie(layout);
+      changeLayout(layout);
+      router.refresh();
+    },
+    [changeLayout, router],
+  );
+};
+
 /**
  * Change presentation in place, then refresh the router so its cache agrees.
  *
@@ -58,7 +74,7 @@ export const useAvailableGameLayouts = () => {
  * new variant, so every later navigation agrees with the choice.
  */
 export const useSelectGameLayout = () => {
-  const changeLayout = useChangeLayout();
+  const applyChoice = useApplyLayoutChoice();
   const canUseSectorLayout = useCanUseSectorLayout();
   // The world can host the current lesson or battle without interrupting it.
   const { data: keepPage } = useUserDataSelector(
@@ -69,13 +85,10 @@ export const useSelectGameLayout = () => {
     (layout: GameLayoutId) => {
       if (layout === "sector" && !canUseSectorLayout) return;
       confirmLayoutChange(() => {
-        safeLocalStorageSetItem(LAYOUT_PREFERENCE_COOKIE, JSON.stringify(layout));
-        persistLayoutPreferenceCookie(layout);
-        changeLayout(layout);
-        router.refresh();
+        applyChoice(layout);
         if (layout === "sector" && !keepPage) router.replace("/travel");
       });
     },
-    [changeLayout, router, canUseSectorLayout, keepPage],
+    [applyChoice, router, canUseSectorLayout, keepPage],
   );
 };

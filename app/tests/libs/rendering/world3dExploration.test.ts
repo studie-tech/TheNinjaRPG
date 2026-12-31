@@ -59,6 +59,22 @@ it.each([3, 4])(
   },
 );
 
+it("clips steering at a lesson boundary without predicting or sending the step", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker(
+    { onStep, canStep: (cell) => cell.row <= snapshot.row },
+    vi.fn(),
+  );
+  walker.key("w");
+  for (let n = 0; n < 20; n++) walker.update(snapshot, n * 100, 0.1, 0);
+  expect(walker.point()?.row).toBe(snapshot.row);
+  expect(onStep).not.toHaveBeenCalled();
+  walker.release({ key: "w" } as KeyboardEvent);
+  walker.key("s");
+  for (let n = 20; n < 40; n++) walker.update(snapshot, n * 100, 0.1, 0);
+  expect(onStep).toHaveBeenCalled();
+});
+
 it("keeps the same silhouette detail across a wide frame at the same eye depth", () => {
   const view = new PerspectiveCamera(49, 2, 0.06, 380);
   view.position.set(6, 8, 24);
@@ -296,6 +312,26 @@ it.each([1, 0.02, 0])(
   },
 );
 
+it("keeps the courier and the pup in the portrait action area above subtitles", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 390 },
+    clientHeight: { value: 844 },
+  });
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  chase.follow(new Vector3(0, 0, 4), 100, undefined, true, 0, 0, undefined, {
+    root: { position: new Vector3() },
+    closeUp: false,
+    isCrossing: true,
+  });
+  const head = new Vector3(0, 1.9, 0).project(chase.camera);
+  const feet = new Vector3().project(chase.camera);
+  expect(head.y).toBeLessThan(0.8);
+  expect(feet.y).toBeGreaterThan(-0.55);
+  expect(head.y - feet.y).toBeGreaterThan(0.45);
+  chase.dispose();
+});
+
 it("frames a small quest animal above the choices on phone and desktop", () => {
   const canvas = document.createElement("canvas");
   let width = 390;
@@ -424,6 +460,10 @@ it("keeps a distant speaker visible beyond a wall without retesting a still conv
   expect(probes).toBeGreaterThan(1);
   expect(obstacle(face, eye, origin)).toBeUndefined();
   expect(eye.z).toBeGreaterThan(0);
+  // A listener beyond a wall should still see the speaker's face.
+  const facing = chase.speakerFacing(speaker.x, speaker.z, 0);
+  expect(Math.cos(facing - Math.atan2(eye.x, eye.z))).toBeGreaterThan(0.95);
+  expect(chase.speakerFacing(20, 20, 0)).toBe(0);
   const first = probes;
   chase.follow(listener, 200, undefined, true, 0, 0, speaker);
   expect(probes).toBe(first);

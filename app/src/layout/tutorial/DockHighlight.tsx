@@ -31,6 +31,7 @@ export const DockHighlight = ({
         // Below the open lesson's dock (z-[61]); page controls stay reachable.
         <div
           data-battle-focus-layer
+          data-tutorial-spotlight
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-[60] bg-black/55"
         />,

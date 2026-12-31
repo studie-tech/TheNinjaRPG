@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { SpeechBubble } from "@/layout/map/SpeechBubble";
 import {
   type AnchoredBox,
@@ -18,6 +18,7 @@ import {
   type SpeechSide,
   speakerRect,
 } from "@/libs/mapSpeech";
+import { useActiveLayout } from "@/utils/LayoutContext";
 
 /** Marks one of the map's own panels, which speech bubbles keep clear of. */
 export const MAP_HUD_ATTRIBUTE = "data-map-hud";
@@ -32,8 +33,11 @@ export const MapSpeech = ({
   anchors,
   lines,
   avoid = NOTHING,
+  subtitles = false,
   onPlaced,
 }: {
+  /** Keep dialogue readable when speakers run out of frame during a cinematic. */
+  subtitles?: boolean;
   anchors: MapAnchors;
   lines: readonly MapSpeechLine[];
   /** Characters and tiles a bubble should leave in view, with any box marked over them. */
@@ -128,21 +132,40 @@ export const MapSpeech = ({
       // Over the map's panels, which a bubble without room elsewhere covers.
       className="pointer-events-none absolute inset-0 z-[25] overflow-hidden"
     >
-      {lines.map((line) => (
-        <SpokenLine
-          key={line.id}
-          line={line}
-          anchors={anchors}
-          followId={`${layerId}${line.id}`}
-          obstaclesFor={obstaclesFor}
-          replacers={replacers}
-          onPlaced={(rect) => {
-            if (rect) placed.current.set(line.id, rect);
-            else placed.current.delete(line.id);
-            onPlaced?.();
-          }}
-        />
-      ))}
+      {subtitles ? (
+        <div
+          aria-live="polite"
+          className="absolute inset-x-4 bottom-12 flex flex-col items-center gap-1"
+        >
+          {lines.map((line) => (
+            <p
+              key={line.id}
+              className="rounded-md bg-slate-950/85 px-4 py-2 text-center font-medium text-base text-white shadow-lg sm:text-lg"
+            >
+              {line.speaker && (
+                <strong className="mr-2 text-[#ffd28c]">{line.speaker}</strong>
+              )}
+              {line.text}
+            </p>
+          ))}
+        </div>
+      ) : (
+        lines.map((line) => (
+          <SpokenLine
+            key={line.id}
+            line={line}
+            anchors={anchors}
+            followId={`${layerId}${line.id}`}
+            obstaclesFor={obstaclesFor}
+            replacers={replacers}
+            onPlaced={(rect) => {
+              if (rect) placed.current.set(line.id, rect);
+              else placed.current.delete(line.id);
+              onPlaced?.();
+            }}
+          />
+        ))
+      )}
     </div>
   );
 };
@@ -249,3 +272,56 @@ export type SpeechAvoid = {
 };
 
 const NOTHING: readonly SpeechAvoid[] = [];
+
+/** A live speaker and their replies share the same safe area in missions and lessons. */
+export function ConversationPanel({
+  label,
+  title,
+  name,
+  line,
+  details,
+  replies,
+}: {
+  label: string;
+  title: ReactNode;
+  name: ReactNode;
+  line: ReactNode;
+  details?: ReactNode;
+  replies: ReactNode;
+}) {
+  const world = useActiveLayout() === "sector";
+  return (
+    <section
+      data-map-hud=""
+      data-mission-scene=""
+      ref={world ? undefined : revealConversation}
+      aria-label={label}
+      className="absolute inset-0 z-30 flex flex-col justify-end bg-linear-to-t from-[#030811]/95 via-[#040812]/10 to-transparent text-amber-50"
+    >
+      <div className="mx-auto grid max-h-[60%] w-full max-w-[940px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
+        {/* A tall reply list can push a short greeting below the two-column viewport. */}
+        <div
+          aria-live="polite"
+          className="text-shadow-black text-shadow-lg sm:sticky sm:bottom-0"
+        >
+          <p className="text-[11px] font-bold tracking-[.12em] text-amber-200 uppercase sm:tracking-[.2em]">
+            {title}
+          </p>
+          <h2 className="my-1 font-serif text-3xl font-bold text-white">{name}</h2>
+          <p className="text-[clamp(15px,1.4vw,19px)] leading-snug font-medium">
+            {line}
+          </p>
+          {details}
+        </div>
+        <div className="flex min-w-0 flex-col gap-2 text-[16px] font-semibold">
+          {replies}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The Travel page can leave the map’s mission prompt and replies below the fold. */
+export function revealConversation(control: HTMLElement | null) {
+  control?.scrollIntoView({ block: "nearest" });
+}

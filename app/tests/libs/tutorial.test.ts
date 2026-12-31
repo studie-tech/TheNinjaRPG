@@ -51,6 +51,7 @@ import {
   isTutorialJutsuPickStep,
   isTutorialPageMatch,
   isUsableHighlightRect,
+  playableLesson,
   STARTER_QUEST_OBJECTIVES,
   TUTORIAL_AMBUSH_STEP_ID,
   TUTORIAL_ANY_PAGE,
@@ -453,12 +454,28 @@ describe("tutorial highlight placement", () => {
 });
 
 describe("TUTORIAL_STEPS", () => {
+  it("brings World players to the action and preserves the steps that need input", () => {
+    const index = (id: string) => TUTORIAL_STEPS.findIndex((step) => step.id === id);
+    for (const [from, to] of [
+      ["combat-battlefield", "combat-fight"],
+      ["combat-turns", "combat-fight"],
+      ["tools-energy", "tools-train-stat"],
+      ["tools-queue-check", "tools-train-jutsu"],
+      ["tools-jutsu-check", "tools-claim-jutsu"],
+    ] as const) {
+      expect(playableLesson(TUTORIAL_STEPS, index(from))).toBe(index(to));
+      expect(playableLesson(TUTORIAL_STEPS, index(to))).toBe(index(to));
+    }
+    expect(playableLesson(TUTORIAL_STEPS, TUTORIAL_STEPS.length)).toBe(
+      TUTORIAL_STEPS.length,
+    );
+  });
+
   it("ends on the dashboard with closing words that wait for Finish", () => {
     const last = TUTORIAL_STEPS.at(-1);
     expect(last?.id).toBe("exam-dashboard");
     expect(last?.advanceOn).toBe("claimStreak");
-    expect(last?.afterAction?.action).toBeTruthy();
-    expect(last?.afterAction?.nextLabel).toBe("Finish");
+    expect(last?.afterAction?.nextLabel).toBe("Finish tutorial");
     // Finish belongs to the closing words; before the claim the step offers no way on.
     expect(last?.showNextButton).toBeUndefined();
     expect(last?.nextLabel).toBeUndefined();

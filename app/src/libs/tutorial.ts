@@ -66,6 +66,17 @@ export const tutorialTravelDestination = (
       }
     : null;
 
+/** In the live world, teach at the next playable action. Keep the saved indices
+ * stable for returning players and for the Management layout's guided tour. */
+export const playableLesson = (
+  steps: readonly { showNextButton?: boolean; advanceOn?: TutorialTrigger }[],
+  index: number,
+) => {
+  while (steps[index]?.showNextButton && !steps[index]?.advanceOn && steps[index + 1])
+    index++;
+  return index;
+};
+
 /** Step that has the player take their first steps on the sector map, over to Lemu. */
 export const TUTORIAL_ARRIVAL_STEP_ID = "arrival-welcome";
 
