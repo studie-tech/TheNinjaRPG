@@ -98,3 +98,12 @@ export const openOverlays = () =>
   ].filter(
     (overlay) => !overlay.querySelector("[data-items-page],[data-jutsu-window]"),
   );
+
+/** Hears an event of the whole page before anything else does; returns what ends it. */
+export const hearFirst = <K extends keyof WindowEventMap>(
+  type: K,
+  listener: (event: WindowEventMap[K]) => void,
+) => {
+  window.addEventListener(type, listener, true);
+  return () => window.removeEventListener(type, listener, true);
+};

@@ -13,7 +13,6 @@ import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
 import type { Jutsu } from "@/drizzle/schema";
-import { SECOND_PRESS_MS } from "@/hooks/useSecondPressGuard";
 import * as contentBox from "@/layout/ContentBox";
 import * as link from "@/layout/Link";
 import { arrangeJutsuLoadout } from "@/libs/jutsuLoadout";
@@ -125,7 +124,7 @@ export const openMyJutsu = () => {
     scrollIntoView: true,
     animationFrame: true,
   });
-  restores = [takeTime()];
+  restores = [];
   // Answers come whenever they do, also while a test waits for something else.
   notifyManager.setNotifyFunction((notify) => act(() => notify()));
   restores.push(() => notifyManager.setNotifyFunction((notify) => notify()));
@@ -260,22 +259,6 @@ export const openMyJutsu = () => {
   });
 };
 
-/**
- * Lets the player press everything a moment after it came up, as one who reads it first. A
- * press in the same moment carries its own time; see stampedAt.
- */
-const takeTime = () => {
-  const { prototype } = window.Event;
-  const stamp = Object.getOwnPropertyDescriptor(prototype, "timeStamp")!;
-  Object.defineProperty(prototype, "timeStamp", {
-    ...stamp,
-    get(this: Event) {
-      return stamp.get!.call(this) + SECOND_PRESS_MS + 1;
-    },
-  });
-  return () => void Object.defineProperty(prototype, "timeStamp", stamp);
-};
-
 export const closeMyJutsu = async () => {
   cleanup();
   await flushRadixFocus();
@@ -395,6 +378,9 @@ export const details = (name: string) =>
 /** A dialog on the page or over the details of a jutsu, which are one themselves. */
 export const otherDialog = () =>
   document.querySelector<HTMLElement>("[role=dialog]:not([data-jutsu-details])");
+/** Everything refused that is told, wherever that is. */
+export const alerts = () =>
+  [...document.querySelectorAll("[role=alert]")].map(({ textContent }) => textContent);
 export const press = (name: string | RegExp, within_ = document.body) =>
   fireEvent.click(within(within_).getByRole("button", { name }));
 export const pressEscape = () =>

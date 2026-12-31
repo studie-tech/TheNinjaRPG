@@ -3,6 +3,7 @@
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import { haptics } from "@/libs/native";
+import { hearFirst } from "@/utils/dom";
 import type { JutsuLoadoutChange } from "@/validators/jutsu";
 
 /**
@@ -164,10 +165,10 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
       stopSwallowing = undefined;
     };
     const stops = [
-      listen("click", onClick),
-      listen("pointerdown", stop),
-      listen("pointerup", onRelease),
-      listen("pointercancel", onRelease),
+      hearFirst("click", onClick),
+      hearFirst("pointerdown", stop),
+      hearFirst("pointerup", onRelease),
+      hearFirst("pointercancel", onRelease),
     ];
     if (isReleased) timer = setTimeout(stop, CLICK_AFTER_MS);
     stopSwallowing = stop;
@@ -238,12 +239,12 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
   /** Everything that moves or ends a press, wherever on the page it happens. */
   const listenWhilePressed = () => {
     const stops = [
-      listen("pointermove", onPointerMove),
-      listen("pointerup", onPointerUp),
-      listen("pointercancel", onPointerCancel),
+      hearFirst("pointermove", onPointerMove),
+      hearFirst("pointerup", onPointerUp),
+      hearFirst("pointercancel", onPointerCancel),
       // Another finger; the pressing one cannot go down twice.
-      listen("pointerdown", cancel),
-      listen("contextmenu", onContextMenu),
+      hearFirst("pointerdown", cancel),
+      hearFirst("contextmenu", onContextMenu),
     ];
     window.addEventListener("blur", cancel);
     document.addEventListener("visibilitychange", onHide);
@@ -282,15 +283,6 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
       root.removeEventListener("dragstart", onDragStart);
     },
   };
-};
-
-/** Hears an event of the whole page before anything else does. */
-const listen = <K extends keyof WindowEventMap>(
-  type: K,
-  listener: (event: WindowEventMap[K]) => void,
-) => {
-  window.addEventListener(type, listener, true);
-  return () => window.removeEventListener(type, listener, true);
 };
 
 const getDropChange = ({

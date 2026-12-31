@@ -2,12 +2,12 @@ import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 
 /**
- * The one place that tells what came of the last change of the loadout or the queue: the one
- * the player looks at when the answer comes, as it can come late. Open details cover the
- * window, so a refusal stands in them, with its jutsu's name once the player went on to
- * another one; a success they show by themselves. Without them, what became of a level in the
- * queue stands under the queue while that is in view, and everything else at the foot. Places
- * the player closes are cleared by the window, so nothing read there is told again.
+ * Puts what came of the last change of the loadout or the queue in one place: where the player
+ * looks when the answer comes, as it can come late. Open details cover the window, so a
+ * refusal stands in them; a success they show by themselves. Without them, what became of a
+ * level in the queue stands under the queue while that is in view, and everything else at the
+ * foot. A refusal names its jutsu, except in the details of that one. The window clears what
+ * was told in a place once the player closes it.
  */
 export const placeJutsuNews = ({
   refusal,
@@ -24,20 +24,23 @@ export const placeJutsuNews = ({
   isQueueShown: boolean;
   nameOf: (jutsuId: string) => string | undefined;
 }): JutsuNewsPlaces => {
-  const refused = refusal
-    ? { jutsuId: refusal.change.jutsuId, message: refusal.message }
-    : outcome && !outcome.success
-      ? outcome
-      : null;
-  if (openId && refused) {
-    const { jutsuId, message } = refused;
-    const about = jutsuId !== openId && (nameOf(jutsuId) ?? "Another jutsu");
-    return { ...NOTHING, details: about ? `${about}: ${message}` : message };
-  }
+  const tell = (jutsuId: string, message: string) => {
+    if (jutsuId === openId) return message;
+    // One without a name has left every list since.
+    const name = nameOf(jutsuId) ?? (openId && "Another jutsu");
+    return name ? `${name}: ${message}` : message;
+  };
+  const refused = refusal && tell(refusal.change.jutsuId, refusal.message);
+  const told =
+    outcome && !outcome.success
+      ? { ...outcome, message: tell(outcome.jutsuId, outcome.message) }
+      : outcome;
+  const news = refused ?? (told && !told.success ? told.message : null);
+  if (openId && news) return { ...NOTHING, details: news };
   // A start comes from a jutsu, which can stand far from the queue.
-  return outcome && outcome.action !== "start" && isQueueShown
-    ? { ...NOTHING, queue: outcome, foot: { refusal, outcome: null } }
-    : { ...NOTHING, foot: { refusal, outcome } };
+  return told && told.action !== "start" && isQueueShown
+    ? { ...NOTHING, queue: told, foot: { refusal: refused, outcome: null } }
+    : { ...NOTHING, foot: { refusal: refused, outcome: told } };
 };
 
 const NOTHING: JutsuNewsPlaces = {
@@ -53,7 +56,9 @@ type JutsuNewsPlaces = {
   queue: JutsuTraining["outcome"];
   /** At the loadout, or at the window's foot where that is out of view. */
   foot: {
-    refusal: JutsuLoadoutControl["refusal"];
+    /** Why the loadout was not changed. */
+    refusal: string | null;
+    /** What came of a training. */
     outcome: JutsuTraining["outcome"];
   };
 };

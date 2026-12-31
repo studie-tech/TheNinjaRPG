@@ -91,6 +91,15 @@ export const useJutsuTraining = ({
     );
   }, [startedAt, hasOwned, utils]);
 
+  // A level that started has left the queue before it shows at its jutsu. Until that is read
+  // the list stays as it was, or the level would be nowhere.
+  const [lastStart, setLastStart] = useState(0);
+  if (startedAt > lastStart) setLastStart(startedAt);
+  const isOwnedBehind = hasOwned && Math.max(startedAt, lastStart) >= ownedAt;
+  const [lastWaiting, setLastWaiting] = useState(queue.data?.waiting);
+  if (!isOwnedBehind && queue.data && queue.data.waiting !== lastWaiting)
+    setLastWaiting(queue.data.waiting);
+
   const isSuccess = !!outcome?.success;
   useEffect(() => {
     if (!isSuccess) return;
@@ -183,7 +192,7 @@ export const useJutsuTraining = ({
   const running = findJutsuInTraining(userJutsus, serverNow);
   const activeFinish = running?.finishTraining ?? null;
   const waiting = scheduleWaitingJutsu(
-    queue.data?.waiting ?? [],
+    (isOwnedBehind && lastWaiting) || queue.data?.waiting || [],
     activeFinish,
     new Date(serverNow),
   );

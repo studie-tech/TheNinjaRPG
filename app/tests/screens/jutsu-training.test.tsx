@@ -39,7 +39,6 @@ import {
   show,
   slotNames,
 } from "../setup/myJutsu";
-import { waitOutSecondPress } from "../setup/secondPress";
 import { testApi } from "../setup/trpc";
 
 const userKey = getQueryKey(testApi.profile.getUser, undefined, "query");
@@ -350,13 +349,13 @@ describe("the queue", () => {
     fireEvent.click(trainButton());
     press("Close", details("Gale")!);
     await act(async () => answer.resolve());
-    await waitFor(() => expect(news()).toBe("Still asleep"));
+    await waitFor(() => expect(news()).toBe("Gale: Still asleep"));
     // A change of the loadout is the news now.
     press("Owned");
     await open("Gale");
     press("Equip");
     await waitFor(() => expect(slotNames()).toContain("Gale"));
-    expect(screen.queryByText("Still asleep")).toBeNull();
+    expect(screen.queryByText("Gale: Still asleep")).toBeNull();
   });
 
   it("reads everything again when an answer is lost", async () => {
@@ -514,7 +513,6 @@ describe("the list to learn", () => {
     const gale = await open("Gale");
     press("Forget Gale", gale);
     const question = await screen.findByRole("dialog", { name: "Forget Jutsu" });
-    await waitOutSecondPress();
     press("Forget jutsu", question);
     await waitFor(() => expect(!!details("Gale")).toBe(false));
   });

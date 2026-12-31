@@ -68,7 +68,6 @@ export function JutsuRemoveReskinDialog({
       triggerAsChild
       disabled={isDisabled}
       button={<CardActionButton icon={Palette} label="Remove reskin" />}
-      guardsSecondPress
       isLoading={removeReskin.isPending}
       onAccept={(event) => {
         event.preventDefault();
@@ -116,7 +115,6 @@ function ReskinSteps({
       <Modal
         // A dialog of its own, which the press that opened it cannot confirm as well.
         key="confirm"
-        guardsSecondPress
         isOpen
         // Back to the form, which keeps what was typed.
         setIsOpen={() => setDraft(null)}

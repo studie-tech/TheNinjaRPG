@@ -10,12 +10,13 @@ export function JutsuNotices({
 }: {
   /** Why something was refused. */
   messages: (string | false | null | undefined)[];
-  /** The outcome of a transfer or evolution. */
+  /** The outcome of a transfer or evolution, refused like anything else or done. */
   feedback: JutsuActions["feedback"];
   isOnDark?: boolean;
 }) {
-  const told = messages.filter((message) => !!message);
-  if (told.length === 0 && !feedback) return null;
+  const done = feedback?.success ? feedback : null;
+  const told = [...messages, !done && feedback?.message].filter((message) => !!message);
+  if (told.length === 0 && !done) return null;
   return (
     <div className="flex flex-col gap-[6px]">
       {told.map((message) => (
@@ -30,9 +31,9 @@ export function JutsuNotices({
           {message}
         </p>
       ))}
-      {feedback && (
+      {done && (
         <div className="bg-card text-card-foreground rounded-[10px]">
-          <FeedbackAlert feedback={feedback} foreground />
+          <FeedbackAlert feedback={done} foreground />
         </div>
       )}
     </div>

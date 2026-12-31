@@ -8,7 +8,7 @@ import { cn } from "@/libs/shadui";
 
 /**
  * The words in the loadout's first row: how many places are taken, the question while a
- * place is chosen, or what became of a change or a training.
+ * place is chosen, or what came of a change of the loadout or a training.
  */
 export function JutsuBarStatus({
   loadout,
@@ -42,7 +42,7 @@ export function JutsuBarStatus({
  * words is not in view; nothing while there is nothing to tell.
  */
 export function JutsuNews({ refusal, outcome }: JutsuNewsProps) {
-  if (refusal) return <Refusal>{refusal.message}</Refusal>;
+  if (refusal) return <Refusal>{refusal}</Refusal>;
   if (!outcome) return null;
   return outcome.success ? (
     // The window's own status line speaks it.
@@ -86,9 +86,9 @@ function StatusText({
 }
 
 interface JutsuNewsProps {
-  /** Why the last change was not made, unless the details told it. */
-  refusal: JutsuLoadoutControl["refusal"];
-  /** What came of the last training, unless the details told it. */
+  /** Why the loadout was not changed, unless that is told elsewhere; see placeJutsuNews. */
+  refusal: string | null;
+  /** What came of a training, unless that is told elsewhere. */
   outcome: JutsuTraining["outcome"];
 }
 

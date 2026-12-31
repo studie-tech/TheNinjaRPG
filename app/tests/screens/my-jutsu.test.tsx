@@ -35,7 +35,6 @@ import {
   slots,
   tile,
 } from "../setup/myJutsu";
-import { waitOutSecondPress } from "../setup/secondPress";
 
 beforeEach(openMyJutsu);
 afterEach(closeMyJutsu);
@@ -633,7 +632,6 @@ describe("what a menu, a refusal or a lost answer leaves behind", () => {
     try {
       press("Forget Gale", await openTile("Gale"));
       const dialog = await screen.findByRole("dialog", { name: "Forget Jutsu" });
-      await waitOutSecondPress();
       press("Forget jutsu", dialog);
       await waitFor(() => expect(callsOf("jutsu.forget")).toHaveLength(1));
     } finally {
@@ -838,7 +836,6 @@ describe("the actions", () => {
     pressEscape();
     expect(await name()).toBe("Blazing Verdict");
     const question = await next();
-    await waitOutSecondPress();
     press("Confirm", question);
     await waitFor(() => expect(callsOf("jutsu.createReskin")).toHaveLength(1));
     expect(await name()).toBe("Blazing Verdict");
@@ -862,7 +859,6 @@ describe("the actions", () => {
     const question = await screen.findByRole("dialog", {
       name: "Confirm Jutsu Reskin",
     });
-    waitOutSecondPress();
     pressTwice("Confirm", question);
     await waitFor(() => expect(otherDialog()).toBeNull());
     expect(callsOf("jutsu.createReskin")).toMatchObject([
