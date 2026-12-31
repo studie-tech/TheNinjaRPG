@@ -588,7 +588,9 @@ const masteryMealPercent = (
   seconds: number,
   end: Date,
 ) => {
-  const meal = user.raidBuffs?.find((buff) => buff.itemId);
+  const meal = user.raidBuffs?.find(
+    (buff) => buff.itemId && buff.effects[0]?.type === "increasetraininggain",
+  );
   if (!meal || seconds <= 0) return 0;
   const start = Math.round(+end - seconds * 1000);
   const finish = Math.min(

@@ -17,6 +17,7 @@ import {
 } from "@/drizzle/schema";
 import { combatEnergyRecoverySql } from "@/libs/combat/database";
 import { getInventoryBucketCapacity } from "@/libs/item";
+import { mealBuffId } from "@/libs/mealBonuses";
 import { itemRouter } from "@/server/api/routers/item";
 import { occupationRouter } from "@/server/api/routers/occupation";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
@@ -775,11 +776,23 @@ describeWithDatabase("Cooking production and consumption", () => {
     expect((await materials())[0]?.quantity).toBe(16);
   });
 
-  it("rejects duplicate consumption, extends the same meal and replaces a different one", async () => {
+  it("rejects duplicate consumption, extends the same meal, coexists across types and replaces the same type", async () => {
     const db = await getTestDatabase();
+    await insertItems([
+      {
+        id: "meal3",
+        name: "Power Bento",
+        ...MEAL_ITEM_DEFAULTS,
+        itemType: "MEAL",
+        stackSize: 100,
+        mealDurationSeconds: 60,
+        effects: [IncreaseStatTag.parse({ power: 15 })],
+      },
+    ]);
     await insertUserItems([
       { id: "edible", userId, itemId: "meal", quantity: 3 },
       { id: "soup", userId, itemId: "meal2", quantity: 1 },
+      { id: "bento", userId, itemId: "meal3", quantity: 1 },
     ]);
     const caller = await callerFor(itemRouter, userId);
     const results = await Promise.all([
@@ -788,21 +801,31 @@ describeWithDatabase("Cooking production and consumption", () => {
     ]);
     expect(results.filter((result) => result.success)).toHaveLength(1);
     const initial = (await db.query.userRaidBuff.findMany())[0]!;
+    expect(initial.id).toBe(mealBuffId(userId, "increasestat"));
     expect(
       (await caller.consume({ userItemId: "edible", expectedQuantity: 2 })).success,
     ).toBe(true);
     const extended = (await db.query.userRaidBuff.findMany())[0]!;
     expect(extended.expiresAt.getTime() - initial.expiresAt.getTime()).toBe(120000);
+    // Eating a different effect type (regen) keeps both meals active.
     expect(
       (await caller.consume({ userItemId: "soup", expectedQuantity: 1 })).success,
     ).toBe(true);
-    const replaced = await db.query.userRaidBuff.findMany();
-    expect(replaced).toHaveLength(1);
-    expect(replaced[0]?.itemId).toBe("meal2");
-    expect(replaced[0]!.expiresAt.getTime()).toBeLessThan(extended.expiresAt.getTime());
+    const coexisting = await db.query.userRaidBuff.findMany();
+    expect(coexisting).toHaveLength(2);
+    expect(coexisting.map((row) => row.itemId).sort()).toEqual(["meal", "meal2"]);
     expect(
       await db.query.userItem.findFirst({ where: eq(userItem.id, "soup") }),
     ).toBeUndefined();
+    // Eating another meal of the same effect type (increasestat) replaces only that type.
+    expect(
+      (await caller.consume({ userItemId: "bento", expectedQuantity: 1 })).success,
+    ).toBe(true);
+    const afterSameType = await db.query.userRaidBuff.findMany();
+    expect(afterSameType).toHaveLength(2);
+    expect(afterSameType.map((row) => row.itemId).sort()).toEqual(["meal2", "meal3"]);
+    const statBuff = afterSameType.find((row) => row.itemId === "meal3")!;
+    expect(statBuff.expiresAt.getTime()).toBeLessThan(extended.expiresAt.getTime());
     expect(
       (await caller.consume({ userItemId: "edible", expectedQuantity: 3 })).success,
     ).toBe(false);
@@ -817,7 +840,11 @@ describeWithDatabase("Cooking production and consumption", () => {
     const [rice, soup] = await Promise.all([mealSnapshot(), mealSnapshot("soup")]);
     const results = await Promise.all([consumeMeal(rice), consumeMeal(soup)]);
     expect(results.filter((result) => result.success)).toHaveLength(1);
-    const buff = (await db.query.userRaidBuff.findMany())[0]!;
+    const active = (await db.query.userRaidBuff.findMany()).filter(
+      (row) => row.itemId !== null,
+    );
+    expect(active).toHaveLength(1);
+    const buff = active[0]!;
     const remaining = await db.query.userItem.findMany({
       where: and(eq(userItem.userId, userId), eq(userItem.quantity, 1)),
     });
@@ -886,7 +913,7 @@ describeWithDatabase("Cooking production and consumption", () => {
     await insertUsers([{ userId: "other", username: "Other" }]);
     await insertUserItems([{ id: "edible", userId, itemId: "meal", quantity: 1 }]);
     const foreign = {
-      id: `meal-${userId}`,
+      id: mealBuffId(userId, "increasestat"),
       userId: "other",
       itemId: "meal2",
       effects: [],
@@ -909,7 +936,7 @@ describeWithDatabase("Cooking production and consumption", () => {
     const db = await getTestDatabase();
     await insertUserItems([{ id: "edible", userId, itemId: "meal", quantity: 1 }]);
     const current = {
-      id: `meal-${userId}`,
+      id: mealBuffId(userId, "increasestat"),
       userId,
       itemId: "meal2",
       effects: [IncreaseRegenerationTag.parse({ power: 20 })],
@@ -955,7 +982,11 @@ describeWithDatabase("Cooking production and consumption", () => {
       (await db.query.userItem.findFirst({ where: eq(userItem.id, "edible") }))
         ?.quantity,
     ).toBe(0);
-    const buff = (await db.query.userRaidBuff.findMany())[0]!;
+    const active = (await db.query.userRaidBuff.findMany()).filter(
+      (row) => row.itemId !== null,
+    );
+    expect(active).toHaveLength(1);
+    const buff = active[0]!;
     expect(buff.effects).toEqual(snapshot.owned.item.effects);
     expect(warning).toHaveBeenCalledWith(failure, {
       level: "warning",

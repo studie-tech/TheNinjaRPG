@@ -33,7 +33,8 @@ export const ActiveTimedBuffs = () => {
       initialBreak
     >
       <p className="mb-2 text-sm">
-        Meal effects replace one another. Overlapping raid and meal bonuses use the
+        Different meal effect types can be active at the same time; eating a meal with
+        the same effect type replaces it. Overlapping raid and meal bonuses use the
         strongest effect.
       </p>
       <div className="grid gap-2">

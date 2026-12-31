@@ -3141,6 +3141,16 @@ export const insertUserRaidBuffForConsumeMeal = (
     })
     .onDuplicateKeyUpdate({ set: { id: sql`id` } });
 
+/** Delete a legacy single-slot meal buff row after replacing it with a per-effect-type row. */
+export const deleteLegacyMealBuff = (
+  client: Pick<DrizzleClient, "delete">,
+  id: string,
+  userId: string,
+) =>
+  client
+    .delete(userRaidBuff)
+    .where(and(eq(userRaidBuff.id, id), eq(userRaidBuff.userId, userId)));
+
 /** Execute the database statement for `consumeMeal`. */
 export const executeConsumedForConsumeMeal = (
   client: Pick<DrizzleClient, "execute">,

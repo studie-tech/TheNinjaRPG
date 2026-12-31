@@ -1,12 +1,16 @@
 import type { TimedBuff } from "@/libs/timedBuffs";
 
 type TrainingWindow = { start: number; end: number; percent: number };
-// Store earned training time and unsettled stat-training windows on the single
-// persisted meal effect so replacing a meal keeps prior progress without adding rows.
+// Store earned training time and unsettled stat-training windows on the persisted
+// training-meal effect so replacing a training meal keeps prior progress without adding rows.
 type TrainingCredit = {
   trainingCredit?: Record<string, number>;
   trainingWindows?: TrainingWindow[];
 };
+
+/** Deterministic UserRaidBuff id per account and meal effect type (one active meal per type). */
+export const mealBuffId = (userId: string, effectType: string) =>
+  `meal-${userId}-${effectType}`;
 
 const mealEffectPower = (meal: TimedBuff | undefined) => {
   const effect = meal?.effects.length === 1 ? meal.effects[0] : undefined;
@@ -26,18 +30,26 @@ const ownTrainingGainPercent = (meal: TimedBuff | undefined) => {
   return effect?.type === "increasetraininggain" ? mealEffectPower(meal) : 0;
 };
 
-/** Read only the meal slot, without evaluating gear or skills on each training tick. */
+/** Read active meal slots without evaluating gear or skills on each training tick. */
 export const getMealBonuses = (
   buffs: readonly TimedBuff[] | undefined,
   at = new Date(),
 ) => {
   const atMs = +at;
-  const active = buffs?.find(
-    (b) => b.itemId && +new Date(b.createdAt) <= atMs && atMs < +new Date(b.expiresAt),
-  );
-  const effect = active?.effects.length === 1 ? active.effects[0] : undefined;
-  const power = mealEffectPower(active);
-  const replacedTrainingPercent = active
+  const activeByType = new Map<string, { createdAt: number; power: number }>();
+  for (const buff of buffs ?? []) {
+    if (!buff.itemId || buff.effects.length !== 1) continue;
+    const createdAt = +new Date(buff.createdAt);
+    if (createdAt > atMs || atMs >= +new Date(buff.expiresAt)) continue;
+    const effect = buff.effects[0];
+    if (!effect) continue;
+    const prev = activeByType.get(effect.type);
+    if (!prev || createdAt >= prev.createdAt) {
+      activeByType.set(effect.type, { createdAt, power: mealEffectPower(buff) });
+    }
+  }
+  const activeTraining = activeByType.get("increasetraininggain");
+  const replacedTrainingPercent = activeTraining
     ? 0
     : (buffs
         ?.flatMap(
@@ -48,11 +60,10 @@ export const getMealBonuses = (
         )
         .find((w) => w.start <= atMs && atMs < w.end)?.percent ?? 0);
   return {
-    missionRewardPercent: effect?.type === "increasemissionreward" ? power : 0,
-    trainingGainPercent:
-      effect?.type === "increasetraininggain" ? power : replacedTrainingPercent,
-    jutsuExpPercent: effect?.type === "increasejutsuexp" ? power : 0,
-    itemExpPercent: effect?.type === "increaseitemexp" ? power : 0,
+    missionRewardPercent: activeByType.get("increasemissionreward")?.power ?? 0,
+    trainingGainPercent: activeTraining?.power ?? replacedTrainingPercent,
+    jutsuExpPercent: activeByType.get("increasejutsuexp")?.power ?? 0,
+    itemExpPercent: activeByType.get("increaseitemexp")?.power ?? 0,
   };
 };
 
@@ -60,17 +71,13 @@ export const getMealBonuses = (
 export const mealTrainingBoundaries = (
   buffs: readonly TimedBuff[] | undefined,
 ): (Date | number)[] =>
-  (buffs ?? []).flatMap((b) =>
-    b.itemId
-      ? [
-          b.createdAt,
-          b.expiresAt,
-          ...((b.effects[0] as TrainingCredit | undefined)?.trainingWindows?.flatMap(
-            (w) => [w.start, w.end],
-          ) ?? []),
-        ]
-      : [],
-  );
+  (buffs ?? []).flatMap((b) => {
+    if (!b.itemId) return [];
+    const windows = (b.effects[0] as TrainingCredit | undefined)?.trainingWindows ?? [];
+    if (b.effects[0]?.type !== "increasetraininggain" && windows.length === 0)
+      return [];
+    return [b.createdAt, b.expiresAt, ...windows.flatMap((w) => [w.start, w.end])];
+  });
 
 /** Equivalent milliseconds of extra mastery training, including replaced meals. */
 export const mealTrainingCredit = (

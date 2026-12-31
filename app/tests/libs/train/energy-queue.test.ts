@@ -14,11 +14,7 @@ import {
   settleEnergyTrainingQueue,
 } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
-import {
-  IncreaseItemExp,
-  IncreaseRegenerationTag,
-  IncreaseTrainingGain,
-} from "@/validators/combat";
+import { IncreaseRegenerationTag, IncreaseTrainingGain } from "@/validators/combat";
 import { makeBattleUser } from "../../setup/combat";
 
 const start = new Date("2026-10-24T12:00:00Z");
@@ -66,8 +62,14 @@ it("uses the meal rate only for Energy spent from activation until exclusive exp
   expect(settleEnergyTrainingQueue(user, queue, [], 5).consumed).toBe(0);
 });
 
-it("keeps unsettled stat-training meal bonuses when a different meal is eaten", () => {
+it("keeps unsettled stat-training meal bonuses when a different training meal is eaten", () => {
   const user = trainee(10, 100);
+  const regenMeal = {
+    itemId: "tea",
+    createdAt: after(0),
+    expiresAt: after(30),
+    effects: [IncreaseRegenerationTag.parse({ power: 10 })],
+  };
   const firstMeal = {
     itemId: "rice",
     createdAt: after(0),
@@ -79,7 +81,7 @@ it("keeps unsettled stat-training meal bonuses when a different meal is eaten", 
     createdAt: after(6),
     expiresAt: after(18),
     effects: nextMealEffects(
-      [IncreaseItemExp.parse({ power: 50 })],
+      [IncreaseTrainingGain.parse({ power: 0 })],
       firstMeal,
       [],
       after(6),
@@ -87,15 +89,15 @@ it("keeps unsettled stat-training meal bonuses when a different meal is eaten", 
       start,
     ),
   };
-  // At tick 5 (50 Energy), the replaced 100% training meal was active, so 50 Energy buys the full room.
-  user.raidBuffs = [replaced];
+  // At tick 5 (50 Energy), the replaced 100% training meal was active, even with another meal type present.
+  user.raidBuffs = [regenMeal, replaced];
   expect(settleEnergyTrainingQueue(user, queue, [], 10).consumed).toBe(1);
   // Extending the replacement meal preserves the carried window for unsettled ticks.
   const extended = {
     ...replaced,
     expiresAt: after(30),
     effects: nextMealEffects(
-      [IncreaseItemExp.parse({ power: 50 })],
+      [IncreaseTrainingGain.parse({ power: 0 })],
       replaced,
       [],
       after(8),
@@ -103,13 +105,13 @@ it("keeps unsettled stat-training meal bonuses when a different meal is eaten", 
       start,
     ),
   };
-  user.raidBuffs = [extended];
+  user.raidBuffs = [regenMeal, extended];
   expect(settleEnergyTrainingQueue(user, queue, [], 10).consumed).toBe(1);
   // Away training also applies the old meal only to ticks before replacement.
   const awayUser = trainee(10, 100);
   awayUser.curEnergy = 100;
   awayUser.strength = 0;
-  awayUser.raidBuffs = [replaced];
+  awayUser.raidBuffs = [regenMeal, replaced];
   const session = {
     stat: "strength" as const,
     speed: "8hrs" as const,
@@ -125,7 +127,7 @@ it("keeps unsettled stat-training meal bonuses when a different meal is eaten", 
     session,
     after(10),
   );
-  awayUser.raidBuffs = [{ ...firstMeal, expiresAt: after(6) }];
+  awayUser.raidBuffs = [regenMeal, { ...firstMeal, expiresAt: after(6) }];
   const withTruncated = settleEnergyTrainingQueue(
     awayUser,
     [],

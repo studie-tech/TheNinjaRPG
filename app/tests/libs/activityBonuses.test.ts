@@ -82,6 +82,39 @@ describe("activity passive sources", () => {
     );
   });
 
+  it("applies multiple active meals of different types simultaneously without stacking duplicate types", () => {
+    const raidBuffs = [
+      {
+        itemId: "item-xp",
+        createdAt: new Date(100),
+        expiresAt: new Date(200),
+        effects: [IncreaseItemExp.parse({ power: 25 })],
+      },
+      {
+        itemId: "cook-old",
+        createdAt: new Date(100),
+        expiresAt: new Date(200),
+        effects: [DecreaseCookingTime.parse({ power: 10 })],
+      },
+      {
+        itemId: "cook-new",
+        createdAt: new Date(120),
+        expiresAt: new Date(220),
+        effects: [DecreaseCookingTime.parse({ power: 20 })],
+      },
+      {
+        itemId: "farm",
+        createdAt: new Date(100),
+        expiresAt: new Date(200),
+        effects: [DecreaseFarmingTime.parse({ power: 15 })],
+      },
+    ];
+    const bonuses = getActivityBonuses({ ...user(), raidBuffs }, new Date(150));
+    expect(bonuses.itemExpPercent).toBe(25);
+    expect(bonuses.cookingReductionPercent).toBe(20);
+    expect(bonuses.farmingReductionPercent).toBe(15);
+  });
+
   it("ignores raid rewards and unsupported meal yields", () => {
     const dates = { createdAt: new Date(0), expiresAt: new Date(200) };
     const raidBuffs = [

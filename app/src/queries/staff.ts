@@ -1530,7 +1530,7 @@ export const updateUserRaidBuffForUpdateUserId = (
     .update(userRaidBuff)
     .set({
       userId: input.newUserId,
-      id: sql`CASE WHEN ${userRaidBuff.itemId} IS NOT NULL THEN ${`meal-${input.newUserId}`} ELSE ${userRaidBuff.id} END`,
+      id: sql`CASE WHEN ${userRaidBuff.itemId} IS NOT NULL AND ${userRaidBuff.id} LIKE ${`meal-${input.userId}%`} THEN CONCAT(${`meal-${input.newUserId}`}, SUBSTRING(${userRaidBuff.id}, ${`meal-${input.userId}`.length + 1})) ELSE ${userRaidBuff.id} END`,
     })
     .where(eq(userRaidBuff.userId, input.userId));
 

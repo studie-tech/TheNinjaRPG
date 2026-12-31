@@ -33,34 +33,45 @@ it("credits only active mastery time, even across meal replacement and extension
     expiresAt: after(9),
     effects: [IncreaseTrainingGain.parse({ power: 50 })],
   };
-  const gain = (buff: TimedBuff) =>
-    calcMasteryTrainingAmount(trainee({ raidBuffs: [buff] }), [], 900, after(15));
-  expect(gain(meal)).toBeCloseTo(base * 1.2);
+  const gain = (buffs: TimedBuff[]) =>
+    calcMasteryTrainingAmount(trainee({ raidBuffs: buffs }), [], 900, after(15));
+  expect(gain([meal])).toBeCloseTo(base * 1.2);
+  // An unrelated active meal before the training meal does not hide the training meal.
+  const otherMeal = {
+    itemId: "item-xp",
+    createdAt: after(0),
+    expiresAt: after(30),
+    effects: [IncreaseItemExp.parse({ power: 25 })],
+  };
+  expect(gain([otherMeal, meal])).toBeCloseTo(base * 1.2);
   const sessions = [{ startedAt: start, endsAt: after(15) }];
   const next = {
     itemId: "soup",
     createdAt: after(6),
     expiresAt: after(18),
     effects: nextMealEffects(
-      [IncreaseItemExp.parse({})],
+      [IncreaseTrainingGain.parse({ power: 0 })],
       meal,
       sessions,
       after(6),
       false,
     ),
   };
-  expect(gain(next)).toBeCloseTo(base * 1.1);
+  expect(gain([otherMeal, next])).toBeCloseTo(base * 1.1);
   expect(
-    gain({
-      ...next,
-      effects: nextMealEffects(
-        [IncreaseItemExp.parse({})],
-        next,
-        sessions,
-        after(8),
-        true,
-      ),
-    }),
+    gain([
+      otherMeal,
+      {
+        ...next,
+        effects: nextMealEffects(
+          [IncreaseTrainingGain.parse({ power: 0 })],
+          next,
+          sessions,
+          after(8),
+          true,
+        ),
+      },
+    ]),
   ).toBeCloseTo(base * 1.1);
 });
 const mastery_cap = MASTERY_RANK_CAPS.NONE;
