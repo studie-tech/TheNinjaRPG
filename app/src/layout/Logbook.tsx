@@ -723,7 +723,6 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     encounter: getVillageEncounter(props.userQuest.quest, u),
   }));
   const { userQuest, tracker, hideTitle } = props;
-  const focus = useSetAtom(selectMissionAtom);
   const quest = userQuest.quest;
   const aboveEntryLevel =
     !!userData?.pyramidLevel &&
@@ -1318,21 +1317,11 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           {journey.label}
         </Button>
       ) : userData?.encounter ? (
-        <Button
-          asChild
-          className="h-auto min-h-9 w-full text-balance whitespace-normal"
-        >
-          <Link
-            href={getTravelHref(journey?.destination ?? {})}
-            onNavigate={() => {
-              focus(quest.id);
-              onTravel?.();
-            }}
-          >
-            {journey?.label ??
-              (allDone ? userData.encounter.handIn.label : "Return to the map")}
-          </Link>
-        </Button>
+        <EncounterTravelButton
+          questId={quest.id}
+          journey={journey}
+          fallback={allDone ? userData.encounter.handIn.label : "Return to the map"}
+        />
       ) : (
         <Button
           id="return"
@@ -1687,6 +1676,29 @@ const QuestStoryLinks: React.FC<{
         </section>
       )}
     </div>
+  );
+};
+
+/** Select the saved encounter before travelling, even when several routes share a map. */
+export const EncounterTravelButton: React.FC<{
+  questId: string;
+  journey: ReturnType<typeof encounterJourney>;
+  fallback: string;
+}> = ({ questId, journey, fallback }) => {
+  const focus = useSetAtom(selectMissionAtom);
+  const onTravel = useContext(ObjectiveTravelContext);
+  return (
+    <Button asChild className="h-auto min-h-9 w-full text-balance whitespace-normal">
+      <Link
+        href={getTravelHref(journey?.destination ?? {})}
+        onNavigate={() => {
+          focus(questId);
+          onTravel?.();
+        }}
+      >
+        {journey?.label ?? fallback}
+      </Link>
+    </Button>
   );
 };
 

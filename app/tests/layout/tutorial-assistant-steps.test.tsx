@@ -26,7 +26,7 @@ import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import NavTabs from "@/layout/NavTabs";
-import { getStoryInstructionHandler, type StoryDockCard } from "@/layout/StoryDock";
+import * as StoryDock from "@/layout/StoryDock";
 import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
@@ -38,6 +38,7 @@ import * as toast from "@/libs/toast";
 import {
   GENIN_QUEST_OBJECTIVES,
   getTutorialChapterProgress,
+  missionRouteTargetId,
   TUTORIAL_FIGHT_CLAIM_ID,
   TUTORIAL_HOME_SECTOR,
   TUTORIAL_QUEUE_CHECK_STEP_ID,
@@ -66,13 +67,7 @@ mock.module("@/libs/tutorialSteps", () => steps);
 const realTutorialPath = "../../src/hooks/tutorial.tsx?real";
 const tutorial = (await import(realTutorialPath)) as typeof TutorialHooks;
 mock.module("@/hooks/tutorial", () => tutorial);
-// The story card is driven here directly; its rules are covered by storyGuidance.test.ts.
-const storyDock: { card: StoryDockCard | null } = { card: null };
-mock.module("@/layout/StoryDock", () => ({
-  getStoryInstructionHandler,
-  useStoryDockCard: () => storyDock.card,
-  StorySpotlight: () => null,
-}));
+const storyDock: { card: StoryDock.StoryDockCard | null } = { card: null };
 const {
   TUTORIAL_CHAPTERS,
   TUTORIAL_HOSPITALIZED_STEP,
@@ -152,6 +147,12 @@ const queuedEnergy = {
 } as unknown as Partial<Profile>;
 
 const spies: { mockRestore: () => void }[] = [];
+const stubStoryCard = () => {
+  spies.push(
+    vi.spyOn(StoryDock, "useStoryDockCard").mockImplementation(() => storyDock.card),
+  );
+  spies.push(vi.spyOn(StoryDock, "StorySpotlight").mockImplementation(() => null));
+};
 let restoreDialogs = () => {};
 
 beforeEach(() => {
@@ -2459,6 +2460,7 @@ describe("a tap on the lesson's instruction", () => {
   const showStoryAssignment = (id: string, target: ReactNode) => {
     localStorage.setItem("activityDockOpen:actor", "true");
     localStorage.setItem("activityDockTab:actor", JSON.stringify("tutorial"));
+    stubStoryCard();
     storyDock.card = {
       id: "story-assign-xp",
       title: "Assign XP",
@@ -3633,7 +3635,8 @@ describe("quest steps", () => {
   });
 
   describe("after the tutorial", () => {
-    const openLesson = () => {
+    const openLesson = ({ liveStory = false } = {}) => {
+      if (!liveStory) stubStoryCard();
       localStorage.setItem("activityDockOpen:actor", "true");
       localStorage.setItem("activityDockTab:actor", JSON.stringify("tutorial"));
     };
@@ -3672,6 +3675,59 @@ describe("quest steps", () => {
       const view = show(TUTORIAL_STEPS_COUNT, { rank: "GENIN" }, "/profile");
       const region = await waitFor(() => lesson(view, "Chapter 9 at level 7"));
       expect(region.textContent).toContain("1,200 experience to go.");
+    });
+
+    const finishedEncounter = () => {
+      const chapter = dialogQuest(BLACKSTEEL_CHAPTERS[0].questId, "count");
+      chapter.userQuests[0]!.quest.content.objectives[0]!.task = "errands_total";
+      const job = dialogQuest("job", "work", "errand");
+      Object.assign(job.userQuests[0]!.quest.content, {
+        encounter: {
+          steps: [{ objectiveId: "work", label: "Find the parcel" }],
+          handIn: { objectiveId: "work", label: "Return to the post" },
+        },
+      });
+      return {
+        rank: "GENIN",
+        level: 5,
+        experience: 0,
+        sector: 42,
+        longitude: 8,
+        latitude: 9,
+        userQuests: [...chapter.userQuests, ...job.userQuests],
+        questData: [
+          ...chapter.questData,
+          {
+            id: "job",
+            goals: [{ id: "work", done: true, sector: 42, longitude: 2, latitude: 3 }],
+          },
+        ],
+      };
+    };
+
+    it("finds the return pin when the dock opens with an already finished errand", () => {
+      openLesson({ liveStory: true });
+      const id = missionRouteTargetId("job");
+      const view = show(
+        TUTORIAL_STEPS_COUNT,
+        finishedEncounter(),
+        "/travel",
+        <Target id={id} />,
+      );
+      expect(getDefaultStore().get(storyPointedIdAtom)).toBe(id);
+      expect(view.getByText("Tap the map pin button.")).toBeTruthy();
+      expect(view.queryByText("Objectives of Quest job")).toBeNull();
+      expect(state.checkRewards).not.toHaveBeenCalled();
+    });
+
+    it("offers the saved hand-in instead of a remote reward claim away from the contact", () => {
+      openLesson({ liveStory: true });
+      const view = show(TUTORIAL_STEPS_COUNT, finishedEncounter(), "/profile");
+      expect(
+        view.getByRole("link", { name: "Return to the post" }).getAttribute("href"),
+      ).toBe("/travel?sector=42&longitude=2&latitude=3");
+      expect(view.queryByRole("button", { name: "Collect Reward" })).toBeNull();
+      expect(state.checkRewards).not.toHaveBeenCalled();
     });
 
     it.each(["medical", "pvp"])(

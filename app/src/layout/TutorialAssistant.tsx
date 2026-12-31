@@ -61,7 +61,12 @@ import { ActivityDock } from "@/layout/ActivityDock";
 import { SETTINGS_HREF } from "@/layout/GameSettings";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
-import { OBJECTIVE_GRID, QuestObjectives, useCheckRewards } from "@/layout/Logbook";
+import {
+  EncounterTravelButton,
+  OBJECTIVE_GRID,
+  QuestObjectives,
+  useCheckRewards,
+} from "@/layout/Logbook";
 import {
   getStoryInstructionHandler,
   StorySpotlight,
@@ -116,6 +121,7 @@ import {
   isQuestComplete,
 } from "@/libs/objectives";
 import { levelUpBlockMessage } from "@/libs/profile";
+import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { sceneCharactersAtom } from "@/libs/questScene";
 import { getEnergyQueue } from "@/libs/queue";
@@ -538,6 +544,7 @@ const PlayerTutorialAssistant: React.FC<
     rank: user.rank,
     experience: user.experience,
     village: user.village,
+    villageId: user.villageId,
     sector: user.sector,
     isOutlaw: user.isOutlaw,
     earnedExperience: user.earnedExperience,
@@ -1425,6 +1432,9 @@ const PlayerTutorialAssistant: React.FC<
     );
   }
 
+  const storySpotlight = (
+    <StorySpotlight {...guides} isHidden={isModalDialogOpen} nudge={ringNudge} />
+  );
   // After the trials the story card leads whenever it outranks the quest on show, and
   // stands in for an empty dock otherwise.
   if (
@@ -1438,7 +1448,7 @@ const PlayerTutorialAssistant: React.FC<
     const foldStory = () => setStoryFold({ scope, key: `${scope}:${ringNudge ?? 0}` });
     return (
       <>
-        <StorySpotlight {...guides} isHidden={isModalDialogOpen} nudge={ringNudge} />
+        {storySpotlight}
         <AssistantDialog
           title={storyCard.title}
           eyebrow={storyCard.eyebrow}
@@ -1780,9 +1790,20 @@ const PlayerTutorialAssistant: React.FC<
 
   const hasFooter = (isShortcutShown && hasShortcut) || isHighlightNext || isSkipShown;
 
-  // Render the tutorial overlay with highlight and assistant panel
+  const handIn =
+    postTutorialQuest &&
+    isQuestComplete(postTutorialQuest.userQuest.quest, postTutorialQuest.tracker)
+      ? getVillageEncounter(postTutorialQuest.userQuest.quest, userData)?.handIn
+      : undefined;
+  // Keep the spotlight first in both fragments so finding the pin switches cards
+  // without unmounting the tracker and clearing the target it just found.
   return (
     <>
+      {handIn &&
+        focus?.countsFor &&
+        focus.questId === postTutorialQuest?.userQuest.questId &&
+        pathname === "/travel" &&
+        storySpotlight}
       {userData?.playedBefore &&
         userData.rank === "STUDENT" &&
         !hasDeclinedExpress &&
@@ -1924,13 +1945,24 @@ const PlayerTutorialAssistant: React.FC<
                 {parseHtml(activeRelatedObjective.description)}
               </blockquote>
             )}
-          {isQuestOverlay && postTutorialQuest?.userQuest.quest.content.objectives && (
-            <PostTutorialQuestObjectives
-              postTutorialQuest={postTutorialQuest}
-              userData={userData}
-              checkRewards={checkRewards}
-            />
-          )}
+          {isQuestOverlay &&
+            postTutorialQuest?.userQuest.quest.content.objectives &&
+            (handIn && userData?.status === "AWAKE" ? (
+              <EncounterTravelButton
+                questId={postTutorialQuest.userQuest.questId}
+                journey={encounterJourney(
+                  postTutorialQuest.userQuest.quest,
+                  postTutorialQuest.tracker,
+                )}
+                fallback={handIn.label}
+              />
+            ) : (
+              <PostTutorialQuestObjectives
+                postTutorialQuest={postTutorialQuest}
+                userData={userData}
+                checkRewards={checkRewards}
+              />
+            ))}
         </AssistantDialog>
       )}
 
