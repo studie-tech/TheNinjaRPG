@@ -112,11 +112,13 @@ export const useJutsuTraining = ({
     );
   }, [startedAt, hasOwned, utils]);
 
-  // A battle can raise the jutsu in training as well, so a level that seems to run may still
-  // wait. While the queue lists it, only a newer read of the queue can tell.
+  // The server numbers waiting levels from the stored one. A battle can raise that, and then
+  // the queue lists a level the jutsu has already, which may still wait under a higher number
+  // and price. Only a newer read can tell, asked for once per read of the jutsu.
   const isQueueBehind = queue.dataUpdatedAt < ownedAt;
-  const doubtedAt =
-    isQueueBehind && queue.data?.waiting.some(isRunningNow) ? ownedAt : 0;
+  const isReached = ({ jutsuId, level }: { jutsuId: string; level: number }) =>
+    !!userJutsus?.some((row) => row.jutsuId === jutsuId && level <= row.level);
+  const doubtedAt = isQueueBehind && queue.data?.waiting.some(isReached) ? ownedAt : 0;
   useEffect(() => {
     if (!doubtedAt) return;
     const options = { cancelRefetch: false };
