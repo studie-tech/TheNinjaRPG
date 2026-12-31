@@ -8,8 +8,10 @@ import { hearFirst } from "@/utils/dom";
  * Keeps the second half of a double click or double tap from pressing anything else than the
  * first half did. What the first half opens, closes or swaps lies under the pointer when the
  * second one comes, so that one is heard by nothing on the page: no control, no drag, and no
- * dialog or popover that closes when pressed beside. Only the same control hears it, as long
- * as it still means the same, so repeated presses count at once.
+ * dialog or popover that closes when pressed beside. The same control hears it as long as it
+ * still means the same, so repeated presses count at once. So does a neighbour while the first
+ * control stands in its place and means the same: nothing has come, gone or moved there, so
+ * the player went on to the neighbour.
  *
  * Enter and Space follow the same rule where the window moves the focus on by itself: a second
  * quick press, or one held down, does not press what the first one led to. After any other key
@@ -27,8 +29,8 @@ export const useDoublePressFilter = () => {
   useEffect(() => {
     /** The press under way is a second half, so nothing hears any of its events. */
     let isSilenced = false;
-    /** The press under way repeats this one. */
-    let repeated: Press | null = null;
+    /** The press under way, when it follows another one at once and is heard. */
+    let next: Press | null = null;
 
     const silence = (event: Event) => {
       event.stopPropagation();
@@ -39,9 +41,12 @@ export const useDoublePressFilter = () => {
       if (!event.isPrimary) return;
       const first = firstRef.current;
       const isSecond = !!first && isMainPress(event) && belongTogether(first, event);
-      isSilenced = isSecond && !isSameTarget(first, event.target);
+      isSilenced =
+        isSecond &&
+        !isUnchanged(first, event.target) &&
+        !isUnchanged(first, document.elementFromPoint(first.x, first.y));
       if (isSilenced) return silence(event);
-      repeated = isSecond ? first : null;
+      next = isSecond ? toPress(event) : null;
       // A menu or modal popover takes the page out of reach. Then a press beside it, which
       // closes it, meets the page's root and nothing of the window.
       const isBesideMenu = event.target === document.documentElement;
@@ -65,9 +70,8 @@ export const useDoublePressFilter = () => {
       // The keyboard's click has no pointer behind it.
       if (event.detail === 0) return;
       // An answer can give the control another meaning while it is held down.
-      const control = findControl(event.target);
       const hasChanged =
-        !!repeated && repeated.control === control && !isSameControl(repeated, control);
+        next?.met === findMet(event.target) && !isUnchanged(next, event.target);
       if (isSilenced || hasChanged) silence(event);
     };
 
@@ -97,40 +101,38 @@ export const useDoublePressFilter = () => {
       }
       const { timeStamp } = event.nativeEvent;
       const first = firstKeyRef.current;
-      const control = findControl(event.target);
       const isSecond =
         event.repeat || (!!first && timeStamp - first.endedAt < SECOND_PRESS_MS);
-      if (isSecond && !(first && isSameControl(first, control))) event.preventDefault();
-      else firstKeyRef.current = { ...toMeaning(control), endedAt: timeStamp };
+      if (isSecond && !(first && isUnchanged(first, event.target)))
+        event.preventDefault();
+      else firstKeyRef.current = { ...toMeaning(event.target), endedAt: timeStamp };
     },
   };
 };
 
 /** A press as it was when it went down, before it changed anything. */
 interface KeyPress {
-  /** The control it met, if any. */
-  control: Element | null;
+  /** The control it met, or what it met instead of one. */
+  met: Element | null;
   meaning: string | null;
   endedAt: number;
 }
 
 interface Press extends KeyPress {
-  target: EventTarget | null;
   x: number;
   y: number;
 }
 
 const toPress = (event: globalThis.PointerEvent): Press => ({
-  ...toMeaning(findControl(event.target)),
-  target: event.target,
+  ...toMeaning(event.target),
   x: event.clientX,
   y: event.clientY,
   endedAt: event.timeStamp,
 });
-const toMeaning = (control: Element | null) => ({
-  control,
-  meaning: control && getMeaning(control),
-});
+const toMeaning = (target: EventTarget | null) => {
+  const met = findMet(target);
+  return { met, meaning: met && getMeaning(met) };
+};
 
 const isMainPress = ({ button, ctrlKey }: MouseEvent) =>
   // Control with it is a right-click on a Mac.
@@ -142,30 +144,32 @@ const belongTogether = (first: Press, event: MouseEvent) =>
 const isNear = ({ x, y }: Press, { clientX, clientY }: MouseEvent) =>
   Math.hypot(clientX - x, clientY - y) <= SPOT_PX;
 
-const isSameControl = (first: KeyPress, control: Element | null) =>
-  first.control === control && first.meaning === (control && getMeaning(control));
-
-/** Whether a press on `target` meets what the first one did. */
-const isSameTarget = (first: Press, target: EventTarget | null) => {
-  const { control, x, y } = first;
-  if (control) return isSameControl(first, findControl(target));
-  // One that missed every control and changed nothing is no first half: the next one is the
-  // player's better aim.
-  return document.elementFromPoint(x, y) === first.target;
+/** Whether `target` is what the press met, and a press on it would still do the same. */
+const isUnchanged = (press: KeyPress, target: EventTarget | null) => {
+  const { met, meaning } = toMeaning(target);
+  return press.met === met && press.meaning === meaning;
 };
 
-const findControl = (target: EventTarget | null) =>
-  target instanceof Element ? target.closest(CONTROL) : null;
+const findMet = (target: EventTarget | null) =>
+  target instanceof Element ? (target.closest(CONTROL) ?? target) : null;
 
-/** What a press on a control does, as far as the control tells it. */
-const getMeaning = (control: Element) =>
-  [
-    control.getAttribute("aria-label") ?? control.textContent,
-    control.getAttribute("aria-expanded"),
+/**
+ * What a press does, as far as the page tells it. Whether a choice is marked is no part of
+ * it: marking one moves nothing, and pressing it again takes the mark away.
+ */
+const getMeaning = (met: Element) => {
+  const isControl = met.matches(CONTROL);
+  // A dialog or menu that closes stays in view for a moment, and so does the shade behind it.
+  const layer = isControl ? met.closest("[role=dialog],[role=menu]") : met;
+  return [
+    isControl && (met.getAttribute("aria-label") ?? met.textContent),
+    met.getAttribute("aria-expanded"),
+    layer?.getAttribute("data-state"),
   ].join();
+};
 
 const CONTROL =
-  "a,button,input,select,textarea,label,summary,[role=button],[role=option],[role^=menuitem]";
+  "a,button,input,select,textarea,label,summary,[role=button],[role=combobox],[role=option],[role^=menuitem]";
 
 /** How far a finger strays between the two halves of a double tap. */
 const SPOT_PX = 40;

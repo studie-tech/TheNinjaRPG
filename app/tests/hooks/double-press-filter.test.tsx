@@ -18,7 +18,7 @@ import {
 import { PRESS_MS, stampedAt, tap } from "../setup/secondPress";
 
 const heard = vi.fn();
-/** What lies at the pressed spot now. */
+/** What lies where the first half was, when the second one comes. */
 let under: Element | null;
 let restoreHitTest: () => void;
 
@@ -59,6 +59,12 @@ function Screen({ children }: { children?: ReactNode }) {
         <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
           More
         </button>
+        <button type="button" aria-pressed={isOpen} onClick={() => setIsOpen(!isOpen)}>
+          Fire
+        </button>
+        <div role="combobox" tabIndex={0} aria-label="Effects" aria-expanded={isOpen}>
+          <span onClick={() => setIsOpen(!isOpen)}>None</span>
+        </div>
         <label>
           Mine
           <input type="checkbox" onChange={() => heard("checked")} />
@@ -85,63 +91,155 @@ function Screen({ children }: { children?: ReactNode }) {
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 /** When the next pair of presses begins, long after the one before. */
 let time = 1000;
-/** Presses one, and `after` ms after its release the other, `away` px beside it. */
+/**
+ * Presses one, and `after` ms after its release the other, `away` px beside it. By then
+ * `covers` lies where the first one was; without it that place is as before.
+ */
 const pressBoth = (
   first: Element,
   second: () => Element,
-  { after = 100, away = 0 } = {},
+  {
+    after = 100,
+    away = 0,
+    covers = () => first,
+  }: { after?: number; away?: number; covers?: () => Element | null } = {},
 ) => {
   time += 5000;
   tap(first, { at: time });
+  under = covers();
   tap(second(), { at: time + PRESS_MS + after, x: 100 + away });
 };
+/** The second half meets what now lies where the first one was. */
+const pressTwice = (first: Element, second: () => Element) =>
+  pressBoth(first, second, { covers: second });
 const calls = () => heard.mock.calls.flat();
 
 describe("the second half of a double press", () => {
   it.each([
-    ["beside it", "Next", "Other", ["next"]],
+    ["that moved into its place", "Next", "Other", ["next"]],
     ["in a dialog that opened over it", "Next", "In a dialog", ["next"]],
     ["on the page behind a dialog", "In a dialog", "Other", ["portal"]],
     ["on the game around the window", "Next", "Outside", ["next"]],
   ])("is heard by nothing %s", (_case, first, second, expected) => {
     render(<Screen />);
-    pressBoth(button(first), () => button(second));
+    pressTwice(button(first), () => button(second));
     expect(calls()).toEqual(expected);
+  });
+
+  it.each([
+    ["is covered", () => button("In a dialog")],
+    ["is empty now", () => screen.getByText("Text")],
+    ["left the view", () => null],
+  ])("is not heard beside the first one either when that place %s", (_case, covers) => {
+    render(<Screen />);
+    pressBoth(button("Next"), () => button("Other"), { away: 24, covers });
+    expect(calls()).toEqual(["next"]);
+  });
+
+  it.each([
+    ["says something else", "Train to 6", [6]],
+    ["opened something", "More", []],
+  ])("is not heard beside a control that %s now", (_case, first, expected) => {
+    render(<Screen />);
+    pressBoth(button(first), () => button("Other"), { away: 24 });
+    expect(calls()).toEqual(expected);
+  });
+
+  it("neither closes a list again nor chooses from it", () => {
+    render(
+      <Screen>
+        <div role="option" tabIndex={-1} onClick={() => heard("option")}>
+          Damage
+        </div>
+      </Screen>,
+    );
+    const effects = screen.getByRole("combobox");
+    const words = screen.getByText("None");
+    pressTwice(words, () => effects);
+    expect(effects.ariaExpanded).toBe("true");
+    tap(words, { at: time + 1000 });
+    pressBoth(words, () => screen.getByRole("option"), { away: 30 });
+    expect(effects.ariaExpanded).toBe("true");
+    expect(calls()).toEqual([]);
+  });
+
+  it("does not press a neighbour in a dialog or menu that is closing", () => {
+    const Question = ({ role }: { role: string }) => {
+      const [state, setState] = useState("open");
+      return (
+        <>
+          <i
+            data-testid={`${role} shade`}
+            data-state={state}
+            onClick={() => setState("closed")}
+          />
+          <div role={role} data-state={state}>
+            <button type="button" onClick={() => setState("closed")}>
+              Cancel {role}
+            </button>
+            <button type="button" onClick={() => heard("proceed")}>
+              Proceed {role}
+            </button>
+          </div>
+        </>
+      );
+    };
+    for (const role of ["dialog", "menu"])
+      for (const first of [
+        () => button(`Cancel ${role}`),
+        () => screen.getByTestId(`${role} shade`),
+      ]) {
+        const { unmount } = render(
+          <Screen>
+            <Question role={role} />
+          </Screen>,
+        );
+        pressBoth(first(), () => button(`Proceed ${role}`), { away: 24 });
+        expect(calls()).toEqual([]);
+        unmount();
+      }
   });
 
   it("presses the same control again, unless that means something else by now", () => {
     render(<Screen />);
-    pressBoth(button("Next"), () => button("Next"));
+    pressTwice(button("Next"), () => button("Next"));
     expect(calls()).toEqual(["next", "next"]);
-    pressBoth(button("Train to 6"), () => button("Train to 7"));
+    pressTwice(button("Train to 6"), () => button("Train to 7"));
     expect(calls()).toEqual(["next", "next", 6]);
-    pressBoth(button("More"), () => button("More"));
+    pressTwice(button("More"), () => button("More"));
     expect(button("More").ariaExpanded).toBe("true");
   });
 
-  it("is not heard either when the meaning changes while it is held", () => {
-    const Late = () => {
-      const [label, setLabel] = useState("Equip");
-      return (
-        <>
-          <button type="button" onClick={() => heard(label)}>
-            {label}
-          </button>
-          <i data-answer onClick={() => setLabel("Unequip")} />
-        </>
+  it.each([
+    ["Equip", ["Equip"]],
+    ["Next", ["next"]],
+  ])(
+    "after %s is not heard when the meaning changes while it is held",
+    (first, expected) => {
+      const Late = () => {
+        const [label, setLabel] = useState("Equip");
+        return (
+          <>
+            <button type="button" onClick={() => heard(label)}>
+              {label}
+            </button>
+            <i data-answer onClick={() => setLabel("Unequip")} />
+          </>
+        );
+      };
+      render(
+        <Screen>
+          <Late />
+        </Screen>,
       );
-    };
-    render(
-      <Screen>
-        <Late />
-      </Screen>,
-    );
-    const answer = () =>
-      act(() => document.querySelector<HTMLElement>("[data-answer]")!.click());
-    tap(button("Equip"), { at: 1000 });
-    tap(button("Equip"), { at: 1200, whilePressed: answer });
-    expect(calls()).toEqual(["Equip"]);
-  });
+      const answer = () =>
+        act(() => document.querySelector<HTMLElement>("[data-answer]")!.click());
+      tap(button(first), { at: 1000 });
+      under = button(first);
+      tap(button("Equip"), { at: 1200, whilePressed: answer });
+      expect(calls()).toEqual(expected);
+    },
+  );
 
   it.each([
     ["499 ms later and 40 px away", 499, 40, ["next"]],
@@ -149,13 +247,15 @@ describe("the second half of a double press", () => {
     ["41 px away", 100, 41, ["next", "other"]],
   ])("is one %s", (_case, after, away, expected) => {
     render(<Screen />);
-    pressBoth(button("Next"), () => button("Other"), { after, away });
+    const other = () => button("Other");
+    pressBoth(button("Next"), other, { after, away, covers: other });
     expect(calls()).toEqual(expected);
   });
 
   it("is no first half itself, so the time runs from the press that was heard", () => {
     render(<Screen />);
     tap(button("Next"), { at: 1000 });
+    under = button("Other");
     tap(button("Other"), { at: 1400 });
     tap(button("Other"), { at: 1000 + PRESS_MS + 500 });
     expect(calls()).toEqual(["next", "other"]);
@@ -173,7 +273,7 @@ describe("the second half of a double press", () => {
     const listen = (event: Event) => void events.push(event);
     window.addEventListener("mousedown", listen, true);
     window.addEventListener("click", listen, true);
-    pressBoth(button("Next"), () => screen.getByText("Away"));
+    pressTwice(button("Next"), () => screen.getByText("Away"));
     document.removeEventListener("pointerdown", down);
     window.removeEventListener("mousedown", listen, true);
     window.removeEventListener("click", listen, true);
@@ -184,28 +284,49 @@ describe("the second half of a double press", () => {
 });
 
 describe("a press of its own", () => {
+  it("is one on a neighbour while the first control stands there as before", () => {
+    render(<Screen />);
+    pressBoth(button("Next"), () => button("Other"), { away: 24 });
+    expect(calls()).toEqual(["next", "other"]);
+    // Its picture is met instead of the button around it.
+    const icon = button("Next").appendChild(document.createElement("i"));
+    pressBoth(button("Next"), () => button("Other"), { away: 24, covers: () => icon });
+    expect(calls()).toEqual(["next", "other", "next", "other"]);
+  });
+
+  it("is one beside a choice that was marked or can no longer be pressed", () => {
+    render(<Screen />);
+    const fire = button("Fire");
+    pressBoth(fire, () => button("Other"), { away: 24 });
+    expect(fire.ariaPressed).toBe("true");
+    expect(calls()).toEqual(["other"]);
+    const once = button("Next") as HTMLButtonElement;
+    once.addEventListener("click", () => {
+      once.disabled = true;
+    });
+    pressBoth(once, () => button("Other"), { away: 24 });
+    expect(calls()).toEqual(["other", "next", "other"]);
+  });
+
   it("follows one that hit nothing, as long as that place has not changed", () => {
     render(<Screen />);
     const text = screen.getByText("Text");
-    under = text;
     pressBoth(text, () => button("Next"));
     expect(calls()).toEqual(["next"]);
     // A shade that closed with the first half has laid the other one bare.
-    under = button("Other");
-    pressBoth(text, () => button("Other"));
+    pressTwice(text, () => button("Other"));
     expect(calls()).toEqual(["next"]);
   });
 
   it("is not one beside a menu, which keeps the page out of reach until it closes", () => {
     render(<Screen />);
-    under = button("Next");
-    pressBoth(document.documentElement, () => button("Next"));
+    pressTwice(document.documentElement, () => button("Next"));
     expect(calls()).toEqual([]);
   });
 
   it("follows one outside the window, a right-click and the end of a drag", () => {
     render(<Screen />);
-    pressBoth(button("Outside"), () => button("Next"));
+    pressTwice(button("Outside"), () => button("Next"));
     time += 5000;
     tap(button("Other"), { at: time, button: 2 });
     tap(button("Next"), { at: time + 100 });
