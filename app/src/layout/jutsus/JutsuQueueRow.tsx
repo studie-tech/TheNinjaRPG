@@ -208,7 +208,10 @@ export function JutsuQueueRow({
             >
               <CircleHelp className="h-[19px] w-[19px]" aria-hidden />
             </PopoverTrigger>
-            <PopoverContent className="text-scaled-13/18 max-w-72" collisionPadding={8}>
+            <PopoverContent
+              collisionPadding={8}
+              className="text-scaled-13/18 max-h-(--radix-popover-content-available-height) max-w-72 overflow-y-auto"
+            >
               {HELP}
             </PopoverContent>
           </Popover>

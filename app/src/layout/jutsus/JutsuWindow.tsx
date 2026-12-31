@@ -245,6 +245,7 @@ export function JutsuWindow({
       const isThere = !!row && (from === "tile" || row.equipped);
       return showsLoadout && loadout.isReady && !isBusy && isThere;
     },
+    bringsSlots: () => hasSheet && !isSheetOpen,
     onStart: choice.end,
     onDrop: (change) => void loadout.submit(change),
   });
@@ -400,6 +401,7 @@ export function JutsuWindow({
       <PopoverTrigger asChild>
         <JutsuTrainingChip
           {...chipGuard}
+          inert={isSheetOpen}
           training={queue}
           isNarrow={!!titlePlace}
           hasWords={!!titlePlace || !search.isSearching}
@@ -422,7 +424,7 @@ export function JutsuWindow({
           event.preventDefault();
           if (isFocusLost()) listRef.current?.focus({ preventScroll: true });
         }}
-        className="@container w-[min(340px,calc(100vw-16px))] overflow-hidden rounded-[14px] p-0"
+        className="@container max-h-(--radix-popover-content-available-height) w-[min(340px,calc(100vw-16px))] overflow-y-auto rounded-[14px] p-0"
       >
         <JutsuQueueRow
           training={training}
@@ -607,7 +609,8 @@ export function JutsuWindow({
             <>
               {loadoutSelector && (
                 <div
-                  inert={!showsLoadout}
+                  // An open sheet covers the window, of which this is a part.
+                  inert={!showsLoadout || isSheetOpen}
                   className={cn(
                     "max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden",
                     !showsLoadout && "invisible",

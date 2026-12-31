@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { PortalContainerContext } from "@/components/ui/portal-container";
 import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import { flushRadixFocus, swapProperty } from "../setup/browserGlobals";
 import { makeTag } from "../setup/combat";
@@ -53,6 +54,16 @@ const pressKey = (key: string, target = document.activeElement ?? document.body)
 const focusedLabel = () => {
   const active = document.activeElement as HTMLElement;
   return active.ariaLabel ?? active.textContent;
+};
+
+/** A finger goes down on the open details, takes each step of `way` and is lifted. */
+const drag = (panel: HTMLElement, way: [x: number, y: number][]) => {
+  Object.defineProperty(panel, "offsetHeight", { value: 600, configurable: true });
+  const name = panel.querySelector("h2")!;
+  const at = ([x, y]: [number, number]) => [{ clientX: 200 + x, clientY: 200 + y }];
+  fireEvent.touchStart(name, { touches: at([0, 0]) });
+  for (const step of way) fireEvent.touchMove(name, { touches: at(step) });
+  fireEvent.touchEnd(name, { touches: [], changedTouches: at(way.at(-1)!) });
 };
 
 /** Radix moves the focus a task later, in which answers can arrive as well. */
@@ -308,6 +319,66 @@ describe("the way through the jutsu", () => {
     expect(await pull(200, { scrolled: 30 })).toEqual(stays);
     expect(await pull(200, { sideways: 300 })).toMatchObject({ isClosed: false });
     expect(await pull(-200)).toEqual(stays);
+  });
+
+  it("closes with a pull down where the game's layer ends above the window's edge", async () => {
+    const layer = document.createElement("div");
+    document.body.append(layer);
+    const bottom = window.innerHeight - 60;
+    layer.getBoundingClientRect = () => ({ left: 0, top: 57, bottom }) as DOMRect;
+    try {
+      await show({
+        page: async () => {
+          const { MyJutsuScreen } = await import("@/screens/jutsus/MyJutsuScreen");
+          return (
+            <PortalContainerContext value={layer}>
+              <MyJutsuScreen />
+            </PortalContainerContext>
+          );
+        },
+      });
+      const panel = await openTile("Mend");
+      expect(layer.contains(panel)).toBe(true);
+      // Standing in the middle of the layer, it is no sheet.
+      panel.getBoundingClientRect = () => ({ bottom: bottom - 20 }) as DOMRect;
+      drag(panel, [[0, 300]]);
+      expect(shown()).toBe("Mend");
+      panel.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+      drag(panel, [[0, 300]]);
+      expect(shown()).toBeUndefined();
+    } finally {
+      await closeMyJutsu();
+      layer.remove();
+    }
+  });
+
+  it("takes one touch for one gesture, by the way it sets out", async () => {
+    await show();
+    const panel = await openTile("Mend");
+    panel.getBoundingClientRect = () => ({ bottom: window.innerHeight }) as DOMRect;
+    // Down first, then far to the side: a pull that comes to nothing.
+    drag(panel, [
+      [2, 12],
+      [120, 35],
+    ]);
+    expect([shown(), panel.style.transform]).toEqual(["Mend", ""]);
+    // To the side first: a swipe, which a way down does not turn into a pull.
+    drag(panel, [
+      [-12, 2],
+      [-40, 300],
+    ]);
+    expect([shown(), panel.style.transform]).toEqual(["Mend", ""]);
+    drag(panel, [
+      [-12, 2],
+      [-120, 45],
+    ]);
+    expect([shown(), panel.style.transform]).toEqual(["Gale", ""]);
+    // A quick pull closes it and goes on to no other jutsu.
+    drag(panel, [
+      [2, 12],
+      [120, 60],
+    ]);
+    expect(shown()).toBeUndefined();
   });
 
   it("remembers the place of a jutsu that was equipped meanwhile", async () => {

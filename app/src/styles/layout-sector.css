@@ -189,7 +189,9 @@ html[data-game-layout="sector"] {
   inset: 0;
   background: rgb(0 0 0 / 0.6);
 }
-.sector-screen-layer [role="dialog"]:not(.sector-screen-dialog),
+/* Popovers keep their own limits: a share of the wrapper that places them is no limit. */
+.sector-screen-layer
+  [role="dialog"]:not(.sector-screen-dialog, [data-radix-popper-content-wrapper] > *),
 .sector-screen-layer [role="alertdialog"] {
   max-height: calc(100% - 1rem);
 }

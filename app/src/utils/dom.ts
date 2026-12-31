@@ -48,6 +48,21 @@ export const getFixedArea = (element: HTMLElement) => {
   };
 };
 
+/** The controls inside an element that Tab stops at, in their order. */
+export const getTabStops = (element: HTMLElement) =>
+  [
+    ...element.querySelectorAll<HTMLElement>(
+      "a[href],button,input,select,textarea,[tabindex]",
+    ),
+  ].filter(
+    (control) =>
+      control.tabIndex >= 0 &&
+      !control.matches(":disabled") &&
+      !control.closest("[inert]") &&
+      // Browsers without it show what the window keeps out of view as well.
+      control.checkVisibility?.() !== false,
+  );
+
 /** Whether a text field or list of choices has the keyboard. */
 export const isTyping = () => {
   const active = document.activeElement;

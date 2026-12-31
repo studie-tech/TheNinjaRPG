@@ -43,6 +43,7 @@ export const useJutsuDragSource = (
 ) => {
   const watchRef = useRef<ReturnType<typeof watchDrags> | null>(null);
   const canDrag = useEffectEvent(options.canDrag);
+  const bringsSlots = useEffectEvent(options.bringsSlots);
   const onStart = useEffectEvent(options.onStart);
   const onDrop = useEffectEvent(options.onDrop);
 
@@ -51,6 +52,7 @@ export const useJutsuDragSource = (
     if (!root) return;
     const watch = watchDrags(root, {
       canDrag: (jutsuId, from) => canDrag(jutsuId, from),
+      bringsSlots: () => bringsSlots(),
       onStart: () => onStart(),
       onDrop: (change) => onDrop(change),
     });
@@ -84,11 +86,11 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
   let stopSwallowing: (() => void) | undefined;
 
   /**
-   * On phones the slots come up with the drag of a tile, under a pointer that has chosen none
-   * of them, so they count only once it has moved on.
+   * Slots that come up with the drag do so under a pointer that has chosen none of them, so
+   * they count only once it has moved on.
    */
   const readPlace = () => {
-    if (press?.from === "tile" && !press.hasChosen) {
+    if (press && !press.hasChosen) {
       const { start: first } = press;
       press.hasChosen =
         !!first && Math.hypot(point.x - first.x, point.y - first.y) >= CHOICE_DISTANCE;
@@ -133,6 +135,7 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
     if (!options.canDrag(jutsuId, from)) return end();
     press.isDragging = true;
     press.start = point;
+    press.hasChosen = !options.bringsSlots();
     if (isTouch) void haptics.impact("LIGHT");
     updateDrag({ jutsuId, from, isTouch, ...readPlace() });
     options.onStart();
@@ -344,7 +347,7 @@ const DRAG_DISTANCE = 7;
 /** How long a finger rests before it drags; moving further than the slop first scrolls. */
 const HOLD_MS = 280;
 const HOLD_SLOP = 10;
-/** How far a dragged tile moves before what lies under it counts. */
+/** How far a drag that brought the slots moves before what lies under it counts. */
 const CHOICE_DISTANCE = 24;
 /** Browsers send the click of a release well within this time. */
 const CLICK_AFTER_MS = 60;
@@ -387,6 +390,8 @@ interface JutsuDrag {
 interface JutsuDragOptions {
   /** Whether this jutsu can be dragged now; a running drag ends once it cannot. */
   canDrag: (jutsuId: string, from: JutsuDragOrigin) => boolean;
+  /** Whether the slots are out of view until a drag starts. */
+  bringsSlots: () => boolean;
   onStart: () => void;
   onDrop: (change: JutsuLoadoutChange) => void;
 }
@@ -400,7 +405,7 @@ interface Press {
   isDragging: boolean;
   /** Where the drag began. */
   start: Point | null;
-  /** The pointer has moved to a place since. */
+  /** What lies under the pointer is what the player moved it to. */
   hasChosen: boolean;
   holdTimer: ReturnType<typeof setTimeout> | undefined;
   stopListening: () => void;

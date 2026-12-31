@@ -86,7 +86,7 @@ export function JutsuLoadoutMenu({
           aria-label="Jutsu options"
           align="end"
           collisionPadding={8}
-          className="w-64 space-y-1 p-2"
+          className="max-h-(--radix-popover-content-available-height) w-64 space-y-1 overflow-y-auto p-2"
           onCloseAutoFocus={(event) => {
             // A selected action transfers focus to its dialog.
             if (sharingMode || question) event.preventDefault();

@@ -504,6 +504,17 @@ describe("dragging", () => {
     expect(changes()).toEqual([]);
   });
 
+  it("drops where a quick move of the mouse went at once", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
+    pointer("down", tile("Gale"));
+    under = slot("quake");
+    pointer("move", document.body, { x: 60, y: 40 });
+    expect(label()).toEqual(["Gale", "Replaces Quake"]);
+    drop();
+    await waitFor(() => expect(slotNames()).toEqual(["Gale", "Fireball"]));
+  });
+
   it("marks the target, dims the source and frames the list", async () => {
     await show();
     await dragOver(slot("quake"), slot("fireball"));
@@ -1008,6 +1019,105 @@ describe("the loadout of a narrow window", () => {
     expect(sheet()).toBeTruthy();
   });
 
+  /** A finger moves over the open sheet from its first slot. */
+  const finger = {
+    down: () =>
+      fireEvent.touchStart(slot("quake"), { touches: [{ clientX: 0, clientY: 0 }] }),
+    moveTo: (y: number) =>
+      fireEvent.touchMove(slot("quake"), { touches: [{ clientX: 0, clientY: y }] }),
+    lift: (y: number) =>
+      fireEvent.touchEnd(slot("quake"), {
+        touches: [],
+        changedTouches: [{ clientX: 0, clientY: y }],
+      }),
+  };
+  const panel = () => bar().parentElement!;
+
+  it("closes with a pull down and opens again in its place", async () => {
+    await show();
+    Object.defineProperty(panel(), "offsetHeight", { value: 300 });
+    const open = () => {
+      fireEvent.click(line());
+      expect(sheet()).toBe(panel());
+      expect(panel().style.transform).toBe("");
+      finger.down();
+    };
+    // Closed, there is nothing to pull.
+    finger.down();
+    finger.moveTo(200);
+    finger.lift(200);
+    expect(panel().style.transform).toBe("");
+
+    open();
+    finger.moveTo(20);
+    expect(panel().style.transform).toBe("translateY(20px)");
+    finger.lift(20);
+    expect(panel().style.transform).toBe("");
+    expect(sheet()).toBeTruthy();
+
+    finger.down();
+    finger.moveTo(200);
+    expect(panel().style.transform).toBe("translateY(200px)");
+    finger.lift(200);
+    expect(sheet()).toBeNull();
+    expect(isInView()).toBe(false);
+    expect(document.activeElement).toBe(line());
+    open();
+    finger.lift(0);
+  });
+
+  it("goes back to its place once a jutsu is dragged out of it", async () => {
+    await show();
+    fireEvent.click(line());
+    vi.useFakeTimers();
+    pointer("down", slot("quake"), touch);
+    finger.down();
+    // The hold allows some 10px, more than a pull needs to set out.
+    pointer("move", slot("quake"), { ...touch, y: 9 });
+    finger.moveTo(9);
+    expect(panel().style.transform).toBe("translateY(9px)");
+    act(() => void vi.advanceTimersByTime(280));
+    vi.useRealTimers();
+    expect(follower()).not.toBeNull();
+    finger.moveTo(120);
+    expect(panel().style.transform).toBe("");
+    finger.moveTo(200);
+    finger.lift(200);
+    expect(sheet()).toBeTruthy();
+    expect(panel().style.transform).toBe("");
+    pointer("cancel", document.body, touch);
+  });
+
+  it("keeps Tab to itself while it is open", async () => {
+    await show();
+    fireEvent.click(line());
+    const tab = (shiftKey = false) =>
+      fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey });
+    const first = within(sheet()!).getByRole("button", { name: "Jutsu options" });
+    // From the sheet itself backwards as well, which has the focus as it opens.
+    expect(tab(true)).toBe(false);
+    const last = document.activeElement as HTMLElement;
+    expect(last).not.toBe(first);
+    expect(sheet()!.contains(last)).toBe(true);
+    expect(tab()).toBe(false);
+    expect(document.activeElement).toBe(first);
+    // Between its ends the browser moves on.
+    expect(tab()).toBe(true);
+    expect(tab(true)).toBe(false);
+    expect(document.activeElement).toBe(last);
+    // The menu that opens from it has a way of its own.
+    fireEvent.click(first);
+    const entry = await screen.findByRole("button", { name: "Export loadout" });
+    entry.focus();
+    expect(tab()).toBe(true);
+    pressEscape();
+    // A drag leads out of it.
+    hold(slot("quake"));
+    last.focus();
+    expect(tab()).toBe(true);
+    pointer("cancel", document.body, touch);
+  });
+
   it("leaves Escape to a dialog of its menu, which outlives a turned phone", async () => {
     const reports = new Set<(entries: object[]) => void>();
     const restore = swapProperty(
@@ -1139,6 +1249,17 @@ describe("the loadout menu", () => {
     }
     press("Owned");
     expect(screen.getByTestId("menu").closest("[inert], .invisible")).toBeNull();
+  });
+
+  it("is out of reach in the title row while the sheet covers the window", async () => {
+    setWidth(NARROW);
+    await show();
+    const isInReach = () => !screen.getByTestId("menu").closest("[inert]");
+    expect(isInReach()).toBe(true);
+    press(/^Loadout, /);
+    expect(isInReach()).toBe(false);
+    press("Close", bar());
+    expect(isInReach()).toBe(true);
   });
 
   it("ends a choice and forgets a refusal when another loadout is selected", async () => {

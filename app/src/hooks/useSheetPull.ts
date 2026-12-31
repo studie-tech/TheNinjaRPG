@@ -2,6 +2,7 @@
 
 import type React from "react";
 import { useRef } from "react";
+import { getFixedArea } from "@/utils/dom";
 
 /**
  * Touch handlers that let a sheet follow a finger pulling it down, and close it once it went
@@ -11,10 +12,13 @@ import { useRef } from "react";
  */
 export const useSheetPull = ({
   canPull,
+  onPull,
   onClose,
 }: {
-  /** Asked as a finger goes down and while it moves. */
+  /** Asked as a finger goes down and at each of its moves, as a pull can end before it. */
   canPull: (sheet: HTMLElement) => boolean;
+  /** The finger turned out to pull, so this touch is no other gesture. */
+  onPull?: () => void;
   onClose: () => void;
 }): Pick<
   React.DOMAttributes<HTMLElement>,
@@ -42,7 +46,7 @@ export const useSheetPull = ({
       if (!pull.current) return;
       const touch = touches[0];
       if (!touch) return;
-      if (!pull.current.isOn && !canPull(currentTarget)) return letGo(currentTarget);
+      if (!canPull(currentTarget)) return letGo(currentTarget);
       const [x, y] = [touch.clientX - pull.current.x, touch.clientY - pull.current.y];
       if (!pull.current.isOn) {
         if (Math.max(Math.abs(x), Math.abs(y)) < START_PX) return;
@@ -52,6 +56,7 @@ export const useSheetPull = ({
           return;
         }
         pull.current.isOn = true;
+        onPull?.();
       }
       currentTarget.style.transition = "none";
       currentTarget.style.transform = `translateY(${Math.max(0, y)}px)`;
@@ -80,7 +85,7 @@ export const resetSheetPull = (sheet: HTMLElement) => {
 
 /** Dialogs that stand in the middle of wide screens are sheets only at the bottom edge. */
 export const isAtBottomEdge = (sheet: HTMLElement) =>
-  sheet.getBoundingClientRect().bottom >= window.innerHeight - 1;
+  sheet.getBoundingClientRect().bottom >= getFixedArea(sheet).bottom - 1;
 
 /** Nothing between the finger and the sheet would scroll back up instead. */
 const isScrolledUp = (target: EventTarget, sheet: HTMLElement) => {
