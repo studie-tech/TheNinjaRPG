@@ -4876,21 +4876,21 @@
     "name": "PairedKatana",
     "media": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ87cPe1kkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "sha256": "e87ed46e93fc934e795c0d3817df5fe54a93bc66579b67244666b44c066c8dbd",
-        "bytes": 7186,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyirpbUukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "sha256": "d2a9ca64ca35b618f8a9f9ad83e70186d317fdc2d8fcca47834cf6d6747c0c43",
+        "bytes": 7939,
         "decodedBytes": 21316
       },
       "medium": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFvmMQnG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
-        "sha256": "ee996d8155e9191b619ca4f0fffb7f38746c02c2084de3c4207aaf802a59630e",
-        "bytes": 5249,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOGh3ZeVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+        "sha256": "d0add6225b33b5d8b0226eb8787c1c08f272127bc070b7f39c878d3bf8d017c4",
+        "bytes": 5735,
         "decodedBytes": 14428
       },
       "distant": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxwXjE6WZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
-        "sha256": "f28e8eeae85762da319a115d329b1445977bd0835f511340690b71eed275db31",
-        "bytes": 3359,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8BnAixAkkp45TvAnoIBa0rtCf1lbyXYjVKQ2",
+        "sha256": "5bca035b4a40292b669cac4871a87ff2794a47c58692e8c53edd24635f06896d",
+        "bytes": 3672,
         "decodedBytes": 8736
       }
     },
@@ -7148,21 +7148,21 @@
     "name": "GuardScarf",
     "media": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAaknAGoZUC4muiGcQNzjfEndY5y1w20B8hTW",
-        "sha256": "2eb20635bd9afc41567b5e8c5314aa747cb32f28f87f9c1ce2a5527de7560f0c",
-        "bytes": 7943,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJF08oFEcG2iOewJtjGzvNcmEX3TBnoSfMDZPH",
+        "sha256": "5197ab71c5804d8eb78ceee6b8e4a65046ffd342e691b26b676b2bf9f381e0fa",
+        "bytes": 7990,
         "decodedBytes": 12040
       },
       "medium": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOzm1YpVHevxIThUauQkGJEBY3D2cPqy8f5sp",
-        "sha256": "ab4c765389d87ad719601d91d68a324550d896b151311e1bebe5bdbad162baf5",
-        "bytes": 4521,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuyOHXHCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "sha256": "9866acd1423a0a93a45d5b5a73256452ee8573ee25afe6126615e6805be8a3c2",
+        "bytes": 4552,
         "decodedBytes": 6808
       },
       "distant": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0ubjWFgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "sha256": "50d33724f86acf0a087d0033f99967b6cb996210fddf1b75dbdaceea9015dc31",
-        "bytes": 1917,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrz6SE5huJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+        "sha256": "dd5ce768f41fd07a4452d28cb0693455cfc42365fd9d6afe7c38340844c5a582",
+        "bytes": 1947,
         "decodedBytes": 2992
       }
     },
@@ -7700,22 +7700,22 @@
     "name": "MaskedCrestHelm",
     "media": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuvRvL7CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-        "sha256": "aba55e6e188378125159cecca4f5b1ded8dc1c5a0816adab7de262751dc16f9b",
-        "bytes": 19744,
-        "decodedBytes": 40860
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPAcrKXOpKeUGyX2kj6u45AOQiSa1zYH0mqZo",
+        "sha256": "20f2ea607c1145d4182b0cf701adc4bfa2da03998961b4a05b5889da856d076e",
+        "bytes": 18882,
+        "decodedBytes": 40288
       },
       "medium": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJE3hgutLfKL5D7TAFe29bymSaPCIQ846MdzGg",
-        "sha256": "4e7563a0f3b3b63ff5af355ffb236296996e96e2ef43cbbabfbe4991a877f0f9",
-        "bytes": 9014,
-        "decodedBytes": 16544
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJu4FGpjCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "sha256": "2e7e7d0a400d59d2974eca8c227e37564971a0cd7524a5388489c7150190f658",
+        "bytes": 8567,
+        "decodedBytes": 17948
       },
       "distant": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2tYpGinMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
-        "sha256": "dd5468cb5a95eaaf4fea39ff5a9e28b1c1692f6b0db4a6d55eea964712976f4f",
-        "bytes": 5913,
-        "decodedBytes": 10796
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ41HYmqlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+        "sha256": "fe469c13f9d5785c33498ac6e5b59cb09c20a875fdc6419aa7041f3b917dfa55",
+        "bytes": 5184,
+        "decodedBytes": 10776
       }
     },
     "sockets": {
