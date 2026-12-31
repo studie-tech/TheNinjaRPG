@@ -15,29 +15,36 @@ import {
   bindMantleHair,
   createFittedHairMaterial,
   fittedHairGeometry,
+  hairShades,
 } from "@/libs/rendering/world3d/fittedHair";
+import { colors } from "@/validators/register";
 
-it("sweeps the fringe once without moving the roots or a shared equipment fit", () => {
+it("keeps sculpted locks and their strand coordinates intact across shared fits", () => {
   const source = new BufferGeometry();
   source.setAttribute(
     "position",
-    new BufferAttribute(new Float32Array([0, 0.93, 0.068, 0, 0.992, 0]), 3),
+    new BufferAttribute(new Float32Array([0.027, 0.89, -0.067, 0, 0.992, 0]), 3),
   );
   source.setAttribute("uv", new BufferAttribute(new Float32Array([0, 1, 0, 1]), 2));
   source.setAttribute("uv1", new BufferAttribute(new Float32Array(4), 2));
   source.setAttribute("color", new BufferAttribute(new Float32Array(6), 3));
+  const strands = new Uint16Array([5000, 50000, 20000, 0]);
+  source.setAttribute("uv2", new BufferAttribute(strands, 2, true));
   const material = new MeshBasicMaterial();
   const acquire = (tuck?: "collar") =>
-    acquireFittedHair(source, material, "black", tuck, "hair-short");
+    acquireFittedHair(source, material, "black", tuck);
   const short = acquire(),
     shared = acquire(),
     tucked = acquire("collar");
   const positions = short.geometry.getAttribute("position");
   expect(shared.geometry).toBe(short.geometry);
-  expect(positions.getX(0)).toBeGreaterThan(0);
-  expect(positions.getX(1)).toBe(0);
-  expect(tucked.geometry.getAttribute("position").getX(0)).toBe(0);
-  expect(source.getAttribute("position").getX(0)).toBe(0);
+  expect(positions.array).toEqual(source.getAttribute("position").array);
+  expect(short.geometry.getAttribute("uv").array).toEqual(strands);
+  expect(short.geometry.getAttribute("uv").normalized).toBe(true);
+  expect(short.geometry.hasAttribute("uv1")).toBe(false);
+  expect(short.geometry.hasAttribute("uv2")).toBe(false);
+  expect(tucked.geometry.getAttribute("position").getY(0)).toBeGreaterThan(0.9);
+  expect(source.getAttribute("uv2").array).toBe(strands);
   for (const cut of [short, shared, tucked]) cut.dispose();
   source.dispose();
   material.dispose();
@@ -300,69 +307,38 @@ it("folds the cheek locks clear of the punch and sleeve", () => {
   material.dispose();
 });
 
-it("shapes separate locks from their tips without splitting the mesh or changing skin weights", () => {
+it("dyes packed locks with player and NPC palettes without tinting fasteners", () => {
   const source = new BufferGeometry();
-  const vertices = [
-    0, 0.978, 0.05, 0.02, 0.966, 0.06, 0.016, 0.946, 0.065, 0.027, 0.952, 0.064, 0,
-    0.978, 0.05, -0.02, 0.966, 0.06, -0.014, 0.935, 0.065,
-  ];
-  source.setAttribute("position", new BufferAttribute(new Float32Array(vertices), 3));
-  source.setIndex([0, 1, 3, 3, 2, 1, 4, 5, 6]);
-  const weights = new Float32Array(28).fill(0.25);
-  source.setAttribute("skinWeight", new BufferAttribute(weights, 4));
-  const material = new MeshBasicMaterial();
-  const look = acquireFittedHair(
-    source,
-    material,
-    "original",
-    undefined,
-    "hair-ponytail",
-  );
-  try {
-    const p = look.geometry.getAttribute("position");
-    expect(p.count).toBe(vertices.length / 3);
-    expect(p.getX(0)).not.toBe(p.getX(4));
-    expect(look.geometry.index?.array).toEqual(source.index?.array);
-    expect(look.geometry.getAttribute("skinWeight").array).toEqual(weights);
-    expect(source.getAttribute("position").getX(0)).toBe(0);
-  } finally {
-    look.dispose();
-    source.dispose();
-    material.dispose();
-  }
-});
-
-it("wraps a temple lock toward the cheek without clipping white dye or tinting the tie", () => {
-  const source = new BufferGeometry();
-  source.setIndex([0, 1, 2]);
-  source.setAttribute(
-    "position",
-    new BufferAttribute(
-      new Float32Array([0.04, 0.912, 0.055, 0.035, 0.965, 0.054, 0.036, 0.967, 0.056]),
-      3,
-    ),
-  );
   source.setAttribute(
     "uv",
-    new BufferAttribute(new Float32Array([0, 1, 0, 1, 0, 1]), 2),
+    new BufferAttribute(new Uint16Array([0, 65535, 0, 0]), 2, true),
   );
   source.setAttribute(
     "uv1",
-    new BufferAttribute(new Float32Array([0, 0, 0.3, 0, 0, 1]), 2),
+    new BufferAttribute(new Uint16Array([0, 0, 0, 65535]), 2, true),
   );
   source.setAttribute(
     "color",
-    new BufferAttribute(new Float32Array([0, 0, 0, 0, 0, 0, 0.8, 0.4, 0.1]), 3),
+    new BufferAttribute(
+      new Uint16Array([0, 0, 0, 65535, 52428, 26214, 6554, 65535]),
+      4,
+      true,
+    ),
   );
   const material = new MeshBasicMaterial();
-  const fit = acquireFittedHair(source, material, "white", undefined, "hair-ponytail");
-  const paint = fit.geometry.getAttribute("color");
-  expect(fit.geometry.getAttribute("position").getZ(0)).toBeLessThan(0.05);
-  expect(paint.getZ(1)).toBeGreaterThan(0.9);
-  expect(paint.getX(2)).toBeCloseTo(0.8, 4);
-  expect(paint.getY(2)).toBeCloseTo(0.4, 4);
-  expect(paint.getZ(2)).toBeCloseTo(0.1, 4);
-  fit.dispose();
+  for (const name of [...colors, "plum", "purple", "umber"]) {
+    const dye = name.toLowerCase();
+    const fit = acquireFittedHair(source, material, dye);
+    const paint = fit.geometry.getAttribute("color");
+    const base = hairShades(dye)![1];
+    for (const c of [0, 1, 2] as const) {
+      expect(paint.getComponent(0, c)).toBeCloseTo(base[c], 4);
+      expect(paint.getComponent(1, c)).toBe(
+        source.getAttribute("color").getComponent(1, c),
+      );
+    }
+    fit.dispose();
+  }
   material.dispose();
   source.dispose();
 });

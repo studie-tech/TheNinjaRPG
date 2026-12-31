@@ -18,7 +18,6 @@ import {
 import { configureFittedSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
-import { hairStyleProfiles } from "@/validators/register";
 
 type HairProfile = Exclude<keyof typeof references.full.male.hair, "tide-beard">;
 export type FittedBeard = { profile: "tide-beard"; color: string };
@@ -143,19 +142,17 @@ export const acquireFittedHair = (
   material: MeshBasicMaterial,
   color: string,
   tuck?: LockFit,
-  style?: HairProfile,
 ) => {
   // Textured sets carry their own colours and are owned by the model lease.
   if (material.map) return { geometry: source, material, dispose: () => {} };
   const dye = hairColorKey(color);
-  const key = `${tuck ?? style ?? ""}:${dye}`;
+  const key = `${tuck ?? ""}:${dye}`;
   const styles = worn.get(source) ?? new Map<string, DyedHair>();
   let entry = styles.get(key);
   if (!entry) {
     const dyed = fittedHairGeometry(source, material, dye);
-    if (dyed.geometry === source && !tuck && !style) return dyed;
+    if (dyed.geometry === source && !tuck) return dyed;
     const geometry = dyed.geometry === source ? source.clone() : dyed.geometry;
-    if (style && !tuck) combLocks(geometry, style, source);
     if (tuck) tuckLocks(geometry, tuck);
     entry = { geometry, users: 0 };
     styles.set(key, entry);
@@ -175,235 +172,6 @@ export const acquireFittedHair = (
       }
     },
   };
-};
-
-// Soften the straight fringe with a side sweep, keeping the roots and
-// the long sections at the shoulders in the authored fit.
-const combLocks = (
-  geometry: BufferGeometry,
-  style: HairProfile,
-  source: BufferGeometry,
-) => {
-  const fringe = style === hairStyleProfiles["Long Fringe"];
-  const bob = style === "hair-bob";
-  const flame = style === hairStyleProfiles["Flame Spikes"];
-  const fan = style === hairStyleProfiles["Fan Spikes"];
-  const spikes = flame || style === hairStyleProfiles["Tall Spikes"];
-  if (
-    !fringe &&
-    !bob &&
-    !fan &&
-    !spikes &&
-    style !== "hair-short" &&
-    style !== "hair-ponytail" &&
-    style !== "hair-braid" &&
-    style !== "hair-flowing" &&
-    style !== "hair-windswept"
-  )
-    return;
-  const p = geometry.getAttribute("position");
-  const step = MathUtils.smoothstep;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i),
-      y = p.getY(i),
-      z = p.getZ(i);
-    if (style === "hair-short" || bob) y -= Math.max(0, y - 0.997) * 0.68;
-    // Round the short cut and settle the loose strand against the crown.
-    if (style === "hair-short")
-      y +=
-        0.005 * step(y, 0.983, 0.998) * (1 - step(Math.hypot(x, z), 0, 0.065)) -
-        Math.max(0, y - 1) * 0.96;
-    if (fan && y > 0.97) {
-      const lift = y - 0.97;
-      x *= 1 - step(lift, 0, 0.065) * 0.22;
-      z -= lift * 0.21 + 0.013 * step(lift, 0, 0.02) * step(z, -0.06, -0.02);
-      y -= lift * 0.22 + 0.009 * step(lift, 0, 0.026) * step(Math.abs(x), 0.016, 0.055);
-      y +=
-        0.008 *
-        step(-z, 0.0, 0.035) *
-        (1 - step(-z, 0.035, 0.075)) *
-        step(lift, 0, 0.017) *
-        (1 - step(lift, 0.017, 0.05));
-    }
-    if (spikes && y > 0.977) {
-      // Fan the tips back in the direction of the crown.
-      const tip = y - 0.977;
-      z -= tip * 0.32;
-      x += tip * (0.21 + 4 * x);
-      // Fill the centre under the separated tips without lifting the side locks.
-      y +=
-        0.01 *
-        step(tip, 0, 0.014) *
-        (1 - step(tip, 0.014, 0.062)) *
-        (1 - step(Math.hypot(x, z), 0.018, 0.068));
-      y -= tip * (flame ? 0.44 : 0.31);
-      // Fold the blunt ends above the forehead into the swept fringe.
-      z -= 0.023 * step(z, 0.01, 0.06) * step(tip, 0, 0.025);
-    }
-    const ends =
-      step(z, 0.035, 0.067) *
-      (1 - step(y, 0.931, 0.984)) *
-      (1 - step(Math.abs(x), 0.031, 0.055));
-    if (ends) {
-      const wave = Math.sin(x * 109 + 0.8);
-      y -= ends * ((bob ? 0.001 : -0.001) + 0.003 * wave);
-      x += ends * (bob ? -0.007 : 0.0035);
-      z += ends * 0.002;
-    }
-    if (bob) {
-      const curl = 1 - step(y, 0.862, 0.936);
-      x *= 1 - 0.115 * curl;
-      z += curl * 0.012;
-      y += 0.005 * curl * Math.sin(x * 176 + z * 104);
-    }
-    p.setXYZ(i, x, y, z);
-  }
-  const index = geometry.index;
-  if (index) {
-    const tips = lockTips(index, p);
-    const paint = geometry.getAttribute("color");
-    const weights = source.getAttribute("uv");
-    const accents = source.getAttribute("uv1");
-    const pony = style === "hair-ponytail";
-    const short = style === "hair-short";
-    // Bend each lock as a unit. Move the guiding points last so every
-    // vertex sees the same end even when the mesh is reindexed.
-    const sweep = (i: number, end: number) => {
-      const ex = p.getX(end),
-        ey = p.getY(end),
-        ez = p.getZ(end);
-      let x = p.getX(i),
-        y = p.getY(i),
-        z = p.getZ(i);
-      const strand = Math.sin(ex * 370 + ez * 54);
-      // Sweep bangs forward in the middle and part the longest tips over the nose.
-      if (ez > 0.04 && ey < 0.965) {
-        const t = step(0.992 - y, 0, 0.992 - ey);
-        const arch = 4 * t * (1 - t);
-        const edge = step(Math.abs(ex), 0.022, 0.045);
-        const flow = fringe ? 0.58 : pony || bob ? 1 : -0.72;
-        const part = Math.sign(ex) * edge * (0.001 + 0.004 * strand);
-        const length = (bob ? -0.002 : 0.002) + 0.005 * strand;
-        x += flow * (0.009 * arch - 0.001 * t) + t * (0.003 * strand + part);
-        y -= t * MathUtils.lerp(length, bob ? 0.014 : 0.006, edge);
-        z += (pony ? -0.001 : 0.002) * arch - t * 0.003;
-        if (!bob && !fringe && Math.abs(ex) < 0.013 && ey < 0.945) {
-          x -= t * ex * 0.55;
-          y += 0.003 * t;
-        }
-      } else if (bob && ey < 0.96 && Math.abs(ex) > 0.026) {
-        const flare = step(0.98 - y, 0, 0.98 - ey);
-        x += Math.sign(ex) * flare * (0.006 + 0.004 * Math.sin(ez * 270));
-        y -= flare * step(ey, 0.889, 0.951) * 0.036;
-        z += flare * 0.004;
-      } else if (ey < 0.931 && Math.abs(ex) > 0.026 && ez > -0.08 && ez < 0.04) {
-        const t = step(0.97 - y, 0, 0.97 - ey);
-        const wave = Math.sin(ex * 130 + ez * 225);
-        const flick = short || spikes || fan;
-        // Keep the loose locks in front of the tie above the jaw.
-        if (pony) y += 0.014 * t * (1 - step(ey, 0.86, 0.891));
-        const temple = step(ez, 0.005, 0.03);
-        const curl = t * (1 - t);
-        x += Math.sign(ex) * (t * (0.003 + wave * 0.005) + 0.012 * curl);
-        z -= t * t * (flick ? 0.009 : 0.004) - temple * t * (0.004 + 0.003 * wave);
-        y += t * t * (0.009 * wave + (flick ? 0.004 - 0.009 * temple : 0));
-      } else if (pony && ez < -0.085) {
-        const t = step(0.99 - y, 0, 0.18);
-        x += 0.024 * t * t + 0.008 * t * Math.sin(ex * 225);
-        y += 0.022 * t * t;
-        z -= 0.028 * t;
-      }
-      if (short || spikes) {
-        const ridge = step(y, 0.964, 1.005);
-        y += ridge * (0.004 + 0.005 * Math.cos(x * 90 + z * 57));
-        x -= ridge * 0.007;
-      }
-      if (bob && ez < 0 && Math.abs(ex) < 0.025) {
-        const hem = 1 - step(y, 0.875, 0.937);
-        x *= 1 - 0.075 * hem;
-        y += 0.014 * hem;
-      }
-      // Wrap the tips around the temples. The bob has a solid underlayer
-      // beneath the bangs, which needs to sit inside the swept locks.
-      if (z > 0.025 && y < 1) {
-        const brow = 0.062 - 8.5 * x * x + 0.0015 * strand;
-        const arc = 1 - step(y, 0.963, 1);
-        z -= Math.max(0, z - brow) * arc * 0.78;
-        const cheek =
-          step(Math.abs(x), 0.022, 0.043) *
-          step(z, 0.025, 0.04) *
-          (1 - step(y, 0.92, 0.953));
-        z -= 0.013 * cheek;
-        x *= 1 - 0.115 * cheek;
-        if (bob && ez < 0) {
-          const lining = step(z, 0.03, 0.057) * arc;
-          z -= 0.007 * lining;
-          y += 0.013 * lining;
-        }
-      }
-      // Fill the crown under the separated locks without disturbing the
-      // lower hairline or a tied tail.
-      if (!pony && !fan && !spikes && ez > -0.09 && z < -0.02) {
-        const back =
-          step(-z, 0.02, 0.05) * (1 - step(Math.abs(y - 0.969), 0.008, 0.037));
-        z -= (0.008 - 0.012 * step(-z, 0.05, 0.075)) * back;
-      }
-      // Pick out the ridge of each lock in its cached dye. The second
-      // channel of the accent mask reserves the fastener's original paint.
-      if (paint && weights && accents && accents.getY(i) < 0.5) {
-        const gloss = 1 - step(Math.abs(y - 0.966 + 0.007 * strand), 0, 0.018);
-        const ridge = step(weights.getY(i), 0.2, 0.8);
-        const value =
-          0.56 + 0.12 * strand + ridge * (0.56 + gloss * (0.46 + 0.23 * strand));
-        // Roll off bright dyes before packing back to normalized channels.
-        const r = paint.getX(i),
-          g = paint.getY(i),
-          b = paint.getZ(i);
-        const gain = MathUtils.lerp(
-          value,
-          Math.min(value, 1),
-          step(Math.max(r, g, b), 0.24, 0.84),
-        );
-        paint.setXYZ(i, r * gain, g * gain, b * gain);
-      }
-      p.setXYZ(i, x, y, z);
-    };
-    for (let i = 0; i < tips.length; i++) {
-      const end = tips[i] ?? i;
-      if (end !== i) sweep(i, end);
-    }
-    for (let i = 0; i < tips.length; i++) if (tips[i] === i) sweep(i, i);
-  }
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-};
-
-// Each connected strip is one lock. Use its lowest point as the guide
-// across both rigs and all detail levels, independent of vertex ordering.
-const lockTips = (
-  triangles: BufferAttribute,
-  p: ReturnType<BufferGeometry["getAttribute"]>,
-) => {
-  const tip = new Uint32Array(p.count);
-  for (let i = 0; i < tip.length; i++) tip[i] = i;
-  const find = (i: number) => {
-    let parent = tip[i] ?? i;
-    while (parent !== i) {
-      tip[i] = tip[parent] ?? parent;
-      i = parent;
-      parent = tip[i] ?? i;
-    }
-    return i;
-  };
-  for (let i = 0; i < triangles.count; i += 3) {
-    const a = find(triangles.getX(i)),
-      b = find(triangles.getX(i + 1)),
-      c = find(triangles.getX(i + 2));
-    const low = p.getY(a) < p.getY(b) ? a : b;
-    tip[a] = tip[b] = tip[c] = p.getY(low) < p.getY(c) ? low : c;
-  }
-  for (let i = 0; i < tip.length; i++) tip[i] = find(i);
-  return tip;
 };
 
 // Both rigs store bind positions in body heights. Fold the side locks behind
@@ -575,7 +343,12 @@ export const fittedHairGeometry = (
       );
   }
   const geometry = source.clone();
-  geometry.deleteAttribute("uv");
+  // Dye weights are consumed once. Hand the surface coordinates to the
+  // shader so highlights follow individual locks through every pose.
+  const strands = geometry.getAttribute("uv2");
+  if (strands) geometry.setAttribute("uv", strands);
+  else geometry.deleteAttribute("uv");
+  geometry.deleteAttribute("uv2");
   geometry.deleteAttribute("uv1");
   geometry.setAttribute("color", colors);
   return { geometry, material, dispose: () => geometry.dispose() };
@@ -587,12 +360,17 @@ export const fittedHairGeometry = (
 export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
   const material = fittedLambertMaterial(source);
   material.onBeforeCompile = (shader) => {
-    const crest = "varying float lockCrest;\n";
+    const crest = "varying float lockCrest; varying vec2 strand;\n";
     shader.vertexShader = crest + shader.vertexShader;
     shadeRoundedHead(
       shader,
-      `lockCrest = position.y + 4.1*position.x*position.x + .12*position.z
-          + .002*sin(187.*position.x+105.*position.z);`,
+      `strand = uv;
+       lockCrest = position.y + 4.1*position.x*position.x + .12*position.z
+          + .002*sin(187.*position.x+105.*position.z);
+       #ifndef USE_MAP
+         lockCrest += (uv.x-.5)*.021*uv.y;
+       #endif
+       `,
     );
     shader.fragmentShader =
       crest +
@@ -630,13 +408,22 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
         float silk = 1.-smoothstep(.00028,.0023,band);
         float shine = smoothstep(.07,.82,facingLight) * smoothstep(.36,.91,plane);
         vec3 dye = diffuseColor.rgb;
+        vec3 base = dye * mix(vec3(.29,.32,.49),vec3(.69,.64,.64),day)
+          + .55 * reflectedLight.indirectDiffuse + .72 * light;
         vec3 glint = .31*dye + vec3(.102,.105,.157);
         #ifdef USE_MAP
           glint *= .25;
+        #else
+          // The transverse coordinate narrows at the tip. Suppress fine
+          // filaments before they alias and keep fasteners free of streaks.
+          float across = strand.x * 7.;
+          float threads = strand.y * (1.-smoothstep(.17,.61,fwidth(across)));
+          float filament = abs(fract(across)-.5);
+          float broad = abs(fract(across*.41)-.5);
+          base *= 1. + threads * (.88*(filament-.25) + .69*(broad-.25));
+          glint *= mix(1., .12+2.36*filament,threads);
         #endif
         float sheen = .45*satin + (.60*satin+1.32*silk)*smoothstep(.21,.89,abs(facet.x+.64*facet.y));
-        vec3 base = dye * mix(vec3(.29,.32,.49),vec3(.69,.64,.64),day)
-          + .55 * reflectedLight.indirectDiffuse + .72 * light;
         outgoingLight = base * mix(.51,.89,smoothstep(.15,.26,facingLight))
           * mix(1.,depth,detail) + scatter + shine*glint*sheen*(.38+.58*day)*detail;
       #else

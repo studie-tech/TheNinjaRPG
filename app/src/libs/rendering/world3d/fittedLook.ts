@@ -609,7 +609,6 @@ const loadFittedLook = async (
             : drawn?.profile === "tide-trident" && style.profile === "tide-beard"
               ? "tideGuard"
               : undefined,
-          style === choice ? choice.profile : undefined,
         ),
       );
     }
