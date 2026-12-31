@@ -5,14 +5,16 @@ import type React from "react";
 import { useEffect, useRef } from "react";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import { useJutsuDrag } from "@/hooks/useJutsuDrag";
+import { resetSheetPull, useSheetPull } from "@/hooks/useSheetPull";
 import Image from "@/layout/Image";
 import { THIN_SCROLL } from "@/layout/items/controls";
+import { SheetHandle } from "@/layout/SheetHandle";
 import { cn } from "@/libs/shadui";
 
 /**
  * Where the loadout stands: the foot of a wide window, and in a narrow one a sheet over the
  * list's lower part. That one comes up when it is opened, and for as long as a jutsu is
- * dragged, when the list above it stays in reach. The loadout is there all the time, so a
+ * dragged, when the list above it stays in reach; a pull down closes it. The loadout is there all the time, so a
  * drag has its places at once and a dialog opened from it outlives a turned phone.
  */
 export function JutsuLoadoutSheet({
@@ -33,6 +35,11 @@ export function JutsuLoadoutSheet({
   const panelRef = useRef<HTMLDivElement>(null);
   const isDragging = useJutsuDrag((drag) => !!drag.jutsuId);
   const isShown = !isNarrow || isOpen || isDragging;
+  // A long press on a slot drags its jutsu instead.
+  const pull = useSheetPull({
+    canPull: () => isNarrow && isOpen && !isDragging,
+    onClose,
+  });
 
   const wasOpenRef = useRef(false);
   useEffect(() => {
@@ -40,6 +47,7 @@ export function JutsuLoadoutSheet({
     wasOpenRef.current = isOpen;
     const panel = panelRef.current;
     if (!panel || wasOpen === isOpen) return;
+    resetSheetPull(panel);
     if (isOpen) {
       if (!isChoosing) panel.focus();
       return;
@@ -71,6 +79,7 @@ export function JutsuLoadoutSheet({
       )}
       <div
         ref={panelRef}
+        {...pull}
         {...(isOpen && { role: "dialog", "aria-label": "Loadout" })}
         tabIndex={isNarrow ? -1 : undefined}
         style={{ visibility: isShown ? undefined : "hidden" }}
@@ -84,6 +93,7 @@ export function JutsuLoadoutSheet({
             "animate-in slide-in-from-bottom-8 fade-in-0 transition-none duration-150 motion-reduce:animate-none",
         )}
       >
+        {isNarrow && <SheetHandle />}
         {children}
       </div>
     </div>
