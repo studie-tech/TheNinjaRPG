@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { Assets, BufferImageSource, Rectangle, Texture } from "pixi.js";
-import {
-  createSceneAssets,
-  NEAREST_TEXTURE_UV_BIAS,
-  stabilizeNearestTexture,
-  textureGroundContact,
-} from "@/libs/rendering/assets";
+import { Assets, BufferImageSource, Texture } from "pixi.js";
+import { createSceneAssets } from "@/libs/rendering/assets";
 import { WOODLAND_DECORATIONS } from "@/libs/rendering/worldArt";
 import { WORLD_ASSET_SOURCES } from "@/libs/rendering/worldAssetSources";
 import { textureImageUrl } from "@/utils/image";
@@ -17,43 +12,6 @@ afterEach(() => {
 });
 
 describe("world sprite atlas ownership", () => {
-  it("stabilizes nearest UVs without changing frame identity, trim, source bytes or linear sampling", () => {
-    const source = new BufferImageSource({
-      resource: new Uint8Array(8 * 8 * 4),
-      width: 8,
-      height: 8,
-      scaleMode: "nearest",
-    });
-    const texture = new Texture({
-      source,
-      frame: new Rectangle(0.5, 1, 3.5, 4),
-      orig: new Rectangle(0, 0, 8, 8),
-      trim: new Rectangle(2, 1, 3.5, 4),
-    });
-    const metadata = JSON.stringify([texture.frame, texture.orig, texture.trim]);
-    const pixels = source.resource;
-    stabilizeNearestTexture(texture);
-    expect(texture.uvs.x0).toBe(0.5 / 8 + NEAREST_TEXTURE_UV_BIAS);
-    expect(texture.uvs.y2).toBe(5 / 8 + NEAREST_TEXTURE_UV_BIAS);
-    const uvs = { ...texture.uvs };
-    stabilizeNearestTexture(texture);
-    expect(texture.uvs).toEqual(uvs);
-    expect(JSON.stringify([texture.frame, texture.orig, texture.trim])).toBe(metadata);
-    expect(source.resource).toBe(pixels);
-    texture.destroy(true);
-    const linear = new Texture({
-      source: new BufferImageSource({
-        resource: new Uint8Array(4),
-        width: 1,
-        height: 1,
-        scaleMode: "linear",
-      }),
-    });
-    const linearUvs = { ...linear.uvs };
-    stabilizeNearestTexture(linear);
-    expect(linear.uvs).toEqual(linearUvs);
-    linear.destroy(true);
-  });
   it("keeps a shared texture active under cache pressure until both scenes dispose", async () => {
     const resource = new Texture({
       source: new BufferImageSource({
@@ -91,59 +49,20 @@ describe("world sprite atlas ownership", () => {
       resource.destroy(true);
     }
   });
-  it("samples fractional atlas cuts at integer texels and shares foot contact between views", () => {
-    const pixels = new Uint8Array(16 * 16 * 4);
-    for (let y = 2; y < 10; y++)
-      for (let x = 3; x < 13; x++) pixels[(y * 16 + x) * 4 + 3] = 255;
-    const original = new Texture({
-      source: new BufferImageSource({ resource: pixels, width: 16, height: 16 }),
-    });
-    const first = new Texture({
-      source: original.source,
-      frame: new Rectangle(0.5, 0.5, 14, 14),
-    });
-    const second = new Texture({ source: original.source, frame: first.frame.clone() });
-    const read = vi.fn(() => pixels);
-    try {
-      expect(textureGroundContact(first, read)).toEqual({ x: 7.5, y: 9.5 });
-      expect(textureGroundContact(second, read)).toEqual({ x: 7.5, y: 9.5 });
-      expect(read).toHaveBeenCalledTimes(1);
-    } finally {
-      first.destroy(false);
-      second.destroy(false);
-      original.destroy(true);
-    }
-  });
-
-  it("uses the opaque bottom row for foot contact and ignores faint fringes below it", () => {
-    const pixels = new Uint8Array(16 * 16 * 4);
-    for (let y = 2; y < 9; y++)
-      for (let x = 3; x < 13; x++) pixels[(y * 16 + x) * 4 + 3] = 255;
-    pixels[(9 * 16 + 11) * 4 + 3] = 255;
-    pixels[14 * 16 * 4 + 3] = 64;
-    const original = new Texture({
-      source: new BufferImageSource({ resource: pixels, width: 16, height: 16 }),
-    });
-    try {
-      expect(textureGroundContact(original)).toEqual({ x: 11.5, y: 10 });
-    } finally {
-      original.destroy(true);
-    }
-  });
-
   it("resolves logical scenery keys to native Bunny textures regardless of requested width", async () => {
     const load = vi.spyOn(Assets, "load").mockImplementation(async () => Texture.WHITE);
     const assets = createSceneAssets();
     cleanups.push(() => assets.dispose());
     const source = WORLD_ASSET_SOURCES["/world-art/woodland-village.webp"]!;
     await assets.texture("/world-art/woodland-village.webp", 128);
-    await assets.texture(source.material, 0, "nearest");
+    await assets.texture(source.material, 0);
     expect(load).toHaveBeenCalledWith(
       expect.objectContaining({ src: textureImageUrl(source.image, 0) }),
     );
     expect(load).toHaveBeenCalledWith(
       expect.objectContaining({
-        src: `${textureImageUrl(source.material, 0)}#tnr-nearest`,
+        src: textureImageUrl(source.material, 0),
+        data: { scaleMode: "linear" },
       }),
     );
   });
@@ -152,16 +71,16 @@ describe("world sprite atlas ownership", () => {
     const assets = createSceneAssets();
     cleanups.push(() => assets.dispose());
     const image = "https://ui0arpl8sm.ufs.sh/f/native-material-source-test.png";
-    await assets.texture(image, 0, "nearest");
+    await assets.texture(image, 0);
     expect(load).toHaveBeenCalledWith(
       expect.objectContaining({
-        src: "https://uploadthing.b-cdn.net/f/native-material-source-test.png#tnr-nearest",
+        src: "https://uploadthing.b-cdn.net/f/native-material-source-test.png",
       }),
     );
-    await assets.texture(image, 64, "nearest");
+    await assets.texture(image, 64);
     expect(load).toHaveBeenCalledWith(
       expect.objectContaining({
-        src: "https://uploadthing.b-cdn.net/f/native-material-source-test.png?width=64#tnr-nearest",
+        src: "https://uploadthing.b-cdn.net/f/native-material-source-test.png?width=64",
       }),
     );
   });

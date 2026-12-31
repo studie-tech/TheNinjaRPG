@@ -1,4 +1,4 @@
-import { Assets, Rectangle, Texture, type TextureSource } from "pixi.js";
+import { Assets, type Texture } from "pixi.js";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import { worldAssetSource } from "@/libs/rendering/worldAssetSources";
 import { textureImageUrl } from "@/utils/image";
@@ -13,72 +13,18 @@ const textures = createLeaseCache<Texture>({
         /\.svg(?:[?#]|$)/i.test(url) || url.startsWith("data:image/svg+xml")
           ? "loadSVG"
           : "loadTextures",
-      data: { scaleMode: url.endsWith("#tnr-nearest") ? "nearest" : "linear" },
-    }).then(stabilizeNearestTexture),
+      data: { scaleMode: "linear" },
+    }),
   unload: (url) => Assets.unload(url),
   bytes: (texture) => texture.source.pixelWidth * texture.source.pixelHeight * 4,
   idleBudget: IDLE_TEXTURE_BUDGET,
 });
 
-const sourceFrames = new WeakMap<TextureSource, Map<string, Texture>>();
-
-/**
- * One shared view per source rectangle. Every view listens to its source, and removing a
- * listener is linear in their number, so a sector of sprites each owning a view of one atlas
- * spent quadratic time being destroyed. Views live as long as their source, which destroys them.
- */
-export const sharedFrameTexture = (
-  source: TextureSource,
-  frame: { x: number; y: number; width: number; height: number },
-) => {
-  let views = sourceFrames.get(source);
-  if (!views) {
-    const owned = new Map<string, Texture>();
-    views = owned;
-    sourceFrames.set(source, owned);
-    source.once("destroy", () => {
-      for (const texture of owned.values()) texture.destroy(false);
-      owned.clear();
-      sourceFrames.delete(source);
-    });
-  }
-  const key = `${frame.x}:${frame.y}:${frame.width}:${frame.height}`;
-  let texture = views.get(key);
-  if (!texture) {
-    texture = stabilizeNearestTexture(
-      new Texture({
-        source,
-        frame: new Rectangle(frame.x, frame.y, frame.width, frame.height),
-      }),
-    );
-    views.set(key, texture);
-  }
-  return texture;
-};
-
-/** A sub-texel UV bias resolves Float32 interpolation ties; below 0.016 source pixels at 16K. */
-export const NEAREST_TEXTURE_UV_BIAS = 2 ** -20;
-
-/**
- * Keep nearest-sampled artwork free of internal pixel bands at fractional positions/zoom.
- * Bias only UVs: canonical frame/orig/trim metadata must still identify authored materials and bakes.
- * Recomputing first makes this idempotent; linear textures retain their original sampling.
- */
-export const stabilizeNearestTexture = (texture: Texture) => {
-  if (texture.source.style.scaleMode !== "nearest") return texture;
-  texture.updateUvs();
-  for (const corner of [0, 1, 2, 3] as const) {
-    texture.uvs[`x${corner}`] += NEAREST_TEXTURE_UV_BIAS;
-    texture.uvs[`y${corner}`] += NEAREST_TEXTURE_UV_BIAS;
-  }
-  return texture;
-};
-
 /**
  * The file a scene downloads for a texture path: a published world atlas at its native size,
  * any other image as the CDN rendition of that width (zero keeps the exact source).
  */
-export const sceneTextureUrl = (path: string, width = 50) => {
+const sceneTextureUrl = (path: string, width: number) => {
   const published = worldAssetSource(path);
   return textureImageUrl(published?.image ?? path, published ? 0 : width);
 };
@@ -92,12 +38,9 @@ export const createSceneAssets = () => {
   let disposed = false;
   return {
     /** Positive widths request a CDN rendition; zero preserves the exact native source URL. */
-    texture: (path: string, width = 50, sampling: "linear" | "nearest" = "linear") => {
+    texture: (path: string, width = 50) => {
       if (disposed) return Promise.reject(new Error("Scene assets are disposed"));
-      // Sampling is immutable for a shared source; nearest art owns a separate decoded source.
-      const source = sceneTextureUrl(path, width);
-      const url =
-        sampling === "nearest" ? `${source.split("#")[0]}#tnr-nearest` : source;
+      const url = sceneTextureUrl(path, width);
       const existing = owned.get(url);
       if (existing) return existing.resource;
       const entry = textures.acquire(url);
@@ -111,91 +54,4 @@ export const createSceneAssets = () => {
       owned.clear();
     },
   };
-};
-
-/** Reads decoded RGBA data for material sampling and sprite contact bounds. */
-export const readTexturePixels = (texture: Texture, width: number, height: number) => {
-  const resource = texture.source.resource;
-  if (resource instanceof Uint8Array && resource.length === width * height * 4)
-    return resource.slice();
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) throw new Error("Cannot read world texture data");
-  context.drawImage(resource as CanvasImageSource, 0, 0, width, height);
-  return new Uint8Array(context.getImageData(0, 0, width, height).data);
-};
-
-const contacts = new WeakMap<TextureSource, Map<string, { x: number; y: number }>>();
-
-/**
- * Returns the weighted center of the lowest solid row in untrimmed pixels, before sprite transforms.
- * Empty or unreadable art uses its frame's bottom center; readPixels supplies full-source RGBA bytes.
- */
-export const textureGroundContact = (
-  texture: Texture,
-  readPixels?: () => Uint8Array,
-) => {
-  const frame = texture.frame;
-  const key = `${frame.x}:${frame.y}:${frame.width}:${frame.height}:${texture.trim?.x ?? 0}:${texture.trim?.y ?? 0}`;
-  let frames = contacts.get(texture.source);
-  const cached = frames?.get(key);
-  if (cached) return cached;
-  let contact = { x: frame.x + frame.width / 2, y: frame.bottom };
-  try {
-    const width = texture.source.pixelWidth,
-      pixels =
-        readPixels?.() ?? readTexturePixels(texture, width, texture.source.pixelHeight);
-    let minX = frame.right,
-      maxX = -1,
-      maxY = -1;
-    let footY = -1,
-      footX = 0,
-      footWeight = 0;
-    // Atlas cuts can start between texels; sample integer pixels and clip the bounds to the view.
-    for (let y = Math.floor(frame.y); y < Math.ceil(frame.bottom); y++)
-      for (let x = Math.floor(frame.x); x < Math.ceil(frame.right); x++) {
-        const alpha = pixels[(y * width + x) * 4 + 3] ?? 0;
-        if (alpha > 0) {
-          minX = Math.min(minX, x);
-          maxX = Math.max(maxX, x);
-          maxY = Math.max(maxY, y);
-        }
-        // Physical coverage uses the same half-alpha cutoff as the material/shadow passes.
-        if (alpha >= 128) {
-          if (y !== footY) {
-            footY = y;
-            footX = 0;
-            footWeight = 0;
-          }
-          footX += (x + 0.5) * alpha;
-          footWeight += alpha;
-        }
-      }
-    if (maxX >= minX) {
-      const x = Math.max(frame.x, minX);
-      contact = {
-        x: (x + Math.min(frame.right, maxX + 1)) / 2,
-        y: Math.min(frame.bottom, maxY + 1),
-      };
-    }
-    if (footWeight > 0)
-      contact = {
-        x: Math.max(frame.x, Math.min(frame.right, footX / footWeight)),
-        y: Math.min(frame.bottom, footY + 1),
-      };
-  } catch {
-    // Unreadable artwork remains visible with its declared frame contact point.
-  }
-  const result = {
-    x: contact.x - frame.x + (texture.trim?.x ?? 0),
-    y: contact.y - frame.y + (texture.trim?.y ?? 0),
-  };
-  if (!frames) {
-    frames = new Map();
-    contacts.set(texture.source, frames);
-  }
-  frames.set(key, result);
-  return result;
 };

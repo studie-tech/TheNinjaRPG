@@ -2,7 +2,6 @@ import alea from "alea";
 import { type Grid, ring } from "honeycomb-grid";
 import { createNoise3D } from "simplex-noise";
 import type { TerrainHex } from "@/libs/hexgrid";
-import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import {
   globalElevation,
   sectorGeometry,
@@ -238,24 +237,6 @@ export const applyTerrainField = (
 /** World-unit lift of whatever stands on a tile: raised land carries it, water and seabed do not. */
 export const standingOffset = (tile: TerrainHex) =>
   Math.max(0, tile.terrace ?? 0) * LAND_STEP * tile.height;
-
-/** Raises scenery with the terrace beneath its ground contact, keeping its depth order consistent. */
-export const liftSpritesToTerrain = (
-  descriptions: WorldSpriteDescription[],
-  grid: Grid<TerrainHex>,
-) => {
-  for (const description of descriptions) {
-    const tile = grid.pointToHex(
-      { x: description.x, y: description.groundY },
-      { allowOutside: false },
-    );
-    const lift = tile ? standingOffset(tile) : 0;
-    if (!lift) continue;
-    description.y += lift;
-    description.groundY += lift;
-  }
-  return descriptions;
-};
 
 const plateauNoise = createNoise3D(alea("terrain-plateaus-v1"));
 
