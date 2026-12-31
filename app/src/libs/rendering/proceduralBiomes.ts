@@ -1,11 +1,7 @@
 import type { CombatBiome } from "@/drizzle/constants";
 import type { TerrainHex } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
-import {
-  resolveWorldDecoration,
-  resolveWorldTerrain,
-  WORLD_UNDERSTORY,
-} from "@/libs/rendering/worldArt";
+import { resolveWorldDecoration, WORLD_UNDERSTORY } from "@/libs/rendering/worldArt";
 import type { DecorationAsset } from "@/libs/sector-map/decorations";
 import { DECORATION_ASSETS_BY_KEY } from "@/libs/sector-map/decorations";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
@@ -26,7 +22,7 @@ const decorationArt = (key: string, biome?: CombatBiome) => {
 const terrain = (key: string) => {
   const spec = BUILTIN_TERRAINS_BY_KEY.get(key);
   if (!spec) throw new Error(`Unknown built-in terrain ${key}`);
-  return resolveWorldTerrain(spec);
+  return spec;
 };
 
 /** Resolve the terrain at a sampled level for combat and arena fields. */
