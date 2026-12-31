@@ -38,6 +38,7 @@ import {
 import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
+import { missionRouteTargetId } from "@/libs/tutorial";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { letterQuest, trackerQuest, trackerUser } from "../setup/quest";
@@ -1452,14 +1453,21 @@ it.each(["default", "sector"] as const)(
     expect(walk).not.toHaveBeenCalled();
 
     view.rerender(viewport(field.sector, true));
-    expect(
-      view.getByRole("button", { name: /unavailable/ }).hasAttribute("disabled"),
-    ).toBe(true);
+    const unavailable = view.getByRole("button", { name: /unavailable/ });
+    expect(unavailable.hasAttribute("disabled")).toBe(true);
+    expect(unavailable.hasAttribute("id")).toBe(false);
     expect(frame.dialogue?.stops).toEqual([]);
+    act(() => getDefaultStore().set(missionEncounterAtom, "resume"));
+    expect(getDefaultStore().get(missionEncounterAtom)).toBe("walking");
+    expect(walk).not.toHaveBeenCalled();
+
     view.rerender(viewport(field.sector));
     expect(frame.dialogue?.stops).toEqual(["ridge"]);
     expect(view.queryByText(/Talk to Officer/)).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: /ridge/ }));
+    const ridge = view.getByRole("button", { name: /ridge/ });
+    expect(ridge.id).toBe(missionRouteTargetId(quest.id));
+    expect(walk).not.toHaveBeenCalled();
+    fireEvent.click(ridge);
     expect(walk).toHaveBeenCalledWith({ x: 0, y: 3 });
     expect(interact).not.toHaveBeenCalled();
     view.unmount();

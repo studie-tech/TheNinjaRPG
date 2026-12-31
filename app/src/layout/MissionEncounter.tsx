@@ -778,8 +778,11 @@ function MissionDialogue({
       (farm && !route && !(stage === "followUp" && farmGuide))
     )
       setStage(null);
-    else if (stage === "resume" && destination && !missingPost) go();
-    else if ((working || reward) && (!arrived || reward !== returning))
+    else if (stage === "resume" && destination) {
+      // Keep a temporary map open without forcing World back to Sector on every tab change.
+      if (missingPost) setStage("walking");
+      else go();
+    } else if ((working || reward) && (!arrived || reward !== returning))
       setStage("walking");
     else if (stage === "followUp" && !previous) setStage("walking");
   }, [
@@ -918,13 +921,14 @@ function MissionDialogue({
     if (!route || (!destination && !trip) || (stage === "walking" && arrived))
       return null;
     const canBrief = contact && resident;
+    const disabled = missingPost && !canBrief;
     const prompt = trip || arrived ? travelLabel : `${quest?.name} · ${route.label}`;
     return (
       <button
         type="button"
         data-map-hud=""
-        id={quest && missionRouteTargetId(quest.id)}
-        disabled={missingPost && !canBrief}
+        id={quest && !disabled ? missionRouteTargetId(quest.id) : undefined}
+        disabled={disabled}
         ref={world || stage ? undefined : revealConversation}
         className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 scroll-mb-4 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
         onClick={canBrief ? () => selectMission(quest?.id, "briefing") : go}
