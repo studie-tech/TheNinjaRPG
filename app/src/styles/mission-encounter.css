@@ -1,7 +1,7 @@
 /* Conversation keeps the running map behind its choices and gives input back on exit. */
 body:has([data-mission-scene]) > [data-activity-dock],
 .sector-game:has([data-mission-scene]) :is(.sector-header, .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-sector-touch-controls]),
-[data-map-root]:has([data-mission-scene]) :is([data-map-hud="navigation"], [data-travel-minimap], [data-sector-touch-controls]) {
+[data-map-root]:has([data-mission-scene]) :is(.mission-prompt, [data-map-hud="navigation"], [data-travel-minimap], [data-sector-touch-controls]) {
   visibility: hidden;
 }
 /* Management maps and the Mission Hall dialog share the bottom row with movement.

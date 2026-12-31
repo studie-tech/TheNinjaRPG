@@ -942,17 +942,7 @@ function MissionDialogue({
       </button>
     );
   }
-  if (pending)
-    return (
-      <div
-        data-map-hud=""
-        data-mission-scene=""
-        // A cached resident can be ready on the next frame.
-        className="animate-in fade-in-0 fill-mode-backwards absolute inset-0 z-30 flex items-center justify-center bg-slate-950/85 delay-200 motion-reduce:duration-0"
-      >
-        <WorldLoader />
-      </div>
-    );
+  if (pending) return <ConversationLoader />;
   const other = offer && quest && !scene;
   const dialogue = greeting
     ? (greeting.topic ??
@@ -1295,7 +1285,7 @@ export function PlacedConversation({
     return () => clearTimeout(timeout);
   }, [key, framed, fallback]);
   if (!speaker || fallback) return <NpcDialogModal {...props} />;
-  if (!framed) return <WorldLoader />;
+  if (!framed) return <ConversationLoader />;
   return (
     <ConversationPanel
       key={turn}
@@ -1328,6 +1318,19 @@ export function PlacedConversation({
         </>
       }
     />
+  );
+}
+
+function ConversationLoader() {
+  return (
+    <div
+      data-map-hud=""
+      data-mission-scene=""
+      // A cached speaker can be ready on the next frame.
+      className="animate-in fade-in-0 fill-mode-backwards absolute inset-0 z-30 flex items-center justify-center bg-slate-950/85 delay-200 motion-reduce:duration-0"
+    >
+      <WorldLoader />
+    </div>
   );
 }
 

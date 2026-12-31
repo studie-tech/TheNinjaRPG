@@ -1791,6 +1791,9 @@ it.each([true, false])(
     expect(frame.npcSpeaker).toMatchObject({ key, holdAt: 500 });
     expect(getDefaultStore().get(mapDialogueActiveAtom)).toBe(true);
     expect(fallback).not.toHaveBeenCalled();
+    expect(
+      view.getByText("Loading world…").closest("[data-mission-scene]"),
+    ).toBeTruthy();
     if (framed) act(() => frame.npcSpeaker?.onFramed?.());
     act(() => vi.advanceTimersByTime(2800));
     if (framed) {
