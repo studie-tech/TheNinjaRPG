@@ -115,7 +115,7 @@ export const prepareWorldArenaTerrain = (
       at,
     );
     tile.assetStrength = detail(at.x * 0.04, at.y * 0.04) / 2 + 0.5;
-    tile.spec = getProceduralTerrain(tile, biome).spec;
+    tile.spec = getProceduralTerrain(tile, biome);
     const inside = Math.max(Math.abs(at.x), Math.abs(at.y)) < options.half + 1;
     const prop = proceduralDecoration(random, tile.spec.key, tile, inside).description;
     if (prop && (!prop.small || random() < 0.4)) scenery.push(prop);

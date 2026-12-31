@@ -22,82 +22,34 @@ const decorationArt = (key: string, biome?: CombatBiome) => {
     heightScale: art.heightScale,
   };
 };
-const terrain = (key: string, variant: number) => {
+
+const terrain = (key: string) => {
   const spec = BUILTIN_TERRAINS_BY_KEY.get(key);
   if (!spec) throw new Error(`Unknown built-in terrain ${key}`);
-  return { spec: resolveWorldTerrain(spec), variant };
+  return resolveWorldTerrain(spec);
 };
 
-/** A terrain and shade: the look of one level band. */
-type TerrainLook = [key: string, variant: number];
-
-/** A biome's looks by rising level: each `below` band, then `top` for everything higher. */
-type LevelBands = { below: [limit: number, ...TerrainLook][]; top: TerrainLook };
-
-const LOWLAND_BANDS: LevelBands = {
-  below: [
-    [0.05, "ocean", 0],
-    [0.1, "ocean", 1],
-    [0.15, "ocean", 2],
-    [0.2, "ground", 2],
-    [0.5, "ground", 1],
-    [0.8, "ground", 0],
-    [0.9, "dessert", 0],
-    [0.95, "dessert", 1],
-  ],
-  top: ["dessert", 2],
-};
-
-const FROZEN_BANDS: LevelBands = {
-  below: [
-    [0.05, "ocean", 2],
-    [0.1, "ice", 0],
-    [0.2, "ice", 1],
-    [0.25, "ice", 2],
-    [0.3, "snow", 0],
-    [0.6, "snow", 1],
-  ],
-  top: ["snow", 2],
-};
-
-const BIOME_LEVEL_BANDS: Record<CombatBiome, LevelBands> = {
-  ocean: {
-    below: [
-      [0.3, "ocean", 0],
-      [0.6, "ocean", 1],
-      [0.8, "ocean", 2],
-      [0.85, "dessert", 0],
-      [0.9, "dessert", 1],
-      [0.95, "dessert", 2],
-    ],
-    top: ["ground", 2],
-  },
-  ground: LOWLAND_BANDS,
-  default: LOWLAND_BANDS,
-  arena: LOWLAND_BANDS,
-  dessert: {
-    below: [
-      [0.05, "ocean", 2],
-      [0.1, "ground", 2],
-      [0.3, "dessert", 0],
-      [0.6, "dessert", 1],
-    ],
-    top: ["dessert", 2],
-  },
-  ice: FROZEN_BANDS,
-  snow: FROZEN_BANDS,
-};
-
-/** Retained procedural biome bands shared by combat and tower-defense renderers. */
+/** Resolve the terrain at a sampled level for combat and arena fields. */
 export const getProceduralTerrain = (
-  hex: Pick<TerrainHex, "level">,
+  { level }: Pick<TerrainHex, "level">,
   biome: CombatBiome,
 ) => {
-  // A battle without a biome renders as the default.
-  const { below, top } = BIOME_LEVEL_BANDS[biome] ?? BIOME_LEVEL_BANDS.default;
-  const band = below.find(([limit]) => hex.level < limit);
-  const [key, variant] = band ? [band[1], band[2]] : top;
-  return terrain(key, variant);
+  switch (biome) {
+    case "ocean":
+      if (level < 0.8) return terrain("ocean");
+      return terrain(level < 0.95 ? "dessert" : "ground");
+    case "dessert":
+      if (level < 0.05) return terrain("ocean");
+      return terrain(level < 0.1 ? "ground" : "dessert");
+    case "ice":
+    case "snow":
+      if (level < 0.05) return terrain("ocean");
+      return terrain(level < 0.25 ? "ice" : "snow");
+    default:
+      // Ground, arena and battles without a biome share the lowland bands.
+      if (level < 0.15) return terrain("ocean");
+      return terrain(level < 0.8 ? "ground" : "dessert");
+  }
 };
 
 type AssetType = {
