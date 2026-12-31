@@ -3,6 +3,16 @@ import { getCraftingUserUpdate } from "@/deltas/occupation";
 import type { UserItem } from "@/drizzle/schema";
 import type { QuestConsequence } from "@/libs/quest";
 
+/** Reflect the confirmed roll debit unless profile settlement requires a fresh read. */
+export const getTaskRollUserUpdate = (
+  cost: number,
+  updatedAt: Date,
+  requiresProgressionRefresh: boolean | undefined,
+) =>
+  requiresProgressionRefresh === false
+    ? { userDelta: { money: -cost }, userPatch: { updatedAt } }
+    : {};
+
 /** Project paid supply rewards and profession quest progress from the committed snapshot. */
 export const getSupplyRequestUserUpdate = (
   props: Parameters<typeof getCraftingUserUpdate>[0],

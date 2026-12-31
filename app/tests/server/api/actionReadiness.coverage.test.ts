@@ -118,6 +118,7 @@ const AWAKE_ACTIONS = new Set([
   "kage.startDefense",
   "occupation.craftItem",
   "occupation.imbueItem",
+  "occupation.rollProfessionTask",
   "occupation.submitServiceRequest",
   "occupation.submitSupplyRequest",
   "overworldAi.interactWithOverworldAi",

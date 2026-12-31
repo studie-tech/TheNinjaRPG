@@ -143,6 +143,8 @@ it("requires the full daily quantity and confirms only the reviewed task terms",
     auctionMaxPrice: 20,
     ryo: 900,
     silver: 2,
+    rolls: 0,
+    rollCost: 10000,
     day: "2026-12-20",
     source: "Gather herbs",
   };
@@ -152,16 +154,48 @@ it("requires the full daily quantity and confirms only the reviewed task terms",
     blocked: null,
     nextResetAt: new Date(Date.now() + 86400000),
   };
-  vi.spyOn(supplyHook, "useProfessionTask").mockReturnValue({
+  const roll = vi.fn();
+  const state = {
+    roll,
+    money: 10000,
+    isRolling: false,
     request: { data },
     submit,
     isSubmitting: false,
-  } as never);
+  };
+  vi.spyOn(supplyHook, "useProfessionTask").mockReturnValue(state as never);
   const view = render(<ProfessionTask navigation={null} />);
   const button = () => screen.getByRole("button", { name: "Turn in items" });
   expect((button() as HTMLButtonElement).disabled).toBe(true);
+  const rollButton = () =>
+    screen.getByRole("button", { name: "Roll Mission" }) as HTMLButtonElement;
+  state.money = 9999;
+  view.rerender(<ProfessionTask navigation={null} />);
+  expect(rollButton().disabled).toBe(true);
+  expect(screen.getByText(/not have enough Ryo/)).toBeTruthy();
+  state.money = 10000;
+  state.isSubmitting = true;
+  view.rerender(<ProfessionTask navigation={null} />);
+  expect(rollButton().disabled).toBe(true);
+  state.isSubmitting = false;
+  view.rerender(<ProfessionTask navigation={null} />);
+  expect(rollButton().disabled).toBe(false);
+  fireEvent.click(rollButton());
+  expect(screen.getByText(/Spend 10,000 Ryo/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm exchange" }));
+  expect(roll).toHaveBeenCalledWith(
+    expect.objectContaining({ itemId: "herb", rolls: 0, rollCost: 10000 }),
+  );
+  state.isRolling = true;
   data.owned = 75;
   view.rerender(<ProfessionTask navigation={null} />);
+  expect(rollButton().disabled).toBe(true);
+  expect((button() as HTMLButtonElement).disabled).toBe(true);
+  state.isRolling = false;
+  Object.assign(task, { rollCost: null, rolls: 1 });
+  view.rerender(<ProfessionTask navigation={null} />);
+  expect(rollButton().disabled).toBe(true);
+  expect(screen.getByText(/No other mission/)).toBeTruthy();
   fireEvent.click(button());
   expect(submit).not.toHaveBeenCalled();
   expect(screen.getByText(/Permanently exchange 75/).textContent).toContain(
@@ -169,6 +203,7 @@ it("requires the full daily quantity and confirms only the reviewed task terms",
   );
   fireEvent.click(screen.getByRole("button", { name: "Confirm exchange" }));
   expect(submit).toHaveBeenCalledWith({
+    rolls: task.rolls,
     taskDay: task.day,
     itemId: task.itemId,
     occupation: task.occupation,

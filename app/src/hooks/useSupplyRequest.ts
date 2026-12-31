@@ -21,7 +21,35 @@ export const useProfessionTask = () => {
     { occupation: occupation ?? null },
     { refetchOnMount: "always" },
   );
-  return { request, ...useProfessionSubmission() };
+  const { data: money } = useRequiredUserDataSelector((user) => user.money);
+  const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
+  const { setResult, ...submission } = useProfessionSubmission();
+  const utils = api.useUtils();
+  const roll = api.occupation.rollProfessionTask.useMutation({
+    onMutate: () => {
+      setResult(undefined);
+      return prepareUserUpdate();
+    },
+    onSuccess: async (data, _input, revision) => {
+      setResult(data);
+      if (data.success) await updateUser(data, { revision });
+    },
+    onError: async (error) => {
+      setResult({ success: false, message: error.message });
+      // A lost response may have committed both the debit and the replacement.
+      await updateUser(undefined);
+    },
+    onSettled: async () => {
+      await utils.occupation.getProfessionTask.invalidate();
+    },
+  });
+  return {
+    request,
+    ...submission,
+    money,
+    isRolling: roll.isPending,
+    roll: roll.mutate,
+  };
 };
 
 /** Bind a daily submission to the inventory and profile revisions captured at confirmation. */
@@ -63,6 +91,7 @@ const useProfessionSubmission = () => {
   });
   return {
     result,
+    setResult,
     isSubmitting: submission.isPending,
     submit: (input: RouterInputs["occupation"]["submitSupplyRequest"]) =>
       submission.mutate(input),

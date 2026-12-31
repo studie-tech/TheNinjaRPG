@@ -185,8 +185,8 @@ describeWithDatabase("daily supply requests", () => {
       .values({ id: "ingredients", craftItemId: "craft", requirementItemId: "herb" });
     const task = (await caller.getProfessionTask({ occupation: "CRAFTING" })).task!;
     expect(task.rank).toBe("NOVICE");
-    expect(task.quantity).toBeGreaterThanOrEqual(10);
-    expect(task.quantity).toBeLessThanOrEqual(30);
+    expect(task.quantity).toBe(1);
+    expect(task.rollCost).toBeNull();
     expect(task.experience).toBe(task.quantity * 12);
     expect(task.ryo).toBe(task.quantity * 12);
     return {
@@ -204,6 +204,91 @@ describeWithDatabase("daily supply requests", () => {
     };
   };
 
+  const withAlternative = async () => {
+    const { db, caller, input } = await craftingTask();
+    await db.update(userData).set({ money: 100000 }).where(eq(userData.userId, owner));
+    const roll = { ...input, rolls: 0, rollCost: 10000 };
+    expect((await caller.rollProfessionTask(roll)).success).toBe(false);
+    expect((await requireUser(owner)).money).toBe(100000);
+    await insertItems([
+      {
+        id: "other-craft",
+        name: "Other craft",
+        canBeCrafted: true,
+        auctionMaxPrice: 20,
+        hidden: false,
+        craftingExperience: 100,
+        craftingOutputQuantity: 5,
+      },
+    ]);
+    await db.insert(craftingRequirement).values({
+      id: "other-ingredients",
+      craftItemId: "other-craft",
+      requirementItemId: "herb",
+    });
+    return { db, caller, input, roll };
+  };
+  it("charges one concurrent roll and persists its new target and price", async () => {
+    const { caller, roll, input } = await withAlternative();
+    const outcomes = await Promise.all([
+      caller.rollProfessionTask(roll),
+      caller.rollProfessionTask(roll),
+    ]);
+    expect(outcomes.filter((result) => result.success)).toHaveLength(1);
+    expect(
+      (await caller.getProfessionTask({ occupation: "CRAFTING" })).task,
+    ).toMatchObject({ itemId: "other-craft", rolls: 1, rollCost: 15000 });
+    expect((await caller.submitSupplyRequest(input)).success).toBe(false);
+    expect((await requireUser(owner)).money).toBe(90000);
+  });
+  it("rejects a changed price or an unaffordable roll without replacing the offer", async () => {
+    const { db, caller, roll } = await withAlternative();
+    expect((await caller.rollProfessionTask({ ...roll, rollCost: 1 })).success).toBe(
+      false,
+    );
+    await db.update(userData).set({ money: 9999 }).where(eq(userData.userId, owner));
+    expect((await caller.rollProfessionTask(roll)).success).toBe(false);
+    expect(
+      (await caller.getProfessionTask({ occupation: "CRAFTING" })).task,
+    ).toMatchObject({ itemId: "craft", rolls: 0, rollCost: 10000 });
+    expect((await requireUser(owner)).money).toBe(9999);
+  });
+  it("charges 55,000 Ryo for the tenth roll and refuses an eleventh", async () => {
+    const { db, caller, roll } = await withAlternative();
+    const targets = { CRAFTING: { day: roll.taskDay, itemId: roll.itemId, rolls: 9 } };
+    await db
+      .update(userData)
+      .set({ professionTaskTargets: targets })
+      .where(eq(userData.userId, owner));
+    expect(
+      (await caller.rollProfessionTask({ ...roll, rolls: 9, rollCost: 55000 })).success,
+    ).toBe(true);
+    const { task } = await caller.getProfessionTask({ occupation: "CRAFTING" });
+    expect(task).toMatchObject({ rolls: 10, rollCost: null, itemId: "other-craft" });
+    expect(
+      (
+        await caller.rollProfessionTask({
+          ...roll,
+          itemId: "other-craft",
+          rolls: 10,
+          rollCost: 60000,
+        })
+      ).success,
+    ).toBe(false);
+    expect((await requireUser(owner)).money).toBe(45000);
+  });
+  it("allows only one winner between a paid roll and a turn-in", async () => {
+    const { caller, roll, input } = await withAlternative();
+    const [rolled, paid] = await Promise.all([
+      caller.rollProfessionTask(roll),
+      caller.submitSupplyRequest(input),
+    ]);
+    expect(rolled.success).toBe(!paid.success);
+    expect(await requireUser(owner)).toMatchObject({
+      money: rolled.success ? 90000 : 100012,
+      seichiSilver: rolled.success ? 0 : 2,
+    });
+  });
   it("only offers a recipe-locked task once the requesting crafter has learned it", async () => {
     const { db, caller, input } = await craftingTask();
     const getTask = () => caller.getProfessionTask({ occupation: "CRAFTING" });
@@ -221,7 +306,7 @@ describeWithDatabase("daily supply requests", () => {
       task,
     );
     for (const patch of [
-      { quantity: 1 },
+      { quantity: task.quantity + 1 },
       { experience: task.experience + 1 },
       { auctionMaxPrice: 99 },
       { itemId: "herb" },
@@ -265,13 +350,13 @@ describeWithDatabase("daily supply requests", () => {
   });
 
   it("combines only eligible stacks and leaves the exact remainder", async () => {
-    const { db, caller, task, input } = await craftingTask();
+    const { db, caller, task, input } = await gatheringTask();
     await db
       .update(userItem)
       .set({ quantity: task.quantity - 2 })
-      .where(eq(userItem.id, "craft-stock"));
+      .where(eq(userItem.id, "stock"));
     await insertUserItems([
-      { id: "extra", userId: owner, itemId: "craft", quantity: 3, storedAtHome: true },
+      { id: "extra", userId: owner, itemId: "herb", quantity: 3, storedAtHome: true },
     ]);
     expect((await caller.submitSupplyRequest(input)).success).toBe(false);
     expect((await requireUser(owner)).professionTaskAt).toBeNull();
@@ -286,13 +371,13 @@ describeWithDatabase("daily supply requests", () => {
   });
 
   it("rolls back a partial delivery when one stack is stored before the guarded update", async () => {
-    const { db, task, input } = await craftingTask();
+    const { db, task, input } = await gatheringTask();
     await db
       .update(userItem)
       .set({ quantity: task.quantity - 2 })
-      .where(eq(userItem.id, "craft-stock"));
+      .where(eq(userItem.id, "stock"));
     await insertUserItems([
-      { id: "extra", userId: owner, itemId: "craft", quantity: 3 },
+      { id: "extra", userId: owner, itemId: "herb", quantity: 3 },
     ]);
     const client = beforeTransaction(db, async () => {
       await db
@@ -304,17 +389,17 @@ describeWithDatabase("daily supply requests", () => {
     expect((await caller.submitSupplyRequest(input)).success).toBe(false);
     expect(await requireUser(owner)).toMatchObject({
       money: 1000,
-      craftingExperience: 0,
+      gatheringExperience: 10,
       seichiSilver: 0,
       professionTaskAt: null,
     });
     expect(
-      (await db.query.userItem.findFirst({ where: eq(userItem.id, "craft-stock") }))
+      (await db.query.userItem.findFirst({ where: eq(userItem.id, "stock") }))
         ?.quantity,
     ).toBe(task.quantity - 2);
   });
 
-  it("uses accessible gathering quests and preserves the target after a promotion", async () => {
+  const gatheringTask = async () => {
     const db = await getTestDatabase();
     const caller = await callerFor(occupationRouter, owner);
     const getTask = () => caller.getProfessionTask({ occupation: "GATHERING" });
@@ -336,6 +421,24 @@ describeWithDatabase("daily supply requests", () => {
     await db.update(quest).set({ gatheringRank: "D RANK" });
     const { task, owned } = await getTask();
     if (!task) throw new Error("Missing gathering task");
+    return {
+      db,
+      caller,
+      getTask,
+      task,
+      owned,
+      input: {
+        taskDay: task.day,
+        itemId: task.itemId,
+        occupation: task.occupation,
+        quantity: task.quantity,
+        experience: task.experience,
+        auctionMaxPrice: task.auctionMaxPrice,
+      },
+    };
+  };
+  it("uses accessible gathering quests and preserves the target after a promotion", async () => {
+    const { db, getTask, task, owned } = await gatheringTask();
     expect(task.itemId).toBe("herb");
     expect(task.quantity).toBeGreaterThanOrEqual(50);
     expect(task.quantity).toBeLessThanOrEqual(100);
