@@ -1,7 +1,6 @@
 import { Container, GlProgram, WebGLRenderer } from "pixi.js";
 import { setGameSceneVisible } from "@/libs/gameSceneVisibility";
 import { createSceneAssets } from "@/libs/rendering/assets";
-import { premultipliedClearColor } from "@/libs/rendering/color";
 import {
   renderingFrames as frames,
   MAX_FRAME_RATE,
@@ -10,7 +9,7 @@ import {
 import { releaseRenderer, takeParkedRenderer } from "@/libs/rendering/rendererPool";
 import { createRendererQuality } from "@/libs/rendering/rendererQuality";
 import { baseRenderResolution } from "@/libs/rendering/renderQuality";
-import { observeRenderer, type RendererSurface } from "@/libs/rendering/telemetry";
+import { observeRenderer } from "@/libs/rendering/telemetry";
 import { readRenderQuality } from "@/libs/visualEffects";
 
 // Keep sub-texel UV offsets through sprite interpolation; Pixi falls back when highp is unavailable.
@@ -25,72 +24,49 @@ GlProgram.defaultOptions.preferredFragmentPrecision = "highp";
  */
 export const createGameRenderer = async (options: {
   /** Labels this renderer in failure reports and frame metrics. */
-  surface: RendererSurface;
+  surface: "globe" | "bloodright";
   mount: HTMLElement;
   signal: AbortSignal;
-  /** Renderer/CSS pixel dimensions at resolution 1; observed mount width is used by default. */
+  /** CSS height for the measured mount width. */
   height: (width: number) => number;
-  width?: number;
-  /**
-   * Fixes the density and disables automatic quality. Scenes otherwise follow the quality
-   * preference (display density capped at 2×, within a pixel budget in auto) and previews
-   * keep display density; logical coordinates stay in CSS pixels.
-   */
-  resolution?: number;
+  /** A solid RGB background, or a transparent canvas when omitted. */
   background?: number;
-  backgroundAlpha?: number;
   touchAction?: "none" | "auto";
   onError: (error: unknown) => void;
 }) => {
   const { mount, signal } = options;
-  const backgroundAlpha =
-    options.backgroundAlpha ?? (options.background === undefined ? 0 : 1);
-  // Previews are incidental to their page, so its decoration keeps running around them.
-  const isScene = !options.surface.endsWith("-preview");
-  const isTouch = matchMedia("(pointer: coarse)").matches;
-  const quality = readRenderQuality();
-  /** Scenes follow the quality preference; previews and explicit resolutions keep their density. */
-  const baseResolution = (width: number, height: number) =>
-    options.resolution ??
-    baseRenderResolution({
-      quality: isScene ? quality : "high",
-      width,
-      height,
-      devicePixelRatio: window.devicePixelRatio || 1,
-      isTouch,
-    });
-  // The context's backbuffer is transparent exactly when the background is.
-  const isAlpha = backgroundAlpha < 1;
-  const parked = isScene ? takeParkedRenderer(isAlpha) : null;
+  const mountWidth = () => Math.max(1, mount.clientWidth);
+  const isAlpha = options.background === undefined;
+  const parked = takeParkedRenderer(isAlpha);
   const renderer = parked ?? new WebGLRenderer();
-  /** Parks a healthy scene renderer for the next scene; previews' callers restyle their canvas. */
-  const release = (isReusable: boolean) => {
-    if (isScene) releaseRenderer(renderer, isAlpha, isReusable);
-    else renderer.destroy({ removeView: true });
-  };
+  const release = (isReusable: boolean) =>
+    releaseRenderer(renderer, isAlpha, isReusable);
   try {
-    const width = Math.max(1, options.width ?? mount.clientWidth);
+    const width = mountWidth();
     const height = options.height(width);
     const settings = {
       width,
       height,
       preferWebGLVersion: 1,
       // Bound color-buffer cost while preserving artwork detail on dense mobile displays.
-      resolution: baseResolution(width, height),
+      resolution: baseRenderResolution({
+        quality: readRenderQuality(),
+        width,
+        height,
+        devicePixelRatio: window.devicePixelRatio || 1,
+        isTouch: matchMedia("(pointer: coarse)").matches,
+      }),
       autoDensity: true,
       antialias: false,
-      background: premultipliedClearColor(
-        options.background ?? 0x000000,
-        backgroundAlpha,
-      ),
-      backgroundAlpha,
+      background: options.background ?? 0x000000,
+      backgroundAlpha: isAlpha ? 0 : 1,
       powerPreference: "low-power",
       preserveDrawingBuffer: false,
     } as const;
     if (parked) {
       parked.resize(settings.width, settings.height, settings.resolution);
       parked.background.color = settings.background;
-      parked.background.alpha = backgroundAlpha;
+      parked.background.alpha = settings.backgroundAlpha;
     } else await renderer.init(settings);
   } catch (error) {
     // Teardown throws on a partly built renderer; the initialization error stays the cause.
@@ -120,15 +96,13 @@ export const createGameRenderer = async (options: {
   const canvas = renderer.canvas as HTMLCanvasElement;
   canvas.style.display = "block";
   canvas.style.width = "100%";
-  canvas.style.imageRendering = options.resolution !== undefined ? "pixelated" : "";
   canvas.style.touchAction = options.touchAction ?? "none";
   mount.appendChild(canvas);
   const qualityController = createRendererQuality({
     surface: options.surface,
     renderer,
     telemetry,
-    isScene,
-    resolution: options.resolution,
+    isScene: true,
     isPaused: () => paused || disposed,
     isVisible: () => visible,
     resize: (width, height, resolution) => {
@@ -259,14 +233,14 @@ export const createGameRenderer = async (options: {
   const updateQuality = qualityController.update;
   const observer = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting ?? true;
-    if (isScene) setGameSceneVisible(canvas, visible);
+    setGameSceneVisible(canvas, visible);
     // Settings describe the reductions on scenes the player can see.
     updateQuality();
     updateSubscription();
   });
   observer.observe(canvas);
   const resizeObserver = new ResizeObserver(() => {
-    const width = Math.max(1, options.width ?? mount.clientWidth);
+    const width = mountWidth();
     const height = options.height(width);
     if (width === renderer.width && height === renderer.height) return;
     updateQuality(true, width, height);
@@ -365,7 +339,7 @@ export const createGameRenderer = async (options: {
       paused = value;
       if (!paused) {
         // Resizing clears the retained buffer, so re-measure only when its host resumes.
-        const width = Math.max(1, options.width ?? mount.clientWidth);
+        const width = mountWidth();
         updateQuality(true, width, options.height(width));
       }
       invalidate();

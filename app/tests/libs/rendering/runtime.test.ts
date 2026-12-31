@@ -7,7 +7,6 @@ import { sessionRenderQuality } from "@/libs/rendering/renderQuality";
 import type { GameFrame } from "@/libs/rendering/runtime";
 import { createGameRenderer } from "@/libs/rendering/runtime";
 import { farmPlotAt, farmPlotPosition } from "@/libs/rendering/scenes/farmLayout";
-import type { RendererSurface } from "@/libs/rendering/telemetry";
 import {
   readVisualSettingsKey,
   setRenderQuality,
@@ -36,7 +35,7 @@ describe("renderer initialization failure", () => {
     })) as unknown as typeof matchMedia;
     try {
       const start = createGameRenderer({
-        surface: "travel",
+        surface: "globe",
         mount: document.createElement("div"),
         signal: new AbortController().signal,
         height: () => 100,
@@ -160,10 +159,11 @@ describe("renderer context loss", () => {
       .mockImplementation(() => {});
     const resize = resizeRenderer();
     const render = vi.spyOn(WebGLRenderer.prototype, "render");
-    const create = async (surface: RendererSurface = "travel") => {
+    const create = async (surface: "globe" | "bloodright" = "globe") => {
       const mount = document.createElement("div");
       const game = await createGameRenderer({
         surface,
+        background: surface === "bloodright" ? 0 : undefined,
         mount,
         signal: new window.AbortController().signal,
         height,
@@ -206,11 +206,12 @@ describe("renderer context loss", () => {
       disconnect() {}
     } as never;
     let height = 100;
+    const mount = document.createElement("div");
+    Object.defineProperty(mount, "clientWidth", { value: 100 });
     const game = await createGameRenderer({
-      surface: "character-preview",
-      mount: document.createElement("div"),
+      surface: "globe",
+      mount,
       signal: new window.AbortController().signal,
-      width: 100,
       height: () => height,
       onError: vi.fn(),
     });
@@ -312,17 +313,12 @@ describe("renderer context loss", () => {
     expect(destroy).not.toHaveBeenCalled();
   });
 
-  it("hands a parked renderer to a scene of another surface", async () => {
-    const { game, canvas, init, destroy, create } = await start(vi.fn());
-    game.dispose();
-    const combat = await create("combat");
-    expect(init).toHaveBeenCalledTimes(1);
-    expect(combat.game.canvas).toBe(canvas);
-    combat.game.dispose();
-    const travel = await create("travel");
-    expect(init).toHaveBeenCalledTimes(1);
-    expect(travel.game.canvas).toBe(canvas);
-    expect(destroy).not.toHaveBeenCalled();
+  it("refits a collapsed mount once its width becomes available", async () => {
+    const { mount, init, resize, notifyResize } = await start(vi.fn());
+    expect(init).toHaveBeenCalledWith(expect.objectContaining({ width: 1 }));
+    Object.defineProperty(mount, "clientWidth", { value: 320 });
+    notifyResize();
+    expect(resize).toHaveBeenCalledWith(320, 100, 1);
   });
 
   it("does not hand a parked renderer to a scene that loaded a display type after it initialized", async () => {
@@ -335,50 +331,48 @@ describe("renderer context loss", () => {
     }
     extensions.add(LatePipe);
     try {
-      const combat = await create("combat");
+      const second = await create();
       expect(destroy).toHaveBeenCalledTimes(1);
       expect(init).toHaveBeenCalledTimes(2);
-      expect(combat.game.canvas).not.toBe(canvas);
-      combat.game.dispose();
+      expect(second.game.canvas).not.toBe(canvas);
+      second.game.dispose();
       // The replacement has every pipe, so the next scene reuses it.
-      const travel = await create("travel");
+      const third = await create();
       expect(init).toHaveBeenCalledTimes(2);
-      expect(travel.game.canvas).toBe(combat.game.canvas);
+      expect(third.game.canvas).toBe(second.game.canvas);
     } finally {
       extensions.remove(LatePipe);
     }
   });
 
-  it("destroys a parked renderer when a scene needs another context type", async () => {
-    const { game, canvas, init, destroy } = await start(vi.fn());
+  it("keeps transparent globe and opaque Bloodright contexts separate", async () => {
+    const { game, canvas, init, destroy, create } = await start(vi.fn());
+    expect(init).toHaveBeenCalledWith(expect.objectContaining({ backgroundAlpha: 0 }));
     game.dispose();
-    const opaque = await createGameRenderer({
-      surface: "combat",
-      mount: document.createElement("div"),
-      signal: new window.AbortController().signal,
-      height: () => 100,
-      background: 0,
-      backgroundAlpha: 1,
-      onError: vi.fn(),
-    });
-    games.push(opaque);
+    const opaque = await create("bloodright");
     expect(destroy).toHaveBeenCalledTimes(1);
     expect(init).toHaveBeenCalledTimes(2);
-    expect(opaque.canvas).not.toBe(canvas);
+    expect(init).toHaveBeenLastCalledWith(
+      expect.objectContaining({ backgroundAlpha: 1 }),
+    );
+    expect(opaque.game.canvas).not.toBe(canvas);
+    opaque.game.dispose();
+    const next = await create("bloodright");
+    expect(next.game.canvas).toBe(opaque.game.canvas);
+    expect(init).toHaveBeenCalledTimes(2);
   });
 
-  for (const surface of ["combat", "travel"] as const) {
-    it(`destroys a cancelled combat renderer while a ${surface} scene holds one`, async () => {
+  for (const surface of ["bloodright", "globe"] as const) {
+    it(`destroys a cancelled Bloodright renderer while a ${surface} scene holds one`, async () => {
       const { game: initial, destroy, init, create } = await start(vi.fn());
       initial.dispose();
       const cancelled = new window.AbortController();
       const first = createGameRenderer({
-        surface: "combat",
+        surface: "bloodright",
         mount: document.createElement("div"),
         signal: cancelled.signal,
         height: () => 100,
         background: 0,
-        backgroundAlpha: 1,
         onError: vi.fn(),
       });
       // An opaque scene discards the initial transparent renderer.
@@ -407,16 +401,6 @@ describe("renderer context loss", () => {
     expect(destroy).toHaveBeenCalledTimes(1);
     await create();
     expect(init).toHaveBeenCalledTimes(2);
-  });
-
-  it("never parks a preview renderer, whose canvas its caller restyles", async () => {
-    const { init, destroy, create } = await start(vi.fn());
-    const preview = await create("battlefield-preview");
-    expect(init).toHaveBeenCalledTimes(2);
-    preview.game.dispose();
-    expect(destroy).toHaveBeenCalledTimes(1);
-    await create("battlefield-preview");
-    expect(init).toHaveBeenCalledTimes(3);
   });
 
   it("does not reuse a renderer that failed a frame or lost its context", async () => {
@@ -757,12 +741,12 @@ describe("renderer context loss", () => {
       }),
     );
     expect(game.visualEffects.localLights).toBe(true);
-    expect(sessionRenderQuality.get("travel")?.settings).toBe(readVisualSettingsKey());
+    expect(sessionRenderQuality.get("globe")?.settings).toBe(readVisualSettingsKey());
   });
 
   it("measures again when another tab changed settings while no scene was mounted", async () => {
     Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
-    sessionRenderQuality.set("travel", {
+    sessionRenderQuality.set("globe", {
       level: { resolution: 2, disabled: [] },
       patience: 5,
       resolutionFloor: 2,

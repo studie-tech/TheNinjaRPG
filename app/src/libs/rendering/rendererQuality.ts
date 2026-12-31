@@ -43,7 +43,6 @@ export const createRendererQuality = (options: {
   telemetry: Pick<ReturnType<typeof observeRenderer>, "quality" | "isSoftware">;
   isScene: boolean;
   adaptWorldDetail?: boolean;
-  resolution?: number;
   isPaused: () => boolean;
   isVisible: () => boolean;
   resize: (width: number, height: number, resolution: number) => void;
@@ -62,7 +61,6 @@ export const createRendererQuality = (options: {
   let detail = worldDetails(quality, choices, constrained);
   const usesWorldResolution = isScene || options.surface === "sector-preview";
   const baseResolution = (width: number, height: number) => {
-    if (options.resolution !== undefined) return options.resolution;
     const devicePixelRatio = window.devicePixelRatio || 1;
     const density =
       usesWorldResolution && choices.resolution
@@ -81,8 +79,7 @@ export const createRendererQuality = (options: {
   /** Stored preferences less the effects automatic quality has switched off. */
   const visualEffects = { ...storedEffects };
   let chosenEffects = readChosenVisualEffects();
-  const adapts = () =>
-    isScene && options.resolution === undefined && quality === "auto";
+  const adapts = () => isScene && quality === "auto";
   const remembered = sessionRenderQuality.get(options.surface);
   /**
    * Reductions shown to buy no speed on this surface (a slow display, scene work on the CPU):
