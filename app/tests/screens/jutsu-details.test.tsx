@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { flushRadixFocus } from "../setup/browserGlobals";
 import { makeTag } from "../setup/combat";
 import { deferred } from "../setup/deferred";
@@ -121,6 +128,58 @@ describe("the way through the jutsu", () => {
     expect(shown()).toBe("Gale");
     swipe(90, 10);
     expect(shown()).toBe("Mend");
+  });
+
+  it("closes when a finger pulls it down far or fast enough, only as a sheet", async () => {
+    await show();
+    const pull = async (
+      way: number,
+      { ms = 1000, bottom = window.innerHeight, scrolled = 0, sideways = 0 } = {},
+    ) => {
+      const panel = await openTile("Mend");
+      const name = panel.querySelector("h2")!;
+      Object.defineProperty(panel, "offsetHeight", { value: 600, configurable: true });
+      panel.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+      const body = name.closest<HTMLElement>(".overflow-y-auto")!;
+      body.scrollTop = scrolled;
+      const at = (type: string, y: number, timeStamp: number) => {
+        const touch = { clientX: 200 + (y ? sideways : 0), clientY: 200 + y };
+        const event = createEvent[type as "touchStart"](name, {
+          touches: type === "touchEnd" ? [] : [touch],
+          changedTouches: [touch],
+        });
+        Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        fireEvent(name, event);
+      };
+      at("touchStart", 0, 1);
+      at("touchMove", way / 2, ms / 2);
+      at("touchMove", way, ms);
+      const moved = panel.style.transform;
+      at("touchEnd", way, 1 + ms);
+      const isClosed = !shown();
+      const left = panel.style.transform;
+      if (!isClosed) {
+        press("Close", panel);
+        await waitFor(() => expect(shown()).toBeUndefined());
+      }
+      return { isClosed, moved, left };
+    };
+    expect(await pull(200)).toMatchObject({
+      isClosed: true,
+      moved: "translateY(200px)",
+    });
+    expect(await pull(60, { ms: 80 })).toMatchObject({ isClosed: true });
+    // Let go early, it goes back up.
+    expect(await pull(60)).toEqual({
+      isClosed: false,
+      moved: "translateY(60px)",
+      left: "",
+    });
+    const stays = { isClosed: false, moved: "", left: "" };
+    expect(await pull(200, { bottom: window.innerHeight - 100 })).toEqual(stays);
+    expect(await pull(200, { scrolled: 30 })).toEqual(stays);
+    expect(await pull(200, { sideways: 300 })).toMatchObject({ isClosed: false });
+    expect(await pull(-200)).toEqual(stays);
   });
 
   it("remembers the place of a jutsu that was equipped meanwhile", async () => {

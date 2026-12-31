@@ -114,14 +114,15 @@ export function JutsuTile({
             </span>
           )}
         </span>
-        <span className="text-scaled-13/16 mt-[6px] line-clamp-2 font-bold break-words">
-          {jutsu.name}
-        </span>
+        {/* Above the name, whose one or two lines would leave it at uneven heights. */}
         {(trainTime || lock) && (
-          <span className="text-muted-foreground text-scaled-12/16 mt-[1px] block truncate">
+          <span className="text-muted-foreground text-scaled-12/16 mt-[5px] -mb-[4px] block truncate tracking-tight">
             {trainTime ?? lock?.short}
           </span>
         )}
+        <span className="text-scaled-13/16 mt-[6px] line-clamp-2 font-bold break-words">
+          {jutsu.name}
+        </span>
       </button>
     </TileMenu>
   );

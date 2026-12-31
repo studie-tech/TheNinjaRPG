@@ -14,11 +14,13 @@ import {
   useJutsuTrainingOffer,
 } from "@/hooks/useJutsuTrainingOffer";
 import type { OpenedJutsu } from "@/hooks/useOpenedJutsu";
+import { isAtBottomEdge, useSheetPull } from "@/hooks/useSheetPull";
 import { WINDOW } from "@/layout/items/controls";
 import type { JutsuDetailsAction } from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuDetails } from "@/layout/jutsus/JutsuDetails";
 import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
+import { SheetHandle } from "@/layout/SheetHandle";
 import { findJutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
@@ -28,8 +30,8 @@ import { isFocusLost, isTyping, openOverlays } from "@/utils/dom";
 /**
  * The opened jutsu in a dialog over the window, at the bottom edge on phones. It has the same
  * height for every jutsu, and the row at its top stays as the player goes from one to the
- * next: with its buttons, the arrow keys or a sideways swipe. Also in place while the jutsu is
- * still being read, or could not be.
+ * next: with its buttons, the arrow keys or a sideways swipe. On phones a pull down closes it.
+ * Also in place while the jutsu is still being read, or could not be.
  */
 export function JutsuOpenDetails({
   opened,
@@ -78,6 +80,7 @@ export function JutsuOpenDetails({
 
   /** Where a finger went down on the text. */
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
+  const pull = useSheetPull({ canPull: isAtBottomEdge, onClose: close });
   const isFavorite = !!openId && !!favorites.favoriteJutsuIds?.includes(openId);
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
@@ -98,15 +101,19 @@ export function JutsuOpenDetails({
         }}
         // The focus goes back to the jutsu, which may stand elsewhere by then.
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onTouchStart={({ touches, target, currentTarget }) => {
+        onTouchStart={(event) => {
+          pull.onTouchStart?.(event);
+          const { touches, target, currentTarget } = event;
           const touch = touches[0];
           swipeRef.current =
             touch && touches.length === 1 && currentTarget.contains(target as Node)
               ? { x: touch.clientX, y: touch.clientY }
               : null;
         }}
-        onTouchEnd={({ changedTouches }) => {
-          const touch = changedTouches[0];
+        onTouchMove={pull.onTouchMove}
+        onTouchEnd={(event) => {
+          pull.onTouchEnd?.(event);
+          const touch = event.changedTouches[0];
           const start = swipeRef.current;
           swipeRef.current = null;
           if (!start || !touch) return;
@@ -114,24 +121,29 @@ export function JutsuOpenDetails({
           if (Math.abs(x) < SWIPE_PX || Math.abs(x) < 2 * Math.abs(y)) return;
           steps.go(x > 0 ? -1 : 1);
         }}
-        onTouchCancel={() => {
+        onTouchCancel={(event) => {
+          pull.onTouchCancel?.(event);
           swipeRef.current = null;
         }}
       >
-        <div className="flex shrink-0 items-center px-[8px] pt-[8px]">
-          {steps.count > 1 && (
-            <>
-              <TopButton aria-label="Previous jutsu" onClick={() => steps.go(-1)}>
-                <ChevronLeft className="h-[24px] w-[24px]" aria-hidden />
-              </TopButton>
-              <TopButton aria-label="Next jutsu" onClick={() => steps.go(1)}>
-                <ChevronRight className="h-[24px] w-[24px]" aria-hidden />
-              </TopButton>
-            </>
-          )}
+        <SheetHandle className="sm:hidden" />
+        {/* Both sides keep their width, so the place between them never moves. */}
+        <div className="grid shrink-0 grid-cols-[88px_minmax(0,1fr)_88px] items-center px-[8px] pt-[8px]">
+          <div className="flex">
+            {steps.count > 1 && (
+              <>
+                <TopButton aria-label="Previous jutsu" onClick={() => steps.go(-1)}>
+                  <ChevronLeft className="h-[24px] w-[24px]" aria-hidden />
+                </TopButton>
+                <TopButton aria-label="Next jutsu" onClick={() => steps.go(1)}>
+                  <ChevronRight className="h-[24px] w-[24px]" aria-hidden />
+                </TopButton>
+              </>
+            )}
+          </div>
           <p
             aria-live="polite"
-            className="text-muted-foreground text-scaled-13/17 min-w-0 flex-1 text-center tabular-nums"
+            className="text-muted-foreground text-scaled-13/17 text-center tabular-nums"
           >
             {steps.count > 1 && (
               <>
@@ -141,32 +153,34 @@ export function JutsuOpenDetails({
               </>
             )}
           </p>
-          {jutsu && canFavoriteJutsu(jutsu) && (
+          <div className="flex justify-end">
+            {jutsu && canFavoriteJutsu(jutsu) && (
+              <TopButton
+                aria-label="Favorite"
+                aria-pressed={isFavorite}
+                aria-busy={favorites.isSaving}
+                aria-disabled={favorites.isSaving}
+                disabled={!favorites.favoriteJutsuIds}
+                onClick={() => favorites.toggleFavorite(jutsu.id)}
+                className="aria-disabled:cursor-default aria-disabled:opacity-50"
+              >
+                <Star
+                  className={cn(
+                    "h-[20px] w-[20px]",
+                    isFavorite && "fill-amber-400 text-amber-700 dark:text-amber-400",
+                  )}
+                  aria-hidden
+                />
+              </TopButton>
+            )}
             <TopButton
-              aria-label="Favorite"
-              aria-pressed={isFavorite}
-              aria-busy={favorites.isSaving}
-              aria-disabled={favorites.isSaving}
-              disabled={!favorites.favoriteJutsuIds}
-              onClick={() => favorites.toggleFavorite(jutsu.id)}
-              className="aria-disabled:cursor-default aria-disabled:opacity-50"
+              id={getCloseButtonId(details.lesson, openId)}
+              aria-label="Close"
+              onClick={close}
             >
-              <Star
-                className={cn(
-                  "h-[20px] w-[20px]",
-                  isFavorite && "fill-amber-400 text-amber-700 dark:text-amber-400",
-                )}
-                aria-hidden
-              />
+              <X className="h-[24px] w-[24px]" aria-hidden />
             </TopButton>
-          )}
-          <TopButton
-            id={getCloseButtonId(details.lesson, openId)}
-            aria-label="Close"
-            onClick={close}
-          >
-            <X className="h-[24px] w-[24px]" aria-hidden />
-          </TopButton>
+          </div>
         </div>
         {jutsu ? (
           <OpenJutsu

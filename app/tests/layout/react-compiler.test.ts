@@ -131,6 +131,7 @@ const targets = [
   ["hooks/useLearnableJutsu.ts", ["useLearnableJutsu"]],
   ["hooks/useOpenedJutsu.ts", ["useOpenedJutsu"]],
   ["hooks/useJutsuSteps.ts", ["useJutsuSteps"]],
+  ["hooks/useSheetPull.ts", ["useSheetPull"]],
   ["layout/jutsus/JutsuList.tsx", ["JutsuList"]],
   ["layout/jutsus/JutsuTile.tsx", ["JutsuTile"]],
   ["layout/jutsus/JutsuStrips.tsx", ["JutsuCategoryStrip"]],
