@@ -2,13 +2,23 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import alea from "alea";
 import sharp from "sharp";
-import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import { boundsOverlap, worldSpriteBounds } from "@/libs/rendering/visibility";
+import {
+  insideStructure,
+  planWorldSettlement,
+  STRUCTURE_CLEARANCE,
+  structureFootprint,
+} from "@/libs/rendering/world3d/structureLayout";
+import { WORLD_HEX_RADIUS } from "@/libs/rendering/world3d/terrain";
 import {
   WORLD_ASSET_SOURCES,
   worldAssetSource,
 } from "@/libs/rendering/worldAssetSources";
-import { WORLD_STRUCTURE_ART } from "@/libs/rendering/worldStructures";
+import {
+  resolveWorldStructure,
+  WORLD_STRUCTURE_ANCHOR_Y,
+  WORLD_STRUCTURE_ART,
+} from "@/libs/rendering/worldStructures";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import {
   createGenericStructure,
@@ -116,43 +126,54 @@ describe("canonical village plots", () => {
       mergeTerrainSpecs([]),
       null,
     );
-    const sprites = sectorSpriteDescriptions({
-      grid,
-      map,
-      structures,
-      wall: null,
-      lightLayout: true,
-      decorations: new Map(),
+    it(`keeps ${layout.name} service entrances clear of neighbouring buildings`, () => {
+      const { sites } = planWorldSettlement(grid, structures, map, null);
+      expect(sites).toHaveLength(structures.length);
+      for (const site of sites) {
+        expect(site.definition).toBeDefined();
+        const footprint = structureFootprint(site.point, site.definition!, site.yaw);
+        for (const other of sites) {
+          if (other === site) continue;
+          expect(
+            insideStructure(
+              footprint,
+              other.point.x,
+              other.point.z,
+              WORLD_HEX_RADIUS + STRUCTURE_CLEARANCE,
+            ),
+          ).toBeFalse();
+        }
+      }
     });
-    const pairs = sprites
-      .flatMap((a, index) =>
-        sprites.slice(index + 1).map((b) => ({
-          a,
-          b,
-          ab: worldSpriteBounds({
-            x: a.x,
-            y: a.y,
-            width: (a.size * a.frame!.width) / a.frame!.height,
-            height: a.size,
-            anchorX: 0.5,
-            anchorY: a.anchorY!,
-            rotation: 0,
-          }),
-          bb: worldSpriteBounds({
-            x: b.x,
-            y: b.y,
-            width: (b.size * b.frame!.width) / b.frame!.height,
-            height: b.size,
-            anchorX: 0.5,
-            anchorY: b.anchorY!,
-            rotation: 0,
-          }),
-        })),
-      )
-      .filter(({ ab, bb }) => boundsOverlap(ab, bb));
 
+    const sprites = structures.map((structure) => {
+      const tile = grid.getHex({ col: structure.longitude, row: structure.latitude })!;
+      const art = resolveWorldStructure(structure.image, structure.route)!;
+      const size = tile.height * art.height;
+      const bounds = worldSpriteBounds({
+        x: tile.x,
+        y: tile.y,
+        width: (size * art.frame.width) / art.frame.height,
+        height: size,
+        anchorX: 0.5,
+        anchorY: WORLD_STRUCTURE_ANCHOR_Y,
+        rotation: 0,
+      });
+      return {
+        route: structure.route,
+        image: art.filepath,
+        frame: art.frame,
+        size,
+        bounds,
+      };
+    });
+    const pairs = sprites.flatMap((a, index) =>
+      sprites
+        .slice(index + 1)
+        .filter((b) => boundsOverlap(a.bounds, b.bounds))
+        .map((b) => ({ a, b, ab: a.bounds, bb: b.bounds })),
+    );
     it(`keeps ${layout.name} building envelopes from substantially obscuring each other`, () => {
-      expect(sprites).toHaveLength(structures.length);
       for (const { a, b, ab, bb } of pairs) {
         const overlap =
           Math.max(0, Math.min(ab.maxX, bb.maxX) - Math.max(ab.minX, bb.minX)) *
@@ -198,7 +219,7 @@ describe("canonical village plots", () => {
             ) {
               const isOpaque = (sprite: typeof a, bounds: typeof ab) => {
                 const { data, info } = images.get(sprite.image)!,
-                  frame = sprite.frame!;
+                  frame = sprite.frame;
                 const u = Math.floor(
                   ((x - bounds.minX) / (bounds.maxX - bounds.minX)) * frame.width,
                 );
@@ -210,10 +231,7 @@ describe("canonical village plots", () => {
           const overlap =
             (covered * step * step) /
             Math.min((ab.maxX - ab.minX) * a.size, (bb.maxX - bb.minX) * b.size);
-          const names = [a.id, b.id]
-            .map((id) => structures.find((structure) => structure.id === id)!.route)
-            .join(" / ");
-          expect(overlap, names).toBeLessThan(0.005);
+          expect(overlap, `${a.route} / ${b.route}`).toBeLessThan(0.005);
         }
       },
     );

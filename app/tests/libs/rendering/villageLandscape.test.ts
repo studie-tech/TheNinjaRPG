@@ -124,8 +124,8 @@ describe("village landscape", () => {
     expect(descriptions.some((sprite) => sprite.id === "on-path")).toBe(false);
     expect(descriptions.some((sprite) => sprite.id === "beside-path")).toBe(true);
   });
-  it("uses inset tower stairs consistently for artwork and its road landing", () => {
-    const { grid, map, structures } = town();
+  it("places the road landing at the inset tower stairs", () => {
+    const { grid, structures } = town();
     const tile = grid.getHex({ col: 2, row: 4 })!;
     const tower = {
       ...structures[0]!,
@@ -142,17 +142,10 @@ describe("village landscape", () => {
       height,
       resolveWorldStructure(tower.image, tower.route)!,
     );
-    const art = sectorSpriteDescriptions({
-      grid,
-      map,
-      structures: [tower],
-      wall: null,
-      lightLayout: false,
-      decorations: DECORATION_ASSETS_BY_KEY,
-    });
-    expect(
-      art.find((sprite) => sprite.structureId === tower.id)?.entrance,
-    ).toMatchObject(entrance);
+    const roads = planVillageLandscape(grid, [tower, structures[1]!], null);
+    const [x, y] = getWorldForecourtPoint(entrance, 0, tile.height * 0.7);
+    const landing = grid.pointToHex({ x, y })!;
+    expect(roads.has(`${landing.col},${landing.row}`)).toBeTrue();
     expect(entrance.x).toBeLessThan(getWorldStructureEntrance(tile, height).x);
     expect(entrance.y).toBeGreaterThan(getWorldStructureEntrance(tile, height).y);
   });

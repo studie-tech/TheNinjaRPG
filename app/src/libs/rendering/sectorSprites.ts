@@ -23,7 +23,6 @@ import {
   getWorldForecourtBounds,
   getWorldStructureEntrance,
   resolveWorldStructure,
-  WORLD_STRUCTURE_ANCHOR_Y,
 } from "@/libs/rendering/worldStructures";
 import {
   DECORATION_ASSETS_BY_KEY,
@@ -88,14 +87,13 @@ export const sectorSpriteDescriptions = (options: {
         }),
       ])
     : new Set<string>();
-  for (const object of map.objects) {
-    if (!object.assetKey) continue;
-    const tile = grid.getHex({ col: object.x, row: object.y });
-    if (!tile) continue;
-    const h = tile.height;
-    if (object.type === "decoration") {
+  if (!lightLayout) {
+    for (const object of map.objects) {
+      if (object.type !== "decoration" || !object.assetKey) continue;
+      const tile = grid.getHex({ col: object.x, row: object.y });
+      if (!tile) continue;
+      const h = tile.height;
       if (
-        lightLayout ||
         tile.hasStructure ||
         occupied.has(`${object.x},${object.y}`) ||
         clearance.has(`${object.x},${object.y}`)
@@ -219,20 +217,6 @@ export const sectorSpriteDescriptions = (options: {
           }),
         );
       }
-    } else {
-      const isBuilding = object.type === "structure" || object.type === "landmark";
-      const size = h * (isBuilding ? 2.4 : 1.2);
-      const y = tile.y + h / 8;
-      sprites.push({
-        id: object.id,
-        kind: object.type,
-        image: object.assetKey,
-        size,
-        x: tile.x,
-        y,
-        // Depth follows the building base while its image remains centered.
-        groundY: y - (isBuilding ? size * (BUILDING_BASE_ANCHOR_Y - 0.5) : 0),
-      });
     }
   }
   if (!lightLayout && options.roads) {
@@ -295,44 +279,29 @@ export const sectorSpriteDescriptions = (options: {
     });
   }
   const courts: WorldBounds[] = [];
-  const campuses = new Set<string>();
-  for (const structure of structures) {
-    if (structure.hasPage === 0) continue;
-    const tile = grid.getHex({ col: structure.longitude, row: structure.latitude });
-    if (!tile) continue;
-    const art = resolveWorldStructure(
-      structure.image,
-      structure.route,
-      structure.worldArt,
-    );
-    // Co-located stock services share one campus; their destination actions remain independent.
-    const campus = `${structure.longitude},${structure.latitude}`;
-    if (art && campuses.has(campus)) continue;
-    if (art) campuses.add(campus);
-    const height = tile.height * (art?.height ?? 3);
-    const entrance = art
-      ? {
-          ...getWorldStructureEntrance(tile, height, art),
+  if (!lightLayout) {
+    // Co-located stock services share one forecourt. The native structure layout owns their models and destinations.
+    const campuses = new Set<string>();
+    for (const structure of structures) {
+      if (structure.hasPage === 0) continue;
+      const campus = getSectorTileKey(structure.longitude, structure.latitude);
+      if (campuses.has(campus)) continue;
+      const tile = grid.getHex({ col: structure.longitude, row: structure.latitude });
+      if (!tile) continue;
+      const art = resolveWorldStructure(
+        structure.image,
+        structure.route,
+        structure.worldArt,
+      );
+      if (!art) continue;
+      campuses.add(campus);
+      courts.push(
+        getWorldForecourtBounds(tile.height, {
+          ...getWorldStructureEntrance(tile, tile.height * art.height, art),
           hasPrecinct: !!theme?.shrinePrecinct && structure.route === "/shrine",
-        }
-      : undefined;
-    if (entrance && !lightLayout)
-      courts.push(getWorldForecourtBounds(tile.height, entrance));
-    sprites.push({
-      id: structure.id,
-      kind: "structure",
-      image: art?.filepath ?? structure.image,
-      frame: art?.frame,
-      anchorY: art ? WORLD_STRUCTURE_ANCHOR_Y : undefined,
-      entrance,
-      size: height,
-      x: tile.x,
-      y: art ? tile.y : tile.y + tile.height / 10,
-      groundY:
-        entrance?.y ??
-        tile.y + tile.height / 10 - height * (BUILDING_BASE_ANCHOR_Y - 0.5),
-      structureId: structure.id,
-    });
+        }),
+      );
+    }
   }
   for (const entries of groupMapLocations(placed)) {
     const location = entries[0];
@@ -769,8 +738,6 @@ export type WorldSpriteDescription = {
   image: string;
   /** The source image and atlas rectangle identify the scenery model. */
   frame?: { x: number; y: number; width: number; height: number };
-  /** Known stair contact for a short decorative approach; never changes navigation. */
-  entrance?: ReturnType<typeof getWorldStructureEntrance> & { hasPrecinct: boolean };
   x: number;
   y: number;
   size: number;
@@ -781,6 +748,5 @@ export type WorldSpriteDescription = {
   small?: boolean;
   /** Rotation about the vertical axis, in radians. */
   rotation?: number;
-  structureId?: string;
   locationId?: string;
 };

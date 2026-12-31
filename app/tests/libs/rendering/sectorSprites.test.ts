@@ -4,6 +4,7 @@ import { createHexGrid } from "@/libs/hexgrid";
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import scenery from "@/libs/rendering/world3d/scenery.json";
 import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+import { worldStructureLayout } from "@/libs/rendering/world3d/structureLayout";
 import { resolveWorldDecoration } from "@/libs/rendering/worldArt";
 import { WORLD_STRUCTURE_ART } from "@/libs/rendering/worldStructures";
 import {
@@ -15,8 +16,12 @@ import {
   createShrineStructure,
 } from "@/libs/sector-map/structures";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
-import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import {
+  type NormalizedSectorMap,
+  SECTOR_MAP_OBJECT_TYPES,
+} from "@/libs/sector-map/types";
 import type { MapLocation } from "@/validators/mapLocation";
+import { sectorMap } from "../../setup/sectorMap";
 
 const grid = {
   getHex: ({ col, row }: { col: number; row: number }) => {
@@ -182,35 +187,17 @@ describe("sector scenery recipes", () => {
     });
     expect(sprite.frame).toBeUndefined();
   });
-  it("places a synthetic wilderness shrine with its artwork and forecourt", () => {
-    const structure = createShrineStructure(
+  it("places a synthetic wilderness shrine only in the native structure layout", () => {
+    const structure = createShrineStructure(sectorMap(12, 12), 1);
+    expect(worldStructureLayout([structure], grid)).toMatchObject([
       {
-        formatVersion: 1,
-        sector: 90_000,
-        name: "Wilderness",
-        width: 0,
-        height: 0,
-        anchors: [],
-        tiles: [],
-        objects: [],
-        exits: [],
+        structureIds: ["sector-shrine"],
+        definition: { route: "/shrine", sourceImage: structure.image },
       },
-      1,
-    );
-    const art = WORLD_STRUCTURE_ART["akikaze/shrine"]!;
-    const sprite = descriptions([], [], [], [structure])[0]!;
-    expect(sprite).toMatchObject({
-      id: "sector-shrine",
-      structureId: "sector-shrine",
-      image: art.filepath,
-      frame: art.frame,
-    });
-    expect(sprite.entrance).toMatchObject({
-      y: sprite.groundY,
-      courtSlope: art.courtSlope,
-    });
+    ]);
+    expect(descriptions([], [], [], [structure])).toEqual([]);
   });
-  it("preserves imported faction artwork and paving outside themed settlements", () => {
+  it("clears one forecourt for imported faction artwork outside themed settlements", () => {
     const art = {
       ...WORLD_STRUCTURE_ART["syndicate/bank"]!,
       sourceImage: "uploaded-faction-bank.webp",
@@ -226,13 +213,36 @@ describe("sector scenery recipes", () => {
       }),
       worldArt: art,
     };
-    const sprite = descriptions([], [], [], [structure])[0]!;
-    expect(sprite.entrance).toMatchObject({
-      y: sprite.groundY,
-      courtSlope: art.courtSlope,
-    });
-    expect(sprite.frame).toEqual(art.frame);
-    expect(sprite.image).toBe(art.filepath);
+    const map = sectorMap(12, 12);
+    const ground = createHexGrid(40, map.width, map.height, { x: 0, y: 0 }).map(
+      (tile) => {
+        tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ground");
+        return tile;
+      },
+    );
+    const draw = (structures: VillageStructure[]) =>
+      sectorSpriteDescriptions({
+        grid: ground,
+        map,
+        structures,
+        roads: new Set(),
+        decorations: new Map(),
+        lightLayout: false,
+        wall: null,
+      });
+    const unknown = { ...structure, id: "unknown", worldArt: null };
+    const townHall = WORLD_STRUCTURE_ART["syndicate/townhall"]!;
+    const shared = {
+      ...unknown,
+      id: "hall",
+      route: townHall.route,
+      image: townHall.sourceImage,
+    };
+    const open = draw([]);
+    const cleared = draw([structure]);
+    expect(draw([unknown])).toEqual(open);
+    expect(cleared.length).toBeLessThan(open.length);
+    expect(draw([unknown, structure, shared])).toEqual(cleared);
   });
   it("uses the active objective's building for co-located objectives", () => {
     const sprites = descriptions([
@@ -336,38 +346,18 @@ describe("sector scenery recipes", () => {
     );
     expect(sprites.map((sprite) => sprite.id)).toEqual(["far-tree", "tree"]);
   });
-  it("orders village buildings at their base without moving their centered artwork", () => {
-    const home = {
-      id: "home",
-      longitude: 3,
-      latitude: 4,
-      image: "home.png",
-      hasPage: 1,
-    } as VillageStructure;
-    const sprite = descriptions([], [], [], [home])[0]!;
-    expect(sprite).toMatchObject({ x: 60, y: 82, size: 60, structureId: "home" });
-    expect(sprite.groundY).toBeCloseTo(61);
-    expect(sprite.anchorY).toBeUndefined();
-  });
-  it.each(["structure", "landmark"])(
-    "orders authored %s art at its base without moving it",
-    (type) => {
-      const sprite = descriptions(
-        [],
-        [],
-        [{ id: type, type, x: 3, y: 4, assetKey: "building.png" }],
-      )[0]!;
-      expect(sprite).toMatchObject({ x: 60, y: 82.5, size: 48 });
-      expect(sprite.groundY).toBeCloseTo(65.7);
-      expect(sprite.anchorY).toBeUndefined();
-    },
-  );
-  it("retains the center contact for other authored object types", () => {
-    const sprite = descriptions(
-      [],
-      [],
-      [{ id: "shrine", type: "shrine", x: 3, y: 4, assetKey: "shrine.png" }],
-    )[0]!;
-    expect(sprite).toMatchObject({ x: 60, y: 82.5, size: 24, groundY: 82.5 });
+  it("ignores authored non-decoration objects while preserving quest locations", () => {
+    const authored = SECTOR_MAP_OBJECT_TYPES.filter(
+      (type) => type !== "decoration",
+    ).map((type) => ({
+      id: type,
+      type,
+      x: 3,
+      y: 4,
+      assetKey: "building.png",
+    }));
+    expect(descriptions([location], [asset], authored)).toEqual(
+      descriptions([location]),
+    );
   });
 });
