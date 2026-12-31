@@ -441,6 +441,39 @@ describe("getStoryObjectiveFocus", () => {
     expect(focus?.countsFor?.progress).toBeUndefined();
   });
 
+  it("prefers the active errand's map button through hand-in and keeps ordinary targets", () => {
+    const saved = tracker(ERRAND, [
+      { id: "e1", selectedNextObjectiveId: "e2", done: true },
+      { id: "e2" },
+    ]);
+    const profile = {
+      ...user(
+        [chapter, errand],
+        [
+          tracker(CHAPTER, [{ id: "d1", selectedNextObjectiveId: "c1", done: true }]),
+          saved,
+        ],
+      ),
+      sector: 42,
+      village: { sector: 42 },
+      isOutlaw: false,
+    } as Parameters<typeof getStoryGuides>[0];
+    const item = {
+      kind: "chapterActive",
+      chapter: BLACKSTEEL_CHAPTERS[0],
+      questId: CHAPTER,
+      navigation: "G3",
+    } as const;
+    const targets = (page: string) =>
+      getStoryGuides(profile, item, page).guidance?.targets;
+    const route = `tutorial-mission-route-${ERRAND}`;
+    expect(targets("/travel")).toEqual([route, "tutorial-objective-marker"]);
+    expect(targets("/village")).not.toContain(route);
+    saved.goals[1]!.done = true;
+    expect(targets("/travel")).toEqual([route, `logbook-entry-${ERRAND}`]);
+    expect(targets("/village")).toEqual([`logbook-entry-${ERRAND}`]);
+  });
+
   it("leaves a finished errand to its claim", () => {
     const focus = getStoryObjectiveFocus(
       user(

@@ -35,6 +35,7 @@ import type { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import { showMutationToast } from "@/libs/toast";
 import {
   getTutorialStepPath,
+  missionRouteTargetId,
   TUTORIAL_MAP_POINTER_CLEARANCE_PX,
 } from "@/libs/tutorial";
 import { getScrollBehavior } from "@/utils/dom";
@@ -495,6 +496,22 @@ const activeChapterCard = (
       ({counted.value}/{counted.target})
     </span>
   );
+  if (pointedId === missionRouteTargetId(focus.questId))
+    return {
+      ...base,
+      id: `${base.id}-route-${focus.questId}-${focus.objective.id}`,
+      leads: true,
+      lead: (
+        <p className="text-base leading-relaxed">
+          <b>{focus.questName}</b>
+          {count}
+          {focus.isClaimable
+            ? " is done. Return to your contact for the reward."
+            : " · Go to your next stop or start the task if you’re already there."}
+        </p>
+      ),
+      action: "Tap the map pin button.",
+    };
   if (focus.isClaimable)
     return {
       ...base,

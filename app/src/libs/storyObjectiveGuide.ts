@@ -14,6 +14,7 @@ import {
 import type { StoryDockItem } from "@/libs/storyGuidance";
 import {
   COLLAPSED_TARGET_ACTIONS,
+  missionRouteTargetId,
   TUTORIAL_OBJECTIVE_MARKER_ID,
 } from "@/libs/tutorial";
 import {
@@ -239,7 +240,23 @@ export const getStoryGuides = (
     : depth.points === "light" && way?.elementIds.includes("tutorial-Global")
       ? [...way.elementIds, "tutorial-global-map"]
       : (way?.elementIds ?? focus.guide?.targets ?? []);
-  return { ...guides, guidance: { focus, depth, way, targets } };
+  // Prefer this assignment's route button when the map offers one, including for hand-in.
+  // Ordinary errands and hideouts still use the objective marker or the logbook.
+  const onMissionMap =
+    pathname === "/travel" &&
+    focus.countsFor &&
+    (focus.guide?.page === "/travel" || focus.isClaimable);
+  return {
+    ...guides,
+    guidance: {
+      focus,
+      depth,
+      way,
+      targets: onMissionMap
+        ? [missionRouteTargetId(focus.questId), ...targets]
+        : targets,
+    },
+  };
 };
 
 /**

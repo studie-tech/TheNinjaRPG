@@ -61,6 +61,7 @@ import {
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
+import { missionRouteTargetId } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
@@ -922,6 +923,7 @@ function MissionDialogue({
       <button
         type="button"
         data-map-hud=""
+        id={quest && missionRouteTargetId(quest.id)}
         disabled={missingPost && !canBrief}
         ref={world || stage ? undefined : revealConversation}
         className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 scroll-mb-4 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"

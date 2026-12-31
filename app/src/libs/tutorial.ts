@@ -113,6 +113,10 @@ export const TUTORIAL_COMBAT_TILE_ID = "tutorial-combat-tile";
 /** The hex on the sector map around the viewer's quest objective marker. */
 export const TUTORIAL_OBJECTIVE_MARKER_ID = "tutorial-objective-marker";
 
+/** A mission's map button can guide the player even when its destination is out of view. */
+export const missionRouteTargetId = (questId: string) =>
+  `tutorial-mission-route-${questId}`;
+
 /**
  * The pup's sector. Mirrors the `defeat_opponents` objective of the live
  * "Getting Started" quest; the sector lives in quest content, so it is not

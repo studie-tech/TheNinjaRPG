@@ -217,6 +217,7 @@ it.each(["mission", "errand"] as const)(
     const briefing = render(<MissionEncounter active {...props} />);
     // The farm instructor sent the player home. Sector now shows this assignment's prompt.
     const openPrompt = (button: HTMLElement) => {
+      expect(button.id).toBe(`tutorial-mission-route-${quest.id}`);
       const store = getDefaultStore();
       store.set(missionFocusAtom, "farm");
       const selections: (string | undefined)[] = [];
