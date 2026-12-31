@@ -7,7 +7,7 @@ import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import { cn } from "@/libs/shadui";
 
 /**
- * The words in the action bar's first row: how many places are taken, the question while a
+ * The words in the loadout's first row: how many places are taken, the question while a
  * place is chosen, or what became of a change or a training.
  */
 export function JutsuBarStatus({
@@ -18,26 +18,14 @@ export function JutsuBarStatus({
   targets,
 }: {
   loadout: JutsuLoadoutControl;
-  /** Why the last change was not made, unless the details told it. */
-  refusal: JutsuLoadoutControl["refusal"];
-  /** What came of the last training, unless the details told it. */
-  outcome: JutsuTraining["outcome"];
   /** The jutsu a place is being chosen for. */
   chosen: UserJutsuWithRelations | undefined;
   /** The jutsu in the slots. */
   targets: UserJutsuWithRelations[];
-}) {
+} & JutsuNewsProps) {
   const { equipped, maxEquip } = loadout;
-  if (refusal)
-    return (
-      <p
-        role="alert"
-        className="text-scaled-13/16 font-semibold text-red-900 dark:text-red-300"
-      >
-        {refusal.message}
-      </p>
-    );
-  if (outcome && !chosen) return <TrainingOutcome outcome={outcome} />;
+  if (refusal || (outcome && !chosen))
+    return <JutsuNews refusal={refusal} outcome={outcome} />;
   return (
     <StatusText isQuestion={!!chosen}>
       {chosen
@@ -49,35 +37,30 @@ export function JutsuBarStatus({
   );
 }
 
-/** The foot of a window without a loadout: a rim, and what became of a training. */
-export function JutsuTrainingFoot({ outcome }: { outcome: JutsuTraining["outcome"] }) {
-  return (
-    <div className="shrink-0 px-[12px] py-[4px]">
-      {outcome && (
-        <div className="py-[5px]">
-          <TrainingOutcome outcome={outcome} />
-        </div>
-      )}
-    </div>
+/**
+ * What came of a change of the loadout or of a training, for where the loadout with its own
+ * words is not in view; nothing while there is nothing to tell.
+ */
+export function JutsuNews({ refusal, outcome }: JutsuNewsProps) {
+  if (refusal) return <Refusal>{refusal.message}</Refusal>;
+  if (!outcome) return null;
+  return outcome.success ? (
+    // The window's own status line speaks it.
+    <p aria-hidden className="text-scaled-13/16">
+      {outcome.message}
+    </p>
+  ) : (
+    <Refusal>{outcome.message}</Refusal>
   );
 }
 
-function TrainingOutcome({
-  outcome: { success, message },
-}: {
-  outcome: NonNullable<JutsuTraining["outcome"]>;
-}) {
-  return success ? (
-    // The window's own status line speaks it.
-    <p aria-hidden className="text-scaled-13/16 line-clamp-2">
-      {message}
-    </p>
-  ) : (
+function Refusal({ children }: { children: React.ReactNode }) {
+  return (
     <p
       role="alert"
-      className="text-scaled-13/16 line-clamp-2 font-semibold text-red-900 dark:text-red-300"
+      className="text-scaled-13/16 font-semibold text-red-900 dark:text-red-300"
     >
-      {message}
+      {children}
     </p>
   );
 }
@@ -93,13 +76,20 @@ function StatusText({
     <p
       aria-live="polite"
       className={cn(
-        "text-scaled-13/16 line-clamp-2 tabular-nums",
+        "text-scaled-13/16 @max-[600px]:text-scaled-16/20 line-clamp-2 tabular-nums @max-[600px]:font-bold",
         isQuestion ? "text-success font-semibold" : "dark:text-current/80",
       )}
     >
       {children}
     </p>
   );
+}
+
+interface JutsuNewsProps {
+  /** Why the last change was not made, unless the details told it. */
+  refusal: JutsuLoadoutControl["refusal"];
+  /** What came of the last training, unless the details told it. */
+  outcome: JutsuTraining["outcome"];
 }
 
 /** The question the slots answer, or that none of them can. */

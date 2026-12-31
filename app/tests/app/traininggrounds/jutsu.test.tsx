@@ -5,6 +5,7 @@ import {
   answers,
   callsOf,
   closeMyJutsu,
+  details,
   listed,
   NARROW,
   openMyJutsu,
@@ -45,8 +46,8 @@ it.each([660, NARROW])(
     await waitFor(() =>
       expect(listed()).toEqual([
         ["In your loadout", "quake", "fireball"],
-        ["Favorites", "gale"],
-        ["Below level 20", "mend"],
+        ["Gets stronger", "gale"],
+        ["Stays the same", "mend"],
       ]),
     );
     const box = screen.getByRole("main", { name: "Jutsu" });
@@ -54,14 +55,17 @@ it.each([660, NARROW])(
     expect(within(box).getByText("Nothing in training")).toBeTruthy();
     // Being here is enough to start, so nothing asks where the player is.
     press(/^Gale, /, within(box).getByRole("region", { name: "Jutsu list" }));
+    const gale = details("Gale")!;
     expect(
-      within(box).getByRole<HTMLButtonElement>("button", { name: /^Train to level 6/ })
+      within(gale).getByRole<HTMLButtonElement>("button", { name: /^Train to level 6/ })
         .disabled,
     ).toBe(false);
     expect(callsOf("jutsu.getAll")).toEqual([]);
     // It is for training alone: nothing about the loadout, in the menu as in the details.
-    for (const name of ["Owned", "Equip"])
-      expect(within(box).queryByRole("button", { name })).toBeNull();
+    expect(within(gale).queryByRole("button", { name: "Equip" })).toBeNull();
+    press("Close", gale);
+    await waitFor(() => expect(details("Gale")).toBeFalsy());
+    expect(within(box).queryByRole("button", { name: "Owned" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Equipped jutsu" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Battle hotkeys" })).toBeNull();
     fireEvent.contextMenu(within(box).getByRole("button", { name: /^Quake, level/ }));

@@ -58,6 +58,19 @@ export const isTyping = () => {
   );
 };
 
+/**
+ * Whether no control has the keyboard. Then the page has it, or an open dialog as a whole,
+ * which takes it over from a control that goes away inside.
+ */
+export const isFocusLost = () => {
+  const active = document.activeElement;
+  return (
+    !active ||
+    active === document.body ||
+    active.matches('[role=dialog][tabindex="-1"]')
+  );
+};
+
 /** Whether a menu or dialog is open over the page, which can stand in a dialog itself. */
 export const isOverlayOpen = () => openOverlays().length > 0;
 

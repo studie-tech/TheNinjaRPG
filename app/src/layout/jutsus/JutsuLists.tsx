@@ -110,6 +110,8 @@ export function JutsuLists({
         isUpdating={isUpdating}
         serverNow={training.serverNow}
         locks={locks}
+        isUnusableShown={view.isUnusableShown}
+        onUnusableToggle={view.toggleUnusable}
         hasEquippedMatch={hasEquippedMatch}
       />
     );

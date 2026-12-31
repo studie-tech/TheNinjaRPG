@@ -1743,11 +1743,11 @@ describe("creatures", () => {
   it("have their own stats at the caster's level, and not the caster's", () => {
     const row = rowOf(tag, "EMPTY_GROUND");
     expect(fillJutsuSentence(row)).toBe("Summons an ally with 40% of its own stats");
-    expect(row.notes).toEqual([
-      "500 health",
-      "At your level",
-      "This round and the next 2",
-    ]);
+    expect(row.notes).toEqual(["500 health", "This round and the next 2"]);
+    expect(row.ally).toEqual({ isCopy: false, health: "500", stays: "2 rounds" });
+    expect(row.facts).toContain("It has your level and acts on its own");
+    const piloted = rowOf({ ...tag, playerControlled: true }, "EMPTY_GROUND");
+    expect(piloted.facts).toContain("It has your level, and you control it");
     const statsOf = (level: number, stats: number) => {
       const creature = creatureOf(call(tag, level, stats));
       expect(creature?.maxHealth).toBe(500);
@@ -1763,6 +1763,10 @@ describe("creatures", () => {
     expect(fillJutsuSentence(rowOf(clone, "EMPTY_GROUND"))).toBe(
       "Creates a clone with 40% of your stats",
     );
+    expect(rowOf(clone, "EMPTY_GROUND").ally).toEqual({
+      isCopy: true,
+      stays: "2 rounds",
+    });
     const [attacker, defender] = fighters();
     const caster = { ...attacker, offence: 5000, defence: 1000, level: 50 };
     const battle = makeBattle([caster, defender] as BattleUserState[]);

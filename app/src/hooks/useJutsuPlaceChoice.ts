@@ -4,22 +4,32 @@ import type { RefObject } from "react";
 import { useEffect, useState } from "react";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
+import { findJutsuControl, isVisible } from "@/hooks/useOpenedJutsu";
 import type { JutsuLoadoutChange } from "@/validators/jutsu";
 
 /**
- * Choosing a place in the loadout without dragging: the opened jutsu waits while the slots
- * ask which one it replaces or changes places with. The choice belongs to that jutsu, its
- * loadout and whether it was equipped; once one of them is different it is over.
+ * Choosing a place in the loadout without dragging: the slots ask which one a jutsu replaces
+ * or changes places with, after its details have made room for them. The choice belongs to
+ * that jutsu, its loadout and whether it was equipped; once one of them is different, or the
+ * details of a jutsu are open again, it is over.
  */
 export const useJutsuPlaceChoice = ({
   rootRef,
+  userJutsus,
+  openId,
   openRow,
   loadout,
+  onStart,
 }: {
   rootRef: RefObject<HTMLElement | null>;
+  userJutsus: UserJutsuWithRelations[] | undefined;
   /** The jutsu whose details are open. */
+  openId: string | null;
+  /** The same one while it is owned. */
   openRow: UserJutsuWithRelations | undefined;
   loadout: JutsuLoadoutControl;
+  /** Closes the details, which cover the slots. */
+  onStart: () => void;
 }) => {
   const [asked, setAsked] = useState<Asked | null>(null);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
@@ -33,29 +43,30 @@ export const useJutsuPlaceChoice = ({
         (room === "free" &&
           !!row &&
           !!loadout.preview({ type: "place", jutsuId: row.jutsuId })?.refusal?.isLimit);
-  const canAsk = canAskFor(openRow);
+  const row = userJutsus?.find((entry) => entry.jutsuId === asked?.jutsuId);
   const isAsking =
     !!asked &&
-    canAsk &&
-    asked.jutsuId === openRow?.jutsuId &&
-    asked.isEquipped === openRow.equipped &&
+    !openId &&
+    canAskFor(row) &&
+    asked.isEquipped === row?.equipped &&
     asked.loadoutId === loadoutId;
   if (asked && !isAsking) setAsked(null);
   const jutsuId = isAsking ? asked.jutsuId : null;
 
-  /** Asks for the opened jutsu, or for one that opens with the same press. */
-  const start = (row = openRow) => {
-    if (!row || !canAskFor(row) || loadout.isChanging) return;
+  /** Asks for the opened jutsu, or for another one of the player's. */
+  const start = (wanted = openRow) => {
+    if (!wanted || !canAskFor(wanted) || loadout.isChanging) return;
     loadout.clearRefusal();
     setFocus(null);
-    setAsked({ jutsuId: row.jutsuId, isEquipped: row.equipped, loadoutId });
+    setAsked({ jutsuId: wanted.jutsuId, isEquipped: wanted.equipped, loadoutId });
+    onStart();
   };
   const end = () => setAsked(null);
-  /** Ends the choice for the player, who goes on where it began. */
+  /** Ends the choice for the player, who goes on with the jutsu it was for. */
   const cancel = () => {
     end();
     loadout.clearRefusal();
-    if (jutsuId) setFocus({ on: "starter" });
+    if (jutsuId) setFocus({ on: "jutsu", jutsuId });
   };
   const choose = async (change: JutsuLoadoutChange) => {
     if (loadout.isChanging) return;
@@ -64,9 +75,10 @@ export const useJutsuPlaceChoice = ({
     end();
     // The change shows before its answer and takes the pressed slot away. The answer can move
     // the slots once more.
-    const placed = { on: "slot", jutsuId: change.jutsuId } as const;
-    setFocus(placed);
-    setFocus((await loadout.submit(change)) ? { ...placed } : { on: "starter" });
+    const { jutsuId } = change;
+    setFocus({ on: "slot", jutsuId });
+    const isPlaced = await loadout.submit(change);
+    setFocus({ on: isPlaced ? "slot" : "jutsu", jutsuId });
   };
 
   useEffect(() => {
@@ -88,12 +100,15 @@ export const useJutsuPlaceChoice = ({
       setFocus(null);
       return;
     }
-    const controls = root.querySelectorAll<HTMLElement>(
-      focus.on === "slot" ? "[data-jutsu-slot]" : "[data-jutsu-choice-start]",
-    );
-    const control = [...controls].find(
-      (entry) => focus.on === "starter" || entry.dataset.jutsuSlot === focus.jutsuId,
-    );
+    const { on, jutsuId } = focus;
+    const control =
+      (on === "slot"
+        ? [...root.querySelectorAll<HTMLElement>("[data-jutsu-slot]")].find(
+            (slot) => slot.dataset.jutsuSlot === jutsuId && isVisible(slot),
+          )
+        : findJutsuControl(root, { jutsuId, from: "tile" })) ??
+      // The sheet with the slots is closed again, so this stands for them.
+      root.querySelector<HTMLElement>("[data-jutsu-loadout-line]");
     if (!control) return;
     control.focus({ preventScroll: true });
     setFocus(null);
@@ -101,9 +116,9 @@ export const useJutsuPlaceChoice = ({
 
   return {
     /** The jutsu a place is being chosen for. */
-    row: isAsking ? openRow : undefined,
+    row: isAsking ? row : undefined,
     /** The opened jutsu can ask for a place. */
-    canAsk,
+    canAsk: canAskFor(openRow),
     canAskFor,
     start,
     cancel,
@@ -116,5 +131,5 @@ export type JutsuPlaceChoice = ReturnType<typeof useJutsuPlaceChoice>;
 
 type Asked = { jutsuId: string; isEquipped: boolean; loadoutId: string | undefined };
 
-/** The button the choice began with, or the new slot of the placed jutsu. */
-type FocusRequest = { on: "starter" } | { on: "slot"; jutsuId: string };
+/** The new slot of the placed jutsu, or wherever the jutsu stands. */
+type FocusRequest = { on: "slot" | "jutsu"; jutsuId: string };

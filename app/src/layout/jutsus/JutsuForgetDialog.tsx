@@ -26,7 +26,13 @@ export function JutsuForgetDialog({
       triggerAsChild
       disabled={isDisabled}
       startsOpen={startsOpen}
-      button={<CardActionButton icon={Trash2} label="Forget" />}
+      button={
+        <CardActionButton
+          icon={Trash2}
+          label="Forget"
+          className="text-red-800 hover:text-red-800 dark:text-red-400 dark:hover:text-red-400"
+        />
+      }
       tone="destructive"
       proceed_label="Forget jutsu"
       proceed_loading_label="Forgetting"

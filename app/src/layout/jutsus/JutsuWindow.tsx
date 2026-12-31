@@ -17,6 +17,7 @@ import type { JutsuListView, JutsuMode } from "@/hooks/useJutsuListView";
 import { useJutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import { useJutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
 import { useJutsuSections } from "@/hooks/useJutsuSections";
+import { useJutsuSteps } from "@/hooks/useJutsuSteps";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
 import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
@@ -27,29 +28,30 @@ import { useHotkeyAssignment } from "@/layout/HotkeyControls";
 import { FRAME_SURFACE } from "@/layout/items/controls";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import { JutsuActionBar } from "@/layout/jutsus/JutsuActionBar";
-import { JutsuTrainingFoot } from "@/layout/jutsus/JutsuBarStatus";
+import { JutsuNews } from "@/layout/jutsus/JutsuBarStatus";
 import {
   type JutsuDetailsAction,
   type JutsuMenu,
   JutsuMenuEntries,
 } from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuDragFollower, JutsuListDrop } from "@/layout/jutsus/JutsuDragFollower";
-import { JutsuFilterWindow } from "@/layout/jutsus/JutsuFilterWindow";
+import { JutsuFilterPopover } from "@/layout/jutsus/JutsuFilterPopover";
 import { JutsuHeader, useJutsuSearch } from "@/layout/jutsus/JutsuHeader";
 import { JutsuHoverSummary } from "@/layout/jutsus/JutsuHoverSummary";
 import { JutsuLists } from "@/layout/jutsus/JutsuLists";
 import { JutsuLoadoutMenu } from "@/layout/jutsus/JutsuLoadoutMenu";
 import {
-  getJutsuLock,
-  JutsuOpenDetails,
-  JutsuUnreadDetails,
-} from "@/layout/jutsus/JutsuOpenDetails";
+  JutsuLoadoutLine,
+  JutsuLoadoutSheet,
+  JutsuSheetBackground,
+} from "@/layout/jutsus/JutsuLoadoutSheet";
+import { getJutsuLock, JutsuOpenDetails } from "@/layout/jutsus/JutsuOpenDetails";
 import { JutsuQueueRow } from "@/layout/jutsus/JutsuQueueRow";
-import { JutsuCategoryStrip, JutsuGroupStrip } from "@/layout/jutsus/JutsuStrips";
+import { JutsuCategoryStrip } from "@/layout/jutsus/JutsuStrips";
 import { JutsuTrainingChip } from "@/layout/jutsus/JutsuTrainingChip";
 import type { JutsuTransferHistory } from "@/layout/jutsus/JutsuTransferDialog";
 import { compareByLoadoutOrder } from "@/libs/jutsu";
-import { type JutsuLocks, NO_JUTSU_LOCKS } from "@/libs/jutsuRequirements";
+import type { JutsuLocks } from "@/libs/jutsuRequirements";
 import { matchesJutsuListFilter } from "@/libs/jutsuSections";
 import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
@@ -58,10 +60,10 @@ import { isOverlayOpen, isTyping } from "@/utils/dom";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 
 /**
- * The player's jutsu in one framed window: the three lists in the header, categories at the
- * sides, the scrolling list with the details of the opened jutsu beside it, and the loadout
- * at the foot. Narrow windows show the details over the list. Training and changes of the
- * loadout wait for each other, as a newly learned jutsu is equipped at once; of what came of
+ * The player's jutsu in one framed window: the three lists in the header, categories beside
+ * the scrolling list, and under the owned ones the loadout, which narrow windows keep in a
+ * sheet behind one line. The details of a jutsu are a dialog over it. Training and changes of
+ * the loadout wait for each other, as a newly learned jutsu is equipped at once; of what came of
  * them only the last is told.
  */
 export function JutsuWindow({
@@ -89,13 +91,18 @@ export function JutsuWindow({
 }: JutsuWindowProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const filterToolRef = useRef<HTMLButtonElement>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isSelectingLoadout, setIsSelectingLoadout] = useState(false);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
+  /** The player opened the sheet with the loadout. */
+  const [isSheetAsked, setIsSheetAsked] = useState(false);
+  const isNarrow = useIsNarrow(rootRef);
 
   const { mode, category, group } = view;
+  // The lists to train and to learn from are for training alone.
+  const showsLoadout = hasLoadout && mode === "owned";
+  const hasSheet = showsLoadout && isNarrow;
+  if (isSheetAsked && !hasSheet) setIsSheetAsked(false);
   const { serverNow } = queue;
   // Hidden content is only for its editors, like in battle.
   const canSeeHidden = canChangeContent(getContentRole(userData));
@@ -130,7 +137,6 @@ export function JutsuWindow({
   const opened = useOpenedJutsu({
     rootRef,
     listRef,
-    headingRef,
     userJutsus,
     catalogue: learnable.jutsus,
     onOpen: () => {
@@ -140,7 +146,7 @@ export function JutsuWindow({
       actions.clearFeedback();
     },
   });
-  const { openId, row: openRow, uncoverList } = opened;
+  const { openId, row: openRow } = opened;
   const training: JutsuTraining = {
     ...queue,
     start: async (jutsuId, levels) => {
@@ -174,14 +180,28 @@ export function JutsuWindow({
   const setKeyOf = ({ jutsuId, jutsu }: UserJutsuWithRelations) =>
     assignHotkey({ id: jutsuId, name: jutsu.name, kind: "jutsu" });
 
-  const choice = useJutsuPlaceChoice({ rootRef, openRow, loadout });
+  const choice = useJutsuPlaceChoice({
+    rootRef,
+    userJutsus,
+    openId,
+    openRow,
+    loadout,
+    onStart: () => {
+      setIsSheetAsked(false);
+      if (openId) opened.closeOnly(openId);
+    },
+  });
+  const isSheetOpen = hasSheet && (isSheetAsked || !!choice.row);
+  const closeSheet = () => {
+    setIsSheetAsked(false);
+    if (choice.row) choice.cancel();
+  };
 
-  // The details explain what was refused about their jutsu, except while a place is chosen,
-  // when the player looks at the bar.
+  // The details explain what was refused about their jutsu.
   const toldId = userJutsus && opened.jutsu?.id;
   const refusal = useUntold(
     loadout.refusal,
-    !choice.row && !!toldId && loadout.refusal?.change.jutsuId === toldId,
+    !!toldId && loadout.refusal?.change.jutsuId === toldId,
   );
   const outcome = useUntold(
     queue.outcome,
@@ -196,7 +216,7 @@ export function JutsuWindow({
       const row = userJutsus?.find((entry) => entry.jutsuId === jutsuId);
       // One taken out of the loadout meanwhile has no slot to be dragged from any more.
       const isThere = !!row && (from === "tile" || row.equipped);
-      return hasLoadout && loadout.isReady && !isBusy && isThere;
+      return showsLoadout && loadout.isReady && !isBusy && isThere;
     },
     onStart: choice.end,
     onDrop: (change) => void loadout.submit(change),
@@ -213,7 +233,7 @@ export function JutsuWindow({
         jutsu={jutsu}
         userJutsu={userJutsu}
         lock={locks?.get(jutsu.id)}
-        hasLoadout={hasLoadout}
+        hasLoadout={showsLoadout}
         isOpen={openId === jutsu.id}
         hotkey={hotkeys.byAction[jutsu.id]?.toUpperCase()}
         loadout={loadout}
@@ -225,10 +245,7 @@ export function JutsuWindow({
         canChangePlace={!!userJutsu && choice.canAskFor(userJutsu)}
         onOpen={() => opened.show(jutsu.id, from)}
         onArrange={(type) => void loadout.submit({ type, jutsuId: jutsu.id })}
-        onAskPlace={() => {
-          opened.show(jutsu.id, from);
-          choice.start(userJutsu);
-        }}
+        onAskPlace={() => choice.start(userJutsu)}
         onSetKey={() => userJutsu && setKeyOf(userJutsu)}
         onAction={(action) => {
           opened.show(jutsu.id, from);
@@ -262,19 +279,33 @@ export function JutsuWindow({
   const hasEquippedMatch =
     mode === "owned" &&
     !!visibleRows?.some(({ jutsu }) =>
-      matchesJutsuListFilter(jutsu, view.listFilter, {
-        favoriteJutsuIds,
-        locks: locks ?? NO_JUTSU_LOCKS,
-      }),
+      matchesJutsuListFilter(jutsu, view.listFilter, { favoriteJutsuIds }),
     );
+  /** The equipped jutsu the player may see, in the order of their places. */
+  const slotted = (loadout.equipped ?? [])
+    .filter(isVisible)
+    .sort(compareByLoadoutOrder(loadout.shownJutsuIds));
   // What the filters choose from. The catalogue is read page by page, so it is not counted.
   const unfiltered = useJutsuSections({
     ...listed,
     rows: userJutsus?.filter(isVisible),
     filter: UNFILTERED,
   });
+  const steps = useJutsuSteps({
+    opened,
+    listedIds: [...sections.owned, ...sections.train, ...sections.learn]
+      // Folded away there is nothing to go on to.
+      .filter(
+        ({ key }, _index, all) =>
+          key !== "unavailable" || view.isUnusableShown || all.length === 1,
+      )
+      .flatMap(({ rows }) => rows.map(({ jutsuId }) => jutsuId)),
+    slotIds: slotted.map(({ jutsuId }) => jutsuId),
+    hasMore: mode === "learn" && learnable.hasMore,
+    readMore: learnable.isReadingMore ? undefined : () => void learnable.readMore(),
+  });
   const changeMode = (next: JutsuMode) => {
-    uncoverList();
+    choice.end();
     view.setMode(next);
   };
 
@@ -293,19 +324,18 @@ export function JutsuWindow({
       search.close();
     else if (isTyping()) return false;
     else if (choice.row) choice.cancel();
-    else if (openId) opened.close();
+    else if (isSheetAsked) closeSheet();
     else if (isSearching) search.close();
     else return false;
     return true;
   });
 
-  useFocusKeeper({ rootRef, listRef, headingRef });
+  useFocusKeeper({ rootRef, listRef });
 
   // The loadout menu and the running training share one place in the page's title row, so
   // both are there or here together and the title row shares out its width once.
-  const isNarrow = useIsNarrow(rootRef);
   const titlePlace = (isNarrow && givenPlace) || null;
-  const loadoutSelector = hasLoadout && (
+  const loadoutSelector = showsLoadout && (
     <JutsuLoadoutSelector
       variant="dropdown"
       size="large"
@@ -324,27 +354,19 @@ export function JutsuWindow({
       id="tutorial-jutsu-queue"
       training={training}
       openId={openId}
-      onOpen={(jutsuId) => opened.open(jutsuId, "queue")}
+      onOpen={(jutsuId) => opened.show(jutsuId, "queue")}
       isBusy={isBusy}
     />
   );
-  const chipLook = {
-    training: queue,
-    isNarrow: !!titlePlace,
-    hasWords: !!titlePlace || !search.isSearching,
-  };
-  // Away from the grounds nothing lists the queue, so the chip itself unfolds it.
-  const chip = view.canTrain ? (
-    <JutsuTrainingChip
-      {...chipLook}
-      // In Train the queue itself carries it.
-      id={mode === "train" ? undefined : "tutorial-jutsu-queue"}
-      onClick={() => changeMode("train")}
-    />
-  ) : (
+  // Away from the grounds there is no Train tab with the queue, so a chip unfolds it.
+  const chip = !view.canTrain && (
     <Popover open={isQueueOpen} onOpenChange={setIsQueueOpen}>
       <PopoverTrigger asChild>
-        <JutsuTrainingChip {...chipLook} />
+        <JutsuTrainingChip
+          training={queue}
+          isNarrow={!!titlePlace}
+          hasWords={!!titlePlace || !search.isSearching}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="end"
@@ -364,11 +386,16 @@ export function JutsuWindow({
       </PopoverContent>
     </Popover>
   );
-  const modes = MODES.filter(({ value }) => view.modes.includes(value)).map((entry) =>
-    entry.value === "learn" && mode !== "learn" && lesson.isLearning
-      ? { ...entry, id: "tutorial-jutsu-learn" }
-      : entry,
-  );
+  const modes = MODES.filter(({ value }) => view.modes.includes(value)).map((entry) => {
+    if (entry.value === mode) return entry;
+    if (entry.value === "learn" && lesson.isLearning)
+      return { ...entry, id: "tutorial-jutsu-learn" };
+    // In Train the queue itself carries it; from the other lists the tab leads there.
+    const isTraining = !!queue.running || queue.waiting.length > 0;
+    return entry.value === "train" && isTraining
+      ? { ...entry, id: "tutorial-jutsu-queue" }
+      : entry;
+  });
 
   const openJutsu = opened.jutsu;
   const openLock =
@@ -385,161 +412,146 @@ export function JutsuWindow({
             // high as the screen, up to where the list shows five rows of tiles. Shorter
             // screens scroll the page instead of the list alone. The sector layout shows pages
             // in a dialog, which leaves some 200px less.
-            "flex h-[clamp(540px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
+            "relative flex h-[clamp(540px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
             FRAME_SURFACE,
           )}
         >
-          <JutsuHeader
-            modes={modes}
-            view={view}
-            search={search}
-            chip={titlePlace ? null : chip}
-            filterToolRef={filterToolRef}
-            onMode={changeMode}
-            onSearch={uncoverList}
-            onFilter={() => {
-              uncoverList();
-              setIsFilterOpen(true);
-            }}
-          />
-
-          {!openId && news && (
-            <div className="bg-card text-card-foreground mx-[8px] mb-[6px] shrink-0 rounded-[10px]">
-              <FeedbackAlert feedback={news} foreground />
-            </div>
-          )}
-
-          <div className="flex min-h-0 flex-1 flex-col @min-[600px]:flex-row">
-            <JutsuCategoryStrip
-              category={category}
-              onChange={(next) => {
-                uncoverList();
-                view.setCategory(next);
-              }}
-            />
-            <div
-              data-jutsu-list-area
-              className={cn(
-                "bg-card text-card-foreground relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px]",
-                openId && "@min-[600px]:mr-[8px]",
-              )}
+          <JutsuSheetBackground isCovered={isSheetOpen}>
+            <JutsuHeader
+              modes={modes}
+              view={view}
+              search={search}
+              chip={titlePlace ? null : chip}
+              isFilterOpen={isFilterOpen}
+              onFilterOpenChange={setIsFilterOpen}
+              onMode={changeMode}
             >
-              {mode === "train" && !isNarrow && queueRow}
-
-              <div className="flex min-h-0 min-w-0 flex-1">
-                <JutsuLists
-                  ref={listRef}
-                  view={view}
-                  queue={isNarrow && queueRow}
-                  sections={sections}
+              {isFilterOpen && (
+                <JutsuFilterPopover
+                  state={view.filter}
+                  group={group}
+                  onGroup={view.setGroup}
+                  jutsus={
+                    mode === "learn"
+                      ? undefined
+                      : [...unfiltered.owned, ...unfiltered.train].flatMap(({ rows }) =>
+                          rows.map(({ jutsu }) => jutsu),
+                        )
+                  }
                   hasEquippedMatch={hasEquippedMatch}
-                  isNothingOwned={!!userJutsus && !userJutsus.some(isVisible)}
-                  isUpdating={isUpdatingList}
-                  readError={readError}
-                  learnable={learnable}
-                  favorites={favorites}
-                  locks={locks}
-                  training={training}
-                  userData={userData}
-                  lessonJutsuId={lesson.isOn ? lesson.jutsuId : undefined}
-                  openId={openId}
-                  onOpen={(jutsuId) => opened.open(jutsuId, "tile")}
-                  menuOf={menuOf("tile")}
-                  onLearn={view.canTrain ? () => changeMode("learn") : undefined}
-                  onClear={view.clearAll}
+                  onClear={view.clearFilters}
+                  shownCount={sections.count}
+                  hasMore={
+                    mode === "learn" && (learnable.hasMore || learnable.isUpdating)
+                  }
                 />
-                {openJutsu && userJutsus ? (
-                  <JutsuOpenDetails
-                    key={`${openJutsu.id}-${asked?.count ?? 0}`}
-                    jutsu={openJutsu}
-                    userJutsu={openRow}
-                    training={training}
-                    trainingAccess={trainingAccess}
-                    access={access}
-                    lesson={lesson}
-                    // Levels given to one the player cannot open would be lost.
-                    userJutsus={userJutsus.filter(isVisible)}
-                    userData={userData}
-                    serverNow={serverNow}
-                    lock={openLock}
-                    favorites={favorites}
-                    loadout={loadout}
-                    isLoadoutUnavailable={isLoadoutUnavailable}
-                    choice={choice}
-                    isTraining={mode !== "owned"}
-                    hasLoadout={hasLoadout}
-                    startsWith={asked?.action}
-                    actions={actions}
-                    usedReskins={reskinnedJutsuIds.length}
-                    hasReskinRecord={reskinnedJutsuIds.includes(openJutsu.id)}
-                    transferHistory={transferHistory}
-                    onSetKey={() => openRow && setKeyOf(openRow)}
-                    onClose={opened.close}
-                    headingRef={headingRef}
-                  />
-                ) : (
-                  openId && <JutsuUnreadDetails opened={opened} lesson={lesson} />
-                )}
-              </div>
-              <JutsuListDrop />
-            </div>
-            {!openId && <JutsuGroupStrip group={group} onChange={view.setGroup} />}
-          </div>
+              )}
+            </JutsuHeader>
 
-          {hasLoadout ? (
-            <JutsuActionBar
-              equipped={(loadout.equipped ?? [])
-                .filter(isVisible)
-                .sort(compareByLoadoutOrder(loadout.shownJutsuIds))}
-              loadout={loadout}
-              refusal={refusal}
-              outcome={outcome}
-              choice={choice}
-              serverNow={serverNow}
-              locks={locks}
-              openId={openId}
-              onOpen={(jutsuId) => opened.open(jutsuId, "slot")}
-              hotkeys={hotkeys.byAction}
-              menuOf={(userJutsu) => menuOf("slot")(userJutsu.jutsu, userJutsu)}
-              loadoutSelector={titlePlace ? undefined : loadoutSelector}
-              menu={
-                <JutsuLoadoutMenu
-                  userData={userData}
-                  equippedCount={loadout.equipped?.length ?? 0}
-                  actions={actions}
-                  isDisabled={isBusy}
-                  canRename={!!titlePlace}
-                  onReplace={clearOutcomes}
-                />
-              }
-            />
-          ) : (
-            <JutsuTrainingFoot outcome={outcome} />
+            {!openId && news && (
+              <div className="bg-card text-card-foreground mx-[8px] mb-[8px] shrink-0 rounded-[10px]">
+                <FeedbackAlert feedback={news} foreground />
+              </div>
+            )}
+
+            {/* The strip, the list and what stands above and below them share their edges. */}
+            <div className="flex min-h-0 flex-1 flex-col @min-[600px]:flex-row @min-[600px]:gap-[8px] @min-[600px]:px-[8px]">
+              <JutsuCategoryStrip category={category} onChange={view.setCategory} />
+              <div
+                data-jutsu-list-area
+                className="bg-card text-card-foreground relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @min-[600px]:rounded-[12px]"
+              >
+                {mode === "train" && !isNarrow && queueRow}
+
+                <div className="flex min-h-0 min-w-0 flex-1">
+                  <JutsuLists
+                    ref={listRef}
+                    view={view}
+                    queue={isNarrow && queueRow}
+                    sections={sections}
+                    hasEquippedMatch={hasEquippedMatch}
+                    isNothingOwned={!!userJutsus && !userJutsus.some(isVisible)}
+                    isUpdating={isUpdatingList}
+                    readError={readError}
+                    learnable={learnable}
+                    favorites={favorites}
+                    locks={locks}
+                    training={training}
+                    userData={userData}
+                    lessonJutsuId={lesson.isOn ? lesson.jutsuId : undefined}
+                    openId={openId}
+                    onOpen={(jutsuId) => opened.show(jutsuId, "tile")}
+                    menuOf={menuOf("tile")}
+                    onLearn={view.canTrain ? () => changeMode("learn") : undefined}
+                    onClear={view.clearAll}
+                  />
+                </div>
+                <JutsuListDrop />
+              </div>
+            </div>
+
+            {!isSheetOpen && (hasSheet || !showsLoadout) && (refusal || outcome) && (
+              <div className="shrink-0 px-[12px] py-[8px]">
+                <JutsuNews refusal={refusal} outcome={outcome} />
+              </div>
+            )}
+            {hasSheet ? (
+              <JutsuLoadoutLine
+                equipped={slotted}
+                count={loadout.equipped?.length}
+                maxEquip={loadout.maxEquip}
+                isOpen={isSheetOpen}
+                onOpen={() => setIsSheetAsked(true)}
+              />
+            ) : (
+              !showsLoadout && (
+                <div aria-hidden className="h-[8px] shrink-0 @max-[600px]:hidden" />
+              )
+            )}
+          </JutsuSheetBackground>
+
+          {showsLoadout && (
+            <JutsuLoadoutSheet
+              isNarrow={isNarrow}
+              isOpen={isSheetOpen}
+              isChoosing={!!choice.row}
+              onClose={closeSheet}
+            >
+              <JutsuActionBar
+                equipped={slotted}
+                loadout={loadout}
+                // A closed sheet leaves the news to the line that opens it.
+                refusal={hasSheet && !isSheetOpen ? null : refusal}
+                outcome={hasSheet && !isSheetOpen ? null : outcome}
+                choice={choice}
+                serverNow={serverNow}
+                locks={locks}
+                openId={openId}
+                onOpen={(jutsuId) => {
+                  setIsSheetAsked(false);
+                  opened.show(jutsuId, "slot");
+                }}
+                hotkeys={hotkeys.byAction}
+                menuOf={(userJutsu) => menuOf("slot")(userJutsu.jutsu, userJutsu)}
+                loadoutSelector={titlePlace ? undefined : loadoutSelector}
+                menu={
+                  <JutsuLoadoutMenu
+                    userData={userData}
+                    equippedCount={loadout.equipped?.length ?? 0}
+                    actions={actions}
+                    isDisabled={isBusy}
+                    canRename={!!titlePlace}
+                    onReplace={clearOutcomes}
+                  />
+                }
+                onClose={hasSheet ? closeSheet : undefined}
+              />
+            </JutsuLoadoutSheet>
           )}
           <p role="status" className="sr-only">
             {queue.outcome?.success ? queue.outcome.message : loadout.done}
           </p>
         </div>
-        {isFilterOpen && (
-          <JutsuFilterWindow
-            state={view.filter}
-            group={group}
-            onGroup={view.setGroup}
-            jutsus={
-              mode === "learn"
-                ? undefined
-                : [...unfiltered.owned, ...unfiltered.train].flatMap(({ rows }) =>
-                    rows.map(({ jutsu }) => jutsu),
-                  )
-            }
-            hasEquippedMatch={hasEquippedMatch}
-            onClear={view.clearFilters}
-            shownCount={sections.count}
-            hasMore={mode === "learn" && (learnable.hasMore || learnable.isUpdating)}
-            onClose={() => setIsFilterOpen(false)}
-            returnFocusRef={filterToolRef}
-          />
-        )}
         {titlePlace &&
           createPortal(
             <>
@@ -561,6 +573,34 @@ export function JutsuWindow({
           }
         />
         <JutsuDragFollower userJutsus={userJutsus} preview={loadout.preview} />
+        {openId && (
+          <JutsuOpenDetails
+            opened={opened}
+            steps={steps}
+            asked={asked}
+            training={training}
+            trainingAccess={trainingAccess}
+            access={access}
+            lesson={lesson}
+            // Levels given to one the player cannot open would be lost.
+            userJutsus={userJutsus?.filter(isVisible) ?? []}
+            userData={userData}
+            serverNow={serverNow}
+            lock={openLock}
+            favorites={favorites}
+            loadout={loadout}
+            isLoadoutUnavailable={isLoadoutUnavailable}
+            canMove={choice.canAsk}
+            isTraining={mode !== "owned"}
+            hasLoadout={showsLoadout}
+            actions={actions}
+            usedReskins={reskinnedJutsuIds.length}
+            hasReskinRecord={reskinnedJutsuIds.includes(openId)}
+            transferHistory={transferHistory}
+            onAskPlace={() => choice.start()}
+            onSetKey={() => openRow && setKeyOf(openRow)}
+          />
+        )}
         {hotkeyDialog}
       </div>
     </TooltipProvider>

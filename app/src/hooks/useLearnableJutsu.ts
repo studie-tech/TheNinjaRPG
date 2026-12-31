@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, type RouterInputs } from "@/app/_trpc/client";
-import type { UserItemWithItem } from "@/drizzle/schema";
 import type { JutsuListView } from "@/hooks/useJutsuListView";
 import { getFilter } from "@/layout/JutsuFiltering";
 import { getJutsuGroupEffectTypes } from "@/libs/jutsuDisplay";
-import { getJutsuLocks } from "@/libs/jutsuRequirements";
 import { uniqueJutsus } from "@/libs/jutsuSections";
 import { availableRanks } from "@/libs/rank";
 import type { UserWithRelations } from "@/routers/profile";
@@ -16,13 +14,10 @@ import type { UserWithRelations } from "@/routers/profile";
 export const useLearnableJutsu = ({
   view,
   userData,
-  userItems,
   priorities,
 }: {
   view: JutsuListView;
   userData: NonNullable<UserWithRelations>;
-  /** Undefined until they are read. */
-  userItems: UserItemWithItem[] | undefined;
   /** What the first page opens with, as it stands now; undefined until it is known. */
   priorities: JutsuPriorities | undefined;
 }) => {
@@ -60,11 +55,6 @@ export const useLearnableJutsu = ({
 
   return {
     jutsus,
-    /** What of it cannot be used now, though it may be learned. */
-    locks:
-      jutsus && userItems
-        ? getJutsuLocks(jutsus, userData, userItems, userData.userSkills)
-        : undefined,
     /** The jutsu shown are those of the filter before. */
     isUpdating: isPlaceholderData || values.name !== debounced.name,
     /** The filter in use has further pages with something to show. */
@@ -98,8 +88,7 @@ const getCatalogueFilter = (
   ...(category === "bloodline" && { jutsuType: ["BLOODLINE" as const] }),
   ...(category !== "all" &&
     category !== "favorites" &&
-    category !== "bloodline" &&
-    category !== "locked" && { classification: category }),
+    category !== "bloodline" && { classification: category }),
   ...getFilter(filter),
 });
 

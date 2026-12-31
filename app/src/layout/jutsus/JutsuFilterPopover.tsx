@@ -3,9 +3,9 @@
 import type { LucideIcon } from "lucide-react";
 import { ChevronDown } from "lucide-react";
 import type React from "react";
-import { type RefObject, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { PopoverClose, PopoverContent } from "@/components/ui/popover";
 import {
   BasicElementName,
   type ElementName,
@@ -20,11 +20,9 @@ import {
   GROUP_TITLE,
   RAISED,
   TRAY,
-  WINDOW,
   WINDOW_BODY,
   WINDOW_FOOT,
 } from "@/layout/items/controls";
-import { WindowHead } from "@/layout/items/WindowHead";
 import {
   type JutsuFilterField,
   JutsuFilterFields,
@@ -41,11 +39,11 @@ import {
 import { cn } from "@/libs/shadui";
 
 /**
- * Every filter of the jutsu list in one window: what players look for most as choices with
- * icons and the number of jutsu behind each, everything else as fields under More. Each
- * choice changes the list at once, and a chosen one clears itself again.
+ * Every filter of the jutsu list, unfolded at its tool: what players look for most as choices
+ * with icons and the number of jutsu behind each, everything else as fields under More. Each
+ * choice changes the list behind it at once, and a chosen one clears itself again.
  */
-export function JutsuFilterWindow({
+export function JutsuFilterPopover({
   state,
   group,
   onGroup,
@@ -54,8 +52,6 @@ export function JutsuFilterWindow({
   shownCount,
   hasMore,
   hasEquippedMatch,
-  onClose,
-  returnFocusRef,
 }: {
   state: JutsuFilteringState;
   group: JutsuEffectGroup | null;
@@ -68,9 +64,6 @@ export function JutsuFilterWindow({
   hasMore: boolean;
   /** Equipped jutsu pass the filters; the list leaves them to the bar. */
   hasEquippedMatch: boolean;
-  onClose: () => void;
-  /** Has the focus again once the window is closed. */
-  returnFocusRef: RefObject<HTMLElement | null>;
 }) {
   const { values, setters } = state.cf;
   const count = (matches: (jutsu: Jutsu) => boolean) => jutsus?.filter(matches).length;
@@ -83,106 +76,103 @@ export function JutsuFilterWindow({
       values.element.includes(name),
   ).filter((name) => name !== "None");
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className={cn(WINDOW, "sm:max-w-[500px] md:max-w-[500px]")}
-        showCloseButton={false}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          returnFocusRef.current?.focus();
-        }}
-        // The window itself takes the focus, so no choice opens with a focus ring.
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          (event.currentTarget as HTMLElement | null)?.focus();
-        }}
-      >
-        <WindowHead title="Filter" description="Choices change the list at once." />
-        <div className={cn(WINDOW_BODY, "pb-[14px]")}>
-          <Choices title="What it does" isFirst className="grid grid-cols-2 gap-[2px]">
-            {JUTSU_EFFECT_GROUPS.map((name) => (
-              <Choice
+    <PopoverContent
+      aria-label="Filter"
+      align="end"
+      collisionPadding={8}
+      className="bg-card text-card-foreground flex max-h-[min(640px,var(--radix-popover-content-available-height))] w-[min(380px,calc(100vw-16px))] flex-col overflow-hidden rounded-[16px] p-[16px] pt-0"
+      // It takes the focus itself, so no choice opens with a focus ring.
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        (event.currentTarget as HTMLElement | null)?.focus();
+      }}
+    >
+      <div className={cn(WINDOW_BODY, "pb-[14px]")}>
+        <Choices title="What it does" className="grid grid-cols-2 gap-[2px]">
+          {JUTSU_EFFECT_GROUPS.map((name) => (
+            <Choice
+              key={name}
+              icon={JUTSU_MARK_ICONS[name]}
+              label={name}
+              count={count((jutsu) => getJutsuEffectGroups(jutsu).includes(name))}
+              isOn={group === name}
+              onPress={() => onGroup(group === name ? null : name)}
+            />
+          ))}
+        </Choices>
+        <Choices title="Class" className="grid grid-cols-2 gap-[2px]">
+          {CLASSES.map((name) => (
+            <Choice
+              key={name}
+              icon={JUTSU_CLASS_ICONS[name]}
+              label={name}
+              count={count((jutsu) => jutsu.statClassification === name)}
+              isOn={values.classification === name}
+              onPress={() =>
+                setters.classification(values.classification === name ? "None" : name)
+              }
+            />
+          ))}
+        </Choices>
+        <Choices
+          title="Element"
+          className="grid grid-cols-[repeat(auto-fit,minmax(calc(62px*var(--font-scale,1)),1fr))] gap-[2px]"
+        >
+          {elements.map((name) => {
+            const isOn = values.element.includes(name);
+            return (
+              <ElementChoice
                 key={name}
-                icon={JUTSU_MARK_ICONS[name]}
-                label={name}
-                count={count((jutsu) => getJutsuEffectGroups(jutsu).includes(name))}
-                isOn={group === name}
-                onPress={() => onGroup(group === name ? null : name)}
-              />
-            ))}
-          </Choices>
-          <Choices title="Class" className="grid grid-cols-2 gap-[2px]">
-            {CLASSES.map((name) => (
-              <Choice
-                key={name}
-                icon={JUTSU_CLASS_ICONS[name]}
-                label={name}
-                count={count((jutsu) => jutsu.statClassification === name)}
-                isOn={values.classification === name}
+                name={name}
+                count={count((jutsu) => getJutsuElements(jutsu).includes(name))}
+                isOn={isOn}
                 onPress={() =>
-                  setters.classification(values.classification === name ? "None" : name)
-                }
-              />
-            ))}
-          </Choices>
-          <Choices
-            title="Element"
-            className="grid grid-cols-[repeat(auto-fit,minmax(calc(62px*var(--font-scale,1)),1fr))] gap-[2px]"
-          >
-            {elements.map((name) => {
-              const isOn = values.element.includes(name);
-              return (
-                <ElementChoice
-                  key={name}
-                  name={name}
-                  count={count((jutsu) => getJutsuElements(jutsu).includes(name))}
-                  isOn={isOn}
-                  onPress={() =>
-                    setters.element(
-                      isOn
-                        ? values.element.filter((entry) => entry !== name)
-                        : [...values.element, name],
-                    )
-                  }
-                />
-              );
-            })}
-          </Choices>
-          <Choices title="Jutsu rank" className="flex">
-            {LetterRanks.map((name) => (
-              <Choice
-                key={name}
-                label={name}
-                count={count((jutsu) => jutsu.jutsuRank === name)}
-                isStacked
-                isOn={values.rarity === name}
-                onPress={() => setters.rarity(values.rarity === name ? "ALL" : name)}
-              />
-            ))}
-          </Choices>
-          <Choices title="Works in" className="flex">
-            {USAGES.map(({ value, label }) => (
-              <Choice
-                key={value}
-                label={label}
-                count={count((jutsu) => jutsu.battleUsageType === value)}
-                isStacked
-                isOn={values.battleUsageType === value}
-                onPress={() =>
-                  setters.battleUsageType(
-                    values.battleUsageType === value ? "None" : value,
+                  setters.element(
+                    isOn
+                      ? values.element.filter((entry) => entry !== name)
+                      : [...values.element, name],
                   )
                 }
               />
-            ))}
-          </Choices>
-          <MoreFilters state={state} />
-        </div>
-        <div className={WINDOW_FOOT}>
-          <Button variant="outline" className="bg-card" onClick={onClear}>
-            Clear
-          </Button>
-          <Button onClick={onClose}>
+            );
+          })}
+        </Choices>
+        <Choices title="Jutsu rank" className="flex">
+          {LetterRanks.map((name) => (
+            <Choice
+              key={name}
+              label={name}
+              count={count((jutsu) => jutsu.jutsuRank === name)}
+              isStacked
+              isOn={values.rarity === name}
+              onPress={() => setters.rarity(values.rarity === name ? "ALL" : name)}
+            />
+          ))}
+        </Choices>
+        <Choices title="Works in" className="flex">
+          {USAGES.map(({ value, label }) => (
+            <Choice
+              key={value}
+              label={label}
+              count={count((jutsu) => jutsu.battleUsageType === value)}
+              isStacked
+              isOn={values.battleUsageType === value}
+              onPress={() =>
+                setters.battleUsageType(
+                  values.battleUsageType === value ? "None" : value,
+                )
+              }
+            />
+          ))}
+        </Choices>
+        <MoreFilters state={state} />
+      </div>
+      <div className={WINDOW_FOOT}>
+        <Button variant="outline" className="bg-card" onClick={onClear}>
+          Clear
+        </Button>
+        <PopoverClose asChild>
+          <Button>
             <span aria-live="polite">
               {shownCount > 0
                 ? `Show ${shownCount}${hasMore ? "+" : ""} jutsu`
@@ -193,28 +183,26 @@ export function JutsuFilterWindow({
                     : "No jutsu match"}
             </span>
           </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </PopoverClose>
+      </div>
+    </PopoverContent>
   );
 }
 
-/** One question of the window with its choices on a tray. */
+/** One question with its choices on a tray. */
 function Choices({
   title,
-  isFirst = false,
   className,
   children,
 }: {
   title: string;
-  isFirst?: boolean;
   className: string;
   children: React.ReactNode;
 }) {
   const id = useId();
   return (
     <>
-      <h3 id={id} className={cn(GROUP_TITLE, isFirst && "mt-[8px]")}>
+      <h3 id={id} className={GROUP_TITLE}>
         {title}
       </h3>
       <fieldset aria-labelledby={id} className={cn(TRAY, className)}>
@@ -293,7 +281,7 @@ function ElementChoice({
       onClick={onPress}
       className={cn(
         CHOICE,
-        "text-scaled-12/14 h-auto min-h-[62px] flex-col justify-center gap-[3px] px-[4px] py-[6px] disabled:cursor-default disabled:opacity-45 pointer-coarse:h-auto",
+        "text-scaled-12/14 h-auto min-h-[62px] flex-col justify-center gap-[3px] px-px py-[6px] disabled:cursor-default disabled:opacity-45 pointer-coarse:h-auto",
         isOn ? RAISED : FLAT,
       )}
     >
@@ -347,7 +335,7 @@ function MoreFilters({ state }: { state: JutsuFilteringState }) {
   );
 }
 
-/** The fields the window offers as choices; names are searched in the list's header. */
+/** The fields offered as choices; names are searched in the list's header. */
 const CHOSEN_ABOVE: readonly JutsuFilterField[] = [
   "name",
   "classification",

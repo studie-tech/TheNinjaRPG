@@ -22,6 +22,7 @@ import {
   effectLabel,
   effectRows,
   potencyScope,
+  roundsText,
   scalesWithText,
 } from "@/libs/itemStats";
 import { formatConjunctionList, humanizeIdentifier, upperFirst } from "@/utils/string";
@@ -114,6 +115,7 @@ export const compareJutsuEffects = (
         sentence: sentence || "Does nothing in battle",
         notes,
         facts,
+        ally: works ? allyOf(effect) : undefined,
         type: effect.type,
       },
     ];
@@ -217,12 +219,24 @@ const notesOf = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
   [
     ...row.amounts,
     ...barrierNotes(effect),
-    effect.type === "summon" || effect.type === "clone" ? "At your level" : "",
     timingNote(effect, jutsu),
     groundDamageNote(effect, jutsu),
     multiplierNote(effect, jutsu),
     ...reachNotes(effect, row),
   ].filter(Boolean);
+
+/** The fighter an effect calls to the player's side, with what is told of it. */
+const allyOf = (effect: ZodAllTags): JutsuAlly | undefined => {
+  if (effect.type !== "summon" && effect.type !== "clone") return undefined;
+  const { rounds } = effect as StoredFields;
+  return {
+    isCopy: effect.type === "clone",
+    ...(effect.type === "summon" && {
+      health: (effect as StoredFields).aiHp?.toLocaleString("en-US"),
+    }),
+    stays: rounds === undefined ? "Whole battle" : roundsText(rounds),
+  };
+};
 
 /** Why battles drop an effect as it is stored; "" for one that works. */
 const idleNote = (effect: ZodAllTags, jutsu: EffectSource) => {
@@ -398,6 +412,10 @@ const battleFacts = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
       (row.power ?? 0) < 100 &&
       "The chance is rolled again with every action, and a miss ends it",
     type === "rob" && "Only in 1v1 combat against a player",
+    (type === "summon" || type === "clone") &&
+      (type === "summon" && effect.playerControlled
+        ? "It has your level, and you control it"
+        : "It has your level and acts on its own"),
     type === "stealth" && "A hidden fighter can only move, use items, and end the turn",
     type.startsWith("time") && "Not for basic actions and items",
     type.endsWith("potency") && !effect.instant && "Not for this jutsu itself",
@@ -1078,7 +1096,18 @@ export type JutsuEffectRow = JutsuLevelChange & {
   notes: string[];
   /** What else there is to say, one sentence each: "+0.4 per level". */
   facts: string[];
+  /** Set for an effect that calls a fighter, whose power is the strength. */
+  ally?: JutsuAlly;
   type: ZodAllTags["type"];
+};
+
+/** A creature or copy of the player that fights beside them. */
+export type JutsuAlly = {
+  isCopy: boolean;
+  /** A copy takes the player's own. */
+  health?: string;
+  /** "4 rounds". */
+  stays: string;
 };
 
 /** What a jutsu takes from one pool. */
@@ -1137,6 +1166,7 @@ type StoredFields = {
   residualModifier?: number;
   apReduction?: number;
   robPercentage?: number;
+  aiHp?: number;
 };
 
 type Receiver = "you" | "ally" | "opponent" | "anyone";

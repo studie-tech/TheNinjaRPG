@@ -24,7 +24,7 @@ export const useJutsuSections = ({
   mode,
   userJutsus,
   rows,
-  learnable: { jutsus, locks: learnableLocks },
+  learnable: { jutsus },
   shownJutsuIds,
   training: { status, waiting, serverNow },
   access,
@@ -38,7 +38,7 @@ export const useJutsuSections = ({
   userJutsus: UserJutsuWithRelations[] | undefined;
   /** Those that pass the server's filters and may be seen. */
   rows: UserJutsuWithRelations[] | undefined;
-  learnable: Pick<LearnableJutsu, "jutsus" | "locks">;
+  learnable: Pick<LearnableJutsu, "jutsus">;
   /** The bar's order. */
   shownJutsuIds: string[];
   training: Pick<JutsuTraining, "status" | "waiting" | "serverNow">;
@@ -62,14 +62,13 @@ export const useJutsuSections = ({
     const favorites = new Set(favoriteJutsuIds);
     if (mode === "learn") {
       const learn: JutsuSection<LearnRow>[] =
-        isKnown && jutsus && learnableLocks
+        isKnown && jutsus
           ? getLearnJutsuSections({
               ...access,
               jutsus,
               waiting,
               filter,
               favoriteJutsuIds: favorites,
-              locks: learnableLocks,
             }).map((section) => ({
               ...section,
               rows: section.rows.map((jutsu) => ({ jutsuId: jutsu.id, jutsu })),
@@ -81,15 +80,15 @@ export const useJutsuSections = ({
           pinned && userJutsus && !owned
             ? pinLessonJutsu(learn, { jutsuId: pinned.id, jutsu: pinned })
             : learn,
-        isReady: isKnown && !!jutsus && !!learnableLocks,
+        isReady: isKnown && !!jutsus,
       };
     }
     if (!isKnown) return none;
-    const marks = { filter, shownJutsuIds, favoriteJutsuIds: favorites, locks };
+    const marks = { filter, shownJutsuIds, favoriteJutsuIds: favorites };
     if (mode === "owned")
       return {
         ...none,
-        owned: getOwnedJutsuSections({ ...marks, userJutsus: rows }),
+        owned: getOwnedJutsuSections({ ...marks, locks, userJutsus: rows }),
         isReady: true,
       };
     const train = getTrainJutsuSections({
@@ -109,7 +108,6 @@ export const useJutsuSections = ({
     userJutsus,
     rows,
     jutsus,
-    learnableLocks,
     shownJutsuIds,
     status,
     waiting,

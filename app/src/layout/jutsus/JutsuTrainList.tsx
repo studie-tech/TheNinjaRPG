@@ -8,7 +8,7 @@ import type { JutsuMenu } from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuEmptyList, NoJutsuMatches } from "@/layout/jutsus/JutsuEmptyList";
 import { JutsuList } from "@/layout/jutsus/JutsuList";
 import { JutsuTile } from "@/layout/jutsus/JutsuTile";
-import type { JutsuSection } from "@/libs/jutsuSections";
+import { getJutsuTrainingSign, type JutsuSection } from "@/libs/jutsuSections";
 import { getPlannedJutsuLevel, getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 import { calcJutsuTrainTime } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
@@ -58,7 +58,6 @@ export function JutsuTrainList({
       ref={ref}
       lead={lead}
       sections={notice ? [] : sections}
-      isBesideDetails={!!openId}
       isUpdating={isUpdating}
       renderTile={(row) => {
         const { jutsuId, jutsu } = row;
@@ -69,6 +68,8 @@ export function JutsuTrainList({
             owned={{ ...row, level: getTrainedJutsuLevel(row, serverNow) }}
             trainTime={formatMinutes(calcJutsuTrainTime(jutsu, next, userData, now))}
             trainingNote={getTrainingNote(jutsuId, training)}
+            // The headings of the other groups say it for all of theirs.
+            sign={row.equipped ? getJutsuTrainingSign(jutsu) : undefined}
             isFavorite={favoriteJutsuIds.has(jutsuId)}
             isMarked={jutsuId === lessonJutsuId}
             isOpen={openId === jutsuId}

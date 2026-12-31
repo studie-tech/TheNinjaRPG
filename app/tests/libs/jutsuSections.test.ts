@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import type { BattleUsageType, JutsuType } from "@/drizzle/constants";
 import { JUTSU_LEVEL_CAP, StatTypes } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
-import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import {
   categorizeJutsus,
   getLearnJutsuSections,
@@ -20,9 +19,16 @@ import { makeJutsu, makeTag } from "../setup/combat";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z").getTime();
 const ALL: JutsuListFilter = { category: "all", group: null, search: "" };
-const NO_LOCKS = new Map<string, JutsuRequirementFailure>();
 const locked = (...ids: string[]) =>
   new Map(ids.map((id) => [id, { short: "Needs Fire", warning: "Fire is missing." }]));
+
+/** Damage that training improves, at a cost that stays. */
+const GROWS = {
+  effects: [makeTag("damage", { power: 10, powerPerLevel: 1 })],
+  chakraCostReducePerLvl: 0,
+  staminaCostReducePerLvl: 0,
+  healthCostReducePerLvl: 0,
+};
 
 const owned = (
   id: string,
@@ -46,7 +52,7 @@ const owned = (
     equipped,
     finishTraining,
     ancestorIds,
-    jutsu: makeJutsu({ id, name: id, ...jutsu }),
+    jutsu: makeJutsu({ id, name: id, ...GROWS, ...jutsu }),
   }) as unknown as UserJutsuWithRelations & { ancestorIds: string[] };
 
 const ids = (
@@ -79,7 +85,7 @@ describe("grouping owned jutsu", () => {
   const jutsu = (id: string, jutsuType: JutsuType, battleUsageType: BattleUsageType) =>
     owned(id, { jutsuType, battleUsageType });
 
-  it("puts equipped first, then what cannot be used, then bloodline and battle type", () => {
+  it("puts equipped first, then what cannot be used, then bloodline and the rest", () => {
     const rows = [
       jutsu("both", "NORMAL", "BOTH"),
       jutsu("pve", "NORMAL", "PVE"),
@@ -97,9 +103,7 @@ describe("grouping owned jutsu", () => {
     ).toEqual({
       equipped: ["worn", "worn-locked"],
       bloodline: ["blood"],
-      pvpOnly: ["pvp"],
-      pveOnly: ["pve"],
-      general: ["both"],
+      general: ["both", "pve", "pvp"],
       unavailable: ["locked"],
     });
   });
@@ -128,8 +132,7 @@ describe("the sections of owned jutsu", () => {
   it("leaves equipped jutsu and empty sections out", () => {
     expect(sections()).toEqual([
       ["Bloodline", ["blood"]],
-      ["PVP", ["far"]],
-      ["General", ["slash"]],
+      ["General", ["slash", "far"]],
       ["Cannot use now", ["fire"]],
     ]);
   });
@@ -140,11 +143,13 @@ describe("the sections of owned jutsu", () => {
   });
 
   it("narrows to a category", () => {
-    expect(sections({ category: "locked" })).toEqual([["Cannot use now", ["fire"]]]);
+    expect(sections({ category: "favorites" }, ["fire"])).toEqual([
+      ["Cannot use now", ["fire"]],
+    ]);
     expect(sections({ category: "bloodline" })).toEqual([["Bloodline", ["blood"]]]);
     expect(sections({ category: "Taijutsu" })).toEqual([["General", ["slash"]]]);
     expect(sections({ category: "favorites" }, ["far", "a-worn"])).toEqual([
-      ["PVP", ["far"]],
+      ["General", ["far"]],
     ]);
     expect(sections({ category: "Genjutsu" })).toEqual([]);
   });
@@ -158,7 +163,6 @@ describe("filtering", () => {
       "favorites",
       "bloodline",
       ...StatTypes.filter((type) => type !== "None"),
-      "locked",
     ]);
   });
 
@@ -173,7 +177,7 @@ describe("filtering", () => {
       matchesJutsuListFilter(
         jutsu,
         { ...ALL, ...filter },
-        { favoriteJutsuIds: new Set(), locks: NO_LOCKS },
+        { favoriteJutsuIds: new Set() },
       );
     expect(matches({ category: "Ninjutsu", group: "Guard", search: "bless" })).toBe(
       true,
@@ -202,12 +206,11 @@ describe("the sections of jutsu to train", () => {
         serverNow: NOW,
         filter: ALL,
         favoriteJutsuIds: new Set(),
-        locks: NO_LOCKS,
         ...input,
       }),
     );
 
-  it("lists the loadout in bar order, then favorites, then the rest by level", () => {
+  it("lists the loadout in bar order, then the rest with favorites first, by level", () => {
     const rows = [
       owned("high", { level: 15 }),
       owned("worn-a", { equipped: true, level: 3 }),
@@ -222,8 +225,24 @@ describe("the sections of jutsu to train", () => {
       }),
     ).toEqual([
       ["In your loadout", ["worn-b", "worn-a"]],
-      ["Favorites", ["fav"]],
-      [`Below level ${JUTSU_LEVEL_CAP}`, ["high", "low"]],
+      ["Gets stronger", ["fav", "high", "low"]],
+    ]);
+  });
+
+  it("parts what training improves from what stays the same", () => {
+    const flat = { ...GROWS, effects: [makeTag("damage", { powerPerLevel: 0 })] };
+    const rows = [
+      owned("flat", { ...flat, level: 15 }),
+      owned("grows", { ...GROWS, level: 3 }),
+      owned("flat-fav", { ...flat, level: 1 }),
+      owned("worn-flat", { ...flat, equipped: true }),
+      owned("cheaper", { ...flat, chakraCost: 100, chakraCostReducePerLvl: 1 }),
+    ];
+    const input = { favoriteJutsuIds: new Set(["flat-fav"]) };
+    expect(train(rows, input)).toEqual([
+      ["In your loadout", ["worn-flat"]],
+      ["Gets stronger", ["cheaper", "grows"]],
+      ["Stays the same", ["flat-fav", "flat"]],
     ]);
   });
 
@@ -236,7 +255,7 @@ describe("the sections of jutsu to train", () => {
     ];
     const waiting = [{ jutsuId: "waiting", level: 3 }];
     expect(train(rows, { waiting })).toEqual([
-      [`Below level ${JUTSU_LEVEL_CAP}`, ["active", "waiting", "high", "done"]],
+      ["Gets stronger", ["active", "waiting", "high", "done"]],
     ]);
   });
 
@@ -252,9 +271,7 @@ describe("the sections of jutsu to train", () => {
       { jutsuId: "open", level: JUTSU_LEVEL_CAP - 1 },
       { jutsuId: "queued", level: JUTSU_LEVEL_CAP },
     ];
-    expect(train(rows, { waiting })).toEqual([
-      [`Below level ${JUTSU_LEVEL_CAP}`, ["open"]],
-    ]);
+    expect(train(rows, { waiting })).toEqual([["Gets stronger", ["open"]]]);
   });
 
   it("leaves out what the player cannot train", () => {
@@ -268,9 +285,7 @@ describe("the sections of jutsu to train", () => {
       // The missing weapon stops its use, not its training.
       owned("sword", { jutsuWeapon: "SWORD", requiredSkillId: "skill" }),
     ];
-    expect(train(rows)).toEqual([
-      [`Below level ${JUTSU_LEVEL_CAP}`, ["evolved", "event", "sword"]],
-    ]);
+    expect(train(rows)).toEqual([["Gets stronger", ["evolved", "event", "sword"]]]);
   });
 
   it("follows the category and search", () => {
@@ -304,7 +319,6 @@ describe("the jutsu to learn", () => {
       masteries,
       filter: ALL,
       favoriteJutsuIds: new Set(["favorite"]),
-      locks: NO_LOCKS,
     };
     expect(ids(getLearnJutsuSections(input))).toEqual([
       ["To learn", ["favorite", "waiting", "new"]],
@@ -324,7 +338,7 @@ describe("the lesson's jutsu", () => {
     expect(
       pinLessonJutsu(
         [
-          { key: "favorites", title: "Favorites", rows: [row("b")] },
+          { key: "stronger", title: "Gets stronger", rows: [row("b")] },
           { key: "learn", title: "To learn", rows: [row("a"), row("b")] },
         ],
         row("b"),

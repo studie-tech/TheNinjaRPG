@@ -96,6 +96,8 @@ describe("choosing a place", () => {
     fillBar();
     await show();
     press("Equip", await openTile("Gale"));
+    // The details make room for the slots.
+    expect(details("Gale")).toBeNull();
     expect(within(bar()).getByText("Which one does Gale replace?")).toBeTruthy();
     expect(choices()).toHaveLength(8);
     expect(choices()[2]).toBe("Replace Worn2");
@@ -138,11 +140,9 @@ describe("choosing a place", () => {
     );
     expect(slot("worn0").getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(slot("worn0"));
-    // The player looks at the places now, not at the details.
     expect(within(bar()).getByRole("alert").textContent).toBe(
       "You cannot equip more than 1 heal jutsu",
     );
-    expect(within(details("Mend")!).queryByRole("alert")).toBeNull();
     expect(changes()).toEqual([]);
     expect(choices()[3]).toBe("Replace Worn3");
     fireEvent.click(slot("worn3"));
@@ -162,6 +162,7 @@ describe("choosing a place", () => {
     press("Equip", await openTile("Mend"));
     expect(focused()).toBe("worn3");
     // Missing requirements stay missing whatever leaves the loadout.
+    press(/^Cannot use now \(/);
     const titan = within(await openTile("Titan"));
     expect(
       titan.getByRole<HTMLButtonElement>("button", {
@@ -189,7 +190,7 @@ describe("choosing a place", () => {
     server.jutsuIds = ["quake", "fireball", "mend"];
     await show();
     fireEvent.click(slot("quake"));
-    press("Change place", details("Quake")!);
+    press("Move", details("Quake")!);
     expect(
       within(bar()).getByText("Which one does Quake change places with?"),
     ).toBeTruthy();
@@ -200,13 +201,15 @@ describe("choosing a place", () => {
     ]);
     // Its own slot answers nothing.
     fireEvent.click(slot("quake"));
-    expect(details("Quake")).toBeTruthy();
+    expect(details("Quake")).toBeNull();
+    expect(choices()).toHaveLength(7);
     expect(freePlaces().map((place) => place.tabIndex)).toEqual([0, -1, -1, -1, -1]);
     fireEvent.click(slot("mend"));
     await waitFor(() => expect(slotNames()).toEqual(["Mend", "Fireball", "Quake"]));
     await waitFor(() => expect(focused()).toBe("quake"));
 
-    press("Change place", details("Quake")!);
+    fireEvent.click(slot("quake"));
+    press("Move", details("Quake")!);
     // Last already, so the end is no choice.
     expect(choices()).toEqual([
       "Change places with Mend",
@@ -215,7 +218,8 @@ describe("choosing a place", () => {
     fireEvent.click(slot("fireball"));
     await waitFor(() => expect(slotNames()).toEqual(["Mend", "Quake", "Fireball"]));
     await waitFor(() => expect(focused()).toBe("quake"));
-    press("Change place", details("Quake")!);
+    fireEvent.click(slot("quake"));
+    press("Move", details("Quake")!);
     fireEvent.click(freePlaces()[3]!);
     await waitFor(() => expect(slotNames()).toEqual(["Mend", "Fireball", "Quake"]));
     expect(changes()).toEqual([
@@ -231,31 +235,37 @@ describe("choosing a place", () => {
     await show();
     fireEvent.click(slot("fireball"));
     expect(
-      within(details("Fireball")!).queryByRole("button", { name: "Change place" }),
+      within(details("Fireball")!).queryByRole("button", { name: "Move" }),
     ).toBeNull();
   });
 
-  it("ends with Cancel, then Escape, before Escape closes the details", async () => {
+  it("ends with Cancel or Escape and goes on with the jutsu it was for", async () => {
     fillBar();
     await show();
-    const panel = await openTile("Gale");
-    press("Equip", panel);
+    press("Equip", await openTile("Gale"));
     press("Cancel", bar());
     expect(choices()).toEqual([]);
-    expect(focused()).toBe("Equip");
-    press("Equip", panel);
+    expect(focused()).toStartWith("Gale, level 5");
+    press("Equip", await openTile("Gale"));
     pressEscape();
     expect(choices()).toEqual([]);
-    expect(focused()).toBe("Equip");
-    expect(details("Gale")).toBeTruthy();
+    expect(focused()).toStartWith("Gale, level 5");
+    fireEvent.click(slot("worn3"));
+    press("Move", details("Worn3")!);
     pressEscape();
-    expect(details("Gale")).toBeNull();
+    expect(focused()).toBe("worn3");
     expect(changes()).toEqual([]);
   });
 
   it.each([
-    ["the details close", async () => press("Close", details("Gale")!)],
-    ["another jutsu is opened", async () => void (await openTile("Mend"))],
+    ["a jutsu is opened", async () => void (await openTile("Mend"))],
+    [
+      "another list is shown",
+      async () => {
+        press("Train");
+        press("Owned");
+      },
+    ],
     [
       "the jutsu is forgotten elsewhere",
       (queries: Awaited<ReturnType<typeof show>>) =>
@@ -277,8 +287,8 @@ describe("choosing a place", () => {
     expect(choices()).toHaveLength(8);
     await act_(queries);
     expect(choices()).toEqual([]);
-    if (!details("Gale") && server.rows.some(({ jutsuId }) => jutsuId === "gale"))
-      await openTile("Gale");
+    const open = details("Mend");
+    if (open) press("Close", open);
     expect(choices()).toEqual([]);
   });
 
@@ -552,7 +562,7 @@ describe("dragging", () => {
     drop();
     fireEvent.click(slot("fireball"));
     const change = within(details("Fireball")!).getByRole<HTMLButtonElement>("button", {
-      name: "Change place",
+      name: "Move",
     });
     expect(change.disabled).toBe(true);
     await act(async () => saved.resolve(null));
@@ -609,12 +619,12 @@ describe("dragging", () => {
     ],
   ])("ends without effect on %s", async (_name, end) => {
     await show();
-    fireEvent.click(slot("quake"));
+    press("Search");
     await dragOver(slot("quake"), slot("fireball"));
     end();
     expect(follower()).toBeNull();
-    // Escape belonged to the drag, so the details are still there.
-    expect(details("Quake")).toBeTruthy();
+    // Escape belonged to the drag, so the search is still open.
+    expect(screen.getByRole("searchbox")).toBeTruthy();
     letGo();
     fireEvent.click(slot("fireball"), { detail: 1 });
     expect(details("Fireball")).toBeNull();
@@ -638,7 +648,7 @@ describe("dragging", () => {
     expect(choices()).toEqual([]);
     pressEscape();
     expect(follower()).toBeNull();
-    expect(details("Gale")).toBeTruthy();
+    expect(choices()).toEqual([]);
   });
 
   it("follows what happens to the jutsu under it and to its own", async () => {
@@ -755,6 +765,251 @@ describe("dragging with a finger", () => {
   });
 });
 
+describe("the limits", () => {
+  const limits = () =>
+    [...bar().querySelectorAll("[data-jutsu-limits] li")].map(
+      (entry) => entry.textContent,
+    );
+  beforeEach(() => {
+    server.limits.push(
+      { category: "damage", unrankedMaxEquipped: 5, rankedMaxEquipped: 5 },
+      { category: "stun", unrankedMaxEquipped: 2, rankedMaxEquipped: 2 },
+    );
+  });
+
+  it("fold those away that nothing counts toward", async () => {
+    await show();
+    const more = await waitFor(() =>
+      within(bar()).getByRole("button", { name: "+2 unused" }),
+    );
+    expect(limits()).toEqual(["Damage2/5"]);
+    fireEvent.click(more);
+    expect(limits()).toEqual(["Heal0/1", "Damage2/5", "Stun0/2"]);
+    press(/^Heal: 0 of 1/, bar());
+    press("Hide unused", bar());
+    // A pressed one marks the slots, so it stays to be pressed again.
+    expect(limits()).toEqual(["Heal0/1", "Damage2/5"]);
+    press(/^Heal: 0 of 1/, bar());
+    expect(limits()).toEqual(["Damage2/5"]);
+  });
+
+  it("show those of a dragged jutsu wherever it is held", async () => {
+    await show();
+    await waitFor(() => tile("Mend"));
+    await waitFor(() => expect(limits()).toEqual(["Damage2/5"]));
+    await dragOver(tile("Mend"), null);
+    expect(limits()).toEqual(["Heal0/1", "Damage2/5"]);
+    under = slot("quake");
+    pointer("move", document.body, { x: 80 });
+    await nextFrame();
+    expect(limits()).toEqual(["Heal1/1", "Damage1/5"]);
+    pressEscape();
+    expect(limits()).toEqual(["Damage2/5"]);
+  });
+});
+
+describe("the loadout of a narrow window", () => {
+  const touch = { pointerType: "touch" } as const;
+  const line = () =>
+    document.querySelector<HTMLButtonElement>("[data-jutsu-loadout-line]")!;
+  const sheet = () => screen.queryByRole("dialog", { name: "Loadout" });
+  const isInView = () => getComputedStyle(bar()).visibility !== "hidden";
+  const isListInReach = () => !list().closest("[inert]");
+  /** Rests a finger on `source` until it drags. */
+  const hold = (source: Element) => {
+    vi.useFakeTimers();
+    pointer("down", source, touch);
+    act(() => void vi.advanceTimersByTime(280));
+    vi.useRealTimers();
+  };
+  const moveTo = async (target: Element | null, x = 60) => {
+    under = target;
+    pointer("move", document.body, { ...touch, x });
+    await nextFrame();
+  };
+  beforeEach(() => setWidth(NARROW));
+
+  it("is one line, which opens a sheet and has the focus again after it", async () => {
+    await show();
+    expect(line().getAttribute("aria-label")).toBe("Loadout, 2 of 8 equipped");
+    expect(line().textContent).toBe("2/8 equipped");
+    expect(line().querySelectorAll("img")).toHaveLength(2);
+    expect(isInView()).toBe(false);
+    for (const close of [
+      () => press("Close", sheet()!),
+      () => void pressEscape(),
+      () => fireEvent.click(document.querySelector("[data-jutsu-sheet-shade]")!),
+    ]) {
+      fireEvent.click(line());
+      expect(isInView()).toBe(true);
+      expect(isListInReach()).toBe(false);
+      expect(document.activeElement).toBe(sheet());
+      expect(within(sheet()!).getByText("2 of 8 equipped")).toBeTruthy();
+      within(sheet()!).getByRole("button", { name: "Jutsu options" });
+      close();
+      expect(sheet()).toBeNull();
+      expect(isInView()).toBe(false);
+      expect(isListInReach()).toBe(true);
+      expect(document.activeElement).toBe(line());
+    }
+  });
+
+  it("gives way to the details of a jutsu in it", async () => {
+    await show();
+    fireEvent.click(line());
+    fireEvent.click(slot("quake"));
+    expect(sheet()).toBeNull();
+    press("Close", details("Quake")!);
+    expect(document.activeElement).toBe(line());
+  });
+
+  it("comes up by itself to choose a place and goes once it is chosen", async () => {
+    fillBar();
+    await show();
+    press("Equip", await openTile("Gale"));
+    expect(details("Gale")).toBeNull();
+    expect(within(sheet()!).getByText("Which one does Gale replace?")).toBeTruthy();
+    expect(focused()).toBe("worn0");
+    pressEscape();
+    expect(sheet()).toBeNull();
+    expect(focused()).toStartWith("Gale, level 5");
+    press("Equip", await openTile("Gale"));
+    fireEvent.click(slot("worn2"));
+    expect(sheet()).toBeNull();
+    await waitFor(() => expect(status()).toBe("Gale replaces Worn2"));
+    await waitFor(() => expect(document.activeElement).toBe(line()));
+  });
+
+  it("tells a refusal over the line while the sheet is closed", async () => {
+    fillBar();
+    answers["jutsu.arrangeLoadout"] = () => ({ success: false, message: "Not now" });
+    await show();
+    press("Equip", await openTile("Gale"));
+    fireEvent.click(slot("worn2"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Not now");
+    expect(bar().contains(alert)).toBe(false);
+    await waitFor(() => expect(focused()).toStartWith("Gale, level 5"));
+    fireEvent.click(line());
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(within(bar()).getByRole("alert").textContent).toBe("Not now");
+  });
+
+  it("shows its places while a jutsu is dragged out of the list", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
+    // The places come up under the finger, which has not chosen the one there.
+    under = slot("quake");
+    hold(tile("Gale"));
+    expect(follower()).not.toBeNull();
+    expect(isInView()).toBe(true);
+    expect(sheet()).toBeNull();
+    expect(isListInReach()).toBe(true);
+    expect(label()).toEqual(["Gale"]);
+    await moveTo(slot("quake"), 23);
+    expect(label()).toEqual(["Gale"]);
+    letGo({ ...touch, x: 23, y: 0 });
+    expect(changes()).toEqual([]);
+    expect(isInView()).toBe(false);
+
+    hold(tile("Gale"));
+    await moveTo(slot("quake"), 24);
+    expect(label()).toEqual(["Gale", "Replaces Quake"]);
+    drop(touch);
+    expect(isInView()).toBe(false);
+    await waitFor(() => expect(status()).toBe("Gale replaces Quake"));
+    expect(changes()).toEqual([
+      { type: "place", jutsuId: "gale", targetJutsuId: "quake" },
+    ]);
+  });
+
+  it("lets a jutsu be dragged out of the sheet onto the list", async () => {
+    await show();
+    fireEvent.click(line());
+    hold(slot("quake"));
+    expect(isListInReach()).toBe(true);
+    expect(document.querySelector("[data-jutsu-sheet-shade]")).toBeNull();
+    await moveTo(list());
+    expect(label()).toEqual(["Quake", "Unequip"]);
+    drop(touch);
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()).toEqual([{ type: "remove", jutsuId: "quake" }]);
+    // The player goes on in the sheet.
+    expect(sheet()).toBeTruthy();
+  });
+
+  it("leaves Escape to a dialog of its menu, which outlives a turned phone", async () => {
+    const reports = new Set<(entries: object[]) => void>();
+    const restore = swapProperty(
+      globalThis,
+      "ResizeObserver",
+      class {
+        constructor(report: (entries: object[]) => void) {
+          reports.add(report);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      await show();
+      fireEvent.click(line());
+      const ask = async () => {
+        press("Jutsu options", bar());
+        press("Unequip all jutsu");
+        return screen.findByRole("dialog", { name: "Unequip all jutsu" });
+      };
+      await ask();
+      pressEscape();
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Unequip all jutsu" })).toBeNull(),
+      );
+      expect(sheet()).toBeTruthy();
+      await ask();
+      act(() => {
+        for (const report of reports) report([{ contentRect: { width: 660 } }]);
+      });
+      expect(line()).toBeNull();
+      expect(isInView()).toBe(true);
+      expect(screen.getByRole("dialog", { name: "Unequip all jutsu" })).toBeTruthy();
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe("the lists for training", () => {
+  it("have no loadout, and nothing to drag into it", async () => {
+    await show();
+    press("Train");
+    await waitFor(() => tile("Gale"));
+    expect(document.querySelector("[data-jutsu-bar]")).toBeNull();
+    await dragOver(tile("Gale"), list());
+    expect(follower()).toBeNull();
+    fireEvent.contextMenu(tile("Gale"));
+    expect(screen.queryByRole("menuitem", { name: /^Equip/ })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /^Show details/ })).toBeTruthy();
+  });
+
+  it.each([660, NARROW])(
+    "tell what became of a change that ends there (%ipx)",
+    async (width) => {
+      setWidth(width);
+      const answer = deferred<void>();
+      answers["jutsu.arrangeLoadout"] = () =>
+        answer.promise.then(() => ({ success: false, message: "Not now" }));
+      await show();
+      await waitFor(() => tile("Gale"));
+      await dragOver(tile("Gale"), slot("quake"));
+      drop();
+      press("Train");
+      await act(async () => answer.resolve());
+      expect((await screen.findByRole("alert")).textContent).toBe("Not now");
+    },
+  );
+});
+
 describe("the loadout menu", () => {
   let select: (isSelecting: boolean) => void;
   beforeEach(() => {
@@ -787,6 +1042,7 @@ describe("the loadout menu", () => {
     expect(screen.getByTestId("menu").textContent).toBe("plain");
     expect(screen.getByTestId("menu").closest("header")).toBeTruthy();
     expect(within(bar()).queryByTestId("menu")).toBeNull();
+    press(/^Loadout, /);
     fireEvent.click((await entry("Rename loadout"))!);
     const dialog = await screen.findByRole("dialog", { name: "Rename loadout" });
     const field = within(dialog).getByRole<HTMLInputElement>("textbox", {

@@ -1,21 +1,19 @@
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
-import { findJutsuControl, isVisible } from "@/hooks/useOpenedJutsu";
+import { findJutsuControl } from "@/hooks/useOpenedJutsu";
 
 /**
  * Finds the keyboard a new place in the jutsu window when the control that had it is gone:
  * a tile that left its list, a button that did what it was there for. A jutsu keeps it where
- * it stands now; otherwise the open details go on with it, or the list.
+ * it stands now; otherwise the list goes on with it. The details are a dialog, which keeps
+ * the keyboard to itself.
  */
 export const useFocusKeeper = ({
   rootRef,
   listRef,
-  headingRef,
 }: {
   rootRef: RefObject<HTMLElement | null>;
   listRef: RefObject<HTMLElement | null>;
-  /** The heading of the open details. */
-  headingRef: RefObject<HTMLElement | null>;
 }) => {
   const lastRef = useRef<Focused | null>(null);
 
@@ -48,11 +46,11 @@ export const useFocusKeeper = ({
     if (!root || !last || last.element.isConnected) return;
     lastRef.current = null;
     if (document.activeElement !== document.body) return;
-    const { jutsu, isInDetails } = last;
-    const [list, heading] = [listRef.current, headingRef.current];
     const next =
-      (jutsu && findJutsuControl(root, jutsu)) ||
-      (heading && (isInDetails || !list || !isVisible(list)) ? heading : list);
+      (last.jutsu && findJutsuControl(root, last.jutsu)) ||
+      // An open sheet with the loadout covers the list.
+      root.querySelector<HTMLElement>("[role=dialog]") ||
+      listRef.current;
     next?.focus({ preventScroll: true });
   });
 };
@@ -66,7 +64,6 @@ const describe = (element: HTMLElement): Focused => {
   return {
     element,
     jutsu: from && jutsuId ? { jutsuId, from } : null,
-    isInDetails: !!element.closest("[data-jutsu-details]"),
   };
 };
 
@@ -74,5 +71,4 @@ type Focused = {
   element: HTMLElement;
   /** The jutsu it stands for, and where. */
   jutsu: Parameters<typeof findJutsuControl>[1] | null;
-  isInDetails: boolean;
 };

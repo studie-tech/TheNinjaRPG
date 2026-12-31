@@ -1,10 +1,10 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { Droplet, LayoutGrid, Lock, Star } from "lucide-react";
+import { Droplet, LayoutGrid, Star } from "lucide-react";
+import { Fragment } from "react";
 import { ScrollStrip } from "@/layout/items/ScrollStrip";
-import { JUTSU_CLASS_ICONS, JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
-import { JUTSU_EFFECT_GROUPS, type JutsuEffectGroup } from "@/libs/jutsuDisplay";
+import { JUTSU_CLASS_ICONS } from "@/layout/jutsus/jutsuIcons";
 import { JUTSU_CATEGORIES, type JutsuCategory } from "@/libs/jutsuSections";
 import { cn } from "@/libs/shadui";
 
@@ -17,59 +17,45 @@ export function JutsuCategoryStrip({
   onChange: (category: JutsuCategory) => void;
 }) {
   return (
-    <fieldset aria-label="Category" className="flex min-w-0 shrink-0">
+    <fieldset
+      aria-label="Category"
+      className="flex min-w-0 shrink-0 @max-[600px]:px-[6px]"
+    >
       <ScrollStrip
         active={category}
         isUpright
         noun="categories"
-        // The arrows stand on the frame.
-        className={cn("w-full [&>button]:text-current", STRIP_WIDTH)}
+        // The arrows stand on the frame. The column is wide enough for the longest word at
+        // every text size.
+        className="w-full @min-[600px]:w-[calc(72px*var(--font-scale,1))] [&>button]:text-current"
       >
         {JUTSU_CATEGORIES.map(({ id, label }) => (
-          <StripButton
-            key={id}
-            icon={CATEGORY_ICONS[id]}
-            label={label}
-            isPressed={category === id}
-            onClick={() => onChange(id)}
-          />
+          <Fragment key={id}>
+            {id === "bloodline" && (
+              // Between the player's own choices and the kinds of jutsu.
+              <span
+                aria-hidden
+                className="mx-[14px] my-[2px] hidden h-px shrink-0 bg-current/20 @min-[600px]:block"
+              />
+            )}
+            <CategoryButton
+              icon={CATEGORY_ICONS[id]}
+              label={label}
+              isPressed={category === id}
+              onClick={() => onChange(id)}
+            />
+          </Fragment>
         ))}
       </ScrollStrip>
     </fieldset>
   );
 }
 
-/** What the listed jutsu have to do, at the right of a wide list; the chosen one clears. */
-export function JutsuGroupStrip({
-  group,
-  onChange,
-}: {
-  group: JutsuEffectGroup | null;
-  onChange: (group: JutsuEffectGroup | null) => void;
-}) {
-  return (
-    <fieldset
-      aria-label="What it does"
-      className={cn(
-        "hidden min-h-0 shrink-0 [scrollbar-width:none] flex-col gap-[4px] overflow-y-auto @min-[600px]:flex [&::-webkit-scrollbar]:hidden",
-        STRIP_WIDTH,
-      )}
-    >
-      {JUTSU_EFFECT_GROUPS.map((name) => (
-        <StripButton
-          key={name}
-          icon={JUTSU_MARK_ICONS[name]}
-          label={name}
-          isPressed={group === name}
-          onClick={() => onChange(group === name ? null : name)}
-        />
-      ))}
-    </fieldset>
-  );
-}
-
-/** An icon over its word; the pressed one is filled and has a bar at the edge. */
-function StripButton({
+/**
+ * An icon with its word: in the column under it on a card while pressed, in the row beside it
+ * on a chip, around which the whole height of the row takes taps.
+ */
+function CategoryButton({
   icon: Icon,
   label,
   isPressed,
@@ -85,26 +71,30 @@ function StripButton({
       type="button"
       aria-pressed={isPressed}
       onClick={onClick}
-      className={cn(
-        "text-scaled-11.5/12 relative flex h-[50px] min-w-[64px] shrink-0 cursor-pointer flex-col items-center justify-center gap-[4px] px-[4px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset @min-[600px]:h-auto @min-[600px]:max-h-[62px] @min-[600px]:min-h-[44px] @min-[600px]:min-w-0 @min-[600px]:flex-1 @min-[600px]:px-0",
-        isPressed
-          ? "bg-primary text-primary-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-current @min-[600px]:after:inset-y-0 @min-[600px]:after:right-auto @min-[600px]:after:h-auto @min-[600px]:after:w-[3px]"
-          : "hover:text-current dark:text-current/80 dark:hover:text-current",
-      )}
+      className="group flex h-[44px] shrink-0 cursor-pointer items-center px-[2px] whitespace-nowrap outline-none @min-[600px]:h-auto @min-[600px]:max-h-[calc(56px*var(--font-scale,1))] @min-[600px]:min-h-[44px] @min-[600px]:flex-1 @min-[600px]:items-stretch @min-[600px]:px-0"
     >
-      <Icon className="h-[19px] w-[19px] shrink-0" aria-hidden />
-      {label}
+      <span
+        className={cn(
+          "text-scaled-13/16 flex h-[36px] items-center gap-[6px] rounded-[18px] px-[12px] font-bold group-focus-visible:ring-2 group-focus-visible:ring-current group-focus-visible:ring-inset",
+          "@min-[600px]:text-scaled-12/14 @min-[600px]:h-auto @min-[600px]:w-full @min-[600px]:flex-col @min-[600px]:justify-center @min-[600px]:gap-[4px] @min-[600px]:rounded-[12px] @min-[600px]:px-0",
+          isPressed
+            ? "bg-primary text-primary-foreground @min-[600px]:bg-card @min-[600px]:text-card-foreground @min-[600px]:shadow-sm"
+            : "bg-current/10 group-hover:bg-current/15 @min-[600px]:bg-transparent @min-[600px]:group-hover:bg-current/10 dark:text-current/80 dark:group-hover:text-current",
+        )}
+      >
+        <Icon
+          className="h-[16px] w-[16px] shrink-0 @min-[600px]:h-[20px] @min-[600px]:w-[20px]"
+          aria-hidden
+        />
+        {label}
+      </span>
     </button>
   );
 }
-
-/** Wide enough for the longest word at every text size. */
-const STRIP_WIDTH = "@min-[600px]:w-[calc(66px*var(--font-scale,1))]";
 
 const CATEGORY_ICONS: Record<JutsuCategory, LucideIcon> = {
   all: LayoutGrid,
   favorites: Star,
   bloodline: Droplet,
   ...JUTSU_CLASS_ICONS,
-  locked: Lock,
 };

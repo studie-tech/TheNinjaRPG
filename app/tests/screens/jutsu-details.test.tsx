@@ -1,0 +1,410 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { flushRadixFocus } from "../setup/browserGlobals";
+import { makeTag } from "../setup/combat";
+import { deferred } from "../setup/deferred";
+import {
+  answers,
+  callsOf,
+  closeMyJutsu,
+  details,
+  openMyJutsu,
+  openTile,
+  otherDialog,
+  owned,
+  press,
+  pressEscape,
+  server,
+  show,
+  slotNames,
+  slots,
+  tile,
+} from "../setup/myJutsu";
+import { waitOutSecondPress } from "../setup/secondPress";
+
+beforeEach(() => {
+  openMyJutsu();
+  server.user.money = 100_000;
+});
+afterEach(closeMyJutsu);
+
+/** The name of the opened jutsu. */
+const shown = () => document.querySelector("[data-jutsu-details] h2")?.textContent;
+/** Where it stands among the others. */
+const place = () =>
+  document
+    .querySelector("[data-jutsu-details] [aria-live]")
+    ?.textContent?.replace(/^.*, /, "");
+const pressKey = (key: string, target = document.activeElement ?? document.body) =>
+  fireEvent.keyDown(target, { key });
+const focusedLabel = () => {
+  const active = document.activeElement as HTMLElement;
+  return active.ariaLabel ?? active.textContent;
+};
+
+describe("the way through the jutsu", () => {
+  beforeEach(() => {
+    server.rows = ["mend", "gale", "storm"].map((id) => owned(id));
+    server.rows.push(owned("quake", { equipped: true }));
+    server.rows.push(owned("fireball", { equipped: true }));
+    server.rows.push(owned("titan", { requiredLevel: 90 }));
+  });
+
+  it("leads round the list as it is shown, and keeps the focus at the top", async () => {
+    await show();
+    await openTile("Mend");
+    expect(focusedLabel()).toBe("Mend");
+    expect(place()).toBe("1 of 3");
+    const next = screen.getByRole("button", { name: "Next jutsu" });
+    next.focus();
+    const seen = [];
+    for (let step = 0; step < 3; step++) {
+      fireEvent.click(next);
+      seen.push(shown());
+      expect(document.activeElement).toBe(next);
+    }
+    // Titan is folded away.
+    expect(seen).toEqual(["Gale", "Storm", "Mend"]);
+    press("Previous jutsu");
+    expect([shown(), place()]).toEqual(["Storm", "3 of 3"]);
+    press("Close");
+    expect(shown()).toBeUndefined();
+    expect(document.activeElement).toBe(tile("Storm"));
+  });
+
+  it("follows the loadout from a slot, and the arrow keys", async () => {
+    await show();
+    fireEvent.click(slots()[0]!);
+    expect([shown(), place()]).toEqual(["Quake", "1 of 2"]);
+    pressKey("ArrowRight");
+    expect(shown()).toBe("Fireball");
+    // The name had the focus and is another one now.
+    expect(focusedLabel()).toBe("Fireball");
+    pressKey("ArrowLeft");
+    pressKey("ArrowLeft");
+    expect(shown()).toBe("Fireball");
+    pressEscape();
+    expect(shown()).toBeUndefined();
+    expect(document.activeElement).toBe(slots()[1]!);
+  });
+
+  it("leaves the arrow keys to a stepper and to a dialog over it", async () => {
+    await show();
+    const mend = await openTile("Mend");
+    press("Train", mend);
+    await waitFor(() => screen.getByRole("group", { name: "Levels at once" }));
+    screen.getByRole("button", { name: "One level more" }).focus();
+    pressKey("ArrowRight");
+    expect(shown()).toBe("Mend");
+    press("Cancel", mend);
+    press("Forget Mend", mend);
+    await screen.findByRole("dialog", { name: "Forget Jutsu" });
+    pressKey("ArrowRight");
+    pressKey("ArrowRight", document.body);
+    expect(shown()).toBe("Mend");
+  });
+
+  it("goes on with a sideways swipe, not while the text is scrolled", async () => {
+    await show();
+    const panel = await openTile("Mend");
+    const swipe = (x: number, y: number) => {
+      const name = panel.querySelector("h2")!;
+      fireEvent.touchStart(name, { touches: [{ clientX: 200, clientY: 200 }] });
+      fireEvent.touchEnd(name, {
+        changedTouches: [{ clientX: 200 + x, clientY: 200 + y }],
+      });
+    };
+    swipe(-60, 0);
+    swipe(-90, 80);
+    expect(shown()).toBe("Mend");
+    swipe(-90, 10);
+    expect(shown()).toBe("Gale");
+    swipe(90, 10);
+    expect(shown()).toBe("Mend");
+  });
+
+  it("remembers the place of a jutsu that was equipped meanwhile", async () => {
+    await show();
+    const panel = await openTile("Gale");
+    press("Equip", panel);
+    await waitFor(() => within(panel).getByRole("button", { name: "Unequip" }));
+    expect(place()).toBe("2 of 3");
+    press("Next jutsu");
+    expect([shown(), place()]).toEqual(["Storm", "2 of 2"]);
+  });
+
+  it("has no way where the jutsu stands alone", async () => {
+    server.rows = [owned("gale")];
+    server.jutsuIds = [];
+    await show();
+    await openTile("Gale");
+    expect(screen.queryByRole("button", { name: "Next jutsu" })).toBeNull();
+    pressKey("ArrowRight");
+    expect(shown()).toBe("Gale");
+  });
+
+  it("keeps what a jutsu says about itself unfolded for the next", async () => {
+    server.rows[1]!.jutsu.description = "<p>A cutting wind.</p>";
+    await show();
+    await openTile("Mend");
+    press("More about it");
+    press("Next jutsu");
+    expect(screen.getByText("A cutting wind.")).toBeTruthy();
+    expect(screen.getByText("250 of 1,000 XP")).toBeTruthy();
+    press("Close");
+    await openTile("Mend");
+    expect(screen.queryByText(/XP$/)).toBeNull();
+  });
+});
+
+describe("training an owned jutsu", () => {
+  const start = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: /^Start training/ });
+  const values = () =>
+    screen.queryAllByText("better:").map((word) => word.parentElement?.textContent);
+
+  it("shows the values of the next level only while the player looks at it", async () => {
+    await show();
+    const gale = await openTile("Gale");
+    expect(values()).toEqual([]);
+    const train = within(gale).getByRole("button", { name: "Train" });
+    expect(screen.queryByRole("button", { name: /^Start training/ })).toBeNull();
+    press("Train", gale);
+    expect(train.getAttribute("aria-expanded")).toBe("true");
+    await waitFor(() => within(gale).getByText("Train to level 6"));
+    expect(values()).toEqual(["▲ better: 36"]);
+    // The buttons under it are out of reach, and stay where they are.
+    expect(screen.queryByRole("button", { name: "Equip" })).toBeNull();
+    press("One level more", gale);
+    expect(values()).toEqual(["▲ better: 37"]);
+    const cancel = within(gale).getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    fireEvent.click(cancel);
+    expect(values()).toEqual([]);
+    expect(document.activeElement).toBe(train);
+    expect(screen.getByRole("button", { name: "Equip" })).toBeTruthy();
+    // What was chosen is forgotten.
+    press("Train", gale);
+    expect(values()).toEqual(["▲ better: 36"]);
+    press("Train", gale);
+    expect(values()).toEqual([]);
+  });
+
+  it("closes once it has started and says when the level is done", async () => {
+    answers["jutsu.startTraining"] = () => {
+      server.rows = server.rows.map((row) =>
+        row.jutsuId === "gale"
+          ? {
+              ...row,
+              level: row.level + 1,
+              trainingStartedAt: new Date(),
+              finishTraining: new Date(Date.now() + 1_800_000),
+            }
+          : row,
+      );
+      return {
+        success: true,
+        message: "Started",
+        userPatch: {},
+        data: { money: 1, questData: null },
+      };
+    };
+    await show();
+    const gale = await openTile("Gale");
+    press("Train", gale);
+    await waitFor(() => expect(start().disabled).toBe(false));
+    start().focus();
+    fireEvent.click(start());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Start training/ })).toBeNull(),
+    );
+    expect(shown()).toBe("Gale");
+    expect(within(gale).getByText(/6 at (\w+ )?\d\d:\d\d$/)).toBeTruthy();
+    expect(within(gale).getByText("Level 5")).toBeTruthy();
+    expect(focusedLabel()).toBe("Train");
+  });
+
+  it("stays open with the reason when it is refused", async () => {
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.startTraining"] = () => answer.promise;
+    await show();
+    const gale = await openTile("Gale");
+    press("Train", gale);
+    await waitFor(() => expect(start().disabled).toBe(false));
+    const button = start();
+    button.focus();
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    // Browsers take the focus from a button once it is disabled.
+    button.blur();
+    await act(async () => answer.resolve({ success: false, message: "Asleep" }));
+    await waitFor(() =>
+      expect(within(gale).getByRole("alert").textContent).toBe("Asleep"),
+    );
+    expect(document.activeElement).toBe(start());
+    press("Next jutsu");
+    expect(screen.queryByText("Asleep")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Start training/ })).toBeNull();
+  });
+
+  it.each([
+    [19, {}, ["Train"], []],
+    [20, {}, [], ["Fully trained"]],
+    [24, {}, [], ["Fully trained"]],
+    [25, {}, [], ["Max"]],
+    [25, { requiredRank: "ELITE JONIN" }, [], ["Fully trained"]],
+  ] as const)(
+    "is offered below the cap, else says how far it is: level %i",
+    async (level, jutsu, buttons, words) => {
+      server.rows = [owned("gale", { level, ...jutsu })];
+      server.jutsuIds = [];
+      await show();
+      const cannotUse = document.querySelector('[aria-expanded="false"]');
+      if (cannotUse?.textContent?.startsWith("Cannot use now"))
+        fireEvent.click(cannotUse);
+      const gale = await openTile("Gale");
+      expect(
+        within(gale)
+          .queryAllByRole("button", { name: "Train" })
+          .map((button) => button.textContent),
+      ).toEqual([...buttons]);
+      expect(
+        within(gale)
+          .queryAllByText(/^(Max|Fully trained)$/)
+          .map((word) => word.textContent),
+      ).toEqual([...words]);
+    },
+  );
+
+  it("says beforehand when no level makes it stronger", async () => {
+    const flat = { effects: [makeTag("heal", { power: 10, powerPerLevel: 0 })] };
+    server.rows = [
+      owned("mend", flat),
+      owned("gale"),
+      owned("wind", { ...flat, level: 20 }),
+    ];
+    server.jutsuIds = [];
+    await show();
+    const isTold = () => !!screen.queryByText("Training won't make it stronger");
+    await openTile("Mend");
+    expect(isTold()).toBe(true);
+    press("Next jutsu");
+    expect([shown(), isTold()]).toEqual(["Gale", false]);
+    press("Next jutsu");
+    expect([shown(), isTold()]).toEqual(["Wind", false]);
+  });
+});
+
+describe("the lists for training", () => {
+  it("offer training alone, with the next level at once", async () => {
+    await show();
+    press("Train");
+    const quake = await openTile("Quake");
+    expect(within(quake).queryByRole("group", { name: "Actions" })).toBeNull();
+    expect(within(quake).queryByRole("button", { name: /equip/i })).toBeNull();
+    await waitFor(() => within(quake).getByText("To level 13"));
+    expect(within(quake).getByText("better:").parentElement?.textContent).toBe(
+      "▲ better: 43",
+    );
+    expect(
+      within(quake).getByRole("button", { name: /^Train to level 13, / }).textContent,
+    ).toBe("Train");
+  });
+
+  it("still open the dialog that a menu asks for, and go on from there", async () => {
+    server.rows = [owned("gale", { level: 12 }), owned("mend", { level: 3 })];
+    server.jutsuIds = [];
+    await show();
+    press("Train");
+    await waitFor(() => tile("Gale"));
+    fireEvent.contextMenu(tile("Gale"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Transfer levels/ }));
+    await screen.findByRole("dialog", { name: "Transfer levels" });
+    await flushRadixFocus();
+    pressEscape();
+    await waitFor(() => expect(!!otherDialog()).toBe(false));
+    await flushRadixFocus();
+    expect(shown()).toBe("Gale");
+    expect(focusedLabel()).toBe("Transfer levels");
+    // Training is offered beside it, as in the list of owned jutsu.
+    press("Train", details("Gale")!);
+    expect(screen.getByRole("button", { name: /^Start training/ })).toBeTruthy();
+    press("Next jutsu");
+    expect(screen.queryByRole("group", { name: "Actions" })).toBeNull();
+  });
+});
+
+describe("the dialog", () => {
+  it("makes room for the slots while a place is chosen", async () => {
+    await show();
+    fireEvent.click(slots()[0]!);
+    press("Move", details("Quake")!);
+    expect(shown()).toBeUndefined();
+    await waitFor(() =>
+      expect(document.activeElement?.hasAttribute("data-jutsu-choice")).toBe(true),
+    );
+    fireEvent.click(document.activeElement!);
+    await waitFor(() => expect(slotNames()).toEqual(["Fireball", "Quake"]));
+    expect(callsOf("jutsu.arrangeLoadout")).toHaveLength(1);
+  });
+
+  it("goes to the name when a button in it that had the focus is gone", async () => {
+    server.rows = [owned("gale", { level: 10 }), owned("mend", { level: 3 })];
+    server.jutsuIds = [];
+    answers["jutsu.transferLevel"] = () => ({
+      success: true,
+      message: "Levels moved",
+      transfer: {
+        fromUserJutsuId: "row-gale",
+        fromLevel: 10,
+        toUserJutsuId: "row-mend",
+        toLevel: 3,
+        levels: 1,
+      },
+    });
+    await show();
+    press("Transfer levels", await openTile("Gale"));
+    const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
+    press(/^Mend, level 3/, dialog);
+    await waitOutSecondPress();
+    press("Transfer 1 level", dialog);
+    await waitFor(() => expect(!!otherDialog()).toBe(false));
+    await flushRadixFocus();
+    // Below level 10 there is nothing more to give.
+    expect(screen.queryByRole("button", { name: "Transfer levels" })).toBeNull();
+    expect(focusedLabel()).toBe("Gale");
+  });
+
+  it("says who joins the player, for how long and how strong", async () => {
+    server.rows = [
+      owned("gale", {
+        effects: [
+          makeTag("summon", {
+            aiId: "snake",
+            aiHp: 1500,
+            power: 40,
+            powerPerLevel: 0.4,
+            rounds: 4,
+          }),
+        ],
+      }),
+      owned("mend", { effects: [makeTag("clone", { power: 100, rounds: 2 })] }),
+    ];
+    server.jutsuIds = [];
+    await show();
+    const facts = () =>
+      [...document.querySelectorAll('[aria-label="What it does"] dl > div')].map(
+        (fact) => fact.textContent,
+      );
+    const gale = await openTile("Gale");
+    expect(within(gale).getByText("An ally joins you in battle")).toBeTruthy();
+    expect(facts()).toEqual(["Health1,500", "Power42%", "Stays for4 rounds"]);
+    press("More about it", gale);
+    expect(
+      within(gale).getByText(/It has your level and acts on its own/),
+    ).toBeTruthy();
+    press("Next jutsu");
+    expect(screen.getByText("A copy of you joins you in battle")).toBeTruthy();
+    expect(facts()).toEqual(["Power100%", "Stays for2 rounds"]);
+  });
+});

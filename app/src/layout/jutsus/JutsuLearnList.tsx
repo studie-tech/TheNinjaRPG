@@ -65,7 +65,6 @@ export function JutsuLearnList({
     <JutsuList
       ref={ref}
       sections={sections}
-      isBesideDetails={!!openId}
       isUpdating={isUpdating}
       hasMore={hasMore && !isEmpty}
       renderTile={({ jutsuId, jutsu }) => {

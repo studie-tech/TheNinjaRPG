@@ -6,15 +6,16 @@ import Image from "@/layout/Image";
 import { cn } from "@/libs/shadui";
 
 /**
- * A round picture in a ring that closes until the training is done. The browser moves the
- * ring by itself; without animations it stands at the share reached when it appeared.
- * Mount it with the finish time in its key.
+ * A picture in a border that closes until the training is done. The browser moves the border
+ * by itself; without animations it stands at the share reached when it appeared. Mount it
+ * with the finish time in its key.
  */
 export function JutsuTrainingRing({
   image,
   startedAt,
   finishesAt,
   timeDiff,
+  isRound = false,
   className,
 }: {
   image: string;
@@ -22,6 +23,8 @@ export function JutsuTrainingRing({
   finishesAt: Date;
   /** Server clock offset, as passed to Countdown. */
   timeDiff: number;
+  /** A circle instead of a square with rounded corners. */
+  isRound?: boolean;
   className?: string;
 }) {
   const [shownAt] = useState(() => Date.now() - timeDiff);
@@ -33,26 +36,34 @@ export function JutsuTrainingRing({
     // Seen where nothing animates: some layouts remove every animation on request.
     strokeDashoffset: 1 - Math.min(1, elapsed / duration),
   };
+  const outline = isRound ? CIRCLE : SQUARE;
   return (
-    <span className={cn("relative block shrink-0 rounded-full p-[4px]", className)}>
+    <span
+      className={cn(
+        "relative block shrink-0 p-[4px]",
+        isRound ? "rounded-full" : "rounded-[13px]",
+        className,
+      )}
+    >
       <Image
         src={image}
         alt=""
         width={96}
         height={96}
         draggable={false}
-        className="h-full w-full rounded-full object-cover"
+        className={cn(
+          "h-full w-full object-cover",
+          isRound ? "rounded-full" : "rounded-[9px]",
+        )}
       />
       <svg
-        viewBox="0 0 100 100"
-        className="absolute inset-0 h-full w-full -rotate-90 fill-none stroke-[8]"
+        viewBox="0 0 56 56"
+        className="absolute inset-0 h-full w-full fill-none stroke-[4]"
         aria-hidden
       >
-        <circle cx="50" cy="50" r="46" className="stroke-current opacity-25" />
-        <circle
-          cx="50"
-          cy="50"
-          r="46"
+        <path d={outline} className="stroke-amber-500 opacity-30" />
+        <path
+          d={outline}
           pathLength={1}
           strokeDasharray={1}
           style={style}
@@ -62,3 +73,8 @@ export function JutsuTrainingRing({
     </span>
   );
 }
+
+/** Both start at the middle of the top edge and go round with the clock. */
+const SQUARE =
+  "M28 2H43A11 11 0 0 1 54 13V43A11 11 0 0 1 43 54H13A11 11 0 0 1 2 43V13A11 11 0 0 1 13 2Z";
+const CIRCLE = "M28 2A26 26 0 0 1 28 54A26 26 0 0 1 28 2Z";

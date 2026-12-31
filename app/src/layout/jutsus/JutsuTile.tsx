@@ -1,22 +1,21 @@
 "use client";
 
-import { Clock, Lock, Palette, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
-import ElementImage from "@/layout/ElementImage";
 import Image from "@/layout/Image";
 import { TileMenu } from "@/layout/items/ItemContextMenu";
 import type { JutsuMenu } from "@/layout/jutsus/JutsuContextMenu";
-import { getJutsuElements } from "@/libs/jutsu";
-import { getJutsuMaxLevel, getJutsuXpToLevel } from "@/libs/jutsuProgression";
+import { JutsuTrainingSign } from "@/layout/jutsus/JutsuTrainingSign";
+import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
+import type { JutsuTrainingSign as Sign } from "@/libs/jutsuSections";
 import { cn } from "@/libs/shadui";
 
 /**
- * One jutsu of the list: its whole picture with element, star and level, its name and how
- * far the next level is; what it does is told while the mouse rests on it. A small line
- * above the name says why it cannot be used or how long its next level trains. An owned one
- * can be dragged into the loadout; one that is not learned has no level. The name comes
- * after everything of a fixed height, so pictures stand in line whatever their names.
+ * One jutsu of the list: its picture with level and star, its name, and under it only how
+ * long its next level trains or why it cannot be used. What it does is told while the mouse
+ * rests on it. An owned one can be dragged into the loadout; one that is not learned has no
+ * level.
  */
 export function JutsuTile({
   jutsu,
@@ -24,6 +23,7 @@ export function JutsuTile({
   lock,
   trainTime,
   trainingNote,
+  sign,
   isFavorite,
   isMarked = false,
   isOpen,
@@ -32,7 +32,7 @@ export function JutsuTile({
 }: {
   jutsu: Jutsu;
   /** `level` is the one reached, without one still in training. */
-  owned?: Pick<UserJutsuWithRelations, "equipped" | "activeReskin" | "experience"> & {
+  owned?: Pick<UserJutsuWithRelations, "equipped" | "activeReskin"> & {
     level: number;
   };
   lock?: JutsuRequirementFailure;
@@ -40,6 +40,8 @@ export function JutsuTile({
   trainTime?: string;
   /** That it trains or waits to, for its name. */
   trainingNote?: string;
+  /** What training does for it, where no heading says it. */
+  sign?: Sign;
   isFavorite: boolean;
   /** The one a lesson asks for. */
   isMarked?: boolean;
@@ -49,13 +51,7 @@ export function JutsuTile({
   /** The entries of its right-click menu. */
   menu: JutsuMenu;
 }) {
-  const [element] = getJutsuElements(jutsu);
   const isMaxed = !!owned && owned.level >= getJutsuMaxLevel(jutsu);
-  const share = !owned
-    ? 0
-    : isMaxed
-      ? 1
-      : owned.experience / getJutsuXpToLevel(jutsu, owned.level);
   const name = [
     jutsu.name,
     owned && `level ${owned.level}`,
@@ -65,6 +61,7 @@ export function JutsuTile({
     lock && `cannot be used now: ${lock.warning}`,
     trainingNote,
     trainTime && `next level takes ${trainTime}`,
+    sign && (sign === "up" ? "gets stronger" : "stays the same"),
   ];
   return (
     // On touch a long press drags.
@@ -81,8 +78,7 @@ export function JutsuTile({
       >
         <span
           className={cn(
-            "bg-muted group-hover:ring-ring group-focus-visible:ring-ring relative block aspect-square w-full overflow-hidden rounded-[10px] shadow-sm group-hover:ring-2 group-focus-visible:ring-4",
-            owned?.equipped && "ring-ring/60 ring-2",
+            "bg-muted group-hover:ring-ring group-focus-visible:ring-ring relative block aspect-square w-full overflow-hidden rounded-[12px] group-hover:ring-[3px] group-focus-visible:ring-4",
             isMarked && "ring-4 ring-amber-500",
             isOpen && "ring-ring ring-4",
           )}
@@ -93,70 +89,43 @@ export function JutsuTile({
             width={128}
             height={128}
             draggable={false}
-            className={cn("h-full w-full object-cover", lock && "grayscale")}
+            className={cn("h-full w-full object-cover", lock && "opacity-60 grayscale")}
           />
-          {lock && (
-            <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
-              <Lock className="h-[22px] w-[22px]" aria-hidden />
-            </span>
-          )}
-          {element && (
-            <span className="absolute top-[4px] left-[4px] drop-shadow">
-              <ElementImage
-                element={element}
-                decorative
-                className="h-[21px] w-[21px]"
-              />
-            </span>
+          {sign && (
+            <JutsuTrainingSign
+              sign={sign}
+              className="ring-card absolute top-[4px] left-[4px] ring-2"
+            />
           )}
           {isFavorite && (
             <Star
-              className="absolute top-[5px] right-[5px] h-[15px] w-[15px] fill-amber-400 text-amber-400 drop-shadow"
-              aria-hidden
-            />
-          )}
-          {owned?.activeReskin && (
-            <Palette
-              className="absolute bottom-[4px] left-[4px] h-[15px] w-[15px] text-white drop-shadow"
+              className="absolute top-[5px] right-[5px] h-[17px] w-[17px] fill-amber-400 text-amber-400 drop-shadow-[0_1px_1px_black]"
               aria-hidden
             />
           )}
           {owned && (
-            <span className="text-scaled-12/15 absolute right-0 bottom-0 rounded-tl-[8px] bg-black/75 px-[6px] py-[2px] font-bold text-white tabular-nums">
-              {owned.level}
+            <span
+              className={cn(
+                "text-scaled-13/18 absolute right-0 bottom-0 rounded-tl-[10px] px-[7px] py-[1px] font-bold tabular-nums",
+                isMaxed ? MAX_LEVEL : "bg-black/80 text-white",
+              )}
+            >
+              {isMaxed ? "Max" : owned.level}
             </span>
           )}
         </span>
-        {(trainTime || lock) && (
-          <span className="text-muted-foreground text-scaled-12/14 mt-[5px] block h-[1.17em] truncate">
-            {trainTime ? (
-              <>
-                <Clock
-                  className="mr-[4px] inline h-[12px] w-[12px] align-[-2px]"
-                  aria-hidden
-                />
-                {trainTime}
-              </>
-            ) : (
-              lock?.short
-            )}
-          </span>
-        )}
-        <span className="text-scaled-12/14 mt-[4px] line-clamp-2 h-[2.34em] font-bold break-words">
+        <span className="text-scaled-13/16 mt-[6px] line-clamp-2 font-bold break-words">
           {jutsu.name}
         </span>
-        {owned && (
-          <span className="bg-muted-foreground/25 mt-[3px] block h-[5px] overflow-hidden rounded-full">
-            <span
-              className={cn(
-                "block h-full rounded-full",
-                isMaxed ? "bg-success" : "bg-link",
-              )}
-              style={{ width: `${Math.min(1, share) * 100}%` }}
-            />
+        {(trainTime || lock) && (
+          <span className="text-muted-foreground text-scaled-12/16 mt-[1px] block truncate">
+            {trainTime ?? lock?.short}
           </span>
         )}
       </button>
     </TileMenu>
   );
 }
+
+/** The gold of the highest level a jutsu can reach. */
+const MAX_LEVEL = "bg-linear-to-br from-amber-200 to-amber-500 text-amber-950";

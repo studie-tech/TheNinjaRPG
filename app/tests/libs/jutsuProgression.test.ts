@@ -1,11 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { JUTSU_LEVEL_CAP, JUTSU_TRAIN_LEVEL_CAP } from "@/drizzle/constants";
 import {
-  getJutsuComparedLevels,
   getJutsuMaxLevel,
   getJutsuXpToLevel,
+  isJutsuImprovedByTraining,
 } from "@/libs/jutsuProgression";
 import { calcJutsuTrainTime, inferJutsuTrainingStartedAt } from "@/libs/train";
+import type { ZodAllTags } from "@/validators/combat";
+import { makeJutsu, makeTag } from "../setup/combat";
 
 describe("jutsu progression by required rank", () => {
   const elite = { requiredRank: "ELITE JONIN" as const, jutsuRank: "S" as const };
@@ -37,50 +38,72 @@ describe("jutsu progression by required rank", () => {
   });
 });
 
-describe("the levels a jutsu's details compare", () => {
-  const ordinary = { requiredRank: "JONIN" as const };
-  const compared = (level: number, plannedLevel: number, levels: number) =>
-    getJutsuComparedLevels({ jutsu: ordinary, level, plannedLevel, levels });
+describe("whether training improves a jutsu", () => {
+  const flat = {
+    chakraCost: 0,
+    staminaCost: 0,
+    healthCost: 0,
+    chakraCostReducePerLvl: 0,
+    staminaCostReducePerLvl: 0,
+    healthCostReducePerLvl: 0,
+  };
+  const isImproved = (
+    effects: ZodAllTags[],
+    overrides: Parameters<typeof makeJutsu>[0] = {},
+  ) =>
+    isJutsuImprovedByTraining(
+      makeJutsu({ target: "OPPONENT", ...flat, ...overrides, effects }),
+    );
 
-  it("compares the level now with the level chosen for the queue", () => {
-    expect(compared(2, 2, 2)).toEqual({ from: 2, to: 4 });
-    // Two levels already wait, so the next one bought is the fifth.
-    expect(compared(2, 4, 1)).toEqual({ from: 2, to: 5 });
+  it.each([
+    ["damage that grows", "damage", { power: 10, powerPerLevel: 0.5 }, true],
+    ["damage that stays", "damage", { power: 10, powerPerLevel: 0 }, false],
+    [
+      "a chance that grows",
+      "stun",
+      { power: 50, powerPerLevel: 1, rounds: 1, apReduction: 10 },
+      true,
+    ],
+    [
+      "a chance that is certain already",
+      "stun",
+      { power: 100, powerPerLevel: 1, rounds: 1, apReduction: 10 },
+      false,
+    ],
+    [
+      "growth too small to be seen",
+      "damage",
+      { power: 10, powerPerLevel: 0.0001 },
+      false,
+    ],
+    [
+      "an effect without any duration",
+      "increasedamagetaken",
+      { power: 10, powerPerLevel: 1, rounds: 0 },
+      false,
+    ],
+    ["an effect without a strength", "move", { power: 1, powerPerLevel: 1 }, false],
+    ["a visual effect", "visual", { powerPerLevel: 1 }, false],
+    [
+      "a drawback that grows",
+      "recoil",
+      { power: 10, powerPerLevel: 1, rounds: 2, target: "SELF" },
+      false,
+    ],
+  ] as const)("judges %s", (_name, type, fields, expected) => {
+    expect(isImproved([makeTag(type, fields as object)])).toBe(expected);
   });
 
-  it("compares level 1 with the chosen level while learning", () => {
-    expect(compared(0, 0, 3)).toEqual({ from: 1, to: 3 });
-    expect(compared(0, 0, 1)).toEqual({ from: 1, to: null });
-    expect(compared(0, 1, 1)).toEqual({ from: 1, to: 2 });
+  it("counts a cost that falls, unless there is nothing left to spare", () => {
+    expect(isImproved([], { chakraCost: 100, chakraCostReducePerLvl: 1 })).toBe(true);
+    expect(isImproved([], { chakraCost: 100 })).toBe(false);
+    expect(isImproved([], { chakraCost: 0, chakraCostReducePerLvl: 1 })).toBe(false);
   });
 
-  it("shows the next battle level once no level can be trained", () => {
-    expect(compared(JUTSU_LEVEL_CAP, JUTSU_LEVEL_CAP, 1)).toEqual({
-      from: JUTSU_LEVEL_CAP,
-      to: JUTSU_LEVEL_CAP + 1,
-    });
-    // The waiting levels reach the training limit.
-    expect(compared(17, JUTSU_LEVEL_CAP, 1)).toEqual({ from: 17, to: 18 });
-    // Every place of the queue is taken.
-    expect(compared(5, 5, 0)).toEqual({ from: 5, to: 6 });
-    expect(compared(0, 0, 0)).toEqual({ from: 1, to: null });
-  });
-
-  it("never passes the training limit with a chosen level", () => {
-    expect(compared(18, 18, 6)).toEqual({ from: 18, to: JUTSU_LEVEL_CAP });
-  });
-
-  it("has nothing to compare at the highest battle level of the jutsu", () => {
-    const max = JUTSU_TRAIN_LEVEL_CAP;
-    expect(compared(max - 1, max - 1, 1)).toEqual({ from: max - 1, to: max });
-    expect(compared(max, max, 1)).toEqual({ from: max, to: null });
-    expect(
-      getJutsuComparedLevels({
-        jutsu: { requiredRank: "ELITE JONIN" },
-        level: max,
-        plannedLevel: max,
-        levels: 1,
-      }),
-    ).toEqual({ from: max, to: max + 1 });
+  it("needs only one of several effects to grow", () => {
+    const stays = makeTag("damage", { power: 10, powerPerLevel: 0 });
+    const grows = makeTag("damage", { power: 10, powerPerLevel: 1 });
+    expect(isImproved([stays, stays])).toBe(false);
+    expect(isImproved([stays, grows])).toBe(true);
   });
 });

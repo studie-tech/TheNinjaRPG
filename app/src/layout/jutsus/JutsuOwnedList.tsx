@@ -10,7 +10,7 @@ import type { JutsuLocks } from "@/libs/jutsuRequirements";
 import type { JutsuSection } from "@/libs/jutsuSections";
 import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 
-/** The player's jutsu by where they can be used, for the loadout. */
+/** The player's jutsu for the loadout; those that cannot be used now are folded away. */
 export function JutsuOwnedList({
   ref,
   sections,
@@ -22,6 +22,8 @@ export function JutsuOwnedList({
   openId,
   onOpen,
   menuOf,
+  isUnusableShown,
+  onUnusableToggle,
   hasEquippedMatch,
   onClear,
 }: {
@@ -37,6 +39,9 @@ export function JutsuOwnedList({
   onOpen: (jutsuId: string) => void;
   /** The entries of a jutsu's right-click menu. */
   menuOf: (jutsu: Jutsu, userJutsu?: UserJutsuWithRelations) => JutsuMenu;
+  /** The jutsu that cannot be used now are unfolded. */
+  isUnusableShown: boolean;
+  onUnusableToggle: () => void;
   /** Equipped jutsu, which the bar shows, pass the filters. */
   hasEquippedMatch: boolean;
   onClear: () => void;
@@ -45,7 +50,12 @@ export function JutsuOwnedList({
     <JutsuList
       ref={ref}
       sections={notice ? [] : sections}
-      isBesideDetails={!!openId}
+      // Alone they are what a search or filter was after.
+      fold={
+        sections.length > 1
+          ? { key: "unavailable", isOpen: isUnusableShown, onToggle: onUnusableToggle }
+          : undefined
+      }
       isUpdating={isUpdating}
       renderTile={(row) => (
         <JutsuTile
@@ -62,7 +72,7 @@ export function JutsuOwnedList({
       {notice ??
         (sections.length > 0 ? null : hasEquippedMatch ? (
           <JutsuEmptyList>
-            All of these are equipped. They are in the bar below.
+            All of these are equipped. They are in your loadout below.
           </JutsuEmptyList>
         ) : (
           <NoJutsuMatches onClear={onClear} />

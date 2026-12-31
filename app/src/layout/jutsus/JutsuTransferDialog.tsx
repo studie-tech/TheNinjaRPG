@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowRightLeft, Lock } from "lucide-react";
+import { ArrowRight, Lock, TrendingUp } from "lucide-react";
 import type React from "react";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ export function JutsuTransferDialog(props: JutsuTransferProps) {
     <>
       <CardActionButton
         ref={triggerRef}
-        icon={ArrowRightLeft}
+        icon={TrendingUp}
         label="Transfer"
         aria-label="Transfer levels"
         aria-haspopup="dialog"

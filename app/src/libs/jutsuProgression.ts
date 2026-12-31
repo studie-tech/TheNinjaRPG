@@ -7,6 +7,7 @@ import {
   JUTSU_XP_TO_LEVEL,
 } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
+import { compareJutsuCosts, compareJutsuEffects } from "@/libs/jutsuDisplay";
 
 /**
  * Combat level cap for the technique's required rank, independently of its owner.
@@ -30,30 +31,26 @@ export const getJutsuXpToLevel = (jutsu: ProgressionJutsu, level: number) => {
 };
 
 /**
- * The two levels a jutsu's details compare: the level now, or 1 while it is being learned,
- * and the level the chosen number of further levels reaches. When no level can be bought,
- * because of the Training Grounds cap or a full queue, the next battle level stands there
- * instead; `to` is null when there is no higher level to show.
- * @param plannedLevel - the level now with every waiting level counted; see getPlannedJutsuLevel
- * @param levels - how many further levels the player chose, 0 when none can be bought
+ * Whether training a jutsu up to the Training Grounds cap makes any of its effects stronger
+ * or any of its costs cheaper, by the values its details show for the two levels. Lists ask
+ * for every owned jutsu again as the player types, so each answer is kept with its jutsu.
  */
-export const getJutsuComparedLevels = ({
-  jutsu,
-  level,
-  plannedLevel,
-  levels,
-}: {
-  jutsu: ProgressionJutsu;
-  level: number;
-  plannedLevel: number;
-  levels: number;
-}): { from: number; to: number | null } => {
-  const from = Math.max(1, level);
-  const isTrainable = levels > 0 && plannedLevel < JUTSU_LEVEL_CAP;
-  const to = isTrainable
-    ? Math.min(plannedLevel + levels, JUTSU_LEVEL_CAP)
-    : Math.min(level + 1, getJutsuMaxLevel(jutsu));
-  return { from, to: to > from ? to : null };
+export const isJutsuImprovedByTraining = (jutsu: ComparedJutsu): boolean => {
+  const known = improvedByTraining.get(jutsu);
+  if (known !== undefined) return known;
+  const to = Math.min(JUTSU_LEVEL_CAP, getJutsuMaxLevel(jutsu));
+  const isImproved = [
+    ...compareJutsuEffects(jutsu, 1, to),
+    ...compareJutsuCosts(jutsu, 1, to),
+  ].some(({ tone }) => tone === "better");
+  improvedByTraining.set(jutsu, isImproved);
+  return isImproved;
 };
+
+const improvedByTraining = new WeakMap<ComparedJutsu, boolean>();
+
+type ComparedJutsu = Parameters<typeof compareJutsuEffects>[0] &
+  Parameters<typeof compareJutsuCosts>[0] &
+  ProgressionJutsu;
 
 type ProgressionJutsu = Pick<Jutsu, "requiredRank">;

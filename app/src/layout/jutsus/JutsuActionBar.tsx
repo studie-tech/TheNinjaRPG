@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
@@ -14,7 +15,7 @@ import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 
 /**
- * The loadout at the window's foot: which one it is, how many places are taken and its
+ * The loadout, at the foot of a wide window and in the sheet of a narrow one: which one it is, how many places are taken and its
  * jutsu in their order, free places last, then what the loadout may hold of each kind. While
  * a place is being chosen the slots are the answers to the question in the first row.
  */
@@ -32,6 +33,7 @@ export function JutsuActionBar({
   menuOf,
   loadoutSelector,
   menu,
+  onClose,
 }: {
   /** The equipped jutsu this player may see, in the order of the loadout. */
   equipped: UserJutsuWithRelations[];
@@ -49,11 +51,16 @@ export function JutsuActionBar({
   /** Undefined where the page shows it in its title row. */
   loadoutSelector: React.ReactNode;
   menu: React.ReactNode;
+  /** Closes the sheet it stands in. */
+  onClose: (() => void) | undefined;
 } & Pick<React.ComponentProps<typeof JutsuBarStatus>, "refusal" | "outcome">) {
   const [pinnedLimit, setPinnedLimit] = useState<string | null>(null);
   const [pointedLimit, setPointedLimit] = useState<string | null>(null);
   const markedLimit = pointedLimit ?? pinnedLimit;
-  const markedIds = loadout.limits.find(({ key }) => key === markedLimit)?.jutsuIds;
+  // While a place is chosen the slots only say which of them can be taken.
+  const markedIds = choice.row
+    ? undefined
+    : loadout.limits.find(({ key }) => key === markedLimit)?.jutsuIds;
   const freePlaces = loadout.equipped
     ? Math.max(0, loadout.maxEquip - loadout.equipped.length)
     : 0;
@@ -61,13 +68,13 @@ export function JutsuActionBar({
     <section
       aria-label="Equipped jutsu"
       data-jutsu-bar
-      className="flex shrink-0 flex-col gap-[8px] p-[8px] @min-[600px]:px-[12px] @min-[600px]:pt-[9px] @min-[600px]:pb-[12px]"
+      className="flex shrink-0 flex-col gap-[8px] p-[8px] @max-[600px]:gap-[10px] @max-[600px]:px-[12px] @max-[600px]:pb-[14px]"
     >
       {/* Two lines of text always fit, so a question never moves the slots under it. */}
       <div className="flex min-h-[max(36px,calc(32px*var(--font-scale,1)))] items-center gap-[8px] pointer-coarse:min-h-[max(44px,calc(32px*var(--font-scale,1)))]">
         {loadoutSelector && (
           // The menu and the rename button beside it stand on the frame.
-          <div className="[&_input]:bg-card max-w-[260px] min-w-0 flex-1 empty:hidden [&_[role=combobox]]:border-current/25 [&_[role=combobox]]:bg-current/10 [&_[role=combobox]]:text-current [&_[role=combobox]_svg]:text-current [&_button_svg]:h-[17px] [&_button_svg]:w-[17px] [&_button:not([role=combobox])]:text-current [&_button:not([role=combobox]):hover]:bg-current/10">
+          <div className="[&_[role=combobox]]:bg-card [&_[role=combobox]]:text-card-foreground [&_input]:bg-card max-w-[260px] min-w-0 flex-1 empty:hidden [&_[role=combobox]]:border-current/25 [&_[role=combobox]_svg]:text-current [&_button_svg]:h-[17px] [&_button_svg]:w-[17px] [&_button:not([role=combobox])]:text-current [&_button:not([role=combobox]):hover]:bg-current/10">
             {loadoutSelector}
           </div>
         )}
@@ -92,18 +99,26 @@ export function JutsuActionBar({
         ) : (
           menu
         )}
+        {onClose && !choice.row && (
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="-ml-[8px] flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] outline-none hover:bg-current/10 focus-visible:ring-2 focus-visible:ring-current"
+          >
+            <X className="h-[20px] w-[20px]" aria-hidden />
+          </button>
+        )}
       </div>
       <ul
         className={cn(
-          "grid grid-cols-[repeat(var(--slots),minmax(0,1fr))] gap-[4px] @min-[600px]:gap-[6px]",
-          // The sector layout's wide window would grow the places at the cost of the list.
-          "@min-[720px]:max-w-[700px]",
-          // One row up to twelve places in wide windows, two rows of at most eight in narrow.
-          // A window of 360px has 340px for the slots: six are 53px wide, eight 39px, which
-          // on touch stay 44px high.
-          equipped.length + freePlaces > ONE_ROW
-            ? "[--slots:8] @min-[600px]:[--slots:10]"
-            : "[--slots:6] @min-[600px]:[--slots:12]",
+          "grid grid-cols-[repeat(var(--slots),minmax(0,1fr))] gap-[8px] @min-[600px]:gap-[6px]",
+          // Ten in a row of the classic column. Eleven or twelve still share one, and so many
+          // stand in the sector layout's wider window, whose places would grow at the cost of
+          // the list.
+          "[--slots:5] @min-[600px]:[--slots:10] @min-[760px]:[--slots:12]",
+          [11, 12].includes(equipped.length + freePlaces) &&
+            "@min-[600px]:[--slots:12]",
         )}
       >
         {equipped.map((userJutsu, index) => (
@@ -138,6 +153,3 @@ export function JutsuActionBar({
     </section>
   );
 }
-
-/** Places that fit in one row of a wide window. */
-const ONE_ROW = 12;

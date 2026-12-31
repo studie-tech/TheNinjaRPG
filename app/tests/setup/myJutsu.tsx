@@ -329,9 +329,19 @@ export const show = async ({
 
 const equippedCount = () =>
   server.rows.filter((row) => row.equipped && !row.jutsu.hidden).length;
-export const list = () => screen.getByRole("region", { name: "Jutsu list" });
-export const bar = () => screen.getByRole("region", { name: "Equipped jutsu" });
-export const slots = () => within(bar()).queryAllByRole("button", { name: /^Place / });
+// The details are a dialog, which hides the page behind it from roles.
+export const list = () =>
+  screen.getByRole("region", { name: "Jutsu list", hidden: true });
+/** The loadout, also while the sheet it stands in on phones is closed. */
+export const bar = () => {
+  const found = document.querySelector<HTMLElement>('[aria-label="Equipped jutsu"]');
+  if (!found) throw new Error("There is no loadout here");
+  return found;
+};
+export const slots = () =>
+  [...bar().querySelectorAll<HTMLElement>("[data-jutsu-slot]")].filter((slot) =>
+    slot.getAttribute("aria-label")?.startsWith("Place "),
+  );
 export const slotNames = () =>
   slots().map((slot) =>
     (slot.getAttribute("aria-label") ?? "")
@@ -339,25 +349,40 @@ export const slotNames = () =>
       .replace(/,.*$/, ""),
   );
 export const tile = (name: string) =>
-  within(list()).getByRole("button", { name: new RegExp(`^${name}, level`) });
+  within(list()).getByRole("button", {
+    name: new RegExp(`^${name}, level`),
+    hidden: true,
+  });
 /** The list as headings with the jutsu under them. */
 export const listed = () =>
   // Read without roles, as an open dialog hides the page behind it from them.
-  [...document.querySelectorAll('[aria-label="Jutsu list"] section:has(> h2)')].map(
-    (section) => [
-      section.getAttribute("aria-label"),
-      ...[...section.querySelectorAll<HTMLElement>("[data-jutsu-tile]")].map(
-        (entry) => entry.dataset.jutsuTile,
-      ),
-    ],
-  );
-export const details = (name: string) => screen.queryByRole("region", { name });
+  [
+    ...document.querySelectorAll(
+      '[aria-label="Jutsu list"] section:has(> h2):not([aria-label="Training queue"])',
+    ),
+  ].map((section) => [
+    section.getAttribute("aria-label"),
+    ...[...section.querySelectorAll<HTMLElement>("[data-jutsu-tile]")].map(
+      (entry) => entry.dataset.jutsuTile,
+    ),
+  ]);
+/** The dialog with a jutsu's details, also while another dialog lies over it. */
+export const details = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("[data-jutsu-details]")].find(
+    (dialog) => dialog.querySelector("h2")?.textContent === name,
+  ) ?? null;
+/** A dialog on the page or over the details of a jutsu, which are one themselves. */
+export const otherDialog = () =>
+  document.querySelector<HTMLElement>("[role=dialog]:not([data-jutsu-details])");
 export const press = (name: string | RegExp, within_ = document.body) =>
   fireEvent.click(within(within_).getByRole("button", { name }));
 export const pressEscape = () =>
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
+/** Opens a jutsu of the list, as a player does: from the page, without other details. */
 export const openTile = async (name: string) => {
+  const open = document.querySelector<HTMLElement>("[data-jutsu-details]");
+  if (open) press("Close", open);
   await waitFor(() => tile(name));
   tile(name).focus();
   fireEvent.click(tile(name));

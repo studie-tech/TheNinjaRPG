@@ -1048,6 +1048,22 @@
   }
 }
 
+/* What pressing Train has just changed in a jutsu's details stands out for a moment. */
+@keyframes jutsu-fresh {
+  0%,
+  45% {
+    background: hsl(var(--warning) / 0.35);
+    box-shadow: 0 0 0 4px hsl(var(--warning) / 0.35);
+  }
+}
+
+/* The button that starts a training answers the press that brought it. */
+@keyframes jutsu-start {
+  50% {
+    box-shadow: 0 0 0 5px hsl(var(--primary-foreground) / 0.45);
+  }
+}
+
 @keyframes story-flash {
   0% {
     opacity: 0;
