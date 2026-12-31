@@ -744,8 +744,17 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       terrain.highlight(plan);
       desiredCursor = plan.valid ? "pointer" : "default";
     };
+    let labelsVisible = false;
     const updateLabels = (visible: boolean) => {
-      if (visible && !labels.size)
+      if (!visible) {
+        if (labelsVisible) {
+          for (const label of labels.values()) label.style.display = "none";
+          labelsVisible = false;
+        }
+        return;
+      }
+      labelsVisible = true;
+      if (!labels.size)
         for (const tile of data.grid)
           if (tile.name) {
             const label = document.createElement("span");
@@ -759,7 +768,6 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       for (const [tile, label] of labels) {
         const p = project(point(tile));
         const shown =
-          visible &&
           p.depth >= -1 &&
           p.depth <= 1 &&
           p.x >= 0 &&

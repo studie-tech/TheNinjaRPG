@@ -6,6 +6,7 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  LineSegments,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
@@ -1382,6 +1383,29 @@ it("clears inspection and lets a tap anywhere skip the final replay", async () =
   expect(f.game.rayAt).not.toHaveBeenCalled();
 });
 
+it("stops projecting hidden grid numbers and restores them on demand", async () => {
+  const f = fixture();
+  f.state.showGridNumbers = true;
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  const tile = field.grid.getHex({ col: 2, row: 2 })!;
+  const label = [...f.options.mount.querySelectorAll("span")].find(
+    (span) => span.textContent === tile.name,
+  )!;
+  expect(label.style.display).toBe("");
+  const project = vi.spyOn(Vector3.prototype, "project");
+  f.state.showGridNumbers = false;
+  field.refresh();
+  f.advance(200);
+  expect(label.style.display).toBe("none");
+  expect(project).not.toHaveBeenCalled();
+  f.state.showGridNumbers = true;
+  field.refresh();
+  f.advance(300);
+  expect(label.style.display).toBe("");
+  expect(project).toHaveBeenCalled();
+});
+
 it("does not pick fighters through a nearer physical obstacle", async () => {
   const f = fixture();
   const field = await createWorldCombatScene(f.options);
@@ -1403,6 +1427,7 @@ it("does not pick fighters through a nearer physical obstacle", async () => {
   f.game.rayAt.mockReturnValue(
     new Raycaster(new Vector3(-20, 0, 10), new Vector3(0, 0, -1)),
   );
+  const lines = vi.spyOn(LineSegments.prototype, "raycast");
   const tap = () => {
     f.game.canvas.dispatchEvent(
       new MouseEvent("pointerdown", { button: 0, clientX: 5, clientY: 5 }),
@@ -1412,6 +1437,7 @@ it("does not pick fighters through a nearer physical obstacle", async () => {
     );
   };
   tap();
+  expect(lines).not.toHaveBeenCalled();
   expect(f.options.onTap).not.toHaveBeenCalled();
   blocker.removeFromParent();
   tap();

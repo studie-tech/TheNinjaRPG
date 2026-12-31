@@ -226,6 +226,10 @@ export const createWorldCombatTerrain = (
     boundary.renderOrder = 10;
     layers.push(boundary);
   }
+  // Only meshes can block a pick. Three.js also tests hidden lines during recursive raycasts.
+  for (const layer of layers) {
+    if (layer instanceof LineSegments) layer.raycast = () => {};
+  }
   terrain.container.add(...layers);
   let disposed = false;
   let previous: ReturnType<typeof combatHighlightPlan> | undefined;
