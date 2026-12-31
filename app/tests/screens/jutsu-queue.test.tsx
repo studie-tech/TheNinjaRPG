@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import { flushRadixFocus } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import {
@@ -20,6 +21,9 @@ import {
   setWidth,
   show,
 } from "../setup/myJutsu";
+import { testApi } from "../setup/trpc";
+
+const queueKey = getQueryKey(testApi.jutsu.getTrainingQueue);
 
 beforeEach(() => {
   openMyJutsu();
@@ -218,44 +222,138 @@ describe("the training queue", () => {
     expect(callsOf("jutsu.stopTraining")).toEqual([]);
   });
 
-  it("stays unfolded away from the grounds while the next level starts", async () => {
+  it.each([
+    ["the read that shows it", true],
+    ["another read, such as the one of the sidebar", false],
+  ])(
+    "stays unfolded away from the grounds while %s starts the next level",
+    async (_reader, hasStarted) => {
+      vi.useFakeTimers();
+      server.grounds = { access: false, deniedMessage: "Travel there first." };
+      run("quake", 60_000);
+      const end = Date.now() + 60_000;
+      server.waiting = [wait("gale", 6), wait("mend", 6)];
+      answers["jutsu.getTrainingQueue"] = () => {
+        const isDue = Date.now() >= end && server.waiting.length > 1;
+        if (isDue) {
+          server.waiting = server.waiting.slice(1);
+          run("gale");
+        }
+        return {
+          capacity: server.capacity,
+          waiting: server.waiting,
+          hasStarted: isDue && hasStarted,
+        };
+      };
+      await show({ isLoaded: false });
+      await pass(100);
+      press(/^In training: Quake/);
+      await pass(10);
+      const readRows = answers["jutsu.getUserJutsus"]!;
+      const read = deferred<void>();
+      answers["jutsu.getUserJutsus"] = (input) =>
+        read.promise.then(() => readRows(input));
+      await pass(65_000);
+      expect(server.waiting).toHaveLength(1);
+      // The level has left the queue and does not show at its jutsu yet.
+      expect(waitingNames()).toEqual(["Gale, level 6", "Mend, level 6"]);
+      expect(
+        !!screen.queryByRole("button", {
+          name: /^In training: 2 waiting/,
+          hidden: true,
+        }),
+      ).toBe(true);
+      read.resolve();
+      await pass(100);
+      expect(
+        !!within(queue()).queryByRole("button", {
+          name: /^Gale, in training to level 6/,
+        }),
+      ).toBe(true);
+      expect(waitingNames()).toEqual(["Mend, level 6"]);
+    },
+  );
+
+  it("reads the jutsu again for a level that left the queue by another device", async () => {
     vi.useFakeTimers();
-    server.grounds = { access: false, deniedMessage: "Travel there first." };
-    run("quake", 60_000);
-    const end = Date.now() + 60_000;
+    run("quake");
     server.waiting = [wait("gale", 6)];
-    answers["jutsu.getTrainingQueue"] = () => {
-      const hasStarted = Date.now() >= end && server.waiting.length > 0;
-      if (hasStarted) {
-        server.waiting = [];
-        run("gale");
-      }
-      return { capacity: server.capacity, waiting: server.waiting, hasStarted };
-    };
-    await show({ isLoaded: false });
+    const queries = await show({ isLoaded: false });
     await pass(100);
-    press(/^In training: Quake/);
-    await pass(10);
+    press("Train");
+    const before = callsOf("jutsu.getUserJutsus").length;
+    server.waiting = [];
+    await pass(1000);
+    await act(
+      async () => void queries.invalidateQueries({ queryKey: queueKey, exact: false }),
+    );
+    await pass(100);
+    expect(callsOf("jutsu.getUserJutsus").length).toBeGreaterThan(before);
+    expect(waitingNames()).toEqual([]);
+  });
+
+  it("shows at once that the player took a level out", async () => {
+    run("quake");
+    server.waiting = [wait("gale", 6), wait("mend", 6)];
+    await showTrain();
     const readRows = answers["jutsu.getUserJutsus"]!;
     const read = deferred<void>();
     answers["jutsu.getUserJutsus"] = (input) =>
       read.promise.then(() => readRows(input));
-    await pass(65_000);
-    expect(server.waiting).toEqual([]);
-    // The level has left the queue and does not show at its jutsu yet.
-    expect(!!within(queue()).queryByRole("button", { name: /^Gale, level 6/ })).toBe(
-      true,
+    press(/^Remove Gale/, queue());
+    await waitFor(() => expect(waitingNames()).toEqual(["Mend, level 6"]));
+    await act(async () => read.resolve());
+    await waitFor(() =>
+      expect(stopCross().getAttribute("aria-disabled")).toBe("false"),
     );
-    expect(
-      !!screen.queryByRole("button", { name: /^In training: 1 waiting/, hidden: true }),
-    ).toBe(true);
-    read.resolve();
-    await pass(100);
-    expect(
-      !!within(queue()).queryByRole("button", {
-        name: /^Gale, in training to level 6/,
-      }),
-    ).toBe(true);
+  });
+
+  it.each([
+    ["right away", false],
+    ["after a refusal", true],
+  ])(
+    "keeps the focus when the level ends by itself under its question, %s",
+    async (_case, isRefused) => {
+      vi.useFakeTimers();
+      run("quake", 60_000);
+      const end = Date.now() + 60_000;
+      server.waiting = [wait("gale", 6)];
+      answers["jutsu.stopTraining"] = () => ({ success: false, message: "Not now" });
+      answers["jutsu.getTrainingQueue"] = () => {
+        if (Date.now() >= end && server.waiting.length > 0) {
+          server.waiting = [];
+          run("gale");
+        }
+        return { capacity: server.capacity, waiting: server.waiting };
+      };
+      await show({ isLoaded: false });
+      await pass(100);
+      press("Train");
+      askToStop();
+      await pass(10);
+      if (isRefused) {
+        press("Stop training", dialog());
+        await pass(10);
+        expect(alerts()).toEqual(["Not now"]);
+      }
+      await pass(65_000);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement === queue()).toBe(true);
+    },
+  );
+
+  it("names a refused level also once that has left the queue", async () => {
+    run("quake");
+    server.waiting = [wait("storm", 1)];
+    // Another tab took it out before.
+    answers["jutsu.cancelQueuedTraining"] = () => {
+      server.waiting = [];
+      return { success: false, message: "No such training" };
+    };
+    await showTrain();
+    press(/^Remove Storm/, queue());
+    await waitFor(() => expect(waitingNames()).toEqual([]));
+    expect(alerts()).toEqual(["Storm: No such training"]);
   });
 
   it("holds the crosses while a change is on its way", async () => {
@@ -392,6 +490,11 @@ const showTrain = async () => {
 const queue = () =>
   screen.getByRole("region", { name: "Training queue", hidden: true });
 const stopCross = () => queue().querySelector<HTMLElement>("[data-jutsu-queue-stop]")!;
+/** The levels in line, by the crosses that take them out. */
+const waitingNames = () =>
+  [...queue().querySelectorAll("[data-jutsu-queue-remove]")].map((cross) =>
+    cross.getAttribute("aria-label")!.replace(/^Remove (.*, level \d+), .*$/, "$1"),
+  );
 const askToStop = () => {
   stopCross().focus();
   fireEvent.click(stopCross());

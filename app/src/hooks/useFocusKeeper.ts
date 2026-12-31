@@ -5,8 +5,8 @@ import { findJutsuControl } from "@/hooks/useOpenedJutsu";
 /**
  * Finds the keyboard a new place in the jutsu window when the control that had it is gone:
  * a tile that left its list, a button that did what it was there for. A jutsu keeps it where
- * it stands now; otherwise the list goes on with it. The details are a dialog, which keeps
- * the keyboard to itself.
+ * it stands now; otherwise the open sheet with the loadout goes on with it, or else the list.
+ * The details are a dialog that looks after the keyboard by itself.
  */
 export const useFocusKeeper = ({
   rootRef,
@@ -48,7 +48,7 @@ export const useFocusKeeper = ({
     if (document.activeElement !== document.body) return;
     const next =
       (last.jutsu && findJutsuControl(root, last.jutsu)) ||
-      // An open sheet with the loadout covers the list.
+      // It covers the list.
       root.querySelector<HTMLElement>("[role=dialog]") ||
       listRef.current;
     next?.focus({ preventScroll: true });

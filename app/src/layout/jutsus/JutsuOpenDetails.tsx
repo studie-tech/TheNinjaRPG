@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Jutsu, UserItemWithItem } from "@/drizzle/schema";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { canFavoriteJutsu, type useFavoriteJutsu } from "@/hooks/useFavoriteJutsu";
 import type { JutsuLesson } from "@/hooks/useJutsuLesson";
 import type { JutsuSteps } from "@/hooks/useJutsuSteps";
@@ -26,7 +27,7 @@ import { findJutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
-import { isFocusLost, isTyping, openOverlays } from "@/utils/dom";
+import { isFocusLost, openOverlays } from "@/utils/dom";
 
 /**
  * The opened jutsu in a dialog over the window, at the bottom edge on phones. It has the same
@@ -52,9 +53,19 @@ export function JutsuOpenDetails({
   asked: { action: JutsuDetailsAction; count: number } | null;
 }) {
   const { openId, jutsu, close } = opened;
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const stayedId = useDebouncedValue(openId, STAY_MS);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+
+  /** Where a finger went down on the text. */
+  const swipeRef = useRef<{ x: number; y: number } | null>(null);
+  const { sheet, ...pull } = useSheetPull({
+    canPull: isAtBottomEdge,
+    onPull: () => {
+      swipeRef.current = null;
+    },
+    onClose: close,
+  });
 
   // The name of another jutsu, or of one that is read at last, unless a button at the top
   // has the focus and goes on with it.
@@ -68,8 +79,8 @@ export function JutsuOpenDetails({
     if (!by || event.defaultPrevented) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const isInStepper = !!document.activeElement?.closest("[data-jutsu-stepper]");
-    const isCovered = openOverlays().some((overlay) => overlay !== dialogRef.current);
-    if (isTyping() || isInStepper || isCovered) return;
+    const isCovered = openOverlays().some((overlay) => overlay !== sheet);
+    if (isInStepper || isCovered) return;
     event.preventDefault();
     steps.go(by);
   });
@@ -79,20 +90,11 @@ export function JutsuOpenDetails({
     return () => document.removeEventListener("keydown", listener);
   }, []);
 
-  /** Where a finger went down on the text. */
-  const swipeRef = useRef<{ x: number; y: number } | null>(null);
-  const pull = useSheetPull({
-    canPull: isAtBottomEdge,
-    onPull: () => {
-      swipeRef.current = null;
-    },
-    onClose: close,
-  });
   const isFavorite = !!openId && !!favorites.favoriteJutsuIds?.includes(openId);
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
-        ref={dialogRef}
+        {...pull}
         data-jutsu-details=""
         aria-describedby={undefined}
         showCloseButton={false}
@@ -104,7 +106,8 @@ export function JutsuOpenDetails({
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          (headingRef.current ?? dialogRef.current)?.focus({ preventScroll: true });
+          const dialog = event.currentTarget as HTMLElement | null;
+          (headingRef.current ?? dialog)?.focus({ preventScroll: true });
         }}
         // The focus goes back to the jutsu, which may stand elsewhere by then.
         onCloseAutoFocus={(event) => event.preventDefault()}
@@ -117,7 +120,6 @@ export function JutsuOpenDetails({
               ? { x: touch.clientX, y: touch.clientY }
               : null;
         }}
-        onTouchMove={pull.onTouchMove}
         onTouchEnd={(event) => {
           pull.onTouchEnd?.(event);
           const touch = event.changedTouches[0];
@@ -137,7 +139,7 @@ export function JutsuOpenDetails({
         {/* Both sides keep their width, so the place between them never moves. */}
         <div className="grid shrink-0 grid-cols-[88px_minmax(0,1fr)_88px] items-center px-[8px] pt-[8px]">
           <div className="flex">
-            {steps.count > 1 && (
+            {steps.isOffered && (
               <>
                 <TopButton aria-label="Previous jutsu" onClick={() => steps.go(-1)}>
                   <ChevronLeft className="h-[24px] w-[24px]" aria-hidden />
@@ -152,7 +154,7 @@ export function JutsuOpenDetails({
             aria-live="polite"
             className="text-muted-foreground text-scaled-13/17 text-center tabular-nums"
           >
-            {steps.count > 1 && (
+            {steps.isOffered && (
               <>
                 <span className="sr-only">{jutsu?.name}, </span>
                 {steps.place} of {steps.count}
@@ -198,6 +200,7 @@ export function JutsuOpenDetails({
             startsWith={asked?.action}
             // What a menu asks for belongs to the other buttons, also in lists for training.
             isTraining={isTraining && !asked}
+            hasStayed={stayedId === jutsu.id}
             isMoreOpen={isMoreOpen}
             onMoreChange={setIsMoreOpen}
             headingRef={headingRef}
@@ -286,8 +289,11 @@ export const getJutsuLock = (
 /** How far a finger has to go sideways. */
 const SWIPE_PX = 70;
 
+/** From when on what only one jutsu has is read, as steps can follow each other quickly. */
+const STAY_MS = 300;
+
 /** What the dialog itself gives the details. */
-type SharedProps = "isMoreOpen" | "onMoreChange" | "headingRef";
+type SharedProps = "hasStayed" | "isMoreOpen" | "onMoreChange" | "headingRef";
 
 type ContentProps = Omit<
   React.ComponentProps<typeof JutsuDetails>,

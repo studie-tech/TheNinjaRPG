@@ -720,6 +720,7 @@ describe("dragging with a finger", () => {
   const touch = { pointerType: "touch" } as const;
   const touchMove = () => {
     const event = new Event("touchmove", { bubbles: true, cancelable: true });
+    Object.assign(event, { touches: [], changedTouches: [] });
     act(() => void fireEvent(slot("quake"), event));
     return event.defaultPrevented;
   };
@@ -870,6 +871,7 @@ describe("the loadout of a narrow window", () => {
     expect(line().getAttribute("aria-label")).toBe("Loadout, 2 of 8 equipped");
     expect(line().textContent).toBe("2/8 equipped");
     expect(line().querySelectorAll("img")).toHaveLength(2);
+    expect(line().querySelector(".grayscale")).toBeNull();
     expect(isInView()).toBe(false);
     for (const close of [
       () => press("Close", sheet()!),
@@ -888,6 +890,83 @@ describe("the loadout of a narrow window", () => {
       expect(isListInReach()).toBe(true);
       expect(document.activeElement).toBe(line());
     }
+  });
+
+  it("tells how many of its jutsu cannot be used now", async () => {
+    server.rows.push(owned("tide", { equipped: true, requiredLevel: 90 }));
+    server.jutsuIds.push("tide");
+    await show();
+    await waitFor(() =>
+      expect(line().getAttribute("aria-label")).toBe(
+        "Loadout, 3 of 8 equipped, 1 cannot be used now",
+      ),
+    );
+    expect(line().textContent).toBe("3/8 equipped1");
+    expect(line().querySelectorAll(".lucide-lock")).toHaveLength(1);
+    const pictures = [...line().querySelectorAll("img")];
+    expect(pictures.map((picture) => picture.matches(".grayscale"))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("opens at its top each time", async () => {
+    await show();
+    fireEvent.click(line());
+    sheet()!.scrollTop = 60;
+    press("Close", sheet()!);
+    fireEvent.click(line());
+    expect(sheet()!.scrollTop).toBe(0);
+    // Its first row stays while the slots pass, with the focus clear of it.
+    const row = within(sheet()!)
+      .getByText("2 of 8 equipped")
+      .closest(".flex.items-center");
+    expect(row?.className).toContain("@max-[600px]:sticky");
+    expect(sheet()!.className).toContain("scroll-pt-");
+  });
+
+  it("closes its options with it and gives the focus to its line", async () => {
+    await show();
+    Object.defineProperty(panel(), "offsetHeight", { value: 300 });
+    fireEvent.click(line());
+    press("Jutsu options", sheet()!);
+    const entry = await screen.findByRole("button", { name: "Export loadout" });
+    entry.focus();
+    finger.down();
+    finger.moveTo(200);
+    finger.lift(200);
+    expect(sheet()).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Export loadout" })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement === line()).toBe(true));
+    // They do not come back with it either.
+    fireEvent.click(line());
+    expect(screen.queryByRole("button", { name: "Export loadout" })).toBeNull();
+  });
+
+  it("keeps the focus when the jutsu that had it leaves the loadout", async () => {
+    const queries = await show();
+    fireEvent.click(line());
+    slot("quake").focus();
+    await changeRows(queries, (rows) =>
+      rows.map((row) => (row.jutsuId === "quake" ? { ...row, equipped: false } : row)),
+    );
+    // Its tile and the line lie under the sheet.
+    await waitFor(() => tile("Quake"));
+    expect(document.activeElement === sheet()).toBe(true);
+  });
+
+  it("goes after a choice that was asked for in it, too", async () => {
+    await show();
+    fireEvent.click(line());
+    fireEvent.contextMenu(slot("quake"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Change place/ }));
+    await waitFor(() => expect(choices()).not.toEqual([]));
+    fireEvent.click(slot("fireball"));
+    await waitFor(() => expect(slotNames()).toEqual(["Fireball", "Quake"]));
+    expect(sheet()).toBeNull();
   });
 
   it("gives way to the details of a jutsu in it", async () => {
@@ -911,6 +990,7 @@ describe("the loadout of a narrow window", () => {
     expect(focused()).toStartWith("Gale, level 5");
     press("Equip", await openTile("Gale"));
     fireEvent.click(slot("worn2"));
+    // It is not left open by the choice, nor by what opened it before.
     expect(sheet()).toBeNull();
     await waitFor(() => expect(status()).toBe("Gale replaces Worn2"));
     await waitFor(() => expect(document.activeElement).toBe(line()));
@@ -962,6 +1042,37 @@ describe("the loadout of a narrow window", () => {
     ]);
   });
 
+  it("takes a jutsu out wherever it is let go above the sheet, also without a list there", async () => {
+    await show();
+    fireEvent.click(line());
+    const tab = screen.getByRole("button", { name: "To learn", hidden: true });
+    hold(slot("quake"));
+    const frame = document.querySelector<HTMLElement>("[data-jutsu-list-drop]")!;
+    // It ends where the sheet begins.
+    expect(frame.parentElement!.nextElementSibling === panel()).toBe(true);
+    await moveTo(tab);
+    expect(label()).toEqual(["Quake", "Unequip"]);
+    expect(frame.dataset.jutsuListDrop).toBe("over");
+    // The sheet itself is no place to leave it.
+    await moveTo(panel(), 90);
+    expect(label()).toEqual(["Quake"]);
+    await moveTo(tab);
+    drop(touch);
+    await waitFor(() =>
+      expect(changes()).toEqual([{ type: "remove", jutsuId: "quake" }]),
+    );
+    expect(document.querySelector("[data-jutsu-list-drop]")).toBeNull();
+    // One from the list has nothing to leave.
+    press("Close", sheet()!);
+    await waitFor(() => tile("Gale"));
+    hold(tile("Gale"));
+    expect(document.querySelector("[data-jutsu-list-drop]")).toBeNull();
+    await moveTo(tab);
+    expect(label()).toEqual(["Gale"]);
+    drop(touch);
+    expect(changes()).toHaveLength(1);
+  });
+
   it("lets a jutsu be dragged out of the sheet onto the list", async () => {
     await show();
     fireEvent.click(line());
@@ -980,9 +1091,16 @@ describe("the loadout of a narrow window", () => {
   /** A finger moves over the open sheet from its first slot. */
   const finger = {
     down: () =>
-      fireEvent.touchStart(slot("quake"), { touches: [{ clientX: 0, clientY: 0 }] }),
+      fireEvent.touchStart(slot("quake"), {
+        touches: [{ clientX: 0, clientY: 0 }],
+        changedTouches: [{ clientX: 0, clientY: 0 }],
+      }),
     moveTo: (y: number) =>
-      fireEvent.touchMove(slot("quake"), { touches: [{ clientX: 0, clientY: y }] }),
+      fireEvent.touchMove(slot("quake"), {
+        touches: [{ clientX: 0, clientY: y }],
+        changedTouches: [{ clientX: 0, clientY: y }],
+        cancelable: true,
+      }),
     lift: (y: number) =>
       fireEvent.touchEnd(slot("quake"), {
         touches: [],
@@ -1007,7 +1125,8 @@ describe("the loadout of a narrow window", () => {
     expect(panel().style.transform).toBe("");
 
     open();
-    finger.moveTo(20);
+    // The page behind stays where it is.
+    expect(finger.moveTo(20)).toBe(false);
     expect(panel().style.transform).toBe("translateY(20px)");
     finger.lift(20);
     expect(panel().style.transform).toBe("");
@@ -1154,9 +1273,14 @@ describe("the loadout menu", () => {
     vi.spyOn(loadoutSelector, "default" as never).mockImplementation(((props: {
       onSelecting: typeof select;
       renamable: boolean;
+      disabled: boolean;
     }) => {
       select = props.onSelecting;
-      return <span data-testid="menu">{props.renamable ? "renamable" : "plain"}</span>;
+      return (
+        <span data-testid="menu" data-disabled={props.disabled}>
+          {props.renamable ? "renamable" : "plain"}
+        </span>
+      );
     }) as never);
     server.user.federalStatus = "GOLD";
   });
@@ -1222,11 +1346,50 @@ describe("the loadout menu", () => {
     expect(chip.closest("[inert]")).toBeNull();
     fireEvent.click(chip);
     const queue = await screen.findByRole("dialog", { name: "Training queue" });
+    // The sheet has the keyboard again once the queue is folded up.
+    const quakeSheet = screen.queryByRole("dialog", { name: "Loadout" });
+    act(() => queue.focus());
+    pressEscape();
+    await waitFor(() => expect(document.activeElement === quakeSheet).toBe(true));
+    expect(screen.queryByRole("dialog", { name: "Training queue" })).toBeNull();
+    fireEvent.click(chip);
     // The details take the place of both, so the focus finds its way back after them.
-    press(/^Quake, in training/, queue);
+    press(
+      /^Quake, in training/,
+      await screen.findByRole("dialog", { name: "Training queue" }),
+    );
     press("Close", details("Quake")!);
     expect(!!screen.queryByRole("dialog", { name: "Loadout" })).toBe(false);
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("gives the focus back to the open sheet, not to its place in the title row", async () => {
+    setWidth(NARROW);
+    vi.spyOn(loadoutSelector, "default" as never).mockImplementation((() => (
+      <button type="button">Main</button>
+    )) as never);
+    await show();
+    const menu = screen.getByRole("button", { name: "Main" });
+    menu.focus();
+    expect(document.activeElement).toBe(menu);
+    press(/^Loadout, /);
+    act(() => menu.focus());
+    expect(
+      document.activeElement === screen.getByRole("dialog", { name: "Loadout" }),
+    ).toBe(true);
+  });
+
+  it("cannot be used again anywhere before a selection is answered", async () => {
+    await show();
+    act(() => select(true));
+    expect(screen.getByTestId("menu").dataset.disabled).toBe("true");
+    // Without its loadout the list for training has no menu, and Owned brings a new one.
+    press("Train");
+    expect(screen.queryByTestId("menu")).toBeNull();
+    press("Owned");
+    expect(screen.getByTestId("menu").dataset.disabled).toBe("true");
+    act(() => select(false));
+    expect(screen.getByTestId("menu").dataset.disabled).toBe("false");
   });
 
   it("ends a choice and forgets a refusal when another loadout is selected", async () => {

@@ -28,7 +28,7 @@ export const useJutsuPlaceChoice = ({
   /** The same one while it is owned. */
   openRow: UserJutsuWithRelations | undefined;
   loadout: JutsuLoadoutControl;
-  /** Closes the details, which cover the slots. */
+  /** Closes the details, which cover the slots, and ends what was said before. */
   onStart: () => void;
 }) => {
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -56,7 +56,6 @@ export const useJutsuPlaceChoice = ({
   /** Asks for the opened jutsu, or for another one of the player's. */
   const start = (wanted = openRow) => {
     if (!wanted || !canAskFor(wanted) || loadout.isChanging) return;
-    loadout.clearRefusal();
     setFocus(null);
     setAsked({ jutsuId: wanted.jutsuId, isEquipped: wanted.equipped, loadoutId });
     onStart();

@@ -36,7 +36,6 @@ export function JutsuMenuEntries({
   userJutsu,
   lock,
   hasLoadout,
-  isOpen,
   hotkey,
   loadout,
   training,
@@ -77,16 +76,14 @@ export function JutsuMenuEntries({
           <span className="text-muted-foreground font-normal"> level {level}</span>
         )}
       </ContextMenuLabel>
-      {!isOpen && (
-        <ContextMenuItem
-          onSelect={later((trigger) => {
-            trigger?.focus();
-            onOpen();
-          })}
-        >
-          Show details
-        </ContextMenuItem>
-      )}
+      <ContextMenuItem
+        onSelect={later((trigger) => {
+          trigger?.focus();
+          onOpen();
+        })}
+      >
+        Show details
+      </ContextMenuItem>
       {equip && (
         <ContextMenuItem
           disabled={!loadout.isReady || isBusy || equip.isBlocked}
@@ -203,8 +200,6 @@ interface JutsuMenuProps {
   lock: JutsuRequirementFailure | undefined;
   /** Whether it can be equipped here. */
   hasLoadout: boolean;
-  /** Its details are shown already. */
-  isOpen: boolean;
   /** Its battle key as shown. */
   hotkey: string | undefined;
   loadout: JutsuLoadoutControl;

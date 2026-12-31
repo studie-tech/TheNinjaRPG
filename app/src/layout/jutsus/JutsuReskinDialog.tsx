@@ -113,7 +113,8 @@ function ReskinSteps({
   if (draft) {
     return (
       <Modal
-        // A dialog of its own, which the press that opened it cannot confirm as well.
+        // Not the form's dialog with other words, so it opens anew: at its top, and with the
+        // focus in it, as the button that asked for it is gone.
         key="confirm"
         isOpen
         // Back to the form, which keeps what was typed.

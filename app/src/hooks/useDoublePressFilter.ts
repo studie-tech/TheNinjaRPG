@@ -17,6 +17,10 @@ import { hearFirst } from "@/utils/dom";
  * quick press, or one held down, does not press what the first one led to. After any other key
  * the player has chosen the control.
  *
+ * `useSecondPressGuard` keeps one dialog quiet for a moment after it opened. In a window whose
+ * parts open, close and change places all the time each of them would need one, and quick
+ * presses that are meant would be lost; so here every press is asked what it meets.
+ *
  * Spread the result on the element around a window. First halves are the presses on what React
  * renders in it, which takes in its dialogs, popovers and menus wherever they stand.
  */
@@ -24,13 +28,13 @@ export const useDoublePressFilter = () => {
   /** The last press that was heard, if it was on the window. */
   const firstRef = useRef<Press | null>(null);
   /** The last key press on the window that was heard, until another key. */
-  const firstKeyRef = useRef<KeyPress | null>(null);
+  const firstKeyRef = useRef<Met | null>(null);
 
   useEffect(() => {
     /** The press under way is a second half, so nothing hears any of its events. */
     let isSilenced = false;
     /** The press under way, when it follows another one at once and is heard. */
-    let next: Press | null = null;
+    let followUp: Press | null = null;
 
     const silence = (event: Event) => {
       event.stopPropagation();
@@ -46,7 +50,7 @@ export const useDoublePressFilter = () => {
         !isUnchanged(first, event.target) &&
         !isUnchanged(first, document.elementFromPoint(first.x, first.y));
       if (isSilenced) return silence(event);
-      next = isSecond ? toPress(event) : null;
+      followUp = isSecond ? toPress(event) : null;
       // A menu or modal popover takes the page out of reach. Then a press beside it, which
       // closes it, meets the page's root and nothing of the window.
       const isBesideMenu = event.target === document.documentElement;
@@ -57,7 +61,7 @@ export const useDoublePressFilter = () => {
       const first = firstRef.current;
       if (!event.isPrimary || !first) return;
       // One that ends elsewhere was a drag or a swipe.
-      if (isNear(first, event)) first.endedAt = event.timeStamp;
+      if (isNear(first, event)) first.at = event.timeStamp;
       else firstRef.current = null;
     };
     const onPointerCancel = (event: globalThis.PointerEvent) => {
@@ -71,7 +75,7 @@ export const useDoublePressFilter = () => {
       if (event.detail === 0) return;
       // An answer can give the control another meaning while it is held down.
       const hasChanged =
-        next?.met === findMet(event.target) && !isUnchanged(next, event.target);
+        followUp?.met === findMet(event.target) && !isUnchanged(followUp, event.target);
       if (isSilenced || hasChanged) silence(event);
     };
 
@@ -102,23 +106,24 @@ export const useDoublePressFilter = () => {
       const { timeStamp } = event.nativeEvent;
       const first = firstKeyRef.current;
       const isSecond =
-        event.repeat || (!!first && timeStamp - first.endedAt < SECOND_PRESS_MS);
+        event.repeat || (!!first && timeStamp - first.at < SECOND_PRESS_MS);
       if (isSecond && !(first && isUnchanged(first, event.target)))
         event.preventDefault();
-      else firstKeyRef.current = { ...toMeaning(event.target), endedAt: timeStamp };
+      else firstKeyRef.current = { ...toMeaning(event.target), at: timeStamp };
     },
   };
 };
 
-/** A press as it was when it went down, before it changed anything. */
-interface KeyPress {
+/** What a press met, as it was before the press changed anything. */
+interface Met {
   /** The control it met, or what it met instead of one. */
   met: Element | null;
   meaning: string | null;
-  endedAt: number;
+  /** When the pointer was lifted, until then when it came down; a key when it went down. */
+  at: number;
 }
 
-interface Press extends KeyPress {
+interface Press extends Met {
   x: number;
   y: number;
 }
@@ -127,7 +132,7 @@ const toPress = (event: globalThis.PointerEvent): Press => ({
   ...toMeaning(event.target),
   x: event.clientX,
   y: event.clientY,
-  endedAt: event.timeStamp,
+  at: event.timeStamp,
 });
 const toMeaning = (target: EventTarget | null) => {
   const met = findMet(target);
@@ -139,13 +144,13 @@ const isMainPress = ({ button, ctrlKey }: MouseEvent) =>
   button === 0 && !ctrlKey;
 
 const belongTogether = (first: Press, event: MouseEvent) =>
-  event.timeStamp - first.endedAt < SECOND_PRESS_MS && isNear(first, event);
+  event.timeStamp - first.at < SECOND_PRESS_MS && isNear(first, event);
 
 const isNear = ({ x, y }: Press, { clientX, clientY }: MouseEvent) =>
   Math.hypot(clientX - x, clientY - y) <= SPOT_PX;
 
 /** Whether `target` is what the press met, and a press on it would still do the same. */
-const isUnchanged = (press: KeyPress, target: EventTarget | null) => {
+const isUnchanged = (press: Met, target: EventTarget | null) => {
   const { met, meaning } = toMeaning(target);
   return press.met === met && press.meaning === meaning;
 };

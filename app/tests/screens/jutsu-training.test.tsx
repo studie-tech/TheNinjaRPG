@@ -42,6 +42,7 @@ import {
 import { testApi } from "../setup/trpc";
 
 const userKey = getQueryKey(testApi.profile.getUser, undefined, "query");
+const PARTLY = "You started training: Gale, but the further levels could not be queued";
 let restoreObserver: () => void;
 let ids = 0;
 
@@ -110,8 +111,8 @@ describe("the list to train", () => {
     expect(gale.textContent).toContain("To level 8");
     expect(changes(gale)).toEqual(["better: 38"]);
     fireEvent.click(trainButton());
-    // The last of its levels says what all of them bring.
-    await waitFor(() => expect(goal(gale)).toStartWith("8 at "));
+    // The last of its levels says what all of them bring, while the first one is trained.
+    await waitFor(() => expect(training(gale)).toStartWith("In training, level 8 at "));
     expect(callsOf("jutsu.startTraining")).toEqual([{ jutsuId: "gale", levels: 3 }]);
     expect(money()).toBe(100_000 - price);
     // Nothing is free, so there is nothing to choose.
@@ -124,6 +125,34 @@ describe("the list to train", () => {
       expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 8"),
     );
     expect(within(gale).queryByRole("group", { name: "Levels at once" })).toBeNull();
+  });
+
+  it("tells in the details when only a part of the levels could be queued", async () => {
+    answers["jutsu.startTraining"] = (
+      input: RouterInputs["jutsu"]["startTraining"],
+    ) => ({
+      ...startTraining({ ...input, levels: 1 }),
+      message: PARTLY,
+      isPartial: true,
+    });
+    await showTrain();
+    press("Owned");
+    const gale = await open("Gale");
+    press("Train", gale);
+    press("One level more", gale);
+    fireEvent.click(startButton());
+    await waitFor(() => expect(goal(gale)).toStartWith("6 at "));
+    expect(within(gale).getByRole("alert").textContent).toBe(PARTLY);
+    // The level is started, so the bar has done its part.
+    expect(screen.queryByRole("button", { name: /^Start training/ })).toBeNull();
+    expect(screen.getAllByText(PARTLY)).toHaveLength(1);
+    // A start that did everything says so with the level alone.
+    answers["jutsu.startTraining"] = startTraining;
+    press("Train", gale);
+    await waitFor(() => expect(startButton().disabled).toBe(false));
+    fireEvent.click(startButton());
+    await waitFor(() => expect(goal(gale)).toStartWith("7 at "));
+    expect(within(gale).queryByRole("alert")).toBeNull();
   });
 
   it("shows the levels it is starting until that is answered", async () => {
@@ -224,8 +253,8 @@ describe("where training starts", () => {
       expect(screen.queryByRole("button", { name })).toBeNull();
     const gale = await open("Gale");
     expect(within(gale).queryByRole("button", { name: /^Train/ })).toBeNull();
-    // When it is done can still be read.
-    expect(goal(gale)).toStartWith("6 at ");
+    // When it is done can still be read, and that it has not begun.
+    expect(training(gale)).toStartWith("Waiting for training, level 6 at ");
     press("Close", gale);
     // The chip unfolds the whole queue, also what is not learned yet.
     press(/^In training: Quake/);
@@ -243,7 +272,7 @@ describe("where training starts", () => {
     await waitFor(() => expect(callsOf("jutsu.cancelQueuedTraining")).toHaveLength(2));
     press(/^Quake, in training/, queue);
     await waitFor(() => expect(!!details("Quake")).toBe(true));
-    expect(goal(details("Quake")!)).toStartWith("13 at ");
+    expect(training(details("Quake")!)).toStartWith("In training, level 13 at ");
   });
 
   it("opens a waiting jutsu that is not learned, where nothing can be done with it", async () => {
@@ -590,6 +619,48 @@ describe("the list to learn", () => {
     // Now that is the end, which leads back to the start.
     press("Next jutsu");
     expect(shown()).toEqual(["Spark", "1 of 3"]);
+  });
+
+  it("asks for the next page also from the only jutsu that is loaded", async () => {
+    server.catalogue = [[learnable("spark")], [learnable("wave")]];
+    const read = answers["jutsu.getAll"]!;
+    answers["jutsu.getAll"] = (input: { cursor?: number }) => {
+      if (input.cursor) throw new Error("down");
+      return read(input as never);
+    };
+    await showLearn();
+    await waitFor(() => within(list()).getByText("More jutsu could not be loaded."));
+    await open("Spark");
+    expect(place()).toBe("1 of 1+");
+    answers["jutsu.getAll"] = read;
+    press("Next jutsu");
+    await waitFor(() => expect(place()).toBe("1 of 2"));
+    press("Next jutsu");
+    expect(!!details("Wave")).toBe(true);
+  });
+
+  it("goes on from a learned jutsu through what was loaded since", async () => {
+    server.catalogue = [[learnable("spark"), learnable("wave")], [learnable("ember")]];
+    const more = deferred<void>();
+    const read = answers["jutsu.getAll"]!;
+    answers["jutsu.getAll"] = (input: { cursor?: number }) =>
+      input.cursor
+        ? more.promise.then(() => read(input as never))
+        : read(input as never);
+    await showLearn();
+    const wave = await open("Wave");
+    fireEvent.click(await waitFor(() => findLearnButton(wave)));
+    await waitFor(() => expect(goal(wave)).toStartWith("1 at "));
+    await waitFor(() => expect(listed()).toEqual([["To learn", "spark"]]));
+    expect(place()).toBe("2 of 2+");
+    press("Next jutsu");
+    expect(!!details("Wave")).toBe(true);
+    await act(async () => more.resolve());
+    await waitFor(() => expect(place()).toBe("2 of 3"));
+    press("Next jutsu");
+    expect(!!details("Ember")).toBe(true);
+    // The learned one is in this list no more.
+    expect(place()).toBe("2 of 2");
   });
 
   it("narrows by category and group on the server, unless the player filters the same", async () => {
@@ -943,11 +1014,11 @@ const inQueue = (name: string | RegExp) =>
 const news = () =>
   document.querySelector('[data-jutsu-window] :is([role=alert], p[aria-hidden="true"])')
     ?.textContent ?? "";
-/** The level the training of an opened jutsu ends with, and when. */
-const goal = (panel: HTMLElement) =>
-  within(panel)
-    .queryByText(/^In training, level/)
-    ?.parentElement?.textContent?.replace("In training, level ", "");
+/** What an opened jutsu says of its training: the last level that is paid for, and when. */
+const training = (panel: HTMLElement) =>
+  within(panel).queryByText(/^(In|Waiting for) training, level/)?.parentElement
+    ?.textContent ?? "";
+const goal = (panel: HTMLElement) => training(panel).replace(/^.*, level /, "");
 /** What the next level changes. */
 const changes = (panel: HTMLElement) =>
   within(panel)
@@ -966,6 +1037,13 @@ const findTrainButton = () =>
     .find((button) =>
       /^(Train|Learn)( to level \d+)?(,|$)/.test(button.ariaLabel ?? ""),
     );
+const findLearnButton = (panel: HTMLElement) =>
+  within(panel).getByRole<HTMLButtonElement>("button", { name: /^Learn, \d/ });
+/** Where the opened jutsu stands among the others. */
+const place = () =>
+  document
+    .querySelector("[data-jutsu-details] [aria-live]")
+    ?.textContent?.replace(/^.*, /, "");
 const trainButton = () => findTrainButton()!;
 /** The one in the bar that opens over the other buttons of an owned jutsu. */
 const startButton = () =>

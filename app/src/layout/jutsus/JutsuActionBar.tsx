@@ -71,8 +71,12 @@ export function JutsuActionBar({
       data-jutsu-bar
       className="flex shrink-0 flex-col gap-[8px] p-[8px] @max-[600px]:gap-[10px] @max-[600px]:px-[12px] @max-[600px]:pb-[14px]"
     >
-      {/* Two lines of text always fit, so a question never moves the slots under it. */}
-      <div className="flex min-h-[max(36px,calc(32px*var(--font-scale,1)))] items-center gap-[8px] pointer-coarse:min-h-[max(44px,calc(32px*var(--font-scale,1)))]">
+      {/* Two lines of text always fit, so a question never moves the slots under it. In the
+          sheet, below its handle, the row stays in view while the slots scroll. */}
+      <div
+        data-sheet-head
+        className="@max-[600px]:bg-card flex min-h-[max(36px,calc(32px*var(--font-scale,1)))] items-center gap-[8px] @max-[600px]:sticky @max-[600px]:top-0 @max-[600px]:z-10 @max-[600px]:-mx-[12px] @max-[600px]:-mt-[8px] @max-[600px]:box-content @max-[600px]:px-[12px] @max-[600px]:pt-[16px] pointer-coarse:min-h-[max(44px,calc(32px*var(--font-scale,1)))]"
+      >
         {loadoutSelector && (
           // The menu and the rename button beside it stand on the frame.
           <div className="[&_[role=combobox]]:bg-card [&_[role=combobox]]:text-card-foreground [&_input]:bg-card max-w-[260px] min-w-0 flex-1 empty:hidden [&_[role=combobox]]:border-current/25 [&_[role=combobox]_svg]:text-current [&_button_svg]:h-[17px] [&_button_svg]:w-[17px] [&_button:not([role=combobox])]:text-current [&_button:not([role=combobox]):hover]:bg-current/10">

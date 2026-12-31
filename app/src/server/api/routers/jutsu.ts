@@ -1527,6 +1527,8 @@ export const jutsuRouter = createTRPCRouter({
           .optional(),
         // A newly learned jutsu that stayed auto-equipped.
         equip: jutsuEquipChangeSchema.optional(),
+        // Of several levels only the first one started; the message says why.
+        isPartial: z.boolean().optional(),
         // Only a confirmed existing ownership row with no queued successors can project.
         trainingUpdate: z
           .object({
@@ -1875,6 +1877,7 @@ export const jutsuRouter = createTRPCRouter({
               ? `You started training: ${info.name}, and queued ${formatLevelRange(level + 2, level + 1 + followUps.length)}`
               : `You started training: ${info.name}`
             : `You started training: ${info.name}, but the further levels could not be queued: ${queued.message}`,
+          isPartial: !queued.success,
           equip: equipChange,
           data: {
             money: user.money - trainCost - queuedCost,

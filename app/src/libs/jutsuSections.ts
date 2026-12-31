@@ -118,9 +118,9 @@ export const getJutsuTrainingSign = (jutsu: Jutsu): JutsuTrainingSign =>
 
 /**
  * The owned jutsu that can still be trained: the loadout in the order of the bar, then those
- * that training improves, then those it does not, both with favorites first and
- * running and waiting training next. A jutsu whose waiting levels reach the Training Grounds
- * cap has nothing left to train.
+ * that training improves, then those it does not, both with favorites first and running and
+ * waiting training next. A jutsu whose waiting levels reach the Training Grounds cap has
+ * nothing left to train.
  */
 export const getTrainJutsuSections = <
   T extends OwnedJutsu & Pick<UserJutsuWithRelations, "level" | "finishTraining">,

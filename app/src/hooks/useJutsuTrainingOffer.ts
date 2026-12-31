@@ -104,7 +104,7 @@ export const useJutsuTrainingOffer = ({
     level,
     /** Resolves to whether it is in training or waits for it. */
     start: async () => {
-      const isStarted = !!plan && (await training.start(jutsu.id, plan.levels));
+      const isStarted = !!plan && (await training.start(jutsu, plan.levels));
       if (isStarted) setWantedLevels(1);
       return isStarted;
     },

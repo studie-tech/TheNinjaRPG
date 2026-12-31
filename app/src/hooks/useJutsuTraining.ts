@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getSettledJutsuTrainingQueue } from "@/deltas/jutsu";
 import { TUTORIAL_JUTSU_ID } from "@/drizzle/constants";
-import type { UserJutsuWithRelations } from "@/drizzle/schema";
+import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
 import { useJutsuTrainingCacheUpdate } from "@/hooks/useJutsuTrainingCacheUpdate";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
@@ -73,9 +73,22 @@ export const useJutsuTraining = ({
     queue.data && new Date(Math.min(ownedAt, queue.dataUpdatedAt) - timeDiff),
   );
 
-  // The jutsu read together with the queue may not show a level that this read started.
-  const startedAt = queue.data?.hasStarted ? queue.dataUpdatedAt : 0;
+  // A level that starts leaves the queue before it shows at its jutsu, whichever read or
+  // device started it. Until the jutsu are read as well the list stays as it was, or the level
+  // would be nowhere. Only one the player took out is gone at once.
+  const [removedId, setRemovedId] = useState<string>();
+  const [lastWaiting, setLastWaiting] = useState(queue.data?.waiting);
+  const kept = lastWaiting?.filter(({ id }) => id !== removedId);
   const hasOwned = !!userJutsus;
+  const isOwnedBehind =
+    hasOwned &&
+    queue.dataUpdatedAt >= ownedAt &&
+    !!kept?.some(({ id }) => !queue.data?.waiting.some((job) => job.id === id));
+  if (!isOwnedBehind && queue.data && queue.data.waiting !== lastWaiting)
+    setLastWaiting(queue.data.waiting);
+
+  // Nor may the jutsu read together with the queue show a level that this read started.
+  const startedAt = queue.data?.hasStarted || isOwnedBehind ? queue.dataUpdatedAt : 0;
   useEffect(() => {
     // A first read still under way may be older than the start, so it is waited for.
     if (!startedAt || !hasOwned) return;
@@ -91,15 +104,6 @@ export const useJutsuTraining = ({
     );
   }, [startedAt, hasOwned, utils]);
 
-  // A level that started has left the queue before it shows at its jutsu. Until that is read
-  // the list stays as it was, or the level would be nowhere.
-  const [lastStart, setLastStart] = useState(0);
-  if (startedAt > lastStart) setLastStart(startedAt);
-  const isOwnedBehind = hasOwned && Math.max(startedAt, lastStart) >= ownedAt;
-  const [lastWaiting, setLastWaiting] = useState(queue.data?.waiting);
-  if (!isOwnedBehind && queue.data && queue.data.waiting !== lastWaiting)
-    setLastWaiting(queue.data.waiting);
-
   const isSuccess = !!outcome?.success;
   useEffect(() => {
     if (!isSuccess) return;
@@ -107,11 +111,22 @@ export const useJutsuTraining = ({
     return () => clearTimeout(timer);
   }, [isSuccess]);
 
-  /** Keep the answer to the running request; notices that came with it show as toasts. */
-  const report = (result: { success: boolean; message: string }) => {
+  /**
+   * Keep the answer to the running request; notices that came with it show as toasts. One that
+   * was done only in part is told like a refusal, as the player has to know of the rest.
+   */
+  const report = (result: {
+    success: boolean;
+    isPartial?: boolean;
+    message: string;
+  }) => {
     const request = flight.current();
     if (request)
-      setOutcome({ ...request, success: result.success, message: result.message });
+      setOutcome({
+        ...request,
+        success: result.success && !result.isPartial,
+        message: result.message,
+      });
     showMutationToast(result, { hideSuccess: true, hideError: true });
   };
   /** Without an answer the ryo, the queue and the levels are all unknown. */
@@ -160,8 +175,9 @@ export const useJutsuTraining = ({
   const { mutateAsync: cancelQueued } = api.jutsu.cancelQueuedTraining.useMutation({
     ...MUTATION_OPTIONS,
     onMutate: prepareUserUpdate,
-    onSuccess: async (result, _variables, revision) => {
+    onSuccess: async (result, { queueId }, revision) => {
       report(result);
+      if (result.success) setRemovedId(queueId);
       await refreshTraining();
       if (result.success)
         await updateUser(undefined, { revision, delta: result.userDelta });
@@ -192,7 +208,7 @@ export const useJutsuTraining = ({
   const running = findJutsuInTraining(userJutsus, serverNow);
   const activeFinish = running?.finishTraining ?? null;
   const waiting = scheduleWaitingJutsu(
-    (isOwnedBehind && lastWaiting) || queue.data?.waiting || [],
+    (isOwnedBehind && kept) || queue.data?.waiting || [],
     activeFinish,
     new Date(serverNow),
   );
@@ -240,16 +256,20 @@ export const useJutsuTraining = ({
         doneAt: doneAt(job.finishesAt),
       };
     }),
-    start: (jutsuId: string, levels: number) =>
-      request({ action: "start", jutsuId }, () => train({ jutsuId, levels })),
+    start: ({ id: jutsuId, name }: Pick<Jutsu, "id" | "name">, levels: number) =>
+      request({ action: "start", jutsuId, name }, () => train({ jutsuId, levels })),
     /** Takes a waiting level out of the queue, with its ryo back. */
-    cancel: ({ id, jutsuId }: Pick<JutsuWaitingLevel, "id" | "jutsuId">) =>
-      request({ action: "cancel", jutsuId, queueId: id }, () =>
+    cancel: ({
+      id,
+      jutsuId,
+      name,
+    }: Pick<JutsuWaitingLevel, "id" | "jutsuId" | "name">) =>
+      request({ action: "cancel", jutsuId, name, queueId: id }, () =>
         cancelQueued({ queueId: id }),
       ),
     /** Gives up the running training without its ryo. */
-    stop: (jutsuId: string) =>
-      request({ action: "stop", jutsuId }, () => stopRunning()),
+    stop: ({ jutsuId, name }: { jutsuId: string; name: string }) =>
+      request({ action: "stop", jutsuId, name }, () => stopRunning()),
     /** The request being answered. */
     pending: flight.pending,
     isPending: flight.isPending,
@@ -284,11 +304,14 @@ export type JutsuWaitingLevel =
     doneAt: string;
   };
 
-type JutsuTrainingRequest =
-  | { action: "start" | "stop"; jutsuId: string }
-  | { action: "cancel"; jutsuId: string; queueId: string };
+/** With the name its jutsu had then, as the answer can come after that has left every list. */
+type JutsuTrainingRequest = { jutsuId: string; name: string } & (
+  | { action: "start" | "stop" }
+  | { action: "cancel"; queueId: string }
+);
 
 type JutsuTrainingOutcome = JutsuTrainingRequest & {
+  /** Everything asked for was done. */
   success: boolean;
   message: string;
 };

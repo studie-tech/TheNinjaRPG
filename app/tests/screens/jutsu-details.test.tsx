@@ -55,8 +55,9 @@ const drag = (panel: HTMLElement, way: [x: number, y: number][]) => {
   Object.defineProperty(panel, "offsetHeight", { value: 600, configurable: true });
   const name = panel.querySelector("h2")!;
   const at = ([x, y]: [number, number]) => [{ clientX: 200 + x, clientY: 200 + y }];
-  fireEvent.touchStart(name, { touches: at([0, 0]) });
-  for (const step of way) fireEvent.touchMove(name, { touches: at(step) });
+  fireEvent.touchStart(name, { touches: at([0, 0]), changedTouches: at([0, 0]) });
+  for (const step of way)
+    fireEvent.touchMove(name, { touches: at(step), changedTouches: at(step) });
   fireEvent.touchEnd(name, { touches: [], changedTouches: at(way.at(-1)!) });
 };
 
@@ -104,6 +105,10 @@ describe("the way through the jutsu", () => {
     pressKey("ArrowLeft");
     pressKey("ArrowLeft");
     expect(shown()).toBe("Fireball");
+    // With another key they belong to the browser, such as its way back.
+    for (const key of ["altKey", "ctrlKey", "metaKey", "shiftKey"])
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft", [key]: true });
+    expect(shown()).toBe("Fireball");
     pressEscape();
     expect(shown()).toBeUndefined();
     expect(document.activeElement).toBe(slots()[1]!);
@@ -130,7 +135,8 @@ describe("the way through the jutsu", () => {
     const panel = await openTile("Mend");
     const swipe = (x: number, y: number) => {
       const name = panel.querySelector("h2")!;
-      fireEvent.touchStart(name, { touches: [{ clientX: 200, clientY: 200 }] });
+      const start = [{ clientX: 200, clientY: 200 }];
+      fireEvent.touchStart(name, { touches: start, changedTouches: start });
       fireEvent.touchEnd(name, {
         changedTouches: [{ clientX: 200 + x, clientY: 200 + y }],
       });
@@ -256,6 +262,75 @@ describe("the way through the jutsu", () => {
     expect(shown()).toBeUndefined();
   });
 
+  it("leaves a finger on a dialog over the details to that dialog", async () => {
+    await show();
+    const mend = await openTile("Mend");
+    mend.getBoundingClientRect = () => ({ bottom: window.innerHeight }) as DOMRect;
+    press("Forget Mend", mend);
+    const question = await screen.findByRole("dialog", { name: "Forget Jutsu" });
+    drag(question, [
+      [-12, 2],
+      [-120, 10],
+    ]);
+    drag(question, [[0, 300]]);
+    expect([shown(), mend.style.transform]).toEqual(["Mend", ""]);
+    expect(question.isConnected).toBe(true);
+  });
+
+  it("brings the tile of the jutsu gone on to into view as the details close", async () => {
+    const seen: (string | undefined)[] = [];
+    const restore = swapProperty(
+      HTMLElement.prototype,
+      "scrollIntoView",
+      function (this: HTMLElement) {
+        seen.push(this.dataset.jutsuTile);
+      },
+    );
+    try {
+      await show();
+      await openTile("Mend");
+      press("Close");
+      expect(seen).toEqual([]);
+      await openTile("Mend");
+      press("Next jutsu");
+      press("Close");
+      expect(seen).toEqual(["gale"]);
+    } finally {
+      restore();
+    }
+  });
+
+  it("asks what a jutsu evolves into only where the player stays", async () => {
+    server.evolutions = [owned("typhoon", { parentJutsuId: "gale" }).jutsu];
+    const asked = () =>
+      callsOf("jutsu.getEvolutions").map(
+        (input) => (input as { jutsuId: string }).jutsuId,
+      );
+    await show();
+    await openTile("Mend");
+    await waitFor(() => screen.getByRole("group", { name: "Evolutions" }));
+    press("Next jutsu");
+    press("Next jutsu");
+    press("Previous jutsu");
+    expect(screen.queryByRole("group", { name: "Evolutions" })).toBeNull();
+    await waitFor(() => screen.getByRole("group", { name: "Evolutions" }));
+    expect([shown(), ...asked()]).toEqual(["Gale", "mend", "gale"]);
+    // It comes over the other buttons, which stay where they are.
+    const [first, second] = [
+      ...document.querySelectorAll("[data-jutsu-details] fieldset"),
+    ].map((group) => group.getAttribute("aria-label"));
+    expect([first, second]).toEqual(["Evolutions", "Actions"]);
+    press("Close");
+    // The lists for training offer none, so only the text that names them asks.
+    press("Train");
+    await openTile("Storm");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+    expect(asked()).toEqual(["mend", "gale"]);
+    press("More about it");
+    await waitFor(() => screen.getByText("Evolves into"));
+    expect(asked()).toEqual(["mend", "gale", "storm"]);
+  });
+
   it("remembers the place of a jutsu that was equipped meanwhile", async () => {
     await show();
     const panel = await openTile("Gale");
@@ -323,9 +398,13 @@ describe("training an owned jutsu", () => {
     const gale = await openTile("Gale");
     expect(values()).toEqual([]);
     const train = within(gale).getByRole("button", { name: "Train" });
+    const body = gale.querySelector<HTMLElement>(".overflow-y-auto")!;
+    body.scrollTop = 80;
     expect(screen.queryByRole("button", { name: /^Start training/ })).toBeNull();
     press("Train", gale);
     expect(train.getAttribute("aria-expanded")).toBe("true");
+    // What changes stands at the top.
+    expect(body.scrollTop).toBe(0);
     await waitFor(() => within(gale).getByText("Train to level 6"));
     expect(values()).toEqual(["▲ better: 36"]);
     // The buttons under it are out of reach, and stay where they are.
@@ -414,9 +493,6 @@ describe("training an owned jutsu", () => {
       server.rows = [owned("gale", { level, ...jutsu })];
       server.jutsuIds = [];
       await show();
-      const cannotUse = document.querySelector('[aria-expanded="false"]');
-      if (cannotUse?.textContent?.startsWith("Cannot use now"))
-        fireEvent.click(cannotUse);
       const gale = await openTile("Gale");
       expect(
         within(gale)
@@ -461,7 +537,9 @@ describe("training an owned jutsu", () => {
     );
     expect(screen.queryByText(/same at every level/)).toBeNull();
     press("Train", mend);
-    await waitFor(() => within(mend).getByText("worse:"));
+    const worse = await waitFor(() => within(mend).getByText("worse:"));
+    // Its number rises all the same.
+    expect(worse.parentElement?.textContent).toBe("▲ worse: 16%");
   });
 
   it("says it before learning only once more than the first level is chosen", async () => {
@@ -599,9 +677,12 @@ describe("the dialog", () => {
     expect(within(gale).getByText("An ally joins you in battle")).toBeTruthy();
     expect(facts()).toEqual(["Health1,500", "Power42%", "Stays for4 rounds"]);
     press("More about it", gale);
+    // The round of the cast comes on top of the four.
     expect(
-      within(gale).getByText(/It has your level and acts on its own/),
-    ).toBeTruthy();
+      within(gale).getByText(/It has your level and acts on its own/).textContent,
+    ).toBe(
+      "+0.4% per level. This round and the next 4. It has your level and acts on its own",
+    );
     press("Next jutsu");
     expect(screen.getByText("A copy of you joins you in battle")).toBeTruthy();
     expect(facts()).toEqual(["Power100%", "Stays for2 rounds"]);

@@ -346,6 +346,29 @@ describe("a press of its own", () => {
     expect(calls()).toEqual(["next"]);
   });
 
+  it("follows one that asked for a menu with Control, and is not touched by a second finger", () => {
+    render(<Screen />);
+    const next = button("Next");
+    const other = button("Other");
+    const pointer = { isPrimary: true, clientX: 100, clientY: 100, button: 0 };
+    const send = (target: Element, at: number, init: object) =>
+      fireEvent(
+        target,
+        stampedAt(createEvent.pointerDown(target, { ...pointer, ...init }), at),
+      );
+    under = other;
+    send(next, 1000, { pointerId: 1, ctrlKey: true });
+    tap(other, { at: 1100 });
+    expect(calls()).toEqual(["other"]);
+    // The other finger lies on something else while the first one has pressed.
+    under = next;
+    tap(next, { at: 9000 });
+    send(other, 9100, { pointerId: 2, isPrimary: false });
+    under = other;
+    tap(other, { at: 9200 });
+    expect(calls()).toEqual(["other", "next"]);
+  });
+
   it("comes from the keyboard whenever it does", () => {
     render(<Screen />);
     tap(button("Next"));
@@ -398,6 +421,14 @@ describe("Enter and Space", () => {
     expect(isHeard(button("Next"), 1100)).toBe(true);
     fireEvent.keyDown(button("Next"), { key: "Tab" });
     expect(isHeard(button("Other"), 1200)).toBe(true);
+  });
+
+  it("are not told apart by a key that only goes with others", () => {
+    render(<Screen />);
+    expect(isHeard(button("Next"), 1000)).toBe(true);
+    for (const key of ["Shift", "Control", "Alt", "Meta"])
+      fireEvent.keyDown(button("Next"), { key });
+    expect(isHeard(button("Other"), 1200)).toBe(false);
   });
 
   it("held down press nothing further, and still write lines", () => {
