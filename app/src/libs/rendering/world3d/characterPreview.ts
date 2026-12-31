@@ -383,9 +383,10 @@ export const createCharacterModelPreviewScene = async (options: {
       inspection = next;
       invalidate();
     },
-    rotate: () => {
+    rotate: (steps = 1) => {
       const order = [2, 3, 5, 0, 4, 1] as const;
-      direction = order[(order.indexOf(direction) + 1) % order.length] ?? 2;
+      const next = (order.indexOf(direction) + steps) % order.length;
+      direction = order[(next + order.length) % order.length] ?? 2;
       holdMotion();
     },
   };

@@ -856,7 +856,7 @@ const SidebarLinkRow: React.FC<{
 }> = ({ href, tooltip, label = tooltip, children }) => {
   const buildingLink = useBuildingLink();
   return (
-    <TooltipProvider delayDuration={50}>
+    <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
           <Link

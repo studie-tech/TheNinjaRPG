@@ -12,6 +12,7 @@ import { HuntingArrival } from "@/layout/HuntingArrival";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import * as Modal from "@/layout/Modal";
 import { AUTO_WAKE_MESSAGE, actionStatusMessage } from "@/libs/actionReadiness";
+import { huntingVictoryReceipt } from "@/libs/hunting/contracts";
 import { quarry } from "@/libs/hunting/quarry";
 import * as toast from "@/libs/toast";
 import { optimisticGlobalTravelStart } from "@/libs/travel";
@@ -55,6 +56,7 @@ let user: {
 };
 let currentSession: typeof session | null;
 let boardSession: (typeof session & { lastResult?: HuntingReceipt }) | null;
+let materialArt: RouterOutputs["hunting"]["getBoard"]["materialArt"];
 let boardProgress: { contractId: string; used: number; cooldownUntil: Date | null }[];
 let respond: (result: UserDeltaResponse) => Promise<void>;
 const updateUser = vi.fn(async () => undefined);

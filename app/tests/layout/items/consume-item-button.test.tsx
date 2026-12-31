@@ -7,8 +7,10 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { stopClocks, waitOutSecondPress } from "../../setup/secondPress";
 
 beforeEach(() => {
+  stopClocks();
   installBrowserGlobals();
 });
 afterEach(() => {
@@ -67,10 +69,12 @@ it("quotes only on intent, keeps stale prices disabled and confirms the current 
   fireEvent.click(button("Check entry cost"));
   expect(refetch).toHaveBeenCalledTimes(1);
   expect(screen.getByText("1× Amber")).toBeTruthy();
+  waitOutSecondPress();
   fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
   expect(consume).not.toHaveBeenCalled();
   fireEvent.click(button("Check entry cost"));
   expect(refetch).toHaveBeenCalledTimes(2);
+  waitOutSecondPress();
   const pending = () => {
     fireEvent.click(button("Spend and start"));
     expect(consume).not.toHaveBeenCalled();
@@ -128,9 +132,11 @@ it("requires a fresh confirmation for each guaranteed roll and respects pending 
   expect(screen.getByText(/guaranteed random S-rank bloodline/i)).toBeTruthy();
   expect(screen.getByText(/replaces your current bloodline/i)).toBeTruthy();
   expect(screen.queryByText(/even if/i)).toBeNull();
+  waitOutSecondPress();
   fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
   expect(consume).not.toHaveBeenCalled();
   fireEvent.click(button("Consume"));
+  waitOutSecondPress();
   page.rerender(action(true));
   fireEvent.click(button("Use and roll"));
   expect(consume).not.toHaveBeenCalled();
@@ -141,6 +147,7 @@ it("requires a fresh confirmation for each guaranteed roll and respects pending 
   expect(consume).toHaveBeenCalledTimes(1);
   fireEvent.click(button("Consume"));
   expect(consume).toHaveBeenCalledTimes(1);
+  waitOutSecondPress();
   fireEvent.click(button("Use and roll"));
   expect(consume).toHaveBeenCalledTimes(2);
 });
@@ -192,6 +199,9 @@ it("explains the last successful roll inside a combined quest confirmation", () 
   ).toBeTruthy();
   expect(screen.getByText(/last successful roll/i)).toBeTruthy();
   expect(consume).not.toHaveBeenCalled();
+  fireEvent.click(button("Spend and start"));
+  expect(consume).not.toHaveBeenCalled();
+  waitOutSecondPress();
   fireEvent.click(button("Spend and start"));
   expect(consume).toHaveBeenCalledWith(single.revision);
 });

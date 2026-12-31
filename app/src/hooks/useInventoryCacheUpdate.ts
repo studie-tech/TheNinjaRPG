@@ -6,7 +6,7 @@ import { useKessenCardMoves } from "@/hooks/kessen/useKessenHubCache";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useStateObjectiveRefresh } from "@/hooks/useStateObjectiveRefresh";
 import { hasObjectiveGear } from "@/libs/objectives";
-import type { QueryCacheUpdate } from "@/utils/queryCache";
+import { type QueryCacheUpdate, updateQueryCache } from "@/utils/queryCache";
 
 /** The inventory change confirms the slot, but only the profile can resolve the next quest step. */
 export const useGearObjectiveRefresh = () => {

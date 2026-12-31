@@ -392,8 +392,7 @@ const SpotlightMarkRing = ({ mark }: { mark: SpotlightMark }) => {
 export const SpotlightPointer = ({ box }: { box: SpotlightBox }) => {
   const direction = getHighlightScrollDirection(box, window.innerHeight);
   if (direction) return <SpotlightEdgePointer box={box} direction={direction} />;
-  const below =
-    box.top + box.height + TUTORIAL_MAP_POINTER_CLEARANCE_PX < window.innerHeight;
+  const below = box.top + box.height + POINTER_REACH_PX < window.innerHeight;
   return (
     <Image
       src={IMG_URL_HANDPOINTER}
@@ -407,9 +406,7 @@ export const SpotlightPointer = ({ box }: { box: SpotlightBox }) => {
       width={80}
       height={80}
       style={{
-        top: below
-          ? box.top + box.height + 8
-          : Math.max(0, box.top - TUTORIAL_MAP_POINTER_CLEARANCE_PX),
+        top: below ? box.top + box.height + 8 : Math.max(0, box.top - POINTER_REACH_PX),
         left: Math.max(
           4,
           Math.min(window.innerWidth - 60, box.left + box.width / 2 - 20),
@@ -563,6 +560,16 @@ export const getSpotlightPanel = (element: Element): SpotlightBox | null => {
 
 /** The page World Centric hosts over its map, which scrolls on its own. */
 export const HOSTED_PAGE_SELECTOR = ".sector-screen-dialog";
+
+/** On phones the two rows of combat choices sit above a long list of masteries. */
+export const getSpotlightAlignment = (element: Element, rect: DOMRect) => {
+  const page = element.closest(HOSTED_PAGE_SELECTOR);
+  const minTop = Math.max(POINTER_REACH_PX, page?.getBoundingClientRect().top ?? 0);
+  const isTopAligned =
+    element.id === "tutorial-specialization-options" &&
+    rect.height > window.innerHeight;
+  return { page, minTop, isTopAligned };
+};
 
 /** The part of a box its page shows, where World Centric hosts the page over its map. */
 export const clipToHostedPage = (element: Element, box: SpotlightBox): SpotlightBox => {
@@ -1088,7 +1095,7 @@ const MARK_TAB_MIN_HEIGHT_PX = 64;
 /** Space a dodging dock keeps from the target and the screen's foot. */
 const DODGE_GAP_PX = 12;
 /** Room the bouncing hand takes beside a target (see `SpotlightPointer`). */
-export const POINTER_REACH_PX = 64;
+export const POINTER_REACH_PX = TUTORIAL_MAP_POINTER_CLEARANCE_PX;
 /** Distance between the dock tops `getDodgedPanelTop` compares. */
 const DODGE_STEP_PX = 4;
 

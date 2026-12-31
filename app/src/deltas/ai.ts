@@ -1,11 +1,18 @@
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import type { ItemSlot } from "@/drizzle/constants";
+import type { AiProfile } from "@/drizzle/schema";
 import {
   npcCosmeticLayer,
   type resolveItemSprite,
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
 import type { SpriteLayer } from "@/validators/characterSprites";
+
+/** Replace the confirmed rules on their owning profile, preserving its loadout and owner. */
+export const getSavedAiProfile = (
+  current: AiProfile,
+  saved: Pick<AiProfile, "id" | "rules" | "includeDefaultRules">,
+) => (current.id === saved.id ? { ...current, ...saved } : undefined);
 
 /** Point the player's profile at the AI rules their active jutsu loadout now fights with. */
 export const getToggleAiProfileUserUpdate = (

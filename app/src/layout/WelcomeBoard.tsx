@@ -27,6 +27,9 @@ import { IMG_WALLPAPER_AKIKAZE } from "@/drizzle/constants";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
+import { cn } from "@/libs/shadui";
+import type { SplashEntry } from "@/libs/splash";
+import { parseSplashVideo } from "@/libs/splashVideo";
 
 /** Illustrated announcement panels follow editorial priority in a responsive reading order. */
 export function WelcomeBoard({
@@ -36,47 +39,27 @@ export function WelcomeBoard({
   announcements: readonly AnnouncementCard[];
   onNavigate?: () => void;
 }) {
+  const stories = announcements.map((entry, index) => ({
+    entry,
+    index,
+    video: parseSplashVideo(entry.videoUrl),
+  }));
   return (
     <div className="splash-board">
-      <div className="splash-stories">
-        {announcements.map((entry, index) => {
-          const Icon = announcementIcon(entry.href);
-          return (
-            <article
-              key={entry.id}
-              className={`splash-story ${index === 0 ? "splash-story-featured" : ""}`}
-            >
-              <h3 className="splash-story-heading">
-                <span className="splash-story-seal" aria-hidden="true">
-                  <Icon />
-                </span>
-                <span>{entry.name}</span>
-              </h3>
-              <div
-                className={`splash-story-body ${entry.image ? "" : "splash-story-without-art"}`}
-              >
-                <div className="splash-story-copy">
-                  <p>{entry.description}</p>
-                  <Link
-                    href={entry.href}
-                    onClick={onNavigate}
-                    className="splash-story-link"
-                  >
-                    {entry.linkLabel}
-                    <ArrowUpRight aria-hidden="true" />
-                  </Link>
-                </div>
-                {entry.image && (
-                  <div className="splash-story-art">
-                    <Image
-                      src={entry.image}
-                      alt=""
-                      width={index === 0 ? 512 : 320}
-                      height={512}
-                      sizes="(max-width: 600px) 36vw, 320px"
-                      loading={index < 2 ? "eager" : "lazy"}
-                    />
-                  </div>
+      {groupStories(stories).map(({ cards, mixed }) => (
+        <div
+          key={cards[0]?.entry.id}
+          className={mixed ? "splash-stories-mixed" : "splash-stories"}
+        >
+          {cards.map(({ entry, index, video }, position) => {
+            const Icon = video ? Film : announcementIcon(entry.href);
+            return (
+              <article
+                key={entry.id}
+                className={cn(
+                  "splash-story",
+                  mixed && video && "splash-story-video",
+                  !mixed && position === 0 && "splash-story-featured",
                 )}
               >
                 <h3 className="splash-story-heading">

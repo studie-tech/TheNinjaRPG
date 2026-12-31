@@ -15,8 +15,13 @@ import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/sche
 import { useItemSlots } from "@/hooks/useItemSlots";
 import Link from "@/layout/Link";
 import { hasFinePointer } from "@/libs/combat/hotkeys";
-import { applyActiveVariant, isUnsellableCard, nonCombatConsume } from "@/libs/item";
-import { fittingSlots, isStackDrop, slotName } from "@/libs/itemsPage";
+import {
+  applyActiveVariant,
+  calcItemSellingPrice,
+  isUnsellableCard,
+  nonCombatConsume,
+} from "@/libs/item";
+import { canSetItemHotkey, offeredSlots, slotName } from "@/libs/itemsPage";
 import {
   auctionListingHref,
   canListAtAuction,
@@ -161,9 +166,8 @@ function ItemMenuEntries({
   const canConsume = !isMeal && nonCombatConsume(item, userData);
   const hasVariants =
     ((userItem as UserItemWithVariants).item.variants?.length ?? 0) > 0;
-  const drops = isStackDrop(userItem, userData, userData.village?.structures);
-  // Cards sell only surplus copies and keep their separated surplus stacks apart; packs
-  // merge only with another stack.
+  const drops =
+    calcItemSellingPrice(userData, userItem, userData.village?.structures) <= 0;
   const sale = cardSale(userItem, allUserItems);
   const canMerge = canMergeStacks(userItem, allUserItems);
   const canSplit = item.canStack && userItem.quantity > 1 && item.itemType !== "CARD";

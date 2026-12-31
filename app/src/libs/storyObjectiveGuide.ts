@@ -11,7 +11,19 @@ import {
   isQuestComplete,
   requiredJutsuClassification,
 } from "@/libs/objectives";
-import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
+import type { StoryDockItem } from "@/libs/storyGuidance";
+import {
+  COLLAPSED_TARGET_ACTIONS,
+  TUTORIAL_OBJECTIVE_MARKER_ID,
+} from "@/libs/tutorial";
+import {
+  assignCombatStatsAction,
+  levelUpTarget,
+  specializationAssignActions,
+  specializationElements,
+} from "@/libs/tutorialSteps";
+import { getTutorialWay } from "@/libs/tutorialWay";
+import type { UserWithRelations } from "@/routers/profile";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -148,7 +160,7 @@ export type StoryObjectiveFocus = {
   questDescription?: string | null;
   guide: StoryObjectiveGuide | undefined;
   blockedReason?: string;
-  /** Counted objectives, such as three errands. */
+  /** Counted objectives, such as two missions. */
   progress?: { value: number; target: number };
   /** The waiting chapter objective while a solo Mission Hall assignment occupies the slot. */
   countsFor?: StoryObjectiveFocus;
@@ -161,11 +173,15 @@ export const getStoryGuides = (
   user:
     | Pick<
         NonNullable<UserWithRelations>,
-        "userQuests" | "questData" | "sector" | "village"
+        "userQuests" | "questData" | "sector" | "village" | "isOutlaw"
       >
     | undefined,
   item: StoryDockItem | null,
   pathname: string,
+  {
+    isWorldCentric,
+    hasErrandOffer,
+  }: { isWorldCentric?: boolean; hasErrandOffer?: boolean } = {},
 ) => {
   const guides = {
     item,
@@ -177,6 +193,20 @@ export const getStoryGuides = (
   const focus = getStoryObjectiveFocus(user, item.questId);
   if (!focus) return guides;
   const depth = getStoryGuideDepth(item.navigation);
+  // An officer can offer an errand on the foreground map after the Hall closes.
+  if (hasErrandOffer && focus.objective.task === "errands_total" && focus.guide)
+    return {
+      ...guides,
+      guidance: {
+        focus: {
+          ...focus,
+          guide: { ...focus.guide, action: "Draw a random errand." },
+        },
+        depth,
+        way: undefined,
+        targets: [missionHallAccept],
+      },
+    };
   // A spot in another sector is reached over the Global map first.
   const destination = focus.objective.sector;
   const isElsewhere =
@@ -195,6 +225,8 @@ export const getStoryGuides = (
         }
       : getTutorialWay({
           page: focus.guide.page,
+          isOutlaw: user.isOutlaw,
+          isWorldCentric,
           pathname,
           sector: user.sector,
           village: user.village,

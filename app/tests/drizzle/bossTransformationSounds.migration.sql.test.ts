@@ -10,7 +10,7 @@ import { readMigration, withMigrationSandbox } from "../setup/migrations";
 import { describeWithDatabase } from "../setup/testDatabase";
 
 const ids = [ID_SFX_TRANSFORMATION_BURST, ID_SFX_TRANSFORMATION_SURGE, TD_SFX.heal];
-const insert = (await readMigration("0235_sudden_shiva.sql"))
+const insert = (await readMigration("0240_fine_hardball.sql"))
   .split(/;\n/)
   .find((statement) => ids.every((id) => statement.includes(`'${id}'`)));
 if (!insert) throw new Error("Missing game sounds");

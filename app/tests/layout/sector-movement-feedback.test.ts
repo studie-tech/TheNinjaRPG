@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import * as toastUi from "@/components/ui/use-toast";
-import { getSectorPresenceUpdate } from "@/deltas/travel";
+import { getSectorPresenceUpdate, getTravelPositionPatch } from "@/deltas/travel";
 import { STEALTH_SENSORY_DEFAULT } from "@/drizzle/constants";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
@@ -71,7 +71,7 @@ const setup = (autoAttackMode = false) => {
   const commitMovePosition = runInScope(
     `${block("  const commitMovePosition = async (", "\n\n  /** Restore every movement")}\nreturn commitMovePosition;`,
     {
-      userRef: scope.userRef,
+      ...scope,
       getTravelPositionPatch,
       updateUser: (patch: unknown, ...args: unknown[]) =>
         scope.updateUser(

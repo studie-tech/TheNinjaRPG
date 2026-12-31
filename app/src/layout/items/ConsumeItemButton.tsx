@@ -1,10 +1,11 @@
 "use client";
 
 import { Cookie, PackageOpen } from "lucide-react";
-import { useRef } from "react";
+import type { ReactElement } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import type { Item } from "@/drizzle/schema";
+import { useSingleFlight } from "@/hooks/useSingleFlight";
 import Confirm from "@/layout/Confirm";
 import { formatQuestEntryCost } from "@/libs/questRun";
 
@@ -16,30 +17,28 @@ export function ConsumeItemButton(props: ConsumeItemButtonProps) {
   if (props.item.effects.some((effect) => effect.type === "rollbloodline")) {
     return <BloodlineRoll key={props.item.name} {...props} />;
   }
+  return consumeTrigger(props, () => props.onConsume());
+}
+
+function consumeTrigger(
+  { renderButton, variant, disabled, isPack }: ConsumeItemButtonProps,
+  onClick: () => void,
+  checksCost = false,
+) {
+  if (renderButton) return renderButton(onClick, checksCost);
+  const Icon = isPack ? PackageOpen : Cookie;
   return (
-    <Button
-      variant={props.variant}
-      disabled={props.disabled}
-      onClick={() => props.onConsume()}
-    >
-      {props.isPack ? (
-        <>
-          <PackageOpen className="mr-2 h-5 w-5" aria-hidden />
-          Open pack
-        </>
-      ) : (
-        <>
-          <Cookie className="mr-2 h-5 w-5" />
-          Consume
-        </>
-      )}
+    <Button variant={variant} disabled={disabled} onClick={onClick}>
+      <Icon className="mr-2 h-5 w-5" aria-hidden />
+      {checksCost ? "Check entry cost" : isPack ? "Open pack" : "Consume"}
     </Button>
   );
 }
 
-function BloodlineRoll({ item, variant, disabled, onConsume }: ConsumeItemButtonProps) {
+function BloodlineRoll(props: ConsumeItemButtonProps) {
+  const { item, disabled, onConsume } = props;
   // A second activation can arrive before the item mutation reports pending.
-  const accepted = useRef(false);
+  const { claim, release } = useSingleFlight();
   return (
     <Confirm
       title={`Use ${item.name}?`}
@@ -47,22 +46,11 @@ function BloodlineRoll({ item, variant, disabled, onConsume }: ConsumeItemButton
       disabled={disabled}
       confirmDisabled={disabled}
       onAccept={() => {
-        if (accepted.current || disabled) return;
-        accepted.current = true;
-        onConsume();
+        if (!disabled && claim()) onConsume();
       }}
-      button={
-        <Button
-          variant={variant}
-          disabled={disabled}
-          onClick={() => {
-            accepted.current = false;
-          }}
-        >
-          <Cookie className="mr-2 h-5 w-5" aria-hidden />
-          Consume
-        </Button>
-      }
+      triggerAsChild
+      guardsSecondPress
+      button={consumeTrigger(props, () => release())}
     >
       <BloodlineWarning item={item} />
     </Confirm>
@@ -100,13 +88,8 @@ export function BloodlineWarning({ item }: Pick<ConsumeItemButtonProps, "item">)
   );
 }
 
-function QuestEntry({
-  item,
-  disabled,
-  variant,
-  questId,
-  onConsume,
-}: ConsumeItemButtonProps & { questId: string }) {
+function QuestEntry(props: ConsumeItemButtonProps & { questId: string }) {
+  const { item, disabled, questId, onConsume } = props;
   const { data, isFetching, isError, refetch } = api.quests.specialEntry.useQuery(
     { id: questId },
     { enabled: false, retry: false },
@@ -123,12 +106,9 @@ function QuestEntry({
       onAccept={() => {
         if (ready) onConsume(ready.revision);
       }}
-      button={
-        <Button variant={variant} disabled={disabled} onClick={checkCost}>
-          <Cookie className="mr-2 h-5 w-5" aria-hidden />
-          Check entry cost
-        </Button>
-      }
+      triggerAsChild
+      guardsSecondPress
+      button={consumeTrigger(props, checkCost, true)}
     >
       {isFetching ? (
         <p role="status">Checking entry cost…</p>
@@ -166,5 +146,7 @@ interface ConsumeItemButtonProps {
   isPack?: boolean;
   disabled: boolean;
   variant?: ButtonProps["variant"];
+  /** Use the host’s action layout while sharing the confirmation and quote logic. */
+  renderButton?: (onClick: () => void, checksCost: boolean) => ReactElement;
   onConsume: (revision?: string) => void;
 }

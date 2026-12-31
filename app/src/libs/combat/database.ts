@@ -407,6 +407,9 @@ export const updateBattle = async (
     if (battleOver) {
       // Only the terminal version claimant pays the copy's owner, even after an hourly roster rotation.
       const dutyReward = villageDutyVictory(newBattle);
+      const cypherClaim = newBattle.extraState.cypherBoss?.queueClaim;
+      const deleteQueueAfterSeats =
+        !cypherClaim && MPVP_QUEUE_BATTLE_TYPES.includes(newBattle.battleType);
       const releasedTeammates: BattleUserState[] = [];
       await Promise.all([
         ...(dutyReward ? [creditVillageDutyVictory(client, dutyReward)] : []),

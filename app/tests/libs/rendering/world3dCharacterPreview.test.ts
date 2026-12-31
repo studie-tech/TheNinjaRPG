@@ -313,6 +313,20 @@ it("seeks backwards after a completed fall and stops frame callbacks for paused 
   expect(f.game.dispose).toHaveBeenCalledTimes(1);
 });
 
+it("wraps inventory turns in either direction across all six facings", async () => {
+  const f = await fixture();
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "stand");
+  f.scene.rotate(-7);
+  f.tick(1000);
+  expect(f.actor.root.rotation.y).toBeCloseTo(-Math.PI / 3);
+  f.scene.rotate(6);
+  f.tick(1100);
+  expect(f.actor.root.rotation.y).toBeCloseTo(-Math.PI / 3);
+  f.scene.rotate(2);
+  f.tick(1200);
+  expect(f.actor.root.rotation.y).toBeCloseTo(Math.PI / 3);
+});
+
 it("holds rapid appearance edits and turns still, then resumes without continuously rendering the pause", async () => {
   vi.useFakeTimers();
   const f = await fixture();

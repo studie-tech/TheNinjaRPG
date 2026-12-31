@@ -1,9 +1,9 @@
 import { afterEach, expect, it } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, within } from "@testing-library/react";
 import { HUNTING_REQUIRED_EXP } from "@/drizzle/constants";
 import { CombatNotices, CombatRewards, HuntingRewards } from "@/layout/CombatRewards";
 import { WIN_TRACKER_TASKS } from "@/libs/combat/settlement";
-import type { CombatResult } from "@/libs/combat/types";
+import type { CombatResult, DroppedItem } from "@/libs/combat/types";
 import { quarry } from "@/libs/hunting/quarry";
 import type { HuntingReceipt } from "@/validators/hunting";
 
@@ -285,8 +285,8 @@ it("describes only the first credited native material without changing the recei
   view.rerender(show([...receipt.materials, pelt, shard]));
   expect(view.getAllByText(ferret.line)).toHaveLength(1);
   expect(view.queryByText(steel.line)).toBeNull();
-  expect(view.container.textContent).toContain("Bonus: 3× Rust Ferret Pelt");
-  expect(view.container.textContent).toContain("Guaranteed: 2× Shard of Willful Steel");
+  expect(view.container.textContent).toContain("Bonus Rust Ferret Pelt ×3");
+  expect(view.container.textContent).toContain("Shard of Willful Steel ×2");
   view.rerender(show([shard]));
   expect(view.getByText(steel.line)).toBeDefined();
   expect(view.queryByText(ferret.line)).toBeNull();
@@ -328,6 +328,7 @@ it.each(["Lost", "Fled", "Draw"] as const)(
     expect(view.container.textContent).toContain(
       "No completion rewards. Your hunt allowance and preparation are preserved;",
     );
+    expect(view.queryByRole("list")).toBeNull();
     expect(view.container.textContent).not.toContain("Guaranteed");
     expect(view.queryByText(/Profile → Achievements/)).toBeNull();
   },
@@ -421,7 +422,6 @@ const renderLoot = (itemIds: string[], art?: DroppedItem["art"]) =>
       })}
       isOutlaw={false}
       showPvpEnergy={false}
-      isQuest={false}
     />,
   );
 

@@ -366,6 +366,7 @@ export function TravelView({
   const rejoinBanEndsAt = rejoinBan ? new Date(rejoinBan) : null;
   const hasActiveRejoinBan =
     !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now() - timeDiff;
+  const isWorldWarActive = !!userData.activeWorldWarId;
   const showAutoAttackStatus =
     currentSector !== undefined &&
     canScanForEnemies(

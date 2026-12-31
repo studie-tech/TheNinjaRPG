@@ -19,6 +19,7 @@ import {
   questUiAccessBlockMessage,
 } from "@/libs/quest/missionHall";
 import { getReward } from "@/libs/quest/rewards";
+import type { RewardItemRoll } from "@/libs/rewards";
 import {
   fieldWorkConditions,
   findResourceViewer,
@@ -31,7 +32,7 @@ import {
   executeResultForCommitQuestObjectiveRewards,
   fetchQuestDiscoveryCandidates,
   fetchUserQuestByQuestId,
-  selectItemForUpdateRewards2,
+  selectMaterialsForUpdateRewards,
 } from "@/queries/quests";
 import { findVillageBySector } from "@/queries/village";
 import { fetchUpdatedUser } from "@/routers/profile";
@@ -172,7 +173,9 @@ export const gatheringRouter = createTRPCRouter({
         fetchQuestDiscoveryCandidates(client, userId, { questTypes: ["gathering"] }),
         fetchUserQuestByQuestId(client, userId, input.questId),
         fetchPublishedMapRevision(client, input.sector),
-        input.action === "finish" ? selectItemForUpdateRewards2(client) : [],
+        input.action === "finish"
+          ? selectMaterialsForUpdateRewards(client, "canBeGathered")
+          : [],
       ]);
       const { user: initial, settings } = snapshot;
       if (
@@ -407,7 +410,7 @@ export const gatheringRouter = createTRPCRouter({
       // The pickup and configured rewards share one receipt. No generic arrival evaluation
       // or other claim can see a done, unpaid physical goal.
       goal.done = true;
-      const { rewards, resolved, trackers, rewardChoice } = getReward(
+      const { rewards, resolved, trackers, rewardChoice, itemRolls } = getReward(
         user,
         quest.id,
         undefined,
@@ -421,12 +424,21 @@ export const gatheringRouter = createTRPCRouter({
       )
         return errorResponse(changed);
       rewards.reward_items.push(...objective.collectItemIds);
+      if (objective.collectItemIds.length) {
+        itemRolls.push({
+          entry: { ids: objective.collectItemIds, number: 100, quantity: 1 },
+          kind: "REWARD",
+          roll: null,
+        });
+      }
+      const preparedGatheringRolls: RewardItemRoll[] = [];
       const drops = rewards.reward_gathering_items
         ? getGatheringItemDrops(
             user.gatheringExperience,
             candidates,
             rewards.reward_gathering_items_ids,
             timer.bonus,
+            preparedGatheringRolls,
           )
         : [];
       const progress = drops.length
@@ -465,6 +477,9 @@ export const gatheringRouter = createTRPCRouter({
             reason: "QUEST",
             inTransaction: true,
             pvpBoostApplied: true,
+            questId: quest.id,
+            itemRolls,
+            preparedGatheringRolls,
             preparedGatheringDrops: drops,
           });
           if (

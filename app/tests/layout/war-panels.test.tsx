@@ -139,7 +139,7 @@ const makeInfo = (): ObjectiveInfo => ({
       questId: "quest-1",
       name: "Weaken the shrine",
       briefing: "Find the missing cart.",
-      objective: SimpleObjective.parse({
+      objective: {
         id: "objective-1",
         task: "sabotage",
         durationSeconds: 30,
@@ -656,7 +656,7 @@ describe("war field objectives", () => {
     expect(finish.mutate).toHaveBeenCalledWith({ attemptId: "replacement" });
   });
 
-  it("unlocks mission completion at its server-time boundary and refreshes eligibility", () => {
+  it("unlocks mission completion locally and refreshes eligibility on claim", async () => {
     timeDiff = 5000;
     info!.attempt = readyAttempt(new Date(NOW - 3000).toISOString());
     const view = mount(<ObjectiveWarPanel warId="war-1" />);

@@ -28,7 +28,11 @@ import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
 import { useWorldStage } from "@/hooks/useWorldStage";
 import ActionTimer from "@/layout/ActionTimer";
-import { AutoCombatBadge, AutoCombatControl } from "@/layout/AutoCombatControl";
+import {
+  AutoCombatBadge,
+  AutoCombatControl,
+  AwayTakeoverNotice,
+} from "@/layout/AutoCombatControl";
 import { BattleFocusView, BattleSides } from "@/layout/BattleFocusView";
 import type { CombatHandle } from "@/layout/Combat";
 import { ActionSelector } from "@/layout/CombatActions";
@@ -225,6 +229,7 @@ export function CombatScreen() {
   });
   const { controlRef, inset: topInset } = useBattlefieldInset("top");
   const isAutoCombatActive = !!sessionBattleUser?.isAutoCombat;
+  const isAwayTakeover = !!sessionBattleUser?.isAwayTakeover;
   // Waves sort by initiative. Only the opening form is listed for arena rematches.
   const arenaOpponentId = battle?.usersState.find(
     (u) => u.userId !== userId && !u.isSummon && u.isAi && !u.transformation,
@@ -797,7 +802,8 @@ export function CombatScreen() {
   const autoBadge = !isBattleLoading &&
     !resultShown &&
     battle &&
-    isAutoCombatActive && (
+    isAutoCombatActive &&
+    !showAwayNotice && (
       <div
         ref={worldBattle ? undefined : controlRef}
         id="battle-ai-control"

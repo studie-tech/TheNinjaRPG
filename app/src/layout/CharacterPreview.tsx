@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
+import { useSidewaysDrag } from "@/hooks/useSidewaysDrag";
 import {
   resolveSpriteAppearance,
   type SpriteUser,
@@ -31,6 +32,7 @@ export const CharacterPreview = ({
   appearance,
   allowHeadZoom = false,
   inspection,
+  bare,
   onAnimationDuration,
   modelDrafts,
 }: {
@@ -42,6 +44,12 @@ export const CharacterPreview = ({
   label?: string;
   allowHeadZoom?: boolean;
   inspection?: CharacterPreviewInspection;
+  /**
+   * The figure alone, for placing among other controls: `className` then sizes the
+   * character itself, dragging it sideways turns it, and a small Turn control sits under
+   * its feet, or as an icon at its shoulder where the figure is small.
+   */
+  bare?: "large" | "small";
   onAnimationDuration?: (duration: number) => void;
 }) => {
   const sources = useCharacterModelSources();
@@ -121,8 +129,13 @@ export const CharacterPreview = ({
   }, [isReady, sceneRef, inspection]);
   const error = preview.error || failed;
   const retryPreview = () => {
-    if (preview.error) setRendererAttempt((value) => value + 1);
-    else setRetry((value) => value + 1);
+    // A restored design may still be missing from the cached directory.
+    refreshSources.current = true;
+    if (preview.error) {
+      // A failed renderer disposes its canvas, so there is no previous model to rotate.
+      setReady(false);
+      setRendererAttempt((value) => value + 1);
+    } else setRetry((value) => value + 1);
   };
   const turn = (steps: number) => sceneRef.current?.rotate(steps);
   const dragHandlers = useSidewaysDrag({
@@ -246,20 +259,7 @@ export const CharacterPreview = ({
                 : "Loading character preview…"}
         </figcaption>
         {error && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              // A restored design may still be missing from the cached directory.
-              refreshSources.current = true;
-              if (preview.error) {
-                // A failed renderer disposes its canvas, so there is no previous model to rotate.
-                setReady(false);
-                setRendererAttempt((value) => value + 1);
-              } else setRetry((value) => value + 1);
-            }}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={retryPreview}>
             Retry preview
           </Button>
         )}

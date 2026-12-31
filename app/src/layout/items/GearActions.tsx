@@ -10,7 +10,7 @@ import {
   useGearObjectiveRefresh,
   useInventoryCacheUpdate,
 } from "@/hooks/useInventoryCacheUpdate";
-import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
+import type { PrepareGearChange } from "@/hooks/useItemActions";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Confirm from "@/layout/Confirm";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
@@ -42,10 +42,6 @@ export function GearActions({
   const utils = api.useUtils();
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
   const refreshGear = useGearObjectiveRefresh();
-  const { prepareLoadoutUpdate, updateClearedLoadout } = useItemLoadoutCacheUpdate();
-  // Phones show the secondary actions on request; wider screens always show them.
-  const [showMore, setShowMore] = useState(false);
-  const moreActionsId = useId();
 
   const { mutate: autoEquipOptimal, isPending: isAutoEquipping } =
     api.item.autoEquipOptimal.useMutation({

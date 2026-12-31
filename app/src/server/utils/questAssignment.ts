@@ -30,7 +30,6 @@ import { availableQuestLetterRanks } from "@/libs/rank";
 import { getUserRegenerationGain } from "@/libs/regeneration";
 import {
   canOpenProfessionAttempt,
-  fetchQuestEntryInventory,
   type fetchUserQuestByQuestId,
   findOverworldAiPlacementQuestForAssignQuestToUser,
   findQuestHistoryForUpsertQuestEntry,

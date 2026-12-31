@@ -66,6 +66,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   isPending = false;
   user.status = "AWAKE";
+  user.isOutlaw = false;
   user.curStamina = 20;
   user.curChakra = 20;
   user.autoWakeUp = true;

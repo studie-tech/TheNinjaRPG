@@ -9,7 +9,6 @@ import {
   gameAsset,
   item,
   itemVariant,
-  jutsu,
   jutsuLoadout,
   quest,
   userCosmeticSlot,
@@ -168,34 +167,6 @@ export const executeRowsForToggleAiProfile = (
     WHERE ${userData.userId} = ${userId} AND ${userData.jutsuLoadout} = ${loadoutId}
   `,
   );
-
-/** Build the `jutsu` listing for `updateAiProfile`, using predicates on `id`. */
-export const listJutsuForUpdateAiProfile = (
-  client: Pick<DrizzleClient, "query">,
-  input: { rules: import("@/validators/ai").AiRuleType[] },
-) =>
-  client.query.jutsu.findMany({
-    where: inArray(
-      jutsu.id,
-      input.rules
-        .filter((r) => "jutsuId" in r.action)
-        .map((r) => (r.action as { jutsuId: string }).jutsuId),
-    ),
-  });
-
-/** Build the `item` listing for `updateAiProfile`, using predicates on `id`. */
-export const listItemForUpdateAiProfile = (
-  client: Pick<DrizzleClient, "query">,
-  input: { rules: import("@/validators/ai").AiRuleType[] },
-) =>
-  client.query.item.findMany({
-    where: inArray(
-      item.id,
-      input.rules
-        .filter((r) => "itemId" in r.action)
-        .map((r) => (r.action as { itemId: string }).itemId),
-    ),
-  });
 
 /**
  * Build the `aiProfile` update for `updateAiProfile`, setting `rules` and

@@ -1285,7 +1285,8 @@ export const raidsRouter = createTRPCRouter({
       }
 
       // Derived - post-process rewards to convert item format
-      const processedRewards = postProcessRewards(reward.data, user);
+      const itemRolls: RewardItemRoll[] = [];
+      const processedRewards = postProcessRewards(reward.data, user, itemRolls);
 
       // Mutation - grant all reward types
       // Note: We intentionally do NOT roll back the claim on failure because updateRewards is not atomic.

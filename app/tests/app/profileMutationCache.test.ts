@@ -245,6 +245,7 @@ const setup = (file: string, procedure: string) => {
     "actionFeedback",
     "sector",
     "invalidateInventory",
+    "skillCache",
     "showOverworldInteractionToast",
     "handleError",
     `${factory}\nreturn callbackOptions();`,
@@ -293,6 +294,7 @@ const setup = (file: string, procedure: string) => {
     { report: vi.fn() },
     NPC_SECTOR,
     invalidate,
+    { prepareReset: vi.fn(), updateReset: vi.fn(), recoverReset: invalidate },
     vi.fn(),
     vi.fn(),
   ) as {

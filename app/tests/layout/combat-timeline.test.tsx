@@ -27,10 +27,17 @@ const entry = (battleVersion: number, appliedEffects: object[]) => ({
   appliedEffects,
 });
 
-let firstEntry = entry(2, []);
+const defaultEntries = () => [
+  entry(3, [
+    { txt: "Rival burns", color: "orange" },
+    { txt: "Rival slows", color: "gray" },
+  ]),
+  { ...entry(2, []), actionId: "tonic" },
+];
+let entries: object[] = defaultEntries();
 
 beforeEach(() => {
-  firstEntry = { ...entry(2, []), actionId: "tonic" };
+  entries = defaultEntries();
   restoreDialogs = stubDialog();
   spies.push(
     vi
@@ -49,16 +56,7 @@ beforeEach(() => {
       getBattleEntries: {
         useQuery: (input: unknown, options: unknown) => {
           query(input, options);
-          return {
-            data: [
-              entry(3, [
-                { txt: "Rival burns", color: "orange" },
-                { txt: "Rival slows", color: "gray" },
-              ]),
-              firstEntry,
-            ],
-            isFetching: false,
-          };
+          return { data: entries, isFetching: false };
         },
       },
     },
@@ -110,7 +108,7 @@ it.each([
   (actionPoints, description, name) => {
     const shown = battle();
     Object.assign(shown.usersState[0]!, { username: "Lemu", actionPoints, isAi: true });
-    firstEntry = { ...firstEntry, actionId: "wait", description };
+    entries[1] = { ...entries[1], actionId: "wait", description };
     const view = render(<CombatTimeline battle={shown} />);
     fireEvent.click(view.getAllByRole("button", { name: "View action details" })[0]!);
     expect(view.getByRole("dialog").textContent).toContain(`Item ${name}`);

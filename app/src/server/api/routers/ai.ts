@@ -30,8 +30,6 @@ import {
   listAiForBossFight,
   listAiTransformations,
   listAiWardrobeItems,
-  listItemForUpdateAiProfile,
-  listJutsuForUpdateAiProfile,
   listQuestForGetAiRelations,
   saveAiTransformation,
   saveAiWardrobeSlot,

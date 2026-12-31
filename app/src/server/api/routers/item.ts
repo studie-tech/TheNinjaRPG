@@ -924,26 +924,40 @@ export const itemRouter = createTRPCRouter({
           );
         }
       }
-      // Variant saves require a live parent; load variant and owner cleanup lists together
-      // once the parent is gone.
-      const [variants, owners, affectedAis] = await Promise.all([
-        listItemVariantForDelete(ctx.drizzle, input),
+      // Only the request that deleted the catalog row records the loss. Finish the
+      // audit before retryable cleanup can fail or remove any part of an owner's total.
+      const [owners, affectedAis] = await Promise.all([
         listItemOwnersForDelete(ctx.drizzle, input),
         listAffectedAisForItemDelete(ctx.drizzle, input.id),
+        entry && insertActionLogForDelete(ctx.drizzle, ctx, entry),
+      ]);
+      const [variants] = await Promise.all([
+        listItemVariantForDelete(ctx.drizzle, input),
+        owners.length > 0 &&
+          recordOwnedDeleteActionLogs(
+            ctx.drizzle,
+            ctx,
+            { id: input.id, name: entry?.name ?? input.id, image: entry?.image },
+            owners,
+          ),
+        entry?.trackHistory &&
+          recordItemHistory(
+            ctx.drizzle,
+            owners
+              .filter(({ isAi }) => !isAi)
+              .map(({ userId, quantity }) => ({
+                itemId: entry.id,
+                userId,
+                quantity,
+                kind: "DELETE",
+                otherUserId: ctx.userId,
+                detail: `Catalog deletion: ${entry.name}`,
+              })),
+          ),
       ]);
       if (variants.length > 0) {
         await deleteUserItemVariantForDelete(ctx.drizzle, variants);
         await deleteItemVariantForDelete(ctx.drizzle, input);
-      }
-      // Log owners before removing stacks, imbuements and cosmetics so a failed cleanup
-      // never loses the record.
-      if (owners.length > 0) {
-        await recordOwnedDeleteActionLogs(
-          ctx.drizzle,
-          ctx,
-          { id: input.id, name: entry?.name ?? input.id, image: entry?.image },
-          owners,
-        );
       }
       const reason = deletedReason("ITEM", entry?.name ?? input.id, user.username);
       await Promise.all([

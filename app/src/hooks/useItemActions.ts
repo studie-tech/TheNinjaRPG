@@ -155,13 +155,16 @@ export const useItemActions = ({
     onSuccess: async (data, _input, context) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
+        context.onAccepted?.();
         await Promise.all([
           updateInventory(
             (rows) => getEquippedInventory(rows, data.equipmentChanges),
-            context,
+            context.inventory,
           ),
           refreshGear(data.equipmentChanges),
         ]);
+      } else if (data.isInventoryStale) {
+        await invalidateInventory();
       }
     },
     onError: async (error) => {

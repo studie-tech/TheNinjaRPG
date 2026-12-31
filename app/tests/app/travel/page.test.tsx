@@ -27,6 +27,8 @@ import type * as StoryDock from "@/layout/StoryDock";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
+import { getStoryDockItem } from "@/libs/storyGuidance";
+import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import {
   TravelNavigationContext,
   useTravelNavigation,
@@ -367,6 +369,7 @@ it.each(["errands_total", "bank_deposit"])(
       ...actor,
       rank: "GENIN",
       level,
+      experience: 0,
       tutorialStep: TUTORIAL_STEPS_COUNT,
       userQuests: [
         {
@@ -385,7 +388,14 @@ it.each(["errands_total", "bank_deposit"])(
       <LayoutContextProvider value="sector" isPixelLanding={false}>
         <TravelNavigationHarness>
           <TravelScreen immersive />
-          {actor.tutorialOn && <StorySpotlight isHidden={false} />}
+          {actor.tutorialOn && (
+            <StorySpotlight
+              {...getStoryGuides(actor, getStoryDockItem(actor), "/travel", {
+                isWorldCentric: true,
+              })}
+              isHidden={false}
+            />
+          )}
         </TravelNavigationHarness>
       </LayoutContextProvider>
     );
@@ -904,8 +914,8 @@ it.each([
   },
 );
 
-it("renders travel tools in the bottom bar", () => {
-  const view = render(
+it("pauses war discovery in the bottom bar while a building is open", () => {
+  const screen = (isInteractive: boolean) => (
     <TravelNavigationHarness>
       <TravelScreen immersive isInteractive={isInteractive} />
     </TravelNavigationHarness>

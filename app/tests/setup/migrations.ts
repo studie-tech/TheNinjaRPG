@@ -18,7 +18,7 @@ export const readMigration = async (file: string) => {
 /** Repeatable catalog writes run against the current schema. Sector revisions and
  * the source column removal run against their own pre-migration sandbox. */
 export const readCatalogMigration = async () =>
-  (await readMigration("0235_sudden_shiva.sql"))
+  (await readMigration("0240_fine_hardball.sql"))
     .split(/;\n/)
     .filter((statement) => !statement.includes("SectorMap"))
     .join(";\n");

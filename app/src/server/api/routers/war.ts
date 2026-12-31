@@ -240,9 +240,18 @@ import {
 } from "@/utils/permissions";
 import { htmlToPlainText } from "@/utils/sanitize";
 import { capitalizeFirstLetter, truncateString } from "@/utils/string";
-import { secondsFromNow } from "@/utils/time";
-import { userDeltaResponseSchema } from "@/validators/userCache";
-import { warRulesSchema } from "@/validators/war";
+import {
+  getUtcDayKey,
+  nextUtcDayAt,
+  periodStart,
+  secondsFromDate,
+  secondsFromNow,
+} from "@/utils/time";
+import {
+  battleStartResponseSchema,
+  userDeltaResponseSchema,
+} from "@/validators/userCache";
+import { resolveWarRules, warRulesSchema, worldWarRulesSchema } from "@/validators/war";
 
 const declareVillageWarSchema = z.object({
   targetVillageId: z.string(),
@@ -622,13 +631,25 @@ export const warRouter = createTRPCRouter({
                     true,
                   ).check,
               )
-              .map((o) => ({
-                questId: q.id,
-                name: q.name,
-                briefing: missionLine(q.description),
-                objective: o,
-              })),
-          ),
+              .flatMap(({ mission: { id: questId, name, description, content } }) =>
+                content.objectives.flatMap((objective) => {
+                  if (
+                    objective.task !== missionTask ||
+                    !("durationSeconds" in objective)
+                  )
+                    return [];
+                  const { id, value, durationSeconds } = objective;
+                  return [
+                    {
+                      questId,
+                      name,
+                      briefing: missionLine(description),
+                      objective: { id, task: missionTask, value, durationSeconds },
+                    },
+                  ];
+                }),
+              )
+          : [],
         camps,
         cypherHunts: cypherHunts.map((hunt) => ({
           ...hunt,

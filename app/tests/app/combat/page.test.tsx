@@ -163,6 +163,10 @@ const mount = (
   const refreshRaids = vi.fn(async () => {});
   const refreshRaidHistory = vi.fn(async () => {});
   const utils = {
+    war: {
+      getWarCypherNotices: { invalidate: vi.fn() },
+      getObjectiveWarInfo: { invalidate: vi.fn() },
+    },
     raids: {
       getRaidDetails: { invalidate: refreshRaids },
       getAvailableRaids: { invalidate: vi.fn() },
@@ -1515,7 +1519,7 @@ it("starts each battle and each visit without the previous battle's selection", 
   );
   const store = getDefaultStore();
   await view.findByText("Active battle first");
-  // The committed battle binds its keyboard listener in a passive effect.
+  // The scene renders before the effect that binds this battle's hotkeys.
   await act(async () => {});
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");

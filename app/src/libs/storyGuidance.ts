@@ -183,6 +183,7 @@ export const getStoryDockItem = (
   if (user.rank !== "GENIN") return null;
   const story = getStoryProgress(user);
   const isExamReady = story.hasExamAhead && user.level >= EXAM_LEVEL;
+  const level = getWaitingLevel(user);
   const { current, currentQuestId } = story;
   const isAtAcademy =
     academyQuestIds === undefined ||

@@ -22,7 +22,6 @@ type Options = {
   onMutate?: () => unknown;
   onSuccess: (result: unknown, variables: unknown, revision: number) => Promise<void>;
 };
-const mutate = vi.fn();
 const captured: Record<string, Options> = {};
 const mutate = vi.fn();
 const onClose = vi.fn();
@@ -203,9 +202,33 @@ it("keeps the modal open after a purchase", async () => {
   expect(screen.getByRole("dialog")).toBeDefined();
 });
 
+it("buys nothing with the second half of the double tap that opened it", () => {
+  stopClocks();
+  const variants = [
+    {
+      id: "gold",
+      name: "Gold",
+      image: "/gold.webp",
+      cost: 5,
+      costType: "REPUTATION_POINTS",
+    },
+  ];
+  mount({
+    ...userItem,
+    item: { ...userItem.item, variants },
+  } as unknown as UserItemWithVariants);
+  const buy = screen.getByRole("button", { name: /^Buy: 5/ });
+  fireEvent.click(buy);
+  expect(mutate).not.toHaveBeenCalled();
+  waitOutSecondPress();
+  fireEvent.click(buy);
+  expect(mutate.mock.calls).toEqual([[{ variantId: "gold" }]]);
+});
+
 it.each(["HAND_2", "NONE"] as const)(
   "tries locked variants in the appropriate hand from %s without selecting them",
   async (equipped) => {
+    stopClocks();
     const state = mockCosmetics();
     state.wardrobe.data.slots = [
       { slot: "HAND_2", item: { slot: "HAND", characterProfile: "bow" } },
@@ -250,6 +273,7 @@ it.each(["HAND_2", "NONE"] as const)(
       </AppRouterContext.Provider>,
     );
     expect(renderPreview).not.toHaveBeenCalled();
+    waitOutSecondPress();
     fireEvent.click(screen.getByRole("button", { name: "Preview Rotbloom" }));
     const trial = await screen.findByTestId("trial");
     expect(JSON.parse(trial.textContent!)).toMatchObject({

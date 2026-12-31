@@ -193,6 +193,7 @@ const insertEspionageQuest = async (db: DrizzleClient) => {
   await db.insert(quest).values({
     id: "espionage",
     name: "Spy",
+    description: "<p>Watch the gates.</p>",
     questType: "war",
     questRank: "C",
     hidden: false,
@@ -352,6 +353,7 @@ describeWithDatabase("war mercenary contracts", () => {
       {
         questId: "espionage",
         name: "Spy",
+        briefing: "Watch the gates.",
         objective: { id: "spy", task: "espionage", durationSeconds: 1, value: 10 },
       },
     ]);

@@ -27,7 +27,6 @@ import {
   getInventoryBucketFullMessage,
   type InventoryBucket,
   type InventorySlotRow,
-  isDropOnlyItem,
   isUnsellableCard,
   UNSELLABLE_CARD_REASON,
 } from "@/libs/item";
@@ -494,39 +493,6 @@ export const bulkSellBlockReason = (
     return `needs ${userItem.item.farmSellValue} farm coins to buy back`;
   }
   return null;
-};
-
-/**
- * Select every shown stack of one rarity that `blockReason` allows, or deselect them when
- * all are already selected. Stacks outside `shown` keep their selection.
- */
-export const toggleRarityPick = (
-  shown: UserItemWithRelations[],
-  rarity: ItemRarity,
-  selected: string[],
-  blockReason: (userItem: UserItemWithRelations) => string | null,
-): string[] => {
-  const ids = shown
-    .filter((ui) => ui.item.rarity === rarity && blockReason(ui) === null)
-    .map((ui) => ui.id);
-  const allPicked = ids.length > 0 && ids.every((id) => selected.includes(id));
-  return allPicked
-    ? selected.filter((id) => !ids.includes(id))
-    : [...selected, ...ids.filter((id) => !selected.includes(id))];
-};
-
-/** Off-shop field materials can earn Ryo once the stack clears the rounding threshold. */
-export const isStackDrop = (
-  ui: UserItemWithRelations,
-  user: UserData,
-  structures: ProfileVillageStructure[] | undefined,
-  price?: number,
-) => {
-  const { item } = ui;
-  if (item.itemType === "MATERIAL" && (item.canBeGathered || item.canBeHunted)) {
-    return (price ?? calcItemSellingPrice(user, ui, structures)) <= 0;
-  }
-  return isDropOnlyItem(item);
 };
 
 /** Ryo a bulk sell pays and how many stacks sell or drop; a stack worth 0 ryo is dropped. */

@@ -143,11 +143,10 @@ export function CombatRewards({
           Bounty claimed: <strong>{formatAmount(bounty.amountRyo)} Ryo</strong>
         </p>
       ))}
-      {droppedItems.map((drop) => (
-        <p key={drop.itemId}>
-          Looted: <strong>{drop.name}</strong>
-        </p>
-      ))}
+      <ReceivedItems
+        title="Looted"
+        items={droppedItems.map((drop) => ({ ...drop, quantity: 1 }))}
+      />
       {!hasRewards && <p>No battle rewards.</p>}
     </RewardSummary>
   );
@@ -193,9 +192,11 @@ export function CombatNotices({ notices }: { notices: string[] }) {
 /** Reuse the combat summary for persisted hunting receipts, including failed encounters. */
 export function HuntingRewards({
   receipt,
+  materialArt,
   inBattleResult = false,
 }: {
   receipt: HuntingReceipt;
+  materialArt?: Record<string, DroppedItem["art"]>;
   inBattleResult?: boolean;
 }) {
   const rank = getHuntingRank(receipt.totalExperience);
@@ -211,14 +212,13 @@ export function HuntingRewards({
       {receipt.outcome === "Won" ? (
         <>
           {harvest && <p className="italic sm:col-span-2">{harvest}</p>}
-          {receipt.materials.map((material, index) => (
-            <p key={`${material.itemId}-${index}`}>
-              {material.bonus ? "Bonus" : "Guaranteed"}:{" "}
-              <strong>
-                {material.quantity}× {material.name}
-              </strong>
-            </p>
-          ))}
+          <ReceivedItems
+            title="Materials"
+            items={receipt.materials.map((material) => ({
+              ...material,
+              art: materialArt?.[material.itemId],
+            }))}
+          />
           <p>
             +{receipt.experience.toLocaleString()} hunting experience · {rank}
           </p>

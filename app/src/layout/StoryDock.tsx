@@ -149,17 +149,17 @@ export const StorySpotlight: React.FC<
     let pending: { element: Element; rect: DOMRect; scrollTop: number } | undefined;
     const stop = trackLayout(() => {
       const element = getFirstUsableHighlightElement(ids);
-      // The Sector layout hosts the page in its own scrollable, non-modal dialog.
+      // World Centric hosts the page in its own scrollable, non-modal dialog.
+      const page = element?.closest(HOSTED_PAGE_SELECTOR) ?? null;
       const dialog = element?.closest('[role="dialog"],[role="alertdialog"]');
-      const isInDialog = !!dialog && !dialog.matches(HOSTED_PAGE_SELECTOR);
+      const isInDialog = !!dialog && !dialog.contains(page);
       // A full lesson brings each new target into view once, high enough to stay clear of
       // the dock at the foot of the screen; after that the player scrolls freely.
       const key = element ? `${pathname}:${element.id}` : undefined;
       const rect = element?.getBoundingClientRect();
-      if (isFull && element && rect && key !== scrolledTo.current) {
+      if (isFull && element && rect && !isInDialog && key !== scrolledTo.current) {
         // The hosted page scales into view as its rows load. Wait for the target to
         // hold still across measurements, unless the player has already scrolled.
-        const page = element.closest(HOSTED_PAGE_SELECTOR);
         const previous = pending?.element === element ? pending : undefined;
         const hasScrolled = page && previous && page.scrollTop !== previous.scrollTop;
         if (page && !hasScrolled && (!previous || !isSameBox(previous.rect, rect))) {
@@ -167,7 +167,7 @@ export const StorySpotlight: React.FC<
         } else {
           pending = undefined;
           scrolledTo.current = key;
-          if (!hasScrolled) revealStoryTarget(element, rect, page);
+          if (!hasScrolled) revealStoryTarget(element, rect);
         }
       }
       const next = rect
@@ -176,9 +176,10 @@ export const StorySpotlight: React.FC<
       setBox((prev) => (prev && next && isSameBox(prev, next) ? prev : next));
       setShape(element ? getSpotlightShape(element) : "rect");
       setPin(element ? getSpotlightPin(element) : undefined);
+      setIsUnderDock(!!rect && !isInDialog && reachesUnderDock(rect));
       // The world dock needs the intended target to reveal Village on the globe.
       setPointedId(element?.id ?? (ids.length === 1 ? ids[0] : undefined));
-      return element ?? null;
+      return element;
     });
     const timer = isFull
       ? undefined
@@ -206,16 +207,14 @@ export const StorySpotlight: React.FC<
   ) : null;
 };
 
-/** World Centric hosts its scrolling page inside a dialog. Other dialogs stay put. */
-const revealStoryTarget = (element: Element, rect: DOMRect, page: Element | null) => {
-  const dialog = element.closest('[role="dialog"],[role="alertdialog"]');
-  if (dialog && !dialog.contains(page)) return;
-  if (!page) {
-    if (rect.top < 64 || rect.bottom > window.innerHeight * 0.55)
-      window.scrollBy({
-        top: rect.top - window.innerHeight * 0.2,
-        behavior: getScrollBehavior(),
-      });
+/** Keep the target and its pointer clear of the dock within the scrolling page. */
+const revealStoryTarget = (element: Element, rect: DOMRect) => {
+  const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
+  if (!page || isTopAligned) {
+    if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
+      const top = isTopAligned ? minTop : Math.max(minTop, window.innerHeight * 0.2);
+      (page ?? window).scrollBy({ top: rect.top - top, behavior: getScrollBehavior() });
+    }
     return;
   }
   const view = page.getBoundingClientRect();
@@ -502,8 +501,7 @@ const activeChapterCard = (
       id: `${base.id}-claim-${focus.questId}`,
       lead: (
         <p className="text-base leading-relaxed">
-          <b>{focus.questName}</b> is done. Claim its reward under Quests.
-          {count}
+          <b>{focus.questName}</b> is done. Claim its reward under Quests.{count}
         </p>
       ),
       action: "Claim the reward.",

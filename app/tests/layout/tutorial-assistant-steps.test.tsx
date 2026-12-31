@@ -3684,6 +3684,7 @@ describe("quest steps", () => {
         const view = show(TUTORIAL_STEPS_COUNT, {
           rank: "GENIN",
           level: 5,
+          experience: 0,
           userQuests: [...chapter.userQuests, ...job.userQuests],
           questData: [
             ...chapter.questData,

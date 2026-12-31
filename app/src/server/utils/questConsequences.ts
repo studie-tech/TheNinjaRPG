@@ -66,7 +66,7 @@ import {
   listCarriedQuestItems,
   listQuestsByIds,
   revertQuestCompletionAfterFailedClaim,
-  selectItemForUpdateRewards2,
+  selectMaterialsForUpdateRewards,
   selectQuestHistoryForWhere2,
   updateQuestHistoryForCommitQuestObjectiveRewards,
   updateQuestHistoryForExecuteClaimedQuestConsequences,
@@ -265,7 +265,7 @@ export const commitQuestObjectiveRewards = async (info: {
     senseiId ? findUserPvpRewardState(client, senseiId) : undefined,
     senseiId ? fetchPvpExperienceAverage(client) : undefined,
     rewards.reward_gathering_items && rewardOccupation === "GATHERING"
-      ? selectItemForUpdateRewards2(client)
+      ? selectMaterialsForUpdateRewards(client, "canBeGathered")
       : undefined,
   ]);
   const senseiReward = Math.floor(
@@ -318,12 +318,14 @@ export const commitQuestObjectiveRewards = async (info: {
     : 0;
   // Count the exact units this claim will pay. A later payout must leave any newer
   // tracker snapshot intact, even when the roll produced no materials.
+  const preparedGatheringRolls: RewardItemRoll[] = [];
   const preparedGatheringDrops = gatheringItems
     ? getGatheringItemDrops(
         user.gatheringExperience,
         gatheringItems,
         rewards.reward_gathering_items_ids,
         gatheringBonusQuantity,
+        preparedGatheringRolls,
       )
     : [];
   if (preparedGatheringDrops.length > 0) {
@@ -620,7 +622,10 @@ export const commitQuestObjectiveRewards = async (info: {
     questCounterField,
     questFinishedAt: farmRewardAt,
     reason: "QUEST",
+    itemRolls: info.itemRolls,
+    referenceId: rewardChoice?.id,
     preparedGatheringDrops,
+    preparedGatheringRolls,
     postClaimUserDataPatch: mergedUserDataPatch,
   });
 

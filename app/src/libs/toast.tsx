@@ -335,6 +335,7 @@ export const showRewardToast = (
   cacheRewards?: CacheRewardDisplay[],
   petRewards?: { id: string; name: string }[],
 ) => {
+  const bloodlineToastId = rewards.reward_bloodlines.length > 0 ? nanoid() : undefined;
   // A final objective may use the same farewell as the quest completion.
   const objectives =
     resolved && !quest?.failed && quest?.successDescription

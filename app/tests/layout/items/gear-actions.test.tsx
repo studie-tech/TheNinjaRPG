@@ -35,11 +35,16 @@ const mutation = (name?: string) => ({
 const invalidate = vi.fn();
 const updateInventory = vi.fn(async () => undefined);
 const updateUser = vi.fn(async () => undefined);
+const getProfile = vi.fn(() => ({ userData: { userQuests: [] } }));
+const refreshUser = vi.fn(async () => true);
 const updateClearedLoadout = vi.fn(async () => undefined);
 
 const mockClient = () =>
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ item: { getUserItemsWithVariants: { invalidate } } }),
+    useUtils: () => ({
+      profile: { getUser: { getData: getProfile } },
+      item: { getUserItemsWithVariants: { invalidate } },
+    }),
     item: {
       autoEquipOptimal: mutation("autoEquipOptimal"),
       mergeAllStacks: mutation(),
@@ -52,11 +57,19 @@ const mockClient = () =>
 beforeEach(() => {
   installBrowserGlobals();
   invalidate.mockClear();
-  for (const fn of [updateInventory, updateUser, updateClearedLoadout]) fn.mockClear();
+  for (const fn of [
+    updateInventory,
+    updateUser,
+    updateClearedLoadout,
+    getProfile,
+    refreshUser,
+  ])
+    fn.mockClear();
   mockClient();
   mockUserContextValue({
     prepareUserUpdate: vi.fn(() => 7),
     updateUser,
+    refreshUser,
   } as never);
   vi.spyOn(inventoryCache, "useInventoryCacheUpdate").mockImplementation(
     () => ({ prepareInventoryUpdate: () => "inventory", updateInventory }) as never,
@@ -362,11 +375,28 @@ it("places auto-equipped gear from the confirmed slots without reading the inven
     (rows: { id: string; equipped: string }[]) => unknown,
     unknown,
   ];
+  expect(getProfile).toHaveBeenCalledTimes(1);
+  expect(refreshUser).not.toHaveBeenCalled();
   expect(snapshot).toBe("inventory");
   expect(update([{ id: "boots", equipped: "NONE" }])).toEqual([
     { id: "boots", equipped: "FEET" },
   ]);
 });
+
+it.each([null, { id: "boots", equipped: "NONE", beforeEquipped: "FEET" }])(
+  "skips even the local profile check when auto equip adds no gear (%j)",
+  async (change) => {
+    render(<GearActions place="panel" userData={player("NONE")} userItems={[]} />);
+    const options = captured.autoEquipOptimal!;
+    await options.onSuccess(
+      { success: true, equipmentChanges: change ? [change] : [] },
+      undefined,
+      options.onMutate(),
+    );
+    expect(getProfile).not.toHaveBeenCalled();
+    expect(refreshUser).not.toHaveBeenCalled();
+  },
+);
 
 it("applies a confirmed unequip-all to the inventory, profile and cleared loadout", async () => {
   render(<ItemsMenu mode="gear" userItems={[]} />);

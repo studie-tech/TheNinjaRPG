@@ -4,12 +4,18 @@ import { Provider } from "jotai";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import type * as StoryDock from "@/layout/StoryDock";
+import type { StoryDockItem } from "@/libs/storyGuidance";
+import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import {
   TUTORIAL_LAYOUT_EVENT,
   TUTORIAL_MAP_POINTER_CLEARANCE_PX,
 } from "@/libs/tutorial";
-import * as routing from "@/utils/routing";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { getScrollBehavior } from "@/utils/dom";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 
 // Another suite replaces the story dock with a stub, and Bun keeps module mocks across
 // files; the query-suffixed import loads the real spotlight.
@@ -38,6 +44,7 @@ const ringTarget = ({
   isHidden = false,
   box = new DOMRect(100, 100, 80, 40),
   parent = document.body,
+  target = document.createElement("div"),
   pathname = "/travel",
   item = null,
   user,
@@ -51,6 +58,7 @@ const ringTarget = ({
   isHidden?: boolean;
   box?: DOMRect;
   parent?: HTMLElement;
+  target?: HTMLElement;
   pathname?: string;
   item?: StoryDockItem | null;
   user?: Parameters<typeof getStoryGuides>[0];
@@ -58,21 +66,33 @@ const ringTarget = ({
   points?: "full" | "light";
   isInGameMenu?: boolean;
 } = {}) => {
-  const target = document.createElement("div");
   target.id = id;
   if (shape) target.setAttribute("data-spotlight-shape", shape);
   if (pin) target.setAttribute("data-spotlight-pin", pin);
-  target.getBoundingClientRect = () => new DOMRect(100, 100, 80, 40);
-  document.body.append(target);
-  showSpotlight();
-};
-
-const showSpotlight = () =>
-  render(
+  if (!target.isConnected) {
+    target.getBoundingClientRect = () => box;
+    parent.append(target);
+  }
+  const guides = getStoryGuides(user, item, pathname);
+  if (!item)
+    guides.guidance = {
+      depth: { points },
+      targets,
+      way: { isInGameMenu },
+    } as NonNullable<typeof guides.guidance>;
+  const spotlight = (nudge?: number) => (
     <Provider>
       <StorySpotlight {...guides} isHidden={isHidden} nudge={nudge} />
     </Provider>
   );
+  const view = render(spotlight());
+  return {
+    ...view,
+    guides,
+    target,
+    nudge: (count: number) => view.rerender(spotlight(count)),
+  };
+};
 
 /** Village is a page in a non-modal frame, with Activity over its lower rows. */
 const hostedTarget = (inDialog = false) => {
@@ -98,7 +118,7 @@ const hostedTarget = (inDialog = false) => {
     if (typeof options === "object") page.scrollTop += options.top ?? 0;
   });
   page.scrollBy = scroll;
-  return { page, dock, target, scroll };
+  return { page, dock, target, scroll, showSpotlight: () => ringTarget({ target }) };
 };
 
 /** Let the spotlight follow one frame of the hosted page's layout. */
@@ -109,8 +129,26 @@ const measure = () =>
   });
 
 describe("story spotlight", () => {
+  const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
+
+  it("only asks to reveal collapsed controls ahead of the first usable target", () => {
+    const actions = document.createElement("div");
+    actions.setAttribute("data-content-box-actions", "");
+    const collapsed = actions.appendChild(document.createElement("div"));
+    collapsed.setAttribute("inert", "");
+    const revealed: string[] = [];
+    for (const id of ["tutorial-first", "tutorial-last"]) {
+      const button = collapsed.appendChild(document.createElement("button"));
+      button.id = id;
+      button.addEventListener(REVEAL_CONTENT_BOX_CONTROLS, () => revealed.push(id));
+    }
+    document.body.append(actions);
+    ringTarget({ targets: ["tutorial-first", "story-target", "tutorial-last"] });
+    expect(revealed).toEqual(["tutorial-first"]);
+  });
+
   it("brings a covered target above Activity once, then follows manual scrolling", async () => {
-    const { page, dock, target, scroll } = hostedTarget();
+    const { page, dock, target, scroll, showSpotlight } = hostedTarget();
     const scrollWindow = vi.spyOn(window, "scrollBy");
     // The opening frame scales in and lazy building rows grow above the target.
     const settled = target.getBoundingClientRect;
@@ -135,7 +173,7 @@ describe("story spotlight", () => {
   });
 
   it("respects a player who scrolls while the page is settling", async () => {
-    const { page, scroll } = hostedTarget();
+    const { page, scroll, showSpotlight } = hostedTarget();
     showSpotlight();
     page.scrollTop = 10;
     await measure();
@@ -144,7 +182,7 @@ describe("story spotlight", () => {
   });
 
   it("leaves a visible target beside Activity in place", async () => {
-    const { dock, scroll } = hostedTarget();
+    const { dock, scroll, showSpotlight } = hostedTarget();
     dock.getBoundingClientRect = () => new DOMRect(480, 518, 420, 242);
     showSpotlight();
     await measure();
@@ -152,7 +190,7 @@ describe("story spotlight", () => {
   });
 
   it("does not scroll the page behind a dialog's target", async () => {
-    const { scroll } = hostedTarget(true);
+    const { scroll, showSpotlight } = hostedTarget(true);
     showSpotlight();
     await measure();
     expect(scroll).not.toHaveBeenCalled();
@@ -261,6 +299,7 @@ describe("story spotlight", () => {
     page.className = "sector-screen-dialog";
     page.setAttribute("role", "dialog");
     page.scrollBy = vi.fn();
+    page.getBoundingClientRect = () => new DOMRect(0, 0, 390, 720);
     const dock = document.createElement("aside");
     dock.setAttribute("data-activity-dock", "");
     dock.getBoundingClientRect = () => new DOMRect(0, 500, 390, 220);
@@ -269,8 +308,12 @@ describe("story spotlight", () => {
     const restoreMedia = swapProperty(window, "matchMedia", () => ({ matches: true }));
     try {
       ringTarget({ parent: page, box });
+      await measure();
       expect(page.scrollBy).toHaveBeenCalledWith({
-        top: box.top - window.innerHeight * 0.2,
+        top:
+          box.bottom +
+          TUTORIAL_MAP_POINTER_CLEARANCE_PX -
+          dock.getBoundingClientRect().top,
         behavior: "auto",
       });
       await waitFor(() => expect(layer()?.className).toContain("z-[39]"));

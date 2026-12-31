@@ -222,7 +222,7 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
 import { playPreloadedAudio, preloadAudioBuffers } from "@/utils/audio";
-import { isStaffRole } from "@/utils/permissions";
+import { getContentRole, isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
 import {
   blockingPopupOpenAtom,

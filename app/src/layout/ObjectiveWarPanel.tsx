@@ -7,14 +7,10 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   BRACKET_IMMUNITY_LIFT_SECS,
-  WAR_CAMP_DURATION_HOURS,
-  WAR_CAMP_INTERVAL_HOURS,
   WAR_CAMP_SCORE_PER_WIN,
   WAR_ESPIONAGE_TARGET,
   WAR_PARTICIPANT_SECS,
 } from "@/drizzle/constants";
-import { useCombatEntry } from "@/hooks/combatEntry";
-import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useWarPanelActions, useWarPanelInfo } from "@/hooks/useWarPanelActions";
 import Countdown from "@/layout/Countdown";
@@ -31,11 +27,8 @@ import {
   getWarSide,
   isObjectiveWarOpen,
 } from "@/libs/objectiveWar";
-import { pushToCombat } from "@/utils/routing";
 import { formatHoursMinutes, formatSecondsToTimeDisplay } from "@/utils/time";
-import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import type { UserDeltaResponse } from "@/validators/userCache";
-import type { WarRules } from "@/validators/war";
+import { resolveWarRules, type WarRules } from "@/validators/war";
 
 /** Present masked objectives and war actions using the shared game surfaces and controls. */
 export const ObjectiveWarPanel = ({
@@ -54,103 +47,23 @@ export const ObjectiveWarPanel = ({
   const {
     user,
     timeDiff,
-  } = useRequiredUserDataSelector((u) => ({
-    userId: u.userId,
-    sector: u.sector,
-    villageId: u.villageId,
-  }));
-  const router = useRouter();
-  const { prepareCombatEntry, loadBattle } = useCombatEntry();
-  const utils = api.useUtils();
-  const {
-    data,
-    error,
-    isPending,
-    refetch,
-    dataUpdatedAt = 0,
-  } = api.war.getObjectiveWarInfo.useQuery(
-    { warId },
-    {
-      refetchInterval: (query) =>
-        query.state.data?.war.status === "ACTIVE" && !query.state.data.war.endedAt
-          ? 10000
-          : false,
-    },
-  );
-  /** Refresh eligibility after accepted and rejected responses, retaining feedback by the controls. */
-  const refresh = async (
-    result: UserDeltaResponse,
-    _variables: unknown,
-    revision: number | undefined,
-  ) => {
-    if (result.success || result.userPatch || result.userRecovery)
-      await updateUser(result, { revision });
-    setFeedback(result);
-    void utils.war.getObjectiveWarInfo.invalidate({ warId });
-    void utils.war.getActiveWars.invalidate();
-  };
-  /** Publish the claimed battle locally before navigation so route guards see BATTLE. */
-  const onBattleSuccess = async (
-    result: UserDeltaResponse & { battleId?: string },
-    _variables: unknown,
-    revision: number | undefined,
-  ) => {
-    if (result.success && result.battleId) loadBattle(result.battleId);
-    setFeedback(result);
-    showActionReadinessToast(result);
-    if (result.userRecovery || (result.success && result.battleId))
-      await updateUser(result, { revision, refetch: false });
-    if (result.success && result.battleId) {
-      pushToCombat(router, result.battleId);
-    }
-  };
-  /** Transport failures leave actions available for retry and remain visible in the panel. */
-  const onError = (error: { message: string }) =>
-    setFeedback({ success: false, message: error.message });
-  const onMutate = () => {
-    setFeedback(null);
-    return prepareUserUpdate();
-  };
-  const start = api.war.startWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const finish = api.war.completeWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const cancel = api.war.cancelWarMission.useMutation({
-    onSuccess: refresh,
-    onError,
-    onMutate,
-  });
-  const onBattleMutate = () => {
-    prepareCombatEntry();
-    return onMutate();
-  };
-  const attack = api.combat.startShrineBattle.useMutation({
-    onSuccess: onBattleSuccess,
-    onError: (error) => {
-      onError(error);
-    },
-    onMutate: onBattleMutate,
-  });
-  const camp = api.war.attackWarCamp.useMutation({
-    onSuccess: onBattleSuccess,
-    onError: (error) => {
-      onError(error);
-    },
-    onMutate: onBattleMutate,
-  });
+    pusher,
+    feedback,
+    activeAttempt: attempt,
+    attemptReady: isReady,
+    anyPending: busy,
+    startMission: start,
+    finishMission: finish,
+    cancelMission: cancel,
+    attackShrine: attack,
+    attackCamp: camp,
+    decryptCypher,
+  } = actions;
+  const resolvedRules = data?.war.rules ? resolveWarRules(data.war.rules) : undefined;
   const endsAt =
     data?.war.combatStartedAt && resolvedRules
       ? new Date(getObjectiveWarDeadline(data.war.combatStartedAt, resolvedRules))
       : undefined;
-  // A ready attempt stays identical until claimed. Advance the clock even if
-  // the query shares its previous value or the boundary refetch fails.
-  const [boundaryAt, setBoundaryAt] = useState(() => Date.now());
   useRefreshAt(
     [
       data?.war.combatStartedAt,
@@ -159,7 +72,6 @@ export const ObjectiveWarPanel = ({
       ...(data?.cypherHunts?.map((hunt) => hunt.endsAt) ?? []),
     ],
     () => {
-      setBoundaryAt(Date.now());
       void refetch();
     },
     timeDiff,
@@ -181,7 +93,7 @@ export const ObjectiveWarPanel = ({
   const side = getWarSide(w, user.villageId, user.userId);
   const rules = resolvedRules;
   if (!side || !rules || !w.combatStartedAt || !endsAt) return null;
-  const now = Math.max(boundaryAt, dataUpdatedAt, Date.now()) - timeDiff;
+  const now = Date.now() - timeDiff;
   const isNotice = w.combatStartedAt.getTime() > now;
   const isRevealed = getWarEspionage(w, side) >= WAR_ESPIONAGE_TARGET;
   const enemyVillage =

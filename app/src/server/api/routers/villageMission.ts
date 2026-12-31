@@ -18,7 +18,7 @@ import {
 } from "@/queries/villageMission";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import { getRandomElement } from "@/utils/array";
-import { isStaffRole } from "@/utils/permissions";
+import { getContentRole, isStaffRole } from "@/utils/permissions";
 import { htmlToPlainText } from "@/utils/sanitize";
 import { truncateString } from "@/utils/string";
 import { idSchema } from "@/validators/misc";

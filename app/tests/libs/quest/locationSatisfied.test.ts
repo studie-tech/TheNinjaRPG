@@ -220,7 +220,11 @@ describe("getNewTrackers — legacy location compatibility", () => {
       "Delivered Sealed letter for Quest legacy-location-quest.",
     ]);
     expect(present.consequences.filter((c) => c.type === "remove_item")).toEqual([
-      { type: "remove_item", ids: ["delivered-item"] },
+      {
+        type: "remove_item",
+        ids: ["delivered-item"],
+        questId: "legacy-location-quest",
+      },
     ]);
     const absent = arrive([]);
     expect(absent.notifications).toEqual([

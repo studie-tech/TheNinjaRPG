@@ -174,14 +174,7 @@ export const useGameMenu = (includeLocation = true) => {
 export const useGameLocation = (mode: "village" | "building" | "off") => {
   const pathname = usePublicPathname();
   const { data: userData } = useUserDataSelector((user) =>
-    mode !== "off"
-      ? {
-          sector: user.sector,
-          villageId: user.villageId,
-          village: user.village,
-          isOutlaw: user.isOutlaw,
-        }
-      : null,
+    mode !== "off" ? selectVillageAccess(user) : null,
   );
   const { sectorVillage: sector } = useSectorVillage(userData);
 

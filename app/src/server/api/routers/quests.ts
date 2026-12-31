@@ -46,6 +46,7 @@ import {
   canRetryQuestBattle,
   getPyramidClimb,
   hasUnclaimedPredecessorReward,
+  isQuestComplete,
 } from "@/libs/objectives";
 import {
   deriveOverworldOpponents,
@@ -1914,16 +1915,8 @@ export const questsRouter = createTRPCRouter({
       }
 
       // Figure out if any finished quests & get rewards
-      const {
-        rewards,
-        trackers,
-        userQuest,
-        resolved,
-        notifications,
-        consequences,
-        rewardChoice,
-        retryHint,
-      } = getReward(user, input.questId, input.nextObjectiveId, settings);
+      const reward = getReward(user, input.questId, input.nextObjectiveId, settings);
+      const { resolved, userQuest, rewardChoice, retryHint, consequences } = reward;
 
       // Share completion claims and reward effects with overworld objective interactions.
       const claim = await commitQuestObjectiveRewards({
@@ -2157,6 +2150,9 @@ export const questsRouter = createTRPCRouter({
         rewards,
         questId: input.questId,
         reason: "QUEST",
+        itemRolls,
+        itemRewardKind: "GRANT",
+        referenceId: offer.data.id,
       });
       nameGrantedRewards(rewards, granted);
       return {

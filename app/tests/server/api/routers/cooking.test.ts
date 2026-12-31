@@ -7,6 +7,7 @@ import { REGEN_SECONDS } from "@/drizzle/constants";
 import {
   craftingRequirement,
   item,
+  itemHistory,
   quest,
   questHistory,
   userCookingJob,

@@ -714,6 +714,7 @@ export const overworldAiRouter = createTRPCRouter({
           // bound deliver_item/objective resolves off the placement, not stored coords.
           new Set([placement.id]),
         );
+        const { consequences, trackers, resolved, userQuest } = reward;
 
         // A loop may revisit the same question within the same timed conversation.
         // Carry its reset count through the existing tracker write.

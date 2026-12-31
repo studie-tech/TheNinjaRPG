@@ -1152,6 +1152,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   };
 
   const showAbandonControl = !isAbandoned && !props.compact && !!questStartedAt;
+  const isAbandonDialogOpen = canAbandon && abandonDialogIdentity === abandonIdentity;
   const attemptWarning =
     isAbandonDialogOpen && abandonWarning(userQuest, !!userData?.hasDailyQuota);
   // A fixed climb ends with one claim. Don't bury it under a row for every past fight.
@@ -1390,7 +1391,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                 </PopoverContent>
               </Popover>
             )}
-            {showAbandonControl && !abandonBlocked && (
+            {canAbandon && (
               <Button
                 type="button"
                 size="icon"
@@ -1415,7 +1416,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           <Modal
             id={`abandon-quest-${quest.id}`}
             title={`Abandon ${quest.name}?`}
-            isOpen={canAbandon && abandonDialogIdentity === abandonIdentity}
+            isOpen={isAbandonDialogOpen}
             setIsOpen={(open) =>
               setAbandonDialogIdentity(open ? abandonIdentity : null)
             }

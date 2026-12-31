@@ -5,6 +5,7 @@ import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
 import { getObjectiveActionGuide } from "@/libs/objectives";
 import {
   getStoryGuideDepth,
+  getStoryGuides,
   getStoryLevelGuide,
   getStoryObjectiveFocus,
   getStoryObjectiveGuide,
@@ -336,15 +337,7 @@ describe("getStoryObjectiveFocus", () => {
       { id: "c2", task: "d_missions_total", value: 2, description: "Do 2 missions." },
     ]);
     const focus = getStoryObjectiveFocus(
-      user(
-        [chapter],
-        [
-          tracker(CHAPTER, [
-            { id: "d1", selectedNextObjectiveId: "c1", done: true },
-            { id: "c1", value: 1 },
-          ]),
-        ],
-      ),
+      user([missions], [tracker(CHAPTER, [{ id: "c2", value: 1 }])]),
       CHAPTER,
     );
     expect(focus).toMatchObject({
@@ -399,15 +392,40 @@ describe("getStoryObjectiveFocus", () => {
     expect(card?.hint).toContain("Go solo pays the same");
   });
 
+  it("guides an outlaw to the Crimes Board and stays with an offer on the map", () => {
+    const profile = {
+      ...user(
+        [chapter],
+        [tracker(CHAPTER, [{ id: "d1", selectedNextObjectiveId: "c1", done: true }])],
+      ),
+      sector: 42,
+      village: { name: "Syndicate", sector: 42 },
+      isOutlaw: true,
+    } as Parameters<typeof getStoryGuides>[0];
+    const item = {
+      kind: "chapterActive",
+      chapter: BLACKSTEEL_CHAPTERS[0],
+      questId: CHAPTER,
+      navigation: "G3",
+    } as const;
+    expect(getStoryGuides(profile, item, "/village").guidance?.way?.action).toBe(
+      "Tap Crimes Board.",
+    );
+    const offer = getStoryGuides(profile, item, "/travel", {
+      isWorldCentric: true,
+      hasErrandOffer: true,
+    }).guidance;
+    expect(offer?.way).toBeUndefined();
+    expect(offer?.targets).toEqual(["tutorial-missionhall-accept"]);
+    expect(offer?.focus.guide?.action).toBe("Draw a random errand.");
+  });
+
   it("follows a running errand that counts towards the chapter", () => {
     const focus = getStoryObjectiveFocus(
       user(
         [chapter, errand],
         [
-          tracker(CHAPTER, [
-            { id: "d1", selectedNextObjectiveId: "c1", done: true },
-            { id: "c1", value: 2 },
-          ]),
+          tracker(CHAPTER, [{ id: "d1", selectedNextObjectiveId: "c1", done: true }]),
           tracker(ERRAND, [{ id: "e1", selectedNextObjectiveId: "e2", done: true }]),
         ],
       ),
@@ -478,7 +496,7 @@ describe("getStoryObjectiveFocus", () => {
         [
           tracker(CHAPTER, [
             { id: "d1", selectedNextObjectiveId: "c1", done: true },
-            { id: "c1", selectedNextObjectiveId: "c3", done: true, value: 3 },
+            { id: "c1", selectedNextObjectiveId: "c3", done: true, value: 1 },
           ]),
           tracker(ERRAND, []),
         ],

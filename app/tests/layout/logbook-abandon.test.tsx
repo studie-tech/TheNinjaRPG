@@ -37,11 +37,12 @@ const renderEntry = (
     userId: "viewer",
     role,
     playsAsPlayer: false,
+    level: 51,
     status: "AWAKE",
     dailyMissions: 0,
   };
   mockUserContextValue({
-    data: { userId: "viewer", role, status: "AWAKE", dailyMissions: 0, level: 51 },
+    data,
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);

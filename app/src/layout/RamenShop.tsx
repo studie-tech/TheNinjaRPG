@@ -126,6 +126,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           entry="small"
           image={IMG_RAMEN_SMALL}
           userData={userData}
+          structures={sectorVillage?.structures}
           isFull={isFull}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "small" })}
@@ -135,6 +136,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           entry="medium"
           image={IMG_RAMEN_MEDIUM}
           userData={userData}
+          structures={sectorVillage?.structures}
           isFull={isFull}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "medium" })}
@@ -144,6 +146,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           entry="large"
           image={IMG_RAMEN_LARGE}
           userData={userData}
+          structures={sectorVillage?.structures}
           isFull={isFull}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "large" })}
@@ -162,6 +165,7 @@ interface MenuEntryProps {
   entry: RamenOption;
   image: string;
   userData: NonNullable<UserWithRelations>;
+  structures?: BoostStructure[];
   isFull: boolean;
   isPending: boolean;
   onPurchase: () => void;

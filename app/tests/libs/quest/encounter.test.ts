@@ -1036,7 +1036,7 @@ describe("Village encounters", () => {
     const claimed = getNewTrackers(moved, [collect, collect]);
     expect(trackerGoal(claimed, QUEST, FIRST)?.done).toBe(true);
     expect(claimed.consequences.filter((c) => c.type === "add_item")).toEqual([
-      { type: "add_item", ids: ["parcel"] },
+      { type: "add_item", ids: ["parcel"], questId: QUEST },
     ]);
     expect(
       getNewTrackers(trackerUser([quest], claimed.trackers, location), [

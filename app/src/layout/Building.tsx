@@ -24,7 +24,7 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
 import { useBuildingLink } from "@/screens/travel/TravelNavigationContext";
-import { canAdministrateWars } from "@/utils/permissions";
+import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
   calcBankInterest,
@@ -38,7 +38,7 @@ import {
 
 const Building: React.FC<BuildingProps> = (props) => {
   // Destructure
-  const { structure, village, showBar, showUpgrade } = props;
+  const { structure, upgrade, showBar, now } = props;
   const buildingLink = useBuildingLink();
 
   // State

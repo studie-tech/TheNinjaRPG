@@ -12,6 +12,7 @@ import ContentBox from "@/layout/ContentBox";
 import { EmptyState } from "@/layout/EmptyState";
 import Link from "@/layout/Link";
 import { PageBanner } from "@/layout/PageBanner";
+import { QueryError } from "@/layout/QueryError";
 import type { InfiniteThreads } from "@/libs/forum";
 import { useInfinitePagination } from "@/libs/pagination";
 import { parseHtml } from "@/utils/parse";

@@ -989,9 +989,670 @@ it("explains once that an earned pack is only opened", () => {
   expect(screen.queryByText(/cannot be sold or traded/)).toBeNull();
 });
 
+it.each([
+  { place: "backpack", isStorageView: false, main: /^Equip in Hand 1/, absent: null },
+  { place: "backpack", isStorageView: true, main: /^Store at home/, absent: /^Equip/ },
+  { place: "home", isStorageView: true, main: /^Take out/, absent: /^Equip/ },
+])(
+  "leads with the action of the open view: $place item, storage view $isStorageView",
+  ({ place, isStorageView, main, absent }) => {
+    const fortify = vi
+      .spyOn(itemFortify, "ItemFortify")
+      .mockImplementation(() => <p>Fortify</p>);
+    const owned = { ...userItem(), storedAtHome: place === "home" };
+    Object.assign(owned.item, FORTIFIABLE);
+    renderInspector({
+      userItem: owned,
+      isStorageView,
+      homeMove: {
+        blockedReason: null,
+        isMoving: false,
+        onMove: vi.fn(),
+        destination: { label: "Main storage", used: 25, max: 60 },
+      },
+    });
+    const buttons = screen
+      .getAllByRole("button")
+      .filter((button) =>
+        /^(Equip|Store at home|Take out)/.test(button.textContent ?? ""),
+      );
+    expect(buttons[0]?.textContent).toMatch(main);
+    // Stored copies can be fortified as well as carried ones.
+    expect(fortify).toHaveBeenCalled();
+    if (absent) {
+      expect(screen.queryByRole("button", { name: absent })).toBeNull();
+      expect(screen.getByText("Main storage 25/60")).toBeDefined();
+    }
+  },
+);
+
+/** A weapon or potion with the given effects, worn or loose. */
+const withStats = (
+  fixture: Fixture & { id?: string; name?: string; slot?: string },
+  effects: unknown[] = [],
+) => {
+  const base = userItem(fixture);
+  return {
+    ...base,
+    id: fixture.id ?? base.id,
+    item: {
+      ...base.item,
+      name: fixture.name ?? base.item.name,
+      slot: fixture.slot ?? base.item.slot,
+      effects,
+    },
+  } as unknown as UserItemWithRelations;
+};
+
+const effect = (type: string, power: number, extra = {}) => ({
+  type,
+  power,
+  calculation: "percentage",
+  ...extra,
+});
+
+const tableRows = () =>
+  screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => [...row.children].map((cell) => cell.textContent));
+
+it("changes the comparison and the main button together with the chosen hand", () => {
+  const sword = withStats({}, [
+    effect("damage", 27, { calculation: "formula", elements: ["Fire"] }),
+  ]);
+  const carried = [
+    sword,
+    withStats({ id: "ui-2", name: "Titan Gauntlets", equipped: "HAND_1" }, [
+      effect("elementaldamage", 25, { calculation: "formula" }),
+      effect("increasepoolcost", 60, { rounds: 2 }),
+    ]),
+  ];
+  renderInspector({ userItem: sword, allUserItems: carried });
+  const hands = within(screen.getByRole("group", { name: "Compared with" }));
+  expect(mainEquip()?.textContent).toContain("Replaces Titan Gauntlets");
+  // Both values stand side by side, and what would be lost is listed too.
+  expect(tableRows()).toEqual([
+    ["Damage", "▲better: 27 Fire", "25 Elemental"],
+    ["Pool cost", "None", "+60%, 2 rounds"],
+  ]);
+  fireEvent.click(hands.getByRole("button", { name: "Hand 2" }));
+  expect(mainEquip()?.textContent).toContain("Equip in Hand 2");
+  expect(tableRows()).toEqual([["Damage", "▲better: 27 Fire", "None"]]);
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip).toHaveBeenCalledWith(
+    { userItemId: "ui-1", slot: "HAND_2" },
+    expect.any(Function),
+  );
+});
+
+it("leaves the picked slot to the page when it keeps it", () => {
+  const onPickSlot = vi.fn();
+  const worn = withStats({ id: "ui-2", name: "Titan Gauntlets", equipped: "HAND_1" });
+  renderInspector({
+    allUserItems: [worn],
+    equipSlot: "HAND_2",
+    onPickSlot,
+    getBlockedReason: (slot) => (slot === "HAND_1" ? "Needs 500 Bukijutsu" : null),
+  });
+  expect(mainEquip()?.textContent).toContain("Equip in Hand 2");
+  expect(
+    screen.getByRole("button", { name: /^Equip in Hand 1/ }).hasAttribute("disabled"),
+  ).toBe(true);
+  expect(screen.getByText("Needs 500 Bukijutsu")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Hand 1" }));
+  expect(onPickSlot).toHaveBeenCalledWith("HAND_1");
+});
+
+const pouchSlots = [
+  "ITEM_1",
+  "ITEM_2",
+  "ITEM_3",
+  "ITEM_4",
+  "ITEM_5",
+  "ITEM_6",
+] as const;
+
+it("uses one potion or adds it to the pouch, naming what a full pouch gives up", () => {
+  const potion = withStats(
+    { itemType: "CONSUMABLE", slot: "ITEM", quantity: 8, canStack: true },
+    [effect("heal", 50)],
+  );
+  const pouch = pouchSlots.map((slot, index) =>
+    withStats({
+      id: `pouch-${index + 1}`,
+      name: `Bomb ${index + 1}`,
+      itemType: "CONSUMABLE",
+      slot: "ITEM",
+      equipped: slot,
+    }),
+  );
+  const view = render(
+    <ItemInspector
+      userItem={potion}
+      allUserItems={[potion, ...pouch.slice(0, 4)]}
+      userData={player}
+      onClose={vi.fn()}
+      onEquip={equip}
+      isEquipping={false}
+    />,
+  );
+  expect(screen.getByText("8 in your backpack")).toBeDefined();
+  expect(screen.getByRole("button", { name: /^Use one/ })).toBeDefined();
+  expect(mainEquip()?.textContent).toContain("Goes in Pouch 5");
+  view.unmount();
+
+  // A taken place picked beside free ones is replaced, but the pouch is not full.
+  renderInspector({
+    userItem: potion,
+    allUserItems: [potion, ...pouch.slice(0, 4)],
+    equipSlot: "ITEM_2",
+    onPickSlot: vi.fn(),
+  });
+  expect(mainEquip()?.textContent).toContain("Replaces Bomb 2");
+  expect(screen.queryByText(/Your battle pouch is full/)).toBeNull();
+  cleanup();
+
+  renderInspector({
+    userItem: potion,
+    allUserItems: [potion, ...pouch],
+    equipSlot: "ITEM_2",
+    onPickSlot: vi.fn(),
+  });
+  expect(screen.getByText(/Your battle pouch is full/)).toBeDefined();
+  expect(mainEquip()?.textContent).toMatch(/^Add to pouch.*Replaces Bomb 2$/);
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip).toHaveBeenCalledWith(
+    { userItemId: "ui-1", slot: "ITEM_2" },
+    expect.any(Function),
+  );
+});
+
+const ring = withStats({
+  id: "ring",
+  name: "Moon Ring",
+  itemType: "ACCESSORY",
+  slot: "ITEM",
+  canStack: false,
+});
+const bombs = (places: readonly ItemSlot[]) =>
+  places.map((equipped, index) =>
+    withStats({
+      id: `bomb-${index + 1}`,
+      name: `Bomb ${index + 1}`,
+      itemType: "CONSUMABLE",
+      slot: "ITEM",
+      equipped,
+    }),
+  );
+
+it("equips an accessory in the free slot shown as its place", () => {
+  renderInspector({ userItem: ring, allUserItems: [ring, ...bombs(["ITEM_1"])] });
+  expect(mainEquip()?.textContent).toMatch(/^Equip as accessory.*Empty now/);
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "ring", slot: "ITEM_6" });
+});
+
+it("says what to take off before a second accessory, and where the worn one is", () => {
+  const worn = { ...ring, id: "worn", equipped: "ITEM_4" } as UserItemWithRelations;
+  const allUserItems = [ring, worn, ...bombs(["ITEM_1", "ITEM_2", "ITEM_3"])];
+  const reason = "Unequip Moon Ring first";
+  renderInspector({ userItem: ring, allUserItems, getBlockedReason: () => reason });
+  expect(mainEquip()?.textContent).toContain("Wearing Moon Ring");
+  expect(mainEquip()?.hasAttribute("disabled")).toBe(true);
+  expect(screen.getByText(reason)).toBeDefined();
+  expect(screen.queryByText(/battle pouch/)).toBeNull();
+  cleanup();
+  renderInspector({ userItem: worn, allUserItems });
+  expect(screen.getByText("Equipped as accessory")).toBeDefined();
+});
+
+it("lets an accessory replace one of six other items, as none is free", () => {
+  renderInspector({
+    userItem: ring,
+    allUserItems: [ring, ...bombs(pouchSlots)],
+    equipSlot: "ITEM_2",
+    onPickSlot: vi.fn(),
+  });
+  expect(screen.getByText(/no free slot for an accessory/).textContent).toContain(
+    "Pick the slot this should replace.",
+  );
+  expect(mainEquip()?.textContent).toMatch(/^Equip as accessory.*Replaces Bomb 2/);
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "ring", slot: "ITEM_2" });
+});
+
+it("says when a sixth pouch item takes the empty accessory slot", () => {
+  const [potion, ...worn] = bombs([
+    "NONE",
+    "ITEM_1",
+    "ITEM_2",
+    "ITEM_4",
+    "ITEM_5",
+    "ITEM_6",
+  ]);
+  renderInspector({ userItem: potion, allUserItems: [potion!, ...worn] });
+  expect(mainEquip()?.textContent).toMatch(/^Add to pouch.*empty accessory slot/);
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "bomb-1", slot: "ITEM_3" });
+});
+
+const cardAction = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-card-action="${name}"]`);
+
+it("shows up to four actions side by side without More", () => {
+  renderInspector({
+    userItem: { ...userItem(), durability: 20 } as never,
+    homeMove: { blockedReason: null, isMoving: false, onMove: vi.fn() },
+  });
+  for (const name of [/^Repair/, /^Store/, /^Sell/, /^Make Cosmetic/]) {
+    expect(nativeButton(name)).toBeDefined();
+  }
+  expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+});
+
+it("keeps every action of a rich item mounted while More is closed", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    cosmetic: { get: { useQuery: () => cosmeticState.wardrobe } },
+    item: {
+      getEvolutions: {
+        useQuery: () => ({
+          data: [{ id: "evo-1", name: "Trident", requiredLevel: 1 }],
+        }),
+      },
+    },
+  });
+  vi.spyOn(itemFortify, "ItemFortify").mockImplementation(() => (
+    <button type="button">Fortify</button>
+  ));
+  const base = userItem({ canStack: true, quantity: 4 });
+  const rich = {
+    ...base,
+    durability: 20,
+    item: {
+      ...base.item,
+      ...FORTIFIABLE,
+      variants: [{ id: "blue", image: "/blue.webp", name: "Blue Blade" }],
+    },
+  } as unknown as UserItemWithRelations;
+  renderInspector({
+    userItem: rich,
+    homeMove: { blockedReason: null, isMoving: false, onMove: vi.fn() },
+  });
+  const shown = () => ({
+    tiles: [/^Repair/, /^Store/, /^Sell/].map((name) => !!nativeAction(name)),
+    more: [
+      /^Split/,
+      /^Merge/,
+      /^Fortify/,
+      /^Make Cosmetic/,
+      /^Evolve/,
+      /^Variants/,
+    ].map((name) => !!nativeAction(name)),
+  });
+  expect(shown()).toEqual({ tiles: Array(3).fill(true), more: Array(6).fill(false) });
+  // Menus and keys reach an action there; it opens its dialog and unfolds More.
+  act(() => cardAction("split")?.click());
+  expect(
+    within(screen.getByRole("dialog")).getByText("Split stack", { selector: "h2" }),
+  ).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(shown()).toEqual({ tiles: Array(3).fill(true), more: Array(6).fill(true) });
+  expect(
+    screen.getByRole("button", { name: "More" }).getAttribute("aria-expanded"),
+  ).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  expect(shown().more).toEqual(Array(6).fill(false));
+  expect(cardAction("variants")).not.toBeNull();
+});
+
+const nativeAction = (name: RegExp) =>
+  screen.queryAllByRole("button", { name }).find((el) => el.tagName === "BUTTON");
+
+it("lets a crafter repair for ryo after naming the cost", () => {
+  renderInspector({
+    userItem: { ...userItem(), durability: 20 } as never,
+    userData: { ...(player as object), occupation: "CRAFTING", money: 1e9 } as never,
+  });
+  act(() => {
+    fireEvent.click(cardAction("repair") as HTMLElement);
+  });
+  expect(
+    within(screen.getByRole("dialog")).getByRole("button", { name: /^Repair for/ }),
+  ).toBeDefined();
+});
+
+it("names the finished imbuements of a copy and what they do", () => {
+  const base = userItem();
+  const crystal = (name: string, power: number) => ({
+    name,
+    effects: [{ type: "damage", power, powerPerLevel: 0, calculation: "formula" }],
+  });
+  renderInspector({
+    userItem: {
+      ...base,
+      imbuements: [
+        { id: "imb-1", craftingFinishedAt: new Date(0), item: crystal("Ruby", 7) },
+        {
+          id: "imb-2",
+          craftingFinishedAt: new Date(Date.now() + 60_000),
+          item: crystal("Opal", 9),
+        },
+      ],
+    } as never,
+  });
+  expect(screen.getByRole("heading", { name: "Imbued with Ruby" })).toBeDefined();
+  expect(
+    within(screen.getByRole("list", { name: "Effects of Ruby" })).getByText("Damage 7"),
+  ).toBeDefined();
+  expect(screen.queryByText(/Opal/)).toBeNull();
+});
+
+it("offers to take the crystals back when imbuing is disabled", () => {
+  const base = userItem();
+  renderInspector({
+    userItem: {
+      ...base,
+      item: { ...base.item, canBeImbued: false },
+      imbuements: [
+        { id: "imb-1", craftingFinishedAt: new Date(0), item: { name: "Ruby" } },
+      ],
+    } as never,
+  });
+  openMore();
+  expect(nativeButton(/^Remove Ruby/)).toBeDefined();
+  expect(screen.getByText(/Imbuing is disabled on this item/)).toBeDefined();
+  expect(
+    screen.getByRole("heading", { name: "Imbued with Ruby, not in use" }),
+  ).toBeDefined();
+});
+
+it("blocks equipping below the item's level and says so", () => {
+  const base = userItem();
+  renderInspector({
+    userItem: { ...base, item: { ...base.item, requiredLevel: 50 } } as never,
+  });
+  expect(mainEquip()?.hasAttribute("disabled")).toBe(true);
+  expect(screen.getByText("You need to be level 50 to equip this item")).toBeDefined();
+});
+
+const withItem = (item: object, extra: object = {}) => {
+  const base = userItem();
+  return {
+    ...base,
+    ...extra,
+    item: { ...base.item, ...item },
+  } as UserItemWithRelations;
+};
+
+it("blocks equipping without the item's bloodline or skill and names it", () => {
+  const { rerender } = render(<div />);
+  const show = (item: object, userData: object) =>
+    rerender(
+      <ItemInspector
+        userItem={withItem(item)}
+        allUserItems={[]}
+        userData={{ ...(player as object), ...userData } as never}
+        onClose={vi.fn()}
+        onEquip={equip}
+        // The page's own reason is the shorter one of the slot list.
+        getBlockedReason={() => "Needs a bloodline you do not have"}
+        isEquipping={false}
+      />,
+    );
+  show({ bloodlineId: "lava" }, { bloodlineId: null });
+  expect(mainEquip()?.hasAttribute("disabled")).toBe(true);
+  expect(
+    screen.getAllByText("You need the Lava Release bloodline to equip this item"),
+  ).toHaveLength(1);
+  expect(detailRows()).toContain("Req. bloodline: Lava Release");
+  show({ requiredSkillId: "skill-1" }, {});
+  expect(mainEquip()?.hasAttribute("disabled")).toBe(true);
+  expect(
+    screen.getByText("Activate the Green Thumb skill to equip this item"),
+  ).toBeDefined();
+  expect(detailRows()).toContain("Req. skill: Green Thumb");
+});
+
+it("keeps a consumable whose skill is not active from being used", () => {
+  renderInspector({
+    userItem: withItem({
+      itemType: "CONSUMABLE",
+      slot: "ITEM",
+      requiredSkillId: "skill-1",
+      effects: [{ type: "heal", power: 10 }],
+    }),
+  });
+  expect(nativeButton(/^Use one/)?.hasAttribute("disabled")).toBe(true);
+  expect(
+    screen.getByText("Activate the Green Thumb skill to use this item"),
+  ).toBeDefined();
+});
+
+it("offers eating a carried meal, never a stored one", () => {
+  const meal = { itemType: "MEAL", slot: "NONE" };
+  renderInspector({ userItem: withItem(meal) });
+  expect(nativeButton(/^Eat meal/)).toBeDefined();
+  cleanup();
+  for (const isStorageView of [true, false]) {
+    renderInspector({
+      userItem: withItem(meal, { storedAtHome: true }),
+      isStorageView,
+    });
+    expect(nativeButtons(/^Eat meal/)).toHaveLength(0);
+    cleanup();
+  }
+});
+
+it("uses nothing out of home storage, and sells nothing from it while away", () => {
+  const heal = {
+    itemType: "CONSUMABLE",
+    slot: "ITEM",
+    effects: [{ type: "heal", power: 10, calculation: "static" }],
+  };
+  const homeMove = { blockedReason: null, isMoving: false, onMove: vi.fn() };
+  renderInspector({ userItem: withItem(heal) });
+  expect(nativeButton(/^Use one/)).toBeDefined();
+  cleanup();
+  const stored = withItem(heal, { storedAtHome: true });
+  renderInspector({ userItem: stored, isStorageView: true, homeMove });
+  expect(nativeButtons(/^Use one/)).toHaveLength(0);
+  expect(nativeButtons(/^Sell/)).toHaveLength(1);
+  cleanup();
+  renderInspector({
+    userItem: stored,
+    isStorageView: true,
+    homeMove: { ...homeMove, blockedReason: "Go home", isUnreachable: true },
+  });
+  expect(nativeButtons(/^(Use one|Sell|Fortify)/)).toHaveLength(0);
+  expect(screen.getByText("Go home")).toBeDefined();
+});
+
+it.each([
+  [false, "equip"],
+  [true, "consume"],
+])(
+  "leads with the use of a heal barred from battle: %s",
+  (preventBattleUsage, main) => {
+    renderInspector({
+      userItem: withItem({
+        itemType: "CONSUMABLE",
+        slot: "ITEM",
+        preventBattleUsage,
+        effects: [{ type: "heal", power: 10, calculation: "static" }],
+      }),
+    });
+    const filled = [...document.querySelectorAll("[data-card-action]")].filter(
+      (button) => button.className.includes("bg-primary"),
+    );
+    expect(filled.map((button) => button.getAttribute("data-card-action"))).toEqual([
+      main,
+    ]);
+  },
+);
+
+it("leads with Change item on a worn consumable, not with its use", () => {
+  const potion = withItem({
+    itemType: "CONSUMABLE",
+    slot: "ITEM",
+    preventBattleUsage: true,
+    effects: [{ type: "heal", power: 10, calculation: "static" }],
+  });
+  renderInspector({
+    userItem: { ...potion, equipped: "ITEM_1" },
+    onChangeItem: vi.fn(),
+  });
+  expect(nativeButton(/^Use one/)).toBeDefined();
+  const filled = [...document.querySelectorAll("[data-card-action]")].filter((button) =>
+    button.className.includes("bg-primary"),
+  );
+  expect(filled.map((button) => button.getAttribute("data-card-action"))).toEqual([
+    "change",
+  ]);
+});
+
+it("names a cosmetic's slot, without battle statistics", () => {
+  renderInspector({ userItem: withItem({ itemType: "COSMETIC", slot: "HEAD" }) });
+  expect(screen.getByText("Fits Head")).toBeDefined();
+  expect(screen.queryByText("Battle statistics")).toBeNull();
+});
+
+it("asks for a pouch slot only for an item that can go there", () => {
+  const pill = withItem({ itemType: "CONSUMABLE", slot: "ITEM" });
+  const pouch = [1, 2, 3, 4, 5, 6].map((place) => ({
+    ...pill,
+    id: `worn-${place}`,
+    equipped: `ITEM_${place}` as ItemSlot,
+  }));
+  const props = { userItem: pill, allUserItems: [pill, ...pouch], onPickSlot: vi.fn() };
+  renderInspector(props);
+  expect(screen.getByText(/Pick the slot this should replace/)).toBeDefined();
+  cleanup();
+  renderInspector({ ...props, getBlockedReason: () => "Needs level 70" });
+  expect(screen.getByText(/Your battle pouch is full/)).toBeDefined();
+  expect(screen.queryByText(/Pick the slot this should replace/)).toBeNull();
+});
+
+it("names the slot also when only one fits", () => {
+  renderInspector({ userItem: withItem({ itemType: "ARMOR", slot: "HEAD" }) });
+  expect(mainEquip()?.textContent).toStartWith("Equip in Head");
+  fireEvent.click(mainEquip() as HTMLElement);
+  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "ui-1" });
+});
+
+it("lists a stored copy's upgrades, limits and evolutions, and nothing said twice", () => {
+  evolutions = [{ id: "evo", name: "Storm Heart" }];
+  renderInspector({
+    isStorageView: true,
+    userItem: withItem(
+      {
+        target: "OPPONENT",
+        method: "SINGLE",
+        battleUsageType: "BOTH",
+        canBeImbued: false,
+        maxImbueNumber: 2,
+        canBeTraded: false,
+        canBeCrafted: true,
+        destroyOnUse: false,
+        isEventItem: true,
+        xpToLevel: 100,
+        inShop: true,
+        cost: 1500,
+        purchaseLimitPeriod: "NONE",
+        effects: [{ type: "damage", power: 20, fortifyId: "edge" }],
+      },
+      {
+        storedAtHome: true,
+        fortification: {
+          edge: { type: "damage", level: 2, failures: 1 },
+          gone: { type: "heal", level: 1, failures: 0 },
+        },
+      },
+    ),
+  });
+  const rows = detailRows();
+  for (const row of [
+    "Evolves into: Storm Heart",
+    "Comes from: Crafting",
+    "Event item: Yes",
+    "Shop price: 1,500 ryo",
+    "Fortified damage: +2, 1 failed try",
+    "Fortified heal: +1, not in use",
+  ])
+    expect(rows).toContain(row);
+  // The chips and the lock below already say these.
+  expect(rows.join("\n")).not.toMatch(
+    /Max imbues|Used up|Tradeable|Slot|XP per level|undefined/,
+  );
+});
+
+it("names the player's element and whom an effect touches", () => {
+  renderInspector({
+    userData: { ...(player as object), preferredDamageElement: "Wind" } as never,
+    userItem: withItem({
+      target: "OPPONENT",
+      effects: [
+        { type: "elementaldamage", power: 25, calculation: "formula" },
+        { type: "increasedamagetaken", power: 10, rounds: 2 },
+      ],
+    }),
+  });
+  const text = screen.getByRole("list", { name: "Effects" }).textContent;
+  expect(text).toContain("Yours is Wind");
+  expect(text).toContain(
+    "Opponent's damage taken +10%, 2 rounds: The opponent takes more damage",
+  );
+});
+
+it("hides its actions behind one message while an action is saved", () => {
+  renderInspector({ isEquipping: true });
+  expect(screen.getByText("Equipping")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /^(Equip|Sell)/ })).toBeNull();
+});
+
 it("quotes a gathered stack with a positive resale value even outside the shop", () => {
   const ui = userItem({ itemType: "MATERIAL", quantity: 20, inShop: false });
   ui.item.canBeGathered = true;
   renderInspector({ userItem: ui });
-  expect(nativeButton("Sell Item [120 ryo]")).toBeDefined();
+  expect(nativeButton(/^Sell/)?.textContent).toContain("Sell for 120");
+});
+
+it("checks the entry cost before spending the stack and submits the quoted revision", () => {
+  stopClocks();
+  const revision = "c".repeat(64);
+  const refetch = vi.fn();
+  const { consume } = itemActions.useItemActions({} as never);
+  Object.assign(client.api, {
+    quests: {
+      specialEntry: {
+        useQuery: () => ({
+          data: { name: "Ridge", revision, extra: [{ name: "Pass", quantity: 2 }] },
+          refetch,
+        }),
+      },
+    },
+  });
+  renderInspector({
+    userItem: withItem({
+      itemType: "CONSUMABLE",
+      slot: "ITEM",
+      effects: [{ type: "noncombatquest", questId: "ridge" }],
+    }),
+  });
+  const button = nativeButton("Check entry cost")!;
+  expect(button).toBe(cardAction("consume")!);
+  fireEvent.click(button);
+  expect(refetch).not.toHaveBeenCalled();
+  waitOutSecondPress();
+  fireEvent.click(button);
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("2× Pass")).toBeDefined();
+  const start = nativeButton("Spend and start")!;
+  fireEvent.click(start);
+  expect(consume).not.toHaveBeenCalled();
+  waitOutSecondPress();
+  fireEvent.click(start);
+  expect(consume).toHaveBeenCalledWith(
+    expect.objectContaining({ userItemId: "ui-1", expectedQuestRevision: revision }),
+  );
 });

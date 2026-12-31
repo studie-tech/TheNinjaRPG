@@ -30,6 +30,7 @@ import * as jutsuLoadout from "@/layout/JutsuLoadoutSelector";
 import * as logbook from "@/layout/Logbook";
 import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import * as combatSettings from "@/layout/UserCombatSettings";
+import { AWAY_TAKEOVER_SECONDS } from "@/libs/combat/constants";
 import { maskBattle } from "@/libs/combat/masking";
 import type {
   BattleState,
@@ -557,7 +558,7 @@ describe("battle timeout recovery", () => {
   it.each([
     [true, "player", 0],
     [false, "player", 1],
-    [true, "opponent", 1],
+    [true, "opponent", 0],
   ] as const)(
     "reconciles expired turns only when needed (guided %s, actor %s)",
     (guided, activeUserId, reads) => {
@@ -586,7 +587,8 @@ describe("battle timeout recovery", () => {
       expect(driver).toBeDefined();
       act(() => driver!.callback());
       expect(state.invalidateBattle).toHaveBeenCalledTimes(reads);
-      expect(state.perform).not.toHaveBeenCalled();
+      // A late AI still owns its turn and acts directly, including in the tutorial.
+      expect(state.perform).toHaveBeenCalledTimes(activeUserId === "opponent" ? 1 : 0);
     },
   );
 });

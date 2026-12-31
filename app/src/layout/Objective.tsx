@@ -102,7 +102,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   };
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
-    role: u.role,
+    role: getContentRole(u),
     atFight:
       objective.task === "defeat_opponents" &&
       u.sector === objective.sector &&

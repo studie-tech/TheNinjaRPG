@@ -601,6 +601,19 @@ export const getHomeStorageMergedInventory = <
   return switched && getInventoryQuantities(switched, inventoryChanges);
 };
 
+/**
+ * Star or unstar a stack, as the player asked or as the server saved it; a stack missing
+ * from the loaded rows asks for a read.
+ */
+export const getFavoriteInventory = <T extends Pick<UserItem, "id" | "isFavorite">>(
+  rows: T[],
+  userItemId: string,
+  isFavorite: boolean,
+): T[] | undefined =>
+  rows.some((row) => row.id === userItemId)
+    ? rows.map((row) => (row.id === userItemId ? { ...row, isFavorite } : row))
+    : undefined;
+
 type VariantInventoryRow = Pick<UserItem, "id" | "activeVariantId"> & {
   item?: { id?: string; variants?: { id?: string }[] };
 };

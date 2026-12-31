@@ -198,6 +198,19 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
       .reverse() // Oldest on left, newest on right
       .map((entry) => {
         const user = battle.usersState.find((u) => u.userId === entry.userId);
+        const systemKind = systemEntryKind(entry, !!user);
+        if (systemKind) {
+          const { name, description } = systemEntries[systemKind];
+          return {
+            entry,
+            user,
+            systemKind,
+            actionItem: { ...placeholderObj, id: systemKind, name, description },
+            actionImage: undefined,
+            remainingRounds: 0,
+            isNewEffect: false,
+          };
+        }
         const action =
           (entry.actionId === "wait" && entry.userId !== "unknown"
             ? recordedWait(entry.description)

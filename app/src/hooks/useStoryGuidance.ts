@@ -5,7 +5,6 @@ import { useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { getSeenIntroPatch } from "@/deltas/profile";
 import { academyQuestIdsAtom } from "@/libs/academyLessons";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import {
   getNewSystemBadges,
   getStoryDockItem,
@@ -15,8 +14,6 @@ import {
   type StoryUser,
 } from "@/libs/storyGuidance";
 import type { UserWithRelations } from "@/routers/profile";
-import { useActiveLayout } from "@/utils/LayoutContext";
-import { usePublicPathname } from "@/utils/routing";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Bumped when story progress lands, so the dock pulses instead of a dialog opening. */
@@ -62,76 +59,6 @@ export const useStoryGuidance = () => {
     story: getStoryProgress(user),
   };
 };
-
-/**
- * The active chapter's current objective as the dock teaches it: what it asks, how it is
- * done, how much the chapter's navigation level shows of that, and the controls to point
- * at, on the way to its page or on the page itself. Undefined while no chapter is under way.
- */
-export const useStoryObjectiveGuidance = () => {
-  const { item } = useStoryGuidance();
-  const pathname = usePublicPathname();
-  const isWorldCentric = useActiveLayout() === "sector";
-  const stage = useAtomValue(missionEncounterAtom);
-  const { data: user } = useUserDataSelector(selectGuidedQuestUser);
-  if (!user || item?.kind !== "chapterActive") return undefined;
-  const focus = getStoryObjectiveFocus(user, item.questId);
-  if (!focus) return undefined;
-  const depth = getStoryGuideDepth(item.navigation);
-  // An officer can offer an errand on the foreground map after the Hall closes.
-  if (stage === "offer" && focus.objective.task === "errands_total" && focus.guide)
-    return {
-      chapter: item.chapter,
-      focus: {
-        ...focus,
-        guide: { ...focus.guide, action: "Draw a random errand." },
-      },
-      depth,
-      way: undefined,
-      targets: ["tutorial-missionhall-accept"],
-    };
-  // A spot in another sector is reached over the Global map first.
-  const destination = focus.objective.sector;
-  const isElsewhere =
-    focus.guide?.page === "/travel" &&
-    destination !== undefined &&
-    destination !== user.sector;
-  const way = !(focus.guide && depth.points)
-    ? undefined
-    : isElsewhere && pathname === "/travel"
-      ? {
-          elementIds: ["tutorial-Global"],
-          action: `Travel to sector ${destination} on the Global map.`,
-          lead: `Its spot is in sector <b>${destination}</b>. The <b>Global</b> map takes you there.`,
-          isInGameMenu: false,
-          href: `/travel?sector=${destination}`,
-        }
-      : getTutorialWay({
-          page: focus.guide.page,
-          isOutlaw: user.isOutlaw,
-          isWorldCentric,
-          pathname,
-          sector: user.sector,
-          village: user.village,
-          hasUnassignedExperience: false,
-        });
-  // The reward is claimed from the quest's own entry wherever the page lists it.
-  const targets = focus.isClaimable
-    ? [`logbook-entry-${focus.questId}`]
-    : (way?.elementIds ?? focus.guide?.targets ?? []);
-  return { chapter: item.chapter, focus, depth, way, targets };
-};
-
-/** The profile fields objective guidance reads: quests, their trackers and where the player is. */
-const selectGuidedQuestUser = (user: NonNullable<UserWithRelations>) => ({
-  isOutlaw: user.isOutlaw,
-  userQuests: user.userQuests,
-  questData: user.questData,
-  sector: user.sector,
-  village: user.village
-    ? { name: user.village.name, sector: user.village.sector }
-    : null,
-});
 
 /** Systems to mark "New" right now, at most three, in introduction order. */
 export const useNewSystemBadges = () => {

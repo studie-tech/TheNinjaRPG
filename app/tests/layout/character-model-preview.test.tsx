@@ -180,3 +180,40 @@ it("keeps inspection changes on the current renderer without reloading geometry"
     time: 0.24,
   });
 });
+
+it("turns the inventory character with the button, arrow keys and sideways drags", async () => {
+  const view = render(<CharacterPreview user={{}} bare="large" />);
+  const button = view.getByRole("button", { name: "Turn character" });
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+  expect(button.className).toContain("not-any-pointer-fine:sr-only");
+  fireEvent.click(button);
+  fireEvent.keyDown(button, { key: "ArrowRight" });
+  fireEvent.keyDown(button, { key: "ArrowLeft" });
+  fireEvent.keyDown(button, { key: "ArrowUp" });
+  expect(scene.rotate.mock.calls).toEqual([[1], [1], [-1]]);
+  scene.rotate.mockClear();
+
+  const figure = view.getByRole("img").parentElement!;
+  const pointer = (type: "Down" | "Move" | "Up", clientX: number, pointerId = 1) =>
+    fireEvent[`pointer${type}`](figure, { pointerId, button: 0, clientX });
+  expect(figure.className).toContain("touch-pan-y");
+  pointer("Move", 100);
+  pointer("Down", 100);
+  pointer("Move", 110);
+  expect(scene.rotate).not.toHaveBeenCalled();
+  pointer("Move", 125);
+  pointer("Move", 98);
+  pointer("Move", 250);
+  pointer("Up", 250);
+  pointer("Move", 400);
+  expect(scene.rotate.mock.calls).toEqual([[1], [-1], [6]]);
+  scene.rotate.mockClear();
+
+  pointer("Down", 100);
+  fireEvent.lostPointerCapture(figure, { pointerId: 1 });
+  pointer("Move", 125);
+  pointer("Down", 200, 2);
+  pointer("Move", 225, 2);
+  expect(scene.rotate.mock.calls).toEqual([[1]]);
+  expect(scene.show).toHaveBeenCalledTimes(1);
+});

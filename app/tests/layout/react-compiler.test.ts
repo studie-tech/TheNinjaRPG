@@ -215,7 +215,6 @@ const compilerExceptions = [
   "layout/SeasonForm.tsx#SeasonForm",
   "layout/SeasonManager.tsx#SeasonManager",
   "layout/Sector.tsx#Sector",
-  "layout/ShrineBattleLobby.tsx#ShrineBattleLobby",
   "layout/ShrineHall.tsx#BoostTemplateGrid",
   "layout/StrengthWeaknesses.tsx#GraphsTab",
   "layout/clan/ClanBattles.tsx#ClanBattles",

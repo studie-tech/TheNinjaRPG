@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { GATHERING_REQUIRED_EXP } from "@/drizzle/constants";
 import {
   badge,
   item,
+  itemHistory,
   quest,
   questHistory,
   sectorMap,
@@ -69,6 +70,7 @@ describeWithDatabase("personal gathering", () => {
   beforeEach(async () => {
     await resetTables(
       trainingLog,
+      itemHistory,
       userItem,
       userQueue,
       userRaidBuff,
@@ -617,6 +619,7 @@ describeWithDatabase("personal gathering", () => {
     "keeps only successful bonus units in passive gathering milestones across reloads (hit: %s)",
     async (hit) => {
       const db = await getTestDatabase();
+      await db.update(item).set({ trackHistory: true }).where(eq(item.id, itemId));
       const achievement = "gather-bonuses";
       const levelAward = "reached-level";
       const source = await db.query.quest.findFirst({ where: eq(quest.id, questId) });
@@ -677,6 +680,29 @@ describeWithDatabase("personal gathering", () => {
       expect(paid).toMatchObject({ success: true, bonusUnits: hit ? 1 : 0 });
       expect(paid.message).toBe(`${hit ? 5 : 4} × Native copper`);
       expect((await caller.gathering.work(finish)).success).toBe(false);
+      // A retry must not duplicate the pickup, the rank roll or the authored reward.
+      const history = await db
+        .select()
+        .from(itemHistory)
+        .orderBy(asc(itemHistory.chance));
+      const sourceItem = { questId, itemId, userId };
+      expect(history).toMatchObject([
+        { ...sourceItem, kind: "REWARD", quantity: 1, chance: null, roll: null },
+        {
+          ...sourceItem,
+          kind: hit ? "REWARD" : "ROLL_MISS",
+          quantity: 1,
+          chance: 15,
+          roll: hit ? 10 : 90,
+        },
+        {
+          ...sourceItem,
+          kind: "REWARD",
+          quantity: 3,
+          chance: 100,
+          roll: hit ? 10 : 90,
+        },
+      ]);
       const saved = async () =>
         (await db.query.userData.findFirst())?.questData
           ?.find((t) => t.id === achievement)

@@ -13,7 +13,7 @@ import {
   Layers,
   Lock,
   Merge,
-  Shirt,
+  Palette,
   Split,
   Wrench,
   X,
@@ -42,7 +42,7 @@ import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { useSplitBeforeSale } from "@/hooks/useSplitBeforeSale";
 import Confirm from "@/layout/Confirm";
 import type { MutationFeedback } from "@/layout/FeedbackAlert";
-import ItemWithEffects from "@/layout/ItemWithEffects";
+import { CardActionButton } from "@/layout/items/CardAction";
 import { ConsumeItemButton } from "@/layout/items/ConsumeItemButton";
 import { itemCardDisplay } from "@/layout/items/cardDisplay";
 import { SHEET_HEAD } from "@/layout/items/controls";
@@ -85,13 +85,39 @@ import {
   applyActiveVariant,
   calcItemSellingPrice,
   cosmeticSlotsForItem,
+  finishedImbuementItems,
+  isHandSwap,
   isUnsellableCard,
   nonCombatConsume,
   partitionImbuementsForItemTransfer,
   showsItemLevelBadge,
 } from "@/libs/item";
 import { getItemConsumeInput } from "@/libs/itemConsumption";
-import { fittingSlots, isStackDrop, slotName } from "@/libs/itemsPage";
+import type { ComparedStat, EffectRow } from "@/libs/itemStats";
+import {
+  effectRows,
+  effectText,
+  fortificationRows,
+  isGoodsItem,
+  isNonCombatItem,
+  itemDetailRows,
+  shownEffectRows,
+  showsDurability,
+  wornComparisons,
+} from "@/libs/itemStats";
+import {
+  canSetItemHotkey,
+  cardTargetSlot,
+  characterSlotName,
+  fittingSlots,
+  inSlot,
+  isPouchOnly,
+  itemPlaceName,
+  itemSlotsName,
+  needsPouchPick,
+  offeredSlots,
+  slotName,
+} from "@/libs/itemsPage";
 import {
   auctionListingHref,
   canListAtAuction,
@@ -275,7 +301,8 @@ export function ItemInspector({
     { ...useritem, quantity: sellQuantity },
     structures,
   );
-  const isDropOnly = isStackDrop(useritem, userData, structures, sellPrice);
+  // What sells for nothing is dropped, as the server does.
+  const isDropOnly = sellPrice <= 0;
   const packPrice = calcItemSellingPrice(
     userData,
     { ...useritem, quantity: 1 },
@@ -935,20 +962,32 @@ export function ItemInspector({
           />
         )}
         {canConsume && (
-          <MainButton
-            label={isPack ? "Open pack" : "Use one"}
-            note={
-              isPack
-                ? undefined
-                : hasHealEffect(useritem.item.effects)
-                  ? "Heals you now"
-                  : "Uses it up"
-            }
-            isFilled={isUseMain && isGearView}
-            data-card-action="consume"
+          <ConsumeItemButton
+            item={useritem.item}
+            isPack={isPack}
             disabled={isLoading || !hasSkill}
-            {...secondPressGuard}
-            onClick={() => consume(getItemConsumeInput(userData.userId, useritem))}
+            onConsume={(revision) =>
+              consume(getItemConsumeInput(userData.userId, useritem, revision))
+            }
+            renderButton={(onClick, checksCost) => (
+              <MainButton
+                label={
+                  checksCost ? "Check entry cost" : isPack ? "Open pack" : "Use one"
+                }
+                note={
+                  isPack || checksCost
+                    ? undefined
+                    : hasHealEffect(useritem.item.effects)
+                      ? "Heals you now"
+                      : "Uses it up"
+                }
+                isFilled={isUseMain && isGearView}
+                data-card-action="consume"
+                disabled={isLoading || !hasSkill}
+                {...secondPressGuard}
+                onClick={onClick}
+              />
+            )}
           />
         )}
         {/* Only a carried meal can be eaten. */}
@@ -1016,70 +1055,38 @@ export function ItemInspector({
                     onClose,
                   )
                 }
-              >
-                <Shirt className="mr-2 h-5 w-5" />
-                {equipSlot ? `Equip in ${slotName(equipSlot)}` : "Equip"}
-              </Button>
-            )}
-            {equippedIn && (
-              <Button
-                onClick={() =>
-                  onEquip({ userItemId: useritem.id, slot: equippedIn }, onClose)
-                }
-              >
-                <Shirt className="mr-2 h-5 w-5" />
-                Unequip
-              </Button>
-            )}
-            {isMeal && (
-              <Confirm
-                title={`Eat ${useritem.item.name}?`}
-                proceed_label="Eat meal"
-                proceed_loading_label="Eating…"
-                disabled={isLoading}
-                confirmDisabled={!canEatMeal}
-                isLoading={isConsuming}
-                keepOpenOnAccept
-                button={
-                  <Button disabled={isLoading}>
-                    <Cookie className="mr-2 h-5 w-5" />
-                    Eat meal
-                  </Button>
-                }
-                onAccept={() => consume(getItemConsumeInput(userData.userId, useritem))}
-              >
-                <p>
-                  Eat one <b>{useritem.item.name}</b>? Its effect lasts{" "}
-                  {useritem.item.mealDurationSeconds} seconds.
-                </p>
-                <p className="text-muted-foreground text-sm">
-                  Eating the same meal extends its duration; another meal replaces it.
-                  You must be awake and out of combat.
-                </p>
-              </Confirm>
-            )}
-            {canConsume && (
-              <ConsumeItemButton
-                item={useritem.item}
-                disabled={isConsuming}
-                isPack={isPack}
-                onConsume={(revision) =>
-                  consume(getItemConsumeInput(userData.userId, useritem, revision))
-                }
               />
-            )}
-            {canSetHotkey && (
-              <Button
-                variant="outline"
-                className="not-any-pointer-fine:hidden"
-                onClick={() => onSetHotkey?.(useritem)}
-              >
-                Set hotkey
-              </Button>
-            )}
-          </div>
-          {canEquip && equipBlockedReason && (
-            <p className="text-destructive text-sm">{equipBlockedReason}</p>
+            );
+          })}
+        {canAct && isGearView && equippedIn && onChangeItem && (
+          <MainButton
+            label="Change item"
+            keyHint="C"
+            isFilled={equipSlots.length === 0}
+            data-card-action="change"
+            disabled={isLoading}
+            onClick={() => onChangeItem(equippedIn)}
+          />
+        )}
+        {canAct && equippedIn && (
+          <MainButton
+            label="Unequip"
+            keyHint="U"
+            isFilled={!onChangeItem && equipSlots.length === 0}
+            data-card-action="unequip"
+            disabled={isLoading}
+            onClick={() =>
+              onEquip({ userItemId: useritem.id, slot: equippedIn }, onClose)
+            }
+          />
+        )}
+      </div>
+      {!isLoading && (
+        <>
+          {homeMove?.blockedReason && isStorageView && (
+            <p className="text-destructive text-scaled-12/16 dark:text-red-400">
+              {homeMove.blockedReason}
+            </p>
           )}
           {canConsume && !hasSkill && (
             <p className="text-destructive text-scaled-13/18 dark:text-red-400">

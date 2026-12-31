@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "b0545585-a864-46c8-b09f-4f699d7f1c33",
+  "id": "417c5f80-6e6e-4fed-969e-2c5da6d61684",
   "prevId": "8f47c666-143d-4593-af5c-579721377c9f",
   "tables": {
     "AbEvent": {
@@ -9415,6 +9415,14 @@
           "autoincrement": false,
           "default": true
         },
+        "trackHistory": {
+          "name": "trackHistory",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "isEventItem": {
           "name": "isEventItem",
           "type": "boolean",
@@ -9933,6 +9941,152 @@
       "compositePrimaryKeys": {
         "Item_id": {
           "name": "Item_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "ItemHistory": {
+      "name": "ItemHistory",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(21)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CURRENT_TIMESTAMP(3))"
+        },
+        "itemId": {
+          "name": "itemId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "userId": {
+          "name": "userId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "otherUserId": {
+          "name": "otherUserId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "questId": {
+          "name": "questId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "referenceId": {
+          "name": "referenceId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "enum('ROLL_MISS','OFFER','GRANT','REWARD','CONSUME','AUCTION','TRADE','SALE','DELETE','PURCHASE','ADJUST','STAFF_GRANT')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "chance": {
+          "name": "chance",
+          "type": "double",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "roll": {
+          "name": "roll",
+          "type": "double",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ItemHistory_item_time": {
+          "name": "ItemHistory_item_time",
+          "columns": [
+            "itemId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "ItemHistory_user_time": {
+          "name": "ItemHistory_user_time",
+          "columns": [
+            "userId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "ItemHistory_other_time": {
+          "name": "ItemHistory_other_time",
+          "columns": [
+            "otherUserId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "ItemHistory_quest_time": {
+          "name": "ItemHistory_quest_time",
+          "columns": [
+            "questId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "ItemHistory_time": {
+          "name": "ItemHistory_time",
+          "columns": [
+            "createdAt"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "ItemHistory_id": {
+          "name": "ItemHistory_id",
           "columns": [
             "id"
           ]
@@ -16674,6 +16828,13 @@
         "sourceHash": {
           "name": "sourceHash",
           "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rawTiledJson": {
+          "name": "rawTiledJson",
+          "type": "json",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

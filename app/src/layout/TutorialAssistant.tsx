@@ -116,6 +116,7 @@ import {
   isQuestComplete,
 } from "@/libs/objectives";
 import { levelUpBlockMessage } from "@/libs/profile";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { sceneCharactersAtom } from "@/libs/questScene";
 import { getEnergyQueue } from "@/libs/queue";
 import { glideScrollBy, type ScrollGlide } from "@/libs/scrollGlide";
@@ -156,6 +157,7 @@ import {
 import { getTutorialWay } from "@/libs/tutorialWay";
 import type { UserWithRelations } from "@/routers/profile";
 import { getScrollBehavior } from "@/utils/dom";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import { usePublicPathname } from "@/utils/routing";
 import { capitalizeFirstLetter, formatConjunctionList } from "@/utils/string";
@@ -537,6 +539,7 @@ const PlayerTutorialAssistant: React.FC<
     experience: user.experience,
     village: user.village,
     sector: user.sector,
+    isOutlaw: user.isOutlaw,
     earnedExperience: user.earnedExperience,
     hasEnergyQueue: getEnergyQueue(user).length > 0,
     curStamina: user.curStamina,
@@ -981,9 +984,16 @@ const PlayerTutorialAssistant: React.FC<
   const isPlaceSettling = settledPlaceKey !== placeKey;
 
   // Once the trials are over the story leads: its chapter and Leads come before other quests.
-  const { story, user: storyUser } = useStoryGuidance();
+  const storyState = useStoryGuidance();
+  const { story, item, user: storyUser } = storyState;
+  const isWorldCentric = useActiveLayout() === "sector";
+  const hasErrandOffer = useAtomValue(missionEncounterAtom) === "offer";
+  const guides = getStoryGuides(userData, item, pathname, {
+    isWorldCentric,
+    hasErrandOffer,
+  });
   // The assignment occupying the solo slot comes first, so its claim stays available.
-  const objectiveGuidance = useStoryObjectiveGuidance();
+  const focus = guides.guidance?.focus;
   const storyQuestIds = [
     ...(focus?.countsFor ? [focus.questId] : []),
     ...(story?.currentQuestId ? [story.currentQuestId] : []),
@@ -1316,6 +1326,7 @@ const PlayerTutorialAssistant: React.FC<
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
             action={getGameMenuAction(sidebarBreakpoint)}
+            onAction={() => showTarget(getUsableHighlightElement(GAME_MENU_BUTTON_ID))}
             isBusy={isDisablingTutorial}
             errorMessage={disableTutorialError}
             onOpenDisableModal={openDisableModal}
@@ -2750,6 +2761,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
         isNewTarget && !!document.querySelector('[data-dodge-highlight="true"]');
       if (isNewTarget) {
         placementRef.current.glide?.stop();
+        if (placementRef.current.stepKey !== stepKey) setPanelCrowdsHighlight(false);
         // Reveal once so the lesson never fights a player's swipe.
         if (pathname === "/combat") revealBattleAction(highlightInfo.element);
         placementRef.current = {
@@ -3077,7 +3089,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       document.documentElement.style.removeProperty(ACTIVITY_DOCK_WIDTH_PROPERTY);
       document.documentElement.style.removeProperty(DODGE_TOP_PROPERTY);
     };
-  }, [step, enabled, pathname, revealOnly, includeTimeline]);
+  }, [step, enabled, pathname, revealOnly, foldScope, includeTimeline]);
 
   return { highlight, panelDodgesHighlight, panelCrowdsHighlight };
 };

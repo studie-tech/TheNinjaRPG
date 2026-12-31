@@ -466,10 +466,10 @@ it("offers Sell on a valuable stack of hunted pelts outside the shop", () => {
     id: "Rust Ferret Pelt",
     itemType: "MATERIAL",
     quantity: 20,
-    inShop: false,
+    cost: 1,
   });
   material.item.canBeHunted = true;
-  material.item.cost = 1;
+  material.item.inShop = false;
   renderMenu(material);
   openMenu(material.item.name);
   expect(menuItems()).toContain("Sell…");

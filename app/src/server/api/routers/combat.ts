@@ -244,7 +244,11 @@ import {
   mockAchievementHistoryEntries,
 } from "@/libs/quest/projection";
 import { hasPendingRouteChoice } from "@/libs/quest/routeChoice";
-import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
+import {
+  getIsolatedPyramid,
+  getQuestEntryRequirements,
+  isBetweenPyramidBattles,
+} from "@/libs/questRun";
 import { hasTrainingInProgress } from "@/libs/queue";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
 import { getSectorTile } from "@/libs/sector-map/validation";

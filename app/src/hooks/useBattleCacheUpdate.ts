@@ -116,4 +116,7 @@ export const refreshSettledRaid = (utils: ReturnType<typeof api.useUtils>) =>
     utils.raids.getCompletedRaids.invalidate(),
     utils.raids.getRaidLeaderboard.invalidate(),
     utils.raids.getActiveRaidTeams.invalidate(),
+    // Cypher bosses share RAID battles. The private hunt ID is unavailable here.
+    utils.war.getWarCypherNotices.invalidate(undefined, { refetchType: "none" }),
+    utils.war.getObjectiveWarInfo.invalidate(undefined, { refetchType: "none" }),
   ]);

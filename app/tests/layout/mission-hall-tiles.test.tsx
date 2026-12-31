@@ -7,6 +7,7 @@ import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as QuestStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Image from "@/layout/Image";
+import * as Link from "@/layout/Link";
 import * as Logbook from "@/layout/Logbook";
 import MissionHall from "@/layout/MissionHall";
 import * as MissionPicker from "@/layout/MissionPicker";
@@ -434,12 +435,13 @@ describe("Mission Hall tiles", () => {
       cleanup();
       return text;
     };
-    expect(confirmation([{ task: "pvp_kills" }])).toContain(
-      "Win in the War-Torn Battleground",
-    );
-    expect(confirmation([{ task: "arena_kills" }])).not.toContain(
-      "War-Torn Battleground",
-    );
+    const pvp = confirmation([{ task: "pvp_kills" }]);
+    const arena = confirmation([{ task: "arena_kills" }]);
+    expect(pvp).toContain("Win in the War-Torn Battleground");
+    for (const location of ["War-Torn Battleground", "Territory War"]) {
+      expect(pvp).toContain(location);
+      expect(arena).not.toContain(location);
+    }
   });
 
   it("limits medical tiles to the letter ranks a player can take", () => {
