@@ -6,9 +6,9 @@ import {
   SENSEI_STUDENT_MISSION_EXP_BOOST_PERC,
 } from "@/drizzle/constants";
 import type { GameSetting } from "@/drizzle/schema";
-import { getMealBonuses } from "@/libs/activityBonuses";
 import { getClanBoost } from "@/libs/clanBoost";
 import { getGameSettingBoost } from "@/libs/gameSettingBoost";
+import { getMealBonuses } from "@/libs/mealBonuses";
 import { getRewardArray, isQuestComplete } from "@/libs/objectives";
 import { boostPvpGain, boostPvpRewards, getPvpBoost } from "@/libs/pvpExperience";
 import {
@@ -207,11 +207,18 @@ export const getReward = (
         ? Math.round((value * loyaltyPercent * reducedRewardFactor) / 100)
         : 0);
 
+    const MISSION_MEAL_REWARD_FIELDS = [
+      "reward_money",
+      "reward_exp",
+      "reward_tokens",
+      "reward_prestige",
+    ] as const;
+
     /** Apply the same scaling once to immediate rewards, packages and frozen choice offers. */
     const scaleRewards = (target: ObjectiveRewardType) => {
       // Calculate the meal share from base amounts so other boosts cannot amplify it.
       const mealGains = mealPercent
-        ? REWARD_CHOICE_AMOUNT_FIELDS.flatMap((field) => {
+        ? MISSION_MEAL_REWARD_FIELDS.flatMap((field) => {
             const value = target[field];
             return value && value > 0
               ? [

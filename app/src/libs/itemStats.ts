@@ -944,8 +944,12 @@ const BEARER_DEEDS: Record<string, readonly [you: string, others: string]> = {
 /** Short explanations for effects whose default one is written for the content editor. */
 const PLAIN_EXPLANATIONS: Record<string, string> = {
   barrier: "Creates a barrier of that level",
+  increaseitemexp: "Increases equipped item XP in eligible PvP battles",
+  increasejutsuexp: "Increases used jutsu XP in battle",
   increasejutsuslots: `Adds jutsu slots for good, up to ${MAX_EXTRA_JUTSU_SLOTS} together with bought ones`,
+  increasemissionreward: "Increases mission and crime ryo, exp, tokens and prestige",
   increasepetslots: `Adds companion slots for good, up to ${PET_MAX_COLLECTION_SLOTS} together with bought ones`,
+  increasetraininggain: "Increases stat and mastery gains while training",
   injectjutsus: "Adds jutsu to your actions for a while",
   marriageslotincrease: "Lets you marry once more",
   redirection: "Moves the target by that many tiles",

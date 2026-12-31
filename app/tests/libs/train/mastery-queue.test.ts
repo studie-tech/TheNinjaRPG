@@ -8,7 +8,7 @@ import {
   TOTAL_MASTERY_CAP,
 } from "@/drizzle/constants";
 import type { UserQueue } from "@/drizzle/schema";
-import { nextMealEffects } from "@/libs/activityBonuses";
+import { nextMealEffects } from "@/libs/mealBonuses";
 import type { TimedBuff } from "@/libs/timedBuffs";
 import {
   applyMasteryTrainingGains,

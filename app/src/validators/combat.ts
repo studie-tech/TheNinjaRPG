@@ -213,7 +213,7 @@ const mealBonus = <T extends string>(type: T, benefit: string) =>
   });
 export const IncreaseMissionReward = mealBonus(
   "increasemissionreward",
-  "mission and crime rewards",
+  "mission and crime ryo, exp, tokens and prestige",
 );
 export const IncreaseJutsuExp = mealBonus(
   "increasejutsuexp",

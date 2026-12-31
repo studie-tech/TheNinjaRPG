@@ -115,15 +115,17 @@ const questReward = (
 
 describe("loyalty reward delivery", () => {
   it.each(["mission", "crime", "medical", "errand", "daily"] as const)(
-    "applies meal bonuses to eligible %s rewards",
+    "applies meal bonuses only to eligible %s ryo, exp, tokens and prestige",
     (type) => {
       const result = questReward(
         0,
         type,
-        -100,
+        10,
         {
-          reward_skillpoints: 10,
           reward_money: 10,
+          reward_exp: 10,
+          reward_tokens: 10,
+          reward_skillpoints: 10,
           reward_war_damage: 10,
           reward_pet_experience: 10,
         },
@@ -132,14 +134,23 @@ describe("loyalty reward delivery", () => {
       );
       const amount = type === "mission" || type === "crime" ? 15 : 10;
       expect(result.rewards).toMatchObject({
-        reward_prestige: -100,
-        reward_skillpoints: amount,
+        reward_prestige: amount,
         reward_money: amount,
-        reward_war_damage: amount,
-        reward_pet_experience: amount,
+        reward_exp: amount,
+        reward_tokens: amount,
+        reward_skillpoints: 10,
+        reward_war_damage: 10,
+        reward_pet_experience: 10,
       });
     },
   );
+  it("does not amplify negative prestige with a mission meal", () => {
+    const result = questReward(0, "crime", -100, { reward_money: 10 }, false, 50);
+    expect(result.rewards).toMatchObject({
+      reward_prestige: -100,
+      reward_money: 15,
+    });
+  });
   it("applies the meal once to packaged rewards", () => {
     const result = questReward(
       0,

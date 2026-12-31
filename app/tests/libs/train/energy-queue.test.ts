@@ -5,6 +5,7 @@ import {
   STATS_PER_ENERGY,
   TERRITORY_WAR_BOOST_PERCENT,
 } from "@/drizzle/constants";
+import { nextMealEffects } from "@/libs/mealBonuses";
 import { getTimedRegenerationGain } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
 import {
@@ -13,7 +14,11 @@ import {
   settleEnergyTrainingQueue,
 } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
-import { IncreaseRegenerationTag, IncreaseTrainingGain } from "@/validators/combat";
+import {
+  IncreaseItemExp,
+  IncreaseRegenerationTag,
+  IncreaseTrainingGain,
+} from "@/validators/combat";
 import { makeBattleUser } from "../../setup/combat";
 
 const start = new Date("2026-10-24T12:00:00Z");
@@ -59,6 +64,78 @@ it("uses the meal rate only for Energy spent from activation until exclusive exp
   expect(settleEnergyTrainingQueue(user, queue, [], 5).consumed).toBe(1);
   user.raidBuffs = user.raidBuffs.map((buff) => ({ ...buff, expiresAt: after(5) }));
   expect(settleEnergyTrainingQueue(user, queue, [], 5).consumed).toBe(0);
+});
+
+it("keeps unsettled stat-training meal bonuses when a different meal is eaten", () => {
+  const user = trainee(10, 100);
+  const firstMeal = {
+    itemId: "rice",
+    createdAt: after(0),
+    expiresAt: after(10),
+    effects: [IncreaseTrainingGain.parse({ power: 100 })],
+  };
+  const replaced = {
+    itemId: "soup",
+    createdAt: after(6),
+    expiresAt: after(18),
+    effects: nextMealEffects(
+      [IncreaseItemExp.parse({ power: 50 })],
+      firstMeal,
+      [],
+      after(6),
+      false,
+      start,
+    ),
+  };
+  // At tick 5 (50 Energy), the replaced 100% training meal was active, so 50 Energy buys the full room.
+  user.raidBuffs = [replaced];
+  expect(settleEnergyTrainingQueue(user, queue, [], 10).consumed).toBe(1);
+  // Extending the replacement meal preserves the carried window for unsettled ticks.
+  const extended = {
+    ...replaced,
+    expiresAt: after(30),
+    effects: nextMealEffects(
+      [IncreaseItemExp.parse({ power: 50 })],
+      replaced,
+      [],
+      after(8),
+      true,
+      start,
+    ),
+  };
+  user.raidBuffs = [extended];
+  expect(settleEnergyTrainingQueue(user, queue, [], 10).consumed).toBe(1);
+  // Away training also applies the old meal only to ticks before replacement.
+  const awayUser = trainee(10, 100);
+  awayUser.curEnergy = 100;
+  awayUser.strength = 0;
+  awayUser.raidBuffs = [replaced];
+  const session = {
+    stat: "strength" as const,
+    speed: "8hrs" as const,
+    startsAt: start,
+    finishesAt: after(10),
+  };
+  const withReplaced = settleEnergyTrainingQueue(
+    awayUser,
+    [],
+    [],
+    10,
+    undefined,
+    session,
+    after(10),
+  );
+  awayUser.raidBuffs = [{ ...firstMeal, expiresAt: after(6) }];
+  const withTruncated = settleEnergyTrainingQueue(
+    awayUser,
+    [],
+    [],
+    10,
+    undefined,
+    session,
+    after(10),
+  );
+  expect(withReplaced.gains.strength).toBeCloseTo(withTruncated.gains.strength ?? 0);
 });
 it.each([
   { regeneration: 10, ticks: 9 },

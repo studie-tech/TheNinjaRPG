@@ -34,7 +34,6 @@ import {
 } from "@/drizzle/constants";
 import type { GameSetting, Jutsu, UserData, UserQueue } from "@/drizzle/schema";
 import { actionStatusMessage } from "@/libs/actionReadiness";
-import { getMealBonuses, mealTrainingCredit } from "@/libs/activityBonuses";
 import type { DungeonBattleOutcome } from "@/libs/dungeon";
 import { elementalGainRoom } from "@/libs/elementalMastery";
 import {
@@ -42,6 +41,11 @@ import {
   getGameSettingBoost,
 } from "@/libs/gameSettingBoost";
 import { masteryGainRoom } from "@/libs/masteryProgression";
+import {
+  getMealBonuses,
+  mealTrainingBoundaries,
+  mealTrainingCredit,
+} from "@/libs/mealBonuses";
 import { boostPvpGain, getPvpBoost } from "@/libs/pvpExperience";
 import {
   type AwayTraining,
@@ -834,9 +838,7 @@ export const settleEnergyTrainingQueue = (
       endsAt,
     ]),
     ...loyaltyStatChangeDates,
-    ...(user.raidBuffs ?? []).flatMap((b) =>
-      b.itemId ? [b.createdAt, b.expiresAt] : [],
-    ),
+    ...mealTrainingBoundaries(user.raidBuffs),
   ]
     .map(toBoundaryTick)
     .filter((tick) => tick > 0 && tick <= ticks)

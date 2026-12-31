@@ -8,7 +8,8 @@ import type {
   UserRaidBuff,
   UserTitle,
 } from "@/drizzle/schema";
-import { nextMealEffects } from "@/libs/activityBonuses";
+import { nextMealEffects } from "@/libs/mealBonuses";
+import { hasEnergyQueue } from "@/libs/queue";
 import { getTimedRegeneration } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
 import { getMasteryTrainingState, masteryTrainingEndsAt } from "@/libs/train";
@@ -126,6 +127,7 @@ export const consumeMeal = async ({
     })),
     now,
     extendsMeal,
+    hasEnergyQueue(user) ? user.regenAt : undefined,
   );
   const expiresAt = new Date(
     (extendsMeal ? previous.expiresAt.getTime() : now.getTime()) +

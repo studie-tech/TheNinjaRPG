@@ -81,7 +81,7 @@ import {
   ARENA_WAKE_CONFIRMATION_REQUIRED,
   actionStatusMessage,
 } from "@/libs/actionReadiness";
-import { getActivityBonuses, getMealBonuses } from "@/libs/activityBonuses";
+import { getActivityBonuses } from "@/libs/activityBonuses";
 import { getReskinnedBloodline } from "@/libs/bloodline";
 import { buildBloodrightChanges } from "@/libs/bloodrightEffects";
 import type { CaravanBattleState } from "@/libs/caravan";
@@ -211,6 +211,7 @@ import {
 import { battleJutsuGateFailure, calcJutsuEquipLimit } from "@/libs/jutsuRequirements";
 import { resolveSelectableLoadout } from "@/libs/loadout";
 import { effectiveMasteries, isWornGear, isWornGearDisabled } from "@/libs/mastery";
+import { getMealBonuses } from "@/libs/mealBonuses";
 import {
   areWarObjectivesRevealed,
   findShrineAttackWar,
