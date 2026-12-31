@@ -81,7 +81,7 @@ import {
   ARENA_WAKE_CONFIRMATION_REQUIRED,
   actionStatusMessage,
 } from "@/libs/actionReadiness";
-import { getActivityBonuses } from "@/libs/activityBonuses";
+import { getActivityBonuses, getMealBonuses } from "@/libs/activityBonuses";
 import { getReskinnedBloodline } from "@/libs/bloodline";
 import { buildBloodrightChanges } from "@/libs/bloodrightEffects";
 import type { CaravanBattleState } from "@/libs/caravan";
@@ -5226,6 +5226,9 @@ export const processUsersForBattle = async (
         userEffects.push(realized);
       }
     }
+    const meal = getMealBonuses(inputUser.raidBuffs);
+    if (meal.jutsuExpPercent) user.mealJutsuExpPercent = meal.jutsuExpPercent;
+    if (meal.itemExpPercent) user.mealItemExpPercent = meal.itemExpPercent;
     user.raidBuffs = undefined;
 
     // Add users effects to the battle

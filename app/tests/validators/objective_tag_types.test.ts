@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { z } from "zod";
-import { activityBonusTypes, tagTypes } from "@/validators/combat";
+import { activityBonusTypes, mealBonusTypes, tagTypes } from "@/validators/combat";
 import { OBJECTIVE_TAG_TYPES } from "@/validators/objectives";
 
 // Tag types excluded from OBJECTIVE_TAG_TYPES, grouped by reason.
@@ -9,6 +9,7 @@ const EXCLUDED_TAG_TYPES = new Set([
   "elementaldamage",
   // Non-combat tags
   ...activityBonusTypes,
+  ...mealBonusTypes,
   "increaseregeneration",
   "rollbloodline",
   "rollsagemode",

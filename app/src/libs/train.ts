@@ -34,6 +34,7 @@ import {
 } from "@/drizzle/constants";
 import type { GameSetting, Jutsu, UserData, UserQueue } from "@/drizzle/schema";
 import { actionStatusMessage } from "@/libs/actionReadiness";
+import { getMealBonuses, mealTrainingCredit } from "@/libs/activityBonuses";
 import type { DungeonBattleOutcome } from "@/libs/dungeon";
 import { elementalGainRoom } from "@/libs/elementalMastery";
 import {
@@ -41,7 +42,7 @@ import {
   getGameSettingBoost,
 } from "@/libs/gameSettingBoost";
 import { masteryGainRoom } from "@/libs/masteryProgression";
-import { getPvpBoost } from "@/libs/pvpExperience";
+import { boostPvpGain, getPvpBoost } from "@/libs/pvpExperience";
 import {
   type AwayTraining,
   getAwayTraining,
@@ -277,6 +278,8 @@ export const battleJutsuExp = (
   experienceGain: number,
   settings?: GameSetting[],
   dungeonOutcome?: DungeonBattleOutcome,
+  pvpPercent = 0,
+  mealPercent = 0,
 ) => {
   let baseExp = 0;
 
@@ -313,6 +316,7 @@ export const battleJutsuExp = (
       baseExp = 0;
   }
 
+  const unboostedExp = baseExp;
   // Apply battle arena exp multiplier if available
   if (["ARENA", "COMBAT", "QUICK_PVP"].includes(battleType)) {
     baseExp = applyGameSettingMultiplier(baseExp, "battleExpMultiplier", settings);
@@ -320,20 +324,39 @@ export const battleJutsuExp = (
   // Apply jutsu exp multiplier if available
   baseExp = applyGameSettingMultiplier(baseExp, "jutsuExpMultiplier", settings);
 
-  return Math.floor(baseExp);
+  return battleXp(unboostedExp, baseExp, pvpPercent, mealPercent);
 };
+
+/** Preserve event and PvP rounding and add the meal percentage of the original XP. */
+const battleXp = (
+  base: number,
+  eventXp: number,
+  pvpPercent: number,
+  mealPercent: number,
+) =>
+  Math.floor(
+    boostPvpGain(Math.floor(eventXp), pvpPercent) +
+      (Math.max(0, base) * mealPercent) / 100,
+  );
 
 /** Item ownership XP from eligible PvP battles, including active itemExpMultiplier. */
 export const battleItemExp = (
   battleType: BattleType,
   didWin: boolean,
   settings?: GameSetting[],
+  pvpPercent = 0,
+  mealPercent = 0,
 ) => {
   if (!(ITEM_XP_BATTLE_TYPES as readonly BattleType[]).includes(battleType)) {
     return 0;
   }
   const baseExp = didWin ? ITEM_XP_ON_WIN : ITEM_XP_ON_LOSS;
-  return Math.floor(applyGameSettingMultiplier(baseExp, "itemExpMultiplier", settings));
+  return battleXp(
+    baseExp,
+    applyGameSettingMultiplier(baseExp, "itemExpMultiplier", settings),
+    pvpPercent,
+    mealPercent,
+  );
 };
 
 type StatTrainingUser = UserStatData &
@@ -533,6 +556,7 @@ export const trainingBoost = (
   kind: "STATS" | "MASTERY" = "STATS",
   now = new Date(),
   territoryBoost = getTerritoryWarBoost(user, now),
+  mealPercent = getMealBonuses(user.raidBuffs, now).trainingGainPercent,
 ) => {
   const sectors = countBoostingShrines(user.village?.sectors);
   const shrineBoost = getShrineBoost(sectors, "Training", user.village);
@@ -548,9 +572,28 @@ export const trainingBoost = (
       percentageMultiplier(
         kind === "STATS" ? loyalty.statGains : loyalty.masteryTraining,
       ) *
-      (100 + (warSetting?.value ?? 0))) /
+      (100 + (warSetting?.value ?? 0)) +
+      mealPercent) /
     100
   );
+};
+
+/** Timed mastery accrues only during the overlap with the training session. */
+const masteryMealPercent = (
+  user: NonNullable<UserWithRelations>,
+  seconds: number,
+  end: Date,
+) => {
+  const meal = user.raidBuffs?.find((buff) => buff.itemId);
+  if (!meal || seconds <= 0) return 0;
+  const start = Math.round(+end - seconds * 1000);
+  const finish = Math.min(
+    +end,
+    start + trainingSpeedSeconds(user.trainingSpeed) * 1000,
+  );
+  return finish > start
+    ? (100 * mealTrainingCredit(meal, start, finish)) / (finish - start)
+    : 0;
 };
 
 /** Raw timed-session gain at `now`; settlement applies discipline and shared-total caps. */
@@ -570,6 +613,7 @@ export const calcMasteryTrainingAmount = (
       new Date(now.getTime() - elapsedSeconds * 1000),
       now,
     ),
+    masteryMealPercent(user, elapsedSeconds, now),
   ) *
   Math.min(Math.floor(energyPerSecond(user.trainingSpeed) * elapsedSeconds), 100) *
   trainEfficiency(user) *
@@ -790,6 +834,9 @@ export const settleEnergyTrainingQueue = (
       endsAt,
     ]),
     ...loyaltyStatChangeDates,
+    ...(user.raidBuffs ?? []).flatMap((b) =>
+      b.itemId ? [b.createdAt, b.expiresAt] : [],
+    ),
   ]
     .map(toBoundaryTick)
     .filter((tick) => tick > 0 && tick <= ticks)

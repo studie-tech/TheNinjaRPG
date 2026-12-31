@@ -6,6 +6,7 @@ import {
   SENSEI_STUDENT_MISSION_EXP_BOOST_PERC,
 } from "@/drizzle/constants";
 import type { GameSetting } from "@/drizzle/schema";
+import { getMealBonuses } from "@/libs/activityBonuses";
 import { getClanBoost } from "@/libs/clanBoost";
 import { getGameSettingBoost } from "@/libs/gameSettingBoost";
 import { getRewardArray, isQuestComplete } from "@/libs/objectives";
@@ -195,6 +196,9 @@ export const getReward = (
       isReducedMissionReward(user.dailyMissions, { phase: "in-progress" })
         ? ADDITIONAL_MISSION_REWARD_MULTIPLIER
         : 1;
+    const mealPercent = missionLike
+      ? getMealBonuses(user.raidBuffs).missionRewardPercent
+      : 0;
     const factor = boostFactor * reducedRewardFactor;
     /** Preserve the floored base reward; only positive gains receive rounded additive loyalty. */
     const scaleReward = (value: number, loyaltyPercent = 0) =>
@@ -205,6 +209,22 @@ export const getReward = (
 
     /** Apply the same scaling once to immediate rewards, packages and frozen choice offers. */
     const scaleRewards = (target: ObjectiveRewardType) => {
+      // Calculate the meal share from base amounts so other boosts cannot amplify it.
+      const mealGains = mealPercent
+        ? REWARD_CHOICE_AMOUNT_FIELDS.flatMap((field) => {
+            const value = target[field];
+            return value && value > 0
+              ? [
+                  {
+                    field,
+                    amount: Math.floor(
+                      (value * reducedRewardFactor * mealPercent) / 100,
+                    ),
+                  },
+                ]
+              : [];
+          })
+        : [];
       // Apply only the listed gain categories, including frozen reward-choice offers.
       const pvpPercent = getPvpBoost(user, settings).totalPercent;
       boostPvpRewards(target, pvpPercent);
@@ -289,6 +309,8 @@ export const getReward = (
         const boost = getGameSettingBoost("missionExpMultiplier", settings);
         if (boost) target.reward_exp = Math.floor(target.reward_exp * boost.value);
       }
+      for (const { field, amount } of mealGains)
+        target[field] = (target[field] ?? 0) + amount;
     };
     scaleRewards(rawRewards);
     if (choiceRewards) {

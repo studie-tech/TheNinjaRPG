@@ -14,7 +14,11 @@ import type { CompleteBattle } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { initiateBattle } from "@/server/api/routers/combat";
 import type { DrizzleClient } from "@/server/db";
-import { DecreaseGatheringTime, IncreaseHuntingYield } from "@/validators/combat";
+import {
+  DecreaseGatheringTime,
+  IncreaseHuntingYield,
+  IncreaseJutsuExp,
+} from "@/validators/combat";
 import { makeUser } from "../../../../setup/combat";
 import { huntingBattleState } from "../../../../setup/hunting";
 import { equipLimitFixture } from "../../../../setup/jutsuEquipLimits";
@@ -77,7 +81,9 @@ it.each([true, false])(
           itemId: "rice",
           createdAt: new Date(Date.now() - 1000),
           expiresAt: new Date(Date.now() + 60_000),
-          effects: [DecreaseGatheringTime.parse({ power: 10 })],
+          effects: [
+            (completed ? IncreaseJutsuExp : DecreaseGatheringTime).parse({ power: 10 }),
+          ],
         },
       ],
       trainingSpeed: "15min",
@@ -172,6 +178,8 @@ it.each([true, false])(
       saved?.usersEffects.some((effect) => effect.type === "decreasegatheringtime"),
     ).toBe(false);
     const actor = saved?.usersState.find((user) => user.controllerId === "hunter");
+    expect(actor?.mealJutsuExpPercent).toBe(completed ? 10 : undefined);
+    expect(JSON.parse(JSON.stringify(actor))).not.toHaveProperty("raidBuffs");
     expect(actor?.ninjutsuMastery).toBe(completed ? 50 : 0);
     expect(actor?.items.find((owned) => owned.id === "worn")?.equipped).toBe(
       completed ? "CHEST" : "NONE",

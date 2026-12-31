@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  BloodlineValidator,
   DamageTag,
   DecreaseCookingTime,
   DecreaseCraftingTime,
@@ -7,9 +8,14 @@ import {
   DecreaseGatheringTime,
   IncreaseGatheringYield,
   IncreaseHuntingYield,
+  IncreaseItemExp,
+  IncreaseJutsuExp,
+  IncreaseMissionReward,
   IncreaseRegenerationTag,
   IncreaseStatTag,
+  IncreaseTrainingGain,
   ItemValidator,
+  SkillTreeValidator,
 } from "@/validators/combat";
 import { MEAL_ITEM_DEFAULTS } from "@/validators/cooking";
 import { validItemInput } from "../setup/items";
@@ -25,6 +31,35 @@ const meal = {
   craftingRequirements: [{ ids: ["rice"], number: 2 }],
 };
 describe("meal configuration", () => {
+  it.each([
+    IncreaseMissionReward,
+    IncreaseTrainingGain,
+    IncreaseJutsuExp,
+    IncreaseItemExp,
+  ])("limits progression bonuses to self-targeted meals", (schema) => {
+    const effect = schema.parse({ power: 100 });
+    expect(effect).toMatchObject({
+      target: "SELF",
+      calculation: "percentage",
+      powerPerLevel: 0,
+    });
+    expect(ItemValidator.safeParse({ ...meal, effects: [effect] }).success).toBe(true);
+    for (const invalid of [
+      { power: -1 },
+      { power: 101 },
+      { target: "OPPONENT" },
+      { powerPerLevel: 1 },
+      { rounds: 1 },
+      { calculation: "static" },
+    ])
+      expect(schema.safeParse(invalid).success).toBe(false);
+    for (const validator of [BloodlineValidator, SkillTreeValidator])
+      expect(validator.shape.effects.safeParse([effect]).success).toBe(false);
+    expect(
+      ItemValidator.safeParse({ ...validItem, itemType: "ARMOR", effects: [effect] })
+        .success,
+    ).toBe(false);
+  });
   it("accepts time reductions on meals and excludes yield bonuses", () => {
     for (const tag of [
       DecreaseGatheringTime,

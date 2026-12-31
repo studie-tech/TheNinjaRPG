@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { getInventoryQuantityChanges } from "@/deltas/item";
+import { MasteryQueueKinds } from "@/drizzle/constants";
 import type {
   Item,
   UserData,
@@ -7,8 +8,10 @@ import type {
   UserRaidBuff,
   UserTitle,
 } from "@/drizzle/schema";
+import { nextMealEffects } from "@/libs/activityBonuses";
 import { getTimedRegeneration } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
+import { getMasteryTrainingState, masteryTrainingEndsAt } from "@/libs/train";
 import {
   deleteEmptyUserItem,
   deleteUserCookingJobForSettleCookingExperience,
@@ -111,10 +114,19 @@ export const consumeMeal = async ({
     return errorResponse("This meal has an invalid effect or duration");
   }
   const id = `meal-${user.userId}`;
-  const previous = user.raidBuffs?.find(
-    (buff) => buff.id === id && buff.expiresAt > now,
-  );
+  const stored = user.raidBuffs?.find((buff) => buff.id === id);
+  const previous = stored && stored.expiresAt > now ? stored : undefined;
   const extendsMeal = previous?.itemId === owned.itemId;
+  const effects = nextMealEffects(
+    owned.item.effects,
+    stored,
+    MasteryQueueKinds.map((kind) => ({
+      startedAt: getMasteryTrainingState(user, kind).startedAt,
+      endsAt: masteryTrainingEndsAt(user, kind),
+    })),
+    now,
+    extendsMeal,
+  );
   const expiresAt = new Date(
     (extendsMeal ? previous.expiresAt.getTime() : now.getTime()) +
       owned.item.mealDurationSeconds * 1000,
@@ -130,7 +142,7 @@ export const consumeMeal = async ({
       user,
       now,
       expectedQuantity,
-      owned,
+      { ...owned, item: { ...owned.item, effects } },
       expiresAt,
       extendsMeal ? previous.createdAt : now,
       id,
@@ -164,7 +176,7 @@ export const consumeMeal = async ({
       userId: user.userId,
       itemId: owned.itemId,
       questId: null,
-      effects: owned.item.effects,
+      effects,
       expiresAt,
       createdAt: extendsMeal ? previous.createdAt : now,
     },

@@ -8,6 +8,7 @@ import {
   DecreaseGatheringTime,
   IncreaseGatheringYield,
   IncreaseHuntingYield,
+  IncreaseItemExp,
 } from "@/validators/combat";
 
 const bonus = (power = 10) => DecreaseGatheringTime.parse({ power });
@@ -48,6 +49,22 @@ const gear = (): MasteryGear => ({
 });
 
 describe("activity passive sources", () => {
+  it("uses only active meal XP, ignoring raid rewards and enforcing the runtime cap", () => {
+    const effect = IncreaseItemExp.parse({ power: 50 });
+    const buff = {
+      createdAt: new Date(100),
+      expiresAt: new Date(200),
+      effects: [{ ...effect, power: 120 }],
+    };
+    const player = { ...user(), raidBuffs: [{ ...buff, itemId: "rice" }] };
+    expect(getActivityBonuses(player, new Date(99)).itemExpPercent).toBe(0);
+    expect(getActivityBonuses(player, new Date(100)).itemExpPercent).toBe(100);
+    expect(getActivityBonuses(player, new Date(200)).itemExpPercent).toBe(0);
+    expect(
+      getActivityBonuses({ ...user(), raidBuffs: [buff] }, new Date(100))
+        .itemExpPercent,
+    ).toBe(0);
+  });
   it("counts a meal from creation to exclusive expiry, under the shared cap", () => {
     const meal = {
       itemId: "rice",
@@ -95,6 +112,10 @@ describe("activity passive sources", () => {
   });
   it("adds bloodline, activated skills, eligible gear and finished imbuements", () => {
     expect(getActivityBonuses(user())).toEqual({
+      missionRewardPercent: 0,
+      trainingGainPercent: 0,
+      jutsuExpPercent: 0,
+      itemExpPercent: 0,
       gatheringReductionPercent: 50,
       farmingReductionPercent: 0,
       craftingReductionPercent: 0,
@@ -118,6 +139,10 @@ describe("activity passive sources", () => {
     player.items![0]!.item.effects = effects;
     player.items![0]!.imbuements![0]!.item.effects = effects;
     expect(getActivityBonuses(player)).toEqual({
+      missionRewardPercent: 0,
+      trainingGainPercent: 0,
+      jutsuExpPercent: 0,
+      itemExpPercent: 0,
       gatheringReductionPercent: 60,
       farmingReductionPercent: 60,
       craftingReductionPercent: 60,

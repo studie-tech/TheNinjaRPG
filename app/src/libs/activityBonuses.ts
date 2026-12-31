@@ -14,6 +14,78 @@ import { hasRequiredSkill } from "@/libs/skillRequirements";
 import type { TimedBuff } from "@/libs/timedBuffs";
 import { isActivityTimeReduction } from "@/validators/combat";
 
+/** Read only the meal slot, without evaluating gear or skills on each training tick. */
+export const getMealBonuses = (
+  buffs: readonly TimedBuff[] | undefined,
+  at = new Date(),
+) => {
+  const meal = buffs?.find((b) => b.itemId && b.createdAt <= at && at < b.expiresAt);
+  const effect = meal?.effects.length === 1 ? meal.effects[0] : undefined;
+  const power =
+    effect &&
+    effect.target === "SELF" &&
+    effect.calculation === "percentage" &&
+    effect.powerPerLevel === 0 &&
+    effect.rounds === undefined &&
+    effect.timeTracker === undefined &&
+    Number.isFinite(effect.power)
+      ? Math.max(0, Math.min(100, effect.power))
+      : 0;
+  return {
+    missionRewardPercent: effect?.type === "increasemissionreward" ? power : 0,
+    trainingGainPercent: effect?.type === "increasetraininggain" ? power : 0,
+    jutsuExpPercent: effect?.type === "increasejutsuexp" ? power : 0,
+    itemExpPercent: effect?.type === "increaseitemexp" ? power : 0,
+  };
+};
+
+// Store earned training time on the single persisted meal effect. Only the two
+// sessions in progress at replacement can have earned time under an older meal.
+type TrainingCredit = { trainingCredit?: Record<string, number> };
+
+/** Equivalent milliseconds of extra mastery training, including replaced meals. */
+export const mealTrainingCredit = (
+  meal: TimedBuff | undefined,
+  start: number,
+  end: number,
+) => {
+  if (!meal?.itemId || end <= start) return 0;
+  const effect = meal.effects[0] as TrainingCredit | undefined;
+  const earned = effect?.trainingCredit?.[start] ?? 0;
+  const overlap = Math.max(
+    0,
+    Math.min(end, +meal.expiresAt) - Math.max(start, +meal.createdAt),
+  );
+  return Math.min(
+    end - start,
+    earned +
+      (overlap * getMealBonuses([meal], meal.createdAt).trainingGainPercent) / 100,
+  );
+};
+
+/** Carry earned time across replacement without adding another active effect. */
+export const nextMealEffects = (
+  effects: TimedBuff["effects"],
+  previous: TimedBuff | undefined,
+  sessions: { startedAt: Date | null; endsAt: Date | null }[],
+  now: Date,
+  extending: boolean,
+) => {
+  const effect = effects[0];
+  if (!effect || !previous) return effects;
+  const trainingCredit: Record<string, number> = {};
+  for (const { startedAt: start, endsAt } of sessions) {
+    if (!start || !endsAt) continue;
+    const credit = mealTrainingCredit(
+      previous,
+      +start,
+      Math.min(+endsAt, extending ? +previous.createdAt : +now),
+    );
+    if (credit > 0) trainingCredit[+start] = credit;
+  }
+  return Object.keys(trainingCredit).length ? [{ ...effect, trainingCredit }] : effects;
+};
+
 /**
  * Sum percentage time reductions and flat yields from the base bloodline,
  * activated skills, active meal and usable worn gear/imbuements, using only preloaded relations.
@@ -23,6 +95,7 @@ import { isActivityTimeReduction } from "@/validators/combat";
  */
 export const getActivityBonuses = (user: ActivityBonusUser, mealTime = new Date()) => {
   const totals = {
+    ...getMealBonuses(user.raidBuffs, mealTime),
     gatheringReductionPercent: 0,
     farmingReductionPercent: 0,
     craftingReductionPercent: 0,

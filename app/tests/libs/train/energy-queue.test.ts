@@ -13,7 +13,7 @@ import {
   settleEnergyTrainingQueue,
 } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
-import { IncreaseRegenerationTag } from "@/validators/combat";
+import { IncreaseRegenerationTag, IncreaseTrainingGain } from "@/validators/combat";
 import { makeBattleUser } from "../../setup/combat";
 
 const start = new Date("2026-10-24T12:00:00Z");
@@ -46,6 +46,20 @@ const trainee = (regeneration: number, boostStart = 1) =>
     ],
   }) as unknown as NonNullable<UserWithRelations>;
 
+it("uses the meal rate only for Energy spent from activation until exclusive expiry", () => {
+  const user = trainee(10, 100);
+  user.raidBuffs = [
+    {
+      itemId: "rice",
+      createdAt: after(5),
+      expiresAt: after(6),
+      effects: [IncreaseTrainingGain.parse({ power: 100 })],
+    },
+  ];
+  expect(settleEnergyTrainingQueue(user, queue, [], 5).consumed).toBe(1);
+  user.raidBuffs = user.raidBuffs.map((buff) => ({ ...buff, expiresAt: after(5) }));
+  expect(settleEnergyTrainingQueue(user, queue, [], 5).consumed).toBe(0);
+});
 it.each([
   { regeneration: 10, ticks: 9 },
   { regeneration: 11, ticks: 10 },
