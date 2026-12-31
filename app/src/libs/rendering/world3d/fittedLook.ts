@@ -19,6 +19,7 @@ import {
 } from "@/libs/rendering/world3d/characterShading";
 import {
   bindGearDetail,
+  CLOSE_UP_PIXELS,
   createCharacterSilhouette,
   fittedSilhouetteHeight,
 } from "@/libs/rendering/world3d/characterSilhouette";
@@ -237,6 +238,7 @@ const loadFittedLook = async (
   signal: AbortSignal,
   height: number,
   initial = true,
+  closeUp = false,
 ) => {
   signal.throwIfAborted();
   const refs = references[detail][body];
@@ -257,26 +259,38 @@ const loadFittedLook = async (
     : undefined;
   const uniform: Partial<Record<FittedPart, ModelMediaReference>> | undefined =
     variant?.courier ? references[detail].male.variants.courier : undefined;
+  // Resolve the exact equipment fit before checking for its optional finer cut.
+  // Normal outfits and animation banks keep their existing shared leases.
+  let canRefine = false;
+  const acquirePart = (
+    ref: ModelMediaReference & { closeUp?: ModelMediaReference },
+  ) => {
+    if (ref.closeUp && detail === "full") {
+      if (closeUp) return acquireModelMedia(ref.closeUp);
+      canRefine = true;
+    }
+    return acquireModelMedia(ref);
+  };
   const parts = slots.map((slot) => {
     const fitted = uniform?.[slot];
-    if (fitted) return acquireModelMedia(fitted);
+    if (fitted) return acquirePart(fitted);
     // The fitted cut omits hardware or sleeves covered by the equipped item.
     if (variant?.hair === "academy" && slot === "tactical-cuirass")
-      return acquireModelMedia(references[detail].female.variants.academyCollar);
+      return acquirePart(references[detail].female.variants.academyCollar);
     if (slot === "pants" && (slots.includes("belt") || slots.includes("sash")))
-      return acquireModelMedia(refs.variants.belt);
+      return acquirePart(refs.variants.belt);
     if (slot === "pants" && slots.some(coversThighs))
-      return acquireModelMedia(refs.variants.legarmour);
+      return acquirePart(refs.variants.legarmour);
     if (slots.includes("scarf")) {
       const collar = refs.variants.collar;
       if (slot === "shirt" && "shirt" in collar)
-        return acquireModelMedia(armoured ? collar.shortSleeves : collar.shirt);
+        return acquirePart(armoured ? collar.shortSleeves : collar.shirt);
       if (slot === "kitsune-armor" || slot === "plate" || slot === "leather")
-        return acquireModelMedia(collar[slot]);
+        return acquirePart(collar[slot]);
     }
     if (slot === "shirt" && armoured && "armarmour" in refs.variants)
-      return acquireModelMedia(refs.variants.armarmour);
-    return acquireModelMedia(refs[slot]);
+      return acquirePart(refs.variants.armarmour);
+    return acquirePart(refs[slot]);
   });
   const swordLocks =
     body === "female" &&
@@ -359,7 +373,7 @@ const loadFittedLook = async (
           file = references[detail].male.variants.hair.staffCloak;
       } else file = references[detail].female.variants.hair[drape];
     }
-    return [{ style, lease: acquireModelMedia(file) }];
+    return [{ style, lease: acquirePart(file) }];
   });
   // The courier helm includes its own jaw guard. Keep the mask in the loadout
   // for stance selection without drawing a second surface under the visor.
@@ -371,7 +385,7 @@ const loadFittedLook = async (
     drape === "academy"
       ? []
       : (equipmentSlots?.map((choice) =>
-          acquireFittedAttachment(choice, body, detail, variant),
+          acquireFittedAttachment(choice, body, detail, variant, acquirePart),
         ) ?? []);
   // The thrown blade and its waist holster share one model file and dye channels.
   const dagger = attachments?.find(
@@ -379,7 +393,13 @@ const loadFittedLook = async (
   );
   if (dagger?.profile === "dagger" && dagger.socket === "Hips")
     props.push(
-      acquireFittedAttachment({ ...dagger, socket: "WaistStow" }, body, detail),
+      acquireFittedAttachment(
+        { ...dagger, socket: "WaistStow" },
+        body,
+        detail,
+        variant,
+        acquirePart,
+      ),
     );
   const strips = marks?.map((mark) => acquireFittedMark(body, mark)) ?? [];
   const carried: ReturnType<typeof fittedAttachmentMesh>[] = [];
@@ -2244,6 +2264,7 @@ const loadFittedLook = async (
       }
     }
     return {
+      canRefine,
       asset,
       skin,
       hair,
@@ -2551,13 +2572,38 @@ export const createFittedLook = async (
     // Only queue reductions for gear still attached after the swap.
     silhouette.update(scene, fittedSilhouetteHeight(detail, height));
   };
-  const change = async (target: CharacterModelDetail, controller: AbortController) => {
+  // A full outfit stays visible during a close-up download. Once loaded, its
+  // index cuts cover the entire full band, even if the camera pulls back.
+  const updateDetail = () => {
+    if (pending || (retryAfter && performance.now() < retryAfter)) return;
+    const closeUp = desired === detail;
+    if (
+      closeUp &&
+      (!visible.canRefine || !Number.isFinite(height) || height <= CLOSE_UP_PIXELS)
+    )
+      return;
+    pending = new AbortController();
+    void change(desired, pending, closeUp);
+  };
+  const change = async (
+    target: CharacterModelDetail,
+    controller: AbortController,
+    closeUp: boolean,
+  ) => {
     try {
-      const next = await loadFittedLook(look, target, controller.signal, height, false);
+      const next = await loadFittedLook(
+        look,
+        target,
+        controller.signal,
+        height,
+        false,
+        closeUp,
+      );
       if (disposed || controller.signal.aborted) {
         next.release();
         return;
       }
+      retryAfter = 0;
       replace(next, target);
       invalidate?.();
     } catch (error) {
@@ -2566,7 +2612,10 @@ export const createFittedLook = async (
         onError?.(error);
       }
     } finally {
-      if (pending === controller) pending = undefined;
+      if (pending === controller) {
+        pending = undefined;
+        if (!disposed && !closeUp && target === "full" && !retryAfter) updateDetail();
+      }
     }
   };
   return {
@@ -2750,6 +2799,7 @@ export const createFittedLook = async (
       desired = target;
       retryAfter = 0;
       replace(next, target, outfit, pixels);
+      updateDetail();
     },
     currentDetail: () => detail,
     setDetail: (next: CharacterModelDetail, pixels = height) => {
@@ -2763,10 +2813,7 @@ export const createFittedLook = async (
         pending = undefined;
         retryAfter = 0;
       }
-      if (next === detail || pending || (retryAfter && performance.now() < retryAfter))
-        return;
-      pending = new AbortController();
-      void change(next, pending);
+      if (next !== detail || visible.canRefine) updateDetail();
     },
     dispose: () => {
       if (disposed) return;

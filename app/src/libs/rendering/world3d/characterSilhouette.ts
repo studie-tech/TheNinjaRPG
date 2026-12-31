@@ -162,10 +162,15 @@ export const setSilhouetteIndexCount = (
   storeView(geometry, 1, variants, cut);
 };
 
-// Full outfits keep one vertex layout. Each gear primitive can supply two
+// Full outfits keep one vertex layout. Each gear primitive can supply
 // index cuts baked against its own extent and a subpixel projection error.
 // The band names include the hysteresis margin, in projected actor pixels.
+/** Projected body height where the full outfit can first reveal finer geometry. */
+export const CLOSE_UP_PIXELS = 504;
+type GearBand = 2 | 3 | 4;
 const gearViews: ViewCache = new WeakMap();
+const hasGearCuts = ({ userData }: BufferGeometry) =>
+  userData.gear280 || userData.gear520 || userData.gear1000;
 const garmentParts = new WeakMap<BufferGeometry, readonly BufferGeometry[]>();
 
 /** Preserve the offsets of intact garment primitives in the shared body draw. */
@@ -173,14 +178,14 @@ export const registerGearParts = (
   body: BufferGeometry,
   parts: readonly BufferGeometry[],
 ) => {
-  if (parts.some((part) => part.userData.gear280 || part.userData.gear520))
-    garmentParts.set(body, parts);
+  if (parts.some(hasGearCuts)) garmentParts.set(body, parts);
 };
 
 // Each packed triangle occupies six bytes, or eight unpadded base64 characters.
 // Check local vertex bounds before applying offsets into a merged body.
 const gearIndices = (part: BufferGeometry, key: string) => {
-  const packed: unknown = part.userData[key];
+  const packed: unknown =
+    part.userData[key] ?? (key === "gear280" ? part.userData.gear520 : undefined);
   if (
     !part.index ||
     typeof packed !== "string" ||
@@ -206,11 +211,16 @@ const gearIndices = (part: BufferGeometry, key: string) => {
   }
 };
 
-const gearView = (source: BufferGeometry, level: 2 | 3) => {
+const gearView = (source: BufferGeometry, level: GearBand) => {
   const cached = gearViews.get(source)?.get(level);
   if (cached) return cached;
-  const key = level === 2 ? "gear280" : "gear520";
+  const key = level === 2 ? "gear280" : level === 3 ? "gear520" : "gear1000";
   const parts = garmentParts.get(source);
+  if (
+    level === 4 &&
+    !(parts ? parts.some((part) => part.userData.gear1000) : source.userData.gear1000)
+  )
+    return source;
   if (!parts)
     return storeView(
       source,
@@ -243,22 +253,20 @@ const gearView = (source: BufferGeometry, level: 2 | 3) => {
 export const bindGearDetail = (meshes: readonly Mesh[]) => {
   const parts = meshes.flatMap((mesh) => {
     const source: BufferGeometry = mesh.geometry;
-    return garmentParts.has(source) ||
-      source.userData.gear280 ||
-      source.userData.gear520
-      ? [{ mesh, source }]
-      : [];
+    return garmentParts.has(source) || hasGearCuts(source) ? [{ mesh, source }] : [];
   });
   if (!parts.length) return;
-  let level: 2 | 3 | undefined;
+  let level: GearBand | undefined;
   return (pixels: number) => {
     const next = !(pixels > 0)
       ? undefined
       : pixels <= (level === 2 ? 280 : 264)
         ? 2
-        : pixels <= (level === undefined ? 504 : 520)
+        : pixels <= (level === 2 || level === 3 ? 520 : CLOSE_UP_PIXELS)
           ? 3
-          : undefined;
+          : pixels <= (level === undefined ? 960 : 1000)
+            ? 4
+            : undefined;
     if (next === level) return;
     level = next;
     for (const { mesh, source } of parts)
@@ -408,7 +416,7 @@ export const prepareCreatureSilhouette = (root: Object3D) => {
 };
 
 const originals = new WeakMap<BufferGeometry, BufferGeometry>();
-type ViewCache = WeakMap<BufferGeometry, Map<Level, BufferGeometry>>;
+type ViewCache = WeakMap<BufferGeometry, Map<Level | GearBand, BufferGeometry>>;
 const variants: ViewCache = new WeakMap();
 const hairVariants: ViewCache = new WeakMap();
 // A combat actor can share the fitted mesh and walking clip with a traveller.
@@ -1112,13 +1120,13 @@ const compactCut = (input: SilhouetteInput, cut: Cut) =>
 
 const storeView = (
   source: BufferGeometry,
-  level: Level,
+  level: Level | GearBand,
   cache: ViewCache,
   cut: Cut,
 ) => {
   let views = cache.get(source);
   if (!views) {
-    const owned = new Map<Level, BufferGeometry>();
+    const owned = new Map<Level | GearBand, BufferGeometry>();
     cache.set(source, owned);
     views = owned;
     const dispose = () => {

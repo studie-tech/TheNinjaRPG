@@ -1421,6 +1421,30 @@ const gearPanel = () => {
   return part;
 };
 
+it("keeps the intermediate close-up cut stable while zooming near a dialogue boundary", () => {
+  const source = gearPanel();
+  source.userData.gear520 = "AAABAAIA";
+  source.userData.gear1000 = "AAABAAIAAgADAAQA";
+  const mesh = new Mesh(source);
+  const zoom = bindGearDetail([mesh]);
+  zoom?.(220);
+  expect(mesh.geometry.index?.count).toBe(3);
+  zoom?.(750);
+  const close = mesh.geometry;
+  expect(close.index?.count).toBe(6);
+  zoom?.(1000);
+  expect(mesh.geometry).toBe(close);
+  zoom?.(1001);
+  expect(mesh.geometry).toBe(source);
+  zoom?.(970);
+  expect(mesh.geometry).toBe(source);
+  zoom?.(950);
+  expect(mesh.geometry).toBe(close);
+  zoom?.(501);
+  expect(mesh.geometry.index?.count).toBe(3);
+  source.dispose();
+});
+
 it("shares gear cuts without switching other actors or their contact surface", () => {
   const source = gearPanel();
   source.userData.gear280 = "AAABAAIA";

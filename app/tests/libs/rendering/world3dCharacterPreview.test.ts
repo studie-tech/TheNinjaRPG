@@ -169,6 +169,7 @@ it("frames shared 30 Hz keys once and preserves an off-grid release", async () =
     ...f.actor,
     clip,
     skeleton: new Skeleton(f.actor.skeleton.bones),
+    setProjection: vi.fn(),
     sampleGarment: (time, framing) => {
       if (framing) sampled.push(time ?? -1);
     },
@@ -498,6 +499,25 @@ it("fits tall hair once and keeps face magnification stable through turns", asyn
   expect(f.game.fit).toHaveBeenCalledTimes(1);
 });
 
+it("updates the projected height of a head crop without reloading the same outfit", async () => {
+  const f = await fixture();
+  f.game.detail = worldDetails("high", {});
+  f.width(180);
+  const setProjection = vi.fn();
+  const portrait = vi.spyOn(fitted, "loadFittedPortrait").mockResolvedValue({
+    ...f.actor,
+    skeleton: new Skeleton(f.actor.skeleton.bones),
+    sampleGarment: vi.fn(),
+    setProjection,
+  });
+  await f.scene.show(resolveSpriteAppearance({ gender: "Female" }), "walk", "head");
+  expect(setProjection).toHaveBeenLastCalledWith((180 * 1.25) / 0.315);
+  f.width(320);
+  f.game.setOnChange.mock.lastCall?.[0]();
+  expect(setProjection).toHaveBeenLastCalledWith((320 * 1.25) / 0.315);
+  expect(portrait).toHaveBeenCalledTimes(1);
+});
+
 it("loads an equipped walk portrait on the same fitted rig with the device cap", async () => {
   const f = await fixture();
   f.game.detail = worldDetails("low", {});
@@ -505,6 +525,7 @@ it("loads an equipped walk portrait on the same fitted rig with the device cap",
   const portrait = vi.spyOn(fitted, "loadFittedPortrait").mockResolvedValue({
     ...f.actor,
     skeleton: new Skeleton(f.actor.skeleton.bones),
+    setProjection: vi.fn(),
     sampleGarment: vi.fn(),
   });
   const appearance = resolveSpriteAppearance({ gender: "Female" });
@@ -542,6 +563,7 @@ it.each([
         ...f.actor,
         clip: new AnimationClip(name, 1.9, []),
         skeleton: new Skeleton(f.actor.skeleton.bones),
+        setProjection: vi.fn(),
         sampleGarment: vi.fn(),
         dispose,
       })

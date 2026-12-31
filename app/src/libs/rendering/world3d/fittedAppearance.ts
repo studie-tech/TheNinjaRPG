@@ -786,6 +786,7 @@ export const loadFittedPortrait = async (
   detail: CharacterModelDetail,
   signal: AbortSignal,
   sources?: CharacterModelSources,
+  invalidate?: () => void,
 ) => {
   // Fall previews use the same belt and release paths as a stowed fighter.
   const beltDagger = animation === "die" && appearance.body === "male";
@@ -842,6 +843,7 @@ export const loadFittedPortrait = async (
     },
     detail,
     signal,
+    invalidate,
   );
   const clip = fitted.animations.find((item) => item.name === name);
   if (signal.aborted || !clip) {
@@ -863,6 +865,7 @@ export const loadFittedPortrait = async (
     root,
     clip,
     skeleton: fitted.skeleton,
+    setProjection: (pixels: number) => fitted.setDetail(detail, pixels),
     sampleGarment: (time = 0, framing = false) => {
       if (name === "Die") fitted.sampleGarment(time / clip.duration, "fall", "die");
       else

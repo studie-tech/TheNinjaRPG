@@ -54,13 +54,25 @@
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAzwy1JoZUC4muiGcQNzjfEndY5y1w20B8hTW",
           "sha256": "327117384e099949758f9c052df4cab3be48eb7c2f9d60c3cdf94f8124cd1bf3",
           "bytes": 113950,
-          "decodedBytes": 221240
+          "decodedBytes": 221240,
+          "closeUp": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzZfCN4emvaQu94EYJs8HpxVzofny6iPtbgCZ",
+            "sha256": "e0b8b68473b89b5a9ff6a75bb3826d219a97d45afbcb0aaad27bd12cd2873b8d",
+            "bytes": 299116,
+            "decodedBytes": 564560
+          }
         },
         "hair-short": {
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJg383O5rcU9cpECTimBdjaqbNn7vQsxGR1wLk",
           "sha256": "46d9f0c76180126a61860a843f39933d050c905932a005b1d6b3a2ec20e7550a",
           "bytes": 111170,
-          "decodedBytes": 232024
+          "decodedBytes": 232024,
+          "closeUp": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2yiUTTnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+            "sha256": "f401d5837eb2b4705ee6f9e3fddd1117e384fea6a726684ec251289d5ef9fdb0",
+            "bytes": 269821,
+            "decodedBytes": 542308
+          }
         },
         "hair-wavy": {
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcPPMOUSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
@@ -192,7 +204,13 @@
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunrnYB4CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
           "sha256": "756b32143797341be16ad070d323284348a50684dd6201f25c556ccd2cd9c8f6",
           "bytes": 111174,
-          "decodedBytes": 224800
+          "decodedBytes": 224800,
+          "closeUp": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyNP9Y8ukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+            "sha256": "1b490530417a54c9606560972d7e8866df36892c7c76b1e73a4612af37fe971d",
+            "bytes": 285526,
+            "decodedBytes": 564520
+          }
         },
         "hairstyle-94444cd664": {
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTXd0ger5IU29dZYJPoOKSh5vmlqatMub3Eig",
@@ -451,7 +469,13 @@
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2P2qrynMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
             "sha256": "2e4e2f863313db081c910704c34ba5b4655172967f413fd1e60d7ccf7dc4d494",
             "bytes": 49795,
-            "decodedBytes": 65056
+            "decodedBytes": 65056,
+            "closeUp": {
+              "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmJjLEhHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+              "sha256": "beec5852b46ffbcc4c765fa1da180788385ddacc170a270908392f4bd0ca5c87",
+              "bytes": 75894,
+              "decodedBytes": 112076
+            }
           },
           "tunic-26461ceca3": {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TAmjgrYldRWJcD6vE10SjNsXHeA9pVMfQiz",
@@ -463,7 +487,13 @@
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXpmosCqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv",
             "sha256": "97ac9caee5eee0060f85622ea78ab6aa23b210ecbde8bbf1686d05b29ab2bbc8",
             "bytes": 17923,
-            "decodedBytes": 43588
+            "decodedBytes": 43588,
+            "closeUp": {
+              "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ00BSIpgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+              "sha256": "d17fbef981f4b9ea414e6077ae7a950c8e38556e8fdc4d8c23957d6d4e961f6e",
+              "bytes": 39966,
+              "decodedBytes": 92764
+            }
           }
         }
       },
@@ -1278,13 +1308,25 @@
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUanCzrILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
           "sha256": "33489f1908c0316a3cce3e926169eaf22300ccfe852498a082cd7cb304701704",
           "bytes": 149509,
-          "decodedBytes": 292732
+          "decodedBytes": 292732,
+          "closeUp": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCBcHhb26OYrIJuNP1pvSyz29edFtKbngjRcA",
+            "sha256": "0b40fec5d199ebf22ed10703ef9944fb446e575d2606c8313558243cec3ba17a",
+            "bytes": 384076,
+            "decodedBytes": 732904
+          }
         },
         "hair-short": {
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHtJnhVQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
           "sha256": "faacfea10b02477d349c30e44bcbcc60dd746dcdd82d9780e0c03da4c24dc6db",
           "bytes": 84669,
-          "decodedBytes": 174324
+          "decodedBytes": 174324,
+          "closeUp": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn0xayfmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+            "sha256": "2957b2672355da2bb8ab02e41f2aba45fe0a8ce1f5069b60b946dc4462ebfae5",
+            "bytes": 250651,
+            "decodedBytes": 494524
+          }
         },
         "hair-wavy": {
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qRZbCI797jl4ubX8xrRqTZasyMp2WA5eLGU",
@@ -1416,7 +1458,13 @@
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxEThGnUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
           "sha256": "d857b0efc888f4960f11c24d8037f34d9662a1858b6a0f6ee5f39864678f2e23",
           "bytes": 110683,
-          "decodedBytes": 225424
+          "decodedBytes": 225424,
+          "closeUp": {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRwrEtA0udmODoNtpa0FMcwI4k2Eq7nJhyvjl",
+            "sha256": "48bc840f7619a9ec9a51212ccdacb48027cd8ca0189d60fa8a715f9bf8dec7d3",
+            "bytes": 305652,
+            "decodedBytes": 604276
+          }
         },
         "hairstyle-94444cd664": {
           "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlt4aQsjhzBPya1rwfCIqOTU0cV5xgsMeo3u",
@@ -1691,7 +1739,13 @@
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVRetVY7F2veAXohUuE59nTQHRJIYjtiG18aF",
             "sha256": "d90c110b0085bfb37ee1fb90e774bcb31a362f1e1d9e2f4dfa585edc45b2e09e",
             "bytes": 275365,
-            "decodedBytes": 453032
+            "decodedBytes": 453032,
+            "closeUp": {
+              "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8ETcBikkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+              "sha256": "988239e072808b2fdc8391450d1cbcab9110401145040f8292b7cfd5eb91a6d1",
+              "bytes": 399675,
+              "decodedBytes": 706452
+            }
           }
         },
         "academyCollar": {

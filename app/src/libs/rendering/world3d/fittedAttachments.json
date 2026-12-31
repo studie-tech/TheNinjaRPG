@@ -7445,7 +7445,13 @@
         "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVYmMndF2veAXohUuE59nTQHRJIYjtiG18aF4",
         "sha256": "5aa234e254a56a3d5ffad2114b03b156732618b0cd55beb3e88467ae18bd9e96",
         "bytes": 7450,
-        "decodedBytes": 12716
+        "decodedBytes": 12716,
+        "closeUp": {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmELb7BHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+          "sha256": "f5a074e4d23f7e9e8c0d3ccc8f4ac444decd9ab592d55258edb6d41006d144bd",
+          "bytes": 22881,
+          "decodedBytes": 41068
+        }
       },
       "medium": {
         "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0kbTLAgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
@@ -7805,7 +7811,13 @@
         "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1KTDw16bo95WClq4K0wxZUmJcvThgdVenO3P",
         "sha256": "8c6c6781bfec8d16c2cf2616469d0cdf29855dba4bc13180e82f13816162b7ee",
         "bytes": 20549,
-        "decodedBytes": 40344
+        "decodedBytes": 40344,
+        "closeUp": {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxXphcnUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+          "sha256": "84140797ea6f8baaf2b1e413cf831fde8e48badd56c000a82f8b3e76c3137ef4",
+          "bytes": 55917,
+          "decodedBytes": 104764
+        }
       },
       "medium": {
         "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCMqsrO26OYrIJuNP1pvSyz29edFtKbngjRcA",

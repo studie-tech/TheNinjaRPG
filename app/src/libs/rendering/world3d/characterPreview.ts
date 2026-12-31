@@ -39,7 +39,10 @@ import type {
 type PreviewActor = Pick<
   Awaited<ReturnType<typeof loadCharacterModelAppearance>>,
   "root" | "clip" | "skeleton" | "dispose"
-> & { sampleGarment?: (time?: number, framing?: boolean) => void };
+> & {
+  setProjection?: (pixels: number) => void;
+  sampleGarment?: (time?: number, framing?: boolean) => void;
+};
 
 /** An on-demand portrait keeps the visible actor until its replacement has finished loading. */
 export const createCharacterModelPreviewScene = async (options: {
@@ -210,16 +213,13 @@ export const createCharacterModelPreviewScene = async (options: {
   options.signal.addEventListener("abort", dispose, { once: true });
   // Portraits use a 4:5 canvas. A head crop occupies 31.5% of standing
   // height, so size its mesh by the equivalent full-body projection.
+  const projectedHeight = (focus: Selection["focus"]) =>
+    (options.mount.clientWidth * 1.25 * game.modelPixelRatio) /
+    (focus === "head" ? 0.315 : 1);
   const projectedDetail = (
     focus: Selection["focus"],
     previous?: CharacterModelDetail,
-  ) =>
-    characterModelDetail(
-      (options.mount.clientWidth * 1.25 * game.modelPixelRatio) /
-        (focus === "head" ? 0.315 : 1),
-      previous,
-      game.detail.models,
-    );
+  ) => characterModelDetail(projectedHeight(focus), previous, game.detail.models);
   const load = async (target: Selection, changingDetail = false) => {
     const { appearance, animation, focus } = target;
     // Keep an initial show() promise alive if a new size or device limit
@@ -249,6 +249,7 @@ export const createCharacterModelPreviewScene = async (options: {
               detail,
               controller.signal,
               options.sources,
+              invalidate,
             );
           } catch (error) {
             if (controller.signal.aborted) continue;
@@ -324,6 +325,7 @@ export const createCharacterModelPreviewScene = async (options: {
           framing: new Map([[inspection?.direction ?? direction, bounds]]),
         };
         candidate = undefined;
+        actor.setProjection?.(projectedHeight(focus));
         if (!changingDetail) elapsed = 0;
         invalidate();
         // Standing borrows the first idle pose, with no timeline of its own.
@@ -346,6 +348,8 @@ export const createCharacterModelPreviewScene = async (options: {
     game.setShadows(effects.shadows);
     if (selection) {
       const detail = projectedDetail(selection.focus, selection.detail);
+      if (shown?.detail === detail)
+        shown.actor.setProjection?.(projectedHeight(selection.focus));
       if (selection.detail !== detail) {
         selection.detail = detail;
         if (pending) pending.abort();

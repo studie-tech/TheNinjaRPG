@@ -860,6 +860,7 @@ export const acquireFittedAttachment = (
   body: CharacterBody,
   detail: CharacterModelDetail,
   variant?: FittedOutfitVariant,
+  acquire = acquireModelMedia,
 ) => {
   const item = items[choice.profile];
   const media =
@@ -875,9 +876,7 @@ export const acquireFittedAttachment = (
       choice.socket === "WaistStow")
       ? item.stowedName
       : item.name;
-  const lease = acquireModelMedia(
-    "male" in media ? media[body][detail] : media[detail],
-  );
+  const lease = acquire("male" in media ? media[body][detail] : media[detail]);
   return {
     release: lease.release,
     resource: lease.resource.then((asset) => ({
