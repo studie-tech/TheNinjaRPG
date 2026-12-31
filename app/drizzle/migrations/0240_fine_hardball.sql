@@ -3027,11 +3027,15 @@ SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT
 WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
   AND asset.`characterManifest` = source.previousManifest;
 
--- Training clothing and a hair palette preserve staff-owned definitions.
+-- Training outfits, props and companions preserve staff-owned definitions.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('crossed-training-tunic', 'Crossed training tunic', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunnGzYsCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6qLbyQDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH","sha256":"9a34c317f134af719b8f18117031b3132152a5dcf9b11cb87eee0ee27faebc54","bytes":1949,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('loose-training-trousers', 'Loose training trousers', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHEhMtvQvYURJhgs76VZtf9wxpMa13Cq0iOnr', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJelMED0yV3OvUJQExAi0bGoIZDF74LqSnHRdp","sha256":"d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","bytes":1576,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
 
 UPDATE `GameAsset` AS asset JOIN (
+SELECT 'training-dummy' AS id, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdid1QLP62PI3ciLaYzgVX8FopBADxSrGmvQl","sha256":"759c2517999413c4efddf4ad7a483d0b2b77adf0ebd844df4d8a29146116aefe","bytes":3151,"category":"body","format":"model"}' AS JSON) AS previousManifest, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn6gngCmojJ0EqeDCvBrNmZaXVdY97gSpOWiA","sha256":"70eb73edf7d6d8295b0dcb09593d0e6dd4726f8402dd1b8e5d4fde6abf61583f","bytes":3061,"category":"body","format":"model"}' AS JSON) AS nextManifest
+UNION ALL
+SELECT 'sad-puppy' AS id, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgzOHrrcU9cpECTimBdjaqbNn7vQsxGR1wLk4","sha256":"b25c7fd8600b376f109fa37a7a51a8423810be4bbc20ced99acc33de48d10934","bytes":2030,"category":"body","format":"model"}' AS JSON) AS previousManifest, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEs1BxdLfKL5D7TAFe29bymSaPCIQ846MdzGg","sha256":"f8afb6566579142b3d0a08e4cece264f67f97272bdb5746780cc8b81682fa2e2","bytes":2043,"category":"body","format":"model"}' AS JSON) AS nextManifest
+UNION ALL
 SELECT 'hair-low-spikes' AS id, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnVrlzgmojJ0EqeDCvBrNmZaXVdY97gSpOWiA","sha256":"01ee4124cd4d5e0e8b401df6ff591d62875d2e09fb2c9f6907963f1315248035","bytes":1276,"category":"hair","format":"model"}' AS JSON) AS previousManifest, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJniG5tImojJ0EqeDCvBrNmZaXVdY97gSpOWiA","sha256":"c9b3717adc361508fb77c4121695d48807cece3493125129b2571cac57272602","bytes":1294,"category":"hair","format":"model"}' AS JSON) AS nextManifest
 ) AS source ON BINARY asset.`id` = BINARY source.id
 SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
