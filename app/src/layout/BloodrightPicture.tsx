@@ -172,7 +172,7 @@ const FramedPicture: React.FC<BloodrightPictureProps & { frame: BloodrightFrame 
       />
       <h3
         title={bloodline.name}
-        className="bloodright-title absolute top-18 left-14.75 line-clamp-2 w-205 -translate-y-1/2 text-balance wrap-anywhere"
+        className="bloodright-title absolute top-18 left-14.75 line-clamp-2 w-205 -translate-y-1/2 leading-tight text-balance wrap-anywhere"
         style={
           // A long name takes two smaller lines.
           bloodline.name.length > 18
@@ -358,7 +358,7 @@ const OptionCard: React.FC<
     >
       <h4
         title={option.name}
-        className="absolute inset-x-14 top-22 -translate-y-1/2 truncate font-extrabold"
+        className="absolute inset-x-14 top-22 -translate-y-1/2 truncate leading-tight font-extrabold"
         style={fitText(option.name, 26, width, 16)}
       >
         {option.name}
@@ -370,7 +370,7 @@ const OptionCard: React.FC<
         <span className="relative h-20 w-20 shrink-0">
           <JutsuIcon option={option} />
         </span>
-        <span className="truncate" title={option.jutsu?.name}>
+        <span className="truncate leading-tight" title={option.jutsu?.name}>
           {option.jutsu?.name}
         </span>
       </p>
@@ -492,14 +492,26 @@ const ActiveList: React.FC<{
               isWide ? "h-19" : "h-29.25",
             )}
           >
-            <span className="mr-auto min-w-0 truncate font-bold" title={option.name}>
+            <span
+              className="mr-auto min-w-0 truncate leading-tight font-bold"
+              title={option.name}
+            >
               {option.name}
             </span>
             {gain ? (
               <>
                 {!isWide && (
                   <span
-                    className="min-w-0 truncate text-[calc(12.7*var(--spacing))] text-(--bloodright-muted)"
+                    className="min-w-0 truncate leading-tight text-(--bloodright-muted)"
+                    style={fitText(
+                      gain.label,
+                      12.7,
+                      // The room the name and the amount leave, so both stay whole.
+                      Math.max(
+                        120,
+                        310 - option.name.length * 9 - gain.amount.length * 12,
+                      ),
+                    )}
                     title={gain.label}
                   >
                     {gain.label}
