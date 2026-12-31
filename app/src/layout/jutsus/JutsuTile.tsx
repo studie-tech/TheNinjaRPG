@@ -57,7 +57,7 @@ export function JutsuTile({
     owned?.equipped && "equipped",
     lock && `cannot be used now: ${lock.warning}`,
     trainingNote,
-    sign && (sign === "up" ? "gets stronger" : "stays the same"),
+    sign && (sign === "up" ? "gets stronger" : "does not get stronger"),
   ];
   return (
     // On touch a long press drags.
@@ -110,13 +110,22 @@ export function JutsuTile({
             </span>
           )}
         </span>
-        <span className="text-scaled-13/16 mt-[6px] line-clamp-2 font-bold break-words">
+        <span
+          className={cn(
+            "text-scaled-13/16 mt-[6px] line-clamp-2 font-bold break-words",
+            LONG_WORD.test(jutsu.name) &&
+              "@max-[600px]:text-scaled-11/16 @max-[600px]:tracking-tight",
+          )}
+        >
           {jutsu.name}
         </span>
       </button>
     </TileMenu>
   );
 }
+
+/** A word that would break in the middle at the usual size, on a phone with four in a row. */
+const LONG_WORD = /[\p{L}']{11,}/u;
 
 /** The gold of the highest level a jutsu can reach. */
 const MAX_LEVEL = "bg-linear-to-br from-amber-200 to-amber-500 text-amber-950";

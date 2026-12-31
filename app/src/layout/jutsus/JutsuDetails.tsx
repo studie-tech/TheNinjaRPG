@@ -26,7 +26,7 @@ import type { JutsuActions } from "@/hooks/useJutsuActions";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
-import { FeedbackAlert } from "@/layout/FeedbackAlert";
+import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import Image from "@/layout/Image";
 import { CardActionButton } from "@/layout/items/CardAction";
 import { SHEET_END, THIN_SCROLL } from "@/layout/items/controls";
@@ -35,6 +35,7 @@ import { JutsuEffects, JutsuUse } from "@/layout/jutsus/JutsuEffects";
 import { JutsuEquipButton } from "@/layout/jutsus/JutsuEquipButton";
 import { JutsuEvolveDialog } from "@/layout/jutsus/JutsuEvolveDialog";
 import { JutsuForgetDialog } from "@/layout/jutsus/JutsuForgetDialog";
+import { JutsuNotices } from "@/layout/jutsus/JutsuNotices";
 import {
   JutsuRemoveReskinDialog,
   JutsuReskinDialog,
@@ -54,17 +55,14 @@ import {
   getJutsuDetailRows,
   getJutsuEffectFacts,
   getJutsuKind,
+  getJutsuTrainingGain,
 } from "@/libs/jutsuDetails";
-import {
-  getJutsuMaxLevel,
-  getJutsuXpToLevel,
-  isJutsuImprovedByTraining,
-} from "@/libs/jutsuProgression";
+import { getJutsuMaxLevel, getJutsuXpToLevel } from "@/libs/jutsuProgression";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { canGiveJutsuLevels } from "@/libs/jutsuTransfer";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
-import { isFocusLost } from "@/utils/dom";
+import { getScrollBehavior, isFocusLost } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
 import {
   canChangeContent,
@@ -84,6 +82,7 @@ export function JutsuDetails({
   jutsu,
   userJutsu,
   offer,
+  refusal,
   training,
   trainButtonId,
   userJutsus,
@@ -123,6 +122,7 @@ export function JutsuDetails({
   }, [hasReskin, headingRef]);
 
   const [isBarAsked, setIsBarAsked] = useState(false);
+  const [hasBarOpened, setHasBarOpened] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
   const trainRef = useRef<HTMLButtonElement>(null);
@@ -132,7 +132,11 @@ export function JutsuDetails({
   const canOpenBar = offer.isOffered && !isOnlyTraining;
   const isBarOpen = isBarAsked && canOpenBar;
   if (isBarAsked && !canOpenBar) setIsBarAsked(false);
+  // Its buttons and those under it lie in one place, and its opener closes it as well. Only
+  // the bar's coming and going counts, not that of another jutsu.
+  const barGuard = useSecondPressGuard(isBarOpen, hasBarOpened);
   const toggleBar = () => {
+    setHasBarOpened(true);
     offer.setLevels(1);
     setHasStarted(false);
     setIsBarAsked(!isBarOpen);
@@ -151,37 +155,27 @@ export function JutsuDetails({
       (trainRef.current ?? headingRef.current)?.focus({ preventScroll: true });
   }, [isBarOpen, headingRef]);
 
-  const isTrainable = !!userJutsu && level < JUTSU_LEVEL_CAP;
+  // The first level is learned for what the jutsu does, every further one for more of it.
+  const isTrainable = userJutsu
+    ? level < JUTSU_LEVEL_CAP
+    : offer.isOffered && (offer.toLevel ?? 0) > 1;
+  const trainingGain = getJutsuTrainingGain(jutsu);
   const shownLevel = offer.isOffered && (isOnlyTraining || isBarOpen) ? to : null;
   const isBusy = loadout.isChanging;
   const { outcome } = training;
-  const trainingRefusal =
-    outcome && !outcome.success && outcome.jutsuId === jutsuId && outcome.message;
-  const refusal =
-    loadout.refusal?.change.jutsuId === jutsuId
-      ? loadout.refusal.message
-      : hasLoadout &&
-        isLoadoutUnavailable &&
-        "Your loadout could not be read. Reload the page.";
   const feedback = actions.evolved ?? actions.feedback;
-  // What is being trained is told with its price, where that is shown.
-  const messages = [
-    refusal,
-    !isBarOpen && !(isOnlyTraining && offer.isOffered) && trainingRefusal,
-  ].filter((message) => !!message);
-  const notices = (messages.length > 0 || feedback) && (
-    <div className="flex flex-col gap-[6px]">
-      {messages.map((message) => (
-        <p
-          key={message || ""}
-          role="alert"
-          className="text-destructive text-scaled-13/17 font-semibold dark:text-red-400"
-        >
-          {message}
-        </p>
-      ))}
-      {feedback && <FeedbackAlert feedback={feedback} foreground />}
-    </div>
+  const isLoadoutMissing = hasLoadout && isLoadoutUnavailable && !isBarOpen;
+  const hasNotices = !!refusal || isLoadoutMissing || !!feedback;
+  // One place at a time: the bar covers the foot.
+  const notices = (
+    <JutsuNotices
+      messages={[
+        refusal,
+        isLoadoutMissing && "Your loadout could not be read. Reload the page.",
+      ]}
+      feedback={feedback}
+      isOnDark={isBarOpen}
+    />
   );
   return (
     <>
@@ -224,6 +218,7 @@ export function JutsuDetails({
             >
               {canOpenBar && (
                 <Button
+                  {...barGuard}
                   ref={trainRef}
                   id={isBarOpen ? undefined : trainButtonId}
                   variant={isBarOpen ? "default" : "outline"}
@@ -252,9 +247,11 @@ export function JutsuDetails({
             {lock.warning}
           </Note>
         )}
-        {isTrainable && !isJutsuImprovedByTraining(jutsu) && (
+        {isTrainable && trainingGain !== "better" && (
           <Note icon={TriangleAlert} title="Training won't make it stronger">
-            It is the same at every level.
+            {trainingGain === "same"
+              ? "It is the same at every level."
+              : "Higher levels only make its drawback stronger."}
           </Note>
         )}
 
@@ -280,14 +277,13 @@ export function JutsuDetails({
       </p>
 
       {isOnlyTraining ? (
-        (offer.isOffered || notices) && (
+        (offer.isOffered || hasNotices) && (
           <div className={FOOT}>
             {notices}
             {offer.isOffered && (
               <JutsuTrainingFoot
                 id={trainButtonId}
                 offer={offer}
-                refusal={trainingRefusal}
                 headingRef={headingRef}
               />
             )}
@@ -296,11 +292,12 @@ export function JutsuDetails({
       ) : (
         <div className="grid shrink-0 overflow-hidden">
           <div
+            {...barGuard}
             inert={isBarOpen}
             aria-hidden={isBarOpen}
             className={cn(FOOT, "[grid-area:1/1]", isBarOpen && "invisible")}
           >
-            {notices}
+            {!isBarOpen && notices}
             <fieldset aria-label="Actions" className={ACTION_ROW}>
               {hasLoadout && userJutsu.equipped && canMove && (
                 <CardActionButton
@@ -385,9 +382,10 @@ export function JutsuDetails({
               htmlId={barId}
               id={trainButtonId}
               offer={offer}
-              refusal={trainingRefusal}
+              notices={isBarOpen && notices}
               headingRef={headingRef}
               isOpen={isBarOpen}
+              guard={barGuard}
               onClose={toggleBar}
               onStarted={() => {
                 setIsBarAsked(false);
@@ -525,6 +523,15 @@ function MoreAboutJutsu({
   onOpenChange: (isOpen: boolean) => void;
 }) {
   const contentId = useId();
+  const partRef = useRef<HTMLDivElement>(null);
+  // Unfolded by the player its first lines would stand below the fold. For the next jutsu it
+  // is unfolded already and stays where it is.
+  const wasOpen = useRef(isOpen);
+  useEffect(() => {
+    if (isOpen && !wasOpen.current)
+      partRef.current?.scrollIntoView({ behavior: getScrollBehavior() });
+    wasOpen.current = isOpen;
+  }, [isOpen]);
   const { data: bloodlines } = api.bloodline.getAllNames.useQuery(undefined, {
     enabled: isOpen && !!jutsu.bloodlineId,
   });
@@ -561,7 +568,7 @@ function MoreAboutJutsu({
   const eliteHours =
     (MAX_JUTSU_TRAIN_TIME_MS * ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER) / 3_600_000;
   return (
-    <div className="border-input/60 border-t pb-[6px]">
+    <div ref={partRef} className="border-input/60 border-t pb-[6px]">
       <button
         type="button"
         aria-expanded={isOpen}
@@ -604,7 +611,8 @@ function MoreAboutJutsu({
           {jutsu.requiredRank === "ELITE JONIN" && (
             <p className="text-muted-foreground">
               Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long
-              to train, up to {eliteHours} hours per level.
+              to train, up to {eliteHours} hours per level. Training Grounds cap: level{" "}
+              {JUTSU_LEVEL_CAP}.
             </p>
           )}
           <dl>
@@ -659,6 +667,8 @@ interface JutsuDetailsProps {
   userJutsu: UserJutsuWithRelations | undefined;
   /** What training it further takes. */
   offer: JutsuTrainingOffer;
+  /** Why the last action was refused, naming its jutsu if that is another one. */
+  refusal: string | null;
   training: JutsuTraining;
   /** What the lesson points at. */
   trainButtonId: string | undefined;

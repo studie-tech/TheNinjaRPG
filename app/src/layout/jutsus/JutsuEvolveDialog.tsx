@@ -55,6 +55,7 @@ export function JutsuEvolveDialog({
         />
       }
       isLoading={evolve.isPending}
+      guardsSecondPress
       onAccept={(event) => {
         event.preventDefault();
         if (!canEvolve) return;

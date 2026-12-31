@@ -5,6 +5,7 @@ import type React from "react";
 import { useEffect, useRef } from "react";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import { useJutsuDrag } from "@/hooks/useJutsuDrag";
+import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { resetSheetPull, useSheetPull } from "@/hooks/useSheetPull";
 import Image from "@/layout/Image";
 import { THIN_SCROLL } from "@/layout/items/controls";
@@ -14,8 +15,9 @@ import { cn } from "@/libs/shadui";
 /**
  * Where the loadout stands: the foot of a wide window, and in a narrow one a sheet over the
  * list's lower part. That one comes up when it is opened, and for as long as a jutsu is
- * dragged, when the list above it stays in reach; a pull down closes it. The loadout is there all the time, so a
- * drag has its places at once and a dialog opened from it outlives a turned phone.
+ * dragged, when the list above it stays in reach; a pull down closes it. The loadout is
+ * there all the time, so a drag has its places at once and a dialog opened from it outlives a
+ * turned phone.
  */
 export function JutsuLoadoutSheet({
   isNarrow,
@@ -40,6 +42,9 @@ export function JutsuLoadoutSheet({
     canPull: () => isNarrow && isOpen && !isDragging,
     onClose,
   });
+
+  // It comes up over the line that opens it, where a double tap would press a slot.
+  const secondPressGuard = useSecondPressGuard(isOpen, isNarrow);
 
   const wasOpenRef = useRef(false);
   useEffect(() => {
@@ -80,6 +85,7 @@ export function JutsuLoadoutSheet({
       <div
         ref={panelRef}
         {...pull}
+        {...secondPressGuard}
         {...(isOpen && { role: "dialog", "aria-label": "Loadout" })}
         tabIndex={isNarrow ? -1 : undefined}
         style={{ visibility: isShown ? undefined : "hidden" }}

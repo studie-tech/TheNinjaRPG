@@ -50,6 +50,10 @@ const refusing = (message: string) => () => ({ success: false, message });
 /** Whether something is told anywhere, or in one part of the window. */
 const isTold = (message: string, part = document.body) =>
   !!within(part).queryByText(message);
+/** Everything refused that is told, wherever that is. */
+const alerts = () =>
+  [...document.querySelectorAll("[role=alert]")].map(({ textContent }) => textContent);
+const alert = () => document.querySelector("[role=alert]")!;
 /** Which jutsu or control has the focus. */
 const focused = () => {
   const { dataset, tagName, ariaLabel } = document.activeElement as HTMLElement;
@@ -105,16 +109,161 @@ describe("what became of a change", () => {
     expect(isTold("Too many stuns")).toBe(false);
   });
 
-  it("keeps a refusal of another jutsu in the bar when details close", async () => {
-    answers["jutsu.arrangeLoadout"] = refusing("Too many stuns");
+  it.each([
+    ["equip", "Owned", "Equip", "jutsu.arrangeLoadout"],
+    ["training", "Train", /^Train to level/, "jutsu.startTraining"],
+  ] as const)(
+    "tells a late refusal (%s) in the open details, naming its jutsu at another one",
+    async (_case, mode, button, path) => {
+      server.user.money = 100_000;
+      server.rows = ["mend", "gale", "storm"].map((id) => owned(id));
+      server.jutsuIds = [];
+      server.favorites = [];
+      const answer = deferred<{ success: boolean; message: string }>();
+      answers[path] = () => answer.promise;
+      await show();
+      if (mode !== "Owned") press(mode);
+      const panel = await openTile("Mend");
+      fireEvent.click(
+        await waitFor(() => within(panel).getByRole("button", { name: button })),
+      );
+      await waitFor(() => expect(callsOf(path)).toHaveLength(1));
+      press("Next jutsu");
+      await act(async () => answer.resolve({ success: false, message: "Not now" }));
+      await waitFor(() => expect(alerts()).toEqual(["Mend: Not now"]));
+      expect(details("Gale")!.contains(alert())).toBe(true);
+      // It goes on with a player who steps quickly, until its own jutsu was left.
+      press("Next jutsu");
+      expect(!!details("Storm")).toBe(true);
+      expect(alerts()).toEqual(["Mend: Not now"]);
+      press("Next jutsu");
+      expect(!!details("Mend")).toBe(true);
+      expect(alerts()).toEqual(["Not now"]);
+      press("Next jutsu");
+      expect(alerts()).toEqual([]);
+    },
+  );
+
+  it("names a refused jutsu that is not learned", async () => {
+    server.user.money = 100_000;
+    server.catalogue = [[owned("spark").jutsu, owned("wave").jutsu]];
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.startTraining"] = () => answer.promise;
     await show();
-    await openTile("Mend");
-    fireEvent.contextMenu(tile("Gale"));
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Equip/ }));
-    await waitFor(() => within(bar()).getByText("Too many stuns"));
-    await flushRadixFocus();
+    press("To learn");
+    const spark = await openTile("Spark");
+    fireEvent.click(
+      await waitFor(() => within(spark).getByRole("button", { name: /^Learn, / })),
+    );
+    press("Next jutsu");
+    await act(async () => answer.resolve({ success: false, message: "Not now" }));
+    await waitFor(() => expect(alerts()).toEqual(["Spark: Not now"]));
+  });
+
+  it("does not repeat a refusal of another jutsu once the details close", async () => {
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.arrangeLoadout"] = () => answer.promise;
+    await show();
+    press("Equip", await openTile("Gale"));
+    press("Previous jutsu");
+    await act(async () => answer.resolve({ success: false, message: "Not now" }));
+    await waitFor(() => expect(alerts()).toEqual(["Gale: Not now"]));
     press("Close", details("Mend")!);
-    expect(within(bar()).getByText("Too many stuns")).toBeTruthy();
+    expect(alerts()).toEqual([]);
+    await openTile("Mend");
+    expect(alerts()).toEqual([]);
+  });
+
+  it("tells it at the loadout when the details were closed before", async () => {
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.arrangeLoadout"] = () => answer.promise;
+    await show();
+    press("Equip", await openTile("Gale"));
+    press("Close", details("Gale")!);
+    await act(async () => answer.resolve({ success: false, message: "Not now" }));
+    await waitFor(() => expect(isTold("Not now", bar())).toBe(true));
+    expect(alerts()).toEqual(["Not now"]);
+    // Opening a jutsu is going on from it.
+    await openTile("Mend");
+    expect(alerts()).toEqual([]);
+  });
+
+  it("stands on the Train bar while that covers the other buttons", async () => {
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.arrangeLoadout"] = () => answer.promise;
+    await show();
+    const panel = await openTile("Gale");
+    press("Equip", panel);
+    press("Train", panel);
+    await act(async () => answer.resolve({ success: false, message: "Not now" }));
+    await waitFor(() => expect(alerts()).toEqual(["Not now"]));
+    expect(alert().closest("[inert]") === null).toBe(true);
+    press("Cancel", panel);
+    expect(alerts()).toEqual(["Not now"]);
+    expect(alert().closest("[inert]") === null).toBe(true);
+  });
+
+  it("is told while the jutsu gone on to is still being read, and when that fails", async () => {
+    server.user.money = 100_000;
+    server.capacity = 5;
+    const storm = {
+      id: "wait-1",
+      jutsuId: "storm",
+      name: "Storm",
+      image: null,
+      reservedRyo: 1000,
+      level: 1,
+      durationSeconds: 3600,
+      startsAt: new Date(Date.now() + 3_600_000),
+      finishesAt: new Date(Date.now() + 7_200_000),
+    };
+    server.waiting = [storm];
+    const answer = deferred<{ success: boolean; message: string }>();
+    answers["jutsu.cancelQueuedTraining"] = () => answer.promise;
+    const read = deferred<void>();
+    answers["jutsu.get"] = () =>
+      read.promise.then(() => {
+        throw new Error("down");
+      });
+    await show();
+    press("Train");
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove Storm/ }));
+    press(/^Storm, level 1/);
+    expect(!!screen.getByText("Loading jutsu")).toBe(true);
+    await act(async () => answer.resolve({ success: false, message: "Not now" }));
+    await waitFor(() => expect(alerts()).toEqual(["Not now"]));
+    const dialog = document.querySelector("[data-jutsu-details]")!;
+    expect(dialog.contains(alert())).toBe(true);
+    await act(async () => read.resolve());
+    await waitFor(() => screen.getByText("This jutsu could not be loaded."));
+    expect(isTold("Not now", dialog as HTMLElement)).toBe(true);
+  });
+
+  it("stays silent at another jutsu when a training has started", async () => {
+    server.user.money = 100_000;
+    const answer = deferred<object>();
+    answers["jutsu.startTraining"] = () => answer.promise;
+    await show();
+    press("Train");
+    const gale = await openTile("Gale");
+    fireEvent.click(
+      await waitFor(() =>
+        within(gale).getByRole("button", { name: /^Train to level/ }),
+      ),
+    );
+    press("Next jutsu");
+    const message = "You started training: Gale";
+    await act(async () =>
+      answer.resolve({
+        success: true,
+        message,
+        userPatch: {},
+        data: { money: 1, questData: null },
+      }),
+    );
+    const open = document.querySelector<HTMLElement>("[data-jutsu-details]")!;
+    await waitFor(() => expect(screen.queryAllByText(message)).not.toEqual([]));
+    expect(isTold(message, open)).toBe(false);
   });
 
   it.each([

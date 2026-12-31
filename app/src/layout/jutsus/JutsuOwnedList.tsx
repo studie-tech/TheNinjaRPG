@@ -7,7 +7,7 @@ import { JutsuEmptyList, NoJutsuMatches } from "@/layout/jutsus/JutsuEmptyList";
 import { JutsuList } from "@/layout/jutsus/JutsuList";
 import { JutsuTile } from "@/layout/jutsus/JutsuTile";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
-import type { JutsuSection } from "@/libs/jutsuSections";
+import { getFoldedSectionKey, type JutsuSection } from "@/libs/jutsuSections";
 import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 
 /** The player's jutsu for the loadout; those that cannot be used now are folded away. */
@@ -46,15 +46,17 @@ export function JutsuOwnedList({
   hasEquippedMatch: boolean;
   onClear: () => void;
 }) {
+  const foldedKey = getFoldedSectionKey(sections);
   return (
     <JutsuList
       ref={ref}
       sections={notice ? [] : sections}
-      // Alone they are what a search or filter was after.
       fold={
-        sections.length > 1
-          ? { key: "unavailable", isOpen: isUnusableShown, onToggle: onUnusableToggle }
-          : undefined
+        foldedKey && {
+          key: foldedKey,
+          isOpen: isUnusableShown,
+          onToggle: onUnusableToggle,
+        }
       }
       isUpdating={isUpdating}
       renderTile={(row) => (

@@ -90,7 +90,8 @@ function EffectRow({ row, isFresh }: { row: JutsuEffectRow; isFresh: boolean }) 
                 {after !== undefined && (
                   <>
                     <b className="text-scaled-17/20 tabular-nums">{row.from}</b>
-                    {after} <Change change={row} isFresh={isFresh} />
+                    {after}{" "}
+                    <Change change={row} isFresh={isFresh} className="ml-[4px]" />
                   </>
                 )}
               </>

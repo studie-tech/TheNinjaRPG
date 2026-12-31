@@ -37,6 +37,7 @@ export function JutsuForgetDialog({
       proceed_label="Forget jutsu"
       proceed_loading_label="Forgetting"
       isLoading={forget.isPending}
+      guardsSecondPress
       onAccept={(event) => {
         event.preventDefault();
         forget.mutate({ id });

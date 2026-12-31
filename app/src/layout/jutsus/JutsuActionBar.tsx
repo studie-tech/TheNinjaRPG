@@ -15,9 +15,10 @@ import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 
 /**
- * The loadout, at the foot of a wide window and in the sheet of a narrow one: which one it is, how many places are taken and its
- * jutsu in their order, free places last, then what the loadout may hold of each kind. While
- * a place is being chosen the slots are the answers to the question in the first row.
+ * The loadout, at the foot of a wide window and in the sheet of a narrow one: which one it
+ * is, how many places are taken and its jutsu in their order, free places last, then what
+ * the loadout may hold of each kind. While a place is being chosen the slots are the answers
+ * to the question in the first row.
  */
 export function JutsuActionBar({
   equipped,
@@ -147,6 +148,7 @@ export function JutsuActionBar({
       <JutsuLimits
         loadout={loadout}
         pinned={pinnedLimit}
+        pointed={pointedLimit}
         onPin={setPinnedLimit}
         onPoint={setPointedLimit}
       />
