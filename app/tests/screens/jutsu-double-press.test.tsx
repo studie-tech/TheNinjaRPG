@@ -175,7 +175,8 @@ describe("the second half of a double press", () => {
     pressLater(button("Equip", await openTile("Gale")));
     const at = later();
     tap(slot("worn2"), { at });
-    tap(tile("Mend"), { at: at + 200 });
+    under = tile("Mend");
+    tap(under, { at: at + 200 });
     await waitFor(() => expect(callsOf("jutsu.arrangeLoadout")).toHaveLength(1));
     expect(!!details("Mend")).toBe(false);
   });
@@ -327,6 +328,28 @@ describe("the second half of a double press", () => {
     expect(!!details("Gale")).toBe(false);
   });
 
+  it("on a field with several values leaves its list open and chooses nothing", async () => {
+    await show();
+    pressLater(button("Filter"));
+    pressLater(button("More filters"));
+    for (const name of ["Effects", "Stat", "Jutsu Type", "Required Rank"]) {
+      const field = screen.getByRole("combobox", { name });
+      await doublePress(field, () => field, "touch");
+      expect(field.ariaExpanded).toBe("true");
+      pressLater(field);
+      // The list lies below the field, which a finger can miss the second time.
+      const at = later();
+      tap(field, { at });
+      under = field;
+      await settle();
+      tap(screen.getAllByRole("option")[0]!, { at: at + 200, y: 130 });
+      expect(field.ariaExpanded).toBe("true");
+      expect(field.textContent).toBe("Select options...");
+      pressLater(field);
+      await settle();
+    }
+  });
+
   it("with Enter does not go on where the window moves the focus by itself", async () => {
     fillBar();
     await show();
@@ -373,6 +396,44 @@ describe("quick presses that are meant", () => {
     expect(button(/^Start training: Train to level 8/)).toBeTruthy();
   });
 
+  /** Presses `first` and at once `second` beside it, while nothing covers the first one. */
+  const pressNeighbours = (first: Element, second: Element) => {
+    const at = later();
+    tap(first, { at });
+    under = first;
+    tap(second, { at: at + 100, x: 124 });
+  };
+
+  it("change a filter, and choose two values from one list", async () => {
+    await show();
+    pressLater(button("Filter"));
+    const filter = screen.getByRole("dialog", { name: "Filter" });
+    const genjutsu = button(/^Genjutsu/, filter);
+    const taijutsu = button(/^Taijutsu/, filter);
+    pressNeighbours(genjutsu, taijutsu);
+    expect(genjutsu.ariaPressed).toBe("false");
+    expect(taijutsu.ariaPressed).toBe("true");
+    pressLater(button("More filters"));
+    const field = screen.getByRole("combobox", { name: "Effects" });
+    pressLater(field);
+    await settle();
+    const [one, two] = screen.getAllByRole("option");
+    pressNeighbours(one!, two!);
+    expect(field.textContent).toContain(one!.textContent!);
+    expect(field.textContent).toContain(two!.textContent!);
+  });
+
+  it("go on to the next jutsu and back", async () => {
+    server.rows = ["mend", "gale", "storm", "wave"].map((id) => owned(id));
+    server.jutsuIds = [];
+    await show();
+    await openTile("Gale");
+    pressNeighbours(button("Next jutsu"), button("Previous jutsu"));
+    expect(!!details("Gale")).toBe(true);
+    pressNeighbours(button("Favorite"), button("Close"));
+    expect(!!details("Gale")).toBe(false);
+  });
+
   it("mark a limit and take the mark away again", async () => {
     server.limits = [
       { category: "damage", unrankedMaxEquipped: 5, rankedMaxEquipped: 5 },
@@ -389,7 +450,8 @@ describe("quick presses that are meant", () => {
     await show();
     const at = later();
     tap(button("Train"), { at });
-    tap(button("Owned"), { at: at + 100, x: 20 });
+    under = button("Train");
+    tap(button("Owned"), { at: at + 100, x: 80 });
     expect(button("Owned").ariaPressed ?? button("Owned").ariaSelected).toBe("true");
     const gale = await openTile("Gale");
     const closed = later();
