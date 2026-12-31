@@ -9,7 +9,6 @@ import {
   ReplaceStencilOp,
   Vector3,
 } from "three";
-import { SB_PROP_ART } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
@@ -29,6 +28,37 @@ import { insideTravelCell } from "@/libs/sector-map/footing";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { deferred } from "../../setup/deferred";
 import { compile } from "../../setup/standardShader";
+
+const campPropUrls = {
+  "hut-ground-wide":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmVt36oHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+  "hut-ground-tall":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTNvDnG5IU29dZYJPoOKSh5vmlqatMub3EigH",
+  "hut-desert-wide":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn4xbu2mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+  "hut-desert-tall":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzm1GDHemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+  "hut-snow-wide":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJU2ZZ6FILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+  "hut-snow-tall":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8OG4fwkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+  crate:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOGBEAOUVHevxIThUauQkGJEBY3D2cPqy8f5s",
+  "crates-wide":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJg32JbWwcU9cpECTimBdjaqbNn7vQsxGR1wLk",
+  "bush-ground":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJq72nJmdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+  "bush-snow":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJndIJt0mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+  "bush-desert":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtLDnYAUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+  pouch:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ61C1UvDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+  campfire:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnBe7egmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+  "lantern-post":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbPWJCSAtYUndMi56GkX19q0A4PzyeIloBrEa",
+};
 
 const ground = () =>
   createHexGrid(40, 4, 4, { x: 137, y: -93 }).map((tile) => {
@@ -192,14 +222,12 @@ describe("physical scenery layout", () => {
   it("resolves every static camp prop through its exact artwork identity", () => {
     const grid = ground(),
       tile = grid.toArray()[0]!;
-    const props = Object.entries(SB_PROP_ART).filter(
-      ([id]) => !id.startsWith("hound-"),
-    );
+    const props = Object.entries(campPropUrls);
     const result = worldSceneryLayout(
-      props.map(([id, art]) =>
+      props.map(([id, image]) =>
         description({
           id,
-          image: art.url,
+          image,
           frame: undefined,
           x: tile.x,
           groundY: tile.y,

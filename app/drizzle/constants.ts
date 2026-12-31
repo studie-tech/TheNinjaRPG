@@ -3920,19 +3920,10 @@ export const IMG_SECTOR_USER_MARKER =
   "https://uploadthing.b-cdn.net/f/cc347416-8bf6-40cf-9184-b4af64e6feae-n771t1.webp";
 export const IMG_SECTOR_USER_SPRITE_MASK =
   "https://uploadthing.b-cdn.net/f/40061bc5-d73c-4265-8eff-4798fd840ae2-x83hc4.webp";
-/** Neutral 64×128 silhouette baked from the character mesh and shared by every player's projected map shadow. */
-export const IMG_CHARACTER_GROUND_SHADOW =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMUzhkarWYxAsuC7ofQn9pM45OD0ERqkdBXJ";
-export const IMG_SECTOR_USERSPRITE_LEFT =
-  "https://uploadthing.b-cdn.net/f/5c812303-70aa-4fc4-982c-6e72eee3c4b6-u7oujn.webp";
-export const IMG_SECTOR_USERSPRITE_RIGHT =
-  "https://uploadthing.b-cdn.net/f/b6c5b6ba-99e0-49e5-b4a2-bf6ba9ca1ebc-dbaxa8.webp";
 export const IMG_SECTOR_VS_ICON =
   "https://uploadthing.b-cdn.net/f/be789e50-095f-4e50-bffc-fe0fedd8777b-dd7l0q.webp";
 export const IMG_MAP_WAR_ICON =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgipq89cU9cpECTimBdjaqbNn7vQsxGR1wLk4.webp";
-export const IMG_MAP_QUEST_ICON =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRsb4NN0udmODoNtpa0FMcwI4k2Eq7nJhyvjl.webp";
 export const IMG_TRAIN_INTELLIGENCE =
   "https://uploadthing.b-cdn.net/f/815a53ea-23d2-4767-9219-a36ed3d4c619-d73vsv.png";
 export const IMG_TRAIN_WILLPOWER =
@@ -4175,8 +4166,6 @@ export const IMG_ARENA_MODE_TRAINING =
 
 export const IMG_INITIATIVE_D20 =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJE7476GLfKL5D7TAFe29bymSaPCIQ846MdzGg.webp";
-export const IMG_BATTLEFIELD_TOMBSTONE =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVVIq2fF2veAXohUuE59nTQHRJIYjtiG18aF4.webp";
 export const IMG_BATTLEFIELD_STAR =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuGvcEjCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b.webp";
 
@@ -4800,97 +4789,6 @@ export const SB_ICON_URLS = {
   substitution:
     "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEnYjtvLfKL5D7TAFe29bymSaPCIQ846MdzGg",
 } as const;
-
-/** Camp scenery artwork with its pixel size, which sets each sprite's aspect. */
-export const SB_PROP_ART = {
-  "hut-ground-wide": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmVt36oHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
-    width: 256,
-    height: 156,
-  },
-  "hut-ground-tall": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTNvDnG5IU29dZYJPoOKSh5vmlqatMub3EigH",
-    width: 118,
-    height: 256,
-  },
-  "hut-desert-wide": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn4xbu2mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-    width: 256,
-    height: 127,
-  },
-  "hut-desert-tall": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzm1GDHemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-    width: 131,
-    height: 256,
-  },
-  "hut-snow-wide": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJU2ZZ6FILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
-    width: 256,
-    height: 109,
-  },
-  "hut-snow-tall": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8OG4fwkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-    width: 130,
-    height: 256,
-  },
-  crate: {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOGBEAOUVHevxIThUauQkGJEBY3D2cPqy8f5s",
-    width: 146,
-    height: 160,
-  },
-  "crates-wide": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJg32JbWwcU9cpECTimBdjaqbNn7vQsxGR1wLk",
-    width: 160,
-    height: 66,
-  },
-  "bush-ground": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJq72nJmdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-    width: 160,
-    height: 108,
-  },
-  "bush-snow": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJndIJt0mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-    width: 160,
-    height: 115,
-  },
-  "bush-desert": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtLDnYAUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
-    width: 160,
-    height: 110,
-  },
-  pouch: {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ61C1UvDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
-    width: 160,
-    height: 159,
-  },
-  campfire: {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnBe7egmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-    width: 133,
-    height: 160,
-  },
-  "lantern-post": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbPWJCSAtYUndMi56GkX19q0A4PzyeIloBrEa",
-    width: 63,
-    height: 160,
-  },
-  "hound-stand": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJutr5N1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-    width: 160,
-    height: 121,
-  },
-  "hound-run1": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSbkwrG3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
-    width: 160,
-    height: 121,
-  },
-  "hound-run2": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYEqgnROMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
-    width: 160,
-    height: 121,
-  },
-} satisfies Record<string, { url: string; width: number; height: number }>;
-/** Silent Blade's camp scenery and pickups, by name. */
-export type SbPropArtName = keyof typeof SB_PROP_ART;
 
 /** Painted backdrop of each tower defense stage, keyed by stage name. */
 export const TD_STAGE_IMAGE_URLS = {
