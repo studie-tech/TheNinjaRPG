@@ -2992,6 +2992,18 @@ const joinableUserItemWhere = (userId: string, now: Date) =>
 const grantableUserItemWhere = (userId: string, now: Date) =>
   and(joinableUserItemWhere(userId, now), hasNoBattleWhere(userId));
 
+const grantStackColumns = {
+  itemId: item.id,
+  canStack: item.canStack,
+  stackSize: item.stackSize,
+  trackHistory: item.trackHistory,
+  stackId: userItem.id,
+  quantity: userItem.quantity,
+};
+
+const grantStackJoin = (userId: string, now: Date) =>
+  and(eq(userItem.itemId, item.id), grantableUserItemWhere(userId, now));
+
 /**
  * Build the listing of each granted item's stack settings with the backpack stacks it may
  * join; an item without such a stack is listed once with a null stack.
@@ -3003,19 +3015,22 @@ export const listItemForGrantUserItems = (
   now: Date,
 ) =>
   client
-    .select({
-      itemId: item.id,
-      canStack: item.canStack,
-      stackSize: item.stackSize,
-      trackHistory: item.trackHistory,
-      stackId: userItem.id,
-      quantity: userItem.quantity,
-    })
+    .select(grantStackColumns)
     .from(item)
-    .leftJoin(
-      userItem,
-      and(eq(userItem.itemId, item.id), grantableUserItemWhere(userId, now)),
-    )
+    .leftJoin(userItem, grantStackJoin(userId, now))
+    .where(inArray(item.id, itemIds));
+
+/** Include receipt names in the stack read when the payout already knows every drop. */
+export const listRewardGrantStacks = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+  itemIds: string[],
+  now: Date,
+) =>
+  client
+    .select({ ...grantStackColumns, name: item.name })
+    .from(item)
+    .leftJoin(userItem, grantStackJoin(userId, now))
     .where(inArray(item.id, itemIds));
 
 /**

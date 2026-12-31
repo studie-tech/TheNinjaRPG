@@ -19,6 +19,7 @@ import {
   questUiAccessBlockMessage,
 } from "@/libs/quest/missionHall";
 import { getReward } from "@/libs/quest/rewards";
+import { ISOLATED_PYRAMID_MESSAGE } from "@/libs/questRun";
 import type { RewardItemRoll } from "@/libs/rewards";
 import {
   fieldWorkConditions,
@@ -177,14 +178,9 @@ export const gatheringRouter = createTRPCRouter({
           ? selectMaterialsForUpdateRewards(client, "canBeGathered")
           : [],
       ]);
-      const { user: initial, settings } = snapshot;
-      if (
-        !initial ||
-        snapshot.isPyramidIsolated ||
-        initial.isAi ||
-        initial.isBanned ||
-        initial.battleId
-      )
+      const { user: initial, settings, isPyramidIsolated } = snapshot;
+      if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
+      if (!initial || initial.isAi || initial.isBanned || initial.battleId)
         return errorResponse("Wake up and finish combat before gathering.");
       const readiness = prepareActionReadiness(initial, settings);
       if (readiness.error) return errorResponse(readiness.error);

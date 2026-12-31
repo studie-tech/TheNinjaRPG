@@ -13,6 +13,7 @@ import { promotionExam } from "@/libs/quest/availability";
 import type { GetRewardResult } from "@/libs/quest/rewards";
 import type { RewardItemRoll } from "@/libs/rewards";
 import { incrementAnbuPoints } from "@/queries/anbu";
+import { listRewardGrantStacks } from "@/queries/item";
 import { incrementUserVillagePrestige } from "@/queries/profile";
 import {
   findUserPvpRewardState,
@@ -49,6 +50,7 @@ import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHis
 import { awardRecruitRankMilestonesSafely } from "@/server/utils/recruitment";
 import { grantTitles } from "@/server/utils/titleGrants";
 import { countNames, getRandomElement } from "@/utils/array";
+import { getUnique } from "@/utils/grouping";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -135,7 +137,7 @@ export const updateRewards = async (info: {
     villageData,
     hunterItems,
     gatheringItems,
-    items,
+    { items, preloaded },
     jutsus,
     bloodlines,
     badges,
@@ -168,9 +170,30 @@ export const updateRewards = async (info: {
         ? selectMaterialsForUpdateRewards(client, "canBeGathered")
         : undefined,
     async () => {
-      if (!uniqueItemIds.size) return [];
+      if (!uniqueItemIds.size) return { items: [] };
+      // A prepared harvest knows all its drops before the transaction's serial reads.
+      if (
+        inTransaction &&
+        preparedGatheringDrops &&
+        user.occupation === "GATHERING" &&
+        itemIdCounts.size
+      ) {
+        for (const drop of preparedGatheringDrops) uniqueItemIds.add(drop.id);
+        const preloaded = await listRewardGrantStacks(
+          client,
+          user.userId,
+          [...uniqueItemIds],
+          new Date(),
+        );
+        // Multiple joinable stacks must not multiply the authored reward.
+        const items = getUnique(preloaded, "itemId").map((row) => ({
+          ...row,
+          id: row.itemId,
+        }));
+        return { items, preloaded };
+      }
       try {
-        return await selectItemForUpdateRewards(client, [...uniqueItemIds]);
+        return { items: await selectItemForUpdateRewards(client, [...uniqueItemIds]) };
       } catch (error) {
         // A standalone claim has already committed. A lookup solely for offer
         // and miss history must not prevent delivery of the remaining rewards.
@@ -178,7 +201,7 @@ export const updateRewards = async (info: {
         Sentry.captureException(error, {
           tags: { operation: "selectItemForRewardHistory" },
         });
-        return [];
+        return { items: [] };
       }
     },
     () =>
@@ -271,6 +294,7 @@ export const updateRewards = async (info: {
         })),
         {
           inTransaction,
+          preloaded,
           referenceId,
           historyKind: itemRewardKind,
           deliveryHistory: history.filter(({ kind }) => kind === itemRewardKind),

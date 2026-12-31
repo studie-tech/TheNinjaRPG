@@ -11,6 +11,7 @@ import {
   QUERY_RATE_LIMIT_MESSAGE,
 } from "@/libs/rateLimitMessages";
 import { combatRouter } from "@/server/api/routers/combat";
+import { gatheringRouter } from "@/server/api/routers/gathering";
 import { homeRouter } from "@/server/api/routers/home";
 import { fetchUserItems } from "@/server/api/routers/item";
 import { miscRouter } from "@/server/api/routers/misc";
@@ -122,9 +123,9 @@ describe("self-guarded Pyramid mutations", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
-  it.each(["home", "quests"])(
+  it.each(["toggleSleep", "checkLocationQuest", "interactAtPost", "work"] as const)(
     "rejects %s from the loaded history before profile settlement",
-    async (router) => {
+    async (procedure) => {
       const write = vi.fn(() => {
         throw new Error("Unexpected profile write");
       });
@@ -136,6 +137,7 @@ describe("self-guarded Pyramid mutations", () => {
           from: () => rows,
           where: () => rows,
           leftJoin: () => rows,
+          orderBy: () => rows,
           innerJoin: () => rows,
           limit: () => rows,
         });
@@ -148,9 +150,12 @@ describe("self-guarded Pyramid mutations", () => {
         questData: [],
         votes: null,
       };
+      const history = vi.fn(async () => undefined);
       const db = {
         select: emptyRows,
         query: {
+          questHistory: { findFirst: history },
+          sectorMap: { findMany: async () => [] },
           userData: { findFirst: async () => snapshot },
           bloodline: { findMany: async () => [] },
           bloodlineRolls: { findMany: async () => [] },
@@ -167,15 +172,44 @@ describe("self-guarded Pyramid mutations", () => {
         update: write,
         delete: write,
       };
-      const result =
-        router === "home"
-          ? await caller(homeRouter, db).toggleSleep()
-          : await caller(questsRouter, db).checkLocationQuest();
+      const api = caller(
+        createTRPCRouter({
+          home: homeRouter,
+          quests: questsRouter,
+          gathering: gatheringRouter,
+        }),
+        db,
+      );
+      const actions = {
+        toggleSleep: () => api.home.toggleSleep(),
+        checkLocationQuest: () => api.quests.checkLocationQuest(),
+        interactAtPost: () =>
+          api.quests.interactAtPost({
+            questId: "quest",
+            objectiveId: "post",
+            action: "start",
+          }),
+        work: () =>
+          api.gathering.work({
+            questId: "quest",
+            sector: 724,
+            x: 4,
+            y: 3,
+            generation: 0,
+            revision: 1,
+            mapId: "mine",
+            action: "start",
+          }),
+      };
+      const result = await actions[procedure]();
       expect(result).toMatchObject({
         success: false,
         message: ISOLATED_PYRAMID_MESSAGE,
       });
-      if (router === "quests") expect(result).toMatchObject({ itemsChanged: false });
+      // Gathering reads its own quest attempt. No separate isolation lookup is needed.
+      expect(history).toHaveBeenCalledTimes(procedure === "work" ? 1 : 0);
+      if (procedure === "checkLocationQuest")
+        expect(result).toMatchObject({ itemsChanged: false });
       expect(write).not.toHaveBeenCalled();
       const refreshed = await fetchUpdatedUser({
         client: db as unknown as DrizzleClient,

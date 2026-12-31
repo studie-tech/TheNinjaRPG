@@ -239,11 +239,11 @@ const makeGatheringClient = () => {
   const listMaterials = vi
     .fn()
     .mockResolvedValue([{ id: "herb-1", name: "Herb", rarity: "COMMON" }]);
+  const listStacks = vi.fn<(where: SQL) => Promise<unknown[]>>().mockResolvedValue([]);
   const select = vi.fn(() => ({
     from: vi.fn(() => ({
       where: listMaterials,
-      // The player carries no stack the gathered herbs could join.
-      leftJoin: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })),
+      leftJoin: vi.fn(() => ({ where: listStacks })),
     })),
   }));
   const insert = vi.fn(() => ({
@@ -265,10 +265,53 @@ const makeGatheringClient = () => {
     sets,
     inserted,
     listMaterials,
+    listStacks,
+    select,
   };
 };
 
 describe("quest reward commit", () => {
+  it("reads a prepared harvest once and grants each reward once across multiple stacks", async () => {
+    const { user } = makeUser();
+    const { client, inserted, listStacks, select } = makeGatheringClient();
+    const ore = { itemId: "ore", name: "Ore", canStack: true, stackSize: 3 };
+    const mint = { id: "mint", name: "Mint", rarity: "COMMON" as const };
+    listStacks.mockResolvedValue([
+      { ...ore, stackId: "a", quantity: 2 },
+      { ...ore, stackId: "b", quantity: 2 },
+      {
+        itemId: mint.id,
+        name: mint.name,
+        canStack: true,
+        stackSize: 3,
+        stackId: null,
+        quantity: null,
+      },
+    ]);
+    const result = await updateRewards({
+      client,
+      user: { ...user, occupation: "GATHERING" } as never,
+      inTransaction: true,
+      reason: "QUEST",
+      rewards: PostProcessedRewardSchema.parse({ reward_items: ["ore", "ore", "ore"] }),
+      preparedGatheringDrops: [mint, mint],
+    });
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(new MySqlDialect().sqlToQuery(listStacks.mock.calls[0]![0]).params).toEqual([
+      "ore",
+      "mint",
+    ]);
+    expect(result.items).toEqual([
+      { id: "ore", name: "Ore", quantity: 3 },
+      { id: "mint", name: "Mint", quantity: 1 },
+      { id: "mint", name: "Mint", quantity: 1 },
+    ]);
+    expect(inserted).toMatchObject([
+      { itemId: "ore", quantity: 1 },
+      { itemId: "mint", quantity: 2 },
+    ]);
+  });
+
   it.each([0, 2])(
     "delivers exactly %i prepared gathering units without another roll",
     async (count) => {

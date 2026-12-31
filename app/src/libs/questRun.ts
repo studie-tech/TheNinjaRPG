@@ -164,6 +164,8 @@ export const SELF_GUARDED_PYRAMID_PROCEDURES = [
   "travel.moveInSector",
   "travel.shareFooting",
   "quests.checkLocationQuest",
+  "quests.interactAtPost",
+  "gathering.work",
   "home.toggleSleep",
   "train.startTraining",
 ] as const;

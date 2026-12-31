@@ -2186,12 +2186,8 @@ export const questsRouter = createTRPCRouter({
         hideInformation: false,
         rejectIsolatedPyramid: true,
       });
-      if (
-        !initial ||
-        isPyramidIsolated ||
-        initial.isBanned ||
-        isTutorialActive(initial)
-      )
+      if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
+      if (!initial || initial.isBanned || isTutorialActive(initial))
         return errorResponse("You cannot interact here right now.");
       const readiness = prepareActionReadiness(initial, settings);
       if (readiness.error) return errorResponse(readiness.error);
