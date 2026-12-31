@@ -15,6 +15,23 @@ import {
 } from "@/libs/rendering/world3d/modelInstances";
 import { windowMaterial } from "@/libs/rendering/world3d/structureWindows";
 
+/** Reuse the filtered building grain for paper fibres on standing lamps
+ * and fade the cane ribs before they become subpixel. */
+export const lanternPaper = `
+  if (worldSurfaceClose && worldTerrainDetail > 0.) {
+    vec3 paperPoint = cameraPosition - vViewPosition * mat3(viewMatrix);
+    vec2 uv = vec2(dot(paperPoint.xz,vec2(.75,.65)),paperPoint.y);
+    float grain = texture2D(worldTerrainSurface,uv*3.).r - .43;
+    float course = uv.y * 7.;
+    float width = max(.01,fwidth(course));
+    float rib = (1.-smoothstep(.012,.036+width,abs(fract(course)-.5))) * (1.-smoothstep(.12,.45,width));
+    float glow = smoothstep(.1,.94,abs(dot(normal,normalize(vViewPosition))));
+    vec3 wick = max(totalEmissiveRadiance,vec3(.76,.27,.045));
+    totalEmissiveRadiance = wick * vec3(2.48,1.63,.88) * (.40+.82*glow) * (1.+grain*.83-.63*rib);
+    diffuseColor.rgb *= .48;
+  }
+`;
+
 /** The six horizontal ribs follow the paper exactly, so paint them on its surface
  * and keep the caps, wire and timber solid even as the rope fades from view. */
 export const paintLampRibs = (batch: Group) => {

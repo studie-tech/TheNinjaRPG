@@ -6,7 +6,7 @@ import {
   PerspectiveCamera,
   Scene,
   ShaderMaterial,
-  type Vector2,
+  Vector2,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
@@ -126,6 +126,24 @@ it("grades or smooths the scene without allocating highlight passes", () => {
   expect(dispose).toHaveBeenCalledTimes(1);
   expect(f.targets).toHaveLength(4);
   expect(f.targets[2]?.samples).toBe(4);
+  f.dispose();
+});
+
+it("shares the contact target during dialogue and clears focus for the next view", () => {
+  const f = fixture();
+  f.scene.userData.characterSunlight = true;
+  f.view.userData.portrait = new Vector2(2, 1);
+  const settings = { bloom: "off", grading: "cinematic", antialias: "off" } as const;
+  f.render(f.scene, f.view, settings, 3, true);
+  const triangle = f.rendererDraw.mock.calls.at(-1)?.[0];
+  if (!(triangle instanceof Mesh && triangle.material instanceof ShaderMaterial))
+    throw new Error("Missing depth composite");
+  const focus = triangle.material.uniforms.portrait?.value;
+  expect(focus).toEqual(new Vector2(2, 1));
+  f.render(f.scene, new PerspectiveCamera(), settings, 3, true);
+  expect(focus).toEqual(new Vector2());
+  expect(f.targets).toHaveLength(4);
+  expect(f.targets[2]).toBe(f.targets[0]);
   f.dispose();
 });
 

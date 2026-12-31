@@ -12,6 +12,7 @@ import {
   type Vector4,
 } from "three";
 import {
+  bindPortraitLight,
   fittedLambertMaterial,
   shadeRoundedHead,
 } from "@/libs/rendering/world3d/characterShading";
@@ -432,6 +433,7 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
       #include <opaque_fragment>`,
         );
   };
+  bindPortraitLight(material);
   return material;
 };
 

@@ -165,6 +165,10 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
         buffers.resize(size.x, size.y);
         buffers.grading.value = grade;
         if (contacts) {
+          const portrait = camera.userData.portrait;
+          if (grade && portrait?.y && scene.userData.characterSunlight)
+            buffers.portrait.value.copy(portrait);
+          else buffers.portrait.value.set(0, 0);
           const projection = camera.projectionMatrix.elements;
           buffers.lens.value.set(
             projection[10],
@@ -174,7 +178,7 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
           );
         }
         // The outdoor key also lights moonlit scenes. Only direct sun spills into shade.
-        buffers.daylight.value = bloom ? MathUtils.smoothstep(sunIntensity, 1.5, 4) : 0;
+        buffers.daylight.value = MathUtils.smoothstep(sunIntensity, 1.5, 4);
         renderer.setRenderTarget(buffers.source);
         renderer.render(scene, camera);
         for (const { target, material } of buffers.passes) {
@@ -204,6 +208,7 @@ const availableSamples = (gl: WebGLRenderingContext | WebGL2RenderingContext) =>
 const contactShader = `
   uniform sampler2D sceneDepth;
   uniform vec4 lens;
+  uniform vec2 portrait;
   float metres(vec2 uv) {
     // Orthographic depth is linear and its scale does not fall off with distance.
     float ndc = texture2D(sceneDepth, uv).x * 2. - 1.;
@@ -217,8 +222,7 @@ const contactShader = `
     float b = horizon(z - metres(coord - delta),radius);
     return max(0.,a + b - .08);
   }
-  float contactShade() {
-    float z = metres(coord);
+  float contactShade(float z) {
     float scale = lens.w == 1. ? lens.z : lens.z / z;
     if (scale < 9.) return 1.;
     vec2 pixel = 1. / vec2(textureSize(sceneDepth,0));
@@ -230,10 +234,40 @@ const contactShader = `
     float broad = cavity(z,pixel*outer,far) + cavity(z,vec2(pixel.x,-pixel.y)*outer,far);
     return 1. - smoothstep(9.,24.,scale) * min(.51, .19*fine + .12*broad);
   }
+  vec3 shadeDepth(vec3 base) {
+    float z = metres(coord);
+    if (portrait.y == 0.) return base * contactShade(z);
+    float blur = portrait.y * smoothstep(.45,4.2,z-portrait.x);
+    if (blur > 0.) {
+      // Defocus distant scenery in the existing composite. Keep full
+      // contrast at the focal plane and the contact detail around it.
+      vec2 offset = min(2.7,lens.z*.002)*blur / vec2(textureSize(frame,0));
+      vec2 a = offset * vec2(.93,.38);
+      vec2 b = offset * vec2(-.38,.93);
+      vec3 surround = texture2D(frame,coord+a).rgb + texture2D(frame,coord-a).rgb
+                    + texture2D(frame,coord+b).rgb + texture2D(frame,coord-b).rgb;
+      base = .20*(base+surround);
+      vec2 light = coord - vec2(.045,.97);
+      float scatter = .006 / (.024+dot(light,light));
+      vec3 haze = vec3(.007,.009,.014) + vec3(.94,.52,.18)*scatter*daylight;
+      base = base*(1.-.25*blur)+blur*haze;
+    }
+    if (blur < 1.) base *= mix(contactShade(z),1.,blur);
+    if (abs(z-portrait.x) < .6) {
+      // Trace the silhouette toward the key. Restrict the warm fringe to
+      // occupied pixels so it cannot bleed across the background.
+      vec2 ray = vec2(-.82,.57) * clamp(lens.z*.002,1.5,4.) / vec2(textureSize(frame,0));
+      float rim = smoothstep(.35,1.1,metres(coord+ray)-z);
+      float wrap = smoothstep(.35,1.1,metres(coord+ray*2.7)-z);
+      base += portrait.y * mix(vec3(.12,.23,.49),vec3(1.,.51,.19),daylight) * (.72*rim+.072*wrap);
+    }
+    return base;
+  }
 `;
 
 const createBuffers = (samples: number, bloom: boolean, contacts: boolean) => {
   const lens = { value: new Vector4() };
+  const portrait = { value: new Vector2() };
   const depthTexture = contacts ? new DepthTexture(1, 1, UnsignedInt248Type) : null;
   if (depthTexture) depthTexture.format = DepthStencilFormat;
   const source = new WebGLRenderTarget(1, 1, {
@@ -260,6 +294,7 @@ const createBuffers = (samples: number, bloom: boolean, contacts: boolean) => {
         frame: { value: input.texture },
         halo: { value: glow?.texture ?? null },
         lens,
+        portrait,
         sceneDepth: { value: depthTexture },
         grading,
         daylight,
@@ -298,7 +333,7 @@ const createBuffers = (samples: number, bloom: boolean, contacts: boolean) => {
       ${contacts ? contactShader : ""}
       void main(){
         vec3 base = texture2D(frame,coord).rgb;
-        ${contacts ? "base *= contactShade();" : ""}
+        ${contacts ? "base = shadeDepth(base);" : ""}
         ${bloom ? compositeBloom : ""}
         if (grading) {
           // A gentle contrast curve separates lit planes from open shade.
@@ -372,6 +407,7 @@ const createBuffers = (samples: number, bloom: boolean, contacts: boolean) => {
     source,
     contacts,
     lens,
+    portrait,
     grading,
     daylight,
     bloom,

@@ -5,6 +5,7 @@ import {
   type MeshStandardMaterial,
   type Object3D,
   SRGBColorSpace,
+  Vector2,
   Vector3,
 } from "three";
 import type { CharacterBody } from "@/validators/characterSprites";
@@ -336,6 +337,64 @@ export const shadeRoundedHead = (
     );
 };
 
+const noPortrait = new Vector2();
+
+/** Share a camera-relative edge light between locks, rigid gear and the
+ * skinned outfit. Limit it to the speaker's depth so it fades into the crowd. */
+export const bindPortraitLight = (
+  material: MeshLambertMaterial | MeshStandardMaterial,
+) => {
+  const focus = { value: noPortrait };
+  const draw = material.onBeforeRender;
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => `${key}/portrait`;
+  material.onBeforeRender = function (
+    renderer,
+    scene,
+    camera,
+    geometry,
+    object,
+    group,
+  ) {
+    draw.call(this, renderer, scene, camera, geometry, object, group);
+    focus.value = scene.userData.characterSunlight
+      ? (camera.userData?.portrait ?? noPortrait)
+      : noPortrait;
+  };
+  material.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer);
+    shader.uniforms.portraitFocus = focus;
+    shader.fragmentShader =
+      "uniform vec2 portraitFocus;\n" +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `#if NUM_DIR_LIGHTS > 0
+       if (portraitFocus.y > 0.) {
+         float strength = portraitFocus.y * (1.-smoothstep(.42,.86,abs(vViewPosition.z-portraitFocus.x)));
+         float facing = abs(dot(normal,normalize(vViewPosition)));
+         float left = smoothstep(.12,.95,dot(normal,vec3(-.84,.54,.04)));
+         float right = smoothstep(.28,.99,dot(normal,vec3(.85,.51,.1)));
+         float edge = 1.-smoothstep(.04,.59,facing);
+         float sun = smoothstep(.55,3.8,directionalLights[0].color.r);
+         vec3 key = mix(vec3(.24,.37,.78),vec3(1.,.51,.21),sun);
+         vec3 dye = saturate(diffuseColor.rgb);
+         float value = max(dye.r,max(dye.g,dye.b));
+         vec3 silk = dye / (.018+value);
+         vec3 glint = key * left*(.008+edge*edge*1.16) + vec3(.16,.27,.54)*right*(.018+.26*edge);
+         vec3 bounce = glint * (.16 + silk) + dye * (.045+.43*left);
+         // Pick up the warm edges of painted hardware. Taper around dark
+         // stitches and retain the original value of the surrounding cloth.
+         float trim = smoothstep(.04,.31,dye.r-dye.g)*smoothstep(.015,.16,.82*dye.g-dye.b);
+         bounce += trim*key*(.13+.84*smoothstep(.64,.99,dot(normal,vec3(-.53,.39,.75))));
+         outgoingLight += strength * bounce * (1.-.75*smoothstep(.12,.48,dye.b));
+       }
+      #endif
+      #include <opaque_fragment>`,
+      );
+  };
+};
+
 /** Keep painted gear readable in shade while the sky and key catch its edges. */
 export const createFittedGearMaterial = (
   source: MeshBasicMaterial,
@@ -375,6 +434,7 @@ export const createFittedGearMaterial = (
       #include <opaque_fragment>`,
     );
   };
+  bindPortraitLight(material);
   return material;
 };
 
@@ -413,6 +473,7 @@ export const configurePaintedClothing = (
     shader.uniforms.characterDaylight = daylight;
     shadePaintedClothing(shader);
   };
+  bindPortraitLight(material);
 };
 
 /** Preserve the painted eyes and lips when a pixel covers several atlas texels.

@@ -376,6 +376,7 @@ it("keeps the courier and the pup in the portrait action area above subtitles", 
     closeUp: false,
     isCrossing: true,
   });
+  expect(chase.camera.userData.portrait.y).toBe(0);
   const head = new Vector3(0, 1.9, 0).project(chase.camera);
   const feet = new Vector3().project(chase.camera);
   expect(head.y).toBeLessThan(0.8);
@@ -471,8 +472,12 @@ it("frames dialogue from the listener's side and clears the sightline only durin
       0.9,
     );
     expect(chase.camera.userData.speakerDepth).toBeCloseTo(
-      chase.camera.position.distanceTo(speaker.clone().setY(1.37)),
+      chase.camera.position.distanceTo(speaker.clone().setY(1.34)),
     );
+    expect(chase.camera.userData.portrait.x).toBeCloseTo(
+      chase.camera.userData.speakerDepth,
+    );
+    expect(chase.camera.userData.portrait.y).toBe(1);
     const blocker = speaker.clone().addScaledVector(fromSpeaker, 0.5);
     expect(chase.obscuresSpeaker(blocker)).toBeTrue();
     expect(chase.obscuresSpeaker(listener)).toBeFalse();
@@ -480,6 +485,7 @@ it("frames dialogue from the listener's side and clears the sightline only durin
     chase.follow(listener, 200, undefined, true);
     expect(chase.obscuresSpeaker(blocker)).toBeFalse();
     expect(chase.camera.userData.speakerDepth).toBe(0);
+    expect(chase.camera.userData.portrait.y).toBe(0);
   }
   chase.dispose();
 });

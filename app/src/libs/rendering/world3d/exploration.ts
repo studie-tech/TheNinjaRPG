@@ -14,6 +14,7 @@ import {
   Shape,
   ShapeGeometry,
   TOUCH,
+  Vector2,
   Vector3,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -551,6 +552,8 @@ export const createChaseCamera = (
   const mapReach = 32;
   const streetHeight = 2 * Math.tan((streetFov * Math.PI) / 360);
   const camera = new PerspectiveCamera(streetFov, 1, 0.06, 380);
+  const portrait = new Vector2();
+  camera.userData.portrait = portrait;
   const boom = new PerspectiveCamera();
   const radius = joystick ? 7 : 5;
   boom.position.set(
@@ -954,7 +957,7 @@ export const createChaseCamera = (
       if (Math.abs(framingSpeaker - goal) < 0.001) framingSpeaker = goal;
       const fov = MathUtils.lerp(
         MathUtils.lerp(streetFov, mapFov, overhead) + 6 * rush,
-        38,
+        (speaker || portrait.x) && !site && aspect > 1 ? 36.5 : 38,
         framingSpeaker,
       );
       const length = reach * MathUtils.lerp(1, mapScale, overhead) * scale;
@@ -1109,7 +1112,7 @@ export const createChaseCamera = (
         }
         // Stacked replies on a phone need the extra lift beneath a low companion.
         if (lowSpeaker) propTilt = aspect < 1 ? 0.17 : 0.14;
-        probe.set(speaker.x, speaker.y + (lowSpeaker?.height ?? 1.37), speaker.z);
+        probe.set(speaker.x, speaker.y + (lowSpeaker?.height ?? 1.34), speaker.z);
         if (speakerYaw !== yaw || !face.equals(probe) || speakerAspect !== aspect) {
           speakerAspect = aspect;
           // A long greeting can cover the bottom 60% even on a square map.
@@ -1232,10 +1235,16 @@ export const createChaseCamera = (
       if (framingSpeaker) camera.position.lerp(eye, framingSpeaker);
       // A speaker can stand between trees on every shoulder. Clear the view only
       // along the final close-up, never across the flight to a distant post.
+      const depth = speaker || site?.runIn ? eye.distanceTo(face) : 0;
       camera.userData.speakerDepth =
-        speaker || site?.runIn
-          ? eye.distanceTo(face) * MathUtils.smoothstep(framingSpeaker, 0.7, 1)
-          : 0;
+        depth * MathUtils.smoothstep(framingSpeaker, 0.7, 1);
+      // Share the focal plane and the final part of the camera ease. Crossing
+      // shots and location clues need the entire path in focus.
+      if (site || lowSpeaker || !framingSpeaker) portrait.set(0, 0);
+      else {
+        if (speaker) portrait.x = depth;
+        if (portrait.x) portrait.y = MathUtils.smoothstep(framingSpeaker, 0.76, 1);
+      }
       camera.lookAt(
         framingSpeaker
           ? aim.copy(orbit.target).lerp(face, framingSpeaker)

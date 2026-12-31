@@ -16,13 +16,18 @@ import {
   Vector3,
 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { paintLampRibs } from "@/libs/rendering/world3d/lampDetail";
+import { lanternPaper, paintLampRibs } from "@/libs/rendering/world3d/lampDetail";
+import { windowMaterial } from "@/libs/rendering/world3d/structureWindows";
 import {
   WORLD_HEX_RADIUS,
   worldGroundCorners,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
+import {
+  bindWorldGrain,
+  worldGrainUniforms,
+} from "@/libs/rendering/world3d/terrainSurface";
 
 const lighting = new WeakMap<Group, (amount: number) => void>();
 
@@ -61,17 +66,21 @@ export const createVillageLamps = (container: Group) => {
         seen.add(material);
         const before = material.onBeforeCompile,
           key = material.customProgramCacheKey();
-        material.customProgramCacheKey = () => `${key}/village-lamp`;
+        const standing = !hanging && material.name === windowMaterial;
+        const grain = standing && bindWorldGrain(material);
+        material.customProgramCacheKey = () => `${key}/village-lamp/${standing}`;
         material.onBeforeCompile = (shader, renderer) => {
           before.call(material, shader, renderer);
           shader.uniforms.villageLamplight = light;
-          shader.fragmentShader =
-            `uniform float villageLamplight;\n${shader.fragmentShader}`.replace(
-              "#include <emissivemap_fragment>",
-              `#include <emissivemap_fragment>
+          if (grain) Object.assign(shader.uniforms, grain);
+          shader.fragmentShader = `${standing ? worldGrainUniforms : ""}
+uniform float villageLamplight;\n${shader.fragmentShader}`.replace(
+            "#include <emissivemap_fragment>",
+            `#include <emissivemap_fragment>
              float paper = 1.0 - smoothstep(0.012,0.07,distance(diffuseColor.rgb,vec3(0.75,0.4,0.1)));
+             ${standing ? lanternPaper : ""}
              totalEmissiveRadiance += vec3(2.7,1.02,0.19) * paper * villageLamplight;`,
-            );
+          );
         };
       });
       const fitting = hanging && paintLampRibs(batch);

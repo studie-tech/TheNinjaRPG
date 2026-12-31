@@ -1,5 +1,6 @@
 import { type MeshStandardMaterial, Vector3 } from "three";
 import type { FoundationShade } from "@/libs/rendering/world3d/foundationShade";
+import { lanternPaper } from "@/libs/rendering/world3d/lampDetail";
 import {
   type WindowLattice,
   windowMaterial,
@@ -29,7 +30,8 @@ export const configureStructureSurface = (
 ) => {
   const before = material.onBeforeCompile,
     key = material.customProgramCacheKey(),
-    glass = material.name === windowMaterial;
+    glass = material.name === windowMaterial,
+    lantern = material.name === "paper-lantern";
   const palette = material.map?.source.data as
     | { width?: number; height?: number }
     | undefined;
@@ -39,7 +41,7 @@ export const configureStructureSurface = (
   // Distant triangles reuse corners from adjoining faces. Use the actual face
   // slope so a vertical wall never picks up roof tiles or snow from its eaves.
   if (masonry) material.flatShading = true;
-  const shade = glass ? undefined : finish.shade;
+  const shade = glass || lantern ? undefined : finish.shade;
   const uniforms = {
     ...bindWorldGrain(material),
     structureBase: { value: ground },
@@ -60,7 +62,7 @@ export const configureStructureSurface = (
     },
   };
   material.customProgramCacheKey = () =>
-    `${key}/world-structure-surface-v9/${glass}/${masonry}/${!!shade}`;
+    `${key}/world-structure-surface-v10/${lantern}/${glass}/${masonry}/${!!shade}`;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
@@ -120,7 +122,7 @@ export const configureStructureSurface = (
          if (worldHigh && worldSurfaceClose && finish.x > 0.5)
            winterSun = smoothstep(1.1,4.0,directionalLights[0].color.r);
        #endif
-       ${glass ? paper : facade}
+       ${lantern ? lanternPaper : glass ? paper : facade}
        ${shade ? windowSpill : ""}`,
     );
   };
@@ -247,6 +249,15 @@ const facade = `
     // Wood fibres follow the posts. Break up long highlights with the
     // same grain that colours the plaster, without another texture fetch.
     float relief = pores + 0.35 * weathering;
+    #if defined(WORLD_MASONRY) && !defined(USE_MAP)
+      // Gilded edges on vertex-painted buildings share the wall grain.
+      if (!roof && surface.r > .68 && surface.g > .28 && surface.b < .16) {
+        float glint = smoothstep(.23,.94,dot(normal,vec3(-.72,.44,.53)));
+        roughnessFactor = clamp(.36+.35*pores,.22,.52);
+        metalnessFactor = .63;
+        diffuseColor.rgb *= (.80 + glint * .72) * (1. + 1.35*pores);
+      }
+    #endif
     if (timber) {
       float fibres = wall.x * 75.0 + 2.7 * weathering + 1.1 * pores + 1.35 * sin(wall.x * 21.0 + weathering);
       float ring = sin(fibres) * (1.0 - smoothstep(0.7,2.4,fwidth(fibres)));
