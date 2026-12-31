@@ -13,11 +13,7 @@ import { JutsuTile } from "@/layout/jutsus/JutsuTile";
 import { getTrainingNote } from "@/layout/jutsus/JutsuTrainList";
 import Loader from "@/layout/Loader";
 import type { JutsuSection } from "@/libs/jutsuSections";
-import { getPlannedJutsuLevel } from "@/libs/jutsuTraining";
 import { useInfinitePagination } from "@/libs/pagination";
-import { calcJutsuTrainTime } from "@/libs/train";
-import type { UserWithRelations } from "@/routers/profile";
-import { formatMinutes } from "@/utils/time";
 
 /**
  * The jutsu a player can learn, loaded page by page as the end of the list comes into view.
@@ -30,7 +26,6 @@ export function JutsuLearnList({
   notice,
   learnable,
   training,
-  userData,
   favoriteJutsuIds,
   openId,
   onOpen,
@@ -45,7 +40,6 @@ export function JutsuLearnList({
   notice: React.ReactNode;
   learnable: LearnableJutsu;
   training: JutsuTraining;
-  userData: NonNullable<UserWithRelations>;
   favoriteJutsuIds: ReadonlySet<string>;
   openId: string | null;
   onOpen: (jutsuId: string) => void;
@@ -57,7 +51,6 @@ export function JutsuLearnList({
   /** The jutsu a lesson asks for. */
   lessonJutsuId: string | undefined;
 }) {
-  const now = new Date(training.serverNow);
   const { hasMore, isUpdating, isMoreFailed } = learnable;
   // The lesson's jutsu is there before the catalogue is.
   const isEmpty = !sections.some(({ key }) => key === "learn");
@@ -67,21 +60,17 @@ export function JutsuLearnList({
       sections={sections}
       isUpdating={isUpdating}
       hasMore={hasMore && !isEmpty}
-      renderTile={({ jutsuId, jutsu }) => {
-        const next = getPlannedJutsuLevel(jutsuId, undefined, training.waiting);
-        return (
-          <JutsuTile
-            jutsu={jutsu}
-            trainTime={formatMinutes(calcJutsuTrainTime(jutsu, next, userData, now))}
-            trainingNote={getTrainingNote(jutsuId, training)}
-            isFavorite={favoriteJutsuIds.has(jutsuId)}
-            isMarked={jutsuId === lessonJutsuId}
-            isOpen={openId === jutsuId}
-            onOpen={onOpen}
-            menu={menuOf(jutsu)}
-          />
-        );
-      }}
+      renderTile={({ jutsuId, jutsu }) => (
+        <JutsuTile
+          jutsu={jutsu}
+          trainingNote={getTrainingNote(jutsuId, training)}
+          isFavorite={favoriteJutsuIds.has(jutsuId)}
+          isMarked={jutsuId === lessonJutsuId}
+          isOpen={openId === jutsuId}
+          onOpen={onOpen}
+          menu={menuOf(jutsu)}
+        />
+      )}
     >
       {notice ??
         (isMoreFailed ? (

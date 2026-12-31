@@ -12,8 +12,8 @@ import type { JutsuTrainingSign as Sign } from "@/libs/jutsuSections";
 import { cn } from "@/libs/shadui";
 
 /**
- * One jutsu of the list: its picture with level and star, its name, and under it only how
- * long its next level trains or why it cannot be used. What it does is told while the mouse
+ * One jutsu of the list: its picture with level and star, and its name. Why it cannot be used
+ * and what training it takes stand in its details; what it does is also told while the mouse
  * rests on it. An owned one can be dragged into the loadout; one that is not learned has no
  * level.
  */
@@ -21,7 +21,6 @@ export function JutsuTile({
   jutsu,
   owned,
   lock,
-  trainTime,
   trainingNote,
   sign,
   isFavorite,
@@ -36,8 +35,6 @@ export function JutsuTile({
     level: number;
   };
   lock?: JutsuRequirementFailure;
-  /** Time its next level takes, in the lists for training. */
-  trainTime?: string;
   /** That it trains or waits to, for its name. */
   trainingNote?: string;
   /** What training does for it, where no heading says it. */
@@ -60,7 +57,6 @@ export function JutsuTile({
     owned?.equipped && "equipped",
     lock && `cannot be used now: ${lock.warning}`,
     trainingNote,
-    trainTime && `next level takes ${trainTime}`,
     sign && (sign === "up" ? "gets stronger" : "stays the same"),
   ];
   return (
@@ -114,12 +110,6 @@ export function JutsuTile({
             </span>
           )}
         </span>
-        {/* Above the name, whose one or two lines would leave it at uneven heights. */}
-        {trainTime && (
-          <span className="text-muted-foreground text-scaled-12/16 mt-[5px] -mb-[4px] block truncate tracking-tight">
-            {trainTime}
-          </span>
-        )}
         <span className="text-scaled-13/16 mt-[6px] line-clamp-2 font-bold break-words">
           {jutsu.name}
         </span>

@@ -262,11 +262,11 @@ describe("the focus", () => {
     answers["jutsu.get"] = () => read.promise.then(() => server.catalogue[0]![0]);
     await show();
     press("To learn");
-    await waitFor(() => screen.getByRole("button", { name: /^Spark, / }));
+    await waitFor(() => screen.getByRole("button", { name: "Spark" }));
     press("Search");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "spa" } });
     // The search is sent a moment after the typing, and the player is faster.
-    press(/^Spark, /);
+    press("Spark");
     expect(document.activeElement?.textContent).toBe("Spark");
     await waitFor(() => expect(callsOf("jutsu.get")).toHaveLength(1), {
       timeout: 5000,
