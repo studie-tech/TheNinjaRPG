@@ -161,7 +161,7 @@ export function JutsuDetails({
   const shownLevel = offer.isOffered && (isOnlyTraining || isBarOpen) ? to : null;
   const isBusy = loadout.isChanging;
   const { outcome } = training;
-  const feedback = actions.evolved ?? actions.feedback;
+  const { feedback } = actions;
   const isLoadoutMissing = hasLoadout && isLoadoutUnavailable && !isBarOpen;
   const hasNotices = !!refusal || isLoadoutMissing || !!feedback;
   // One place at a time: the bar covers the foot.
@@ -425,7 +425,6 @@ function Progress({
   const goal = [training.running, ...training.waiting]
     .filter((job) => job?.jutsuId === jutsu.id)
     .at(-1);
-  const isRunning = training.running?.jutsuId === jutsu.id;
   if (!userJutsu && !goal) return null;
   return (
     // As high as with the line of a waiting level, so the name never moves for it.
@@ -473,7 +472,8 @@ function Progress({
             <Clock className="h-[14px] w-[14px] shrink-0" aria-hidden />
             <span>
               <span className="sr-only">
-                {isRunning ? "In training" : "Waiting for training"}, level{" "}
+                {goal === training.running ? "In training" : "Waiting for training"},
+                level{" "}
               </span>
               {goal.level} at {goal.doneAt}
             </span>

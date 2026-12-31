@@ -20,7 +20,6 @@ afterEach(() => {
 function Sheet() {
   const { sheet: _sheet, ...pull } = useSheetPull({
     canPull: () => canPull,
-    onPull: () => heard("pull"),
     onClose: () => heard("close"),
   });
   return (
@@ -62,7 +61,7 @@ it("keeps the page still from the first move down to the last", () => {
   expect(sheet.style.transform).toBe("translateY(0px)");
   expect(holdsPage(text, 0, 200)).toBe(true);
   lift(text, 0, 200);
-  expect(heard.mock.calls.flat()).toEqual(["pull", "close"]);
+  expect(heard.mock.calls.flat()).toEqual(["close"]);
 });
 
 it("leaves every other move to the browser", () => {
@@ -91,7 +90,7 @@ it("leaves every other move to the browser", () => {
   expect(heard).not.toHaveBeenCalled();
 });
 
-it("goes back up with a second finger, and once it can no longer be pulled", () => {
+it("goes back up with a second finger, once it can no longer be pulled, or when the browser takes the touch", () => {
   const sheet = open();
   const text = screen.getByText("Text");
   const pull = () => {
@@ -109,7 +108,12 @@ it("goes back up with a second finger, and once it can no longer be pulled", () 
   expect(holdsPage(text, 0, 200)).toBe(false);
   expect(sheet.style.transform).toBe("");
   lift(text, 0, 200);
-  expect(heard).not.toHaveBeenCalledWith("close");
+  canPull = true;
+  pull();
+  fireEvent.touchCancel(text, { touches: [], changedTouches: [at(0, 200)] });
+  expect(sheet.style.transform).toBe("");
+  expect(holdsPage(text, 0, 200)).toBe(false);
+  expect(heard).not.toHaveBeenCalled();
 });
 
 it("is pulled at its head wherever the rest is scrolled to, which stays there", () => {

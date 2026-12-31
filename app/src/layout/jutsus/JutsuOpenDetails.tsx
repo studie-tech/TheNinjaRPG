@@ -15,7 +15,7 @@ import {
   useJutsuTrainingOffer,
 } from "@/hooks/useJutsuTrainingOffer";
 import type { OpenedJutsu } from "@/hooks/useOpenedJutsu";
-import { isAtBottomEdge, useSheetPull } from "@/hooks/useSheetPull";
+import { isAtBottomEdge, START_PX, useSheetPull } from "@/hooks/useSheetPull";
 import { WINDOW } from "@/layout/items/controls";
 import type { JutsuDetailsAction } from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuDetails } from "@/layout/jutsus/JutsuDetails";
@@ -49,23 +49,17 @@ export function JutsuOpenDetails({
     ReturnType<typeof useFavoriteJutsu>,
     "favoriteJutsuIds" | "toggleFavorite" | "isSaving"
   >;
-  /** A dialog asked for from a menu; `count` tells two for the same jutsu apart. */
-  asked: { action: JutsuDetailsAction; count: number } | null;
+  /** A dialog asked for from a menu. */
+  asked: { action: JutsuDetailsAction } | null;
 }) {
   const { openId, jutsu, close } = opened;
   const stayedId = useDebouncedValue(openId, STAY_MS);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
-  /** Where a finger went down on the text. */
-  const swipeRef = useRef<{ x: number; y: number } | null>(null);
-  const { sheet, ...pull } = useSheetPull({
-    canPull: isAtBottomEdge,
-    onPull: () => {
-      swipeRef.current = null;
-    },
-    onClose: close,
-  });
+  /** Where a finger went down on the text, unless it set out up or down since. */
+  const swipeRef = useRef<{ x: number; y: number; isSideways: boolean } | null>(null);
+  const { sheet, ...pull } = useSheetPull({ canPull: isAtBottomEdge, onClose: close });
 
   // The name of another jutsu, or of one that is read at last, unless a button at the top
   // has the focus and goes on with it.
@@ -117,8 +111,17 @@ export function JutsuOpenDetails({
           const touch = touches[0];
           swipeRef.current =
             touch && touches.length === 1 && currentTarget.contains(target as Node)
-              ? { x: touch.clientX, y: touch.clientY }
+              ? { x: touch.clientX, y: touch.clientY, isSideways: false }
               : null;
+        }}
+        // Up and down belong to scrolling and pulling, however the finger goes on.
+        onTouchMove={({ touches }) => {
+          const [touch, start] = [touches[0], swipeRef.current];
+          if (!touch || !start || start.isSideways) return;
+          const x = Math.abs(touch.clientX - start.x);
+          const y = Math.abs(touch.clientY - start.y);
+          if (Math.max(x, y) < START_PX) return;
+          swipeRef.current = x > y ? { ...start, isSideways: true } : null;
         }}
         onTouchEnd={(event) => {
           pull.onTouchEnd?.(event);
@@ -194,7 +197,7 @@ export function JutsuOpenDetails({
         {jutsu ? (
           <OpenJutsu
             {...details}
-            key={`${jutsu.id}-${asked?.count ?? 0}`}
+            key={jutsu.id}
             jutsu={jutsu}
             userJutsu={opened.row}
             startsWith={asked?.action}

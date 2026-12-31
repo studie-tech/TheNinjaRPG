@@ -44,7 +44,8 @@ export function JutsuList<T extends { jutsuId: string }>({
       tabIndex={-1}
       aria-busy={isUpdating}
       className={cn(
-        "relative min-h-0 min-w-0 flex-1 overflow-y-auto px-[12px] pb-[14px] outline-none @min-[600px]:px-[14px]",
+        // What is scrolled to stays clear of a heading at the top, also of one with two lines.
+        "relative min-h-0 min-w-0 flex-1 scroll-pt-[calc(16px+44px*var(--font-scale,1))] overflow-y-auto px-[12px] pb-[14px] outline-none @min-[600px]:px-[14px]",
         THIN_SCROLL,
       )}
     >

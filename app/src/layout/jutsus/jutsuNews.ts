@@ -7,8 +7,8 @@ import type { JutsuTraining } from "@/hooks/useJutsuTraining";
  * refusal stands in them; a success they show by themselves. Without them, what became of a
  * level in the queue stands under the queue while that is in view, and everything else at the
  * foot. A refusal names its jutsu, as that was called when it was asked for, except in the
- * details of that one. A start that brought fewer levels than asked for counts as refused. The
- * window clears what was told in a place once the player closes it.
+ * details of that one or where its message does. A start that brought fewer levels than asked
+ * for counts as refused. The window clears what was told in a place once the player closes it.
  */
 export const placeJutsuNews = ({
   refusal,
@@ -24,7 +24,7 @@ export const placeJutsuNews = ({
   isQueueShown: boolean;
 }): JutsuNewsPlaces => {
   const tell = (jutsuId: string, name: string, message: string) =>
-    jutsuId === openId ? message : `${name}: ${message}`;
+    jutsuId === openId || message.includes(name) ? message : `${name}: ${message}`;
   const refused =
     refusal && tell(refusal.change.jutsuId, refusal.name, refusal.message);
   const told =

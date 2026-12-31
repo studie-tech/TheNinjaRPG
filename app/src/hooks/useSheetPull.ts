@@ -15,13 +15,10 @@ import { getFixedArea } from "@/utils/dom";
  */
 export const useSheetPull = ({
   canPull,
-  onPull,
   onClose,
 }: {
   /** Asked as a finger goes down and at each of its moves, as a pull can end before it. */
   canPull: (sheet: HTMLElement) => boolean;
-  /** The finger turned out to pull, so this touch is no other gesture. */
-  onPull?: () => void;
   onClose: () => void;
 }): { sheet: HTMLElement | null; ref: (sheet: HTMLElement | null) => void } & Pick<
   React.DOMAttributes<HTMLElement>,
@@ -51,7 +48,6 @@ export const useSheetPull = ({
         return;
       }
       pull.current.isOn = true;
-      onPull?.();
     }
     moved.style.transition = "none";
     moved.style.transform = `translateY(${Math.max(0, y)}px)`;
@@ -123,8 +119,8 @@ const isScrolledUp = (target: EventTarget, sheet: HTMLElement) => {
   return true;
 };
 
-/** From here on a finger is pulling and not pressing. */
-const START_PX = 8;
+/** From here on a finger is on its way and not pressing; where it goes first decides. */
+export const START_PX = 8;
 /** The share of its height a sheet is pulled down to close it. */
 const CLOSING_SHARE = 0.25;
 /** A quick pull closes it after this way already, at this many pixels per millisecond. */
