@@ -323,6 +323,76 @@ describe("the training queue", () => {
     },
   );
 
+  it("keeps a waiting level whose jutsu a battle has raised as high", async () => {
+    vi.useFakeTimers();
+    run("quake");
+    server.waiting = [wait("gale", 6), wait("mend", 6)];
+    const queries = await show({ isLoaded: false });
+    await pass(100);
+    press("Train");
+    server.rows = server.rows.map((row) =>
+      row.jutsuId === "gale" ? { ...row, level: 6 } : row,
+    );
+    await pass(1000);
+    await act(
+      async () => void queries.invalidateQueries({ queryKey: rowsKey, exact: false }),
+    );
+    await pass(100);
+    expect(callsOf("jutsu.getTrainingQueue")).toHaveLength(1);
+    expect(waitingNames()).toEqual(["Gale, level 6", "Mend, level 6"]);
+  });
+
+  it("reads the queue again when a battle raised the jutsu in training to a waiting level", async () => {
+    vi.useFakeTimers();
+    run("gale");
+    server.waiting = [wait("gale", 7)];
+    const queries = await show({ isLoaded: false });
+    await pass(100);
+    press("Train");
+    expect(waitingNames()).toEqual(["Gale, level 7"]);
+    server.rows = server.rows.map((row) =>
+      row.jutsuId === "gale" ? { ...row, level: 7 } : row,
+    );
+    server.waiting = [{ ...server.waiting[0]!, level: 8 }];
+    await pass(1000);
+    await act(
+      async () => void queries.invalidateQueries({ queryKey: rowsKey, exact: false }),
+    );
+    await pass(100);
+    expect(callsOf("jutsu.getTrainingQueue")).toHaveLength(2);
+    expect(waitingNames()).toEqual(["Gale, level 8"]);
+  });
+
+  it("shows no level again that was taken out, also when the queue cannot be read", async () => {
+    server.capacity = 5;
+    run("quake");
+    server.waiting = [wait("gale", 6), wait("mend", 6), wait("gale", 7)];
+    await showTrain();
+    const readQueue = answers["jutsu.getTrainingQueue"]!;
+    const read = deferred<void>();
+    answers["jutsu.getTrainingQueue"] = () =>
+      read.promise.then(() => {
+        throw new Error("down");
+      });
+    press(/^Remove Gale, level 6/, queue());
+    await waitFor(() =>
+      expect(waitingNames()).toEqual(["Mend, level 6", "Gale, level 7"]),
+    );
+    await act(async () => read.resolve());
+    await waitFor(() =>
+      expect(stopCross().getAttribute("aria-disabled")).toBe("false"),
+    );
+    expect(waitingNames()).toEqual(["Mend, level 6", "Gale, level 7"]);
+    press(/^Remove Mend/, queue());
+    await waitFor(() => expect(callsOf("jutsu.cancelQueuedTraining")).toHaveLength(2));
+    await waitFor(() =>
+      expect(stopCross().getAttribute("aria-disabled")).toBe("false"),
+    );
+    expect(waitingNames()).toEqual(["Gale, level 7"]);
+    expect(within(queue()).getAllByText("free")).toHaveLength(3);
+    answers["jutsu.getTrainingQueue"] = readQueue;
+  });
+
   it("reads the jutsu again for a level that left the queue by another device", async () => {
     vi.useFakeTimers();
     run("quake");
@@ -446,6 +516,30 @@ describe("the training queue", () => {
     run("gale");
     await act(async () => void (await queries.refetchQueries()));
     await waitFor(() => screen.getByRole("button", { name: /^In training: Gale/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("stays folded once the player has been at the grounds", async () => {
+    const away = { access: false, deniedMessage: "Travel there first." };
+    server.grounds = away;
+    run("quake");
+    const queries = await show();
+    // The page looks where the player is once something it reads has changed.
+    const travel = async (grounds: typeof server.grounds) => {
+      server.grounds = grounds;
+      server.rows = server.rows.map((row) => ({
+        ...row,
+        experience: row.experience + 1,
+      }));
+      await act(async () => void (await queries.refetchQueries()));
+    };
+    press(/^In training: Quake/);
+    await screen.findByRole("dialog", { name: "Training queue" });
+    await travel({ access: true });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(!!screen.queryByRole("button", { name: "Train" })).toBe(true);
+    await travel(away);
+    await waitFor(() => screen.getByRole("button", { name: /^In training: Quake/ }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

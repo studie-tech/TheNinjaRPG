@@ -140,6 +140,7 @@ export function JutsuWindow({
     listRef,
     userJutsus,
     catalogue: learnable.jutsus,
+    readError,
     onOpen: (before) => {
       // What was refused about the jutsu before was read there. A late answer about another
       // one names it and goes on with the player, who may be stepping quickly.
@@ -232,8 +233,6 @@ export function JutsuWindow({
   const leaveQueue = () => {
     if (news.queue) queue.clearRefusal();
   };
-  // An evolved jutsu takes its details with it.
-  const feedback = actions.evolved ?? actions.feedback;
 
   const drag = useJutsuDragSource(rootRef, {
     canDrag: (jutsuId, from) => {
@@ -247,7 +246,7 @@ export function JutsuWindow({
     onDrop: (change) => void loadout.submit(change),
   });
 
-  // A dialog asked for from a menu opens with the details, which start anew for it.
+  // A dialog asked for from a menu opens with the details.
   const [asked, setAsked] = useState<AskedAction | null>(null);
   const menuOf =
     (from: "tile" | "slot") =>
@@ -273,7 +272,7 @@ export function JutsuWindow({
         onSetKey={() => userJutsu && setKeyOf(userJutsu)}
         onAction={(action) => {
           opened.show(jutsu.id, from);
-          setAsked({ jutsuId: jutsu.id, action, count: (asked?.count ?? 0) + 1 });
+          setAsked({ jutsuId: jutsu.id, action });
         }}
       />
     );
@@ -512,9 +511,10 @@ export function JutsuWindow({
               )}
             </JutsuHeader>
 
-            {!openId && feedback && (
+            {/* An evolved jutsu takes its details with it. */}
+            {!openId && actions.feedback && (
               <div className="bg-card text-card-foreground mx-[8px] mb-[8px] shrink-0 rounded-[10px]">
-                <FeedbackAlert feedback={feedback} foreground />
+                <FeedbackAlert feedback={actions.feedback} foreground />
               </div>
             )}
 
@@ -685,8 +685,8 @@ const MODES = [
   { value: "learn", label: "To learn", icon: Plus },
 ] as const;
 
-/** A dialog asked for from a menu; `count` tells two for the same jutsu apart. */
-type AskedAction = { jutsuId: string; action: JutsuDetailsAction; count: number };
+/** A dialog asked for from a menu. */
+type AskedAction = { jutsuId: string; action: JutsuDetailsAction };
 
 interface JutsuWindowProps {
   /** Which list is shown and what narrows it. */

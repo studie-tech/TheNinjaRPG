@@ -73,17 +73,20 @@ export const useJutsuTraining = ({
     queue.data && new Date(Math.min(ownedAt, queue.dataUpdatedAt) - timeDiff),
   );
 
+  const running = findJutsuInTraining(userJutsus, serverNow);
+  // The stored level counts the one in training, and a waiting one is above it. Of a jutsu that
+  // is not in training it tells nothing: a battle can raise that to a level that still waits.
+  const isRunningNow = ({ jutsuId, level }: { jutsuId: string; level: number }) =>
+    !!running && running.jutsuId === jutsuId && level <= running.level;
+
   // A level that starts leaves the queue before it shows at its jutsu, whichever read or
   // device started it. Until the jutsu are read as well the list stays as it was, or the level
-  // would be nowhere. One the player took out is gone at once, and so is one that its jutsu
-  // shows already: a waiting level is always above the stored one, which counts the training.
-  const [removedId, setRemovedId] = useState<string>();
+  // would be nowhere. One that runs at its jutsu already is gone from it, and so is one the
+  // player took out, also while the queue cannot be read again.
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const isStillIn = ({ id }: { id: string }) => !removedIds.includes(id);
   const [lastWaiting, setLastWaiting] = useState(queue.data?.waiting);
-  const kept = lastWaiting?.filter(
-    ({ id, jutsuId, level }) =>
-      id !== removedId &&
-      level > (userJutsus?.find((row) => row.jutsuId === jutsuId)?.level ?? 0),
-  );
+  const kept = lastWaiting?.filter((job) => isStillIn(job) && !isRunningNow(job));
   const hasOwned = !!userJutsus;
   const isOwnedBehind =
     hasOwned &&
@@ -108,6 +111,17 @@ export const useJutsuTraining = ({
       { updatedAt: startedAt },
     );
   }, [startedAt, hasOwned, utils]);
+
+  // A battle can raise the jutsu in training as well, so a level that seems to run may still
+  // wait. While the queue lists it, only a newer read of the queue can tell.
+  const isQueueBehind = queue.dataUpdatedAt < ownedAt;
+  const doubtedAt =
+    isQueueBehind && queue.data?.waiting.some(isRunningNow) ? ownedAt : 0;
+  useEffect(() => {
+    if (!doubtedAt) return;
+    const options = { cancelRefetch: false };
+    void utils.jutsu.getTrainingQueue.invalidate(undefined, undefined, options);
+  }, [doubtedAt, utils]);
 
   const isSuccess = !!outcome?.success;
   useEffect(() => {
@@ -182,7 +196,7 @@ export const useJutsuTraining = ({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, { queueId }, revision) => {
       report(result);
-      if (result.success) setRemovedId(queueId);
+      if (result.success) setRemovedIds((ids) => [...ids, queueId]);
       await refreshTraining();
       if (result.success)
         await updateUser(undefined, { revision, delta: result.userDelta });
@@ -210,11 +224,11 @@ export const useJutsuTraining = ({
     return !!isDone;
   };
 
-  const running = findJutsuInTraining(userJutsus, serverNow);
   const activeFinish = running?.finishTraining ?? null;
-  const isQueueBehind = queue.dataUpdatedAt < ownedAt;
   const waiting = scheduleWaitingJutsu(
-    ((isOwnedBehind || isQueueBehind) && kept) || queue.data?.waiting || [],
+    ((isOwnedBehind || isQueueBehind) && kept) ||
+      queue.data?.waiting.filter(isStillIn) ||
+      [],
     activeFinish,
     new Date(serverNow),
   );

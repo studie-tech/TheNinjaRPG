@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import {
   act,
   createEvent,
@@ -130,24 +130,60 @@ describe("the way through the jutsu", () => {
     expect(shown()).toBe("Mend");
   });
 
-  it("goes on with a sideways swipe, not while the text is scrolled", async () => {
+  it("goes on with a swipe that sets out sideways, wherever the text is scrolled to", async () => {
     await show();
     const panel = await openTile("Mend");
-    const swipe = (x: number, y: number) => {
-      const name = panel.querySelector("h2")!;
-      const start = [{ clientX: 200, clientY: 200 }];
-      fireEvent.touchStart(name, { touches: start, changedTouches: start });
-      fireEvent.touchEnd(name, {
-        changedTouches: [{ clientX: 200 + x, clientY: 200 + y }],
-      });
-    };
-    swipe(-60, 0);
-    swipe(-90, 80);
+    const body = panel.querySelector("h2")!.closest<HTMLElement>(".overflow-y-auto")!;
+    for (const scrolled of [0, 40]) {
+      body.scrollTop = scrolled;
+      drag(panel, [[-60, 0]]);
+      drag(panel, [[-90, 80]]);
+      // A curved scroll ends far to the side, too.
+      drag(panel, [
+        [-3, -12],
+        [-120, -30],
+      ]);
+      expect(shown()).toBe("Mend");
+      drag(panel, [
+        [3, 12],
+        [120, 30],
+      ]);
+      expect(shown()).toBe("Mend");
+      // A first move this small says nothing yet.
+      drag(panel, [
+        [-1, 4],
+        [-12, 5],
+        [-90, 10],
+      ]);
+      expect(shown()).toBe("Gale");
+      body.scrollTop = scrolled;
+      drag(panel, [[90, 10]]);
+      expect(shown()).toBe("Mend");
+    }
+  });
+
+  it("goes on for one finger only, whose touch the browser leaves to it", async () => {
+    await show();
+    const name = (await openTile("Mend")).querySelector("h2")!;
+    const at = (x: number) => ({ clientX: 200 + x, clientY: 200 });
+    const lift = () =>
+      fireEvent.touchEnd(name, { touches: [], changedTouches: [at(-120)] });
+    fireEvent.touchStart(name, { touches: [at(0)], changedTouches: [at(0)] });
+    fireEvent.touchStart(name, { touches: [at(0), at(50)], changedTouches: [at(50)] });
+    lift();
+    fireEvent.touchStart(name, { touches: [at(0)], changedTouches: [at(0)] });
+    fireEvent.touchCancel(name, { touches: [], changedTouches: [at(-120)] });
+    lift();
     expect(shown()).toBe("Mend");
-    swipe(-90, 10);
-    expect(shown()).toBe("Gale");
-    swipe(90, 10);
-    expect(shown()).toBe("Mend");
+  });
+
+  it("leads on to what cannot be used now only while that is unfolded", async () => {
+    await show();
+    press(/^Cannot use now \(/);
+    await openTile("Mend");
+    expect(place()).toBe("1 of 4");
+    press("Previous jutsu");
+    expect([shown(), place()]).toEqual(["Titan", "4 of 4"]);
   });
 
   it("closes when a finger pulls it down far or fast enough, only as a sheet", async () => {
@@ -330,8 +366,13 @@ describe("the way through the jutsu", () => {
     press("Close");
     // The lists for training offer none, so only the text that names them asks.
     press("Train");
-    await openTile("Storm");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+    vi.useFakeTimers();
+    try {
+      await openTile("Storm");
+      await act(async () => void vi.advanceTimersByTime(300));
+    } finally {
+      vi.useRealTimers();
+    }
     expect(asked()).toEqual(["mend", "gale"]);
     press("More about it");
     await waitFor(() => screen.getByText("Evolves into"));

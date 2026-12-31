@@ -77,7 +77,10 @@ function StatusText({
       aria-live="polite"
       className={cn(
         "text-scaled-13/16 @max-[600px]:text-scaled-16/20 line-clamp-2 tabular-nums @max-[600px]:font-bold",
-        isQuestion ? "text-success font-semibold" : "dark:text-current/80",
+        // In the narrowest sheets the name of a jutsu alone can take two lines.
+        isQuestion
+          ? "text-success font-semibold @max-[600px]:line-clamp-3"
+          : "dark:text-current/80",
       )}
     >
       {children}

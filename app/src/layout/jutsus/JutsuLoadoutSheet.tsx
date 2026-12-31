@@ -104,7 +104,7 @@ export function JutsuLoadoutSheet({
           isNarrow &&
             // The sector layout has a limit of its own for the dialogs of the page. What the
             // focus goes to stays clear of the first row, which does not scroll.
-            "bg-card text-card-foreground pointer-events-auto relative max-h-[calc(100%-56px)]! scroll-pt-[72px] overflow-y-auto overscroll-contain rounded-t-[18px] shadow-[0_-8px_30px_rgb(0_0_0/0.35)] outline-none",
+            "bg-card text-card-foreground pointer-events-auto relative max-h-[calc(100%-56px)]! scroll-pt-[calc(24px+60px*var(--font-scale,1))] overflow-y-auto overscroll-contain rounded-t-[18px] shadow-[0_-8px_30px_rgb(0_0_0/0.35)] outline-none",
           isNarrow && THIN_SCROLL,
           // Without a transition it is visible, and can take the focus, from the first moment.
           isNarrow &&

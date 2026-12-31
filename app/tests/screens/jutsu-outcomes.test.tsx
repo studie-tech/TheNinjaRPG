@@ -489,6 +489,25 @@ describe("what is told of a transfer or evolution", () => {
   });
 });
 
+it("tells of an evolution no more once a jutsu was opened", async () => {
+  server.rows = [owned("gale", { level: 25 }), owned("mend")];
+  server.jutsuIds = [];
+  server.evolutions = [owned("typhoon", { parentJutsuId: "gale" }).jutsu];
+  answers["jutsu.evolveJutsu"] = () => {
+    server.rows = [owned("typhoon", { level: 1 }), owned("mend")];
+    return { success: true, message: "Evolved into Typhoon!" };
+  };
+  await show();
+  const evolve = { name: "Evolve to Typhoon" };
+  const panel = await openTile("Gale");
+  fireEvent.click(await waitFor(() => within(panel).getByRole("button", evolve)));
+  press("Proceed", await screen.findByRole("dialog", evolve));
+  await waitFor(() => expect(!!details("Gale")).toBe(false));
+  expect(isTold("Evolved into Typhoon!")).toBe(true);
+  await openTile("Mend");
+  expect(isTold("Evolved into Typhoon!")).toBe(false);
+});
+
 describe("the focus", () => {
   it("stays in the details while a late search takes the opened jutsu out of the list", async () => {
     server.catalogue = [[owned("spark").jutsu, owned("wave").jutsu]];

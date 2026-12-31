@@ -111,8 +111,10 @@ describe("the list to train", () => {
     expect(gale.textContent).toContain("To level 8");
     expect(changes(gale)).toEqual(["better: 38"]);
     fireEvent.click(trainButton());
-    // The last of its levels says what all of them bring, while the first one is trained.
-    await waitFor(() => expect(training(gale)).toStartWith("In training, level 8 at "));
+    // The last of its levels says what all of them bring, and waits for those before it.
+    await waitFor(() =>
+      expect(training(gale)).toStartWith("Waiting for training, level 8 at "),
+    );
     expect(callsOf("jutsu.startTraining")).toEqual([{ jutsuId: "gale", levels: 3 }]);
     expect(money()).toBe(100_000 - price);
     // Nothing is free, so there is nothing to choose.
@@ -155,6 +157,32 @@ describe("the list to train", () => {
     expect(within(gale).queryByRole("alert")).toBeNull();
   });
 
+  it("tells an answer outside the details away from the queue, naming its jutsu once", async () => {
+    await showTrain();
+    for (const [answer, told] of [
+      [{ success: true, message: "You started training: Gale" }, undefined],
+      [{ success: true, message: PARTLY, isPartial: true }, undefined],
+      [{ success: false, message: "Asleep" }, "Gale: Asleep"],
+    ] as const) {
+      const start = deferred<object>();
+      answers["jutsu.startTraining"] = () => start.promise;
+      const gale = await open("Gale");
+      await waitFor(() => expect(trainButton().disabled).toBe(false));
+      fireEvent.click(trainButton());
+      press("Close", gale);
+      await act(async () =>
+        start.resolve({
+          ...answer,
+          userPatch: {},
+          data: { money: 1, questData: null },
+        }),
+      );
+      await waitFor(() => expect(news()).toBe(told ?? answer.message));
+      expect(queueRow().textContent).not.toContain(answer.message);
+      server.user.money = 100_000;
+    }
+  });
+
   it("shows the levels it is starting until that is answered", async () => {
     const answer = deferred<{ success: boolean; message: string }>();
     answers["jutsu.startTraining"] = () => answer.promise;
@@ -170,6 +198,27 @@ describe("the list to train", () => {
     await act(async () => answer.resolve({ success: false, message: "No" }));
     fireEvent.click(more);
     expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 8");
+  });
+
+  it("leads on in the order it was opened in, also once a training has started", async () => {
+    server.rows = ["gale", "wind", "mist"].map((id) => owned(id));
+    server.jutsuIds = [];
+    server.favorites = [];
+    await showTrain();
+    const mist = await open("Mist");
+    expect(place()).toBe("3 of 3");
+    await waitFor(() => expect(trainButton().disabled).toBe(false));
+    fireEvent.click(trainButton());
+    await waitFor(() => expect(goal(mist)).toStartWith("6 at "));
+    // What trains stands first in the list behind.
+    expect(listed()).toEqual([["Gets stronger", "mist", "gale", "wind"]]);
+    expect(place()).toBe("3 of 3");
+    press("Previous jutsu");
+    expect(place()).toBe("2 of 3");
+    expect(!!details("Wind")).toBe(true);
+    // Opened anew, it goes by the list as it is now.
+    await open("Mist");
+    expect(place()).toBe("1 of 3");
   });
 
   it("says why a level cannot be bought, on both sides of each limit", async () => {
@@ -601,13 +650,17 @@ describe("the list to learn", () => {
         ? more.promise.then(() => read(input as never))
         : read(input as never);
     await showLearn();
-    await open("Wave");
+    await open("Spark");
     const shown = () => [
       document.querySelector("[data-jutsu-details] h2")?.textContent,
       document
         .querySelector("[data-jutsu-details] [aria-live]")
         ?.textContent?.replace(/^.*, /, ""),
     ];
+    // Nor does the start lead to an end that is none.
+    press("Previous jutsu");
+    expect(shown()).toEqual(["Spark", "1 of 2+"]);
+    press("Next jutsu");
     expect(shown()).toEqual(["Wave", "2 of 2+"]);
     press("Next jutsu");
     expect(shown()).toEqual(["Wave", "2 of 2+"]);
@@ -619,6 +672,25 @@ describe("the list to learn", () => {
     // Now that is the end, which leads back to the start.
     press("Next jutsu");
     expect(shown()).toEqual(["Spark", "1 of 3"]);
+    press("Previous jutsu");
+    expect(shown()).toEqual(["Ember", "3 of 3"]);
+  });
+
+  it("knows the end of the owned ones while the catalogue has more", async () => {
+    server.catalogue = [[learnable("spark")], [learnable("wave")]];
+    const read = answers["jutsu.getAll"]!;
+    answers["jutsu.getAll"] = (input: { cursor?: number }) => {
+      if (input.cursor) throw new Error("down");
+      return read(input as never);
+    };
+    await showLearn();
+    await waitFor(() => within(list()).getByText("More jutsu could not be loaded."));
+    press("Owned");
+    await open("Mend");
+    expect(place()).toMatch(/^\d of \d$/);
+    const count = Number(place()!.at(-1));
+    for (let step = 0; step < count; step++) press("Next jutsu");
+    expect(!!details("Mend")).toBe(true);
   });
 
   it("asks for the next page also from the only jutsu that is loaded", async () => {
@@ -637,6 +709,20 @@ describe("the list to learn", () => {
     await waitFor(() => expect(place()).toBe("1 of 2"));
     press("Next jutsu");
     expect(!!details("Wave")).toBe(true);
+  });
+
+  it("keeps its order when a jutsu becomes a favorite", async () => {
+    answers["pvpRank.updateRankedLoadout"] = ({ favoriteJutsuIds }: typeof input) => {
+      server.favorites = favoriteJutsuIds;
+      return { success: true, message: "Saved" };
+    };
+    const input = { favoriteJutsuIds: [""] };
+    await showLearn();
+    const wave = await open("Wave");
+    expect(place()).toBe("2 of 2");
+    press("Favorite", wave);
+    await waitFor(() => expect(listed().flat()).toEqual(["To learn", "wave", "spark"]));
+    expect(place()).toBe("2 of 2");
   });
 
   it("goes on from a learned jutsu through what was loaded since", async () => {
@@ -702,6 +788,23 @@ describe("the list to learn", () => {
     await waitFor(() => details("Storm"));
     await waitFor(() => expect(goal(details("Storm")!)).toStartWith("1 at "));
     expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 2");
+  });
+
+  it("offers a waiting jutsu again while the owned ones could not be read", async () => {
+    server.waiting = [wait("gale", 6)];
+    const read = answers["jutsu.getUserJutsus"]!;
+    answers["jutsu.getUserJutsus"] = () => {
+      throw new Error("down");
+    };
+    await show({ isLoaded: false });
+    press("Train");
+    fireEvent.click(await screen.findByRole("button", { name: /^Gale, level 6/ }));
+    await waitFor(() => screen.getByText("This jutsu could not be loaded."));
+    answers["jutsu.getUserJutsus"] = read;
+    press("Try again");
+    await waitFor(() => expect(!!details("Gale")).toBe(true));
+    expect(goal(details("Gale")!)).toStartWith("6 at ");
+    expect(callsOf("jutsu.get")).toEqual([]);
   });
 
   it("finds a jutsu by its name on phones", async () => {

@@ -16,6 +16,7 @@ export const useOpenedJutsu = ({
   listRef,
   userJutsus,
   catalogue,
+  readError,
   onOpen,
   onClose,
 }: {
@@ -24,6 +25,8 @@ export const useOpenedJutsu = ({
   userJutsus: UserJutsuWithRelations[] | undefined;
   /** Jutsu not owned that are loaded already. */
   catalogue: Jutsu[] | undefined;
+  /** Set when the owned jutsu could not be read, without which none can be shown. */
+  readError: { onRetry: () => void; isRetrying: boolean } | null;
   /** Another jutsu is about to open, over the page or in place of the one that was open. */
   onOpen: (before: string | null) => void;
   /** The player closes the details. */
@@ -52,6 +55,7 @@ export const useOpenedJutsu = ({
   const jutsu = userJutsus
     ? [listed, read.data, last].find((entry) => entry && entry.id === openId)
     : undefined;
+  const unread = userJutsus ? null : readError;
 
   const change = (next: Omit<Opened, "isOwned">) => {
     if (openId === next.jutsuId) return;
@@ -83,9 +87,9 @@ export const useOpenedJutsu = ({
     /** Undefined while it is read, or when that failed. */
     jutsu,
     /** It could not be read, or there is no such jutsu any more. */
-    isFailed: read.isError || read.data === null,
-    isRetrying: read.isFetching,
-    retry: () => void read.refetch(),
+    isFailed: !!unread || read.isError || read.data === null,
+    isRetrying: unread ? unread.isRetrying : read.isFetching,
+    retry: unread ? unread.onRetry : () => void read.refetch(),
     /** Opens it, or leaves it open. */
     show: (jutsuId: string, from: JutsuOpener["from"]) => change({ jutsuId, from }),
     /** Goes on to another one of where it was opened. */

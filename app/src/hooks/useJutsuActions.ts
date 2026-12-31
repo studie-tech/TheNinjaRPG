@@ -17,10 +17,9 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
 /**
  * What a player can do with owned jutsu besides arranging the loadout, each with its cache
  * handling. `feedback` holds the last outcome of a transfer or evolution, whose result is
- * worth reading, `evolved` that of an evolution that was done; the others only speak up when
- * they are refused. Only one of them runs at a time: pressing again before it is done does
- * nothing. Both outcomes are over once the next one starts. What they touch is read
- * again when one gets no answer, before the next can run.
+ * worth reading, until the next one starts; the others only speak up when they are refused.
+ * Only one of them runs at a time: pressing again before it is done does nothing. What they
+ * touch is read again when one gets no answer, before the next can run.
  * @param userJutsus - every owned jutsu, to tell which one is forgotten
  */
 export const useJutsuActions = (
@@ -28,22 +27,17 @@ export const useJutsuActions = (
 ) => {
   const utils = api.useUtils();
   const feedback = useMutationFeedback();
-  const evolution = useMutationFeedback();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const { prepareJutsuUpdate, updateJutsuRows } = useJutsuCacheUpdate();
   const recover = useJutsuRecovery();
   const flight = useSingleFlight();
-  const clearFeedback = () => {
-    feedback.clear();
-    evolution.clear();
-  };
   // A second press in the same moment would be refused by the server, which would hide
   // that the first one went through.
   const once =
     <Args extends unknown[]>(mutate: (...args: Args) => void) =>
     (...args: Args) => {
       if (!flight.claim()) return;
-      clearFeedback();
+      feedback.clear();
       mutate(...args);
     };
   const onSettled = async (_result: unknown, error: unknown) => {
@@ -165,7 +159,7 @@ export const useJutsuActions = (
     ...MUTATION_OPTIONS,
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      (data.success ? evolution : feedback).report(data);
+      feedback.report(data);
       if (data.success) {
         await Promise.all([
           utils.jutsu.getUserJutsus.invalidate(),
@@ -203,9 +197,7 @@ export const useJutsuActions = (
     },
     evolve: { isPending: evolve.isPending, mutate: once(evolve.mutate) },
     feedback: feedback.feedback,
-    /** An evolution that was done, whose jutsu is gone with its details. */
-    evolved: evolution.feedback,
-    clearFeedback,
+    clearFeedback: feedback.clear,
     /** One of them is saving; the loadout and the other actions wait for it. */
     isPending: [
       unequipAll,
