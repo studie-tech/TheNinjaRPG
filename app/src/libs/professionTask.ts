@@ -2,6 +2,8 @@ import {
   GATHERING_ITEM_DROP_CHANCES,
   PROFESSION_TASK_PAYOUT_PERCENT,
   PROFESSION_TASK_QUANTITY,
+  PROFESSION_TASK_ROLL_BASE_COST,
+  PROFESSION_TASK_ROLL_COST_INCREMENT,
   PROFESSION_TASK_ROLL_LIMIT,
   PROFESSION_TASK_SILVER,
 } from "@/drizzle/constants";
@@ -25,8 +27,7 @@ export const taskRollsUsed = (
   day: string,
 ) =>
   Object.values(targets ?? {}).reduce(
-    (used, target: { day: string; rolls?: number }) =>
-      target.day === day ? Math.max(used, target.rolls ?? 0) : used,
+    (used, target) => (target.day === day ? Math.max(used, target.rolls ?? 0) : used),
     0,
   );
 
@@ -91,7 +92,9 @@ export const getProfessionTaskOffer = (
     ? alternatives[aleaUint32(...seed, "roll", String(rolls)) % alternatives.length]
     : undefined;
   const rollCost =
-    rolls < PROFESSION_TASK_ROLL_LIMIT && replacement ? 10_000 + 5_000 * rolls : null;
+    rolls < PROFESSION_TASK_ROLL_LIMIT && replacement
+      ? PROFESSION_TASK_ROLL_BASE_COST + PROFESSION_TASK_ROLL_COST_INCREMENT * rolls
+      : null;
   return { task: { ...current, rolls, rollCost }, replacement };
 };
 

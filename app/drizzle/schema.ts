@@ -3619,7 +3619,9 @@ export const userData = mysqlTable(
       .notNull(),
     /** First eligible target shown for each occupation, retained through rank changes. */
     professionTaskTargets: json("professionTaskTargets").$type<
-      Partial<Record<consts.OccupationType, { day: string; itemId: string }>>
+      Partial<
+        Record<consts.OccupationType, { day: string; itemId: string; rolls?: number }>
+      >
     >(),
     professionTaskAt: datetime("professionTaskAt", { mode: "date", fsp: 3 }),
     /** Outlaws opt into the Bandit profession alongside their occupation. */
