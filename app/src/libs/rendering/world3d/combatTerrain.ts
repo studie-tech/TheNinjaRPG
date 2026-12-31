@@ -88,7 +88,7 @@ export const prepareWorldCombatTerrain = (
           if (description) field.scenery.push(description);
         }
         tile.terraceRise = WORLD_WATER_DROP;
-        tile.frozen = tile.asset === "ice";
+        tile.frozen = key === "ice";
         apron.push(tile);
       }
     }

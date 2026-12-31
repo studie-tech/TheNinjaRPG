@@ -212,7 +212,6 @@ export const flatSectorTiles = (size: number) => "-".repeat(size);
 export const applySectorTiles = (grid: Grid<TerrainHex>, tiles: string) => {
   let index = 0;
   for (const tile of grid) {
-    tile.asset = tile.spec?.key;
     const value = tiles.charCodeAt(index++) - FIRST_TERRACE;
     tile.terrace = value < 0 ? undefined : Math.floor(value / 2) - MAX_SEABED_DEPTH;
     tile.frozen = value >= 0 && value % 2 === 1;

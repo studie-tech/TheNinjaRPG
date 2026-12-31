@@ -26,8 +26,6 @@ import type { CombatAction } from "./combat/types";
  * Custom hex used by honeycomb.js
  */
 export class TerrainHex extends Hex {
-  /** Terrain key of the tile (open registry key, e.g. "ground", "swamp") */
-  asset?: string;
   /** Combat arena background for battles started on this tile */
   battleBiome?: CombatBiome;
   name?: string;

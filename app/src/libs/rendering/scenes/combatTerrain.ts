@@ -34,7 +34,6 @@ export const prepareCombatField = (
     tile.assetStrength = assets(x, y) / 2 + 0.5;
 
     tile.spec = getProceduralTerrain(tile, battle.background);
-    tile.asset = tile.spec.key;
     return tile.spec.key;
   };
   const scenery: WorldSpriteDescription[] = [];

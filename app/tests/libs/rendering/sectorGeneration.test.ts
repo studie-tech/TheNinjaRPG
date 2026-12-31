@@ -261,7 +261,7 @@ describe("sector generation", () => {
     applySectorTiles(grid, tiles);
     // The coast's seabed comes from the window's field, which the caller never builds.
     expect(grid.getHex({ col: 11, row: 6 })!.terrace).toBeLessThan(0);
-    expect(grid.getHex({ col: 2, row: 6 })!.asset).toBe("ground");
+    expect(grid.getHex({ col: 2, row: 6 })!.spec?.key).toBe("ground");
     expect(grid.getHex({ col: 0, row: 0 })!.cost).toBe(5);
   });
 
@@ -401,7 +401,7 @@ describe("sector generation worker", () => {
       expect(results.get(source.sector)).toHaveLength(source.map.tiles.length);
     const grid = preparedGrid(window);
     applySectorTiles(grid, results.get(11)!);
-    expect(grid.toArray().map((tile) => tile.asset)).toEqual(
+    expect(grid.toArray().map((tile) => tile.spec?.key)).toEqual(
       window.entries[1]!.source.map.tiles.map((tile) => tile.terrain),
     );
     for (const tile of grid) {

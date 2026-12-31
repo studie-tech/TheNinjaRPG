@@ -31,7 +31,7 @@ describe("physical combat terrain", () => {
         [...data.grid].map((tile) => [
           tile.col,
           tile.row,
-          tile.asset,
+          tile.spec?.key,
           tile.level,
           tile.assetStrength,
           tile.cost,
@@ -54,7 +54,7 @@ describe("physical combat terrain", () => {
           expect(rise).toBeLessThanOrEqual(WORLD_WATER_DROP + 1e-8);
         }
         expect(tile.width).toBe(4);
-        expect(tile.spec?.key).toBe(tile.asset);
+        expect(tile.spec?.key).toBeDefined();
         expect(tile.terrace).toBeInteger();
         expect(Math.abs(tile.terrace ?? Infinity)).toBeLessThanOrEqual(5);
       }

@@ -180,7 +180,6 @@ export const fitStructureFoundations = (
     });
     if (ground.key !== tile.spec?.key) tile.level = 0.5;
     tile.spec = ground;
-    tile.asset = ground.key;
   }
 };
 

@@ -59,9 +59,10 @@ export const buildWorldRoadBuffers = async (
     colours: number[] = [],
     decks: { col: number; row: number; triangles: Triangle[]; height: number }[] = [],
     width = grid.toArray()[0]?.width ?? 1,
-    palette = VILLAGE_ART[sector]?.roads ?? ["#a39273", "#b3a282", "#8a795f"],
     winter = isWinterLandscape(grid),
-    pathColour = linearRenderColor(winter ? "#b3adb0" : palette[1]),
+    pathColour = linearRenderColor(
+      winter ? "#b3adb0" : (VILLAGE_ART[sector]?.roadColor ?? "#b3a282"),
+    ),
     snow = winter && BUILTIN_TERRAINS_BY_KEY.get("snow"),
     verge = snow ? linearRenderColor(resolveWorldTerrainColors(snow)[1]) : pathColour,
     wood = ["#9c8256", "#a68b60", "#947b53"].map(linearRenderColor);

@@ -241,49 +241,49 @@ export const VILLAGE_ART: Record<number, VillageArt> = {
   724: {
     grove: "woodland.cedar",
     garden: ["woodland.torii", "woodland.flower-bush", "woodland.lantern"],
-    roads: ["#b09f74", "#a7966a", "#9d8c61"],
+    roadColor: "#a7966a",
   },
   1490: {
     grove: "woodland.bamboo",
     garden: ["woodland.bamboo", "woodland.rocks", "woodland.lantern"],
-    roads: ["#b0b4a3", "#a6ad9e", "#9ca493"],
+    roadColor: "#a6ad9e",
   },
   555: {
     shrinePrecinct: true,
     grove: "woodland.golden-tree",
     garden: ["woodland.flower-bush", "woodland.fence", "woodland.lantern"],
-    roads: ["#c5b38b", "#bda780", "#b2a077"],
+    roadColor: "#bda780",
   },
   301: {
     grove: "woodland.cedar",
     garden: ["woodland.rocks", "woodland.bamboo", "woodland.fence"],
-    roads: ["#a49270", "#9a8968", "#91815f"],
+    roadColor: "#9a8968",
   },
   222: {
     submergedShelf: [3, 4],
     garden: ["woodland.torii", "woodland.flower-bush", "world.reeds"],
-    roads: ["#b9ad8b", "#b0a481", "#a39876"],
+    roadColor: "#b0a481",
   },
   1335: {
     garden: ["world.reeds", "woodland.rocks", "woodland.lantern"],
-    roads: ["#b8a685", "#af9e7d", "#a69576"],
+    roadColor: "#af9e7d",
   },
   177: {
     garden: ["tree.snow.pine", "ice.floe", "ice.floe"],
-    roads: ["#a8b0af", "#9ea8a8", "#939f9f"],
+    roadColor: "#9ea8a8",
   },
   1538: {
     garden: ["cactus.saguaro", "cactus.barrel", "rock.sand"],
-    roads: ["#b9a17d", "#b09874", "#a58e6c"],
+    roadColor: "#b09874",
   },
   1062: {
     garden: ["rock.slate", "cactus.cluster", "cactus.barrel"],
-    roads: ["#9d8873", "#947e6a", "#8c7663"],
+    roadColor: "#947e6a",
   },
   352: {
     grove: "woodland.cedar",
     garden: ["woodland.tea-house", "woodland.rocks", "world.reeds"],
-    roads: ["#a4957e", "#9b8b73", "#91826c"],
+    roadColor: "#9b8b73",
   },
 };
 
@@ -293,5 +293,5 @@ type VillageArt = {
   grove?: string;
   shrinePrecinct?: boolean;
   garden: readonly [string, string, string];
-  roads: readonly [string, string, string];
+  roadColor: string;
 };
