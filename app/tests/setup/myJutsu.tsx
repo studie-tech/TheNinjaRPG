@@ -350,7 +350,7 @@ export const slotNames = () =>
   );
 export const tile = (name: string) =>
   within(list()).getByRole("button", {
-    name: new RegExp(`^${name}, level`),
+    name: new RegExp(`^${name}(,|$)`),
     hidden: true,
   });
 /** The list as headings with the jutsu under them. */

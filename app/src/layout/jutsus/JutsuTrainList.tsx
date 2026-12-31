@@ -9,12 +9,9 @@ import { JutsuEmptyList, NoJutsuMatches } from "@/layout/jutsus/JutsuEmptyList";
 import { JutsuList } from "@/layout/jutsus/JutsuList";
 import { JutsuTile } from "@/layout/jutsus/JutsuTile";
 import { getJutsuTrainingSign, type JutsuSection } from "@/libs/jutsuSections";
-import { getPlannedJutsuLevel, getTrainedJutsuLevel } from "@/libs/jutsuTraining";
-import { calcJutsuTrainTime } from "@/libs/train";
-import type { UserWithRelations } from "@/routers/profile";
-import { formatMinutes } from "@/utils/time";
+import { getTrainedJutsuLevel } from "@/libs/jutsuTraining";
 
-/** The player's jutsu that can still be trained, each with the time of its next level. */
+/** The player's jutsu that can still be trained. */
 export function JutsuTrainList({
   ref,
   lead,
@@ -22,7 +19,6 @@ export function JutsuTrainList({
   notice,
   isUpdating,
   training,
-  userData,
   favoriteJutsuIds,
   openId,
   onOpen,
@@ -39,7 +35,6 @@ export function JutsuTrainList({
   notice: React.ReactNode;
   isUpdating: boolean;
   training: JutsuTraining;
-  userData: NonNullable<UserWithRelations>;
   favoriteJutsuIds: ReadonlySet<string>;
   openId: string | null;
   onOpen: (jutsuId: string) => void;
@@ -51,8 +46,7 @@ export function JutsuTrainList({
   /** The jutsu a lesson asks for. */
   lessonJutsuId: string | undefined;
 }) {
-  const { serverNow, waiting } = training;
-  const now = new Date(serverNow);
+  const { serverNow } = training;
   return (
     <JutsuList
       ref={ref}
@@ -61,12 +55,10 @@ export function JutsuTrainList({
       isUpdating={isUpdating}
       renderTile={(row) => {
         const { jutsuId, jutsu } = row;
-        const next = getPlannedJutsuLevel(jutsuId, row.level, waiting);
         return (
           <JutsuTile
             jutsu={jutsu}
             owned={{ ...row, level: getTrainedJutsuLevel(row, serverNow) }}
-            trainTime={formatMinutes(calcJutsuTrainTime(jutsu, next, userData, now))}
             trainingNote={getTrainingNote(jutsuId, training)}
             // The headings of the other groups say it for all of theirs.
             sign={row.equipped ? getJutsuTrainingSign(jutsu) : undefined}

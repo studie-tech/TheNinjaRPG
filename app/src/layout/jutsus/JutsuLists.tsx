@@ -18,7 +18,6 @@ import { JutsuOwnedList } from "@/layout/jutsus/JutsuOwnedList";
 import { JutsuTrainList } from "@/layout/jutsus/JutsuTrainList";
 import Loader from "@/layout/Loader";
 import { type JutsuLocks, NO_JUTSU_LOCKS } from "@/libs/jutsuRequirements";
-import type { UserWithRelations } from "@/routers/profile";
 
 /** The list of the open mode, or what stands in its place while there is nothing to list. */
 export function JutsuLists({
@@ -34,7 +33,6 @@ export function JutsuLists({
   favorites,
   locks = NO_JUTSU_LOCKS,
   training,
-  userData,
   lessonJutsuId,
   openId,
   onOpen,
@@ -57,7 +55,6 @@ export function JutsuLists({
   favorites: ReturnType<typeof useFavoriteJutsu>;
   locks: JutsuLocks | undefined;
   training: JutsuTraining;
-  userData: NonNullable<UserWithRelations>;
   /** The jutsu a lesson asks for. */
   lessonJutsuId: string | undefined;
   openId: string | null;
@@ -115,7 +112,7 @@ export function JutsuLists({
         hasEquippedMatch={hasEquippedMatch}
       />
     );
-  const trained = { ...shared, training, userData, isNarrowed, lessonJutsuId };
+  const trained = { ...shared, training, isNarrowed, lessonJutsuId };
   return mode === "train" ? (
     <JutsuTrainList
       {...trained}

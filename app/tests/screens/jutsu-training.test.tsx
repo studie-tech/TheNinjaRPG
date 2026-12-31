@@ -65,7 +65,7 @@ afterEach(async () => {
 });
 
 describe("the list to train", () => {
-  it("lists what is below the cap with the time of the next level", async () => {
+  it("lists what is below the cap", async () => {
     server.rows[2]!.level = JUTSU_LEVEL_CAP;
     await showTrain();
     // Titan asks for a level the player does not have.
@@ -73,15 +73,13 @@ describe("the list to train", () => {
       ["In your loadout", "quake", "fireball"],
       ["Gets stronger", "gale"],
     ]);
-    // Rank D: one minute and seven more per level, at most an hour.
-    expect(tile("Gale").textContent).toContain("36 min");
-    expect(tile("Quake").textContent).toContain("60 min");
   });
 
   it("starts a level at the shown time and price", async () => {
     await showTrain();
     const gale = await open("Gale");
     const price = cost("gale", 5);
+    // Rank D: one minute and seven more per level.
     expect(trainButton().getAttribute("aria-label")).toBe(
       `Train to level 6, 36 min, ${price.toLocaleString("en-US")} ryo`,
     );
@@ -486,9 +484,7 @@ describe("training and the loadout", () => {
 describe("the list to learn", () => {
   it("learns a jutsu, which goes on as an owned and equipped one", async () => {
     await showLearn();
-    expect(tile("Spark").getAttribute("aria-label")).toBe(
-      "Spark, next level takes 1 min",
-    );
+    expect(tile("Spark").getAttribute("aria-label")).toBe("Spark");
     const spark = await open("Spark");
     expect(within(spark).queryByRole("button", { name: "Equip" })).toBeNull();
     expect(within(spark).queryByRole("group", { name: "Actions" })).toBeNull();
@@ -903,7 +899,7 @@ const showLearn = async ({ isOpen = false } = {}) => {
 const lastCatalogue = () => callsOf("jutsu.getAll").at(-1) as Record<string, unknown>;
 
 const tile = (name: string) =>
-  within(list()).getByRole("button", { name: new RegExp(`^${name}, `) });
+  within(list()).getByRole("button", { name: new RegExp(`^${name}(,|$)`) });
 const open = async (name: string) => {
   const other = document.querySelector<HTMLElement>("[data-jutsu-details]");
   if (other) press("Close", other);

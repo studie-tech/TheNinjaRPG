@@ -477,7 +477,6 @@ export function JutsuWindow({
                     favorites={favorites}
                     locks={locks}
                     training={training}
-                    userData={userData}
                     lessonJutsuId={lesson.isOn ? lesson.jutsuId : undefined}
                     openId={openId}
                     onOpen={(jutsuId) => opened.show(jutsuId, "tile")}
