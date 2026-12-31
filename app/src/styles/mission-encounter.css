@@ -4,6 +4,24 @@ body:has([data-mission-scene]) > [data-activity-dock],
 [data-map-root]:has([data-mission-scene]) :is([data-map-hud="navigation"], [data-travel-minimap], [data-sector-touch-controls]) {
   visibility: hidden;
 }
+/* Management maps and the Mission Hall dialog share the bottom row with movement.
+   Allow 9rem for the inset, 6rem stick, compass marker and a gap on either side. */
+html:not([data-game-layout="sector"]) [data-map-root]:has([data-sector-touch-controls]) {
+  container: missionMap / inline-size;
+  --mission-control-space: 9rem;
+
+  & .mission-prompt {
+    max-width: calc(100% - 2 * var(--mission-control-space));
+    overflow-wrap: anywhere;
+
+    /* If less than 20rem remains for the prompt, give it a row above the controls. */
+    @container missionMap (width < 38rem) {
+      max-width: 90%;
+      bottom: var(--mission-control-space);
+      scroll-margin-bottom: var(--mission-control-space);
+    }
+  }
+}
 .mission-choice {
   display: flex;
   align-items: center;
