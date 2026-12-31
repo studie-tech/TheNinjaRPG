@@ -114,7 +114,7 @@ export type JutsuLevelTransfer = z.infer<typeof jutsuLevelTransferSchema>;
 
 /**
  * One change to the active loadout, naming jutsu by ID. Placing puts a jutsu in its
- * target's place, or in the first free place without a target.
+ * target's place, or at the end of the loadout without a target.
  */
 export const jutsuLoadoutChangeSchema = z.discriminatedUnion("type", [
   z.object({

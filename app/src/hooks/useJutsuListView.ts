@@ -17,6 +17,7 @@ export const useJutsuListView = (
   const [chosenMode, setMode] = useState<JutsuMode | null>(null);
   const [category, setCategory] = useState<JutsuCategory>("all");
   const [group, setGroup] = useState<JutsuEffectGroup | null>(null);
+  const [isUnusableShown, setIsUnusableShown] = useState(false);
   const mode =
     [chosenMode, firstMode].find((entry) => entry && modes.includes(entry)) ??
     modes[0] ??
@@ -39,7 +40,10 @@ export const useJutsuListView = (
     setGroup,
     filter,
     listFilter: { category, group, search },
-    /** Filters set in the filter window. */
+    /** The owned jutsu that cannot be used now are unfolded. */
+    isUnusableShown,
+    toggleUnusable: () => setIsUnusableShown((isShown) => !isShown),
+    /** Filters set at the filter tool. */
     filterCount: activeCount - (search ? 1 : 0),
     /** Anything narrows the list. */
     isNarrowed: activeCount > 0 || category !== "all",

@@ -1,15 +1,24 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { Crosshair, Droplets, Flame, Heart, Hourglass, Ruler, Zap } from "lucide-react";
+import {
+  Clock,
+  Droplets,
+  Flame,
+  Heart,
+  Hourglass,
+  Ruler,
+  Swords,
+  Zap,
+} from "lucide-react";
 import type React from "react";
 import type { Jutsu } from "@/drizzle/schema";
-import { StatTone } from "@/layout/items/StatTone";
 import { JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
-import { getJutsuAim, getJutsuUse } from "@/libs/jutsuDetails";
+import { getJutsuUse } from "@/libs/jutsuDetails";
 import {
   compareJutsuCosts,
   compareJutsuEffects,
+  type JutsuAlly,
   type JutsuCostRow,
   type JutsuEffectRow,
   STRENGTH_PLACE,
@@ -17,66 +26,21 @@ import {
 import { cn } from "@/libs/shadui";
 
 /**
- * What a jutsu does at one level, a sentence for each effect, and beside it the strength at
- * the level it is compared with. Two levels can be compared with: the next one to reach, and
- * the highest there is.
+ * What a jutsu does at one level, a sentence for each effect, or who joins the player. Where
+ * a higher level is looked at, what changes there stands behind it.
  */
-export function JutsuEffects({
-  jutsu,
-  from,
-  to,
-  levels,
-  onCompare,
-}: {
-  jutsu: Jutsu;
-  from: number;
-  /** The level compared with; null when there is none above. */
-  to: number | null;
-  /** The levels to choose from; a single one leaves no choice. */
-  levels: number[];
-  onCompare: (level: number) => void;
-}) {
+export function JutsuEffects({ jutsu, from, to, isFresh }: ComparedProps) {
   const rows = compareJutsuEffects(jutsu, from, to);
   return (
-    <section aria-label="What it does">
-      <div className="flex min-h-[30px] items-center justify-between gap-[8px]">
-        <h3 className="text-scaled-13/17 font-bold">
-          What it does
-          <span className="text-muted-foreground font-normal"> Lv {from}</span>
-        </h3>
-        {to !== null && (
-          <fieldset
-            aria-label="Compare with"
-            className="bg-muted flex shrink-0 rounded-[9px] p-[2px]"
-          >
-            {levels.map((level) => (
-              <button
-                key={level}
-                type="button"
-                aria-pressed={level === to}
-                aria-label={`Compare with level ${level}`}
-                onClick={() => onCompare(level)}
-                className={cn(
-                  "text-scaled-12/14 focus-visible:ring-ring h-[24px] cursor-pointer rounded-[7px] px-[8px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 pointer-coarse:h-[36px] pointer-coarse:px-[12px]",
-                  level === to
-                    ? "bg-card text-success shadow-sm"
-                    : "text-muted-foreground hover:text-foreground dark:text-foreground/80 dark:hover:text-foreground",
-                )}
-              >
-                ▲ Level {level}
-              </button>
-            ))}
-          </fieldset>
-        )}
-      </div>
+    <section aria-label="What it does" className={LINE}>
       {rows.length === 0 ? (
-        <p className="text-muted-foreground text-scaled-13/18 mt-[4px]">
+        <p className="text-muted-foreground text-scaled-14/19 py-[12px]">
           It has no effect in battle.
         </p>
       ) : (
-        <ul className="mt-[6px] flex flex-col gap-[6px]">
+        <ul className="divide-input/60 divide-y">
           {rows.map((row) => (
-            <EffectRow key={row.key} row={row} />
+            <EffectRow key={row.key} row={row} isFresh={isFresh} />
           ))}
         </ul>
       )}
@@ -84,135 +48,209 @@ export function JutsuEffects({
   );
 }
 
-/** Actions, cooldown, range and pools a jutsu uses, then whom it is aimed at. */
-export function JutsuUse({
-  jutsu,
-  from,
-  to,
-}: {
-  jutsu: Jutsu;
-  from: number;
-  to: number | null;
-}) {
-  const costs = compareJutsuCosts(jutsu, from, to);
+/** Actions, cooldown and range of a jutsu, then the pools it takes from. */
+export function JutsuUse({ jutsu, from, to, isFresh }: ComparedProps) {
   return (
-    <section aria-label="Costs and reach">
-      <dl className="grid grid-cols-6 gap-[6px]">
+    <section aria-label="Costs and range" className={LINE}>
+      <dl className={cn(FACTS, "py-[12px]")}>
         {getJutsuUse(jutsu).map(({ key, label, value }) => (
-          <Fact key={key} icon={USE_ICONS[key]} label={label} className="col-span-2">
+          <Fact key={key} look={USE_LOOKS[key]} label={label}>
             {value}
           </Fact>
         ))}
-        {costs.map((cost) => (
-          <Fact
-            key={cost.key}
-            icon={COST_ICONS[cost.key]}
-            label={cost.label}
-            // The pools share their row out among them.
-            className={["col-span-6", "col-span-3", "col-span-2"][costs.length - 1]}
-          >
-            <span className="flex flex-wrap items-baseline gap-x-[8px]">
-              {cost.from}
-              {cost.changed && (
-                <span className="text-scaled-12/16">
-                  <StatTone tone={cost.tone}>{cost.to}</StatTone>
-                </span>
-              )}
-            </span>
+        {compareJutsuCosts(jutsu, from, to).map((cost) => (
+          <Fact key={cost.key} look={COST_LOOKS[cost.key]} label={cost.label}>
+            {cost.from}
+            <Change change={cost} isCost isFresh={isFresh} className="block" />
           </Fact>
         ))}
       </dl>
-      <p className="text-scaled-13/17 mt-[8px] flex items-start gap-[7px]">
-        <Crosshair
-          className="text-muted-foreground mt-px h-[15px] w-[15px] shrink-0"
-          aria-hidden
-        />
-        <span>
-          <span className="text-muted-foreground">Aimed at </span>
-          <b>{getJutsuAim(jutsu)}</b>
-        </span>
-      </p>
     </section>
   );
 }
 
-function EffectRow({ row }: { row: JutsuEffectRow }) {
-  const Icon = JUTSU_MARK_ICONS[row.mark];
-  const isDrawback = row.mark === "Drawback";
+function EffectRow({ row, isFresh }: { row: JutsuEffectRow; isFresh: boolean }) {
+  const { ally } = row;
   const [before = "", after] = row.sentence.split(STRENGTH_PLACE);
   return (
-    <li className="border-input/60 bg-card flex items-start gap-[10px] rounded-[11px] border p-[8px]">
-      <span
-        className={cn(
-          "grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[8px]",
-          isDrawback
-            ? "bg-destructive/15 text-destructive dark:text-red-400"
-            : "bg-primary/12 text-primary dark:bg-link/20 dark:text-link",
-        )}
-      >
-        <Icon className="h-[17px] w-[17px]" aria-hidden />
-        <span className="sr-only">{row.mark}: </span>
-      </span>
-      <p className="min-w-0 flex-1">
-        <span className="text-scaled-13/18 block">
-          {before}
-          {after !== undefined && (
-            <>
-              <b className="text-scaled-15/18 tabular-nums">{row.from}</b>
-              {after}
-            </>
-          )}
-        </span>
-        {row.notes.length > 0 && (
-          <span className="text-muted-foreground text-scaled-12/16 mt-px block">
-            {row.notes.join(" · ")}
+    <li className="py-[12px]">
+      <div className="flex gap-[13px]">
+        <RoundIcon
+          icon={JUTSU_MARK_ICONS[row.mark]}
+          className="bg-foreground/10 text-foreground/80"
+        />
+        <p className="min-w-0 flex-1 self-center">
+          <span className="sr-only">{row.mark}: </span>
+          <span className="text-scaled-15/20">
+            {ally ? (
+              `${ally.isCopy ? "A copy of you" : "An ally"} joins you in battle`
+            ) : (
+              <>
+                {before}
+                {after !== undefined && (
+                  <>
+                    <b className="text-scaled-17/20 tabular-nums">{row.from}</b>
+                    {after} <Change change={row} isFresh={isFresh} />
+                  </>
+                )}
+              </>
+            )}
           </span>
-        )}
-      </p>
-      {row.changed && (
-        <span className="text-scaled-13/18 shrink-0 font-bold tabular-nums">
-          <StatTone tone={row.tone}>{row.to}</StatTone>
-        </span>
-      )}
+          {!ally && row.notes.length > 0 && (
+            <span className="text-muted-foreground text-scaled-13/17 mt-[2px] block">
+              {row.notes.join(" · ")}
+            </span>
+          )}
+        </p>
+      </div>
+      {ally && <AllyFacts ally={ally} power={row} isFresh={isFresh} />}
     </li>
   );
 }
 
+function AllyFacts({
+  ally: { health, stays },
+  power,
+  isFresh,
+}: {
+  ally: JutsuAlly;
+  power: JutsuEffectRow;
+  isFresh: boolean;
+}) {
+  return (
+    <dl className={cn(FACTS, "mt-[10px]")}>
+      {health && (
+        <Fact look={HEALTH_LOOK} label="Health">
+          {health}
+        </Fact>
+      )}
+      <Fact look={POWER_LOOK} label="Power">
+        {power.from}
+        <Change change={power} isFresh={isFresh} className="block" />
+      </Fact>
+      <Fact look={STAY_LOOK} label="Stays for">
+        {stays}
+      </Fact>
+    </dl>
+  );
+}
+
+/** One value with what it is: a round coloured icon, the name and below it the value. */
 function Fact({
-  icon: Icon,
+  look: { icon, className },
   label,
-  className,
   children,
 }: {
-  icon: LucideIcon;
+  look: FactLook;
   label: string;
-  className: string | undefined;
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "border-input/60 bg-card flex min-w-0 flex-col rounded-[11px] border px-[8px] py-[6px]",
-        className,
-      )}
-    >
-      <dt className="text-muted-foreground text-scaled-11.5/14 flex items-center gap-[4px]">
-        <Icon className="h-[13px] w-[13px] shrink-0" aria-hidden />
-        <span className="min-w-0">{label}</span>
-      </dt>
-      <dd className="text-scaled-14/18 mt-[2px] font-bold tabular-nums">{children}</dd>
+    <div className="flex min-w-0 gap-[7px]">
+      <RoundIcon icon={icon} className={className} />
+      <div className="min-w-0">
+        <dt className="text-muted-foreground text-scaled-13/16">{label}</dt>
+        <dd className="text-scaled-15/19 font-bold tabular-nums">{children}</dd>
+      </div>
     </div>
   );
 }
 
-const USE_ICONS: Record<ReturnType<typeof getJutsuUse>[number]["key"], LucideIcon> = {
-  action: Zap,
-  cooldown: Hourglass,
-  range: Ruler,
+function RoundIcon({ icon: Icon, className }: FactLook) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full",
+        className,
+      )}
+    >
+      <Icon className="h-[18px] w-[18px]" />
+    </span>
+  );
+}
+
+/** The value at the higher level: green where it serves the player, red where it does not. */
+function Change({
+  change: { to, changed, tone },
+  isCost = false,
+  isFresh,
+  className,
+}: {
+  change: Pick<JutsuCostRow, "to" | "changed" | "tone">;
+  /** A lower value is the better one. */
+  isCost?: boolean;
+  isFresh: boolean;
+  className?: string;
+}) {
+  if (!changed) return null;
+  const isBetter = tone === "better";
+  const [better, worse] = isCost ? ["cheaper", "more"] : ["better", "worse"];
+  return (
+    <span className={className}>
+      <span
+        className={cn(
+          "text-scaled-13/17 rounded-[4px] font-bold whitespace-nowrap tabular-nums",
+          tone && (isBetter ? "text-success" : "text-destructive dark:text-red-400"),
+          isFresh && "motion-safe:animate-[jutsu-fresh_1.5s_ease-out]",
+        )}
+      >
+        <span aria-hidden>{!tone ? "→" : isBetter === isCost ? "▼" : "▲"} </span>
+        {tone && <span className="sr-only">{isBetter ? better : worse}: </span>}
+        {to}
+      </span>
+    </span>
+  );
+}
+
+interface ComparedProps {
+  jutsu: Jutsu;
+  from: number;
+  /** The level looked at beside it; null when there is none. */
+  to: number | null;
+  /** The player has just asked for that level, so its values stand out for a moment. */
+  isFresh: boolean;
+}
+
+type FactLook = { icon: LucideIcon; className: string };
+
+/** The line above each part of the details. */
+const LINE = "border-input/60 border-t";
+
+/** Three beside each other; two in the narrowest windows and with large text. */
+const FACTS =
+  "grid grid-cols-2 gap-x-[8px] gap-y-[10px] @min-[26rem]:grid-cols-[0.94fr_1.07fr_1fr]";
+
+const HEALTH_LOOK: FactLook = {
+  icon: Heart,
+  className: "bg-red-600/15 text-red-700 dark:text-red-300",
+};
+const POWER_LOOK: FactLook = {
+  icon: Swords,
+  className: "bg-orange-600/15 text-orange-800 dark:text-orange-300",
+};
+const STAY_LOOK: FactLook = {
+  icon: Clock,
+  className: "bg-violet-600/15 text-violet-700 dark:text-violet-300",
 };
 
-const COST_ICONS: Record<JutsuCostRow["key"], LucideIcon> = {
-  chakraCost: Droplets,
-  staminaCost: Flame,
-  healthCost: Heart,
+const USE_LOOKS: Record<ReturnType<typeof getJutsuUse>[number]["key"], FactLook> = {
+  action: {
+    icon: Zap,
+    className: "bg-amber-500/20 text-amber-800 dark:text-amber-300",
+  },
+  cooldown: { ...STAY_LOOK, icon: Hourglass },
+  range: { icon: Ruler, className: "bg-foreground/10 text-foreground/80" },
+};
+
+const COST_LOOKS: Record<JutsuCostRow["key"], FactLook> = {
+  chakraCost: {
+    icon: Droplets,
+    className: "bg-blue-600/15 text-blue-700 dark:text-blue-300",
+  },
+  staminaCost: {
+    icon: Flame,
+    className: "bg-green-600/15 text-green-800 dark:text-green-300",
+  },
+  healthCost: HEALTH_LOOK,
 };

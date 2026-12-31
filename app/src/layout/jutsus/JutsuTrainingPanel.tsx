@@ -1,219 +1,206 @@
 "use client";
 
+import { GraduationCap } from "lucide-react";
 import type React from "react";
+import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER,
-  JUTSU_LEVEL_CAP,
-  MAX_JUTSU_TRAIN_TIME_MS,
-} from "@/drizzle/constants";
-import type { Jutsu } from "@/drizzle/schema";
-import { useFocusAfterLeaving } from "@/hooks/useFocusAfterLeaving";
 import { useFocusAfterPending } from "@/hooks/useFocusAfterPending";
-import type { JutsuTraining, JutsuWaitingLevel } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
-import Confirm from "@/layout/Confirm";
-import Countdown from "@/layout/Countdown";
-import { MAIN_ACTION } from "@/layout/items/controls";
+import { BIG_ACTION, SHEET_END } from "@/layout/items/controls";
 import { JutsuStepper } from "@/layout/jutsus/JutsuStepper";
 import { cn } from "@/libs/shadui";
-import { formatAmount } from "@/utils/string";
 
-/** Trains or learns the opened jutsu: the level it reaches, then time and price or a reason. */
-export function JutsuTrainButton({
+/**
+ * Trains or learns the opened jutsu in the lists that are for it: the level, its time and
+ * price or a reason against it, and how many levels, then one button.
+ */
+export function JutsuTrainingFoot({
   id,
   offer,
-  isMain,
+  refusal,
   headingRef,
-}: {
-  id: string | undefined;
-  offer: JutsuTrainingOffer;
-  /** The first thing to do with a jutsu in this list. */
-  isMain: boolean;
-  /** Has the focus when nothing more can be trained. */
-  headingRef: React.RefObject<HTMLElement | null>;
-}) {
-  const { ref, expect } = useFocusAfterPending(offer.isStarting, headingRef);
-  return (
-    <Button
-      ref={ref}
-      id={id}
-      variant={isMain ? "default" : "outline"}
-      aria-label={[offer.label, offer.detail].filter(Boolean).join(", ")}
-      className={cn(
-        MAIN_ACTION,
-        "h-auto min-h-[48px] flex-1 px-[6px] whitespace-normal pointer-coarse:h-auto",
-        !isMain && "bg-card",
-        // Not faded, as its words say what is missing.
-        offer.isRefused &&
-          "border-input bg-muted text-muted-foreground border border-dashed opacity-100!",
-      )}
-      loading={offer.isStarting}
-      disabled={!offer.canStart}
-      onClick={() => {
-        expect();
-        void offer.start();
-      }}
-    >
-      <span className="flex flex-col items-center text-center">
-        {offer.label}
-        {/* The line keeps its place while time and price are being read. */}
-        <span className="text-scaled-12/16 min-h-[1.34em] font-normal tabular-nums">
-          {offer.detail}
-        </span>
-      </span>
-    </Button>
-  );
-}
-
-/** Under the buttons: why training cannot start here, and how many levels. */
-export function JutsuTrainingNotes({
-  jutsu,
-  offer,
-}: {
-  jutsu: Jutsu;
-  offer: JutsuTrainingOffer;
-}) {
-  const eliteHours =
-    (MAX_JUTSU_TRAIN_TIME_MS * ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER) / 3_600_000;
-  return (
-    <div className="text-muted-foreground text-scaled-12/16 flex flex-col gap-[4px]">
-      {offer.note && (
-        <p className="text-warning text-scaled-13/17 font-semibold">{offer.note}</p>
-      )}
-      {offer.maxLevels > 1 && (
-        <JutsuStepper
-          label="Levels at once"
-          value={offer.levels}
-          max={offer.maxLevels}
-          isDisabled={offer.isStarting}
-          onChange={offer.setLevels}
-        />
-      )}
-      {jutsu.requiredRank === "ELITE JONIN" && (
-        <p>
-          Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long to
-          train, up to {eliteHours} hours per level. Training Grounds cap: level{" "}
-          {JUTSU_LEVEL_CAP}.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** The levels of the opened jutsu that train or wait, each with its way out. */
-export function JutsuTrainingJobs({
-  jutsu,
-  training,
-  isBusy,
-  headingRef,
-}: {
-  jutsu: Jutsu;
-  training: JutsuTraining;
-  /** The queue, the loadout or a jutsu is being changed. */
-  isBusy: boolean;
-  /** Has the focus once a level is gone. */
-  headingRef: React.RefObject<HTMLElement | null>;
-}) {
-  const { outcome, pending } = training;
-  const running = training.running?.jutsuId === jutsu.id ? training.running : undefined;
-  const waiting = training.waiting.filter((job) => job.jutsuId === jutsu.id);
-  const leaving = useFocusAfterLeaving(
-    [...(running ? [RUNNING] : []), ...waiting.map(({ id }) => id)],
-    () => headingRef.current?.focus({ preventScroll: true }),
-  );
-  const remove = async (job: JutsuWaitingLevel) => {
-    if (isBusy) return;
-    leaving.expect(job.id);
-    if (!(await training.cancel(job))) leaving.forget();
-  };
+}: JutsuTrainingProps) {
   return (
     <>
-      {running && (
-        <Job
-          text={`Training to level ${running.level}`}
-          detail={`Done at ${running.doneAt}`}
-        >
-          <Confirm
-            title="Stop jutsu training"
-            disabled={isBusy}
-            button={
-              <Button variant="outline" className={JOB_BUTTON}>
-                Stop training
-              </Button>
-            }
-            tone="destructive"
-            proceed_label="Stop training"
-            proceed_loading_label="Stopping"
-            isLoading={pending?.action === "stop"}
-            keepOpenOnAccept
-            onAccept={(_event, { close }) => {
-              leaving.expect(RUNNING);
-              void training.stop(jutsu.id).then((isStopped) => {
-                if (isStopped) close();
-                else leaving.forget();
-              });
-            }}
-          >
-            <p>
-              Stop training {running.name} to level {running.level}? It has{" "}
-              <Countdown targetDate={running.finishesAt} timeDiff={training.timeDiff} />{" "}
-              left. The level is not gained, and the ryo paid for it is not refunded.
-            </p>
-            {outcome?.action === "stop" && !outcome.success && (
-              <p role="alert" className="text-destructive pt-2 dark:text-red-400">
-                {outcome.message}
-              </p>
-            )}
-          </Confirm>
-        </Job>
-      )}
-      {waiting.map((job) => (
-        <Job
-          key={job.id}
-          text={`Waiting for level ${job.level}`}
-          detail={`Done at ${job.doneAt}, full refund ${formatAmount(job.reservedRyo)} ryo`}
-        >
-          <Button
-            variant="outline"
-            aria-label={`Remove level ${job.level} from the queue, ${formatAmount(job.reservedRyo)} ryo back`}
-            aria-disabled={isBusy}
-            className={cn(JOB_BUTTON, "aria-disabled:opacity-50")}
-            onClick={() => void remove(job)}
-          >
-            Remove from queue
-          </Button>
-        </Job>
-      ))}
+      <TrainingRow offer={offer} refusal={refusal} />
+      <StartButton id={id} offer={offer} headingRef={headingRef}>
+        {offer.isLearning ? "Learn" : "Train"}
+      </StartButton>
     </>
   );
 }
 
-function Job({
-  text,
-  detail,
-  children,
-}: {
-  text: string;
-  detail: string;
-  children: React.ReactNode;
+/**
+ * The same as a dark bar over the buttons of an owned jutsu, for the time the player looks
+ * at training. It is there all along, so that the foot has one height.
+ */
+export function JutsuTrainingBar({
+  ref,
+  htmlId,
+  id,
+  offer,
+  refusal,
+  headingRef,
+  isOpen,
+  onClose,
+  onStarted,
+}: JutsuTrainingProps & {
+  ref: RefObject<HTMLDivElement | null>;
+  /** For the button that opens it. */
+  htmlId: string;
+  isOpen: boolean;
+  onClose: () => void;
+  onStarted: () => void;
 }) {
   return (
-    <div className="border-input bg-card text-scaled-13/17 flex items-center gap-[8px] rounded-[12px] border px-[10px] py-[8px]">
-      <p className="min-w-0 flex-1">
-        <b className="block">{text}</b>
-        <span className="text-muted-foreground tabular-nums">{detail}</span>
-      </p>
-      {children}
+    <div
+      ref={ref}
+      id={htmlId}
+      inert={!isOpen}
+      aria-hidden={!isOpen}
+      className={cn(
+        "bg-primary text-primary-foreground z-10 flex flex-col justify-between gap-[10px] px-[16px] pt-[11px] [grid-area:1/1]",
+        SHEET_END,
+        isOpen
+          ? "motion-safe:animate-in motion-safe:slide-in-from-bottom motion-safe:duration-300"
+          : "invisible",
+      )}
+    >
+      <TrainingRow offer={offer} refusal={isOpen && refusal} isOnDark />
+      <div className="grid grid-cols-2 gap-[9px]">
+        <Button
+          variant="ghost"
+          onClick={onClose}
+          className={cn(
+            BIG_ACTION,
+            "border border-current/40 bg-current/10 text-current hover:bg-current/20 hover:text-current focus-visible:ring-current",
+          )}
+        >
+          Cancel
+        </Button>
+        <StartButton
+          id={isOpen ? id : undefined}
+          offer={offer}
+          headingRef={headingRef}
+          onStarted={onStarted}
+          className={cn(
+            "bg-primary-foreground text-primary hover:bg-primary-foreground/90 focus-visible:ring-current",
+            isOpen &&
+              offer.canStart &&
+              "motion-safe:animate-[jutsu-start_0.55s_ease-in-out_0.3s]",
+          )}
+        >
+          <GraduationCap className="mr-[8px] h-[19px] w-[19px] shrink-0" aria-hidden />
+          Start training
+        </StartButton>
+      </div>
     </div>
   );
 }
 
-/** Stands for the running level among the ids of the waiting ones. */
-const RUNNING = "running";
+/** What the next levels take, or what is in the way, and how many of them. */
+function TrainingRow({
+  offer,
+  refusal,
+  isOnDark = false,
+}: Pick<JutsuTrainingProps, "offer" | "refusal"> & { isOnDark?: boolean }) {
+  const { detail, note, toLevel } = offer;
+  return (
+    <div className="flex flex-col gap-[6px]">
+      {[note, refusal].map(
+        (message) =>
+          message && (
+            <p
+              key={message}
+              role={message === refusal ? "alert" : undefined}
+              className={cn(
+                "text-scaled-13/17 font-semibold",
+                !isOnDark &&
+                  (message === refusal
+                    ? "text-destructive dark:text-red-400"
+                    : "text-warning"),
+              )}
+            >
+              {message}
+            </p>
+          ),
+      )}
+      <div className="flex min-h-[44px] items-center gap-[10px]">
+        <p className="min-w-0 flex-1">
+          {toLevel !== undefined && (
+            <b className="text-scaled-14/18 block">
+              {isOnDark
+                ? offer.label
+                : toLevel === 1
+                  ? "Learn it"
+                  : `To level ${toLevel}`}
+            </b>
+          )}
+          {/* The line keeps its place while time and price are being read. */}
+          <span
+            className={cn(
+              "text-scaled-13/17 block min-h-[1.31em] tabular-nums",
+              offer.isRefused ? "font-semibold" : !isOnDark && "text-muted-foreground",
+            )}
+          >
+            {detail}
+          </span>
+        </p>
+        {offer.maxLevels > 1 && (
+          <JutsuStepper
+            label="Levels at once"
+            value={offer.levels}
+            max={offer.maxLevels}
+            isDisabled={offer.isStarting}
+            isFramed
+            onChange={offer.setLevels}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
 
-/** Beside the list its words take two lines, which leaves the text next to it more room. */
-const JOB_BUTTON = cn(
-  MAIN_ACTION,
-  "border-input shrink-0 px-[10px] @min-[600px]:h-auto @min-[600px]:min-h-[36px] @min-[600px]:max-w-[calc(104px*var(--font-scale,1))] @min-[600px]:py-[4px] @min-[600px]:leading-[1.25] @min-[600px]:whitespace-normal @min-[600px]:pointer-coarse:h-auto @min-[600px]:pointer-coarse:min-h-[44px]",
-);
+function StartButton({
+  id,
+  offer,
+  headingRef,
+  onStarted,
+  className,
+  children,
+}: Pick<JutsuTrainingProps, "id" | "offer" | "headingRef"> & {
+  onStarted?: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const { ref, expect } = useFocusAfterPending(offer.isStarting, headingRef);
+  const name = [offer.label, offer.detail].filter(Boolean).join(", ");
+  return (
+    <Button
+      ref={ref}
+      id={id}
+      aria-label={onStarted ? `Start training: ${name}` : name}
+      className={cn(BIG_ACTION, className)}
+      loading={offer.isStarting}
+      disabled={!offer.canStart}
+      onClick={() => {
+        expect();
+        void offer.start().then((isStarted) => {
+          if (isStarted) onStarted?.();
+        });
+      }}
+    >
+      {children}
+    </Button>
+  );
+}
+
+interface JutsuTrainingProps {
+  /** What the lesson points at. */
+  id: string | undefined;
+  offer: JutsuTrainingOffer;
+  /** Why the server did not start the last one. */
+  refusal: string | false | null | undefined;
+  /** Has the focus when nothing more can be trained. */
+  headingRef: RefObject<HTMLElement | null>;
+}

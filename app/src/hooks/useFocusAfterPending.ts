@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
+import { isFocusLost } from "@/utils/dom";
 
 /**
  * Gives a button its focus back after its own request: while that runs the button is
@@ -20,7 +21,7 @@ export const useFocusAfterPending = (
     if (wasPending.current && !isPending && isExpected.current) {
       isExpected.current = false;
       const button = ref.current;
-      if (document.activeElement === document.body)
+      if (isFocusLost())
         (button && !button.disabled ? button : fallback?.current)?.focus({
           preventScroll: true,
         });

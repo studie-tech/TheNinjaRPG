@@ -83,7 +83,20 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
   let frame = 0;
   let stopSwallowing: (() => void) | undefined;
 
-  const showPlace = () => updateDrag(findPlace(root, point));
+  /**
+   * On phones the slots come up with the drag of a tile, under a pointer that has chosen none
+   * of them, so they count only once it has moved on.
+   */
+  const readPlace = () => {
+    if (press?.from === "tile" && !press.hasChosen) {
+      const { start: first } = press;
+      press.hasChosen =
+        !!first && Math.hypot(point.x - first.x, point.y - first.y) >= CHOICE_DISTANCE;
+      if (!press.hasChosen) return { place: null, targetId: null };
+    }
+    return findPlace(root, point);
+  };
+  const showPlace = () => updateDrag(readPlace());
 
   const onFrame = () => {
     frame = 0;
@@ -119,8 +132,9 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
     const { jutsuId, from, isTouch } = press;
     if (!options.canDrag(jutsuId, from)) return end();
     press.isDragging = true;
+    press.start = point;
     if (isTouch) void haptics.impact("LIGHT");
-    updateDrag({ jutsuId, from, isTouch, ...findPlace(root, point) });
+    updateDrag({ jutsuId, from, isTouch, ...readPlace() });
     options.onStart();
   };
 
@@ -169,6 +183,8 @@ const watchDrags = (root: HTMLElement, options: JutsuDragOptions) => {
       pointerId: event.pointerId,
       origin: point,
       isDragging: false,
+      start: null,
+      hasChosen: false,
       holdTimer: isTouch ? setTimeout(start, HOLD_MS) : undefined,
       stopListening: listenWhilePressed(),
     };
@@ -328,6 +344,8 @@ const DRAG_DISTANCE = 7;
 /** How long a finger rests before it drags; moving further than the slop first scrolls. */
 const HOLD_MS = 280;
 const HOLD_SLOP = 10;
+/** How far a dragged tile moves before what lies under it counts. */
+const CHOICE_DISTANCE = 24;
 /** Browsers send the click of a release well within this time. */
 const CLICK_AFTER_MS = 60;
 
@@ -380,6 +398,10 @@ interface Press {
   pointerId: number;
   origin: Point;
   isDragging: boolean;
+  /** Where the drag began. */
+  start: Point | null;
+  /** The pointer has moved to a place since. */
+  hasChosen: boolean;
   holdTimer: ReturnType<typeof setTimeout> | undefined;
   stopListening: () => void;
 }

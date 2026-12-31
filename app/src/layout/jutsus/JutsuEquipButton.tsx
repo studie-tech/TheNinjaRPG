@@ -6,73 +6,65 @@ import { Button } from "@/components/ui/button";
 import type { UserJutsuWithRelations } from "@/drizzle/schema";
 import { useFocusAfterPending } from "@/hooks/useFocusAfterPending";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
-import type { JutsuPlaceChoice } from "@/hooks/useJutsuPlaceChoice";
-import { MAIN_ACTION } from "@/layout/items/controls";
+import { BIG_ACTION } from "@/layout/items/controls";
 import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { cn } from "@/libs/shadui";
 
 /**
- * Equips or unequips the opened jutsu. Its second line says beforehand what a press does or
- * why it cannot: the place it takes, that another one has to leave, or what is missing.
+ * Equips or unequips the opened jutsu. A second line says beforehand what is out of the
+ * ordinary: that another one has to leave, or what is missing.
  */
 export function JutsuEquipButton({
   userJutsu,
   lock,
   loadout,
-  choice,
-  isMain,
+  onAskPlace,
   headingRef,
 }: {
   userJutsu: UserJutsuWithRelations;
   lock: JutsuRequirementFailure | undefined;
   loadout: JutsuLoadoutControl;
-  choice: JutsuPlaceChoice;
-  /** The first thing to do with a jutsu in this list. */
-  isMain: boolean;
+  /** Asks which equipped jutsu leaves. */
+  onAskPlace: () => void;
   headingRef: RefObject<HTMLElement | null>;
 }) {
   const { jutsuId } = userJutsu;
   const state = getJutsuEquipState({ userJutsu, lock, loadout });
   const { kind, label, detail } = state;
   const { ref, expect } = useFocusAfterPending(loadout.isPending, headingRef);
-  const isFilled = isMain && kind !== "unequip" && !state.isBlocked && !lock;
-  const isAsking = kind === "replace" && !!choice.row;
+  const isFilled = kind !== "unequip" && !state.isBlocked && !lock;
+  const isPlain =
+    kind !== "replace" && !state.isBlocked && (!lock || kind === "unequip");
   return (
     <Button
       ref={ref}
       variant={isFilled ? "default" : "outline"}
       aria-label={state.isBlocked ? `${label}: ${detail}` : label}
       className={cn(
-        MAIN_ACTION,
-        "h-auto min-h-[48px] flex-1 px-[6px] whitespace-normal pointer-coarse:h-auto",
+        BIG_ACTION,
         !isFilled && "bg-card",
         // Not faded, as its words say what is missing.
         state.isBlocked && "bg-muted text-muted-foreground border-dashed opacity-100!",
       )}
       loading={loadout.isPending}
       disabled={!loadout.isReady || loadout.isBusy || state.isBlocked}
-      data-jutsu-choice-start={kind === "replace" ? "" : undefined}
-      aria-pressed={kind === "replace" ? isAsking : undefined}
       onClick={() => {
-        if (isAsking) choice.cancel();
-        else if (kind === "replace") choice.start();
-        else {
-          expect();
-          void loadout.submit({
-            type: kind === "unequip" ? "remove" : "place",
-            jutsuId,
-          });
-        }
+        if (kind === "replace") return onAskPlace();
+        expect();
+        void loadout.submit({
+          type: kind === "unequip" ? "remove" : "place",
+          jutsuId,
+        });
       }}
     >
       <span className="flex flex-col items-center text-center">
         <span className="flex items-center gap-[5px]">
-          {state.isBlocked && <Lock className="h-[13px] w-[13px]" aria-hidden />}
+          {state.isBlocked && <Lock className="h-[14px] w-[14px]" aria-hidden />}
           {label}
         </span>
-        <span className="text-scaled-12/16 min-h-[1.34em] font-normal tabular-nums">
-          {detail}
-        </span>
+        {!isPlain && (
+          <span className="text-scaled-12/15 font-normal tabular-nums">{detail}</span>
+        )}
       </span>
     </Button>
   );

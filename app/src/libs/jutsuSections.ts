@@ -3,6 +3,7 @@ import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { compareByLoadoutOrder } from "@/libs/jutsu";
 import { getJutsuEffectGroups, type JutsuEffectGroup } from "@/libs/jutsuDisplay";
+import { isJutsuImprovedByTraining } from "@/libs/jutsuProgression";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
 import {
   compareTrainableJutsu,
@@ -22,14 +23,13 @@ export const JUTSU_CATEGORIES = [
   { id: "Genjutsu", label: "Genjutsu" },
   { id: "Taijutsu", label: "Taijutsu" },
   { id: "Bukijutsu", label: "Bukijutsu" },
-  { id: "locked", label: "Locked" },
 ] as const satisfies readonly { id: JutsuCategory; label: string }[];
 
 /** Whether a jutsu passes the category, what-it-does and name filters together. */
 export const matchesJutsuListFilter = (
   jutsu: Jutsu,
   { category, group, search }: JutsuListFilter,
-  { favoriteJutsuIds, locks }: JutsuListMarks,
+  { favoriteJutsuIds }: JutsuListMarks,
 ) => {
   if (group && !getJutsuEffectGroups(jutsu).includes(group)) return false;
   if (!jutsu.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
@@ -40,8 +40,6 @@ export const matchesJutsuListFilter = (
       return favoriteJutsuIds.has(jutsu.id);
     case "bloodline":
       return jutsu.jutsuType === "BLOODLINE";
-    case "locked":
-      return locks.has(jutsu.id);
     default:
       return jutsu.statClassification === category;
   }
@@ -49,7 +47,7 @@ export const matchesJutsuListFilter = (
 
 /**
  * Owned jutsu by where they are listed, each in the given order: equipped ones, then those
- * that cannot be used now, then bloodline jutsu and the rest by battle type.
+ * that cannot be used now, then bloodline jutsu and the rest.
  */
 export const categorizeJutsus = <T extends OwnedJutsu>(
   userJutsus: readonly T[],
@@ -58,17 +56,13 @@ export const categorizeJutsus = <T extends OwnedJutsu>(
   const result: Record<OwnedJutsuCategory, T[]> = {
     equipped: [],
     bloodline: [],
-    pvpOnly: [],
-    pveOnly: [],
     general: [],
     unavailable: [],
   };
   const categoryOf = ({ equipped, jutsuId, jutsu }: T): OwnedJutsuCategory => {
     if (equipped) return "equipped";
     if (locks.has(jutsuId)) return "unavailable";
-    if (jutsu.jutsuType === "BLOODLINE") return "bloodline";
-    if (jutsu.battleUsageType === "PVP") return "pvpOnly";
-    return jutsu.battleUsageType === "PVE" ? "pveOnly" : "general";
+    return jutsu.jutsuType === "BLOODLINE" ? "bloodline" : "general";
   };
   for (const userJutsu of userJutsus) result[categoryOf(userJutsu)].push(userJutsu);
   return result;
@@ -82,16 +76,19 @@ export const getOwnedJutsuSections = <T extends OwnedJutsu>({
   userJutsus,
   shownJutsuIds,
   filter,
+  locks,
   ...marks
 }: JutsuListMarks & {
   userJutsus: readonly T[];
   /** The bar's order; see getShownJutsuOrder. */
   shownJutsuIds: string[];
   filter: JutsuListFilter;
+  /** The jutsu that cannot be used now; see getJutsuLocks. */
+  locks: JutsuLocks;
 }): JutsuSection<T>[] => {
   const { equipped, ...others } = categorizeJutsus(
     userJutsus.filter(({ jutsu }) => matchesJutsuListFilter(jutsu, filter, marks)),
-    marks.locks,
+    locks,
   );
   return filledSections([
     {
@@ -102,17 +99,20 @@ export const getOwnedJutsuSections = <T extends OwnedJutsu>({
         : [],
     },
     { key: "bloodline", title: "Bloodline", rows: others.bloodline },
-    { key: "pvpOnly", title: "PVP", rows: others.pvpOnly },
-    { key: "pveOnly", title: "PVE", rows: others.pveOnly },
     { key: "general", title: "General", rows: others.general },
     { key: "unavailable", title: "Cannot use now", rows: others.unavailable },
   ]);
 };
 
+/** What training does for a jutsu: `up` when it gets stronger, `same` when nothing changes. */
+export const getJutsuTrainingSign = (jutsu: Jutsu): JutsuTrainingSign =>
+  isJutsuImprovedByTraining(jutsu) ? "up" : "same";
+
 /**
- * The owned jutsu that can still be trained: the loadout in the order of the bar, then
- * favorites, then the rest, both with running and waiting training first. A jutsu whose
- * waiting levels reach the Training Grounds cap has nothing left to train.
+ * The owned jutsu that can still be trained: the loadout in the order of the bar, then those
+ * that training improves, then those it leaves as they are, both with favorites first and
+ * running and waiting training next. A jutsu whose waiting levels reach the Training Grounds
+ * cap has nothing left to train.
  */
 export const getTrainJutsuSections = <
   T extends OwnedJutsu & Pick<UserJutsuWithRelations, "level" | "finishTraining">,
@@ -157,7 +157,6 @@ export const getTrainJutsuSections = <
       compare({ id: a.jutsuId, level: a.level }, { id: b.jutsuId, level: b.level }),
     );
   const others = trainable.filter(({ equipped }) => !equipped);
-  const isFavorite = ({ jutsuId }: T) => marks.favoriteJutsuIds.has(jutsuId);
   return filledSections([
     {
       key: "loadout",
@@ -166,11 +165,18 @@ export const getTrainJutsuSections = <
         .filter(({ equipped }) => equipped)
         .sort(compareByLoadoutOrder(shownJutsuIds)),
     },
-    { key: "favorites", title: "Favorites", rows: others.filter(isFavorite) },
     {
-      key: "belowCap",
-      title: `Below level ${JUTSU_LEVEL_CAP}`,
-      rows: others.filter((userJutsu) => !isFavorite(userJutsu)),
+      key: "stronger",
+      title: "Gets stronger",
+      sign: "up",
+      rows: others.filter(({ jutsu }) => getJutsuTrainingSign(jutsu) === "up"),
+    },
+    {
+      key: "same",
+      title: "Stays the same",
+      sign: "same",
+      note: "training changes nothing",
+      rows: others.filter(({ jutsu }) => getJutsuTrainingSign(jutsu) === "same"),
     },
   ]);
 };
@@ -238,7 +244,6 @@ export type JutsuCategory =
   | "all"
   | "favorites"
   | "bloodline"
-  | "locked"
   | Exclude<StatType, "None">;
 
 export type JutsuListFilter = {
@@ -250,29 +255,29 @@ export type JutsuListFilter = {
 };
 
 /** A heading of the list with its jutsu; never empty. */
-export type JutsuSection<T> = { key: JutsuSectionKey; title: string; rows: T[] };
+export type JutsuSection<T> = {
+  key: JutsuSectionKey;
+  title: string;
+  /** What training does for all of its jutsu. */
+  sign?: JutsuTrainingSign;
+  /** Said after the count. */
+  note?: string;
+  rows: T[];
+};
+
+export type JutsuTrainingSign = "up" | "same";
 
 type JutsuSectionKey =
   | OwnedJutsuCategory
   | "loadout"
-  | "favorites"
-  | "belowCap"
+  | "stronger"
+  | "same"
   | "learn"
   | "lesson";
 
-type OwnedJutsuCategory =
-  | "equipped"
-  | "bloodline"
-  | "pvpOnly"
-  | "pveOnly"
-  | "general"
-  | "unavailable";
+type OwnedJutsuCategory = "equipped" | "bloodline" | "general" | "unavailable";
 
 /** What marks single jutsu of a list, by jutsu id. */
-type JutsuListMarks = {
-  favoriteJutsuIds: ReadonlySet<string>;
-  /** The jutsu that cannot be used now; see getJutsuLocks. */
-  locks: JutsuLocks;
-};
+type JutsuListMarks = { favoriteJutsuIds: ReadonlySet<string> };
 
 type OwnedJutsu = Pick<UserJutsuWithRelations, "jutsuId" | "equipped" | "jutsu">;

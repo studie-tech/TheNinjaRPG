@@ -103,7 +103,6 @@ export function JutsuWorkspace({
   const learnable = useLearnableJutsu({
     view,
     userData,
-    userItems,
     priorities: arePrioritiesKnown
       ? {
           // The list to learn leaves out owned ones.

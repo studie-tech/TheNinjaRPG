@@ -25,7 +25,6 @@ import { swapProperty } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import {
   answers,
-  bar,
   callsOf,
   closeMyJutsu,
   details,
@@ -72,7 +71,7 @@ describe("the list to train", () => {
     // Titan asks for a level the player does not have.
     expect(listed()).toEqual([
       ["In your loadout", "quake", "fireball"],
-      ["Favorites", "gale"],
+      ["Gets stronger", "gale"],
     ]);
     // Rank D: one minute and seven more per level, at most an hour.
     expect(tile("Gale").textContent).toContain("36 min");
@@ -87,15 +86,13 @@ describe("the list to train", () => {
       `Train to level 6, 36 min, ${price.toLocaleString("en-US")} ryo`,
     );
     fireEvent.click(trainButton());
-    await waitFor(() => within(gale).getByText("Training to level 6"));
+    await waitFor(() => expect(goal(gale)).toStartWith("6 at "));
     expect(callsOf("jutsu.startTraining")).toEqual([{ jutsuId: "gale", levels: 1 }]);
     // The details stay for more levels, which now wait behind this one.
     expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 7");
-    expect(within(bar()).getByText("You started training: Gale")).toBeTruthy();
+    expect(news()).toBe("You started training: Gale");
     expect(screen.getByRole("status").textContent).toBe("You started training: Gale");
-    expect(
-      within(queueRow()).getByRole("button", { name: /^Gale, in training/ }),
-    ).toBeTruthy();
+    expect(inQueue(/^Gale, in training/)).toBeTruthy();
     expect(money()).toBe(100_000 - price);
   });
 
@@ -113,20 +110,19 @@ describe("the list to train", () => {
     expect(trainButton().getAttribute("aria-label")).toBe(
       `Train to level 8, 2h 9m, ${price.toLocaleString("en-US")} ryo`,
     );
-    expect(
-      within(gale).getByRole("button", { name: "Compare with level 8" }),
-    ).toBeTruthy();
+    expect(gale.textContent).toContain("To level 8");
+    expect(changes(gale)).toEqual(["better: 38"]);
     fireEvent.click(trainButton());
-    await waitFor(() => within(gale).getByText("Waiting for level 8"));
+    // The last of its levels says what all of them bring.
+    await waitFor(() => expect(goal(gale)).toStartWith("8 at "));
     expect(callsOf("jutsu.startTraining")).toEqual([{ jutsuId: "gale", levels: 3 }]);
     expect(money()).toBe(100_000 - price);
-    // Nothing is free, so there is nothing to choose and no level to compare with.
-    expect(trainButton().textContent).toContain("Queue is full");
+    // Nothing is free, so there is nothing to choose.
+    expect(within(gale).getByText("Queue is full")).toBeTruthy();
+    expect(gale.textContent).toContain("To level 9");
+    expect(changes(gale)).toEqual(["better: 39"]);
     expect(within(gale).queryByRole("group", { name: "Levels at once" })).toBeNull();
-    expect(
-      within(gale).queryByRole("button", { name: "Compare with level 9" }),
-    ).toBeNull();
-    press(/^Remove Gale, level 8/, queueRow());
+    fireEvent.click(inQueue(/^Remove Gale, level 8/));
     await waitFor(() =>
       expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 8"),
     );
@@ -155,10 +151,10 @@ describe("the list to train", () => {
     server.user.money = price - 1;
     await showTrain();
     await open("Gale");
-    expect(trainButton().textContent).toContain("Need 1 more ryo");
+    expect(trainButton().ariaLabel).toContain("Need 1 more ryo");
     expect(trainButton().disabled).toBe(true);
-    // The missing ryo does not take the comparison away.
-    expect(screen.getByRole("button", { name: "Compare with level 6" })).toBeTruthy();
+    // The missing ryo does not take the values of the next level away.
+    expect(changes(details("Gale")!)).toEqual(["better: 36"]);
 
     await again({ money: price });
     await open("Gale");
@@ -171,15 +167,19 @@ describe("the list to train", () => {
     server.waiting = [wait("mend", 6), wait("mend", 7), wait("mend", 8)];
     await again();
     await open("Gale");
-    expect(trainButton().textContent).toContain("Queue is full");
+    expect(trainButton().ariaLabel).toContain("Queue is full");
 
     server.waiting = [wait("gale", JUTSU_LEVEL_CAP)];
     server.rows.find((row) => row.jutsuId === "gale")!.level = JUTSU_LEVEL_CAP - 1;
     await again();
-    fireEvent.click(within(queueRow()).getByRole("button", { name: /^Gale, level/ }));
-    expect(trainButton().textContent).toContain(
-      `Already set to reach level ${JUTSU_LEVEL_CAP}`,
-    );
+    fireEvent.click(inQueue(/^Gale, level/));
+    expect(
+      within(details("Gale")!).getByText(
+        `Already set to reach level ${JUTSU_LEVEL_CAP}`,
+      ),
+    ).toBeTruthy();
+    expect(changes(details("Gale")!)).toEqual([]);
+    expect(trainButton().disabled).toBe(true);
   });
 
   it("offers no training at the cap", async () => {
@@ -226,38 +226,44 @@ describe("where training starts", () => {
     for (const name of ["Train", "To learn"])
       expect(screen.queryByRole("button", { name })).toBeNull();
     const gale = await open("Gale");
-    expect(within(gale).queryByRole("button", { name: /^Train to level/ })).toBeNull();
-    press(/^Remove level 6 from the queue/);
-    await waitFor(() => expect(callsOf("jutsu.cancelQueuedTraining")).toHaveLength(1));
+    expect(within(gale).queryByRole("button", { name: /^Train/ })).toBeNull();
+    // When it is done can still be read.
+    expect(goal(gale)).toStartWith("6 at ");
+    press("Close", gale);
     // The chip unfolds the whole queue, also what is not learned yet.
     press(/^In training: Quake/);
     const queue = await screen.findByRole("dialog", { name: "Training queue" });
+    press(/^Remove Gale, level 6, from the queue/, queue);
+    await waitFor(() => expect(callsOf("jutsu.cancelQueuedTraining")).toHaveLength(1));
+    await waitFor(() =>
+      expect(
+        within(queue)
+          .getByRole("button", { name: /^Remove .*, level 1, from the queue/ })
+          .getAttribute("aria-disabled"),
+      ).toBe("false"),
+    );
     press(/^Remove .*, level 1, from the queue/, queue);
     await waitFor(() => expect(callsOf("jutsu.cancelQueuedTraining")).toHaveLength(2));
     press(/^Quake, in training/, queue);
-    await waitFor(() => expect(details("Quake")).toBeTruthy());
-    await stop();
-    await waitFor(() => expect(screen.queryByText(/^In training/)).toBeNull());
+    await waitFor(() => expect(!!details("Quake")).toBe(true));
+    expect(goal(details("Quake")!)).toStartWith("13 at ");
   });
 
-  it("explains a refused removal of a level that cannot be trained from here", async () => {
+  it("opens a waiting jutsu that is not learned, where nothing can be done with it", async () => {
     server.grounds = { access: false, deniedMessage: "Travel there first." };
     server.waiting = [wait("spark", 1)];
-    answers["jutsu.cancelQueuedTraining"] = () => ({
-      success: false,
-      message: "Training has begun",
-    });
     await show();
     press(/^Training queue|^In training|waiting/i);
     const queue = await screen.findByRole("dialog", { name: "Training queue" });
     press(/^Spark, level 1/, queue);
     await waitFor(() => expect(!!details("Spark")).toBe(true));
-    press(/^Remove level 1 from the queue/, details("Spark")!);
-    await waitFor(() =>
-      expect(within(details("Spark")!).getByRole("alert").textContent).toBe(
-        "Training has begun",
-      ),
-    );
+    const spark = details("Spark")!;
+    expect(goal(spark)).toStartWith("1 at ");
+    expect(
+      within(spark)
+        .getAllByRole("button")
+        .map((button) => button.ariaLabel ?? button.textContent),
+    ).toEqual(["Favorite", "Close", "More about it"]);
   });
 
   it("waits without a reason while the place is being checked", async () => {
@@ -265,7 +271,7 @@ describe("where training starts", () => {
     await showTrain();
     const gale = await open("Gale");
     expect(trainButton().disabled).toBe(true);
-    expect(trainButton().textContent).toContain("36 min");
+    expect(trainButton().ariaLabel).toContain("36 min");
     expect(within(gale).queryByText(/Travel/)).toBeNull();
   });
 });
@@ -283,19 +289,16 @@ describe("the queue", () => {
     ).toBeTruthy();
     expect(waitingNames()).toEqual(["Gale, level 6", "Gale, level 7"]);
     expect(within(queueRow()).getAllByText("free")).toHaveLength(2);
-    expect(
-      screen.getByRole("button", { name: /^In training: Quake.*2 waiting$/ }),
-    ).toBeTruthy();
   });
 
-  it("opens the jutsu of a picture and closes it again", async () => {
+  it("opens the jutsu of a picture and gives the focus back to it", async () => {
     server.waiting = [wait("gale", 6)];
     await showTrain();
     const picture = within(queueRow()).getByRole("button", { name: /^Gale, level 6/ });
     fireEvent.click(picture);
-    expect(within(details("Gale")!).getByText("Waiting for level 6")).toBeTruthy();
-    fireEvent.click(picture);
-    expect(details("Gale")).toBeNull();
+    expect(goal(details("Gale")!)).toStartWith("6 at ");
+    press("Close", details("Gale")!);
+    expect(!!details("Gale")).toBe(false);
     expect(document.activeElement).toBe(picture);
     expect(callsOf("jutsu.cancelQueuedTraining")).toEqual([]);
   });
@@ -319,7 +322,7 @@ describe("the queue", () => {
     expect(callsOf("jutsu.cancelQueuedTraining")).toEqual([{ queueId: "wait-0" }]);
     expect(document.activeElement).toBe(crosses()[0]!);
     await waitFor(() => expect(money()).toBe(101_000));
-    expect(within(bar()).getByText(/1,000 ryo refunded$/)).toBeTruthy();
+    expect(news()).toEndWith("1,000 ryo refunded");
     await waitFor(() =>
       expect(crosses()[0]!.getAttribute("aria-disabled")).toBe("false"),
     );
@@ -328,31 +331,14 @@ describe("the queue", () => {
     expect(document.activeElement).toBe(queueRow());
   });
 
-  it("gives up the running level only after asking, and stays open until it worked", async () => {
-    run("quake");
-    await showTrain();
-    fireEvent.click(within(queueRow()).getByRole("button", { name: /^Quake/ }));
-    const stopRunning = answers["jutsu.stopTraining"]!;
-    answers["jutsu.stopTraining"] = () => ({ success: false, message: "Not now" });
-    await stop();
-    await waitFor(() => within(dialog()).getByText("Not now"));
-    expect(callsOf("jutsu.stopTraining")).toHaveLength(1);
-    answers["jutsu.stopTraining"] = stopRunning;
-    await waitOutSecondPress();
-    press("Stop training", dialog());
-    await waitFor(() => screen.getByText("Nothing in training"));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(server.rows[1]!.level).toBe(12);
-  });
-
-  it("explains a refusal at the open jutsu, else in the bar", async () => {
+  it("explains a refusal at the open jutsu, else on the page", async () => {
     answers["jutsu.startTraining"] = () => ({ success: false, message: "Asleep" });
     await showTrain();
     const gale = await open("Gale");
     fireEvent.click(trainButton());
     await waitFor(() => within(gale).getByRole("alert"));
     expect(within(gale).getByRole("alert").textContent).toBe("Asleep");
-    expect(within(bar()).queryByText("Asleep")).toBeNull();
+    expect(news()).toBe("");
     // Read once, it goes with the details.
     press("Close", gale);
     expect(screen.queryByText("Asleep")).toBeNull();
@@ -366,10 +352,9 @@ describe("the queue", () => {
     fireEvent.click(trainButton());
     press("Close", details("Gale")!);
     await act(async () => answer.resolve());
-    await waitFor(() =>
-      expect(within(bar()).getByRole("alert").textContent).toBe("Still asleep"),
-    );
+    await waitFor(() => expect(news()).toBe("Still asleep"));
     // A change of the loadout is the news now.
+    press("Owned");
     await open("Gale");
     press("Equip");
     await waitFor(() => expect(slotNames()).toContain("Gale"));
@@ -386,7 +371,7 @@ describe("the queue", () => {
     const gale = await open("Gale");
     fireEvent.click(trainButton());
     await waitFor(() => within(gale).getByRole("alert"));
-    await waitFor(() => within(gale).getByText("Training to level 6"));
+    await waitFor(() => expect(goal(gale)).toStartWith("6 at "));
   });
 
   it("offers a failed queue again and trains nothing meanwhile", async () => {
@@ -404,7 +389,7 @@ describe("the queue", () => {
       within(gale).getByText("Your training queue could not be read."),
     ).toBeTruthy();
     answers["jutsu.getTrainingQueue"] = read;
-    press("Try again", queueRow());
+    fireEvent.click(inQueue("Try again"));
     await waitFor(() => expect(trainButton().disabled).toBe(false));
   });
 
@@ -458,27 +443,28 @@ describe("the queue", () => {
     vi.useFakeTimers();
     fireEvent.click(trainButton());
     await pass(100);
-    const news = () => within(bar()).queryByText("You started training: Gale");
-    expect(news()).toBeTruthy();
+    expect(news()).toBe("You started training: Gale");
     await pass(5_800);
-    expect(news()).toBeTruthy();
+    expect(news()).toBe("You started training: Gale");
     await pass(200);
-    expect(news()).toBeNull();
+    expect(news()).toBe("");
   });
 });
 
 describe("training and the loadout", () => {
   it("wait for each other", async () => {
-    await showTrain();
+    queries = await show();
     const gale = await open("Gale");
+    const equip = within(gale).getByRole<HTMLButtonElement>("button", {
+      name: "Equip",
+    });
     const training = deferred<void>();
     const start = answers["jutsu.startTraining"]!;
     answers["jutsu.startTraining"] = (input) =>
       training.promise.then(() => start(input));
-    fireEvent.click(trainButton());
-    const equip = within(gale).getByRole<HTMLButtonElement>("button", {
-      name: "Equip",
-    });
+    press("Train", gale);
+    await waitFor(() => expect(startButton().disabled).toBe(false));
+    fireEvent.click(startButton());
     await waitFor(() => expect(equip.disabled).toBe(true));
     await act(async () => training.resolve());
     await waitFor(() => expect(equip.disabled).toBe(false));
@@ -488,11 +474,12 @@ describe("training and the loadout", () => {
     answers["jutsu.arrangeLoadout"] = (input) =>
       loadout.promise.then(() => arrange(input));
     fireEvent.click(equip);
-    await waitFor(() => expect(trainButton().disabled).toBe(true));
+    press("Train", gale);
+    await waitFor(() => expect(startButton().disabled).toBe(true));
     // The success of the training is old news.
-    expect(within(bar()).queryByText("You started training: Gale")).toBeNull();
+    expect(screen.queryByText("You started training: Gale")).toBeNull();
     await act(async () => loadout.resolve());
-    await waitFor(() => expect(trainButton().disabled).toBe(false));
+    await waitFor(() => expect(startButton().disabled).toBe(false));
   });
 });
 
@@ -505,19 +492,21 @@ describe("the list to learn", () => {
     const spark = await open("Spark");
     expect(within(spark).queryByRole("button", { name: "Equip" })).toBeNull();
     expect(within(spark).queryByRole("group", { name: "Actions" })).toBeNull();
-    // It is learned at the first level, so only the highest one is there to compare with.
-    expect(
-      within(within(spark).getByRole("group", { name: "Compare with" }))
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["▲ Level 25"]);
+    // It is learned at the first level, whose values these are.
+    expect(within(spark).getByText("Learn it")).toBeTruthy();
+    expect(changes(spark)).toEqual([]);
+    expect(within(spark).queryByText(/^Level/)).toBeNull();
     fireEvent.click(within(spark).getByRole("button", { name: /^Learn, 1 min/ }));
-    await waitFor(() => within(spark).getByRole("button", { name: "Unequip" }));
+    await waitFor(() => expect(goal(spark)).toStartWith("1 at "));
     expect(details("Spark")).toBe(spark);
-    expect(slotNames()).toEqual(["Quake", "Fireball", "Spark"]);
-    expect(within(spark).getByText("Training to level 1")).toBeTruthy();
+    // More levels can wait behind the first, and its place in the list is remembered.
+    expect(trainButton().ariaLabel).toStartWith("Train to level 2");
+    expect(within(spark).getByText(/1 of 2/)).toBeTruthy();
     expect(listed()).toEqual([["To learn", "wave"]]);
     expect(callsOf("jutsu.getAll")).toHaveLength(1);
+    press("Close", spark);
+    press("Owned");
+    await waitFor(() => expect(slotNames()).toEqual(["Quake", "Fireball", "Spark"]));
   });
 
   it("closes the details of a jutsu that is forgotten", async () => {
@@ -525,12 +514,12 @@ describe("the list to learn", () => {
       server.rows = server.rows.filter((row) => row.jutsuId !== "gale");
       return { success: true, message: "Forgotten" };
     };
-    await showTrain();
+    await show();
     const gale = await open("Gale");
     press("Forget Gale", gale);
+    const question = await screen.findByRole("dialog", { name: "Forget Jutsu" });
     await waitOutSecondPress();
-    const buttons = within(dialog()).getAllByRole("button", { name: /forget/i });
-    fireEvent.click(buttons.at(-1)!);
+    press("Forget jutsu", question);
     await waitFor(() => expect(!!details("Gale")).toBe(false));
   });
 
@@ -552,7 +541,7 @@ describe("the list to learn", () => {
     ]);
     // The default is the catalogue's alone.
     press("Owned");
-    expect(listed().flat()).toContain("titan");
+    expect(listed().flat()).toContain("mend");
     expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
   });
 
@@ -586,7 +575,8 @@ describe("the list to learn", () => {
     await waitFor(() => expect(lastCatalogue().jutsuType).toEqual(["BLOODLINE"]));
     press("Taijutsu");
     await waitFor(() => expect(lastCatalogue().classification).toBe("Taijutsu"));
-    press("Guard", screen.getByRole("group", { name: "What it does" }));
+    press("Filter");
+    press(/^Guard/, await screen.findByRole("group", { name: "What it does" }));
     await waitFor(() => expect(lastCatalogue().effect).toContain("heal"));
     await waitFor(() => within(list()).getByText("No jutsu matches."));
   });
@@ -597,8 +587,6 @@ describe("the list to learn", () => {
     ];
     await showLearn();
     expect(tile("Ember").getAttribute("aria-label")).not.toContain("cannot be used");
-    press("Locked");
-    await waitFor(() => expect(listed()).toEqual([["To learn", "ember"]]));
     const ember = await open("Ember");
     expect(
       within(ember).getByText("Activate the required skill to use this jutsu."),
@@ -613,24 +601,18 @@ describe("the list to learn", () => {
       throw new Error("down");
     };
     await showTrain();
-    fireEvent.click(within(queueRow()).getByRole("button", { name: /^Storm/ }));
+    fireEvent.click(inQueue(/^Storm/));
     await waitFor(() => screen.getByText("This jutsu could not be loaded."));
     answers["jutsu.get"] = () => storm;
     press("Try again");
     await waitFor(() => details("Storm"));
-    await waitFor(() =>
-      expect(within(details("Storm")!).getByText("Waiting for level 1")).toBeTruthy(),
-    );
+    await waitFor(() => expect(goal(details("Storm")!)).toStartWith("1 at "));
     expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 2");
   });
 
-  it("keeps the search on a line of its own and closes details on phones", async () => {
+  it("finds a jutsu by its name on phones", async () => {
     setWidth(NARROW);
     await showLearn();
-    await open("Spark");
-    press("Train");
-    expect(details("Spark")).toBeNull();
-    press("To learn");
     press("Search");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "wav" } });
     await waitFor(() => expect(lastCatalogue().name).toBe("wav"));
@@ -653,7 +635,7 @@ describe("the first-jutsu lesson", () => {
   });
 
   it("opens at To learn with its jutsu first, whatever the filters say", async () => {
-    await show();
+    await show({ isLoaded: false });
     await waitFor(() =>
       expect(listed()).toEqual([
         ["Your first jutsu", TUTORIAL_JUTSU_ID],
@@ -661,7 +643,7 @@ describe("the first-jutsu lesson", () => {
       ]),
     );
     expect(marks()).toEqual([`tutorial-combat-action-${TUTORIAL_JUTSU_ID}`]);
-    press("Locked");
+    press("Genjutsu");
     await waitFor(() =>
       expect(listed()).toEqual([["Your first jutsu", TUTORIAL_JUTSU_ID]]),
     );
@@ -669,9 +651,8 @@ describe("the first-jutsu lesson", () => {
     expect(marks()).toEqual(["tutorial-jutsu-learn"]);
   });
 
-  it("leads back from another jutsu, which covers its own on phones", async () => {
-    setWidth(NARROW);
-    await show();
+  it("leads back from another jutsu, whose details cover its own", async () => {
+    await show({ isLoaded: false });
     await waitFor(() => tile("Spark"));
     await open("Spark");
     expect(marks()).toContain("tutorial-jutsu-close");
@@ -690,7 +671,7 @@ describe("the first-jutsu lesson", () => {
   });
 
   it("holds other jutsu back and closes once its own is learned", async () => {
-    await show();
+    await show({ isLoaded: false });
     await waitFor(() => tile("Spark"));
     const spark = await open("Spark");
     expect(within(spark).getByText("Learn Sonic Slash first")).toBeTruthy();
@@ -706,20 +687,17 @@ describe("the first-jutsu lesson", () => {
     fireEvent.click(learn);
     await waitFor(() => expect(!!details("Sonic Slash")).toBe(false));
     expect(complete).toHaveBeenCalledWith("trainJutsu");
-    // Back at the page's own list; the chip stands for the queue there.
+    // Back at the page's own list; the way to Train stands for the queue there.
     expect(marks()).toEqual(["tutorial-jutsu-queue"]);
-    press(/^In training/);
+    press("Train");
     expect(marks()).toEqual(["tutorial-jutsu-queue"]);
     expect(queueRow().id).toBe("tutorial-jutsu-queue");
   });
 
   it("keeps the focus on each control the lesson points at, which leads on", async () => {
-    // The test DOM measures nothing and applies no CSS, so `hidden` stands for it here.
+    // The test DOM measures nothing.
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const size = this.closest("[hidden]") ? 0 : 40;
-        return new DOMRect(0, 0, size, size);
-      },
+      () => new DOMRect(0, 0, 40, 40),
     );
     const ids = TUTORIAL_STEPS.find(({ id }) => id === TUTORIAL_JUTSU_PICK_STEP_ID)!
       .elementIds!;
@@ -732,19 +710,37 @@ describe("the first-jutsu lesson", () => {
       fireEvent.click(document.activeElement!);
     };
     setWidth(NARROW);
-    await showTrain();
+    await show({ isLoaded: false });
+    await waitFor(() => tile("Spark"));
+    press("Train");
     await pressFocused("tutorial-jutsu-learn");
     await waitFor(() => tile("Spark"));
     await open("Spark");
-    // Narrow screens cover the list with the details.
-    const covered = list();
-    covered.hidden = true;
+    // The dialog covers the list.
     await pressFocused("tutorial-jutsu-close");
-    covered.hidden = false;
     expect(!!details("Spark")).toBe(false);
     await pressFocused(`tutorial-combat-action-${TUTORIAL_JUTSU_ID}`);
     expect(!!details("Sonic Slash")).toBe(true);
     await pressFocused("tutorial-traininggrounds-trainJutsu-proceed");
+    await waitFor(() => expect(complete).toHaveBeenCalledWith("trainJutsu"));
+  });
+
+  it("leads through both presses where its jutsu is owned already", async () => {
+    server.rows = [...server.rows, owned(TUTORIAL_JUTSU_ID, { name: "Sonic Slash" })];
+    await show();
+    await open("Sonic Slash");
+    const marked = () => {
+      const found = document.querySelectorAll<HTMLButtonElement>(
+        "#tutorial-traininggrounds-trainJutsu-proceed",
+      );
+      expect(found).toHaveLength(1);
+      return found[0]!;
+    };
+    expect(marked().textContent).toBe("Train");
+    fireEvent.click(marked());
+    expect(marked().textContent).toBe("Start training");
+    await waitFor(() => expect(marked().disabled).toBe(false));
+    fireEvent.click(marked());
     await waitFor(() => expect(complete).toHaveBeenCalledWith("trainJutsu"));
   });
 });
@@ -909,11 +905,31 @@ const lastCatalogue = () => callsOf("jutsu.getAll").at(-1) as Record<string, unk
 const tile = (name: string) =>
   within(list()).getByRole("button", { name: new RegExp(`^${name}, `) });
 const open = async (name: string) => {
+  const other = document.querySelector<HTMLElement>("[data-jutsu-details]");
+  if (other) press("Close", other);
   await waitFor(() => tile(name));
   fireEvent.click(tile(name));
   return details(name)!;
 };
-const queueRow = () => screen.getByRole("region", { name: "Training queue" });
+// The details are a dialog, which hides the page behind it from roles.
+const queueRow = () =>
+  screen.getByRole("region", { name: "Training queue", hidden: true });
+const inQueue = (name: string | RegExp) =>
+  within(queueRow()).getByRole("button", { name, hidden: true });
+/** What the page tells of the last change. */
+const news = () =>
+  document.querySelector('[data-jutsu-window] :is([role=alert], p[aria-hidden="true"])')
+    ?.textContent ?? "";
+/** The level the training of an opened jutsu ends with, and when. */
+const goal = (panel: HTMLElement) =>
+  within(panel)
+    .queryByText(/^In training, level/)
+    ?.parentElement?.textContent?.replace("In training, level ", "");
+/** What the next level changes. */
+const changes = (panel: HTMLElement) =>
+  within(panel)
+    .queryAllByText(/^(better|worse|cheaper|more):$/)
+    .map((word) => word.parentElement!.textContent!.replace(/^[▲▼] /, ""));
 const waitingNames = () =>
   crosses().map((cross) =>
     cross.getAttribute("aria-label")!.replace(/^Remove (.*, level \d+), .*$/, "$1"),
@@ -928,14 +944,9 @@ const findTrainButton = () =>
       /^(Train|Learn)( to level \d+)?(,|$)/.test(button.ariaLabel ?? ""),
     );
 const trainButton = () => findTrainButton()!;
-const dialog = () => screen.getByRole("dialog");
-const stop = async () => {
-  press("Stop training", details("Quake")!);
-  expect(callsOf("jutsu.stopTraining")).toEqual([]);
-  expect(dialog().textContent).toContain("the ryo paid for it is not refunded");
-  await waitOutSecondPress();
-  press("Stop training", dialog());
-};
+/** The one in the bar that opens over the other buttons of an owned jutsu. */
+const startButton = () =>
+  screen.getByRole<HTMLButtonElement>("button", { name: /^Start training/ });
 /** What a lesson can point at, each once. */
 const marks = () =>
   [...document.querySelectorAll('[id^="tutorial-"]')].map((element) => element.id);

@@ -2,6 +2,10 @@
 export const MAIN_ACTION =
   "h-[36px] gap-[7px] rounded-[10px] px-[12px] font-bold text-scaled-13 pointer-coarse:h-[44px]";
 
+/** The one big button at the foot of a window. */
+export const BIG_ACTION =
+  "h-auto min-h-[48px] w-full rounded-[12px] px-[12px] py-[5px] text-scaled-15/19 font-bold whitespace-normal";
+
 /**
  * Whether a page container of this width stacks its panels, as on phones: below 600px, where
  * the `@min-[600px]` classes start, and always in browsers without container queries, which
@@ -38,6 +42,10 @@ export const WINDOW = `${CHAT_ROOM} flex max-h-[85dvh] flex-col gap-0 overflow-h
  */
 export const THIN_SCROLL =
   "[&::-webkit-scrollbar]:h-[6px]! [&::-webkit-scrollbar]:w-[6px]! [&::-webkit-scrollbar-button]:hidden [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-0! [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent supports-[-moz-appearance:none]:[scrollbar-width:thin] supports-[-moz-appearance:none]:[scrollbar-color:hsl(var(--border))_transparent]";
+
+/** The end of such a sheet where its last part reaches the edge, in place of its padding. */
+export const SHEET_END =
+  "pb-[16px] max-sm:pb-[max(var(--chat-room),calc(16px+env(safe-area-inset-bottom)))]";
 
 /** A window's scrolling middle, reaching its side edges. */
 export const WINDOW_BODY = `-mx-[16px] min-h-0 flex-1 overflow-y-auto px-[16px] ${THIN_SCROLL}`;

@@ -24,6 +24,7 @@ import {
   NARROW,
   openMyJutsu,
   openTile,
+  otherDialog,
   owned,
   press,
   pressEscape,
@@ -41,11 +42,16 @@ afterEach(closeMyJutsu);
 
 describe("the list", () => {
   it("shows owned jutsu by section and leaves equipped ones to the bar", async () => {
+    server.rows.push(
+      owned("blood", { jutsuType: "BLOODLINE", battleUsageType: "PVP" }),
+      owned("raid", { battleUsageType: "PVE" }),
+    );
     await show();
     await waitFor(() =>
       expect(listed()).toEqual([
-        ["General", "mend", "gale"],
-        ["Cannot use now", "titan"],
+        ["Bloodline", "blood"],
+        ["General", "mend", "gale", "raid"],
+        ["Cannot use now"],
       ]),
     );
     expect(slotNames()).toEqual(["Quake", "Fireball"]);
@@ -61,29 +67,73 @@ describe("the list", () => {
     expect(within(list()).queryAllByRole("region")).toEqual([]);
     expect(within(list()).getByText("Loading jutsu")).toBeTruthy();
     await act(async () => items.resolve([]));
-    await waitFor(() => tile("Titan"));
+    await waitFor(() => tile("Gale"));
+    unfold();
     expect(tile("Titan").getAttribute("aria-label")).toBe(
       "Titan, level 5, cannot be used now: You do not have the required level to use this jutsu.",
     );
-    expect(within(tile("Titan")).getByText("Needs level 90")).toBeTruthy();
+    expect(tile("Titan").textContent).toBe("5TitanNeeds level 90");
+    expect(tile("Gale").textContent).toBe("5Gale");
   });
 
-  it("narrows by category and by what a jutsu does, which a second press clears", async () => {
+  it("folds away what cannot be used now, unless a search finds nothing else", async () => {
+    await show();
+    await waitFor(() => tile("Gale"));
+    const fold = () => screen.queryByRole("button", { name: "Cannot use now (1)" });
+    expect(fold()?.getAttribute("aria-expanded")).toBe("false");
+    unfold();
+    expect(fold()?.getAttribute("aria-expanded")).toBe("true");
+    expect(listed().at(-1)).toEqual(["Cannot use now", "titan"]);
+    // It stays as the player left it.
+    press("Taijutsu");
+    press("All");
+    expect(listed().at(-1)).toEqual(["Cannot use now", "titan"]);
+    unfold();
+    expect(listed().at(-1)).toEqual(["Cannot use now"]);
+    press("Search");
+    const search = (value: string) =>
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value } });
+    search("tit");
+    expect(listed()).toEqual([["Cannot use now", "titan"]]);
+    expect(fold()).toBeNull();
+    search("t");
+    expect(listed().at(-1)).toEqual(["Cannot use now", "titan"]);
+    search("");
+    expect(listed().at(-1)).toEqual(["Cannot use now"]);
+  });
+
+  it("marks the highest level, and only in words what is equipped or reskinned", async () => {
+    server.rows[3]!.level = 25;
+    server.rows[3]!.activeReskin = { name: "Storm" };
+    await show();
+    await waitFor(() => tile("Gale"));
+    expect(tile("Gale").textContent).toBe("MaxGale");
+    await waitFor(() =>
+      expect(tile("Gale").getAttribute("aria-label")).toBe(
+        "Gale, level 25, favorite, reskinned",
+      ),
+    );
+  });
+
+  it("narrows by category", async () => {
     await show();
     await waitFor(() => tile("Mend"));
-    const groups = screen.getByRole("group", { name: "What it does" });
-    press("Guard", groups);
-    expect(listed()).toEqual([["General", "mend"]]);
+    const categories = screen.getByRole("group", { name: "Category" });
     expect(
-      within(groups)
-        .getByRole("button", { name: "Guard" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
-    press("Guard", groups);
-    press("Taijutsu", screen.getByRole("group", { name: "Category" }));
+      within(categories)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual([
+      "All",
+      "Favorites",
+      "Bloodline",
+      "Ninjutsu",
+      "Genjutsu",
+      "Taijutsu",
+      "Bukijutsu",
+    ]);
+    press("Taijutsu", categories);
     expect(listed()).toEqual([["General", "gale"]]);
-    press("Locked");
-    expect(listed()).toEqual([["Cannot use now", "titan"]]);
     press("Favorites");
     await waitFor(() => expect(listed()).toEqual([["General", "gale"]]));
   });
@@ -150,63 +200,30 @@ describe("the list", () => {
   });
 });
 
-const { matches } = HTMLElement.prototype;
+/** Unfolds the jutsu that cannot be used now, or folds them again. */
+const unfold = () => press(/^Cannot use now \(/);
 
 describe("an opened jutsu", () => {
-  it("opens from a tile, closes with Escape and gives the focus back", async () => {
-    await show();
-    // A mouse press focuses the tile without showing the focus.
-    vi.spyOn(HTMLElement.prototype, "matches").mockImplementation(function (
-      this: HTMLElement,
-      selector: string,
-    ) {
-      return selector !== ":focus-visible" && matches.call(this, selector);
-    } as typeof matches);
-    const panel = await openTile("Gale");
-    expect(within(panel).getByRole("heading", { name: "Gale" })).toBeTruthy();
-    expect(within(panel).getByText("Taijutsu")).toBeTruthy();
-    expect(within(panel).getByText("Level 5")).toBeTruthy();
-    expect(within(panel).getByText(/^250 of [\d,]+ XP$/)).toBeTruthy();
-    expect(tile("Gale").getAttribute("aria-pressed")).toBe("true");
-    // Beside the list the focus stays where it is.
-    expect(document.activeElement).toBe(tile("Gale"));
-    expect(screen.queryByRole("group", { name: "What it does" })).toBeNull();
-    press("Close", panel);
-    expect(details("Gale")).toBeNull();
-    expect(document.activeElement).toBe(tile("Gale"));
-    await openTile("Gale");
-    pressEscape();
-    expect(details("Gale")).toBeNull();
-    expect(document.activeElement).toBe(tile("Gale"));
-  });
-
-  it("leads the keyboard from the tile into the details", async () => {
-    await show();
-    await waitFor(() => tile("Gale"));
-    tile("Gale").focus();
-    fireEvent.click(tile("Gale"));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        within(details("Gale")!).getByRole("heading", { name: "Gale" }),
-      ),
-    );
-    pressEscape();
-    expect(document.activeElement).toBe(tile("Gale"));
-  });
-
-  it("moves the focus to the name where the details cover the list", async () => {
-    setWidth(NARROW);
-    await show();
-    const panel = await openTile("Gale");
-    expect(document.activeElement).toBe(
-      within(panel).getByRole("heading", { name: "Gale" }),
-    );
-    press("Close", panel);
-    expect(document.activeElement).toBe(tile("Gale"));
-    await openTile("Gale");
-    press("Genjutsu");
-    expect(details("Gale")).toBeNull();
-  });
+  it.each([660, NARROW])(
+    "opens from a tile, takes the focus and gives it back (%ipx)",
+    async (width) => {
+      setWidth(width);
+      await show();
+      const panel = await openTile("Gale");
+      const heading = within(panel).getByRole("heading", { name: "Gale" });
+      expect(within(panel).getByText("Taijutsu")).toBeTruthy();
+      expect(within(panel).getByText("Level 5")).toBeTruthy();
+      expect(tile("Gale").getAttribute("aria-pressed")).toBe("true");
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      press("Close", panel);
+      expect(details("Gale")).toBeNull();
+      expect(document.activeElement).toBe(tile("Gale"));
+      await openTile("Gale");
+      pressEscape();
+      expect(details("Gale")).toBeNull();
+      expect(document.activeElement).toBe(tile("Gale"));
+    },
+  );
 
   it("leaves Escape to a dialog over the details", async () => {
     await show();
@@ -214,14 +231,14 @@ describe("an opened jutsu", () => {
     press("Forget Gale", panel);
     await waitFor(() => screen.getByRole("dialog", { name: "Forget Jutsu" }));
     pressEscape();
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(otherDialog()).toBeNull());
     expect(details("Gale")).toBeTruthy();
     await flushRadixFocus();
     pressEscape();
     expect(details("Gale")).toBeNull();
   });
 
-  it("compares the level now with the next one and explains the rest in words", async () => {
+  it("compares the level now with the one to train to and explains the rest in words", async () => {
     server.rows[3] = owned("gale", {
       jutsuWeapon: "SWORD",
       chakraCost: 100,
@@ -241,22 +258,22 @@ describe("an opened jutsu", () => {
       ],
     });
     await show();
-    await waitFor(() => tile("Gale"));
+    await waitFor(() => tile("Mend"));
+    // The sword is missing.
+    unfold();
     const panel = await openTile("Gale");
     const effects = () =>
       within(within(panel).getByRole("region", { name: "What it does" }))
         .getAllByRole("listitem")
         .map((row) => row.textContent);
-    expect(effects()).toEqual([
-      expect.stringMatching(/^Damage: Deals damage with 35 powerFire.*▲better: 36$/),
-    ]);
+    expect(effects()).toEqual([expect.stringMatching(/^Damage: .* 35 power/)]);
+    expect(effects()[0]).not.toContain("36");
     const cost = () => within(panel).getByText("Chakra").closest("div")?.textContent;
-    expect(cost()).toBe("Chakra90▲better: 88");
-    press("Compare with level 25", panel);
-    expect(effects()[0]).toEndWith("▲better: 55");
-    expect(cost()).toBe("Chakra90▲better: 50");
-    expect(within(panel).getByText("Fire Ninjutsu")).toBeTruthy();
-    for (const text of ["60 AP", "7 rounds", "Opponent, single target"])
+    expect(cost()).toBe("Chakra90");
+    press("Train", panel);
+    expect(effects()[0]).toContain("36");
+    expect(cost()).toContain("88");
+    for (const text of ["60 AP", "7 rounds"])
       expect(within(panel).getByText(text)).toBeTruthy();
     expect(within(panel).queryByText("Sword")).toBeNull();
     press("More about it", panel);
@@ -292,6 +309,8 @@ describe("an opened jutsu", () => {
       { favoriteJutsuIds: ["gale", "mend"] },
     ]);
     expect(tile("Mend").getAttribute("aria-label")).toContain("favorite");
+    press("Close", details("Mend")!);
+    unfold();
     const panel = await openTile("Titan");
     expect(within(panel).queryByRole("button", { name: "Favorite" })).toBeNull();
   });
@@ -393,13 +412,11 @@ describe("the loadout", () => {
       ),
     );
     fireEvent.click(slots()[0]!);
-    expect(
-      within(details("Quake")!).getByRole("button", { name: "Set key" }),
-    ).toBeTruthy();
+    expect(within(details("Quake")!).getByRole("button", { name: "Key" })).toBeTruthy();
     pressEscape();
     expect(document.activeElement).toBe(slots()[0]!);
     expect(
-      within(await openTile("Gale")).queryByRole("button", { name: "Set key" }),
+      within(await openTile("Gale")).queryByRole("button", { name: "Key" }),
     ).toBeNull();
   });
 
@@ -494,7 +511,8 @@ describe("the right-click menu", () => {
     // What the server counts toward the requirements is known.
     server.user.effectiveMasteries = {};
     await show();
-    await waitFor(() => tile("Titan"));
+    await waitFor(() => tile("Gale"));
+    unfold();
     expect(openMenu(tile("Titan"))).toContain("Cannot equipNeeds level 90");
     expect(
       screen
@@ -528,9 +546,10 @@ describe("the right-click menu", () => {
 });
 
 it("shows which jutsu count toward a limit", async () => {
+  server.limits[0]!.category = "damage";
   await show();
   const limit = await waitFor(() =>
-    within(bar()).getByRole("button", { name: /^Heal: \d of 1/ }),
+    within(bar()).getByRole("button", { name: /^Damage: 2 of 1/ }),
   );
   fireEvent.click(limit);
   expect(limit.getAttribute("aria-pressed")).toBe("true");
@@ -559,7 +578,7 @@ describe("what a menu, a refusal or a lost answer leaves behind", () => {
     await waitFor(() =>
       within(details("Gale")!).getByRole("button", { name: "Transfer levels" }),
     );
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(otherDialog()).toBeNull();
   });
 
   it("keeps the focus with a jutsu that is opened, equipped or taken out by menu", async () => {
@@ -631,10 +650,7 @@ describe("the filters", () => {
     const dialog = await screen.findByRole("dialog", { name: "Filter" });
     // Equipped jutsu stand in the bar, so they are not counted.
     press("Damage, 2", dialog);
-    expect(listed()).toEqual([
-      ["General", "gale"],
-      ["Cannot use now", "titan"],
-    ]);
+    expect(listed()).toEqual([["General", "gale"], ["Cannot use now"]]);
     expect(within(dialog).getByText("Show 2 jutsu")).toBeTruthy();
     for (const label of ["Class", "Element", "Jutsu rank", "Works in"])
       expect(within(dialog).getByRole("group", { name: label })).toBeTruthy();
@@ -653,7 +669,7 @@ describe("the filters", () => {
     // Only editors filter by visibility, and the window has a Clear of its own.
     expect(within(dialog).queryByText("Visibility")).toBeNull();
     expect(within(dialog).queryByText("Reset filters")).toBeNull();
-    press("Close", dialog);
+    press("Show 2 jutsu", dialog);
     await waitFor(() => screen.getByRole("button", { name: "Filter, 2 on" }));
     await flushRadixFocus();
     expect(document.activeElement).toBe(
@@ -731,7 +747,7 @@ describe("the actions", () => {
       expect(within(details("Gale")!).getByText("Level 11")).toBeTruthy(),
     );
     expect(tile("Mend").getAttribute("aria-label")).toStartWith("Mend, level 4");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(otherDialog()).toBeNull();
   });
 
   it("forgets a chosen receiver when another jutsu is opened", async () => {
@@ -744,7 +760,7 @@ describe("the actions", () => {
       await screen.findByRole("dialog", { name: "Transfer levels" }),
     );
     pressEscape();
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(otherDialog()).toBeNull());
     press("Transfer levels", await openTile("Storm"));
     const dialog = await screen.findByRole("dialog", { name: "Transfer levels" });
     expect(within(dialog).getByText("Choose below")).toBeTruthy();
@@ -848,7 +864,7 @@ describe("the actions", () => {
     });
     waitOutSecondPress();
     pressTwice("Confirm", question);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(otherDialog()).toBeNull());
     expect(callsOf("jutsu.createReskin")).toMatchObject([
       { jutsuId: "gale", name: "Blazing Verdict" },
     ]);

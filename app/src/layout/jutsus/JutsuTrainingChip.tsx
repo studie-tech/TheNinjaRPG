@@ -43,6 +43,7 @@ export function JutsuTrainingChip({
             key={`${running.jutsuId}-${running.finishesAt.getTime()}`}
             {...running}
             timeDiff={timeDiff}
+            isRound
             className="z-10 h-[32px] w-[32px] p-[3px]"
           />
         )}

@@ -3,7 +3,6 @@ import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import type { JutsuLesson } from "@/hooks/useJutsuLesson";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
-import { getJutsuComparedLevels } from "@/libs/jutsuProgression";
 import {
   findJutsuTrainingRefusal,
   getTrainedJutsuLevel,
@@ -16,7 +15,7 @@ import { formatMinutes } from "@/utils/time";
 
 /**
  * What training the opened jutsu further takes now, for its button, the number of levels at
- * once and the table that compares them.
+ * once and the values that change with it.
  */
 export const useJutsuTrainingOffer = ({
   jutsu,
@@ -64,14 +63,17 @@ export const useJutsuTrainingOffer = ({
           lesson: lesson.isOn ? lesson : undefined,
         })
       : undefined;
-  // Without a level to buy the table looks at the next one that battles give.
-  const isOutOfReach =
-    !isKnown || (!!refusal && refusal.kind !== "ryo" && refusal.kind !== "lesson");
   const time = plan && formatMinutes(plan.durationMs);
+  const from = Math.max(1, level);
+  const toLevel = plan && plan.fromLevel < JUTSU_LEVEL_CAP ? plan.toLevel : undefined;
   return {
     /** Jutsu trained to the end have nothing to offer, nor has a place without training. */
     isOffered: level < JUTSU_LEVEL_CAP && isTrainingShown(trainingAccess, lesson),
+    /** It begins with the first level. */
+    isLearning: plan ? plan.fromLevel === 0 : !userJutsu,
     label: getTrainLabel(plan, !!userJutsu),
+    /** The level it reaches; undefined when the queue already reaches the last one. */
+    toLevel,
     /** Time and price, or why there is no level to buy; undefined while it is unknown. */
     detail:
       isKnown && plan
@@ -92,18 +94,19 @@ export const useJutsuTrainingOffer = ({
           : trainingAccess.deniedMessage,
     levels: plan?.levels ?? 1,
     /** 1 or less leaves no choice. */
-    maxLevels: isOutOfReach || refusal?.kind === "lesson" ? 0 : (plan?.maxLevels ?? 0),
+    maxLevels:
+      isKnown && plan && (!refusal || refusal.kind === "ryo") ? plan.maxLevels : 0,
     setLevels: setWantedLevels,
-    compared: getJutsuComparedLevels({
-      jutsu,
-      level,
-      plannedLevel: plan?.fromLevel ?? level,
-      levels: isOutOfReach ? 0 : (plan?.levels ?? 0),
-    }),
+    /** The level whose values are shown: the one reached, or the first while learning. */
+    from,
+    /** The level training goes on to, for the values beside them. */
+    to: toLevel && toLevel > from ? toLevel : null,
     level,
+    /** Resolves to whether it is in training or waits for it. */
     start: async () => {
-      if (!plan) return;
-      if (await training.start(jutsu.id, plan.levels)) setWantedLevels(1);
+      const isStarted = !!plan && (await training.start(jutsu.id, plan.levels));
+      if (isStarted) setWantedLevels(1);
+      return isStarted;
     },
   };
 };

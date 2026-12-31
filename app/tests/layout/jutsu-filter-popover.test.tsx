@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as useSize from "@radix-ui/react-use-size";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createRef } from "react";
 import * as client from "@/app/_trpc/client";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import JutsuFiltering, { getFilter, useFiltering } from "@/layout/JutsuFiltering";
-import { JutsuFilterWindow } from "@/layout/jutsus/JutsuFilterWindow";
+import { JutsuFilterPopover } from "@/layout/jutsus/JutsuFilterPopover";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -14,26 +14,27 @@ import { mockUserContextValue } from "../setup/userContext";
 
 let state: ReturnType<typeof useFiltering>;
 
-const Window = (props: Partial<Parameters<typeof JutsuFilterWindow>[0]>) => {
+const Unfolded = (props: Partial<Parameters<typeof JutsuFilterPopover>[0]>) => {
   state = useFiltering();
   return (
-    <JutsuFilterWindow
-      state={state}
-      group={null}
-      onGroup={vi.fn()}
-      jutsus={undefined}
-      onClear={vi.fn()}
-      shownCount={3}
-      hasMore={false}
-      hasEquippedMatch={false}
-      onClose={vi.fn()}
-      returnFocusRef={createRef()}
-      {...props}
-    />
+    <Popover defaultOpen modal>
+      <PopoverTrigger>Tool</PopoverTrigger>
+      <JutsuFilterPopover
+        state={state}
+        group={null}
+        onGroup={vi.fn()}
+        jutsus={undefined}
+        onClear={vi.fn()}
+        shownCount={3}
+        hasMore={false}
+        hasEquippedMatch={false}
+        {...props}
+      />
+    </Popover>
   );
 };
 
-const Popover = () => {
+const Fields = () => {
   state = useFiltering();
   return <JutsuFiltering state={state} />;
 };
@@ -71,7 +72,7 @@ afterEach(async () => {
 
 describe("exclusions", () => {
   it("apply when picked and stay when the fold closes over the picker", () => {
-    render(<Window />);
+    render(<Unfolded />);
     press("More filters");
     press("+ Add Exclusion");
     pick("Exclude Items", "BLOODLINE");
@@ -84,7 +85,7 @@ describe("exclusions", () => {
   });
 
   it("add to those of the category and are named once while they are picked", () => {
-    render(<Popover />);
+    render(<Fields />);
     press("Filter");
     press("+ Add Exclusion");
     pick("Exclude Items", "BLOODLINE");
@@ -102,7 +103,7 @@ describe("exclusions", () => {
 });
 
 it("names every field after its label", () => {
-  render(<Popover />);
+  render(<Fields />);
   press("Filter");
   press("+ Add Exclusion");
   for (const name of ["Classification", "Elements", "Pick Category", "Exclude Items"])
@@ -111,7 +112,7 @@ it("names every field after its label", () => {
 
 describe("the number beside More filters", () => {
   it("counts what is set in the fold, whatever is chosen above it", () => {
-    render(<Window />);
+    render(<Unfolded />);
     press("Fire");
     press("Water");
     press("Ninjutsu");
@@ -132,6 +133,6 @@ it.each([
   ["All are equipped", { shownCount: 0, hasEquippedMatch: true }],
   ["No jutsu match", { shownCount: 0 }],
 ])("says %s at the foot", (text, props) => {
-  render(<Window {...props} />);
+  render(<Unfolded {...props} />);
   expect(within(screen.getByRole("dialog")).getByText(text)).toBeTruthy();
 });
