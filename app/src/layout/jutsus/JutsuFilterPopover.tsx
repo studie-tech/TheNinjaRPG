@@ -286,7 +286,9 @@ function ElementChoice({
       )}
     >
       <ElementImage element={name} decorative className="h-[26px] w-[26px]" />
-      <span className="max-w-full truncate">{name}</span>
+      <span className="text-scaled-11/14 max-w-full truncate tracking-tight">
+        {name}
+      </span>
       {count !== undefined && (
         <span className="text-scaled-11/13 font-medium tabular-nums">{count}</span>
       )}
