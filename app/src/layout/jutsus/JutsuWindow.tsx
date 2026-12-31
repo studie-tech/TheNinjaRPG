@@ -457,11 +457,12 @@ export function JutsuWindow({
       >
         <div
           className={cn(
-            // Phones leave some 220px to the game's bars above and below. Wide windows are as
+            // Phones leave room for the page's title and the game's bars, of which the lower one
+            // is 5rem high, so the line of the loadout is in view at once. Wide windows are as
             // high as the screen, up to where the list shows five rows of tiles. Shorter
             // screens scroll the page instead of the list alone. The sector layout shows pages
             // in a dialog, which leaves some 200px less.
-            "relative flex h-[clamp(540px,calc(100dvh-220px),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
+            "relative flex h-[clamp(340px,calc(100dvh-160px-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)),760px)] flex-col overflow-hidden rounded-[16px] border shadow-lg @min-[600px]:h-[clamp(600px,calc(100dvh-24px),1000px)] @min-[600px]:in-data-[game-layout=sector]:h-[clamp(560px,calc(100dvh-200px),1000px)]",
             FRAME_SURFACE,
           )}
         >
