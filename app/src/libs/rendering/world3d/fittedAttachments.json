@@ -5000,10 +5000,10 @@
     },
     "courier": {
       "full": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJo0sz65Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "sha256": "d88982a79f812172409c94a46cde9b23dd965fe5293b062f2d999831582fbb4c",
-        "bytes": 7979,
-        "decodedBytes": 21316
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2gBocjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "sha256": "7c0e8b00482e03bc6143d6c0f80c5f8d25ea1e653f7e47bcc04454926a2c7ab9",
+        "bytes": 8735,
+        "decodedBytes": 36440
       },
       "medium": {
         "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeAbtO2yV3OvUJQExAi0bGoIZDF74LqSnHRdp",

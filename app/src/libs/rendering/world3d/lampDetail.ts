@@ -15,13 +15,25 @@ import {
 } from "@/libs/rendering/world3d/modelInstances";
 import { windowMaterial } from "@/libs/rendering/world3d/structureWindows";
 
-/** Reuse the filtered building grain for paper fibres on standing lamps
- * and fade the cane ribs before they become subpixel. */
-export const lanternPaper = `
+/** Sample the village grain once per lamp surface. The stone shaft and
+ * its fittings share a batch, with neutral swatches reserved for stone. */
+export const lampFinish = (paper: boolean) => `
   if (worldSurfaceClose && worldTerrainDetail > 0.) {
-    vec3 paperPoint = cameraPosition - vViewPosition * mat3(viewMatrix);
-    vec2 uv = vec2(dot(paperPoint.xz,vec2(.75,.65)),paperPoint.y);
+    vec3 point = cameraPosition - vViewPosition * mat3(viewMatrix);
+    vec2 uv = vec2(dot(point.xz,vec2(.75,.65)),point.y);
     float grain = texture2D(worldTerrainSurface,uv*3.).r - .43;
+    ${paper ? lanternPaper : lanternStone}
+  }
+`;
+
+const lanternStone = `
+    vec3 paint = diffuseColor.rgb;
+    float stone = 1. - smoothstep(.055,.085,abs(paint.r-paint.g)+abs(paint.g-paint.b));
+    diffuseColor.rgb *= 1. + grain * (1.1 + 1.65*stone);
+    diffuseColor.rgb *= mix(vec3(1.),vec3(.78,.80,.96),stone);
+`;
+
+const lanternPaper = `
     float course = uv.y * 7.;
     float width = max(.01,fwidth(course));
     float rib = (1.-smoothstep(.012,.036+width,abs(fract(course)-.5))) * (1.-smoothstep(.12,.45,width));
@@ -29,7 +41,6 @@ export const lanternPaper = `
     vec3 wick = max(totalEmissiveRadiance,vec3(.76,.27,.045));
     totalEmissiveRadiance = wick * vec3(2.48,1.63,.88) * (.40+.82*glow) * (1.+grain*.83-.63*rib);
     diffuseColor.rgb *= .48;
-  }
 `;
 
 /** The six horizontal ribs follow the paper exactly, so paint them on its surface

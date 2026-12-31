@@ -1,6 +1,6 @@
 import { type MeshStandardMaterial, Vector3 } from "three";
 import type { FoundationShade } from "@/libs/rendering/world3d/foundationShade";
-import { lanternPaper } from "@/libs/rendering/world3d/lampDetail";
+import { lampFinish } from "@/libs/rendering/world3d/lampDetail";
 import {
   type WindowLattice,
   windowMaterial,
@@ -122,7 +122,7 @@ export const configureStructureSurface = (
          if (worldHigh && worldSurfaceClose && finish.x > 0.5)
            winterSun = smoothstep(1.1,4.0,directionalLights[0].color.r);
        #endif
-       ${lantern ? lanternPaper : glass ? paper : facade}
+       ${lantern ? lampFinish(true) : glass ? paper : facade}
        ${shade ? windowSpill : ""}`,
     );
   };
@@ -278,7 +278,11 @@ const facade = `
     if (stone > 0.0) {
       diffuseColor.rgb *= mix(vec3(1.0),vec3(0.84,0.92,1.05),stone);
       float stain = 1.0 - smoothstep(-0.05,0.38, heightAboveBase + weathering * 0.23);
-      diffuseColor.rgb *= 1.0 - 0.34 * stain * stone;
+      // Collect lichen along damp foundations and exposed stone lips.
+      float growth = smoothstep(.02,.14,weathering + .82*pores) * stone
+                   * (1.0 - smoothstep(.27,.75,heightAboveBase)) * (1.0 - finish.x);
+      diffuseColor.rgb *= max(.28,1.0 + stone * (1.76*pores + 1.04*weathering - .42*stain));
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.095,.132,.029),growth*.80);
     }
     #if defined(WORLD_MASONRY) && defined(USE_MAP)
       // The kit's first three swatches are stone and its fourth is limewash.

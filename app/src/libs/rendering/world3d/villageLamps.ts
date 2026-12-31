@@ -16,7 +16,7 @@ import {
   Vector3,
 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { lanternPaper, paintLampRibs } from "@/libs/rendering/world3d/lampDetail";
+import { lampFinish, paintLampRibs } from "@/libs/rendering/world3d/lampDetail";
 import { windowMaterial } from "@/libs/rendering/world3d/structureWindows";
 import {
   WORLD_HEX_RADIUS,
@@ -66,19 +66,20 @@ export const createVillageLamps = (container: Group) => {
         seen.add(material);
         const before = material.onBeforeCompile,
           key = material.customProgramCacheKey();
-        const standing = !hanging && material.name === windowMaterial;
-        const grain = standing && bindWorldGrain(material);
-        material.customProgramCacheKey = () => `${key}/village-lamp/${standing}`;
+        const shade = material.name === windowMaterial;
+        const grain = !hanging && bindWorldGrain(material);
+        material.customProgramCacheKey = () =>
+          `${key}/village-lamp/${hanging}/${shade}`;
         material.onBeforeCompile = (shader, renderer) => {
           before.call(material, shader, renderer);
           shader.uniforms.villageLamplight = light;
           if (grain) Object.assign(shader.uniforms, grain);
-          shader.fragmentShader = `${standing ? worldGrainUniforms : ""}
+          shader.fragmentShader = `${grain ? worldGrainUniforms : ""}
 uniform float villageLamplight;\n${shader.fragmentShader}`.replace(
             "#include <emissivemap_fragment>",
             `#include <emissivemap_fragment>
              float paper = 1.0 - smoothstep(0.012,0.07,distance(diffuseColor.rgb,vec3(0.75,0.4,0.1)));
-             ${standing ? lanternPaper : ""}
+             ${grain ? lampFinish(shade) : ""}
              totalEmissiveRadiance += vec3(2.7,1.02,0.19) * paper * villageLamplight;`,
           );
         };

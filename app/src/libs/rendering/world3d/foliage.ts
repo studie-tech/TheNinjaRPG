@@ -665,7 +665,7 @@ const foliage = `
           if (worldHigh) {
             // Differentiate the two linear weights before their ratio. A
             // small camera shift must not change the width of the cuts.
-            phase = arc * (1.3 + .29*arc + .27*vPlantTone) + .14*vPlantTone;
+            phase = arc * (1.8 + .44*arc + .36*vPlantTone) + .14*vPlantTone;
             fringe = 1. - smoothstep(.07,.28,fwidth(needleTip) + fwidth(span));
           } else {
             float run = vSpray.y + .40 * abs(vSpray.x-.498);
@@ -686,7 +686,7 @@ const foliage = `
               gap = min(pixel*16.,.27-.13*arc) * (worldPineSnow ? .39 : 1.);
               float curl = smoothstep(.24,.76,rim) * fringe;
               float spine = 1.-smoothstep(.0,.11,abs(rib - .37));
-              leaf += curl*(.91*fold-.33*cut+.33*spine-.09);
+              leaf += curl*(1.08*fold-.49*cut+.47*spine-.13);
             } else if (worldPineSnow) {
               fringe *= smoothstep(.04,.31,needleTip);
               float tooth = fract(phase + .91*fleck + .82*variegation - .90*span);
@@ -764,6 +764,11 @@ const foliage = `
       }
     #endif
     float rim = worldPineSnow ? 0.54 * (variegation - 0.43) + 0.61 * (fleck - 0.43) + 0.085 * facing : 0.0;
+    // Separate shaded stems from translucent tips on the same spray.
+    // Reuse the filtered leaf mask so distant crowns retain their colour.
+    float scatter = leaf * .42 + (tips - .5) * .28;
+    sunward = clamp(sunward + scatter*.34,0.,1.);
+    gold *= 1. + scatter;
     float white = smoothstep(0.45,0.69,pigment.b+rim);
     if(worldBerries) {
       vec3 frost = vec3(.34,.48,.60)*smoothstep(.59,.72,fleck + .12*facing);
@@ -775,8 +780,8 @@ const foliage = `
       green *= 0.83 + tips * 0.40 + leaf * 0.41;
       if (cedarSpray) {
         // Keep the spine in cool shade and expose the tips on every tier.
-        green *= vec3(.59,.66,.81) + vec3(.91,.84,.57)*needleTip;
-        gold *= .06 + .78*needleTip;
+        green *= vec3(.53,.61,.80) + vec3(1.45,1.28,.53)*needleTip;
+        gold *= .10 + 1.27*needleTip;
       }
       green += vec3(0.113,0.097,0.014) * gold;
       float cover = white * smoothstep(0.243, 0.435, variegation * 0.57 + fleck * 0.43 + facing * 0.09 - leaf * 0.046);

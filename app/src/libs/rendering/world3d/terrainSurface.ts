@@ -473,8 +473,9 @@ const pavingDetail = (winter: boolean) => `
    // the moving key and a lantern can light a different face at night.
    float axis = smoothstep(-0.02,0.02,rim.x-rim.y);
    pavingSlope = (sign(centre) * vec2(1.0-axis,axis)) * direction * (grout*lip*closeUp*0.52);
-   float mineral = (0.62 + 0.37 * stone + lip * 0.12) * (0.79 + 0.42 * grit);
-   vec3 colour = mix(vec3(0.28,0.25,0.21),vec3(mineral),grout);
+   float mineral = (0.52 + 0.55 * stone + lip * 0.22) * (0.49 + 1.14 * grit);
+   vec3 slab = mix(vec3(0.84,0.95,1.14),vec3(1.09,1.01,0.89),stone) * mineral;
+   vec3 colour = mix(vec3(0.17,0.15,0.13),slab,grout);
    colour = mix(vec3(0.96), colour, closeUp);
    ${winter ? snowyVerge : wornVerge}
    diffuseColor.rgb *= colour;
@@ -495,6 +496,9 @@ const snowyVerge = `
 const wornVerge = `
    // Grass and sand creep into the joints at the verge. Keep the centre
    // of the lane intact and fade the chips when stones become subpixel.
+   // Reuse the grit to break up damp joints without a separate moss texture.
+   float growth = smoothstep(0.425,0.56,grain * 0.41 + grit * 0.59);
+   colour = mix(colour,vec3(0.31,0.48,0.13),growth * lip * closeUp);
    float edge = vPaving - 1.0;
    float wear = (grain - 0.435) + (grit - 0.435) * 1.3 + (stone - 0.5) * 0.32;
    float soil = smoothstep(0.10, 0.92, edge + wear * 0.5);

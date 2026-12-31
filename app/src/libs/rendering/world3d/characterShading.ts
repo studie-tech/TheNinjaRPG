@@ -288,12 +288,15 @@ const armInk = `
 // subpixel, and leave bright trim, highlights and skin alone.
 const fabricWeave = `
   float weave(vec3 p) {
-    vec2 uv = vec2(p.x+.53*p.z, p.y-.81*p.z) * 370.;
-    vec2 thread = vec2(uv.x+uv.y,uv.x-uv.y);
+    vec2 uv = vec2(p.x+.53*p.z, p.y-.81*p.z);
+    vec2 thread = vec2(uv.x+uv.y,uv.x-uv.y) * vec2(308., 366.);
     vec2 footprint = fwidth(thread);
     vec2 weight = 1.-smoothstep(vec2(.19),vec2(.55),footprint);
     vec2 yarn = abs(fract(thread)-.5)-.25;
-    return dot(weight,yarn)*.35;
+    // A broad twill ridge carries a finer cross-thread. Filter each
+    // direction independently as a sleeve turns away from the camera.
+    vec2 threadLight = yarn * weight;
+    return dot(threadLight, vec2(.62,.54)) + threadLight.x*threadLight.y*1.2;
   }
 `;
 
@@ -700,12 +703,13 @@ const clothBounce = `
     // bright surfaces and cloth already receiving direct sunlight.
     float dye = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
     float cloth = smoothstep(.001,.005,dye)*(1.-smoothstep(.024,.12,dye));
-    outgoingLight *= 1. + cloth*weave(paintedPoint);
+    float fabric = cloth*weave(paintedPoint);
     cloth *= 1. - smoothstep(.80,.86,paintedPoint.y);
     float sunlit = smoothstep(.016*dye+.0001,.26*dye+.0003,luminance(reflectedLight.directDiffuse));
     float facingSky = smoothstep(-.8,.65,normal.y);
     vec3 sky = hemisphereLights[0].skyColor;
     outgoingLight += vec3(.014,.015,.022)*sky*day*cloth*(1.-sunlit)*(.41+.57*facingSky+.30*form);
+    outgoingLight *= 1. + fabric;
     if (characterSunlight) {
       // The sun direction and the animated normal are both in view space.
       // Let the shadowed direct term gate the glint inside the dark contour.
