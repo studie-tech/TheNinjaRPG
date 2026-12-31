@@ -153,6 +153,7 @@ import {
 } from "@/libs/quest/missionEncounter";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
+  type AreaEdge,
   TRAVEL_GUIDED_ZOOM,
   type TravelPick,
   type TravelSnapshot,
@@ -999,19 +1000,22 @@ const Sector = (props: SectorProps) => {
     }
   };
 
-  // Give the player room to explore without losing the instructor or leaving
-  // the sector. The walker checks this before predicting a new tile.
-  const withinLesson = (destination: number, x: number, y: number) => {
-    const guide = travelSnapshot.current.follow;
-    return (
-      !guide ||
-      (destination === sectorRef.current &&
-        oddQHexDistance(x, y, guide.x, guide.y) <= 5)
-    );
-  };
+  const [areaEdge, setAreaEdge] = useState<AreaEdge>("clear");
+  const [rejectedTap, setRejectedTap] = useState(false);
+  useEffect(() => {
+    if (!rejectedTap) return;
+    const timeout = window.setTimeout(() => setRejectedTap(false), 2400);
+    return () => window.clearTimeout(timeout);
+  }, [rejectedTap]);
   /** Keyboard and pointer destinations share the same pending crossing and walk queue. */
   const selectTravelTile = (destination: number, x: number, y: number) => {
-    if (!withinLesson(destination, x, y)) return;
+    if (
+      travelSnapshot.current.walkArea?.({ sector: destination, col: x, row: y }) ===
+      false
+    ) {
+      setRejectedTap(true);
+      return;
+    }
     if (destination === sectorRef.current) {
       setTarget({ x, y });
       return;
@@ -3249,7 +3253,7 @@ const Sector = (props: SectorProps) => {
             brightness: getWorldCycleBrightness(lightDate),
           };
         },
-        canStep: ({ sector, col, row }) => withinLesson(sector, col, row),
+        onAreaEdgeChange: setAreaEdge,
         canBatchStep: (cell, origin, next) => {
           const { sector, col, row } = cell;
           const user = userRef.current;
@@ -3438,9 +3442,20 @@ const Sector = (props: SectorProps) => {
     gathers && resources.isError && !resources.isFetching && !fieldSites?.length
       ? () => void resources.refetch()
       : undefined;
-  const { exchange } = storyScene;
+  const { exchange, follow } = storyScene;
+  // Anchor the lesson to the meeting spot so its edge stays still as Lemu walks.
+  const walkArea = useMemo<TravelSnapshot["walkArea"]>(
+    () =>
+      follow &&
+      ((cell) =>
+        cell.sector === sector &&
+        oddQHexDistance(cell.col, cell.row, follow.x, follow.y) <= 5),
+    [follow, sector],
+  );
+  const warn = !!follow && (areaEdge !== "clear" || rejectedTap);
   const inputs = {
-    follow: storyScene.follow,
+    follow,
+    walkArea,
     dialogueActive: dialogueActive || !!exchange || storyScene.showingChase,
     resources: fieldSites,
     pickup: pickup && {
@@ -3882,12 +3897,24 @@ const Sector = (props: SectorProps) => {
           <button
             type="button"
             data-map-hud="guide"
-            className="world-glass absolute top-5 left-1/2 z-10 flex min-h-12 -translate-x-1/2 items-center gap-2 rounded-full px-4 font-bold text-white whitespace-nowrap"
+            className="world-glass absolute top-5 left-1/2 z-10 flex min-h-12 -translate-x-1/2 items-center gap-2 rounded-full px-4 font-bold whitespace-nowrap text-white"
             title="Look toward the objective"
             onClick={() => travel.scene.current?.recenter(true)}
           >
             <LocateFixed size={18} className="text-amber-300" />
-            {storyScene.walking}
+            <span aria-live="polite" aria-atomic="true">
+              {storyScene.walking}
+              {warn && (
+                <span className="ml-3 border-l border-amber-200/40 pl-3 text-amber-200">
+                  {" "}
+                  {rejectedTap
+                    ? "Outside the area"
+                    : areaEdge === "limit"
+                      ? "Too far away"
+                      : "Stay close"}
+                </span>
+              )}
+            </span>
           </button>
         )}
         {clock && !hasMinimap && (

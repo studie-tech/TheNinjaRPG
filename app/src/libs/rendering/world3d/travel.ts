@@ -37,6 +37,7 @@ import { groundedSectorKey } from "@/libs/rendering/sectorGeneration";
 import { createSectorGenerator } from "@/libs/rendering/sectorGenerationClient";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import type { TravelMotionStep } from "@/libs/rendering/travelPlacements";
+import { createBoundaryVeil } from "@/libs/rendering/world3d/boundaryVeil";
 import {
   createChaseCamera,
   createSectorWalker,
@@ -59,7 +60,6 @@ import {
   prepareOutdoorLight,
   villageLightLevel,
 } from "@/libs/rendering/world3d/outdoorLight";
-import { createPolarVeil } from "@/libs/rendering/world3d/polarVeil";
 import { createResourceSites } from "@/libs/rendering/world3d/resourceSites";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { sceneryRange } from "@/libs/rendering/world3d/scenery";
@@ -230,7 +230,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       z: at.z + entry.model.container.position.z,
     };
   };
-  const veil = createPolarVeil(groundPoint);
+  const veil = createBoundaryVeil(groundPoint, options.onAreaEdgeChange);
   game.scene.add(route, compass.group, lines.mesh, veil.mesh);
   const surface = (x: number, z: number, height: number) => {
     let ground = height;
@@ -417,6 +417,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         if (sector === undefined) return;
         cell = { sector, col, row };
       }
+      if (own && snapshot.walkArea?.(cell) === false) return;
       const p = waypoint(cell, start);
       if (p) samples.set(tile, p);
       return p;
@@ -1325,7 +1326,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.sector,
           focus?.foot,
         );
-      veil.update(local, snapshot.nav?.height ?? 0, now, walker.boundaryAt(), reduced);
+      const pulsing = veil.update(
+        local,
+        snapshot.nav?.height ?? 0,
+        now,
+        walker.boundaryAt(),
+        reduced,
+        snapshot.walkArea,
+        entry?.model,
+      );
       lines.update(now, chase?.sprintIntensity() ?? 0);
       if (viewer && chase)
         compass.update(
@@ -1444,12 +1453,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
                 record.placement.user?.npcWalk),
           ));
       // Interaction stays full-rate; slow ambient poses and weather share the decorative cadence.
-      const activeMotion =
-        driving ||
-        turn ||
-        activeActors ||
-        cameraMoving ||
-        (veil.mesh.visible && !reduced && now - walker.boundaryAt() < 800);
+      const activeMotion = driving || turn || activeActors || cameraMoving || pulsing;
       rate = activeMotion
         ? Number(game.detail.frameRate)
         : ambientMotion
@@ -2085,6 +2089,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.row,
       snapshot.enabled,
       snapshot.thirdPerson,
+      snapshot.walkArea,
       snapshot.travelling,
       snapshot.showUsers,
       snapshot.bracketFilter,

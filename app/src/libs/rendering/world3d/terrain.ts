@@ -35,6 +35,36 @@ export const worldGroundCorners = (tile: TerrainHex) => {
   return points;
 };
 
+/** Shared edges cancel on the perimeter, even where neighbouring terraces differ. */
+export const worldGroundEdges = (
+  selections: { tile: TerrainHex; color?: number }[],
+  perimeter: boolean,
+) => {
+  const edges = new Map<
+    string,
+    { points: [number, number, number, number, number, number]; color: number }
+  >();
+  for (const { tile, color = 0 } of selections) {
+    const height = worldGroundHeight(tile) + 0.045;
+    const points = worldGroundCorners(tile);
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i],
+        b = points[(i + 1) % points.length];
+      if (!a || !b) continue;
+      const key = [a, b]
+        .map((point) => `${Math.round(point.x * 1e5)},${Math.round(point.z * 1e5)}`)
+        .sort()
+        .join("/");
+      if (perimeter && edges.delete(key)) continue;
+      edges.set(perimeter ? key : `${height}/${key}`, {
+        points: [a.x, height, a.z, b.x, height, b.z],
+        color,
+      });
+    }
+  }
+  return edges.values();
+};
+
 /** Map a physical ground contact back into the authored sector grid. */
 export const sectorGroundPoint = (point: { x: number; z: number }, width: number) => ({
   x: (point.x * width) / (2 * WORLD_HEX_RADIUS),

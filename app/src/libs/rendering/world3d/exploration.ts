@@ -64,10 +64,7 @@ const sprintSpeed = (Math.sqrt(3) * WORLD_HEX_RADIUS * 1000) / SECTOR_WALK_STEP_
 
 /** Keep input, tile handoff and precise stopping points independent of camera projection. */
 export const createSectorWalker = (
-  options: Pick<
-    TravelSceneOptions,
-    "onStep" | "onFooting" | "canBatchStep" | "canStep"
-  > & {
+  options: Pick<TravelSceneOptions, "onStep" | "onFooting" | "canBatchStep"> & {
     hasSector?: (sector: number) => boolean;
   },
   wake: () => void,
@@ -208,6 +205,7 @@ export const createSectorWalker = (
         | "row"
         | "enabled"
         | "thirdPerson"
+        | "walkArea"
         | "travelling"
         | "nav"
         | "routeTarget"
@@ -387,7 +385,7 @@ export const createSectorWalker = (
         const preview = border ? previewSector(sector) : undefined;
         if (
           landing &&
-          options.canStep?.(landing) !== false &&
+          snapshot.walkArea?.(landing) !== false &&
           (preview === undefined ||
             (sprint &&
               preview === cell.sector &&

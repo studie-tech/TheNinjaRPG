@@ -8,6 +8,8 @@ import {
   Vector3,
 } from "three";
 import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
+import { createHexGrid } from "@/libs/hexgrid";
+import { createBoundaryVeil } from "@/libs/rendering/world3d/boundaryVeil";
 import {
   createChaseCamera,
   createSectorWalker,
@@ -59,19 +61,69 @@ it.each([3, 4])(
   },
 );
 
+it("warns before a walk limit, pulses once and clears on retreat or scene change", () => {
+  const grid = createHexGrid(40, 8, 8, { x: 0, y: 0 });
+  const position = new Vector3(80, 0, -12);
+  const changes = vi.fn();
+  const veil = createBoundaryVeil((_, col, row) => {
+    const tile = grid.getHex({ col, row })!;
+    const p = worldGroundPoint(tile, tile.width);
+    return { x: p.x + position.x, y: 0, z: p.z + position.z };
+  }, changes);
+  const area = ({ col }: { col: number }) => col <= 4;
+  const move = (x: number, now: number, reduced = false) =>
+    veil.update(
+      { sector: 301, col: 4, row: 4, x, z: 0 },
+      8,
+      now,
+      -Infinity,
+      reduced,
+      area,
+      { grid, container: { position } },
+    );
+  move(0, 100);
+  expect(veil.mesh.visible).toBe(true);
+  const geometry = veil.mesh.geometry;
+  expect(move(1.95, 200)).toBe(true);
+  expect(move(1.95, 1050)).toBe(false);
+  expect(veil.mesh.geometry).toBe(geometry);
+  veil.update(
+    { sector: 301, col: 2, row: 4, x: 0, z: 0 },
+    8,
+    1200,
+    -Infinity,
+    false,
+    area,
+    { grid, container: { position } },
+  );
+  expect(move(1.95, 1300, true)).toBe(false);
+  veil.update({ sector: 16, col: 4, row: 7, x: 0, z: 0 }, 8, 1400, 1400, false);
+  expect(changes.mock.calls.flat()).toEqual([
+    "near",
+    "limit",
+    "clear",
+    "limit",
+    "clear",
+  ]);
+  expect(veil.mesh.visible).toBe(true);
+  expect(veil.mesh.geometry).not.toBe(geometry);
+  veil.dispose();
+});
+
 it("clips steering at a lesson boundary without predicting or sending the step", () => {
   const onStep = vi.fn();
-  const walker = createSectorWalker(
-    { onStep, canStep: (cell) => cell.row <= snapshot.row },
-    vi.fn(),
-  );
+  const walker = createSectorWalker({ onStep }, vi.fn());
+  const lesson = {
+    ...snapshot,
+    walkArea: ({ row }: { row: number }) => row <= snapshot.row,
+  };
   walker.key("w");
-  for (let n = 0; n < 20; n++) walker.update(snapshot, n * 100, 0.1, 0);
+  for (let n = 0; n < 20; n++) walker.update(lesson, n * 100, 0.1, 0);
   expect(walker.point()?.row).toBe(snapshot.row);
   expect(onStep).not.toHaveBeenCalled();
   walker.release({ key: "w" } as KeyboardEvent);
   walker.key("s");
-  for (let n = 20; n < 40; n++) walker.update(snapshot, n * 100, 0.1, 0);
+  for (let n = 20; n < 40; n++) walker.update(lesson, n * 100, 0.1, 0);
   expect(onStep).toHaveBeenCalled();
 });
 

@@ -412,6 +412,23 @@ it("keeps north on the stick aligned with steering at street and overhead zoom",
   scene.dispose();
 });
 
+it("keeps click-to-walk detours inside the same perimeter as manual steering", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+  const scene = await createWorldTravelScene(f.options);
+  const { grid } = scene.sectors.get(724)!;
+  const finder = new PathCalculator(grid);
+  const tile = (row: number) => grid.getHex({ col: 4, row })!;
+  f.state.walkArea = (cell) => cell.col !== 4 || cell.row !== 5;
+  const path = scene.walkPath(finder, tile(4), tile(6));
+  expect(path).toHaveLength(4);
+  expect(path).not.toContain(tile(5));
+  f.state.walkArea = undefined;
+  expect(scene.walkPath(finder, tile(4), tile(6))).toEqual([tile(4), tile(5), tile(6)]);
+  scene.dispose();
+});
+
 it("walks around a visible post but still reaches the post and a narrow lane behind it", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;

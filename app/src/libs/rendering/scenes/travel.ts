@@ -30,6 +30,9 @@ export const TRAVEL_MAX_ZOOM = 24;
 export const travelDefaultZoom = (width: number) =>
   clamp((2.4 * 600) / Math.max(1, width), TRAVEL_MIN_ZOOM, TRAVEL_GUIDED_ZOOM);
 
+/** Proximity to the active walking perimeter, independent of the objective's wording. */
+export type AreaEdge = "clear" | "near" | "limit";
+
 export type TravelSceneOptions = {
   sources?: CharacterModelSources;
   onMovementSound?: (sound: TravelSound) => void;
@@ -49,8 +52,8 @@ export type TravelSceneOptions = {
     locationId: string | null,
     pointerType: string | null,
   ) => void;
-  /** A guided walk can keep manual steering inside the lesson area. */
-  canStep?: (cell: TravelCell) => boolean;
+  /** Only changes of warning level reach the HUD. */
+  onAreaEdgeChange?: (edge: AreaEdge) => void;
   /** Whether the runner can omit this tile between the retained origin and next stride. */
   canBatchStep?: (
     cell: SectorFooting,
@@ -82,6 +85,8 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   /** Increment for user/presence changes; users-array identity alone does not reconcile actors. */
   actorRevision: number;
   thirdPerson?: boolean;
+  /** Stable membership rule shared by steering, tap destinations and the visible border. */
+  walkArea?: (cell: TravelCell) => boolean;
   travelling?: boolean;
   window: TravelWindowEntry[];
   nav: WindowNav | null;

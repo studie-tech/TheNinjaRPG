@@ -29,6 +29,7 @@ import {
   WORLD_WATER_DROP,
   type WorldTerrainData,
   worldGroundCorners,
+  worldGroundEdges,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
@@ -291,30 +292,10 @@ const outlineGeometry = (
   selections: { tile: TerrainHex; color: number }[],
   perimeter = false,
 ) => {
-  const edges = new Map<string, { points: number[]; color: number }>();
-  for (const { tile, color } of selections) {
-    const height = worldGroundHeight(tile) + 0.045;
-    const points = worldGroundCorners(tile);
-    for (let i = 0; i < points.length; i++) {
-      const a = points[i],
-        b = points[(i + 1) % points.length];
-      if (!a || !b) continue;
-      const key = [a, b]
-        .map((point) => `${Math.round(point.x * 1e5)},${Math.round(point.z * 1e5)}`)
-        .sort()
-        .join("/");
-      // Two neighbouring hexes cancel even across a terrace step.
-      if (perimeter && edges.delete(key)) continue;
-      edges.set(perimeter ? key : `${height}/${key}`, {
-        points: [a.x, height, a.z, b.x, height, b.z],
-        color,
-      });
-    }
-  }
   const positions: number[] = [],
     colours: number[] = [];
   const tint = new Color();
-  for (const edge of edges.values()) {
+  for (const edge of worldGroundEdges(selections, perimeter)) {
     positions.push(...edge.points);
     tint.setHex(edge.color);
     colours.push(tint.r, tint.g, tint.b, tint.r, tint.g, tint.b);
