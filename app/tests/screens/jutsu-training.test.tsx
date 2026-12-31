@@ -437,8 +437,8 @@ describe("the queue", () => {
 
   it("forgets a success after a while", async () => {
     await showTrain();
-    await open("Gale");
     vi.useFakeTimers();
+    fireEvent.click(tile("Gale"));
     fireEvent.click(trainButton());
     await pass(100);
     expect(news()).toBe("You started training: Gale");
@@ -563,6 +563,35 @@ describe("the list to learn", () => {
     press("Try again", list());
     await waitFor(() => expect(listed()).toEqual([["To learn", "spark", "wave"]]));
     expect(within(list()).getByRole("heading").textContent).toBe("To learn2");
+  });
+
+  it("leads from one to the next up to the last loaded one, and on once more are there", async () => {
+    server.catalogue = [[learnable("spark"), learnable("wave")], [learnable("ember")]];
+    const more = deferred<void>();
+    const read = answers["jutsu.getAll"]!;
+    answers["jutsu.getAll"] = (input: { cursor?: number }) =>
+      input.cursor
+        ? more.promise.then(() => read(input as never))
+        : read(input as never);
+    await showLearn();
+    await open("Wave");
+    const shown = () => [
+      document.querySelector("[data-jutsu-details] h2")?.textContent,
+      document
+        .querySelector("[data-jutsu-details] [aria-live]")
+        ?.textContent?.replace(/^.*, /, ""),
+    ];
+    expect(shown()).toEqual(["Wave", "2 of 2+"]);
+    press("Next jutsu");
+    expect(shown()).toEqual(["Wave", "2 of 2+"]);
+    expect(callsOf("jutsu.getAll")).toHaveLength(2);
+    await act(async () => more.resolve());
+    await waitFor(() => expect(shown()).toEqual(["Wave", "2 of 3"]));
+    press("Next jutsu");
+    expect(shown()).toEqual(["Ember", "3 of 3"]);
+    // Now that is the end, which leads back to the start.
+    press("Next jutsu");
+    expect(shown()).toEqual(["Spark", "1 of 3"]);
   });
 
   it("narrows by category and group on the server, unless the player filters the same", async () => {

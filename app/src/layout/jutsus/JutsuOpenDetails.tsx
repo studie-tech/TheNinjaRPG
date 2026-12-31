@@ -14,10 +14,12 @@ import {
   useJutsuTrainingOffer,
 } from "@/hooks/useJutsuTrainingOffer";
 import type { OpenedJutsu } from "@/hooks/useOpenedJutsu";
+import { useIsSecondPress, useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { isAtBottomEdge, useSheetPull } from "@/hooks/useSheetPull";
 import { WINDOW } from "@/layout/items/controls";
 import type { JutsuDetailsAction } from "@/layout/jutsus/JutsuContextMenu";
 import { JutsuDetails } from "@/layout/jutsus/JutsuDetails";
+import { JutsuNotices } from "@/layout/jutsus/JutsuNotices";
 import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
 import { SheetHandle } from "@/layout/SheetHandle";
@@ -78,6 +80,12 @@ export function JutsuOpenDetails({
     return () => document.removeEventListener("keydown", listener);
   }, []);
 
+  // The dialog opens over the pressed picture, where the second half of a double click must
+  // not buy a level, or close it again beside it. It is one dialog for all jutsu, so going
+  // from one to the next is never held up.
+  const secondPressGuard = useSecondPressGuard();
+  const isSecondPress = useIsSecondPress();
+
   /** Where a finger went down on the text. */
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const pull = useSheetPull({ canPull: isAtBottomEdge, onClose: close });
@@ -85,6 +93,7 @@ export function JutsuOpenDetails({
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
+        {...secondPressGuard}
         ref={dialogRef}
         data-jutsu-details=""
         aria-describedby={undefined}
@@ -98,6 +107,9 @@ export function JutsuOpenDetails({
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           (headingRef.current ?? dialogRef.current)?.focus({ preventScroll: true });
+        }}
+        onPointerDownOutside={(event) => {
+          if (isSecondPress(event.detail.originalEvent)) event.preventDefault();
         }}
         // The focus goes back to the jutsu, which may stand elsewhere by then.
         onCloseAutoFocus={(event) => event.preventDefault()}
@@ -196,7 +208,7 @@ export function JutsuOpenDetails({
             headingRef={headingRef}
           />
         ) : (
-          <div className="grid flex-1 place-items-center p-[16px]">
+          <div className="grid flex-1 place-items-center gap-[16px] p-[16px]">
             <DialogTitle className="sr-only">Jutsu details</DialogTitle>
             {opened.isFailed ? (
               <QueryError
@@ -210,6 +222,7 @@ export function JutsuOpenDetails({
             ) : (
               <Loader explanation="Loading jutsu" />
             )}
+            <JutsuNotices messages={[details.refusal]} feedback={null} />
           </div>
         )}
       </DialogContent>

@@ -43,7 +43,7 @@ export const WINDOW = `${CHAT_ROOM} flex max-h-[85dvh] flex-col gap-0 overflow-h
 export const THIN_SCROLL =
   "[&::-webkit-scrollbar]:h-[6px]! [&::-webkit-scrollbar]:w-[6px]! [&::-webkit-scrollbar-button]:hidden [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-0! [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent supports-[-moz-appearance:none]:[scrollbar-width:thin] supports-[-moz-appearance:none]:[scrollbar-color:hsl(var(--border))_transparent]";
 
-/** The end of such a sheet where its last part reaches the edge, in place of its padding. */
+/** The lower padding of a `WINDOW` part that reaches the window's end, in place of its own. */
 export const SHEET_END =
   "pb-[16px] max-sm:pb-[max(var(--chat-room),calc(16px+env(safe-area-inset-bottom)))]";
 

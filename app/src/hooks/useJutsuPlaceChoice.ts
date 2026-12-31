@@ -33,6 +33,7 @@ export const useJutsuPlaceChoice = ({
 }) => {
   const [asked, setAsked] = useState<Asked | null>(null);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
+  const [turn, setTurn] = useState(0);
 
   const { loadoutId, equipped, room } = loadout;
   // A full loadout or a full category: one of those equipped has to leave its place.
@@ -59,9 +60,14 @@ export const useJutsuPlaceChoice = ({
     loadout.clearRefusal();
     setFocus(null);
     setAsked({ jutsuId: wanted.jutsuId, isEquipped: wanted.equipped, loadoutId });
+    setTurn(turn + 1);
     onStart();
   };
-  const end = () => setAsked(null);
+  const end = () => {
+    if (!asked) return;
+    setAsked(null);
+    setTurn(turn + 1);
+  };
   /** Ends the choice for the player, who goes on with the jutsu it was for. */
   const cancel = () => {
     end();
@@ -124,6 +130,8 @@ export const useJutsuPlaceChoice = ({
     cancel,
     end,
     choose,
+    /** Counts how often the player began or ended a choice. */
+    turn,
   };
 };
 

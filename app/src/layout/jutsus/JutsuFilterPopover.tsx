@@ -13,6 +13,7 @@ import {
   LetterRanks,
 } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
+import { useIsSecondPress, useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import ElementImage from "@/layout/ElementImage";
 import {
   CHOICE,
@@ -65,6 +66,9 @@ export function JutsuFilterPopover({
   /** Equipped jutsu pass the filters; the list leaves them to the bar. */
   hasEquippedMatch: boolean;
 }) {
+  // A double click on its tool neither chooses something nor closes it again.
+  const secondPressGuard = useSecondPressGuard();
+  const isSecondPress = useIsSecondPress();
   const { values, setters } = state.cf;
   const count = (matches: (jutsu: Jutsu) => boolean) => jutsus?.filter(matches).length;
   const present = new Set(jutsus?.flatMap(getJutsuElements));
@@ -77,6 +81,10 @@ export function JutsuFilterPopover({
   ).filter((name) => name !== "None");
   return (
     <PopoverContent
+      {...secondPressGuard}
+      onPointerDownOutside={(event) => {
+        if (isSecondPress(event.detail.originalEvent)) event.preventDefault();
+      }}
       aria-label="Filter"
       align="end"
       collisionPadding={8}

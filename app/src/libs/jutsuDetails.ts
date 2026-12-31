@@ -4,7 +4,11 @@ import { EVOLUTION_STAT_FIELDS, isEvolution } from "@/libs/evolution";
 import { isActionRangeLimited } from "@/libs/hexgrid";
 import { roundsText } from "@/libs/itemStats";
 import { getJutsuElements } from "@/libs/jutsu";
-import { compareJutsuEffects, fillJutsuSentence } from "@/libs/jutsuDisplay";
+import {
+  compareJutsuCosts,
+  compareJutsuEffects,
+  fillJutsuSentence,
+} from "@/libs/jutsuDisplay";
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import { getNeededRank } from "@/libs/jutsuRequirements";
 import { showUserRank } from "@/libs/profile";
@@ -149,8 +153,35 @@ export const getJutsuEffectFacts = (
       : [];
   });
 
+/**
+ * What training a jutsu up to the Training Grounds cap does for the player, by the values its
+ * details show for the two levels: `better` once one of them improves, `worse` where only a
+ * drawback grows. Lists ask for every owned jutsu again as the player types, so each answer
+ * is kept with its jutsu.
+ */
+export const getJutsuTrainingGain = (jutsu: ComparedJutsu): JutsuTrainingGain => {
+  const known = trainingGains.get(jutsu);
+  if (known) return known;
+  const to = Math.min(JUTSU_LEVEL_CAP, getJutsuMaxLevel(jutsu));
+  const tones = [
+    ...compareJutsuEffects(jutsu, 1, to),
+    ...compareJutsuCosts(jutsu, 1, to),
+  ].map(({ tone }) => tone);
+  const gain = (["better", "worse"] as const).find((tone) => tones.includes(tone));
+  trainingGains.set(jutsu, gain ?? "same");
+  return gain ?? "same";
+};
+
+const trainingGains = new WeakMap<ComparedJutsu, JutsuTrainingGain>();
+
 /** For a skill or bloodline the viewer cannot look up. */
 const UNKNOWN = "Not known";
+
+export type JutsuTrainingGain = "better" | "worse" | "same";
+
+type ComparedJutsu = Parameters<typeof compareJutsuEffects>[0] &
+  Parameters<typeof compareJutsuCosts>[0] &
+  Parameters<typeof getJutsuMaxLevel>[0];
 
 export type JutsuDetailRow = { label: string; value: string };
 

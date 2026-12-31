@@ -2,7 +2,7 @@
 
 import { CircleHelp, X } from "lucide-react";
 import type React from "react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFocusAfterLeaving } from "@/hooks/useFocusAfterLeaving";
@@ -11,6 +11,7 @@ import { QUEUE_FAILED } from "@/hooks/useJutsuTrainingOffer";
 import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
+import { JutsuNews } from "@/layout/jutsus/JutsuBarStatus";
 import { JutsuTrainingRing } from "@/layout/jutsus/JutsuTrainingRing";
 import { QueryError } from "@/layout/QueryError";
 import { cn } from "@/libs/shadui";
@@ -20,6 +21,7 @@ import { formatAmount } from "@/utils/string";
  * The training queue above the list: what trains now, the levels waiting behind it with the
  * time each is done, and the free places. A picture opens its jutsu. The cross at a waiting
  * level takes it out for its ryo; the red one gives up the running level, once confirmed.
+ * What came of either stands under it.
  */
 export function JutsuQueueRow({
   id,
@@ -27,6 +29,7 @@ export function JutsuQueueRow({
   openId,
   onOpen,
   isBusy,
+  news,
 }: {
   /** What a lesson points at. */
   id?: string;
@@ -35,10 +38,20 @@ export function JutsuQueueRow({
   onOpen: (jutsuId: string) => void;
   /** The queue, the loadout or a jutsu is being changed. */
   isBusy: boolean;
+  /** What came of taking a level out or giving it up, unless that is told elsewhere. */
+  news: JutsuTraining["outcome"];
 }) {
   const { status, running, waiting, capacity, timeDiff, outcome, pending } = training;
   const rowRef = useRef<HTMLElement>(null);
   const runningKey = running && `${running.jutsuId}-${running.finishesAt.getTime()}`;
+  /** The running level that was tried to be stopped since its question opened. */
+  const [triedStop, setTriedStop] = useState<string>();
+  const stopRefusal =
+    !!runningKey &&
+    triedStop === runningKey &&
+    outcome?.action === "stop" &&
+    !outcome.success &&
+    outcome.message;
   // The running level comes last, so the others keep the places of their crosses. No cross
   // is at its own place, which leaves the focus at the queue.
   const leaving = useFocusAfterLeaving(
@@ -152,7 +165,14 @@ export function JutsuQueueRow({
                 proceed_loading_label="Stopping"
                 isLoading={pending?.action === "stop"}
                 keepOpenOnAccept
+                guardsSecondPress
+                onClose={() => {
+                  setTriedStop(undefined);
+                  // Read in the question, it is told nowhere else.
+                  if (stopRefusal) training.clearRefusal();
+                }}
                 onAccept={(_event, { close }) => {
+                  setTriedStop(runningKey);
                   leaving.expect(`${runningKey}`);
                   void training.stop(running.jutsuId).then((isStopped) => {
                     if (isStopped) close();
@@ -166,9 +186,9 @@ export function JutsuQueueRow({
                   left. The level is not gained, and the ryo paid for it is not
                   refunded.
                 </p>
-                {outcome?.action === "stop" && !outcome.success && (
+                {stopRefusal && (
                   <p role="alert" className="text-destructive pt-2 dark:text-red-400">
-                    {outcome.message}
+                    {stopRefusal}
                   </p>
                 )}
               </Confirm>
@@ -231,7 +251,8 @@ export function JutsuQueueRow({
                   </button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  {job.name}, level {job.level}
+                  {job.name}, level {job.level}. Remove it to get{" "}
+                  {formatAmount(job.reservedRyo)} ryo back.
                 </TooltipContent>
               </Tooltip>
               <button
@@ -267,6 +288,11 @@ export function JutsuQueueRow({
           )}
         </ul>
       </div>
+      {news && !stopRefusal && (
+        <div className="mt-[10px]">
+          <JutsuNews refusal={null} outcome={news} />
+        </div>
+      )}
     </section>
   );
 }

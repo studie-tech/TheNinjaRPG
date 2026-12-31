@@ -6,6 +6,7 @@ import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { useFocusAfterPending } from "@/hooks/useFocusAfterPending";
 import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
+import type { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { BIG_ACTION, SHEET_END } from "@/layout/items/controls";
 import { JutsuStepper } from "@/layout/jutsus/JutsuStepper";
 import { cn } from "@/libs/shadui";
@@ -14,15 +15,10 @@ import { cn } from "@/libs/shadui";
  * Trains or learns the opened jutsu in the lists that are for it: the level, its time and
  * price or a reason against it, and how many levels, then one button.
  */
-export function JutsuTrainingFoot({
-  id,
-  offer,
-  refusal,
-  headingRef,
-}: JutsuTrainingProps) {
+export function JutsuTrainingFoot({ id, offer, headingRef }: JutsuTrainingProps) {
   return (
     <>
-      <TrainingRow offer={offer} refusal={refusal} />
+      <TrainingRow offer={offer} />
       <StartButton id={id} offer={offer} headingRef={headingRef}>
         {offer.isLearning ? "Learn" : "Train"}
       </StartButton>
@@ -39,16 +35,21 @@ export function JutsuTrainingBar({
   htmlId,
   id,
   offer,
-  refusal,
+  notices,
   headingRef,
   isOpen,
+  guard,
   onClose,
   onStarted,
 }: JutsuTrainingProps & {
   ref: RefObject<HTMLDivElement | null>;
   /** For the button that opens it. */
   htmlId: string;
+  /** What came of the last action, as the bar covers the place where it stands otherwise. */
+  notices: React.ReactNode;
   isOpen: boolean;
+  /** Keeps the press that opened it off its buttons, not off the number of levels. */
+  guard: ReturnType<typeof useSecondPressGuard>;
   onClose: () => void;
   onStarted: () => void;
 }) {
@@ -66,8 +67,9 @@ export function JutsuTrainingBar({
           : "invisible",
       )}
     >
-      <TrainingRow offer={offer} refusal={isOpen && refusal} isOnDark />
-      <div className="grid grid-cols-2 gap-[9px]">
+      {notices}
+      <TrainingRow offer={offer} isOnDark />
+      <div {...guard} className="grid grid-cols-2 gap-[9px]">
         <Button
           variant="ghost"
           onClick={onClose}
@@ -101,29 +103,17 @@ export function JutsuTrainingBar({
 /** What the next levels take, or what is in the way, and how many of them. */
 function TrainingRow({
   offer,
-  refusal,
   isOnDark = false,
-}: Pick<JutsuTrainingProps, "offer" | "refusal"> & { isOnDark?: boolean }) {
+}: Pick<JutsuTrainingProps, "offer"> & { isOnDark?: boolean }) {
   const { detail, note, toLevel } = offer;
   return (
     <div className="flex flex-col gap-[6px]">
-      {[note, refusal].map(
-        (message) =>
-          message && (
-            <p
-              key={message}
-              role={message === refusal ? "alert" : undefined}
-              className={cn(
-                "text-scaled-13/17 font-semibold",
-                !isOnDark &&
-                  (message === refusal
-                    ? "text-destructive dark:text-red-400"
-                    : "text-warning"),
-              )}
-            >
-              {message}
-            </p>
-          ),
+      {note && (
+        <p
+          className={cn("text-scaled-13/17 font-semibold", !isOnDark && "text-warning")}
+        >
+          {note}
+        </p>
       )}
       <div className="flex min-h-[44px] items-center gap-[10px]">
         <p className="min-w-0 flex-1">
@@ -199,8 +189,6 @@ interface JutsuTrainingProps {
   /** What the lesson points at. */
   id: string | undefined;
   offer: JutsuTrainingOffer;
-  /** Why the server did not start the last one. */
-  refusal: string | false | null | undefined;
   /** Has the focus when nothing more can be trained. */
   headingRef: RefObject<HTMLElement | null>;
 }

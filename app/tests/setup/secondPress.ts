@@ -1,4 +1,5 @@
 import { vi } from "bun:test";
+import { createEvent, fireEvent } from "@testing-library/react";
 import { SECOND_PRESS_MS } from "@/hooks/useSecondPressGuard";
 
 /**
@@ -22,3 +23,11 @@ export const waitOutSecondPress = () =>
  */
 export const stampedAt = <T extends Event>(event: T, timeStamp: number) =>
   Object.defineProperty(event, "timeStamp", { value: timeStamp });
+
+/** The second half of a double click: a press on `target` in this very moment. */
+export const pressAtOnce = (target: Element) =>
+  fireEvent(target, stampedAt(createEvent.click(target), performance.now()));
+
+/** The same for what closes a dialog or popover: a press beside it, on `target`. */
+export const pointAtOnce = (target: Element) =>
+  fireEvent(target, stampedAt(createEvent.pointerDown(target), performance.now()));

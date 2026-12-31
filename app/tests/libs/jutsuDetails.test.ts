@@ -5,8 +5,10 @@ import {
   getJutsuDetailRows,
   getJutsuEffectFacts,
   getJutsuKind,
+  getJutsuTrainingGain,
   getJutsuUse,
 } from "@/libs/jutsuDetails";
+import type { ZodAllTags } from "@/validators/combat";
 import { makeJutsu, makeTag } from "../setup/combat";
 
 const NAMES = { isOutlaw: false, evolutions: [] };
@@ -166,5 +168,79 @@ describe("the free transfers of a player", () => {
       used: 0,
       returnsAt: null,
     });
+  });
+});
+
+describe("what training does for a jutsu", () => {
+  const flat = {
+    chakraCost: 0,
+    staminaCost: 0,
+    healthCost: 0,
+    chakraCostReducePerLvl: 0,
+    staminaCostReducePerLvl: 0,
+    healthCostReducePerLvl: 0,
+  };
+  const gain = (
+    effects: ZodAllTags[],
+    overrides: Parameters<typeof makeJutsu>[0] = {},
+  ) =>
+    getJutsuTrainingGain(
+      makeJutsu({ target: "OPPONENT", ...flat, ...overrides, effects }),
+    );
+
+  it.each([
+    ["damage that grows", "damage", { power: 10, powerPerLevel: 0.5 }, "better"],
+    ["damage that stays", "damage", { power: 10, powerPerLevel: 0 }, "same"],
+    [
+      "a chance that grows",
+      "stun",
+      { power: 50, powerPerLevel: 1, rounds: 1, apReduction: 10 },
+      "better",
+    ],
+    [
+      "a chance that is certain already",
+      "stun",
+      { power: 100, powerPerLevel: 1, rounds: 1, apReduction: 10 },
+      "same",
+    ],
+    [
+      "growth too small to be seen",
+      "damage",
+      { power: 10, powerPerLevel: 0.0001 },
+      "same",
+    ],
+    [
+      "an effect without any duration",
+      "increasedamagetaken",
+      { power: 10, powerPerLevel: 1, rounds: 0 },
+      "same",
+    ],
+    ["an effect without a strength", "move", { power: 1, powerPerLevel: 1 }, "same"],
+    ["a visual effect", "visual", { powerPerLevel: 1 }, "same"],
+    [
+      "a drawback that grows",
+      "recoil",
+      { power: 10, powerPerLevel: 1, rounds: 2, target: "SELF" },
+      "worse",
+    ],
+  ] as const)("judges %s", (_name, type, fields, expected) => {
+    expect(gain([makeTag(type, fields as object)])).toBe(expected);
+  });
+
+  it("counts a cost that falls, unless there is nothing left to spare", () => {
+    expect(gain([], { chakraCost: 100, chakraCostReducePerLvl: 1 })).toBe("better");
+    expect(gain([], { chakraCost: 100 })).toBe("same");
+    expect(gain([], { chakraCost: 0, chakraCostReducePerLvl: 1 })).toBe("same");
+  });
+
+  it("needs only one of several effects to grow", () => {
+    const stays = makeTag("damage", { power: 10, powerPerLevel: 0 });
+    const grows = makeTag("damage", { power: 10, powerPerLevel: 1 });
+    expect(gain([stays, stays])).toBe("same");
+    expect(gain([stays, grows])).toBe("better");
+    const recoil = { power: 10, powerPerLevel: 1, rounds: 2, target: "SELF" };
+    const worsens = makeTag("recoil", recoil as object);
+    expect(gain([stays, worsens])).toBe("worse");
+    expect(gain([worsens, grows])).toBe("better");
   });
 });

@@ -199,8 +199,8 @@ const JutsuFiltering: React.FC<JutsuFilteringProps> = (props) => {
 export default JutsuFiltering;
 
 /**
- * The jutsu filters and exclusions as form fields, for the jutsu window's own filter window.
- * @param without - fields the window offers in another way
+ * The jutsu filters and exclusions as form fields, for the jutsu window's own filter popover.
+ * @param without - fields the popover offers in another way
  */
 export const JutsuFilterFields: React.FC<{
   state: JutsuFilteringState;

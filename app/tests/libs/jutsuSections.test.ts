@@ -229,20 +229,27 @@ describe("the sections of jutsu to train", () => {
     ]);
   });
 
-  it("parts what training improves from what stays the same", () => {
+  it("parts what training improves from what it leaves alone or only worsens", () => {
     const flat = { ...GROWS, effects: [makeTag("damage", { powerPerLevel: 0 })] };
+    const recoil = makeTag("recoil", {
+      power: 10,
+      powerPerLevel: 1,
+      rounds: 2,
+      target: "SELF",
+    });
     const rows = [
       owned("flat", { ...flat, level: 15 }),
       owned("grows", { ...GROWS, level: 3 }),
       owned("flat-fav", { ...flat, level: 1 }),
       owned("worn-flat", { ...flat, equipped: true }),
       owned("cheaper", { ...flat, chakraCost: 100, chakraCostReducePerLvl: 1 }),
+      owned("recoils", { ...flat, level: 2, effects: [recoil] }),
     ];
     const input = { favoriteJutsuIds: new Set(["flat-fav"]) };
     expect(train(rows, input)).toEqual([
       ["In your loadout", ["worn-flat"]],
       ["Gets stronger", ["cheaper", "grows"]],
-      ["Stays the same", ["flat-fav", "flat"]],
+      ["Stays the same", ["flat-fav", "flat", "recoils"]],
     ]);
   });
 

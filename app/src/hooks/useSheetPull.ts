@@ -6,9 +6,8 @@ import { useRef } from "react";
 /**
  * Touch handlers that let a sheet follow a finger pulling it down, and close it once it went
  * far or fast enough; else it goes back up. A pull starts anywhere on the sheet where the
- * text under the finger is scrolled to its top. The sheet stays where it was let go of, so a
- * closing animation goes on from there; one that stays mounted resets it with
- * `resetSheetPull`.
+ * text under the finger is scrolled to its top. Closed, the sheet stays where it was let go
+ * of until its owner takes it away; one that stays mounted resets it with `resetSheetPull`.
  */
 export const useSheetPull = ({
   canPull,

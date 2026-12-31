@@ -17,14 +17,17 @@ export const useOpenedJutsu = ({
   userJutsus,
   catalogue,
   onOpen,
+  onClose,
 }: {
   rootRef: RefObject<HTMLElement | null>;
   listRef: RefObject<HTMLElement | null>;
   userJutsus: UserJutsuWithRelations[] | undefined;
   /** Jutsu not owned that are loaded already. */
   catalogue: Jutsu[] | undefined;
-  /** Another jutsu is about to open. */
-  onOpen: () => void;
+  /** Another jutsu is about to open, over the page or in place of the one that was open. */
+  onOpen: (before: string | null) => void;
+  /** The player closes the details. */
+  onClose: () => void;
 }) => {
   /** What gets the focus back once the details close. */
   const openerRef = useRef<Opened | null>(null);
@@ -52,7 +55,7 @@ export const useOpenedJutsu = ({
 
   const change = (next: Omit<Opened, "isOwned">) => {
     if (openId === next.jutsuId) return;
-    onOpen();
+    onOpen(openId);
     setOpened({ ...next, isOwned: false });
   };
 
@@ -89,6 +92,7 @@ export const useOpenedJutsu = ({
     step: (jutsuId: string) =>
       opened && change({ jutsuId, from: opened.from, isStepped: true }),
     close: () => {
+      onClose();
       openerRef.current = opened;
       setOpened(null);
     },

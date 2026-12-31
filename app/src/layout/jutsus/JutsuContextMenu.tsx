@@ -22,13 +22,13 @@ import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { getTrainedJutsuLevel, type JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { canGiveJutsuLevels } from "@/libs/jutsuTransfer";
 
-/** What the details open with: one of their dialogs, asked for from a menu. */
+/** One of the dialogs of the details, asked for from a menu. */
 export type JutsuDetailsAction = "transfer" | "reskin" | "forget";
 
 /**
- * The right-click entries of a jutsu, on its tile as in its slot. What asks for more, such as
- * a transfer or which jutsu to replace, goes on in the details. It is mounted only while its
- * menu is open.
+ * The right-click entries of a jutsu, on its tile as in its slot. A dialog, such as that of a
+ * transfer, opens over the details; which jutsu to replace is asked at the slots. It is
+ * mounted only while its menu is open.
  */
 export function JutsuMenuEntries({
   later,
@@ -221,7 +221,7 @@ interface JutsuMenuProps {
   onOpen: () => void;
   /** Equips it in a free place, or takes it out of the loadout. */
   onArrange: (type: "place" | "remove") => void;
-  /** Opens it and asks which place it takes. */
+  /** Asks at the slots which place it takes. */
   onAskPlace: () => void;
   onSetKey: () => void;
   onAction: (action: JutsuDetailsAction) => void;

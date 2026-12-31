@@ -22,7 +22,7 @@ import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingPlace } from "@/hooks/useJutsuTrainingOffer";
 import type { LearnableJutsu } from "@/hooks/useLearnableJutsu";
 import { useOpenedJutsu } from "@/hooks/useOpenedJutsu";
-import { useUntold } from "@/hooks/useUntold";
+import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
 import { FRAME_SURFACE } from "@/layout/items/controls";
@@ -50,13 +50,14 @@ import { JutsuQueueRow } from "@/layout/jutsus/JutsuQueueRow";
 import { JutsuCategoryStrip } from "@/layout/jutsus/JutsuStrips";
 import { JutsuTrainingChip } from "@/layout/jutsus/JutsuTrainingChip";
 import type { JutsuTransferHistory } from "@/layout/jutsus/JutsuTransferDialog";
+import { placeJutsuNews } from "@/layout/jutsus/jutsuNews";
 import { compareByLoadoutOrder } from "@/libs/jutsu";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
-import { matchesJutsuListFilter } from "@/libs/jutsuSections";
+import { getFoldedSectionKey, matchesJutsuListFilter } from "@/libs/jutsuSections";
 import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
-import { isOverlayOpen, isTyping } from "@/utils/dom";
+import { isFocusLost, isOverlayOpen, isTyping } from "@/utils/dom";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 
 /**
@@ -64,7 +65,7 @@ import { canChangeContent, getContentRole } from "@/utils/permissions";
  * the scrolling list, and under the owned ones the loadout, which narrow windows keep in a
  * sheet behind one line. The details of a jutsu are a dialog over it. Training and changes of
  * the loadout wait for each other, as a newly learned jutsu is equipped at once; of what came of
- * them only the last is told.
+ * them only the last is told, in one place (see placeJutsuNews).
  */
 export function JutsuWindow({
   view,
@@ -139,11 +140,19 @@ export function JutsuWindow({
     listRef,
     userJutsus,
     catalogue: learnable.jutsus,
-    onOpen: () => {
-      // What was said about the jutsu before does not belong to this one.
+    onOpen: (before) => {
+      // What was refused about the jutsu before was read there. A late answer about another
+      // one names it and goes on with the player, who may be stepping quickly.
+      const isOver = (jutsuId?: string) => !before || !jutsuId || jutsuId === before;
+      if (isOver(loadout.refusal?.change.jutsuId)) loadout.clearRefusal();
+      if (isOver(queue.outcome?.jutsuId)) queue.clearRefusal();
+      actions.clearFeedback();
+    },
+    onClose: () => {
       loadout.clearRefusal();
       queue.clearRefusal();
-      actions.clearFeedback();
+      // Once its jutsu is gone, an evolution is told above the list.
+      if (!actions.evolved) actions.clearFeedback();
     },
   });
   const { openId, row: openRow } = opened;
@@ -187,6 +196,7 @@ export function JutsuWindow({
     openRow,
     loadout,
     onStart: () => {
+      clearOutcomes();
       setIsSheetAsked(false);
       if (openId) opened.closeOnly(openId);
     },
@@ -195,21 +205,38 @@ export function JutsuWindow({
   const closeSheet = () => {
     setIsSheetAsked(false);
     if (choice.row) choice.cancel();
+    else loadout.clearRefusal();
+    queue.clearRefusal();
   };
+  // The details and the sheet make room for a choice and leave with it, and the second half
+  // of a double tap must press nothing of what stood behind them.
+  const secondPressGuard = useSecondPressGuard(choice.turn, choice.turn > 0);
 
-  // The details explain what was refused about their jutsu.
-  const toldId = userJutsus && opened.jutsu?.id;
-  const refusal = useUntold(
-    loadout.refusal,
-    !!toldId && loadout.refusal?.change.jutsuId === toldId,
-  );
-  const outcome = useUntold(
-    queue.outcome,
-    !queue.outcome?.success && !!toldId && queue.outcome?.jutsuId === toldId,
-  );
-  const feedback = useUntold(actions.feedback, !!toldId);
+  // The same on the chip, whose second press would fold the queue up again.
+  const chipGuard = useSecondPressGuard(isQueueOpen, isQueueOpen);
+
+  const hasTraining = !!queue.running || queue.waiting.length > 0;
+  // The chip it unfolds from goes with the last level, or where a list has the queue.
+  if (isQueueOpen && (!hasTraining || view.canTrain)) setIsQueueOpen(false);
+  const findJutsu = (jutsuId: string) =>
+    userJutsus?.find((row) => row.jutsuId === jutsuId)?.jutsu ??
+    learnable.jutsus?.find(({ id }) => id === jutsuId);
+  const news = placeJutsuNews({
+    refusal: loadout.refusal,
+    outcome: queue.outcome,
+    openId,
+    isQueueShown: mode === "train" || isQueueOpen,
+    nameOf: (jutsuId) =>
+      findJutsu(jutsuId)?.name ??
+      queue.waiting.find((job) => job.jutsuId === jutsuId)?.name,
+  });
+  const { refusal, outcome } = news.foot;
+  /** The player leaves the queue, and with it what was refused there. */
+  const leaveQueue = () => {
+    if (news.queue) queue.clearRefusal();
+  };
   // An evolved jutsu takes its details with it.
-  const news = actions.evolved ?? feedback;
+  const feedback = actions.evolved ?? actions.feedback;
 
   const drag = useJutsuDragSource(rootRef, {
     canDrag: (jutsuId, from) => {
@@ -297,7 +324,7 @@ export function JutsuWindow({
       // Folded away there is nothing to go on to.
       .filter(
         ({ key }, _index, all) =>
-          key !== "unavailable" || view.isUnusableShown || all.length === 1,
+          view.isUnusableShown || key !== getFoldedSectionKey(all),
       )
       .flatMap(({ rows }) => rows.map(({ jutsuId }) => jutsuId)),
     slotIds: slotted.map(({ jutsuId }) => jutsuId),
@@ -306,6 +333,7 @@ export function JutsuWindow({
   });
   const changeMode = (next: JutsuMode) => {
     choice.end();
+    if (next !== mode) leaveQueue();
     view.setMode(next);
   };
 
@@ -335,7 +363,8 @@ export function JutsuWindow({
   // The loadout menu and the running training share one place in the page's title row, so
   // both are there or here together and the title row shares out its width once.
   const titlePlace = (isNarrow && givenPlace) || null;
-  const loadoutSelector = showsLoadout && (
+  // It keeps its height there in the lists without a loadout, so the window never moves.
+  const loadoutSelector = (showsLoadout || (hasLoadout && !!titlePlace)) && (
     <JutsuLoadoutSelector
       variant="dropdown"
       size="large"
@@ -356,13 +385,21 @@ export function JutsuWindow({
       openId={openId}
       onOpen={(jutsuId) => opened.show(jutsuId, "queue")}
       isBusy={isBusy}
+      news={news.queue}
     />
   );
   // Away from the grounds there is no Train tab with the queue, so a chip unfolds it.
   const chip = !view.canTrain && (
-    <Popover open={isQueueOpen} onOpenChange={setIsQueueOpen}>
+    <Popover
+      open={isQueueOpen}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) leaveQueue();
+        setIsQueueOpen(isOpen);
+      }}
+    >
       <PopoverTrigger asChild>
         <JutsuTrainingChip
+          {...chipGuard}
           training={queue}
           isNarrow={!!titlePlace}
           hasWords={!!titlePlace || !search.isSearching}
@@ -372,6 +409,19 @@ export function JutsuWindow({
         align="end"
         collisionPadding={8}
         aria-label="Training queue"
+        // On the queue itself, as its first control would unfold its help over it.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)
+            ?.querySelector("section")
+            ?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (hasTraining) return;
+          // The chip is gone, which would have the focus.
+          event.preventDefault();
+          if (isFocusLost()) listRef.current?.focus({ preventScroll: true });
+        }}
         className="@container w-[min(340px,calc(100vw-16px))] overflow-hidden rounded-[14px] p-0"
       >
         <JutsuQueueRow
@@ -382,6 +432,7 @@ export function JutsuWindow({
             opened.show(jutsuId, "queue");
           }}
           isBusy={isBusy}
+          news={news.queue}
         />
       </PopoverContent>
     </Popover>
@@ -391,8 +442,7 @@ export function JutsuWindow({
     if (entry.value === "learn" && lesson.isLearning)
       return { ...entry, id: "tutorial-jutsu-learn" };
     // In Train the queue itself carries it; from the other lists the tab leads there.
-    const isTraining = !!queue.running || queue.waiting.length > 0;
-    return entry.value === "train" && isTraining
+    return entry.value === "train" && hasTraining
       ? { ...entry, id: "tutorial-jutsu-queue" }
       : entry;
   });
@@ -407,6 +457,7 @@ export function JutsuWindow({
     <TooltipProvider>
       <div ref={rootRef} data-jutsu-window className="@container">
         <div
+          {...secondPressGuard}
           className={cn(
             // Phones leave some 220px to the game's bars above and below. Wide windows are as
             // high as the screen, up to where the list shows five rows of tiles. Shorter
@@ -448,9 +499,9 @@ export function JutsuWindow({
               )}
             </JutsuHeader>
 
-            {!openId && news && (
+            {!openId && feedback && (
               <div className="bg-card text-card-foreground mx-[8px] mb-[8px] shrink-0 rounded-[10px]">
-                <FeedbackAlert feedback={news} foreground />
+                <FeedbackAlert feedback={feedback} foreground />
               </div>
             )}
 
@@ -555,7 +606,13 @@ export function JutsuWindow({
           createPortal(
             <>
               {loadoutSelector && (
-                <div className="max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden">
+                <div
+                  inert={!showsLoadout}
+                  className={cn(
+                    "max-w-[min(200px,42vw)] min-w-0 flex-1 empty:hidden",
+                    !showsLoadout && "invisible",
+                  )}
+                >
                   {loadoutSelector}
                 </div>
               )}
@@ -563,20 +620,14 @@ export function JutsuWindow({
             </>,
             titlePlace,
           )}
-        <JutsuHoverSummary
-          frameRef={rootRef}
-          openId={openId}
-          find={(jutsuId) =>
-            userJutsus?.find((row) => row.jutsuId === jutsuId)?.jutsu ??
-            learnable.jutsus?.find(({ id }) => id === jutsuId)
-          }
-        />
+        <JutsuHoverSummary frameRef={rootRef} openId={openId} find={findJutsu} />
         <JutsuDragFollower userJutsus={userJutsus} preview={loadout.preview} />
         {openId && (
           <JutsuOpenDetails
             opened={opened}
             steps={steps}
             asked={asked}
+            refusal={news.details}
             training={training}
             trainingAccess={trainingAccess}
             access={access}

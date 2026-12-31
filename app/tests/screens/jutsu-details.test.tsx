@@ -7,7 +7,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { flushRadixFocus } from "../setup/browserGlobals";
+import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
+import { flushRadixFocus, swapProperty } from "../setup/browserGlobals";
 import { makeTag } from "../setup/combat";
 import { deferred } from "../setup/deferred";
 import {
@@ -27,7 +28,12 @@ import {
   slots,
   tile,
 } from "../setup/myJutsu";
-import { waitOutSecondPress } from "../setup/secondPress";
+import {
+  pointAtOnce,
+  pressAtOnce,
+  stopClocks,
+  waitOutSecondPress,
+} from "../setup/secondPress";
 
 beforeEach(() => {
   openMyJutsu();
@@ -48,6 +54,128 @@ const focusedLabel = () => {
   const active = document.activeElement as HTMLElement;
   return active.ariaLabel ?? active.textContent;
 };
+
+/** Radix moves the focus a task later, in which answers can arrive as well. */
+const settle = () => act(() => flushRadixFocus());
+
+describe("a double click", () => {
+  const within_ = (name: string | RegExp) =>
+    within(document.querySelector<HTMLElement>("[data-jutsu-details]")!).getByRole(
+      "button",
+      { name },
+    );
+
+  it.each([
+    ["Owned", "Gale", "Equip", "jutsu.arrangeLoadout"],
+    ["Train", "Gale", /^Train to level 6/, "jutsu.startTraining"],
+    ["To learn", "Spark", /^Learn, /, "jutsu.startTraining"],
+  ] as const)(
+    "in %s opens the jutsu alone, whatever button is then under the mouse",
+    async (mode, jutsu, button, path) => {
+      server.catalogue = [[owned("spark").jutsu]];
+      answers[path] = () => ({ success: false, message: "No" });
+      await show();
+      if (mode !== "Owned") press(mode);
+      await waitFor(() => tile(jutsu));
+      stopClocks();
+      await openTile(jutsu);
+      const control = await waitFor(() => {
+        const found = within_(button) as HTMLButtonElement;
+        expect(found.disabled).toBe(false);
+        return found;
+      });
+      pressAtOnce(control);
+      // A request goes out a moment after its press.
+      await settle();
+      expect(callsOf(path)).toEqual([]);
+      waitOutSecondPress();
+      pressAtOnce(control);
+      await waitFor(() => expect(callsOf(path)).toHaveLength(1));
+    },
+  );
+
+  it("does not go on or close the details again, while keys and swipes work at once", async () => {
+    server.rows = ["mend", "gale", "storm"].map((id) => owned(id));
+    server.jutsuIds = [];
+    await show();
+    stopClocks();
+    const panel = await openTile("Mend");
+    await settle();
+    pressAtOnce(within_("Next jutsu"));
+    pointAtOnce(document.body);
+    expect(shown()).toBe("Mend");
+    pressKey("ArrowRight");
+    expect(shown()).toBe("Gale");
+    const name = panel.querySelector("h2")!;
+    const touch = { clientX: 200, clientY: 200 };
+    fireEvent.touchStart(name, { touches: [touch], changedTouches: [touch] });
+    fireEvent.touchEnd(name, { changedTouches: [{ ...touch, clientX: 100 }] });
+    expect(shown()).toBe("Storm");
+    // Later presses follow each other as quickly as the player wants.
+    waitOutSecondPress();
+    const seen = [1, 2, 3].map(() => {
+      pressAtOnce(within_("Next jutsu"));
+      return shown();
+    });
+    expect(seen).toEqual(["Mend", "Gale", "Storm"]);
+    pointAtOnce(document.body);
+    await waitFor(() => expect(shown()).toBeUndefined());
+  });
+
+  it("on Train, Cancel or Start presses nothing under it, but the number of levels", async () => {
+    answers["jutsu.startTraining"] = () => ({
+      success: true,
+      message: "Started",
+      userPatch: {},
+      data: { money: 1, questData: null },
+    });
+    await show();
+    await openTile("Gale");
+    waitOutSecondPress();
+    const train = within_("Train");
+    fireEvent.click(train);
+    const start = await waitFor(() => {
+      const found = within_(/^Start training/) as HTMLButtonElement;
+      expect(found.disabled).toBe(false);
+      return found;
+    });
+    pressAtOnce(train);
+    pressAtOnce(start);
+    await settle();
+    expect(callsOf("jutsu.startTraining")).toEqual([]);
+    expect(train.getAttribute("aria-expanded")).toBe("true");
+    pressAtOnce(within_("One level more"));
+    pressAtOnce(within_("One level more"));
+    expect(within_(/^Start training: Train to level 8/)).toBeTruthy();
+
+    fireEvent.click(within_("Cancel"));
+    pressAtOnce(within_("Equip"));
+    pressAtOnce(train);
+    expect(train.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(train);
+    fireEvent.click(within_(/^Start training/));
+    await waitFor(() => expect(train.getAttribute("aria-expanded")).toBe("false"));
+    await waitFor(() =>
+      expect((within_("Equip") as HTMLButtonElement).disabled).toBe(false),
+    );
+    pressAtOnce(within_("Equip"));
+    await settle();
+    expect(callsOf("jutsu.startTraining")).toHaveLength(1);
+    expect(callsOf("jutsu.arrangeLoadout")).toEqual([]);
+    waitOutSecondPress();
+    pressAtOnce(within_("Equip"));
+    await waitFor(() => expect(callsOf("jutsu.arrangeLoadout")).toHaveLength(1));
+  });
+
+  it("on Next reaches the buttons of the next jutsu without a wait", async () => {
+    await show();
+    await openTile("Mend");
+    waitOutSecondPress();
+    pressAtOnce(within_("Next jutsu"));
+    pressAtOnce(within_("Equip"));
+    await waitFor(() => expect(callsOf("jutsu.arrangeLoadout")).toHaveLength(1));
+  });
+});
 
 describe("the way through the jutsu", () => {
   beforeEach(() => {
@@ -214,6 +342,28 @@ describe("the way through the jutsu", () => {
     await openTile("Mend");
     expect(screen.queryByText(/XP$/)).toBeNull();
   });
+
+  it("brings what it unfolds into view, once and only for the player's press", async () => {
+    const seen: string[] = [];
+    const restore = swapProperty(
+      HTMLElement.prototype,
+      "scrollIntoView",
+      function (this: HTMLElement) {
+        seen.push(this.textContent ?? "");
+      },
+    );
+    try {
+      await show();
+      await openTile("Mend");
+      press("More about it");
+      expect(seen).toEqual([expect.stringMatching(/^More about it/)]);
+      press("Next jutsu");
+      press("More about it");
+      expect(seen).toHaveLength(1);
+    } finally {
+      restore();
+    }
+  });
 });
 
 describe("training an owned jutsu", () => {
@@ -352,6 +502,51 @@ describe("training an owned jutsu", () => {
     press("Next jutsu");
     expect([shown(), isTold()]).toEqual(["Wind", false]);
   });
+
+  it("tells it apart when higher levels only worsen its drawback", async () => {
+    const recoil = { power: 10, powerPerLevel: 1, rounds: 2, target: "SELF" as const };
+    server.rows = [owned("mend", { effects: [makeTag("recoil", recoil)] })];
+    server.jutsuIds = [];
+    await show();
+    const mend = await openTile("Mend");
+    const note = within(mend).getByText("Training won't make it stronger");
+    expect(note.parentElement?.textContent).toEndWith(
+      "Higher levels only make its drawback stronger.",
+    );
+    expect(screen.queryByText(/same at every level/)).toBeNull();
+    press("Train", mend);
+    await waitFor(() => within(mend).getByText("worse:"));
+  });
+
+  it("says it before learning only once more than the first level is chosen", async () => {
+    server.catalogue = [
+      [owned("spark", { effects: [makeTag("heal", { powerPerLevel: 0 })] }).jutsu],
+    ];
+    await show();
+    press("To learn");
+    const spark = await openTile("Spark");
+    const isTold = () => !!within(spark).queryByText("Training won't make it stronger");
+    await waitFor(() => within(spark).getByText("Learn it"));
+    expect(isTold()).toBe(false);
+    fireEvent.click(
+      await within(spark).findByRole("button", { name: "One level more" }),
+    );
+    expect(isTold()).toBe(true);
+    press("One level less", spark);
+    expect(isTold()).toBe(false);
+  });
+
+  it("names the cap of the Training Grounds for Elite Jonin jutsu", async () => {
+    server.rows = [owned("gale", { requiredRank: "ELITE JONIN" })];
+    server.rows[0]!.equipped = true;
+    server.jutsuIds = ["gale"];
+    await show();
+    fireEvent.click(slots()[0]!);
+    press("More about it");
+    expect(screen.getByText(/^Elite Jonin jutsu take/).textContent).toEndWith(
+      `Training Grounds cap: level ${JUTSU_LEVEL_CAP}.`,
+    );
+  });
 });
 
 describe("the lists for training", () => {
@@ -379,10 +574,10 @@ describe("the lists for training", () => {
     fireEvent.contextMenu(tile("Gale"));
     fireEvent.click(screen.getByRole("menuitem", { name: /^Transfer levels/ }));
     await screen.findByRole("dialog", { name: "Transfer levels" });
-    await flushRadixFocus();
+    await settle();
     pressEscape();
     await waitFor(() => expect(!!otherDialog()).toBe(false));
-    await flushRadixFocus();
+    await settle();
     expect(shown()).toBe("Gale");
     expect(focusedLabel()).toBe("Transfer levels");
     // Training is offered beside it, as in the list of owned jutsu.
@@ -428,7 +623,7 @@ describe("the dialog", () => {
     await waitOutSecondPress();
     press("Transfer 1 level", dialog);
     await waitFor(() => expect(!!otherDialog()).toBe(false));
-    await flushRadixFocus();
+    await settle();
     // Below level 10 there is nothing more to give.
     expect(screen.queryByRole("button", { name: "Transfer levels" })).toBeNull();
     expect(focusedLabel()).toBe("Gale");

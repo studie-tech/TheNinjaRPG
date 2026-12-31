@@ -1,6 +1,7 @@
 import { expect, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { notifyManager, QueryClient } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -12,6 +13,7 @@ import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
 import type { Jutsu } from "@/drizzle/schema";
+import { SECOND_PRESS_MS } from "@/hooks/useSecondPressGuard";
 import * as contentBox from "@/layout/ContentBox";
 import * as link from "@/layout/Link";
 import { arrangeJutsuLoadout } from "@/libs/jutsuLoadout";
@@ -123,7 +125,10 @@ export const openMyJutsu = () => {
     scrollIntoView: true,
     animationFrame: true,
   });
-  restores = [];
+  restores = [takeTime()];
+  // Answers come whenever they do, also while a test waits for something else.
+  notifyManager.setNotifyFunction((notify) => act(() => notify()));
+  restores.push(() => notifyManager.setNotifyFunction((notify) => notify()));
   setWidth(WIDE);
   calls = [];
   server = {
@@ -253,6 +258,22 @@ export const openMyJutsu = () => {
     profile: testApi.profile,
     useUtils: testApi.useUtils,
   });
+};
+
+/**
+ * Lets the player press everything a moment after it came up, as one who reads it first. A
+ * press in the same moment carries its own time; see stampedAt.
+ */
+const takeTime = () => {
+  const { prototype } = window.Event;
+  const stamp = Object.getOwnPropertyDescriptor(prototype, "timeStamp")!;
+  Object.defineProperty(prototype, "timeStamp", {
+    ...stamp,
+    get(this: Event) {
+      return stamp.get!.call(this) + SECOND_PRESS_MS + 1;
+    },
+  });
+  return () => void Object.defineProperty(prototype, "timeStamp", stamp);
 };
 
 export const closeMyJutsu = async () => {

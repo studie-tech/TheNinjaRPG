@@ -32,6 +32,7 @@ import {
   slotNames,
   tile,
 } from "../setup/myJutsu";
+import { pressAtOnce, stopClocks, waitOutSecondPress } from "../setup/secondPress";
 import { testApi } from "../setup/trpc";
 
 /** What lies under the pointer. */
@@ -149,6 +150,35 @@ describe("choosing a place", () => {
     await waitFor(() => expect(slotNames()[3]).toBe("Mend"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it.each([660, NARROW])(
+    "is neither made nor followed by a second press in the same moment (%ipx)",
+    async (width) => {
+      setWidth(width);
+      fillBar();
+      await show();
+      const equip = within(await openTile("Gale")).getByRole("button", {
+        name: "Equip",
+      });
+      stopClocks();
+      fireEvent.click(equip);
+      // The slots stand where the button was.
+      pressAtOnce(slot("worn2"));
+      expect(slotNames()).not.toContain("Gale");
+      expect(choices()).toHaveLength(8);
+      waitOutSecondPress();
+      pressAtOnce(slot("worn2"));
+      await waitFor(() => expect(slotNames()[2]).toBe("Gale"));
+      // On a phone the list is back where the sheet was.
+      pressAtOnce(slot("gale"));
+      pressAtOnce(tile("Mend"));
+      expect(document.querySelector("[data-jutsu-details]")).toBeNull();
+      await waitFor(() => expect(changes()).toHaveLength(1));
+      waitOutSecondPress();
+      pressAtOnce(tile("Mend"));
+      expect(details("Mend")).toBeTruthy();
+    },
+  );
 
   it("starts at the first possible place and says when there is none", async () => {
     const heal = { effects: [makeTag("heal", { power: 10 })] };
@@ -793,6 +823,31 @@ describe("the limits", () => {
     expect(limits()).toEqual(["Damage2/5"]);
   });
 
+  it("leave no slot dimmed when a limit is folded away under the mouse", async () => {
+    await show();
+    const more = await waitFor(() =>
+      within(bar()).getByRole("button", { name: "+2 unused" }),
+    );
+    fireEvent.click(more);
+    const heal = within(bar()).getByRole("button", { name: /^Heal: 0 of 1/ });
+    const isDimmed = () =>
+      [slot("quake"), slot("fireball")].some(({ className }) =>
+        className.includes("opacity-30"),
+      );
+    fireEvent.click(heal);
+    press("Hide unused", bar());
+    const over = new MouseEvent("pointerover", { bubbles: true });
+    fireEvent(heal, Object.defineProperty(over, "pointerType", { value: "mouse" }));
+    expect(isDimmed()).toBe(true);
+    // Released it goes, and the mouse cannot leave it any more.
+    fireEvent.click(heal);
+    expect(heal.isConnected).toBe(false);
+    expect(isDimmed()).toBe(false);
+    // It does not come back marked either.
+    press("+2 unused", bar());
+    expect(isDimmed()).toBe(false);
+  });
+
   it("show those of a dragged jutsu wherever it is held", async () => {
     await show();
     await waitFor(() => tile("Mend"));
@@ -893,6 +948,21 @@ describe("the loadout of a narrow window", () => {
     fireEvent.click(line());
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(within(bar()).getByRole("alert").textContent).toBe("Not now");
+    // Read in the sheet, it is not told over the line again.
+    press("Close", sheet()!);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("opens no jutsu with a double tap on the line", async () => {
+    await show();
+    stopClocks();
+    fireEvent.click(line());
+    pressAtOnce(slot("quake"));
+    expect(sheet()).toBeTruthy();
+    expect(details("Quake")).toBeNull();
+    waitOutSecondPress();
+    pressAtOnce(slot("quake"));
+    expect(details("Quake")).toBeTruthy();
   });
 
   it("shows its places while a jutsu is dragged out of the list", async () => {
@@ -1054,6 +1124,21 @@ describe("the loadout menu", () => {
     await waitFor(() =>
       expect(callsOf("jutsu.renameLoadout")).toEqual([{ id: "main", name: "Fire" }]),
     );
+  });
+
+  it("keeps its room in the title row of a phone in the lists for training", async () => {
+    setWidth(NARROW);
+    await show();
+    const menu = screen.getByTestId("menu");
+    for (const mode of ["Train", "To learn"]) {
+      press(mode);
+      expect(screen.getByTestId("menu") === menu).toBe(true);
+      expect(menu.closest("header")).toBeTruthy();
+      // There, though neither seen nor reached.
+      expect(menu.closest("[inert].invisible")).toBeTruthy();
+    }
+    press("Owned");
+    expect(screen.getByTestId("menu").closest("[inert], .invisible")).toBeNull();
   });
 
   it("ends a choice and forgets a refusal when another loadout is selected", async () => {

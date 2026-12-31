@@ -2,8 +2,8 @@ import type { StatType } from "@/drizzle/constants";
 import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { compareByLoadoutOrder } from "@/libs/jutsu";
+import { getJutsuTrainingGain } from "@/libs/jutsuDetails";
 import { getJutsuEffectGroups, type JutsuEffectGroup } from "@/libs/jutsuDisplay";
-import { isJutsuImprovedByTraining } from "@/libs/jutsuProgression";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
 import {
   compareTrainableJutsu,
@@ -104,13 +104,21 @@ export const getOwnedJutsuSections = <T extends OwnedJutsu>({
   ]);
 };
 
-/** What training does for a jutsu: `up` when it gets stronger, `same` when nothing changes. */
+/**
+ * The section of owned jutsu that is folded away until the player unfolds it. Alone it is
+ * what a search or filter was after, so then there is none.
+ */
+export const getFoldedSectionKey = (
+  sections: readonly Pick<JutsuSection<unknown>, "key">[],
+) => (sections.length > 1 ? ("unavailable" as const) : undefined);
+
+/** Whether training makes a jutsu stronger: `up`, or `same` also where only a drawback grows. */
 export const getJutsuTrainingSign = (jutsu: Jutsu): JutsuTrainingSign =>
-  isJutsuImprovedByTraining(jutsu) ? "up" : "same";
+  getJutsuTrainingGain(jutsu) === "better" ? "up" : "same";
 
 /**
  * The owned jutsu that can still be trained: the loadout in the order of the bar, then those
- * that training improves, then those it leaves as they are, both with favorites first and
+ * that training improves, then those it does not, both with favorites first and
  * running and waiting training next. A jutsu whose waiting levels reach the Training Grounds
  * cap has nothing left to train.
  */
@@ -175,7 +183,7 @@ export const getTrainJutsuSections = <
       key: "same",
       title: "Stays the same",
       sign: "same",
-      note: "training changes nothing",
+      note: "training does not make them stronger",
       rows: others.filter(({ jutsu }) => getJutsuTrainingSign(jutsu) === "same"),
     },
   ]);

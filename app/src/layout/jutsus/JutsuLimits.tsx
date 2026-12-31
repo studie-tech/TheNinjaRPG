@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useJutsuDrag, useJutsuDropChange } from "@/hooks/useJutsuDrag";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import { effectLabel } from "@/libs/itemStats";
@@ -14,21 +14,22 @@ import { cn } from "@/libs/shadui";
 export function JutsuLimits({
   loadout: { limits, preview },
   pinned,
+  pointed,
   onPin,
   onPoint,
 }: {
   loadout: Pick<JutsuLoadoutControl, "limits" | "preview">;
   /** The limit that was pressed to keep its jutsu marked. */
   pinned: string | null;
-  onPin: (key: string | null) => void;
   /** The limit under the mouse. */
+  pointed: string | null;
+  onPin: (key: string | null) => void;
   onPoint: (key: string | null) => void;
 }) {
   const [isUnusedShown, setIsUnusedShown] = useState(false);
   const draggedId = useJutsuDrag((drag) => drag.jutsuId);
   const change = useJutsuDropChange();
   const changed = draggedId && change ? preview(change)?.limits : undefined;
-  if (limits.length === 0) return null;
   // Those of the dragged jutsu are there for the whole drag, wherever it is held, as a row
   // that came and went with the place under the pointer would move the places.
   const own =
@@ -40,6 +41,13 @@ export function JutsuLimits({
       key === pinned ||
       own.some((limit) => limit.key === key && limit.isTouched),
   );
+  // One that is folded away under the mouse is never left by it.
+  const isPointedGone = !!pointed && !shown.some(({ key }) => key === pointed);
+  const endPointing = useEffectEvent(() => onPoint(null));
+  useEffect(() => {
+    if (isPointedGone) endPointing();
+  }, [isPointedGone]);
+  if (limits.length === 0) return null;
   const unusedCount = limits.length - shown.length;
   return (
     <section

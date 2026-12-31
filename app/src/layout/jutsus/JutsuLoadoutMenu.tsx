@@ -146,6 +146,7 @@ export function JutsuLoadoutMenu({
       />
       <Modal
         title="Unequip all jutsu"
+        guardsSecondPress
         isOpen={question === "unequip"}
         setIsOpen={() => setQuestion(null)}
         returnFocusRef={triggerRef}
@@ -160,6 +161,7 @@ export function JutsuLoadoutMenu({
       </Modal>
       <Modal
         title="Extra Jutsu Slot"
+        guardsSecondPress
         isOpen={question === "upgrade"}
         setIsOpen={() => setQuestion(null)}
         returnFocusRef={triggerRef}

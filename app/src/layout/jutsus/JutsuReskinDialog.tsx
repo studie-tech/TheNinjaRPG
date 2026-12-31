@@ -68,6 +68,7 @@ export function JutsuRemoveReskinDialog({
       triggerAsChild
       disabled={isDisabled}
       button={<CardActionButton icon={Palette} label="Remove reskin" />}
+      guardsSecondPress
       isLoading={removeReskin.isPending}
       onAccept={(event) => {
         event.preventDefault();
