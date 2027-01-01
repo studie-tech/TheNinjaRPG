@@ -362,3 +362,61 @@ it.each([
     expect(reads).toEqual([301]);
   },
 );
+
+it.each(["matching", "different", "stale", "late"] as const)(
+  "recovers only uncertain gathering timers after a local walk (%s)",
+  async (timing) => {
+    const data = {
+      sector: site.sector,
+      longitude: site.x,
+      latitude: site.y,
+      status: "AWAKE",
+    };
+    mockUserContextValue({ data });
+    Object.assign(vi.spyOn(appClient, "api" as never), {
+      gathering: testApi.gathering,
+      item: testApi.item,
+      useUtils: testApi.useUtils,
+    });
+    cache = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    const key = sitesKey(site.sector);
+    const working = { ...site, timer: { id: "work", start: 0, deadline: 12000 } };
+    cache.setQueryData(key, [timing === "late" ? site : working]);
+    const read = vi.fn(() => [site]);
+    const client = fakeTrpcClient(read);
+    const view = renderHook(
+      () => {
+        const field = useFieldSites(site.sector, true);
+        useGathering(site.sector, field.fieldSites ?? []);
+        return field;
+      },
+      {
+        wrapper: ({ children }) => (
+          <TrpcTestProviders client={client} queryClient={cache}>
+            {children}
+          </TrpcTestProviders>
+        ),
+      },
+    );
+    const { prepareFieldUpdate, interruptFieldTimer } = view.result.current;
+    const snapshot = prepareFieldUpdate?.();
+    if (timing === "stale") cache.setQueryData(key, [working]);
+    if (snapshot)
+      await act(async () => {
+        const applied = await interruptFieldTimer(
+          timing === "different" ? "other" : "work",
+          snapshot,
+        );
+        expect(applied).toBe(timing === "matching");
+      });
+    data.longitude++;
+    view.rerender();
+    if (timing === "late") cache.setQueryData(key, [working]);
+    await waitFor(() => {
+      expect(read).toHaveBeenCalledTimes(timing === "matching" ? 0 : 1);
+      expect(view.result.current.fieldSites).toEqual([site]);
+    });
+  },
+);

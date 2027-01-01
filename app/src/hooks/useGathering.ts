@@ -15,6 +15,9 @@ import { useUserDataSelector } from "@/utils/UserContext";
 type Sites = RouterOutputs["gathering"]["sources"];
 export type FieldSite = Sites[number];
 
+const useFieldSiteUpdate = (sector: number) =>
+  useQueryCacheUpdate<Sites>(getQueryKey(api.gathering.sources, { sector }, "query"));
+
 /** Expose personal gathering sites and allow a failed map read to be retried. */
 export const useFieldSites = (sector: number, enabled: boolean) => {
   // A read that outlives a border crossing can report the abandoned sector as empty.
@@ -27,16 +30,35 @@ export const useFieldSites = (sector: number, enabled: boolean) => {
     enabled && query.isError && !query.isFetching && !fieldSites?.length
       ? () => void query.refetch()
       : undefined;
-  return { fieldSites, retryResources };
+  const source = useFieldSiteUpdate(sector);
+  const interruptFieldTimer = (
+    timerId: string,
+    snapshot: ReturnType<typeof source.prepareUpdate>,
+  ) =>
+    source.updateCache(
+      (sites) => {
+        const site = sites.find((s) => s.timer?.id === timerId);
+        return site && getFieldTimerUpdate(sites, site, undefined);
+      },
+      snapshot,
+      // The departure effect recovers mismatches and late starts once the profile moves.
+      false,
+    );
+  return {
+    fieldSites,
+    retryResources,
+    prepareFieldUpdate: fieldSites?.some((s) => s.timer)
+      ? source.prepareUpdate
+      : undefined,
+    interruptFieldTimer,
+  };
 };
 
 /** Follow a single sector's personal work and reconcile the inventory only when a payout was possible. */
 export const useGathering = (sector: number, sites: Sites) => {
   const utils = api.useUtils();
   const { invalidateInventory } = useInventoryCacheUpdate();
-  const source = useQueryCacheUpdate<Sites>(
-    getQueryKey(api.gathering.sources, { sector }, "query"),
-  );
+  const source = useFieldSiteUpdate(sector);
   const {
     data: near,
     userId,

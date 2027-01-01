@@ -70,6 +70,7 @@ const setup = (autoAttackMode = false) => {
     applyCrossing: vi.fn(async () => {}),
     runJourneySegment: vi.fn(async (..._args: unknown[]) => {}),
     updateSector: vi.fn(async () => false),
+    interruptFieldTimer: vi.fn(),
     autoAttackMode,
     isAutoAttackActive,
     refreshWalkingSector: vi.fn(),
@@ -341,13 +342,20 @@ it.each([
       ? "OK"
       : `${outcome === "interception" ? "Attacked by village protector" : "Movement interrupted"} ${AUTO_WAKE_MESSAGE}`,
     actionNotice: AUTO_WAKE_MESSAGE,
-    ...(hasData ? { data } : { userRecovery: { status: "AWAKE" } }),
+    ...(hasData
+      ? { data, interruptedFieldTimerId: "work" }
+      : { userRecovery: { status: "AWAKE" } }),
   };
   await test.executeMove.onSuccess(
     result,
     { sector: 1, longitude: 5, latitude: 5 },
-    { walk: Promise.resolve(), userRevision: 17 },
+    { walk: Promise.resolve(), userRevision: 17, field: { revision: 3 } },
   );
+  if (hasData && data.sector === 1)
+    expect(test.scope.interruptFieldTimer).toHaveBeenCalledWith("work", {
+      revision: 3,
+    });
+  else expect(test.scope.interruptFieldTimer).not.toHaveBeenCalled();
   expect(test.shown).toHaveBeenCalledTimes(1);
   expect(test.shown.mock.calls[0]![0].description).toBe(
     hasData ? AUTO_WAKE_MESSAGE : result.message,
@@ -1131,6 +1139,7 @@ ${block("const gathers =", "const { exchange,")}return retryResources;`,
         sector: 42,
         exploring,
         occupationReads: { departing: undefined },
+        useFieldSiteUpdate: () => ({}),
         profile: { occupation: "GATHERING", sector: 42 },
         api: {
           gathering: {

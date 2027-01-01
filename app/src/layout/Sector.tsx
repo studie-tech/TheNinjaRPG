@@ -2064,6 +2064,7 @@ const Sector = (props: SectorProps) => {
         entryCommitted: false,
         target: moveTargetRef.current,
         sector: prepareSectorUpdate(),
+        field: prepareFieldUpdate?.(),
         userRevision: prepareUserUpdate(),
       };
     },
@@ -2087,6 +2088,8 @@ const Sector = (props: SectorProps) => {
         if (mountedRef.current) await applyCrossing(data, mutation, context?.target);
         return;
       }
+      if (context?.field && res.interruptedFieldTimerId)
+        void interruptFieldTimer(res.interruptedFieldTimerId, context.field);
       if (data.longitude !== input.longitude || data.latitude !== input.latitude) {
         await walk;
         if (mountedRef.current) await reconcileCrossing(res, mutation, context?.target);
@@ -3476,7 +3479,8 @@ const Sector = (props: SectorProps) => {
     exploring &&
     profile?.sector === sector &&
     profile.occupation === "GATHERING";
-  const { fieldSites, retryResources } = useFieldSites(sector, gathers);
+  const { fieldSites, retryResources, prepareFieldUpdate, interruptFieldTimer } =
+    useFieldSites(sector, gathers);
   const { exchange, follow, guideArrivesAt } = storyScene;
   // A sprint can beat the guide. Only stage the ambush once both have arrived,
   // and cancel the rendezvous if the player leaves or the scene changes.
