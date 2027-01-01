@@ -93,6 +93,7 @@ for (const body of ["male", "female"] as const) {
         root.updateMatrixWorld(true);
         return item.matrixWorld.clone();
       };
+      const replacement = item.clone();
       const airborne = seek(0.9);
       expect(item.parent).toBe(root);
       seek(1.95);
@@ -108,6 +109,15 @@ for (const body of ["male", "female"] as const) {
         expect(loop.elements[i]).toBeCloseTo(airborne.elements[i]!, 6);
       }
       expect(held.elements[14]).not.toBeCloseTo(airborne.elements[14]!, 2);
+      item.removeFromParent();
+      hand.add(replacement);
+      seek(0.9);
+      expect(item.parent).toBeNull();
+      expect(replacement.parent).toBe(root);
+      expect(replacement.matrixWorld.equals(airborne)).toBe(true);
+      seek(starRelease);
+      expect(replacement.parent).toBe(hand);
+      expect(replacement.matrixWorld.equals(held)).toBe(true);
       mixer.stopAllAction();
       mixer.uncacheRoot(root);
     });

@@ -185,10 +185,11 @@ export const bindFittedThrow = (
   ground: () => void,
 ) => {
   const hand = root.getObjectByName("RightHand");
-  const mesh = equippedProjectile(hand);
-  if (!hand || !mesh || (mesh.name !== "Shuriken" && mesh.name !== "Kunai"))
+  const item = equippedProjectile(hand);
+  if (!hand || !item || (item.name !== "Shuriken" && item.name !== "Kunai"))
     throw new Error("Missing fitted projectile");
-  const launch = launches[mesh.name][body];
+  let mesh = item;
+  const launch = launches[item.name][body];
   const grip = mesh.position.clone(),
     grasp = mesh.quaternion.clone();
   const axis = new Vector3(...launch.spin);
@@ -212,6 +213,12 @@ export const bindFittedThrow = (
   }
 
   return (time: number) => {
+    // A portrait detail change remounts the projectile on the hand, even in flight.
+    if (!mesh.parent) {
+      const replacement = equippedProjectile(hand);
+      if (!replacement) return;
+      mesh = replacement;
+    }
     const dt = time - starRelease;
     if (dt <= 0) {
       if (mesh.parent !== hand) hand.add(mesh);
