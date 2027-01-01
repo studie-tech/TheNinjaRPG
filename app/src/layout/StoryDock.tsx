@@ -7,7 +7,6 @@ import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { storyPointedIdAtom, type useStoryGuidance } from "@/hooks/useStoryGuidance";
-import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
   getFirstUsableHighlightElement,
@@ -58,7 +57,7 @@ export type StoryDockCard = {
 /**
  * What the dock says once the Academy Trials are over. Quests the player is already
  * working on are shown by the dock itself; this card covers the rest, so the dock is
- * never empty: a waiting level-up, the next chapter to pick up, progress towards the
+ * never empty: unassigned experience, the next chapter to pick up, progress towards the
  * next chapter's level, the Chunin Exams milestone, or the best experience today.
  * Story pointers fade with the chapter's navigation level and the guidance setting.
  */
@@ -281,30 +280,6 @@ const cardFor = (
   levelAction: string | undefined,
 ): StoryDockCard | null => {
   switch (item.kind) {
-    case "levelUp":
-      return {
-        id: "story-level-up",
-        title: `Level ${item.level} is ready`,
-        eyebrow: "Level up",
-        lead: (
-          <p className="text-base leading-relaxed">
-            {item.chapter ? (
-              <>
-                Your experience covers the next level, and with it more health, chakra
-                and stamina. Take it, then <b>{item.chapter.title}</b> goes on.
-              </>
-            ) : (
-              "Your experience covers the next level. Levelling up raises your health, chakra and stamina, and opens new chapters."
-            )}
-          </p>
-        ),
-        action: levelAction,
-        footer: item.chapter ? undefined : (
-          <div className="flex justify-end">
-            <LevelUpBtn className="" />
-          </div>
-        ),
-      };
     case "assignXp":
       return {
         id: "story-assign-xp",
@@ -319,7 +294,7 @@ const cardFor = (
                 <b>{item.chapter.title}</b> goes on.
               </>
             ) : (
-              `You have ${item.experience.toLocaleString()} unassigned experience, enough to level up. Choose the stats it goes into, then take the level.`
+              `You have ${item.experience.toLocaleString()} unassigned experience. Assign it to your stats to level up automatically.`
             )}
           </p>
         ),

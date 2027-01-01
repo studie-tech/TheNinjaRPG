@@ -12,6 +12,7 @@ import {
   getSpotlightShape,
   getToastClearance,
   getUsableHighlightElement,
+  reserveToastSpace,
   Spotlight,
   SpotlightPointer,
 } from "@/layout/tutorial/Spotlight";
@@ -34,7 +35,7 @@ const originalOffsetHeight = Object.getOwnPropertyDescriptor(
 );
 
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true });
   vi.spyOn(image, "default").mockImplementation(() => null);
 });
 
@@ -687,6 +688,26 @@ describe("toast clearance", () => {
   it("never pushes toasts past the middle of the screen", () => {
     viewport(375, 812);
     expect(getToastClearance([rect(100, 0, 375, 500)])).toBeNull();
+  });
+
+  it("clears a narrow map guide and frees its space on resize and unmount", () => {
+    viewport(390, 844);
+    const guide = document.createElement("button");
+    vi.spyOn(guide, "getBoundingClientRect").mockImplementation(() =>
+      rect(76, window.innerWidth / 2 - 60, 120, 36),
+    );
+    const offset = () =>
+      document.documentElement.style.getPropertyValue("--tutorial-toast-top");
+    const release = reserveToastSpace(guide);
+    expect(offset()).toBe("124px");
+    viewport(1440, 900);
+    window.dispatchEvent(new Event("resize"));
+    expect(offset()).toBe("");
+    viewport(390, 844);
+    window.dispatchEvent(new Event("resize"));
+    expect(offset()).toBe("124px");
+    release?.();
+    expect(offset()).toBe("");
   });
 
   it("publishes the clearance for the toaster while the spotlight shows", () => {

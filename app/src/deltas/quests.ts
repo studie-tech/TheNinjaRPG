@@ -388,7 +388,7 @@ export const getQuestRewardProjectionUpdate = ({
 /**
  * Project the completion counters written by a successful claim. Nonterminal progress that
  * pays at most scalar balances leaves discovery and history unchanged: availability never
- * reads money, experience, reputation or prestige, and level-ups are explicit. Other lists
+ * reads money, experience, reputation or prestige, and levels settle separately. Other lists
  * still refresh. Carry loaded counters as `before` and absolute claim counters as `after`.
  * Profile settlements and consequences require discovery refreshes even with zero rewards.
  */

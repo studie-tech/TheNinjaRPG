@@ -23,7 +23,7 @@ const anchor = z.string().trim().min(1).max(191);
 const npcPortrait = z.url({ protocol: /^https$/ }).max(191);
 
 /** Shared appearance of an anchored resident or a guest who only appears in one shot. */
-const supportingActor = z.strictObject({
+export const supportingActor = z.strictObject({
   name: label,
   gender: z.enum(["Male", "Female"]),
   clothing: starterClothingValidator,
@@ -200,6 +200,17 @@ export const villageEncounter = z.object({
     .array(
       arrival.extend({
         objectiveId: z.string().min(1).max(191),
+        /** Restrict a solo approach to one incoming branch and nearby village variants. */
+        walkFrom: z
+          .strictObject({ anchor, maxHexes: z.int().positive().optional() })
+          .optional(),
+        /** The published visitor supplies the entire outfit, including local variations. */
+        escort: z
+          .strictObject({
+            from: anchor,
+            role: z.enum(["guest", "approach", "lead", "cart"]),
+          })
+          .optional(),
         pendingProp: scenery.optional(),
         opponentName: label.optional(),
         opponentPortrait: npcPortrait.optional(),
@@ -291,7 +302,7 @@ export const postDialogue = z
     topics: z
       .array(z.union([topic.extend({ objectiveId }).strict(), greetingTopic]))
       .max(50),
-    ending: topic.strict().optional(),
+    ending: arrival.extend({ label }).strict().optional(),
   })
   .refine(
     (v) => !!v.meeting || v.topics.length > 0,
@@ -517,6 +528,25 @@ type EncounterQuest = {
     }[];
   };
 };
+
+/** Only a direct incoming connection can select the departure for this approach. */
+export function departurePosts(
+  steps: VillageEncounter["steps"],
+  objectives: EncounterQuest["content"]["objectives"],
+  id: string,
+) {
+  const sources = objectives.filter(
+    (o) =>
+      o.nextObjectiveId === id ||
+      (Array.isArray(o.nextObjectiveId) &&
+        o.nextObjectiveId.some((reply) => reply?.nextObjectiveId === id)),
+  );
+  return new Set(
+    steps
+      .filter((s) => sources.some((o) => o.id === s.objectiveId))
+      .map((s) => s.anchor),
+  );
+}
 
 function isFixedBattle(o: EncounterQuest["content"]["objectives"][number]) {
   return (
@@ -899,6 +929,25 @@ export function encounterProblem(quest: EncounterQuest) {
     return "Use visible travel, pickup, battle or dialogue stops with specific tiles. Remove ambushes and NPC bindings.";
   for (const o of stops) {
     const step = encounter.steps.find((s) => s.objectiveId === o.id);
+    if (step?.walkFrom) {
+      if (
+        !step.onFoot ||
+        step.escort ||
+        step.supportingCast?.some((actor) => actor.follow)
+      )
+        return "Choose a solo walk before limiting the departure post.";
+      if (!departurePosts(encounter.steps, objectives, o.id).has(step.walkFrom.anchor))
+        return "Choose a departure post connected directly to this stop.";
+    }
+    if (step?.escort) {
+      if (
+        o.sectorType === "from_list" ||
+        !encounter.steps.some((s) => s.anchor === step.escort?.from)
+      )
+        return "Choose a visiting character from a post on the village route.";
+      if (step.supportingCast?.length === 2)
+        return "Leave room in the supporting cast for the visiting character.";
+    }
     if (step?.opponentPortrait && !step.opponentName)
       return "Name the opponent whose outfit you copied.";
     if (step?.opponentName && o.task !== "defeat_opponents")
@@ -1058,6 +1107,19 @@ export function missingPost(
     if (fields.some((f) => f.objectiveId === step.objectiveId)) continue;
     const post = anchors.find((a) => a.key === step.anchor)?.post;
     if (!post) return `Missing quest post “${step.anchor}”.`;
+    if (step.escort) {
+      const source = anchors.find((a) => a.key === step.escort?.from)?.post;
+      const visitor = postResident(source, anchors);
+      if (!visitor?.onVisit)
+        return `Choose a temporary resident at “${step.escort.from}” to walk this route.`;
+      if (
+        step.escort.role === "guest" &&
+        (visitor === postResident(post, anchors) || !postResident(post, anchors))
+      )
+        return "A guest needs a different speaker to meet at the destination.";
+      if (step.escort.role === "cart" && (post.prop !== "cart" || !post.propOnVisit))
+        return "Choose a destination where the cart appears on arrival.";
+    }
     if (post.visitorFrom && !postResident(post, anchors))
       return `Missing visitor at “${step.anchor}”.`;
     if (step.pendingProp && (!post.prop || post.propOnVisit))

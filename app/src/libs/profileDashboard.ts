@@ -51,7 +51,7 @@ type DashboardAvailability = "available" | "travel" | "blocked";
 
 export const dashboardLevelProgress = (user: Parameters<typeof levelUpBlock>[0]) => {
   const block = levelUpBlock(user);
-  if (!block) return { label: "Ready to level up", reason: null };
+  if (!block) return { label: "Level earned", reason: null };
   switch (block.kind) {
     case "cap":
       return { label: "Rank level cap reached", reason: block.message };

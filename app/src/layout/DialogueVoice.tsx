@@ -22,18 +22,26 @@ const call = atom((get) => get(cues).find((c) => c.layer === "call")?.text);
 export function DialogueVoice({
   line,
   layer = "scene",
+  delayMs = 0,
 }: {
   line: ReactNode;
   layer?: Cue["layer"];
+  /** Wait out transient controls during a menu or modal transition. */
+  delayMs?: number;
 }) {
   const set = useSetAtom(cues);
   const text = nodeText(line);
   useEffect(() => {
     if (!text) return;
     const cue = { text, layer };
-    set((active) => [cue, ...active]);
-    return () => set((active) => active.filter((c) => c !== cue));
-  }, [text, layer, set]);
+    const speak = () => set((active) => [cue, ...active]);
+    const timer = delayMs ? setTimeout(speak, delayMs) : undefined;
+    if (!delayMs) speak();
+    return () => {
+      clearTimeout(timer);
+      set((active) => active.filter((c) => c !== cue));
+    };
+  }, [text, layer, delayMs, set]);
   return null;
 }
 

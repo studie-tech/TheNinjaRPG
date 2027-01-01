@@ -3,7 +3,7 @@
 import { getMutationKey } from "@trpc/react-query";
 import type { Grid } from "honeycomb-grid";
 import { useAtomValue, useSetAtom } from "jotai";
-import { DoorOpen, LocateFixed, Swords, UserRound } from "lucide-react";
+import { DoorOpen, Hand, LocateFixed, Swords, UserRound } from "lucide-react";
 import type React from "react";
 import {
   useCallback,
@@ -44,6 +44,7 @@ import { useNavigationRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
+import { useFieldWalk } from "@/hooks/useFieldWalk";
 import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
 import { useHuntTrails } from "@/hooks/useHuntTrails";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
@@ -101,6 +102,7 @@ import {
   useTravelCharacterSelection,
 } from "@/layout/TravelCharacterActions";
 import { TravelUserCard } from "@/layout/TravelUserCard";
+import { reserveToastSpace } from "@/layout/tutorial/Spotlight";
 import { ExamVillageChooser } from "@/layout/VillageChooser";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
@@ -143,8 +145,10 @@ import {
 } from "@/libs/quest";
 import { isMapChallenge } from "@/libs/quest/challenge";
 import { encounterJourney } from "@/libs/quest/encounter";
+import { fieldRoute } from "@/libs/quest/fieldJourney";
 import { giverPage, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
+  isMissionDialogue,
   isVillageAssignment,
   mapDialogueActiveAtom,
   missionEncounterAtom,
@@ -506,7 +510,8 @@ const Sector = (props: SectorProps) => {
   const hasForegroundDialog = !!(
     npcDialog ||
     arrivalNpc ||
-    (exploring && (logbookModalQuestId || (encounter && encounter !== "walking")))
+    (exploring &&
+      (logbookModalQuestId || encounter === "resume" || isMissionDialogue(encounter)))
   );
   const trials = useMemo(
     () =>
@@ -760,15 +765,19 @@ const Sector = (props: SectorProps) => {
   const userQuests = userData?.userQuests;
   const questData = userData?.questData;
   // Only the local sign watches the player's position. Walking must not rebuild the quest list.
-  const challenges = useMemo(
+  const mapObjectives = useMemo(
     () =>
       userQuests && questData
         ? getActiveObjectives({ userQuests, questData }, "map")
-            .filter(isMapChallenge)
-            .filter((o) => o.sector === sector)
         : [],
-    [userQuests, questData, sector],
+    [userQuests, questData],
   );
+  const challenges = useMemo(
+    () => mapObjectives.filter(isMapChallenge).filter((o) => o.sector === sector),
+    [mapObjectives, sector],
+  );
+  const fieldFocus =
+    focusId && mapObjectives.some((o) => o.questId === focusId && o.journey);
   // The officer can also draw an ordinary errand and send the player back to the hall.
   const assignments = exploring
     ? userQuests?.filter(
@@ -786,9 +795,9 @@ const Sector = (props: SectorProps) => {
     // A resident visit can open after the assignment was abandoned off the map.
     // Wait until the visit ends before clearing the old route and its dialogue.
     if (encounter && typeof encounter === "object") return;
-    if (focusId && userQuests && !selected && encounter !== "offer")
+    if (focusId && userQuests && !selected && !fieldFocus && encounter !== "offer")
       selectMission(undefined);
-  }, [focusId, userQuests, selected, encounter, selectMission]);
+  }, [focusId, userQuests, selected, fieldFocus, encounter, selectMission]);
   // An instructor can send the player home while a different assignment still needs the map.
   const hasStop = (q: NonNullable<typeof assignments>[number]) =>
     !!encounterJourney(
@@ -796,7 +805,7 @@ const Sector = (props: SectorProps) => {
       questData?.find((t) => t.id === q.questId),
     );
   const encounterQuest = (
-    encounter && focusId
+    (encounter || fieldFocus) && focusId
       ? selected
       : encounter === "offer"
         ? assignments?.[0]
@@ -838,7 +847,8 @@ const Sector = (props: SectorProps) => {
       : undefined;
   const deferNpcArrival = !!(
     (logbookModalQuestId && logbookModalQuestId !== liveQuestId) ||
-    (encounter && encounter !== "walking")
+    encounter === "resume" ||
+    isMissionDialogue(encounter)
   );
   const userSector = userData?.sector;
   const userRole = userData?.role;
@@ -3378,14 +3388,6 @@ const Sector = (props: SectorProps) => {
       : getMapConversationObjectiveIds(props.isActive ? currentStep : undefined).join();
   const ridge = storyScene.ridge;
   const showsPup = !!ridge;
-  const unmarkedObjectiveIds = useMemo(
-    () =>
-      getUnmarkedObjectiveIds(questLocations, [
-        ...(showsPup ? [STARTER_QUEST_OBJECTIVES.pup] : []),
-        ...(lessonDialogIds ? lessonDialogIds.split(",") : []),
-      ]),
-    [questLocations, lessonDialogIds, showsPup],
-  );
   const residentPosts = useMemo(
     () => sectorMap?.anchors.filter((a) => a.post?.companion || a.post?.pyramid),
     [sectorMap?.anchors],
@@ -3508,11 +3510,65 @@ const Sector = (props: SectorProps) => {
     () => false,
   );
   const nearbyDoor = atDoor ? door : undefined;
+  // Keep the walk in the live sector. The pickup is a local staging cue, never a new
+  // prerequisite for characters who already have this objective in their saves.
+  const showFieldRoute =
+    hasMinimap &&
+    exploring &&
+    props.isActive &&
+    travel.isReady &&
+    sector === userSector &&
+    profile?.status === "AWAKE" &&
+    !missionTrail &&
+    !encounter &&
+    !hasForegroundDialog &&
+    !dialogueActive &&
+    !exchange &&
+    !storyScene.walking &&
+    !guidedSector;
+  const route = useMemo(
+    () =>
+      showFieldRoute && sectorMap?.sector === sector && userQuests && questData
+        ? fieldRoute(
+            sectorMap,
+            mapObjectives,
+            userQuests,
+            questData,
+            data?.overworldAis,
+            focusId,
+          )
+        : undefined,
+    [
+      showFieldRoute,
+      sectorMap,
+      sector,
+      mapObjectives,
+      userQuests,
+      questData,
+      data?.overworldAis,
+      focusId,
+    ],
+  );
+  const {
+    walk: fieldWalk,
+    pins: shownGoals,
+    interaction: fieldAction,
+    replacesMarker,
+  } = useFieldWalk(route, sectorMap, minimapGoals, setLogbookModalQuestId);
+  const unmarkedObjectiveIds = useMemo(
+    () =>
+      getUnmarkedObjectiveIds(questLocations, [
+        ...(replacesMarker ? [replacesMarker] : []),
+        ...(showsPup ? [STARTER_QUEST_OBJECTIVES.pup] : []),
+        ...(lessonDialogIds ? lessonDialogIds.split(",") : []),
+      ]),
+    [questLocations, lessonDialogIds, showsPup, replacesMarker],
+  );
   const walking = door
     ? `${nearbyDoor ? "Enter" : "Find"} ${door.name}`
     : trail
       ? currentStep?.trail
-      : storyScene.walking;
+      : (storyScene.walking ?? fieldAction?.label ?? fieldWalk?.label);
   // Aim across the border so the marker stays ahead until the actual crossing.
   const trailMarker = useMemo((): MapAnchor | undefined => {
     if (door) return { kind: "tile", sector, x: door.longitude, y: door.latitude };
@@ -3527,6 +3583,7 @@ const Sector = (props: SectorProps) => {
         x: missionTrail.longitude,
         y: missionTrail.latitude,
       };
+    if (fieldWalk) return fieldWalk.anchor;
     if (!trail || !sectorMap) return;
     const map = stream.read().find((s) => s.sector === trail.sector)?.map ?? sectorMap;
     const along = Math.floor(
@@ -3534,7 +3591,16 @@ const Sector = (props: SectorProps) => {
     );
     const point = sectorMapEdgeCell(map, trail.entry, along);
     return { kind: "tile", sector: trail.sector, ...point };
-  }, [sectorMap, stream, trail?.sector, trail?.entry, sector, door, missionTrail]);
+  }, [
+    sectorMap,
+    stream,
+    trail?.sector,
+    trail?.entry,
+    sector,
+    door,
+    missionTrail,
+    fieldWalk,
+  ]);
   const waypoint = trailMarker ?? storyScene.waypoint;
   const walkArea = useMemo<TravelSnapshot["walkArea"]>(() => {
     if (!guidedSector) return;
@@ -3580,8 +3646,14 @@ const Sector = (props: SectorProps) => {
   useLayoutEffect(() => {
     onStoryTapRef.current = storyScene.onStoryTap;
     cameraFocusRef.current =
-      storyScene.showingChase && cameraFocus
-        ? { ...cameraFocus, isCrossing: true, crossing: storyScene.crossing }
+      cameraFocus &&
+      !trailMarker &&
+      (storyScene.showingChase || (storyScene.crossing && storyScene.target))
+        ? {
+            ...cameraFocus,
+            isCrossing: storyScene.showingChase,
+            crossing: storyScene.crossing,
+          }
         : cameraFocus;
     storySpeakerRef.current = storyScene.closeUp;
   });
@@ -3775,7 +3847,9 @@ const Sector = (props: SectorProps) => {
   const fieldQuestId =
     encounter && typeof encounter === "object" && encounter.post.startsWith("field:")
       ? encounter.selection?.questId
-      : undefined;
+      : route?.reader
+        ? route.questId
+        : undefined;
   const field = useMemo(
     () =>
       exploring &&
@@ -3835,9 +3909,10 @@ const Sector = (props: SectorProps) => {
   // A building's card would cover what a story scene or a lesson's target shows on the map.
   const isMapHeldByScene: boolean =
     !!npcDialog?.speaker ||
-    (!!cameraFocus && !missionTrail) ||
+    (!!cameraFocus && !missionTrail && !fieldWalk) ||
     openSectorZoomedIn ||
-    (!!encounter && encounter !== "walking");
+    encounter === "resume" ||
+    isMissionDialogue(encounter);
   return (
     <div
       data-map-root=""
@@ -3858,7 +3933,7 @@ const Sector = (props: SectorProps) => {
           data-mission-scene={storyScene.showingChase ? "" : undefined}
           data-guided-door={door?.route}
           data-guided-walk={
-            (door ? undefined : walking) ??
+            (door || fieldWalk ? undefined : walking) ??
             (hasMinimap &&
             currentStep?.advanceOn === "sectorWalk" &&
             !travel.isReady &&
@@ -3877,12 +3952,14 @@ const Sector = (props: SectorProps) => {
           exploring &&
           (encounter ||
             liveQuestId ||
+            fieldWalk?.guests ||
             field ||
             (ownSector && missionHall) ||
             sectorMap?.anchors.some((a) => a.post)) && (
             <MissionEncounter
               sector={sector}
               field={field?.story}
+              companions={fieldWalk?.guests}
               openQuest={setLogbookModalQuestId}
               map={field?.map ?? sectorMap}
               hall={ownSector ? missionHall : undefined}
@@ -3918,22 +3995,6 @@ const Sector = (props: SectorProps) => {
           id="tutorial-map-target"
           onPlaced={announceTutorialLayout}
         />
-        <MapAnchored
-          anchors={mapAnchors}
-          anchor={storyScene.marker}
-          box={{ width: 1.6, height: 1.4 }}
-        >
-          {storyScene.smoke > 0 && (
-            <span key={storyScene.smoke} className="story-smoke absolute inset-0" />
-          )}
-        </MapAnchored>
-        {storyScene.flash > 0 && (
-          <div
-            key={storyScene.flash}
-            aria-hidden="true"
-            className="story-flash pointer-events-none absolute inset-0 z-10"
-          />
-        )}
         {hunts.trails?.length && !hasForegroundDialog && !props.showSorrounding ? (
           <HuntTracks anchors={mapAnchors} trails={hunts.trails} />
         ) : null}
@@ -3991,18 +4052,29 @@ const Sector = (props: SectorProps) => {
         {walking && (
           <button
             type="button"
+            ref={reserveToastSpace}
             data-map-hud="guide"
-            className="world-glass absolute top-5 left-1/2 z-10 flex min-h-12 w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1 font-bold text-white"
-            title={nearbyDoor ? walking : "Look toward the objective"}
+            className={cn(
+              "world-glass absolute left-1/2 z-10 flex min-h-12 w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1 font-bold text-white",
+              fieldAction && "border-amber-300 ring-1 ring-amber-300",
+              fieldWalk
+                ? "top-(--sector-header-height) max-w-[min(94%,32rem)] text-balance"
+                : "top-5",
+            )}
+            title={nearbyDoor || fieldAction ? walking : "Look toward the objective"}
             disabled={!!nearbyDoor && !!openingServiceId}
             onClick={() =>
               nearbyDoor
                 ? enterBuilding(nearbyDoor)
-                : travel.scene.current?.recenter(true)
+                : fieldAction
+                  ? fieldAction.perform()
+                  : travel.scene.current?.recenter(true)
             }
           >
             {nearbyDoor ? (
               <DoorOpen size={18} className="text-amber-300" />
+            ) : fieldAction ? (
+              <Hand size={18} className="shrink-0 text-amber-300" />
             ) : (
               <LocateFixed size={18} className="text-amber-300" />
             )}
@@ -4032,6 +4104,7 @@ const Sector = (props: SectorProps) => {
           !inputs.dialogueActive && (
             <div
               role="status"
+              ref={reserveToastSpace}
               data-map-hud="guide"
               className="world-glass pointer-events-none absolute top-[var(--sector-header-height)] left-1/2 z-10 flex w-max max-w-[min(28rem,92%)] -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-2 text-white"
             >
@@ -4327,7 +4400,7 @@ const Sector = (props: SectorProps) => {
               key={profile.userId}
               userId={profile.userId}
               sector={sector}
-              goals={minimapGoals}
+              goals={shownGoals}
               buildings={structures}
               locations={questLocations}
               resources={fieldSites}

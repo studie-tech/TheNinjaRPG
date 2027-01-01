@@ -53,7 +53,7 @@ const seed = async (changes: Partial<typeof userData.$inferInsert> = {}) => {
       rank: "JONIN",
       role: "USER",
       level: 30,
-      experience: calcLevelRequirements(40),
+      experience: calcLevelRequirements(changes.level ?? 30),
       isOutlaw: true,
       status: "AWAKE",
       regeneration: 0,
@@ -103,6 +103,58 @@ describeWithDatabase("confirmed progression cache responses against MySQL", () =
   );
   afterEach(() => vi.restoreAllMocks());
 
+  it("settles every earned level once and reports capacity, not a refill", async () => {
+    await seed({
+      level: 29,
+      experience: calcLevelRequirements(32),
+      skillPoints: 0,
+      maxHealth: calcHP(29),
+      maxStamina: calcSP(29),
+      maxChakra: calcCP(29),
+      maxEnergy: calcEnergy(29),
+    });
+    const caller = await callerFor(profileRouter, USER_ID);
+    const result = await caller.levelUp();
+    expect(result.levelGain).toEqual({
+      from: 29,
+      to: 33,
+      skillPoints: 3,
+      pools: [
+        { label: "Health", maximum: calcHP(33), gain: calcHP(33) - calcHP(29) },
+        { label: "Chakra", maximum: calcCP(33), gain: calcCP(33) - calcCP(29) },
+        { label: "Stamina", maximum: calcSP(33), gain: calcSP(33) - calcSP(29) },
+        {
+          label: "Energy",
+          maximum: calcEnergy(33),
+          gain: calcEnergy(33) - calcEnergy(29),
+        },
+      ],
+    });
+    expect((await caller.levelUp()).success).toBe(false);
+    expect(await read()).toMatchObject({
+      level: 33,
+      skillPoints: 3,
+      curHealth: 20,
+      curStamina: 40,
+      curChakra: 30,
+      curEnergy: 50,
+    });
+  });
+
+  it("stops a large assignment at the rank cap", async () => {
+    await seed({ level: 8, rank: "STUDENT", experience: calcLevelRequirements(30) });
+    const result = await (await callerFor(profileRouter, USER_ID)).levelUp();
+    expect(result.levelGain).toMatchObject({ from: 8, to: 10, skillPoints: 0 });
+    expect((await read()).level).toBe(10);
+  });
+
+  it("defers eligible XP during combat", async () => {
+    await seed({ status: "BATTLE", battleId: "current-battle" });
+    const result = await (await callerFor(profileRouter, USER_ID)).levelUp();
+    expect(result.success).toBe(false);
+    expect((await read()).level).toBe(30);
+  });
+
   it.each([0, MAX_SKILL_POINTS])(
     "returns level pools and capped skill points when starting with %s points",
     async (skillPoints) => {
@@ -142,7 +194,7 @@ describeWithDatabase("confirmed progression cache responses against MySQL", () =
   ])(
     "awards skill points through level 60 when advancing from $level",
     async ({ level, points, expected }) => {
-      await seed({ level, skillPoints: points, experience: calcLevelRequirements(80) });
+      await seed({ level, skillPoints: points });
       const result = await (await callerFor(profileRouter, USER_ID)).levelUp();
       expect(result.success).toBe(true);
       expect(result.userPatch).toMatchObject({
@@ -233,6 +285,7 @@ describeWithDatabase("confirmed progression cache responses against MySQL", () =
     const result = await (await callerFor(profileRouter, USER_ID)).levelUp();
     expect(result.success).toBe(true);
     expect(result.userPatch).toBeUndefined();
+    expect(result.levelGain).toMatchObject({ from: 30, to: 31 });
     expect((await read()).level).toBe(31);
   });
 

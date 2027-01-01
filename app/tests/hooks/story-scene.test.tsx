@@ -220,14 +220,19 @@ it("gives the double its attack control the moment it appears, while the hunter 
   expect(getDefaultStore().get(storyScenePlayingAtom)).toBe(true);
   expect(view.result.current.target).toBeNull();
 
-  // Find when the double steps out of the smoke.
+  // Staging the model must not give the player an early attack.
   let elapsed = 0;
   while (!castOf(view).some((actor) => actor.userId === doubleId) && elapsed < 20_000) {
     expect(view.result.current.onStoryTap(doubleId)).toBeNull();
     pass(50);
     elapsed += 50;
   }
-  pass(50);
+  const staged = castOf(view).find((actor) => actor.userId === doubleId)!;
+  expect(staged.npcInteractionType).toBe("AMBIENT");
+  expect(view.result.current.onStoryTap(doubleId)).toBeNull();
+  const remaining = staged.npcWalk!.revealAt! - now;
+  expect(remaining).toBeGreaterThan(0);
+  pass(remaining + 50);
   const cast = castOf(view);
   expect(cast.find((actor) => actor.userId === doubleId)?.npcInteractionType).toBe(
     "HOSTILE",

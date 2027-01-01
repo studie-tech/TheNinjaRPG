@@ -916,11 +916,29 @@ export const getToastClearance = (rects: DOMRect[]): number | null => {
   return Math.ceil(bottom + TOAST_GAP_PX);
 };
 
+/** Keep a live map instruction readable alongside tutorial highlights.
+ * React detaches this ref when the guide leaves the scene. */
+export const reserveToastSpace = (element: HTMLElement | null) => {
+  if (!element) return;
+  const measure = () =>
+    setToastClearance(element, getToastClearance([element.getBoundingClientRect()]));
+  const observer = new ResizeObserver(measure);
+  observer.observe(element);
+  // A centered guide can cross the toast column without changing its own size.
+  window.addEventListener("resize", measure);
+  measure();
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", measure);
+    setToastClearance(element, null);
+  };
+};
+
 /**
  * Record where `source` needs toasts to start (null when it needs nothing) and publish the
  * lowest such start as `--tutorial-toast-top` on the root, which the toaster offsets by.
  */
-export const setToastClearance = (source: string, top: number | null) => {
+export const setToastClearance = (source: string | HTMLElement, top: number | null) => {
   if (top === null) toastClearances.delete(source);
   else toastClearances.set(source, top);
   const root = document.documentElement.style;
@@ -1106,8 +1124,8 @@ export const POINTER_REACH_PX = TUTORIAL_MAP_POINTER_CLEARANCE_PX;
 /** Distance between the dock tops `getDodgedPanelTop` compares. */
 const DODGE_STEP_PX = 4;
 
-/** Where toasts start for each spotlight that keeps something clear of them. */
-const toastClearances = new Map<string, number>();
+/** Where toasts start for each visible spotlight and map instruction. */
+const toastClearances = new Map<string | HTMLElement, number>();
 /** The root property the toaster reads its top offset from. */
 const TOAST_TOP_PROPERTY = "--tutorial-toast-top";
 /** Share of the screen's height, from the top, where toasts stack. */

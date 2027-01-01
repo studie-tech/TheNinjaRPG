@@ -165,10 +165,10 @@ export const isLapsedPlayer = (
 
 /**
  * What the dock shows once the Academy Trials are over, most urgent first, so it is
- * never empty: the story chapter to pick up or keep working on, a level-up waiting,
+ * never empty: the story chapter to pick up or keep working on, XP to assign,
  * the next chapter as progress towards its level, then the best thing to do today.
  *
- * A level-up can take priority during an active chapter (`isLevelBeforeChapter`),
+ * Assigning XP can take priority during an active chapter (`isLevelBeforeChapter`),
  * but the dock always lets the player finish a conversation.
  *
  * `academyQuestIds` are the lessons the Academy lists for the player right now:
@@ -235,9 +235,9 @@ export const getStoryDockItem = (
   return { kind: "daily", sources: getXpSources(user, story.openLeadIds.length) };
 };
 
-/** The level the player can take now, or once they assign the experience they hold. */
+/** Prompt only for XP that still needs a player decision. */
 const getWaitingLevel = (user: StoryUser): StoryLevelItem | undefined => {
-  if (!levelUpBlock(user)) return { kind: "levelUp", level: user.level + 1 };
+  if (!levelUpBlock(user)) return undefined;
   const unassigned = Math.floor(user.earnedExperience ?? 0);
   const assigned = { ...user, experience: user.experience + unassigned };
   return unassigned > 0 && !levelUpBlock(assigned)
@@ -469,7 +469,7 @@ export const getDockAttentionKey = (item: StoryDockItem | null) => {
   if (item.kind === "exam") return "exam";
   if (item.kind === "chapterReady" && item.navigation !== "G0")
     return `chapter-${item.chapter.chapter}`;
-  if ((item.kind === "levelUp" || item.kind === "assignXp") && item.chapter)
+  if (item.kind === "assignXp" && item.chapter)
     return `chapter-${item.chapter.chapter}-level`;
   return undefined;
 };
@@ -477,11 +477,12 @@ export const getDockAttentionKey = (item: StoryDockItem | null) => {
 /** A place the player earns experience today, linked from the story dock. */
 export type StoryXpSource = { id: string; label: string; href: string };
 
-/** An available level and the active chapter to resume afterwards, if any. */
-type StoryLevelItem = { chapter?: BlacksteelChapter } & (
-  | { kind: "levelUp"; level: number }
-  | { kind: "assignXp"; experience: number }
-);
+/** XP that unlocks a level and the active chapter to resume afterwards. */
+type StoryLevelItem = {
+  kind: "assignXp";
+  experience: number;
+  chapter?: BlacksteelChapter;
+};
 
 /** What the story dock shows once the Academy Trials are over. */
 export type StoryDockItem =

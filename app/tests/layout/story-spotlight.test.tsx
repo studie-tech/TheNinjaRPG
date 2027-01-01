@@ -257,7 +257,7 @@ describe("story spotlight", () => {
     );
   });
 
-  it("rings Assign XP, then Level up's confirmation, for a level before the chapter", async () => {
+  it("rings Assign XP until a chapter's required experience has been spent", async () => {
     const chapter = BLACKSTEEL_CHAPTERS[0];
     ringTarget({
       item: { kind: "assignXp", chapter, experience: 17_500 },
@@ -269,15 +269,6 @@ describe("story spotlight", () => {
     cleanup();
     document.getElementById("tutorial-unassigned-stats")?.remove();
     expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
-    // The confirmation stands in a dialog over the page.
-    ringTarget({
-      item: { kind: "levelUp", chapter, level: 6 },
-      id: "tutorial-level-up-modal-proceed",
-      isHidden: true,
-    });
-    await waitFor(() =>
-      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
-    );
   });
 
   it("leaves room above the dock for both rows of combat choices on a phone", () => {

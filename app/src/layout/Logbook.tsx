@@ -51,6 +51,7 @@ import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { trackConversion } from "@/libs/conversionTracking";
 import { isWorldFrame } from "@/libs/gameLayouts";
+import { oddQHexDistance } from "@/libs/hexgrid";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   dialogChoiceContentId,
@@ -531,6 +532,8 @@ function ResidentVisitButton({
     userQuest.quest.name,
   );
   const onTravel = useContext(ObjectiveTravelContext);
+  const world = useActiveLayout() === "sector";
+  const ending = userQuest.quest.content.postDialogue?.ending;
   const pending = userQuest.quest.content.postDialogue?.field
     ? fieldLetter(userQuest, tracker)
     : undefined;
@@ -579,6 +582,12 @@ function ResidentVisitButton({
           openVisit(
             {
               post: story.post,
+              walking:
+                world &&
+                story.selection?.attempt === "ending" &&
+                (ending?.onFoot || ending?.supportingCast?.some((g) => g.follow))
+                  ? true
+                  : undefined,
               selection: story.selection,
               replay:
                 userQuest.completed && supportsResidentBriefing(userQuest.quest)
@@ -688,6 +697,11 @@ export const QuestDialogScene: React.FC<QuestDialogSceneProps> = ({
  * @returns The rendered component.
  */
 export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
+  const activeObjective = getActiveObjective(props.userQuest.quest, props.tracker);
+  const approach =
+    activeObjective?.task === "dialog"
+      ? activeObjective.journey?.destination
+      : undefined;
   const {
     data: userData,
     prepareUserUpdate,
@@ -720,6 +734,11 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     minigameProtectionUntil: u.minigameProtectionUntil,
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
+    atApproach:
+      approach &&
+      (approach.sector ?? u.sector) === u.sector &&
+      oddQHexDistance(approach.longitude, approach.latitude, u.longitude, u.latitude) <=
+        1,
     tutorialActive: isTutorialActive(u),
     tutorialStep: u.tutorialStep,
     sector: u.sector,
@@ -783,9 +802,20 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // - If consecutive objectives, use background & scene from active objective
   // - If no background or scene, use default background & scene from quest
   // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
-  const activeObjective = getActiveObjective(quest, tracker);
   const briefingNotes = hasBriefingNotes(quest);
   const meeting = dialogueMeeting(quest, activeObjective?.id);
+  const world = useActiveLayout() === "sector";
+  const focusRoute = useSetAtom(selectMissionAtom);
+  const dialogWalk =
+    world &&
+    !userData?.tutorialActive &&
+    !userData?.atApproach &&
+    activeObjective?.task === "dialog" &&
+    activeObjective.journey;
+  const walkSector = dialogWalk
+    ? (meeting?.sector ?? dialogWalk.destination?.sector)
+    : undefined;
+  const localWalk = walkSector === undefined || walkSector === userData?.sector;
   const fieldNotes = hasFieldNotes(quest) || briefingNotes;
   // The final fight may close before the quest update opens. Keep the earned
   // illustration with its claim when the player returns via the Logbook.
@@ -1567,17 +1597,32 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           ? objectiveCards(isWaitingClaim)
           : null}
         {canProgress &&
-          isLogbookDialog &&
           !holdsDialogForClaim &&
           !isAnsweredInLesson &&
-          meeting && (
+          ((isLogbookDialog && meeting) || dialogWalk) && (
             <Button
               asChild
               variant="outline"
               className="h-auto min-h-9 w-full text-balance whitespace-normal"
             >
-              <Link href={getTravelHref(meeting)} onNavigate={() => onTravel?.()}>
-                {meeting.label} · Sector {meeting.sector}
+              <Link
+                href={
+                  dialogWalk
+                    ? localWalk
+                      ? "/travel"
+                      : getTravelHref({ sector: walkSector })
+                    : getTravelHref(meeting ?? {})
+                }
+                onNavigate={() => {
+                  if (dialogWalk) focusRoute(quest.id);
+                  onTravel?.();
+                }}
+              >
+                {dialogWalk
+                  ? localWalk
+                    ? "Show walking route"
+                    : `Travel to sector ${walkSector}`
+                  : `${meeting?.label} · Sector ${meeting?.sector}`}
               </Link>
             </Button>
           )}

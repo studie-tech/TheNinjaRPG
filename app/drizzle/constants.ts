@@ -3740,8 +3740,6 @@ export const IMG_RARITY_EPIC =
 export const IMG_RARITY_COMMON =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQP8otBjhzBPya1rwfCIqOTU0cV5xgsMeo3u2.webp";
 
-export const IMG_PROFILE_LEVELUPGUY =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaeS5LnYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk.webp";
 export const IMG_RAMEN_WELCOME =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmd2fWKHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap.webp";
 export const IMG_HOME_KITCHEN =

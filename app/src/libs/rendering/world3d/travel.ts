@@ -397,13 +397,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     };
   };
   /** Route the centres actually visited, including the first partial stride.
-   * Walls are valid edges. Trunks and building footprints require a detour. */
+   * Players may vault walls. Guides and carts need a gate. */
   const routeFilter = (
     space: number | WindowNav,
     own = true,
     snapshot = options.getSnapshot(),
+    groundOnly = false,
   ) => {
-    if (!snapshot.thirdPerson) return;
+    if (!snapshot.thirdPerson && !groundOnly) return;
     const samples = new Map<TerrainHex, NonNullable<ReturnType<typeof waypoint>>>();
     const start = own ? walker.point() : undefined;
     const at = (tile: TerrainHex) => {
@@ -434,8 +435,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         !!a &&
         !!b &&
         !solid(a, b) &&
-        (!originalPath ||
-          ((!b.openWater || originalPath.has(to)) && wallTop(a, b) === undefined))
+        (!originalPath || !b.openWater || originalPath.has(to)) &&
+        ((!groundOnly && !originalPath) || wallTop(a, b) === undefined)
       );
     };
   };
@@ -446,8 +447,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     start: TerrainHex,
     end: TerrainHex,
     snapshot = options.getSnapshot(),
+    groundOnly = false,
   ) => {
-    const canWalk = routeFilter(snapshot.sector, true, snapshot);
+    const canWalk = routeFilter(snapshot.sector, true, snapshot, groundOnly);
     const path = finder.getShortestPath(start, end, canWalk);
     if (
       !canWalk ||
@@ -526,6 +528,19 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     modelCeiling: () => game.detail.models,
     footContacts: () => game.detail.contacts === "on",
     solid: (from, to) => solid(from, to) || wallTop(from, to) !== undefined,
+    guidePath: (cell, destination) => {
+      const snapshot = options.getSnapshot();
+      const finder = snapshot.localPathFinder;
+      if (!finder || snapshot.sector !== cell.sector) return;
+      const start = finder.grid.getHex({ col: cell.col, row: cell.row });
+      const end = finder.grid.getHex({ col: destination.x, row: destination.y });
+      if (!start || !end) return;
+      const path = walkPath(finder, start, end, snapshot, true);
+      // Only the two edges immediately ahead are needed before the player changes tiles.
+      return path
+        ?.slice(1, 3)
+        .flatMap(({ col, row }) => waypoint({ sector: cell.sector, col, row }) ?? []);
+    },
     trailHeight: (sector, x, z) => {
       const model = sectors.get(sector)?.model;
       if (!model) return;
@@ -1153,24 +1168,39 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       // Stay on the action while the ambusher loads instead of cutting to empty ground.
       const awaitingActor =
         lesson?.kind === "actor" &&
-        lesson.key === snapshot.speaker?.key &&
+        (lesson.key === snapshot.speaker?.key || !!lesson.crossing) &&
         !speaker?.model &&
         !speaker?.fallback;
-      const frameCrossing = (lesson?.isCrossing || awaitingActor) && focus;
+      const run = lesson?.crossing;
+      const cast = run?.smokeCast;
+      // Keep the landing site framed across the handoff from tile to actor,
+      // even when the actor's first snapshot has not arrived yet.
+      const clock = snapshot.weatherTime ?? now;
+      const revealing = cast && clock < cast.impactAt + 800;
+      const frameCrossing =
+        (lesson?.isCrossing || awaitingActor || revealing) &&
+        (cast ? point(snapshot.sector, cast.target.x, cast.target.y) : focus?.foot);
       if (frameCrossing) {
-        crossing.root.position.copy(frameCrossing.foot);
-        const run = lesson?.crossing;
+        crossing.root.position.copy(frameCrossing);
         const first = run?.tiles[0];
         const start = first && point(snapshot.sector, first.x, first.y);
         if (run && start) {
           crossing.runIn ??= new Vector3();
           crossing.runIn.copy(start);
           crossing.progress = MathUtils.clamp(
-            ((snapshot.weatherTime ?? now) - run.startAt) /
-              ((run.tiles.length - 1) * run.stepMs),
+            (clock - run.startAt) / ((run.tiles.length - 1) * run.stepMs),
             0,
             1,
           );
+          // Follow the extra stride, then pan back with the projectile.
+          if (cast) {
+            const plant = cast.startAt - run.stepMs;
+            crossing.progress +=
+              0.5 *
+              MathUtils.smoothstep(clock, plant - 640, plant) *
+              (1 -
+                MathUtils.smoothstep(clock, cast.releaseAt - 40, cast.impactAt + 90));
+          }
         } else crossing.runIn = undefined;
       }
       if (!lesson || !focus || frameCrossing) framedLesson = undefined;

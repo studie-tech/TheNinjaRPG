@@ -15,6 +15,7 @@ import AcceptWarning from "@/layout/AcceptWarning";
 import { ActiveSessionBoundary } from "@/layout/ActiveSessionBoundary";
 import ActivityStreakPopup from "@/layout/ActivityStreakPopup";
 import { AdClickConsentWatcher } from "@/layout/AdClickConsentWatcher";
+import { AutomaticLevelUp } from "@/layout/AutomaticLevelUp";
 import { CookieConsentManager } from "@/layout/CookieConsentManager";
 import { EventTournamentNotice } from "@/layout/EventTournamentNotice";
 import { ExperimentSpeedInsights } from "@/layout/ExperimentSpeedInsights";
@@ -221,6 +222,7 @@ export default async function RootLayout({
                   </ReadingPreferencesProvider>
                   <Toaster />
                   <AcceptWarning />
+                  <AutomaticLevelUp />
                   <ActivityStreakPopup />
                   <RewardChoiceModal />
                   <EventTournamentNotice />

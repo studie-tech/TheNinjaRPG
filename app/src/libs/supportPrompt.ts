@@ -410,7 +410,7 @@ ${trainingIntervals}
   - Allocate earned experience points to your stats.  
   - **Tip:** Distribute points to general stats for optimal efficiency.
 - **Level Up:**  
-  - Use the "Level up!" button to increase your stat pool limits.
+  - Levels and pool limits increase automatically once assigned experience meets the requirements.
 
 ---
 

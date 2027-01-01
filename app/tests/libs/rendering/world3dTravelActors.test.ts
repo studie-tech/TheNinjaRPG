@@ -32,7 +32,11 @@ import {
   getUnmarkedObjectiveIds,
 } from "@/libs/mapLocations";
 import * as wander from "@/libs/overworldWander";
-import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
+import {
+  stagePendingProps,
+  stageResident,
+  villageCast,
+} from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import * as telemetry from "@/libs/rendering/telemetry";
 import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
@@ -69,6 +73,7 @@ import { insideTravelCell } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { sectorNeighborDirections } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
+import { leaderWalk, storyActorKey } from "@/libs/storyActors";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import { type VillagePost, villagePost } from "@/validators/encounter";
 import {
@@ -116,6 +121,10 @@ const fixture = (
   useField = false,
   flight?: Parameters<typeof createWorldTravelActors>[0]["flight"],
   standingOffset?: Parameters<typeof createWorldTravelActors>[0]["standingOffset"],
+  streets?: Pick<
+    Parameters<typeof createWorldTravelActors>[0],
+    "guidePath" | "solid" | "screenCamera"
+  >,
 ) => {
   if (!useField) vi.spyOn(rigs, "hasFittedBody").mockReturnValue(false);
   const controller = new AbortController();
@@ -147,6 +156,7 @@ const fixture = (
   const trackSurface = vi.fn<TrackSurface>(() => "snow");
   const terrain = { openWater: false };
   const actors = createWorldTravelActors({
+    ...streets,
     standingOffset,
     zoomingOut,
     approachPixelsPerMetre,
@@ -1470,6 +1480,73 @@ it("faces each idle resident toward the approach on either column stagger", () =
   }
 });
 
+it("keeps a blocked post and its resident visible from the assigned approach", () => {
+  const f = fixture(true, undefined, undefined, false, undefined, undefined, {
+    solid: (_from, to) => to.z <= -5,
+  });
+  const at = { x: 2, y: 2 };
+  const clerk = stageResident(724, "post:desk", at, dutyOfficer, 0);
+  const key = storyActorKey("post:desk");
+  f.actors.sync({
+    ...f.snapshot,
+    landmarks: [{ ...at, key, kind: "auditDesk", facing: 2, besideResident: true }],
+    users: [...f.snapshot.users, clerk],
+  });
+  f.update(1);
+  const desk = f.actors.landmark(key)!.root.position;
+  const resident = f.actors.records.get(key)!.root.position;
+  expect(desk.z).toBeGreaterThan(-5);
+  expect(resident.z).toBeCloseTo(desk.z);
+  expect(desk.x - resident.x).toBeCloseTo(1);
+  expect(clerk).toMatchObject({ longitude: 2, latitude: 2 });
+});
+
+it("keeps a loaded cart between the guide and the player, turns its wheels and parks it on arrival", () => {
+  const guidePath = vi.fn(() => [
+    { x: 9, z: -6 },
+    { x: 12, z: -6 },
+  ]);
+  const f = fixture(true, undefined, undefined, false, undefined, undefined, {
+    guidePath,
+  });
+  f.visible("near");
+  const start = { x: 2, y: 2 };
+  const at = { x: 4, y: 2 };
+  const guide = stageResident(
+    724,
+    "maker",
+    start,
+    dutyOfficer,
+    undefined,
+    leaderWalk(start, at, true),
+  );
+  f.actors.sync({ ...f.snapshot, users: [...f.snapshot.users, guide] });
+  f.update(1);
+  const person = f.actors.records.get(storyActorKey("maker"))!;
+  const player = f.actors.records.get("user:viewer")!;
+  const axle = person.root.getObjectByName("cart-wheels")!.parent!;
+  const wheel = axle.getWorldPosition(new Vector3());
+  expect(wheel.x).toBeGreaterThan(player.root.position.x);
+  expect(wheel.x).toBeLessThan(person.root.position.x);
+  expect(wheel.y).toBeCloseTo(0.252);
+  f.update(17);
+  expect(guidePath).toHaveBeenCalledTimes(1);
+  expect(axle.rotation.z).toBeCloseTo(0);
+  const viewer = { ...f.snapshot.users[0]!, longitude: 3 };
+  guidePath.mockReturnValue([{ x: 12, z: -6 }]);
+  f.actors.sync({ ...f.snapshot, users: [viewer, guide] });
+  f.update(33);
+  expect(guidePath).toHaveBeenCalledTimes(2);
+  expect(axle.rotation.z).toBeLessThan(0);
+  f.actors.sync({
+    ...f.snapshot,
+    users: [viewer, stageResident(724, "maker", at, dutyOfficer)],
+  });
+  f.update(49);
+  expect(person.root.getObjectByName("cart-wheels")).toBeUndefined();
+  expect(person.root.getObjectByName("cart-bed")).toBeUndefined();
+});
+
 it("grounds the overturned cart and spilled parcel behind their resident on the same hex", () => {
   const f = fixture();
   const map = sectorMap(6, 6);
@@ -2585,6 +2662,65 @@ it("takes the final step out of a tree crown once, including a stationary guard"
   expect(root.position.x).toBeCloseTo(9.8);
   expect(standingOffset).toHaveBeenCalledTimes(1);
   f.actors.dispose();
+});
+
+it("loads a staged double without exposing its model or pick target until the reveal", async () => {
+  const f = fixture();
+  const user = f.snapshot.users[0]!;
+  user.isStoryActor = true;
+  user.npcWalk = { tiles: [{ x: 2, y: 2 }], startAt: 1000, stepMs: 1, revealAt: 3000 };
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.actors.update(1000, 0.1, false, undefined, 2000);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  expect(record.model).toBeDefined();
+  expect(record.root.visible).toBe(false);
+  expect(f.actors.proxies()).not.toContain(record.proxy);
+  f.actors.update(2000, 0.1, false, undefined, 3000);
+  expect(record.root.visible).toBe(true);
+  expect(f.actors.proxies()).toContain(record.proxy);
+});
+
+it("aims the planted throw at the landing tile and retires the effect on skip and expiry", async () => {
+  const camera = new PerspectiveCamera();
+  const f = fixture(false, undefined, undefined, false, undefined, undefined, {
+    screenCamera: () => camera,
+  });
+  const user = f.snapshot.users[0]!;
+  user.isStoryActor = true;
+  user.npcWalk = {
+    tiles: [{ x: 2, y: 2 }],
+    startAt: 1000,
+    stepMs: 1,
+    smokeCast: {
+      target: { x: 3, y: 2 },
+      startAt: 2000,
+      releaseAt: 2600,
+      impactAt: 2840,
+    },
+  };
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  const frame = (clock: number, reduced = false) =>
+    f.actors.update(clock, 0.1, reduced, undefined, clock);
+  frame(1500);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  expect(record.smoke).toBeUndefined();
+  frame(2200);
+  expect(record.yaw).toBeCloseTo(Math.PI / 2);
+  const effect = record.smoke?.container;
+  expect(effect?.parent).toBe(f.actors.container);
+  frame(2700);
+  expect(record.smoke?.container).toBe(effect);
+  frame(2900, true);
+  expect(effect?.parent).toBeNull();
+  frame(3100);
+  const smoke = record.smoke?.container;
+  expect(smoke?.parent).toBe(f.actors.container);
+  frame(4000);
+  expect(smoke?.parent).toBeNull();
 });
 
 it("uses scripted story waypoints, terrain height and fixed dialogue facing independently of idle turns", async () => {

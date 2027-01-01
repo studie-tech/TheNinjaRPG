@@ -17,6 +17,8 @@ export const missionFocusAtom = atom<string | undefined>(undefined);
 /** A visit never selects, advances or abandons a route. A daily can reuse a history row. */
 export type ResidentVisit = {
   post: string;
+  /** A requested walk to a resident keeps map controls open until arrival. */
+  walking?: true;
   selection?: { questId: string; attempt: string; letter?: boolean };
   /** A temporary map closes onto the quest card that already shows the next route. */
   returnToCard?: true;
@@ -40,7 +42,11 @@ export const missionEncounterAtom = atom<
 
 export const isMissionDialogue = (
   stage: ExtractAtomValue<typeof missionEncounterAtom>,
-) => !!stage && stage !== "walking" && stage !== "resume";
+) =>
+  !!stage &&
+  stage !== "walking" &&
+  stage !== "resume" &&
+  !(typeof stage === "object" && stage.walking);
 
 /** Placed NPCs can have a conversation without selecting a mission. */
 export const openPlacedConversationsAtom = atom(0);

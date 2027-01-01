@@ -205,6 +205,205 @@ it.each(["sector", "default"] as const)(
   },
 );
 
+it.each(["guest", "approach", "lead", "cart"] as const)(
+  "stages one local visitor on the %s leg and retires the walk before the next speaker",
+  async (role) => {
+    mockEncounter();
+    const line = { line: "Stay close.", questions: [] };
+    const map = sectorMap(6, 6);
+    const visitor = { ...dutyOfficer, name: "Koume", onVisit: true as const };
+    const takesOver = role !== "guest";
+    map.anchors.push(
+      { key: "start", x: 1, y: 1, post: { side: 0, resident: visitor } },
+      {
+        key: "end",
+        x: 4,
+        y: 3,
+        post: {
+          side: 0,
+          ...(takesOver ? { visitorFrom: "start" } : { resident: dutyOfficer }),
+          ...(role === "cart"
+            ? { prop: "cart" as const, propOnVisit: true as const }
+            : {}),
+        },
+      },
+    );
+    const quest = trackerQuest(
+      "escort",
+      [
+        { id: "start", task: "move_to_location", nextObjectiveId: "end" },
+        { id: "end", task: "move_to_location" },
+      ],
+      "mission",
+      {
+        consecutiveObjectives: true,
+        content: {
+          encounter: {
+            briefing: line,
+            steps: ["start", "end"].map((id) => ({
+              ...line,
+              anchor: id,
+              objectiveId: id,
+              label: id,
+              action: "Speak",
+              seconds: 0,
+              followUp: "",
+              escort: id === "end" ? { from: "start", role } : undefined,
+            })),
+            handIn: { ...line, objectiveId: "end", label: "Finish" },
+          },
+        },
+      },
+    );
+    const user = trackerUser(
+      [quest],
+      [
+        {
+          id: quest.id,
+          goals: [
+            {
+              id: "start",
+              sector: 1,
+              longitude: 1,
+              latitude: 1,
+              done: true,
+              selectedNextObjectiveId: "end",
+            },
+            { id: "end", sector: 1, longitude: 4, latitude: 3, done: false },
+          ],
+        },
+      ],
+      { longitude: 1, latitude: 1, tutorialOn: false },
+    );
+    mockUserContextValue({ data: user });
+    const frame: MissionFrame = {};
+    const people = () =>
+      frame.cast
+        ?.withCast([], 1, frame.dialogue?.stops, frame.dialogue?.guests)
+        .users.filter((u) => u.username === visitor.name);
+    const scene = () => (
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <MissionEncounter
+          active
+          sector={1}
+          map={map}
+          quest={user.userQuests[0]?.quest}
+          progress={user.questData?.[0]}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={(updates) => Object.assign(frame, updates)}
+          walk={vi.fn()}
+        />
+      </LayoutContextProvider>
+    );
+    const store = getDefaultStore();
+    store.set(missionEncounterAtom, "resume");
+    const view = render(scene());
+    expect(people()).toHaveLength(1);
+    const traveler = people()?.[0];
+    if (role === "lead" || role === "cart")
+      expect(traveler?.npcWalk?.lead).toEqual({
+        destination: { x: 4, y: 3 },
+        cart: role === "cart",
+      });
+    else expect(traveler?.npcWalk?.follow).toBe(0);
+    expect(frame.cast?.landmarksFor(frame.dialogue?.visit)).toHaveLength(0);
+    Object.assign(user, { longitude: 4, latitude: 3 });
+    view.rerender(scene());
+    await waitFor(() => expect(store.get(missionEncounterAtom)).toBe("interact"));
+    expect(people()).toHaveLength(1);
+    expect(people()?.[0]?.npcWalk?.follow).toBeUndefined();
+    expect(people()?.[0]?.npcWalk?.lead).toBeUndefined();
+    expect(people()?.[0]?.spriteAppearance).toEqual(traveler?.spriteAppearance);
+    expect(frame.dialogue?.speaker?.company?.length ?? 0).toBe(takesOver ? 0 : 1);
+    expect(frame.cast?.landmarksFor(frame.dialogue?.visit)).toHaveLength(
+      role === "cart" ? 1 : 0,
+    );
+  },
+);
+
+it("keeps an optional walk to an earned ending open for movement, then seats the guest", async () => {
+  mockEncounter();
+  const quest = trackerQuest(
+    "supper",
+    [{ id: "work", task: "errands_total", value: 1 }],
+    "starter",
+    {
+      consecutiveObjectives: true,
+      content: {
+        postDialogue: {
+          briefing: { anchor: "hall", line: "A letter.", questions: [] },
+          topics: [{ objectiveId: "work", label: "Ask", line: "Look.", questions: [] }],
+          ending: {
+            label: "Join us for supper",
+            line: "Have a seat.",
+            questions: [],
+            onFoot: true,
+            supportingCast: [
+              {
+                name: "Taro",
+                gender: dutyOfficer.gender,
+                clothing: dutyOfficer.clothing,
+                follow: true,
+              },
+            ],
+          },
+        },
+      },
+    },
+  );
+  const user = trackerUser(
+    [quest],
+    [{ id: quest.id, goals: [{ id: "work", done: true }] }],
+    {
+      longitude: 0,
+      latitude: 2,
+      status: "AWAKE",
+      tutorialOn: false,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    },
+  );
+  mockUserContextValue({ data: user });
+  const map = sectorMap(6, 6);
+  map.anchors.push({
+    key: "hall",
+    x: 4,
+    y: 3,
+    post: { side: 1, resident: dutyOfficer },
+  });
+  const frame: MissionFrame = {};
+  const store = getDefaultStore();
+  store.set(missionEncounterAtom, {
+    post: "hall",
+    walking: true,
+    selection: { questId: quest.id, attempt: "ending" },
+  });
+  const scene = () => (
+    <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <MissionEncounter
+        active
+        sector={1}
+        map={map}
+        covered={() => false}
+        moving={() => false}
+        updateFrame={(changes) => Object.assign(frame, changes)}
+        walk={vi.fn()}
+      />
+    </LayoutContextProvider>
+  );
+  const view = render(scene());
+  expect(store.get(mapDialogueActiveAtom)).toBe(false);
+  expect(frame.dialogue?.trail).toMatchObject({ longitude: 4, latitude: 3 });
+  const taro = frame.dialogue?.guests?.[0];
+  expect(taro?.npcWalk?.follow).toBe(0);
+  Object.assign(user, { longitude: 4, latitude: 3 });
+  view.rerender(scene());
+  await waitFor(() => expect(store.get(mapDialogueActiveAtom)).toBe(true));
+  expect(frame.dialogue?.guests?.[0]?.userId).toBe(taro?.userId);
+  expect(frame.dialogue?.guests?.[0]?.npcWalk?.follow).toBeUndefined();
+  expect(frame.dialogue?.trail).toBeUndefined();
+});
+
 it.each(["mission", "errand"] as const)(
   "focuses the %s briefing speaker, resumes a saved stop and returns for hand-in",
   async (type) => {

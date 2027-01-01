@@ -113,8 +113,9 @@ export const useTutorialStep = () => {
   // pin UI (hide training sections, pin shop rows, force quest tabs), so a
   // player who stopped the tutorial mid-way must not keep that UI forever.
   const staticStep = isTutorialActive(userData)
-    ? TUTORIAL_STEPS?.[stepNumber]
+    ? TUTORIAL_STEPS[stepNumber]
     : undefined;
+  const hasUnassignedExperience = !!userData?.hasUnassignedExperience;
   const userId = userData?.userId;
   const inBattle = userData?.status === "BATTLE";
   const isGuidedCombat =
@@ -279,7 +280,6 @@ export const useTutorialStep = () => {
   const sector = userData?.sector;
   const villageName = userData?.villageName;
   const villageSector = userData?.villageSector;
-  const hasUnassignedExperience = !!userData?.hasUnassignedExperience;
   const way = useMemo(
     () =>
       wayPage

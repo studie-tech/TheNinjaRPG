@@ -120,6 +120,7 @@ import {
   encounterProblem,
   type PostDialogue,
   postDialogue,
+  supportingActor,
   type VillageEncounter,
   villageEncounter,
 } from "@/validators/encounter";
@@ -139,6 +140,7 @@ import {
   MASTERY_PROMOTION_PAIR_MESSAGE,
   questRewardModeFields,
 } from "@/validators/rewards";
+import { sectorMapCoordinateSchema } from "@/validators/travel";
 import { villageMissionContentError } from "@/validators/villageMission";
 
 /** Event counters retain progress before an achievement's first reward claim. */
@@ -656,7 +658,93 @@ const sceneFields = {
   sceneCharacters: z.array(z.string()).prefault([]),
 };
 
+export const FIELD_JOURNEY_MAX_COMPANIONS = 4;
+export const FIELD_JOURNEY_TASKS = [
+  "move_to_location",
+  "collect_item",
+  "defeat_opponents",
+  "dialog",
+  "minutes_passed",
+] as const satisfies readonly AllObjectiveTask[];
+
+/** A walking cue must never disclose a hidden location or create a fight marker. */
+export const supportsFieldJourney = (objective: {
+  task: string;
+  hideLocation?: boolean;
+  battleResultOnly?: boolean;
+}) =>
+  (FIELD_JOURNEY_TASKS as readonly string[]).includes(objective.task) &&
+  !objective.hideLocation &&
+  !objective.battleResultOnly;
+
+/** A mapped speaker supplies the stop. A roaming giver's first question has
+ * no fixed meeting, as in dialogueMeeting. */
+export const needsJourneyDestination = (
+  objective: { task: string; overworldPlacementId?: string; liveSpeaker?: boolean },
+  index: number,
+  hasMeeting: boolean,
+) =>
+  objective.task === "minutes_passed" ||
+  (objective.task === "dialog" &&
+    !objective.overworldPlacementId &&
+    (!hasMeeting || (index === 0 && !!objective.liveSpeaker)));
+
+const routeLabel = z.string().trim().min(1).max(75);
+const routeStop = z.strictObject({
+  sector: z.int().refine(isValidSectorId).optional(),
+  longitude: sectorMapCoordinateSchema,
+  latitude: sectorMapCoordinateSchema,
+});
+
+/** A local approach to an existing objective. Progress and rewards belong to the objective. */
+export const fieldJourney = z
+  .strictObject({
+    label: routeLabel,
+    via: routeStop
+      .extend({
+        label: routeLabel,
+        action: z.string().trim().min(1).max(40).optional(),
+      })
+      .optional(),
+    destination: routeStop.optional(),
+    companions: z
+      .array(
+        supportingActor.extend({
+          lead: z.literal(true).optional(),
+          cart: z.literal(true).optional(),
+        }),
+      )
+      .min(1)
+      .max(FIELD_JOURNEY_MAX_COMPANIONS)
+      .optional(),
+  })
+  .superRefine(({ via, destination, companions = [] }, ctx) => {
+    if (
+      via?.sector !== undefined &&
+      destination?.sector !== undefined &&
+      via.sector !== destination.sector
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Keep the meeting point and destination in the same sector.",
+        path: ["via"],
+      });
+    if (
+      companions.filter((p) => p.lead).length > 1 ||
+      companions.some((p) => p.cart && !p.lead) ||
+      new Set(companions.map((p) => p.name)).size !== companions.length
+    )
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Give companions distinct names and choose at most one leader. Only the leader can bring a cart.",
+        path: ["companions"],
+      });
+  });
+export type FieldJourney = z.infer<typeof fieldJourney>;
+
 export const baseObjectiveFields = {
+  journey: fieldJourney.optional(),
   ...mapLocationFields,
   id: z.string(),
   description: z.string().prefault(""),
@@ -1337,6 +1425,25 @@ const questSuperRefine = (
       path: ["content", val.content.postDialogue ? "postDialogue" : "encounter"],
     });
   val.content.objectives.forEach((objective, index) => {
+    if (objective.journey && !supportsFieldJourney(objective))
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "journey"],
+        message:
+          "Remove the walking route or choose a supported objective with a visible location.",
+      });
+    else if (
+      objective.journey &&
+      !!objective.journey.destination !==
+        needsJourneyDestination(objective, index, !!val.content.postDialogue?.meeting)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "journey", "destination"],
+        message: objective.journey.destination
+          ? "Remove the separate destination to follow the objective or its map speaker."
+          : "Set a destination for this walking route.",
+      });
     if (
       objective.task === "dialog" &&
       objective.liveSpeaker &&

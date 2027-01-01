@@ -14,6 +14,15 @@ function transcript(text: string) {
 export const dialogueKey = (text: string) => recordings.get(transcript(text));
 
 const takes: [string, string][] = [
+  // First level in the world
+  [
+    "I’ll show you how to level up. Open Alerts, then choose Assign XP.",
+    "Hzww9EQvYURJg9xLQpcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+  ],
+  [
+    "Choose a path that suits you. You can compare them before you tap Assign.",
+    "Hzww9EQvYURJdaDNZdP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+  ],
   // Academy Trials and Road to Genin
   [
     "Welcome to Horizon! I’m Lemu, your instructor. I’ll show you the way to the Academy. Stay close.",
@@ -47,10 +56,6 @@ const takes: [string, string][] = [
   [
     "How do you want to fight? Each path raises Offence (harder hits) and Defence (softer blows), plus two of the stats your techniques draw on. Advanced lets you place each point yourself later.",
     "Hzww9EQvYURJe10eO4yV3OvUJQExAi0bGoIZDF74LqSnHRdp",
-  ],
-  [
-    "That's enough for level 2, and more health, chakra and stamina with it. You'll need them.",
-    "Hzww9EQvYURJjGbDad4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
   ],
   [
     "Every building in Horizon has its use. Yours today is the academy.",
@@ -97,10 +102,6 @@ const takes: [string, string][] = [
     "Hzww9EQvYURJH4sXeqmQvYURJhgs76VZtf9wxpMa13Cq0iOn",
   ],
   [
-    "Level 3 already! A Level up button shows on your profile and the experience page whenever you've earned one.",
-    "Hzww9EQvYURJuwT3gCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8bI",
-  ],
-  [
     "Ninja tools let you strike from a distance, and the item shop keeps them.",
     "Hzww9EQvYURJujwRlRCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
   ],
@@ -145,10 +146,6 @@ const takes: [string, string][] = [
     "Hzww9EQvYURJoemWOfZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
   ],
   [
-    "Your first mission paid well. No pointers this time: spend your experience as you see fit and take level 4. One more after that, and you're ready for the Genin exam.",
-    "Hzww9EQvYURJHwPYmaQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-  ],
-  [
     "Its tag says Wake Island, a short trip from here: neutral ground every village shares, and where your Genin exam is held.",
     "Hzww9EQvYURJgFVJKKcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
   ],
@@ -171,10 +168,6 @@ const takes: [string, string][] = [
   [
     "I asked you to get between them. You stayed until he was home. You’ve passed all three trials. Keep quiet about this sliver. I’ll take it to the archives myself.",
     "Hzww9EQvYURJgMuTtzcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
-  ],
-  [
-    "The Genin exam asks for level 5. Spend your experience on the stats you want, then take the levels it covers.",
-    "Hzww9EQvYURJyF4Gk7ukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
   ],
   [
     "The fight starts at the  marker.",
@@ -397,24 +390,8 @@ const takes: [string, string][] = [
     "Hzww9EQvYURJunh0KFQCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
   ],
   [
-    "Let me show you the way once more: spend your experience under Assign XP, then take level 4 with the Level up button.",
-    "Hzww9EQvYURJAF4DT1oZUC4muiGcQNzjfEndY5y1w20B8hTW",
-  ],
-  [
     "Your experience waits under Assign XP in the game menu.",
     "Hzww9EQvYURJ2ijMTgnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
-  ],
-  [
-    "Let me show you the way once more: your experience waits under Assign XP, in the Notifications at the top of the right sidebar. Spend it, then take level 4.",
-    "Hzww9EQvYURJCmlfjJD26OYrIJuNP1pvSyz29edFtKbngjRc",
-  ],
-  [
-    "Spend your experience as you see fit: a specialization, or Advanced to place each point yourself. Then take level 4.",
-    "Hzww9EQvYURJzvJLHWemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-  ],
-  [
-    "Experience spent. Let's take level 4.",
-    "Hzww9EQvYURJbZSJcXVAtYUndMi56GkX19q0A4PzyeIloBrE",
   ],
   [
     "A companion of your own, then! First, its species. It decides how far your companion can grow: some have a fixed potential, others reveal theirs once you are bonded.",
@@ -444,18 +421,6 @@ const takes: [string, string][] = [
   [
     "The Genin exam asks for level 5. Your experience waits under Assign XP in the game menu.",
     "Hzww9EQvYURJ4cScc6lYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
-  ],
-  [
-    "The Genin exam asks for level 5. Your experience waits under Assign XP, in the Notifications at the top of the right sidebar: spend it on the stats you want, then take the levels it covers.",
-    "Hzww9EQvYURJGnNxTHRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
-  ],
-  [
-    "The Genin exam asks for level 5. Spend your experience first: a specialization, or Advanced to place each point yourself. Then tap Level up for each level.",
-    "Hzww9EQvYURJMpNo9ntsO4cexqW2RDgkE3zZbNXSFGitmnar",
-  ],
-  [
-    "Experience spent. On to level 5!",
-    "Hzww9EQvYURJ5kkJbQ797jl4ubX8xrRqTZasyMp2WA5eLGUP",
   ],
   // Illustrated encounters and the exam briefing
   [

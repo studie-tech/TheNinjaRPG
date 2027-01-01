@@ -79,7 +79,7 @@ import {
   streakDaysAhead,
   TutorialScreen,
 } from "@/layout/TutorialScreens";
-import { CoachCard } from "@/layout/tutorial/CoachCard";
+import { CoachCard, type WorldLessonCue } from "@/layout/tutorial/CoachCard";
 import { DockHighlight } from "@/layout/tutorial/DockHighlight";
 import {
   type GuidedLessonMark,
@@ -162,7 +162,6 @@ import {
   TUTORIAL_HOSPITALIZED_STEP,
   TUTORIAL_STEPS,
 } from "@/libs/tutorialSteps";
-import { getTutorialWay } from "@/libs/tutorialWay";
 import type { UserWithRelations } from "@/routers/profile";
 import { getScrollBehavior } from "@/utils/dom";
 import { useActiveLayout } from "@/utils/LayoutContext";
@@ -715,15 +714,17 @@ const PlayerTutorialAssistant: React.FC<
   // Skip steps that have nothing to do: spending experience the player does
   // not have, adopting a companion when they already formed a bond, shopping
   // for shuriken already in a slot, or travelling somewhere the player already is.
+  const awaitingLevel =
+    lessonStep?.advanceOn === "levelUp" &&
+    !!userData &&
+    (userData.earnedExperience === 0 ||
+      (lessonStep.levelGoal !== undefined && userData.level >= lessonStep.levelGoal));
   useEffect(() => {
     if (userData?.tutorialOn !== true || !lessonStep) return;
     const nothingToAssign =
       lessonStep.needsUnassignedExperience && userData.earnedExperience === 0;
-    // A level-up the player cannot take and has no experience left to assign towards.
-    const nothingToLevel =
-      lessonStep.advanceOn === "levelUp" &&
-      userData.earnedExperience === 0 &&
-      !!levelUpBlockMessage(userData);
+    // Wait for the confirmed level before showing the next lesson.
+    const nothingToLevel = awaitingLevel && !!levelUpBlockMessage(userData);
     // On the sanctuary page the new companion is being revealed; Next moves on.
     const alreadyBonded =
       lessonStep.advanceOn === "petAdopt" &&
@@ -747,7 +748,7 @@ const PlayerTutorialAssistant: React.FC<
     ) {
       void handleNextStepAsync();
     }
-  }, [lessonStep, userData, pathname]);
+  }, [lessonStep, userData, pathname, awaitingLevel]);
 
   // A combat lesson whose fight ended while the player was away has nothing to
   // show anywhere: pick the tutorial up at the win, or back at the arena.
@@ -1321,6 +1322,13 @@ const PlayerTutorialAssistant: React.FC<
   // Keep the game-menu highlight on the viewport and its explanation in Activity.
   const renderGameMenuTutorial = () => {
     if (gameMenuHighlight === "covered") return null;
+    // Alerts can briefly mount before the map has staged the debrief.
+    if (
+      isWorldCentric &&
+      currentStep?.mapScene?.offers === "continue" &&
+      spokenStep?.stepId !== currentStep.id
+    )
+      return null;
     if (gameMenuHighlight) {
       return (
         <>
@@ -1342,7 +1350,11 @@ const PlayerTutorialAssistant: React.FC<
             eyebrow={chapterEyebrow}
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
-            worldCue={isWorldCentric ? "hint" : undefined}
+            worldCue={
+              isWorldCentric
+                ? (worldGuidance(currentStep, GAME_MENU_BUTTON_ID) ?? "hint")
+                : undefined
+            }
             action={getGameMenuAction(sidebarBreakpoint, currentStep)}
             onAction={() => showTarget(getUsableHighlightElement(GAME_MENU_BUTTON_ID))}
             isBusy={isDisablingTutorial}
@@ -1395,6 +1407,9 @@ const PlayerTutorialAssistant: React.FC<
       </Dialog>
     );
   };
+
+  // Keep the fight's Return control available even if its XP settles in the meantime.
+  if (awaitingLevel && pathname !== "/combat") return null;
 
   // Early return if tutorial is disabled
   if (userData?.tutorialOn === false) {
@@ -2233,6 +2248,12 @@ const AssistantPortrait: React.FC<{ image: string }> = ({ image }) => (
   </div>
 );
 
+/** A caption follows the visible control so a detour or confirmation cannot repeat stale advice. */
+const worldGuidance = (step: TutorialStepConfig | undefined, target: string) => {
+  const line = step?.worldGuidance?.[target];
+  return line ? { speaker: step?.speaker?.name ?? "Lemu", line } : undefined;
+};
+
 /** A single marked control speaks for itself. Keep quantities, choices and
  * unaided combat advice readable without opening the whole lesson. */
 const worldLessonCue = (
@@ -2246,6 +2267,8 @@ const worldLessonCue = (
     if ((step.fadedPointers || step.autoTravelLabel) && step.action) return "hint";
     return;
   }
+  const guidance = worldGuidance(step, target);
+  if (guidance) return guidance;
   if (target === "tutorial-travel-sector") return;
   if (
     target === "tutorial-return-to-sector" ||
@@ -2271,7 +2294,7 @@ const worldLessonCue = (
  * scrolling text above the call to action and the controls that answer it.
  */
 const AssistantDialog: React.FC<{
-  worldCue?: "marker" | "hint";
+  worldCue?: WorldLessonCue;
   title: string;
   eyebrow?: string;
   progress?: { position: number; total: number };
@@ -3534,36 +3557,11 @@ const placeLessonWords = (
   },
 ): TutorialStepConfig | undefined => {
   if (!lesson) return lesson;
-  const faded = pathname !== "/combat" ? lesson.fadedPointers : undefined;
-  const pointers = needsPointers ? faded : undefined;
-  const way =
-    pointers && !hasUnassignedExperience && !pointers.pages.includes(pathname)
-      ? getTutorialWay({
-          page: pointers.wayPage,
-          pathname,
-          sector: undefined,
-          village: undefined,
-          hasUnassignedExperience,
-        })
+  const pointers =
+    needsPointers && hasUnassignedExperience && pathname !== "/combat"
+      ? lesson.fadedPointers
       : undefined;
-  const saved = pointers
-    ? {
-        ...lesson,
-        description: pointers.description ?? lesson.description,
-        elementIds: pointers.elementIds,
-        elementActions: pointers.elementActions,
-        ...(hasUnassignedExperience ? pointers.whileUnassigned : pointers.onceAssigned),
-        ...(way && {
-          description: way.lead,
-          action: way.action,
-          elementIds: way.elementIds,
-          requiresGameMenu: way.isInGameMenu,
-          gameMenuLead: way.lead,
-        }),
-      }
-    : faded && !hasUnassignedExperience
-      ? { ...lesson, ...faded.onceAssigned }
-      : lesson;
+  const saved = pointers ? { ...lesson, ...pointers } : lesson;
   const description = isSidebarShown ? saved.sidebarDescription : undefined;
   const step = description ? { ...saved, description } : saved;
   if (tripPhase === "travelling") {
@@ -4187,7 +4185,6 @@ type ScreenEdges = Pick<DOMRect, "top" | "left" | "right" | "bottom">;
 
 /** Story cards that take the dock even while a quest is on show there. */
 const STORY_CARD_OVERRIDES = [
-  "story-level-up",
   "story-assign-xp",
   "story-ready-",
   "story-exam",
@@ -4209,5 +4206,4 @@ const EXPRESS_TRIALS_EXAM_STEP = TUTORIAL_STEPS.findIndex(
 
 /** Where Express Trials land the player: the page holding that lesson's first control. */
 const EXPRESS_TRIALS_LANDING =
-  TUTORIAL_STEPS[EXPRESS_TRIALS_EXAM_STEP]?.fadedPointers?.whileUnassigned
-    .gameMenuEntryPage;
+  TUTORIAL_STEPS[EXPRESS_TRIALS_EXAM_STEP]?.fadedPointers?.gameMenuEntryPage;

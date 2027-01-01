@@ -577,7 +577,6 @@ describe("getStoryGuideDepth", () => {
 describe("getStoryLevelGuide", () => {
   const [ledger] = BLACKSTEEL_CHAPTERS;
   const assign = { kind: "assignXp" as const, experience: 17_500, chapter: ledger };
-  const level = { kind: "levelUp" as const, level: 6, chapter: ledger };
 
   it("points at Assign XP, then at the choices on the experience page", () => {
     const away = getStoryLevelGuide(assign, "/academy");
@@ -599,35 +598,11 @@ describe("getStoryLevelGuide", () => {
     );
   });
 
-  it("points at the page's own Level up and its confirmation, or the way to the profile", () => {
-    const there = getStoryLevelGuide(level, "/profile/experience");
-    expect(there?.targets.slice(0, 2)).toEqual([
-      "tutorial-level-up-modal-proceed",
-      "tutorial-level-up-experience",
-    ]);
-    expect(there?.getAction("tutorial-level-up-experience")).toBe("Tap Level up!");
-    expect(there?.getAction("tutorial-level-up-modal-proceed")).toBe(
-      "Tap Awesome! to level up.",
-    );
-    const onProfile = getStoryLevelGuide(level, "/profile");
-    expect(onProfile?.targets).toEqual([
-      "tutorial-level-up-modal-proceed",
-      "tutorial-level-up-experience",
-      "tutorial-level-up-btn",
-      "tutorial-level-up-dashboard",
-      "tutorial-Character",
-    ]);
-    expect(onProfile?.getAction("tutorial-Character")).toBe("Open the Character tab.");
-    const away = getStoryLevelGuide(level, "/village");
-    expect(away?.targets).toContain("tutorial-profile");
-    expect(away?.getAction("tutorial-profile")).toBe("Tap Profile in the main menu.");
-  });
-
   it("leaves every other dock item, and a level with no chapter behind it, alone", () => {
     expect(getStoryLevelGuide(null, "/village")).toBeUndefined();
     expect(getStoryLevelGuide({ kind: "exam" }, "/village")).toBeUndefined();
     expect(
-      getStoryLevelGuide({ kind: "levelUp", level: 9 }, "/village"),
+      getStoryLevelGuide({ kind: "assignXp", experience: 500 }, "/village"),
     ).toBeUndefined();
   });
 });

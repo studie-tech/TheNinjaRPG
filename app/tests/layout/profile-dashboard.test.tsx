@@ -11,7 +11,6 @@ import * as activityStreaks from "@/hooks/useActivityStreaks";
 import * as bankInterest from "@/hooks/useBankInterest";
 import * as claimStreakDay from "@/hooks/useClaimStreakDay";
 import * as sectorVillage from "@/hooks/useSectorVillage";
-import * as LevelUpBtn from "@/layout/LevelUpBtn";
 import * as Logbook from "@/layout/Logbook";
 import ProfileDashboard from "@/layout/ProfileDashboard";
 import * as RewardChoice from "@/layout/RewardChoice";
@@ -60,7 +59,6 @@ beforeEach(() => {
     query({ totalPending: 0, records: [] }) as never,
   );
   vi.spyOn(bankInterest, "useClaimBankInterest").mockReturnValue({} as never);
-  vi.spyOn(LevelUpBtn, "default").mockImplementation(() => null);
   vi.spyOn(RewardChoice, "PendingRewardChoices").mockImplementation(() => null);
   vi.spyOn(Logbook, "LogbookActive").mockImplementation(() => null);
   Object.assign(vi.spyOn(client, "api" as never), {

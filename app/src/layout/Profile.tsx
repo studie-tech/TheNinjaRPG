@@ -37,7 +37,6 @@ import { useUnspentSkillPoints } from "@/hooks/useUnspentSkillPoints";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
 import { DashboardSettings } from "@/layout/DashboardSettings";
-import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Logbook, {
@@ -88,7 +87,7 @@ const profileTabValues: Record<ProfileTab, string> = {
 
 /** Coordinates profile sections with URL and remembered tab selection, including settings aliases. */
 export function Profile() {
-  const { data: userData, updateUser, notifications } = useRequiredUserData();
+  const { data: userData, notifications } = useRequiredUserData();
   const [tab, setTab] = useState<ProfileTab | null>(null);
   const searchParams = useSearchParams();
   const unspentSkillPoints = useUnspentSkillPoints();
@@ -482,7 +481,6 @@ function CharacterProfile() {
             </p>
           </div>
         </div>
-        <LevelUpBtn id="tutorial-level-up-btn" />
       </ContentBox>
 
       <Modal

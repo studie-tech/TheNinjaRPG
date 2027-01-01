@@ -21,6 +21,7 @@ import {
   rewardCatalogFormEntry,
   unwrapFieldSchema,
 } from "@/layout/EditContent";
+import { FieldJourneyEditor } from "@/layout/FieldJourneyEditor";
 import { MapLocationPreview } from "@/layout/MapLocationPreview";
 import { RewardEditor } from "@/layout/RewardEditor";
 import {
@@ -42,11 +43,13 @@ import {
   deliveryProps,
   getObjectiveSchema,
   InstantTasks,
+  needsJourneyDestination,
   ProtectAllyObjective,
   type RaidTask,
   RaidTasks,
   type SimpleTask,
   SimpleTasks,
+  supportsFieldJourney,
 } from "@/validators/objectives";
 
 /**
@@ -148,6 +151,11 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   const watchAll = useWatch({ control: form.control });
   const watchTask = watchAll.task;
   const watchPlacementId = watchAll.overworldPlacementId;
+  const canGuide = supportsFieldJourney({
+    task: watchTask,
+    hideLocation: watchAll.hideLocation,
+    battleResultOnly: watchAll.battleResultOnly,
+  });
   const watchOpponentAis = watchAll.opponentAIs;
   const [showStructureDraftFields, setShowStructureDraftFields] = useState(false);
 
@@ -268,7 +276,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           (String(value) !== "survivalRounds" ||
             watchAll.victoryCondition === "Survive rounds")),
     )
-    .filter((value) => value !== "reward_packages")
+    .filter((value) => value !== "reward_packages" && value !== "journey")
     .filter(
       (value) =>
         !value.startsWith("resource") ||
@@ -747,6 +755,29 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
         showSubmit={false}
         submitLoading={props.submitLoading}
       >
+        {(watchAll.journey || canGuide) && (
+          <FieldJourneyEditor
+            journey={watchAll.journey}
+            supported={canGuide}
+            needsDestination={needsJourneyDestination(
+              {
+                task: watchTask,
+                overworldPlacementId: watchPlacementId,
+                liveSpeaker: watchAll.liveSpeaker,
+              },
+              idx,
+              !!props.quest.content?.postDialogue?.meeting,
+            )}
+            task={watchTask}
+            disabled={props.submitLoading}
+            change={(journey) =>
+              form.setValue("journey", journey, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        )}
         <RewardEditor
           form={form}
           formData={formData}

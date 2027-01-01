@@ -84,6 +84,19 @@ afterEach(async () => {
   restoreBrowserGlobals();
 });
 
+it("keeps the HUD free of manual level controls when XP qualifies", () => {
+  const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+  const status = () => <SectorPlayerStatus hasLocation />;
+  const view = render(status());
+  expect(view.queryByText("Level up!")).toBeNull();
+  user = { ...user, level: 1, rank: "STUDENT", experience: 500 };
+  view.rerender(status());
+  expect(view.queryByText("Level up!")).toBeNull();
+  path.mockReturnValue("/profile/experience");
+  view.rerender(status());
+  expect(view.queryByText("Level up!")).toBeNull();
+});
+
 it("keeps five live HUD meters while profile pools update", () => {
   const view = render(<SectorPlayerStatus hasLocation />);
   expect(view.getAllByRole("button", { name: /^(HP|CP|SP|EP|XP):/ })).toHaveLength(5);

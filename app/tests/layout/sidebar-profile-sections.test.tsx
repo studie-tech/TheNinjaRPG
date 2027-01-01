@@ -15,7 +15,6 @@ import * as sleep from "@/hooks/sleep";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as Avatar from "@/layout/Avatar";
 import * as Image from "@/layout/Image";
-import * as levelUp from "@/layout/LevelUpBtn";
 import * as Link from "@/layout/Link";
 import MenuBoxProfile, { ProfilePools } from "@/layout/MenuBoxProfile";
 import * as PoolStatusBars from "@/layout/PoolStatusBars";
@@ -163,13 +162,10 @@ describe("profile sidebar sections", () => {
     expect(renders.links).toEqual([]);
   });
 
-  it("retains advancement actions in the supplemental sidebar", () => {
-    vi.spyOn(levelUp, "default").mockReturnValue(
-      <button type="button">Level up</button>,
-    );
+  it("omits automatic level actions in the supplemental sidebar", () => {
     user = { ...user, experience: calcLevelRequirements(10) };
     const view = render(<MenuBoxProfile presentation="supplemental" />);
-    expect(view.getByRole("button", { name: "Level up" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: /level up/i })).toBeNull();
     expect(renders.pools).toBe(0);
     expect(renders.bars).toEqual([]);
   });

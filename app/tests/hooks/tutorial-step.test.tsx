@@ -624,6 +624,24 @@ describe("useTutorialStep on the way to a step's page", () => {
     },
   );
 
+  it("keeps all four XP checkpoints independent of the current layout and page", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of [
+      "combat-level-up",
+      "tools-level-up",
+      "mission-level-up",
+      "genin-level-up",
+    ]) {
+      for (const page of ["/profile/experience", "/travel"]) {
+        const lesson = at(id, page).currentStep;
+        expect(lesson?.advanceOn).toBe("levelUp");
+        expect(lesson?.page).toBe("*");
+        expect(lesson?.elementIds ?? []).not.toContain("tutorial-level-up-experience");
+      }
+    }
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("teaches closing the hosted page to reach the sector", () => {
     vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
     for (const id of ["mission-open-travel", "exam-walk"]) {

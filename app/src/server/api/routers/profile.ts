@@ -9,6 +9,7 @@ import {
   getAwardExperienceUserUpdate,
   getClaimVotesUserUpdate,
   getExpressTrialsUserUpdate,
+  getLevelGain,
   getTavernColorPatch,
   getToggleDeletionTimerUserUpdate,
   getUpdatePreferencesUserUpdate,
@@ -1014,17 +1015,33 @@ export const profileRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       return listUserDataForGetAllAiNames(ctx.drizzle, input);
     }),
-  // Update user with new level
+  // Settle all eligible levels from one authoritative profile snapshot.
   levelUp: protectedProcedure
     .meta({
       mcp: {
-        description: "Level up user when experience threshold met",
+        description: "Apply levels earned through assigned experience",
       },
     })
-    .output(userDeltaResponseSchema)
+    .output(
+      userDeltaResponseSchema.extend({
+        // Keep the receipt even when quest changes require a fresh profile.
+        levelGain: z
+          .object({
+            from: z.number(),
+            to: z.number(),
+            skillPoints: z.number(),
+            pools: z.array(
+              z.object({
+                label: z.enum(["Health", "Chakra", "Stamina", "Energy"]),
+                maximum: z.number(),
+                gain: z.number(),
+              }),
+            ),
+          })
+          .optional(),
+      }),
+    )
     .mutation(async ({ ctx }) => {
-      // Query
-
       const [snapshot, recruiter] = await Promise.all([
         fetchUpdatedUser({
           client: ctx.drizzle,
@@ -1042,11 +1059,23 @@ export const profileRouter = createTRPCRouter({
       } = snapshot;
       // Guard
       if (!user) return errorResponse("User not found");
+      if (user.status === "BATTLE") return errorResponse("Levels apply after combat.");
       const block = levelUpBlockMessage(user);
       if (block) return errorResponse(block);
-      // Mutate
-      const newLevel = user.level + 1;
-      const progressedUser = { ...user, level: newLevel };
+      // Recheck the rank and village gates at every threshold. All rewards
+      // belong to the same guarded write, including a multi-level XP allocation.
+      const progressedUser = { ...user };
+      const levels: number[] = [];
+      do {
+        levels.push(++progressedUser.level);
+      } while (!levelUpBlockMessage(progressedUser));
+      const newLevel = progressedUser.level;
+      const pools = {
+        maxHealth: calcHP(newLevel),
+        maxStamina: calcSP(newLevel),
+        maxChakra: calcCP(newLevel),
+        maxEnergy: calcEnergy(newLevel),
+      };
       progressedUser.userQuests = progressionQuestCandidates.filter(
         (entry) =>
           isAvailableUserQuests({ ...entry.quest, ...entry }, progressedUser, true)
@@ -1055,15 +1084,15 @@ export const profileRouter = createTRPCRouter({
       const { trackers, consequences, notifications } = getNewTrackers(progressedUser, [
         { task: "user_level", value: newLevel },
       ]);
-      // Chunin+ ranks get 1 skill point per level from SKILL_POINT_MIN_LEVEL–MAX.
-      // The LEAST(..., MAX_SKILL_POINTS) in the SQL update caps the running total.
-      const isChunin = hasRequiredRank(user.rank, SKILL_TREE_REQUIRED_RANK);
-      const skillPointsGain =
-        isChunin &&
-        newLevel >= SKILL_POINT_MIN_LEVEL &&
-        newLevel <= SKILL_POINT_MAX_LEVEL
-          ? 1
-          : 0;
+      const skillPointsGain = hasRequiredRank(user.rank, SKILL_TREE_REQUIRED_RANK)
+        ? Math.min(
+            Math.max(0, MAX_SKILL_POINTS - user.skillPoints),
+            levels.filter(
+              (level) =>
+                level >= SKILL_POINT_MIN_LEVEL && level <= SKILL_POINT_MAX_LEVEL,
+            ).length,
+          )
+        : 0;
 
       const result = await claimUserSnapshot({
         client: ctx.drizzle,
@@ -1071,14 +1100,11 @@ export const profileRouter = createTRPCRouter({
         updatedAt: user.updatedAt,
         set: {
           level: newLevel,
-          maxHealth: calcHP(newLevel),
-          maxStamina: calcSP(newLevel),
-          maxChakra: calcCP(newLevel),
-          maxEnergy: calcEnergy(newLevel),
+          ...pools,
           questData: filterQuestTrackersForDbPersist(trackers, progressedUser),
           ...(skillPointsGain > 0
             ? {
-                skillPoints: sql`LEAST(${userData.skillPoints} + 1, ${MAX_SKILL_POINTS})`,
+                skillPoints: sql`${userData.skillPoints} + ${skillPointsGain}`,
               }
             : {}),
           ...(newLevel > SENSEI_MAX_STUDENT_LEVEL && user.senseiId
@@ -1088,36 +1114,38 @@ export const profileRouter = createTRPCRouter({
         where: [
           eq(userData.level, user.level),
           eq(userData.rank, user.rank),
+          eq(userData.experience, user.experience),
+          eq(userData.status, user.status),
+          ...(user.villageId
+            ? [eq(userData.villageId, user.villageId)]
+            : [isNull(userData.villageId)]),
           eq(userData.skillPoints, user.skillPoints),
         ],
       });
-      // A character recorded as its own recruiter earns no recruiter share of itself.
-      if (result.success && user.recruiterId && user.recruiterId !== ctx.userId) {
-        const amount = Math.floor(
-          boostPvpGain(
-            recruiterLevelReward(newLevel),
-            getPvpBoost(recruiter ?? {}, settings).totalPercent,
-          ),
+      if (!result.success) return errorResponse("Could not update level");
+      // Round and record each reward independently, but credit the recruiter once.
+      if (user.recruiterId && user.recruiterId !== ctx.userId) {
+        const boost = getPvpBoost(recruiter ?? {}, settings).totalPercent;
+        const rewards = levels.map((level) =>
+          Math.floor(boostPvpGain(recruiterLevelReward(level), boost)),
         );
         await Promise.all([
-          incrementUserBank(ctx.drizzle, amount, user.recruiterId),
+          incrementUserBank(
+            ctx.drizzle,
+            rewards.reduce((sum, amount) => sum + amount, 0),
+            user.recruiterId,
+          ),
           insertRecruitmentRewardsForLevelUp(
             ctx.drizzle,
             { recruiterId: user.recruiterId },
             ctx,
-            amount,
+            rewards,
           ),
         ]);
       }
-      // Return response
-      if (!result.success) return errorResponse("Could not update level");
-      const skillPointMessage =
-        skillPointsGain > 0 ? ` and gained ${skillPointsGain} skill point!` : "";
       Object.assign(progressedUser, {
-        maxHealth: calcHP(newLevel),
-        maxStamina: calcSP(newLevel),
-        maxChakra: calcCP(newLevel),
-        skillPoints: Math.min(user.skillPoints + skillPointsGain, MAX_SKILL_POINTS),
+        ...pools,
+        skillPoints: user.skillPoints + skillPointsGain,
         senseiId: newLevel > SENSEI_MAX_STUDENT_LEVEL ? null : user.senseiId,
         questData: trackers,
         updatedAt: result.claimedAt,
@@ -1138,7 +1166,8 @@ export const profileRouter = createTRPCRouter({
           ? getUserProgressionUpdate(progressedUser, publishedAchievementIds)
           : {}),
         success: true,
-        message: `You reached level ${newLevel}${skillPointMessage || "!"}`,
+        message: `You reached level ${newLevel}!`,
+        levelGain: getLevelGain(user, progressedUser),
       };
     }),
   // Get all information on logged in user

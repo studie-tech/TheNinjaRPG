@@ -4,7 +4,6 @@ import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import * as skillPoints from "@/hooks/useUnspentSkillPoints";
 import * as ContentBox from "@/layout/ContentBox";
-import * as LevelUpBtn from "@/layout/LevelUpBtn";
 import { Profile } from "@/layout/Profile";
 import * as QuestTeams from "@/layout/QuestTeams";
 import * as RewardChoice from "@/layout/RewardChoice";
@@ -78,7 +77,6 @@ beforeEach(() => {
       </section>
     ),
   );
-  vi.spyOn(LevelUpBtn, "default").mockImplementation(() => null);
   vi.spyOn(StrengthWeaknesses, "default").mockImplementation(() => (
     <section aria-label="User Stats" />
   ));

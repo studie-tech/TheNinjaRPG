@@ -53,6 +53,7 @@ import {
 
 export type PostFocus = {
   supportingCast?: VillageEncounter["briefing"]["supportingCast"];
+  escort?: VillageEncounter["steps"][number]["escort"];
   anchor: string;
   visit?: boolean;
   pendingProp?: VillagePost["prop"];
@@ -136,7 +137,10 @@ export const createWorldSectorPreview = async (options: {
     if (focusedPost) {
       const guest = visitors.get(focusedPost.anchor);
       if (guest) actors.push(guest);
-      if (!focusedPost.showDetail && focusedPost.supportingCast?.length) {
+      if (
+        !focusedPost.showDetail &&
+        (focusedPost.supportingCast?.length || focusedPost.escort?.role === "guest")
+      ) {
         const id = focusedPost.anchor;
         const key = storyActorKey(id === "officer" ? id : `post:${id}`);
         const lead = actors.find((a) => travelActorKey(a) === key);
@@ -147,6 +151,9 @@ export const createWorldSectorPreview = async (options: {
               key,
               { x: lead.longitude, y: lead.latitude },
               focusedPost.supportingCast,
+              false,
+              focusedPost.escort,
+              map.anchors,
             ) ?? [];
           actors.push(...guests);
           speaker = {
@@ -164,6 +171,11 @@ export const createWorldSectorPreview = async (options: {
         signal,
         sources: options.sources,
         point,
+        solid: (from, to) =>
+          !!sector &&
+          (sector.structures.blocksStep(from, to) ||
+            sector.scenery.trunks.blocksStep(from, to) ||
+            sector.walls.obstacle?.(from, to, sector.container.position) !== undefined),
         surface: (x, z, y) => Math.max(y, sector?.roads.heightAt(x, z) ?? y),
         map: () => data.map,
         near: (point, radius) => {
@@ -330,7 +342,7 @@ export const createWorldSectorPreview = async (options: {
     const yaw = Math.atan2(at.x - center.x, at.z - center.z);
     const size = small
       ? 1.5 * (site.detailScale ?? 1)
-      : focusedPost?.supportingCast?.length
+      : focusedPost?.supportingCast?.length || focusedPost?.escort?.role === "guest"
         ? 4
         : subject
           ? 3

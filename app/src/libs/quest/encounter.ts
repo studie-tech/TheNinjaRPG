@@ -1,5 +1,6 @@
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import type { Quest, UserData } from "@/drizzle/schema";
+import { oddQHexDistance } from "@/libs/hexgrid";
 import {
   getActiveObjective,
   hasUnclaimedPredecessorReward,
@@ -95,6 +96,41 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
   const arrival = returning ? scene.handIn : step;
   const pickup = postPickupSeconds(objective);
   const destination = goal(step.objectiveId);
+  // A defeated player resumes at the assigned post. Never replay a walk into
+  // an ambush or bring a companion out of cover on a combat retry.
+  const retry =
+    !returning &&
+    tracker.hasRetriedEncounter &&
+    (objective?.task === "defeat_opponents" ||
+      quest.content.objectives.some(
+        (o) => o.task === "reset_quest" && o.resetObjectiveId === step.objectiveId,
+      ));
+  const escort = !returning && !retry ? step.escort : undefined;
+  const departure = !returning ? step.walkFrom : undefined;
+  const battle = !returning && objective?.task === "defeat_opponents";
+  const from =
+    departure || battle
+      ? tracker.goals.find(
+          (g) => g.done && g.selectedNextObjectiveId === step.objectiveId,
+        )
+      : undefined;
+  const origin = from && scene.steps.find((s) => s.objectiveId === from.id);
+  const matches =
+    !departure ||
+    (!!from &&
+      origin?.anchor === departure.anchor &&
+      (!departure.maxHexes ||
+        (from.sector === destination?.sector &&
+          from.longitude !== undefined &&
+          from.latitude !== undefined &&
+          destination?.longitude !== undefined &&
+          destination.latitude !== undefined &&
+          oddQHexDistance(
+            from.longitude,
+            from.latitude,
+            destination.longitude,
+            destination.latitude,
+          ) <= departure.maxHexes)));
   const hasFieldBattles = quest.content.objectives.some(
     (o) => o.task === "defeat_opponents" && o.sectorType === "from_list",
   );
@@ -115,7 +151,16 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
     isFieldBattle:
       objective?.task === "defeat_opponents" && objective.sectorType === "from_list",
     label: arrival.label,
-    onFoot: !!arrival.onFoot || !!arrival.supportingCast?.some((actor) => actor.follow),
+    onFoot:
+      !retry &&
+      matches &&
+      (!!arrival.onFoot ||
+        !!escort ||
+        !!arrival.supportingCast?.some((actor) => actor.follow)),
+    escort,
+    // The driver stays with the load when the player draws off an attacker.
+    parkedCart:
+      battle && !escort && origin?.escort?.role === "cart" ? origin.anchor : undefined,
     supportingCast: arrival.supportingCast,
   };
 }

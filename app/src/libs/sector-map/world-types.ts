@@ -61,9 +61,20 @@ export interface GlobalMapData {
 export type NpcWalk = {
   /** Companion slot in the viewer's trail, while free movement replaces the timed walk. */
   follow?: number;
+  /** A local guide heads for this post and waits for the viewer to catch up. */
+  lead?: { destination: SectorPoint; cart: boolean };
   tiles: SectorPoint[];
   startAt: number;
   stepMs: number;
+  /** Stage a model ahead of a timed reveal without drawing its shadow or allowing taps. */
+  revealAt?: number;
+  /** A planted throw. All cues share the walk's absolute clock, including after a late model load. */
+  smokeCast?: {
+    target: SectorPoint;
+    startAt: number;
+    releaseAt: number;
+    impactAt: number;
+  };
   /** Which way the figure looks while it stands: south, towards the viewer, when left out. */
   facing?: CharacterDirection;
 };

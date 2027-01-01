@@ -91,9 +91,8 @@ export const OPENING_KINDS: Record<string, Exclude<StorySceneKind, "meeting">> =
  * Academy Trials, and the meetings of steps with a `mapScene`. The figures are added to what
  * the renderer reads, so no map logic meets them; `onStoryTap` runs what the control of a
  * tapped one does. `lines` hold the answers the speaker waits for, and `conversation` the
- * dialog talking to them opens. `target` is what the lesson points at. `flash` and `smoke`
- * count up when their overlay should play; a player who prefers reduced motion sees neither,
- * and the scene as it ends.
+ * dialog talking to them opens. `target` is what the lesson points at. Reduced motion
+ * starts at the end of the chase, ready for the player's response.
  */
 export const useStoryScene = (info: {
   userId?: string;
@@ -178,8 +177,6 @@ export const useStoryScene = (info: {
     missedChase: boolean;
   }>();
   const scene = staged?.key === sceneKey && staged?.map === map ? staged : undefined;
-  const [flash, setFlash] = useState(0);
-  const [smoke, setSmoke] = useState(0);
   const [spoken, setSpoken] = useState<StoryLineId[]>([]);
   const lemuRef = useRef<{ x: number; y: number } | undefined>(undefined);
   const infoRef = useRef({ ...info, mapScene });
@@ -291,13 +288,9 @@ export const useStoryScene = (info: {
     });
     if (plan.kind !== "ambush" || isReduced) return;
     if (infoRef.current.step) setPlaying(true);
-    setFlash((count) => count + 1);
-    const timers = [
-      setTimeout(() => setSmoke((count) => count + 1), plan.smokeAt),
-      setTimeout(() => setPlaying(false), plan.endsAt),
-    ];
+    const timer = setTimeout(() => setPlaying(false), plan.endsAt);
     return () => {
-      timers.forEach(clearTimeout);
+      clearTimeout(timer);
       setPlaying(false);
     };
   }, [kind, sceneKey, isStageable, map, sector, scenery, setPlaying, schoolX, schoolY]);
@@ -782,7 +775,6 @@ export const useStoryScene = (info: {
     isAttacking: !!fight?.isPending,
     // Keep the illustrated objective as a fallback if the pup could not load.
     ridge: scene?.plan.kind === "ridge" && art?.[CAST_AI_IDS.pup] ? marker : null,
-    marker,
     target,
     // Holding the camera also disables building doors. Unguided speech gets only the close-up.
     cameraFocus:
@@ -793,8 +785,6 @@ export const useStoryScene = (info: {
             ? (target ?? marker)
             : (target ?? (departed ? marker : speaking))
           : undefined,
-    flash: scene?.plan.kind === "ambush" && !scene.missedChase ? flash : 0,
-    smoke: scene?.plan.kind === "ambush" && !scene.missedChase ? smoke : 0,
   };
 };
 

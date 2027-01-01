@@ -46,7 +46,6 @@ import AvatarImage from "@/layout/Avatar";
 import Countdown, { setClockText } from "@/layout/Countdown";
 import { FighterEffects } from "@/layout/FighterEffects";
 import Image from "@/layout/Image";
-import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
 import { SleepToggle } from "@/layout/SleepStatus";
@@ -248,7 +247,7 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
   );
 };
 
-/** Experience toward the next level, the level-up action or Elite Jonin milestones. */
+/** Experience toward the next level, or Elite Jonin milestones. */
 export const ProfileLevel: React.FC<{
   compact?: boolean;
   onInspect?: () => void;
@@ -282,7 +281,6 @@ export const ProfileLevel: React.FC<{
         {MAX_PLAYER_LEVEL - MAX_EXPERIENCE_LEVEL}
       </Link>
     );
-  if (!compact && userData?.canLevelUp) return <LevelUpBtn />;
   return (
     <>
       {(showProgress || compact) && (
@@ -293,7 +291,7 @@ export const ProfileLevel: React.FC<{
           onInspect={onInspect}
           tooltip={
             userData?.canLevelUp
-              ? "Ready to level up in your player menu"
+              ? "Level earned"
               : userData?.rank === "ELITE JONIN"
                 ? "Elite Jonin milestones are available at the Academy"
                 : "Experience required for next level"

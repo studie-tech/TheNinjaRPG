@@ -66,6 +66,7 @@ export const controlShownQuestLocationInformation = (
         delete status.longitude;
         delete status.latitude;
       }
+      delete objective.journey;
       objective.latitude = 1337;
       objective.longitude = 1337;
       objective.sector = 1337;
@@ -153,6 +154,7 @@ export const publishedAchievementsOf = <T extends Quest>(catalogue: T[]) =>
 export const questHasOverworldObjectives = (quest: Quest) =>
   quest.content.objectives.some(
     (objective) =>
+      !!objective.journey ||
       "sector" in objective ||
       "longitude" in objective ||
       "latitude" in objective ||

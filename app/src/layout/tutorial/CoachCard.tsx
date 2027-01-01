@@ -3,8 +3,11 @@
 import { ChevronDown, CircleHelp, Loader2, MousePointerClick } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import { getSpotlightKeepRects } from "@/layout/tutorial/Spotlight";
 import { cn } from "@/libs/shadui";
+
+export type WorldLessonCue = "marker" | "hint" | { speaker: string; line: string };
 
 /**
  * A tutorial lesson card: an eyebrow and title, a step progress bar, scrolling text
@@ -38,7 +41,7 @@ export const CoachCard = ({
   title: string;
   /** Keep chapter details and exit controls in reach without covering the world. */
   compact?: "world" | "combat";
-  worldCue?: "marker" | "hint";
+  worldCue?: WorldLessonCue;
   eyebrow?: string;
   progress?: { position: number; total: number };
   /** The call to action, in the amber callout. */
@@ -101,7 +104,9 @@ export const CoachCard = ({
     return () => document.removeEventListener("pointerdown", fold, true);
   }, [canFold, foldKey, isFolded]);
   if (worldCue && !detailsOpen && !isBusy && !errorMessage) {
-    const hint = nudge?.text ?? (worldCue === "hint" ? action : undefined);
+    const guidance = !nudge && typeof worldCue === "object" ? worldCue : undefined;
+    const hint =
+      nudge?.text ?? guidance?.line ?? (worldCue === "hint" ? action : undefined);
     return (
       <button
         type="button"
@@ -116,7 +121,15 @@ export const CoachCard = ({
         )}
       >
         <CircleHelp className="size-6 shrink-0" aria-hidden="true" />
-        <span className={hint ? undefined : "sr-only"}>{hint || action || title}</span>
+        <span className={hint ? undefined : "sr-only"}>
+          {guidance && (
+            <>
+              <DialogueVoice layer="lesson" line={guidance.line} delayMs={300} />
+              <strong className="text-amber-200">{guidance.speaker} · </strong>
+            </>
+          )}
+          {hint || action || title}
+        </span>
       </button>
     );
   }

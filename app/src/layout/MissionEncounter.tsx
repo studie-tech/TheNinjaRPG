@@ -95,6 +95,7 @@ export function MissionEncounter(props: Props) {
     [map, progress, quest],
   );
   const meeting = field?.meeting;
+  const companions = props.companions;
   const cast = useMemo(() => {
     if (!staged) return;
     const { actors, visitors, landmarks } = villageCast(staged, hall, covered);
@@ -124,7 +125,7 @@ export function MissionEncounter(props: Props) {
         users: SectorUser[],
         revision: number,
         stops?: string[],
-        guests?: SectorUser[],
+        guests: SectorUser[] | undefined = companions,
       ) => {
         if (
           last !== users ||
@@ -149,7 +150,7 @@ export function MissionEncounter(props: Props) {
         return merged;
       },
     };
-  }, [staged, hall, covered, meeting]);
+  }, [staged, hall, covered, meeting, companions]);
   useLayoutEffect(() => {
     if (!cast) return;
     const greet = (id: string) => {
@@ -290,6 +291,16 @@ function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisi
     });
   }, [finished, visit, setStage, pulseDock, update, openQuest]);
   if (finished) return null;
+  if (visit.walking)
+    return (
+      <ResidentWalk
+        {...props}
+        visit={visit}
+        anchor={anchor}
+        story={greeting.story}
+        pending={greeting.pending}
+      />
+    );
   const contact = anchor?.post?.pyramid;
   if (
     contact &&
@@ -302,6 +313,93 @@ function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisi
     return <TowerConversation {...props} contact={contact} greeting={greeting} />;
   return <MissionDialogue {...props} greeting={greeting} />;
 }
+
+/** Ending visits are optional. A cancelled walk leaves the earned story in the logbook. */
+function ResidentWalk({
+  sector,
+  moving,
+  lookAt,
+  updateFrame,
+  visit,
+  anchor,
+  story,
+  pending,
+}: Props & {
+  visit: ResidentVisit;
+  anchor?: NormalizedSectorMap["anchors"][number];
+  story: ReturnType<typeof useResidentStories>["story"];
+  pending: boolean;
+}) {
+  const setStage = useSetAtom(missionEncounterAtom);
+  const { data: user } = useRequiredUserDataSelector((u) => ({
+    sector: u.sector,
+    x: u.longitude,
+    y: u.latitude,
+  }));
+  const here = user?.sector === sector && user.x === anchor?.x && user.y === anchor?.y;
+  const party =
+    story && "supportingCast" in story.dialogue
+      ? story.dialogue.supportingCast
+      : undefined;
+  const active = !!story && !!anchor && user?.sector === sector;
+  useLayoutEffect(() => {
+    if (!active || !anchor || !user) return;
+    updateFrame({
+      dialogue: {
+        trail: { sector, longitude: anchor.x, latitude: anchor.y },
+        guests: dialogueGuests(
+          sector,
+          storyActorKey(`post:${visit.post}`),
+          user,
+          party,
+          true,
+        ),
+        tap: (id) => {
+          if (id !== storyPlacementId(`post:${visit.post}`)) return false;
+          lookAt?.();
+          return true;
+        },
+      },
+    });
+    return () => updateFrame({ dialogue: undefined });
+  }, [active, anchor, sector, visit.post, party, updateFrame]);
+  useEffect(() => {
+    if (!active && pending) return;
+    if (!active || here) {
+      const id = setInterval(() => {
+        if (moving()) return;
+        clearInterval(id);
+        setStage((stage) =>
+          stage === visit ? (active ? { ...visit, walking: undefined } : null) : stage,
+        );
+      }, 100);
+      return () => clearInterval(id);
+    }
+  }, [active, pending, here, moving, setStage, visit]);
+  if (!active || here) return null;
+  return (
+    <div data-map-hud="" className={promptClass}>
+      <button
+        type="button"
+        className="flex min-h-11 items-center gap-2"
+        onClick={() => lookAt?.()}
+      >
+        <MapPin size={15} aria-hidden /> {story.label}
+      </button>
+      <button
+        type="button"
+        aria-label="Leave walk"
+        className="min-h-11 min-w-11"
+        onClick={() => setStage(null)}
+      >
+        <X size={15} className="mx-auto" />
+      </button>
+    </div>
+  );
+}
+
+const promptClass =
+  "mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 scroll-mb-4 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800";
 
 /** Entry stays optional. The arena owns confirmations for team, isolated and paid climbs. */
 function TowerConversation({
@@ -892,6 +990,12 @@ function MissionDialogue({
       ? target
       : undefined;
   const party = route?.supportingCast;
+  const escort =
+    stage === "followUp"
+      ? previous?.escort
+      : working || (trail && destination)
+        ? route?.escort
+        : undefined;
   const visitKey = step && storyActorKey(`post:${step.anchor}`);
   useLayoutEffect(() => {
     // A temporary resident can receive a hand-in after the work prop has gone.
@@ -902,6 +1006,18 @@ function MissionDialogue({
           ? step?.anchor
           : undefined;
     const stops = stop ? [stop] : [];
+    const parked =
+      stage !== "followUp" && stop && route?.parkedCart && !anchor?.post?.propOnVisit
+        ? route.parkedCart
+        : undefined;
+    if (parked) stops.push(parked);
+    // A visitor who becomes the next speaker cannot also wait at the far post.
+    // Mount the stationary figure and its prop only after the walking actor retires.
+    if (trail && escort && destination) {
+      const source = anchors.find((a) => a.key === escort.from)?.post;
+      const visitor = postResident(source, anchors);
+      if (visitor && visitor === resident) stops.length = 0;
+    }
     // Keep distinct contacts visible together, but a traveling speaker can only be at one post.
     if (speaker && speaker !== stop && (briefing || !route?.underway)) {
       const source = (key: string) =>
@@ -917,6 +1033,9 @@ function MissionDialogue({
             { x: user.longitude, y: user.latitude },
             party,
             true,
+            escort,
+            anchors,
+            destination ?? undefined,
           )
         : talking && !showDetail && speakerKey && (resident || npc)
           ? dialogueGuests(
@@ -926,13 +1045,19 @@ function MissionDialogue({
                 ? { x: npc.longitude, y: npc.latitude }
                 : (anchor ?? { x: hall?.longitude ?? 0, y: hall?.latitude ?? 0 }),
               supportingCast,
+              false,
+              escort,
+              anchors,
             )
           : undefined;
     const dialogue: MissionFrame["dialogue"] = {
       trail,
       guests,
       stops,
-      visit: returning && stage !== "followUp" ? undefined : stops[0],
+      visit:
+        (returning && stage !== "followUp") || (trail && escort?.role === "cart")
+          ? undefined
+          : (parked ?? stops[0]),
       speaker:
         talking && speakerKey
           ? {
@@ -969,6 +1094,7 @@ function MissionDialogue({
     speakerKey,
     supportingCast,
     party,
+    escort,
     trail,
     visitKey,
     sector,
@@ -989,6 +1115,7 @@ function MissionDialogue({
     showDetail,
     speaker,
     route?.underway,
+    route?.parkedCart,
     briefing,
     destination?.x,
     destination?.y,
@@ -1032,7 +1159,7 @@ function MissionDialogue({
         title={trail ? "Look toward the objective" : undefined}
         disabled={disabled}
         ref={world || stage ? undefined : revealConversation}
-        className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 scroll-mb-4 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
+        className={promptClass}
         onClick={canBrief ? () => selectMission(quest?.id, "briefing") : go}
       >
         <MapPin size={15} className="shrink-0" />
@@ -1427,7 +1554,7 @@ export type MissionFrame = {
     ) => { users: SectorUser[]; residents: SectorUser[] };
   };
   dialogue?: {
-    trail?: ObjectiveTrackerType;
+    trail?: Pick<ObjectiveTrackerType, "sector" | "longitude" | "latitude">;
     visit?: string;
     stops?: string[];
     guests?: SectorUser[];
@@ -1436,6 +1563,7 @@ export type MissionFrame = {
   };
 };
 type Props = {
+  companions?: SectorUser[];
   active: boolean;
   quest?: Quest;
   field?: NonNullable<ReturnType<typeof stageFieldVisit>>["story"];

@@ -234,6 +234,45 @@ export const splitAchievementProgress = <
   return { userQuests, achievementProgress };
 };
 
+/** Report confirmed capacity changes even if the quest state requires a fresh profile.
+ * The loaded energy limit already includes gear and skill effects. */
+export const getLevelGain = (
+  before: Pick<
+    UserData,
+    "level" | "skillPoints" | "maxHealth" | "maxStamina" | "maxChakra" | "maxEnergy"
+  >,
+  after: Parameters<typeof getUserProgressionUpdate>[0],
+) => {
+  const maxEnergy = calcMaxEnergy(after);
+  return {
+    from: before.level,
+    to: after.level,
+    skillPoints: after.skillPoints - before.skillPoints,
+    pools: [
+      {
+        label: "Health" as const,
+        maximum: after.maxHealth,
+        gain: after.maxHealth - before.maxHealth,
+      },
+      {
+        label: "Chakra" as const,
+        maximum: after.maxChakra,
+        gain: after.maxChakra - before.maxChakra,
+      },
+      {
+        label: "Stamina" as const,
+        maximum: after.maxStamina,
+        gain: after.maxStamina - before.maxStamina,
+      },
+      {
+        label: "Energy" as const,
+        maximum: maxEnergy,
+        gain: maxEnergy - before.maxEnergy,
+      },
+    ],
+  };
+};
+
 /** Project confirmed progression while keeping hidden quest targets and catalogue definitions private. */
 export const getUserProgressionUpdate = (
   user: NonNullable<Awaited<ReturnType<typeof fetchUpdatedUser>>["user"]>,

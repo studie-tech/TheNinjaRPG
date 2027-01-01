@@ -75,23 +75,16 @@ const PUP_STEP_MS = 190;
 const COURIER_STEP_MS = 200;
 const FLIGHT_STEP_MS = 180;
 const LEMU_STEP_MS = 260;
-/** Lemu speaks up once the flash has swelled. */
+/** Let the camera settle before Lemu speaks. */
 const WARNING_AT = 400;
 /** The pup yelps while it crosses in front of the player. */
 const YELP_FROM = 1000;
 const YELP_UNTIL = 3200;
-/** The flash comes first; then the pup, and the masked figure close behind. */
+/** The pup runs into view first, the masked figure close behind. */
 const PUP_STARTS_AT = 500;
 const COURIER_STARTS_AT = 1100;
-/** The masked figure calls its order as it comes to a stop. */
-const ORDER_LEAD_MS = 600;
-/**
- * The masked figure stops for one breath to raise the double, and runs once the double
- * stands in the smoke.
- */
-const COURIER_PAUSE_MS = 900;
-const SMOKE_DELAY_MS = 350;
-const DOUBLE_DELAY_MS = 600;
+const WINDUP_MS = 600;
+const THROW_MS = 240;
 /** Tiles from the player that the chase comes from and leaves to, past the map's edge of view. */
 const CHASE_TILES = 11;
 
@@ -307,28 +300,35 @@ export const planStoryScene = (info: {
     startAt: startAt + (lane ? 660 : PUP_STARTS_AT),
     stepMs: lane ? 540 : PUP_STEP_MS,
   };
+  // Pass the summoning tile, plant, then throw back towards the player.
   const courierWalk = {
-    tiles: arrival,
+    tiles: arrival.concat(flight.slice(1, 2)),
     startAt: startAt + (lane ? 950 : COURIER_STARTS_AT),
     stepMs: lane ? 490 : COURIER_STEP_MS,
   };
-  // On short paths the courier holds position through Lemu’s 2.7s warning.
-  const reached = Math.max(
-    WARNING_AT + 3100 + ORDER_LEAD_MS,
-    courierWalk.startAt - startAt + (arrival.length - 1) * courierWalk.stepMs,
+  const orderAt = Math.max(
+    WARNING_AT + 3100,
+    courierWalk.startAt - startAt + arrival.length * courierWalk.stepMs,
   );
-  // The double is the player's to strike from the moment it stands on the map.
-  const doubleAt = reached + DOUBLE_DELAY_MS;
-  const leaves = lane ? reached + SMOKE_DELAY_MS : reached + COURIER_PAUSE_MS;
+  const smokeAt = orderAt + WINDUP_MS + THROW_MS;
+  const smokeCast = {
+    target: double,
+    startAt: startAt + orderAt,
+    releaseAt: startAt + orderAt + WINDUP_MS,
+    impactAt: startAt + smokeAt,
+  };
+  // The courier is already turning away when the smoke parts around the target.
+  const leaves = smokeAt + 70;
+  const doubleAt = smokeAt + 300;
   const fleeStep = lane ? courierWalk.stepMs : FLIGHT_STEP_MS;
-  const flightEnds = leaves + (flight.length - 1) * fleeStep;
+  const flightEnds = leaves + (flight.length - 2) * fleeStep;
   const lemuPath =
     previousLemu && reach.has(key(previousLemu))
       ? pathTo(walkFrom(previousLemu, isOpen, CHASE_TILES), lemu)
       : [];
   return {
     kind,
-    crossing: lane ? { ...pupWalk, tiles: approach } : undefined,
+    crossing: lane ? { ...pupWalk, tiles: approach, smokeCast } : undefined,
     cast: [
       {
         role: "lemu",
@@ -344,34 +344,40 @@ export const planStoryScene = (info: {
         until: pupWalk.startAt - startAt + (pupPath.length - 1) * pupWalk.stepMs,
         walk: pupWalk,
       },
-      { role: "courier", from: 0, until: leaves, walk: courierWalk },
+      { role: "courier", from: 0, until: leaves, walk: { ...courierWalk, smokeCast } },
       {
         role: "courier",
         from: leaves,
         until: flightEnds,
-        walk: { tiles: flight, startAt: startAt + leaves, stepMs: fleeStep },
+        walk: {
+          tiles: flight.slice(1),
+          smokeCast,
+          startAt: startAt + leaves,
+          stepMs: fleeStep,
+        },
       },
       {
         role: "double",
-        from: doubleAt,
+        // Load alongside the wind-up so the double can emerge through the smoke.
+        from: orderAt,
         until: Number.POSITIVE_INFINITY,
-        walk: still(double),
+        walk: { ...still(double), revealAt: startAt + doubleAt },
       },
     ],
     // The hunter's order hands over to Lemu's call to strike as the double appears.
     lines: [
-      says("lemu", "warning", WARNING_AT, reached - ORDER_LEAD_MS),
+      says("lemu", "warning", WARNING_AT, orderAt),
       says(
         "pup",
         "yelp",
         lane ? 1350 : PUP_STARTS_AT + YELP_FROM,
-        Math.min(reached - ORDER_LEAD_MS, PUP_STARTS_AT + YELP_UNTIL),
+        Math.min(orderAt, PUP_STARTS_AT + YELP_UNTIL),
       ),
-      says("courier", "order", reached - ORDER_LEAD_MS, doubleAt),
+      says("courier", "order", orderAt, doubleAt),
       says("lemu", "challenge", doubleAt),
     ],
     marker: double,
-    smokeAt: reached + SMOKE_DELAY_MS,
+    smokeAt,
     endsAt: doubleAt,
   };
 };

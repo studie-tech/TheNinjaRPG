@@ -25,6 +25,7 @@ import { isFirstPartyMediaUrl } from "@/utils/image";
 import { stripHtmlPreview } from "@/utils/string";
 import {
   briefingAnchor,
+  departurePosts,
   encounterProblem,
   encounterSectorProblem,
   fieldBattles,
@@ -90,6 +91,7 @@ export function VillageEncounterEditor({
   const [tab, setTab] = useState("briefing");
   const [question, setQuestion] = useState<number>();
   const secondsId = useId();
+  const distanceId = useId();
   const [locationId, chooseLocation] = useState("");
   const fields = fieldBattles(objectives);
   const sectors = [...new Set(fields.flatMap((f) => f.sectors))].filter(
@@ -644,10 +646,124 @@ export function VillageEncounterEditor({
                 />
               </label>
             )}
+            {step && !patrol && (
+              <fieldset>
+                <label>
+                  Walking visitor
+                  <select
+                    className={field}
+                    value={step.escort?.from ?? ""}
+                    onChange={(e) =>
+                      update({
+                        escort: e.target.value
+                          ? { from: e.target.value, role: step.escort?.role ?? "guest" }
+                          : undefined,
+                        walkFrom: undefined,
+                      })
+                    }
+                  >
+                    <option value="">None</option>
+                    {anchors.map((a) => {
+                      const person = postResident(a.post, anchors);
+                      return (
+                        person?.onVisit &&
+                        homeSteps.some((s) => s.anchor === a.key) && (
+                          <option key={a.key} value={a.key}>
+                            {person.name} · {a.key}
+                          </option>
+                        )
+                      );
+                    })}
+                  </select>
+                </label>
+                {step.escort && (
+                  <label>
+                    Visitor’s role
+                    <select
+                      className={field}
+                      value={step.escort.role}
+                      onChange={(e) => {
+                        if (step.escort)
+                          update({
+                            escort: {
+                              from: step.escort.from,
+                              role: e.target.value as typeof step.escort.role,
+                            },
+                          });
+                      }}
+                    >
+                      <option value="guest">Follow and stay beside the speaker</option>
+                      <option value="approach">
+                        Follow until the conversation begins
+                      </option>
+                      <option value="lead">Lead the way to this post</option>
+                      <option value="cart">Pull a cart to this post</option>
+                    </select>
+                  </label>
+                )}
+                {step.onFoot &&
+                  !step.escort &&
+                  !step.supportingCast?.some((actor) => actor.follow) && (
+                    <>
+                      <label>
+                        Walk only from
+                        <select
+                          className={field}
+                          value={step.walkFrom?.anchor ?? ""}
+                          onChange={(e) =>
+                            update({
+                              walkFrom: e.target.value
+                                ? { anchor: e.target.value }
+                                : undefined,
+                            })
+                          }
+                        >
+                          <option value="">Any departure</option>
+                          {[
+                            ...departurePosts(homeSteps, objectives, step.objectiveId),
+                          ].map((key) => (
+                            <option key={key} value={key}>
+                              {key}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {step.walkFrom && (
+                        <label htmlFor={distanceId}>
+                          Maximum distance in hexes (0 for any distance)
+                          <NumberInput
+                            id={distanceId}
+                            className={field}
+                            min={0}
+                            value={step.walkFrom.maxHexes ?? 0}
+                            onValueChange={(value) => {
+                              if (step.walkFrom)
+                                update({
+                                  walkFrom: {
+                                    anchor: step.walkFrom.anchor,
+                                    maxHexes: value || undefined,
+                                  },
+                                });
+                            }}
+                          />
+                        </label>
+                      )}
+                    </>
+                  )}
+              </fieldset>
+            )}
             <ConversationQuestions
               dialogue={dialogue}
               arrival={step ?? (returning ? scene.handIn : undefined)}
-              update={update}
+              visitor={!!step?.escort}
+              update={(patch) =>
+                update(
+                  ("onFoot" in patch && !patch.onFoot) ||
+                    patch.supportingCast?.some((a) => a.follow)
+                    ? { ...patch, walkFrom: undefined }
+                    : patch,
+                )
+              }
               prop={prop}
               setQuestion={step ? setQuestion : undefined}
             />
@@ -667,6 +783,7 @@ export function VillageEncounterEditor({
               <PostPreview
                 sector={location.sector}
                 focus={focus ?? "officer"}
+                escort={step?.escort}
                 supportingCast={dialogue.supportingCast}
                 pendingProp={pendingProp}
                 visit={!!step}
@@ -794,6 +911,7 @@ function ResidentOptions({
 /** Mount the shared interactive map only on request. Typing dialogue keeps its camera and assets. */
 function PostPreview({
   supportingCast,
+  escort,
   sector,
   focus,
   pendingProp,
@@ -803,6 +921,7 @@ function PostPreview({
   sector: number;
   focus: string;
   supportingCast?: VillageEncounter["briefing"]["supportingCast"];
+  escort?: VillageEncounter["steps"][number]["escort"];
   pendingProp?: VillagePost["prop"];
   visit: boolean;
   showDetail: boolean;
@@ -816,8 +935,8 @@ function PostPreview({
   const center = data?.sectors.find((s) => s.sector === sector);
   const map = useMemo(() => center && unpackSectorMap(center.map), [center]);
   const focusPost = useMemo(
-    () => ({ anchor: focus, pendingProp, visit, showDetail, supportingCast }),
-    [focus, pendingProp, visit, showDetail, supportingCast],
+    () => ({ anchor: focus, pendingProp, visit, showDetail, supportingCast, escort }),
+    [focus, pendingProp, visit, showDetail, supportingCast, escort],
   );
   const decorationAssets = useMemo(() => mergeDecorationAssets(assets ?? []), [assets]);
   const terrainRegistry = useMemo(() => mergeTerrainSpecs(terrains ?? []), [terrains]);
@@ -841,12 +960,14 @@ function PostPreview({
 function ConversationQuestions({
   dialogue,
   arrival,
+  visitor,
   update,
   prop,
   setQuestion,
 }: {
   dialogue: Pick<VillageEncounter["handIn"], "questions" | "supportingCast">;
-  arrival?: VillageEncounter["handIn"];
+  arrival?: Pick<VillageEncounter["handIn"], "onFoot">;
+  visitor?: boolean;
   update: (
     patch: Partial<typeof dialogue & Pick<VillageEncounter["handIn"], "onFoot">>,
   ) => void;
@@ -854,7 +975,8 @@ function ConversationQuestions({
   setQuestion?: (index?: number) => void;
 }) {
   const guests = dialogue.supportingCast ?? [];
-  const escorted = guests.some((guest) => guest.follow);
+  const escorted = visitor || guests.some((guest) => guest.follow);
+  const capacity = visitor ? 1 : 2;
   const editGuest = (index: number, patch: Partial<(typeof guests)[number]>) =>
     update({
       supportingCast: guests.map((actor, i) =>
@@ -887,7 +1009,7 @@ function ConversationQuestions({
       )}
       <details className="mb-2 rounded border p-2" open={guests.length > 0}>
         <summary className="cursor-pointer font-semibold">
-          Supporting cast ({guests.length}/2)
+          Supporting cast ({guests.length}/{capacity})
         </summary>
         <p className="text-muted-foreground text-sm">
           These characters stand beside the speaker during this conversation. The
@@ -983,7 +1105,7 @@ function ConversationQuestions({
             </Button>
           </div>
         ))}
-        {guests.length < 2 && (
+        {guests.length < capacity && (
           <Button
             type="button"
             className="mt-2"
@@ -1354,7 +1476,11 @@ export function PostDialogueEditor({
                       onChange={(e) => update({ line: e.target.value })}
                     />
                   </label>
-                  <ConversationQuestions dialogue={dialogue} update={update} />
+                  <ConversationQuestions
+                    dialogue={dialogue}
+                    arrival={ending ? (scene.ending ?? {}) : undefined}
+                    update={update}
+                  />
                 </>
               )
             )}

@@ -1229,18 +1229,19 @@ export const createChaseCamera = (
         const heading = Math.atan2(start.x - landmark.x, start.z - landmark.z);
         const progress = site.progress ?? 0;
         face.copy(landmark).lerp(start, (1 - progress) * (aspect < 1 ? 0.96 : 0.8));
-        face.y += 0.64;
+        face.y += 0.64 + Math.max(0, progress - 1);
         if (start !== crossingStart || aspect !== crossingAspect) {
           crossingStart = start;
           crossingAspect = aspect;
           let best = -1;
-          const angle = aspect < 1 ? 0.67 : 1.22;
+          const angle = aspect < 1 ? 0.7 : 1.4;
+          const radius = Math.max(5.8, Math.min(8.5, 3.5 / aspect));
           for (const turn of [angle, -angle, 0.28, -0.28, 0]) {
             eye
-              .setFromCylindricalCoords(5.8, heading + Math.PI + turn, 2.4)
+              .setFromCylindricalCoords(radius, heading + Math.PI + turn, 2.4)
               .add(landmark);
             let clear = 1;
-            for (const t of [0, 0.33, 0.67, 1]) {
+            for (const t of [-0.5, 0, 0.33, 0.67, 1]) {
               probe.copy(landmark).lerp(start, t);
               probe.y += 0.6;
               clear = Math.min(clear, cameraLimit?.(probe, eye, true) ?? 1);

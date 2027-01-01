@@ -224,12 +224,17 @@ html[data-game-layout="sector"] {
     margin-bottom: var(--sector-chat-space);
   }
 }
+/* The tutorial dock is portalled outside the game and shares the caption row. */
+body:has([data-travel-minimap="expanded"]) {
+  --sector-caption-width: 128px;
+  & [data-world-lesson] {
+    max-width: min(24rem, calc(100vw - var(--sector-caption-width) - 3rem));
+  }
+}
 .sector-game:has([data-travel-minimap]) {
   --sector-minimap-size: clamp(106px, 18vmin, 164px);
   --sector-map-inset: 1rem;
   --sector-map-bottom: calc(env(safe-area-inset-bottom) + var(--sector-map-inset));
-  /* The sector, objective and time can span more than a small dial. */
-  --sector-caption-width: 128px;
   --sector-controls-right: calc(
     max(var(--sector-minimap-size) + 12px, var(--sector-caption-width)) +
     2 *

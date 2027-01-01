@@ -23,6 +23,127 @@ const quest = (patch: object) => ({
 const messages = (input: object) =>
   QuestValidator.safeParse(input).error?.issues.map((issue) => issue.message) ?? [];
 
+describe("objective walking routes", () => {
+  const route = { label: "Follow the convoy." };
+  const meeting = { longitude: 3, latitude: 0, label: "Meet the guide." };
+  const destination = { longitude: 6, latitude: 4 };
+  const escort = {
+    name: "Guide",
+    gender: "Female",
+    clothing: { top: "blue", trousers: "gray", footwear: "brown" },
+  };
+  const mission = (patch: object) =>
+    quest({
+      questType: "story",
+      content: {
+        objectives: [
+          { id: "travel", task: "move_to_location", journey: route, ...patch },
+        ],
+        reward: {},
+      },
+    });
+
+  it("allows a solo marker and a local meeting point with a leader", () => {
+    expect(messages(mission({}))).toEqual([]);
+    expect(
+      messages(
+        mission({
+          journey: {
+            ...route,
+            via: meeting,
+            companions: [{ ...escort, lead: true, cart: true }],
+          },
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("trims meeting actions and accepts the full forty-character label", () => {
+    for (const action of ["A", "Play the supper flute", "a".repeat(40)]) {
+      const { content } = QuestValidator.parse(
+        mission({ journey: { ...route, via: { ...meeting, action: ` ${action} ` } } }),
+      );
+      expect(content.objectives[0]?.journey?.via?.action).toBe(action);
+    }
+  });
+
+  it.each(["", "   ", "a".repeat(41)])(
+    "rejects an invalid meeting action %p",
+    (action) => {
+      const result = QuestValidator.safeParse(
+        mission({ journey: { ...route, via: { ...meeting, action } } }),
+      );
+      expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
+        "content.objectives.0.journey.via.action",
+      ]);
+    },
+  );
+
+  it.each(["dialog", "minutes_passed"])(
+    "requires a destination only when guiding an unbound %s",
+    (task) => {
+      expect(messages(mission({ task, journey: undefined }))).toEqual([]);
+      expect(messages(mission({ task }))).toContain(
+        "Set a destination for this walking route.",
+      );
+      expect(messages(mission({ task, journey: { ...route, destination } }))).toEqual(
+        [],
+      );
+    },
+  );
+
+  it.each([
+    { task: "move_to_location" },
+    { task: "collect_item" },
+    { task: "defeat_opponents", opponentAIs: [{ ids: ["opponent"] }] },
+    { task: "dialog", overworldPlacementId: "speaker" },
+  ])("keeps an existing destination authoritative for %p", (patch) => {
+    expect(messages(mission(patch))).toEqual([]);
+    const result = QuestValidator.safeParse(
+      mission({ ...patch, journey: { ...route, destination } }),
+    );
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
+      "content.objectives.0.journey.destination",
+    ]);
+  });
+
+  it.each([
+    { task: "pvp_kills" },
+    { hideLocation: true },
+    {
+      task: "defeat_opponents",
+      battleResultOnly: true,
+      opponentAIs: [{ ids: ["opponent"] }],
+    },
+  ])("rejects a route on an objective without a visible marker %p", (patch) => {
+    const result = QuestValidator.safeParse(mission(patch));
+    expect(
+      result.error?.issues.some(
+        (issue) => issue.path.join(".") === "content.objectives.0.journey",
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    { companions: [escort, escort] },
+    {
+      companions: [
+        { ...escort, lead: true },
+        { ...escort, name: "Scout", lead: true },
+      ],
+    },
+    { companions: [{ ...escort, cart: true }] },
+    {
+      via: { sector: 1, longitude: 10, latitude: 11, label: "Meet here." },
+      destination: { sector: 2, longitude: 6, latitude: 4 },
+    },
+  ])("rejects incompatible companions and meeting points %p", (patch) => {
+    expect(
+      QuestValidator.safeParse(mission({ journey: { ...route, ...patch } })).success,
+    ).toBe(false);
+  });
+});
+
 describe("daily quest objectives", () => {
   const COUNT_MESSAGE = "Daily quests must have between 3 and 7 objectives";
   const daily = (count: number, questType = "daily") =>

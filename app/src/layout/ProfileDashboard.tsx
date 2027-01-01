@@ -53,7 +53,6 @@ import { useSectorVillage } from "@/hooks/useSectorVillage";
 import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
-import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { LogbookActive } from "@/layout/Logbook";
@@ -816,7 +815,6 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
                   </div>
                 </div>
               </div>
-              <LevelUpBtn id="tutorial-level-up-dashboard" />
               {isMilestoneProgression && (
                 <Link href="/academy" className="mt-2 inline-block text-sm underline">
                   View milestones at the academy

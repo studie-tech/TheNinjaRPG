@@ -969,15 +969,17 @@ export const insertRecruitmentRewardsForLevelUp = (
   client: Pick<DrizzleClient, "insert">,
   user: { recruiterId: string },
   ctx: { userId: string },
-  amount: number,
+  amounts: number[],
 ) =>
-  client.insert(recruitmentRewards).values({
-    id: nanoid(),
-    userId: user.recruiterId,
-    recruitedUserId: ctx.userId,
-    amount: amount,
-    type: "MONEY",
-  });
+  client.insert(recruitmentRewards).values(
+    amounts.map((amount) => ({
+      id: nanoid(),
+      userId: user.recruiterId,
+      recruitedUserId: ctx.userId,
+      amount,
+      type: "MONEY" as const,
+    })),
+  );
 
 /**
  * Build the `questParty` listing of the caller's invitations for `getUser`, with the

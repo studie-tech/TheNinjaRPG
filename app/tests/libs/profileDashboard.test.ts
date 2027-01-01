@@ -823,13 +823,13 @@ describe("dashboard level guidance", () => {
       reason: expect.stringContaining("academy"),
     });
   });
-  it("distinguishes insufficient XP from a level ready to claim", () => {
+  it("distinguishes insufficient XP from an earned level", () => {
     expect(
       dashboardLevelProgress({ rank: "STUDENT", level: 1, experience: 0 }),
     ).toMatchObject({ label: expect.stringContaining("XP to go"), reason: null });
     expect(
       dashboardLevelProgress({ rank: "STUDENT", level: 1, experience: 1e9 }),
-    ).toEqual({ label: "Ready to level up", reason: null });
+    ).toEqual({ label: "Level earned", reason: null });
   });
 });
 

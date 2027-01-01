@@ -56,15 +56,7 @@ export const getTutorialWay = (info: {
         isInGameMenu: true,
         href: path,
       };
-    return pathname === "/profile"
-      ? {
-          elementIds: ["tutorial-level-up-btn", "tutorial-level-up-dashboard"],
-          action: "Tap Level up!",
-          lead: "You have earned a level, and your profile says so.",
-          isInGameMenu: false,
-          href: path,
-        }
-      : menuWay("profile", "Profile", "You have earned a level. Let's take it.");
+    return undefined;
   }
   const building: (typeof BUILDINGS)[string] =
     path === "/missionhall" && info.isOutlaw

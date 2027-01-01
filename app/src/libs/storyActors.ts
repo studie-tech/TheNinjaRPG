@@ -84,6 +84,18 @@ export const companionWalk = (at: StoryActor["at"], follow: number): NpcWalk => 
   follow,
 });
 
+/** A guide takes the walkable route ahead of the player, with space for an optional cart. */
+export const leaderWalk = (
+  at: StoryActor["at"],
+  destination: StoryActor["at"],
+  cart = false,
+): NpcWalk => ({
+  tiles: [at],
+  startAt: 0,
+  stepMs: 1,
+  lead: { destination, cart },
+});
+
 /** Where an actor on a walk stands at `now`, between two of its tiles. */
 export const npcWalkPose = (walk: NpcWalk, now: number) => {
   const last = walk.tiles.length - 1;

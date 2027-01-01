@@ -1,4 +1,4 @@
-import { Box3, type Camera, Frustum, type Group, Matrix4, Vector3 } from "three";
+import { Box3, type Camera, Frustum, Group, Matrix4, Vector3 } from "three";
 import type { FoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import {
   createStreetBatch,
@@ -4821,7 +4821,53 @@ const parcel = (
   }
 };
 
-const handcart = (face: Face, fabric: RGB, tipped: boolean) => {
+/** Pull the same loaded cart seen at the posts, pivoting both wheels about the axle. */
+export function createMovingCart(parent: Group) {
+  const root = new Group();
+  const bed = new Group();
+  const axle = new Group();
+  const radius = 0.252;
+  const body = createStreetBatch(bed, "cart-bed");
+  const wheels = createStreetBatch(axle, "cart-wheels");
+  const centre = new Matrix4().makeTranslation(0.3, -radius, 0);
+  body.add(
+    centre,
+    () => true,
+    (frame) => {
+      wheels.add(
+        centre,
+        () => true,
+        (rim) => {
+          handcart(
+            frame(0, 1, 0, canvas.sand),
+            canvas.sand,
+            false,
+            rim(0, 1, 0, canvas.sand),
+          );
+        },
+      );
+    },
+  );
+  body.prepare();
+  wheels.prepare();
+  bed.rotation.z = 0.43;
+  root.add(bed, axle);
+  parent.add(root);
+  return {
+    move: (yaw: number, distance: number, rise: number) => {
+      root.rotation.y = yaw - Math.PI / 2;
+      root.position.set(-Math.sin(yaw) * 1.12, radius + rise, -Math.cos(yaw) * 1.12);
+      axle.rotation.z -= distance / radius;
+    },
+    dispose: () => {
+      body.dispose();
+      wheels.dispose();
+      root.removeFromParent();
+    },
+  };
+}
+
+const handcart = (face: Face, fabric: RGB, tipped: boolean, wheel = face) => {
   plank(face, bark, -0.24, 0.23, 0, 1.05, 0.08, 0.56);
   plank(face, rope, 0.2, 0, 0, 0.066, 0.23, 0.39);
   plank(face, iron, -0.3, 0.215, 0, 0.076, 0.076, 0.702);
@@ -4835,14 +4881,14 @@ const handcart = (face: Face, fabric: RGB, tipped: boolean) => {
       z - side * inset,
     ];
     for (let i = 0; i < 8; i++) {
-      face(
+      wheel(
         iron,
         edge(i, 0.252),
         edge(i + 1, 0.252),
         edge(i + 1, 0.252, 0.047),
         edge(i, 0.252, 0.047),
       );
-      face(
+      wheel(
         iron,
         edge(i, 0.252),
         edge(i + 1, 0.252),
@@ -4850,7 +4896,7 @@ const handcart = (face: Face, fabric: RGB, tipped: boolean) => {
         edge(i, 0.207),
       );
       if (i < 4)
-        face(
+        wheel(
           cut,
           edge(i - 0.09, 0.213),
           edge(i + 0.09, 0.213),
@@ -4858,7 +4904,7 @@ const handcart = (face: Face, fabric: RGB, tipped: boolean) => {
           edge(i + 4.09, 0.213),
         );
     }
-    face(
+    wheel(
       straw,
       [x - 0.043, 0.21, z + side * 0.002],
       [x + 0.043, 0.21, z + side * 0.002],

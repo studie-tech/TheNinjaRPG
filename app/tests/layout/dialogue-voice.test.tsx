@@ -27,14 +27,12 @@ it("covers every lesson and the spoken variants on the map and in live visits", 
       step.wayLead,
       step.onArrival?.description,
       step.gameMenuLead,
+      ...Object.values(step.worldGuidance ?? {}),
       step.sidebarDescription,
       step.onEntryPage?.description,
       ...Object.values(step.elementDescriptions ?? {}),
-      step.fadedPointers?.description,
-      step.fadedPointers?.onceAssigned.description,
-      step.fadedPointers?.whileUnassigned.sidebarDescription,
-      step.fadedPointers?.whileUnassigned.gameMenuLead,
-      step.fadedPointers?.whileUnassigned.onEntryPage?.description,
+      step.fadedPointers?.gameMenuLead,
+      step.fadedPointers?.onEntryPage?.description,
     ]) {
       if (!line || (typeof line === "object" && "from" in line)) continue;
       const text = nodeText(typeof line === "string" ? parseHtml(line) : line);
@@ -43,6 +41,20 @@ it("covers every lesson and the spoken variants on the map and in live visits", 
   }
   expect(dialogueKey(STORY_LINES.yelp)).toBeDefined();
   expect(dialogueKey(`${STORY_LINES.order} Changed.`)).toBeUndefined();
+});
+
+it("skips a passing control and plays only the settled world instruction", async () => {
+  const play = vi.spyOn(audio, "playDialogue").mockReturnValue(null);
+  const caption = (text: string) => (
+    <>
+      <DialoguePlayer volume={1} />
+      <DialogueVoice layer="lesson" line={text} delayMs={30} />
+    </>
+  );
+  const view = render(caption(STORY_LINES.order));
+  view.rerender(caption(STORY_LINES.yelp));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(play.mock.calls[0]?.[0]).toBe(dialogueKey(STORY_LINES.yelp));
 });
 
 it("gives a scene priority, adjusts volume without restarting and stops on dismissal", async () => {

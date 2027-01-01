@@ -149,6 +149,77 @@ const conversationMission = trackerQuest(
 );
 
 describe("Village encounters", () => {
+  it("uses the chosen departure and saved village distance only on the approach", () => {
+    const quest = structuredClone(definition);
+    const scene = quest.content.encounter!;
+    const step = scene.steps[1]!;
+    step.onFoot = true;
+    step.walkFrom = { anchor: "gate", maxHexes: 4 };
+    const tracker = QuestTracker.parse({
+      id: QUEST,
+      goals: [
+        { ...gate, id: FIRST, done: true, selectedNextObjectiveId: SECOND },
+        { ...gate, id: SECOND, longitude: 18 },
+      ],
+    });
+    expect(encounterProblem(quest)).toBeUndefined();
+    expect(encounterJourney(quest, tracker)?.onFoot).toBe(true);
+    tracker.goals[1]!.longitude = 17;
+    expect(encounterJourney(quest, tracker)?.onFoot).toBe(false);
+    step.walkFrom = { anchor: "unconnected" };
+    expect(encounterProblem(quest)).toContain("connected directly");
+    expect(encounterJourney(quest, tracker)?.onFoot).toBe(false);
+    step.walkFrom = { anchor: "gate" };
+    expect(encounterJourney(quest, tracker)?.onFoot).toBe(true);
+    tracker.goals[1]!.done = true;
+    expect(encounterJourney(quest, tracker)?.onFoot).toBe(false);
+  });
+  it("requires a temporary visitor and prevents a duplicate at the destination", () => {
+    const checks = structuredClone(scene);
+    checks.steps[1]!.escort = { from: "gate", role: "guest" };
+    const permanent = villagePost.parse({ side: 0, resident: dutyOfficer });
+    const posts = [
+      { key: "gate", post: permanent },
+      { key: "well", post: permanent },
+    ];
+    expect(missingPost(checks, posts)).toContain("temporary resident");
+    posts[0]!.post = villagePost.parse({
+      side: 0,
+      resident: { ...dutyOfficer, onVisit: true },
+    });
+    expect(missingPost(checks, posts)).toBeUndefined();
+    posts[1]!.post = villagePost.parse({ side: 0, visitorFrom: "gate" });
+    expect(missingPost(checks, posts)).toContain("different speaker");
+    checks.steps[1]!.escort.role = "approach";
+    expect(missingPost(checks, posts)).toBeUndefined();
+    checks.steps[1]!.escort.role = "cart";
+    expect(missingPost(checks, posts)).toContain("cart appears on arrival");
+  });
+  it("leaves a clerk in cover on retries and parks a driver's load during the fight", () => {
+    const quest = structuredClone(definition);
+    const state = quest.content.encounter!;
+    const fight = state.steps[1]!;
+    fight.escort = { from: "gate", role: "approach" };
+    quest.content.objectives[1] = getObjectiveSchema("defeat_opponents").parse({
+      ...quest.content.objectives[1],
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+    });
+    const tracker = QuestTracker.parse({
+      id: QUEST,
+      goals: [
+        { ...gate, id: FIRST, done: true, selectedNextObjectiveId: SECOND },
+        { ...well, id: SECOND },
+      ],
+    });
+    expect(encounterJourney(quest, tracker)?.escort).toEqual(fight.escort);
+    tracker.hasRetriedEncounter = true;
+    expect(encounterJourney(quest, tracker)?.escort).toBeUndefined();
+    expect(encounterJourney(quest, tracker)?.onFoot).toBe(false);
+    fight.escort = undefined;
+    state.steps[0]!.escort = { from: "gate", role: "cart" };
+    expect(encounterJourney(quest, tracker)?.parkedCart).toBe("gate");
+  });
   it("preserves solo mission dialogue in the staff form and server validator", () => {
     for (const questRank of ["D", "A"]) {
       const draft = QuestFormSchema.parse({ ...mission, questRank });

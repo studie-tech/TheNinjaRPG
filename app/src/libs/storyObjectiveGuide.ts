@@ -19,7 +19,6 @@ import {
 } from "@/libs/tutorial";
 import {
   assignCombatStatsAction,
-  levelUpTarget,
   specializationAssignActions,
   specializationElements,
 } from "@/libs/tutorialSteps";
@@ -260,48 +259,36 @@ export const getStoryGuides = (
 };
 
 /**
- * Guide the player through Assign XP or Level up when it takes priority over a chapter.
+ * Guide the player through Assign XP when it takes priority over a chapter.
  * Other dock items use their own controls.
  */
 export const getStoryLevelGuide = (item: StoryDockItem | null, pathname: string) => {
-  if ((item?.kind !== "levelUp" && item?.kind !== "assignXp") || !item.chapter)
-    return undefined;
-  const isAssigning = item.kind === "assignXp";
+  if (item?.kind !== "assignXp" || !item.chapter) return undefined;
   const way = getTutorialWay({
     page: EXPERIENCE_PAGE,
     pathname,
     // The way to the experience page runs through menus alone, wherever the player stands.
     sector: undefined,
     village: undefined,
-    hasUnassignedExperience: isAssigning,
+    hasUnassignedExperience: true,
   });
-  // When the player switches tabs, point back to the one holding the control.
-  const pageIds = isAssigning
-    ? [...specializationElements, "tutorial-Simple"]
-    : [...levelUpTarget.elementIds, "tutorial-Character"];
   return {
     way,
-    targets:
-      // A collapsed notification keeps its layout box as the list animates shut.
-      isAssigning && way
-        ? ["tutorial-open-notifications", ...way.elementIds]
-        : [...new Set([...pageIds, ...(way?.elementIds ?? [])])],
+    targets: way
+      ? ["tutorial-open-notifications", ...way.elementIds]
+      : [...specializationElements, "tutorial-Simple"],
     /** What to press now, by the control the spotlight found. */
     getAction: (pointedId: string | undefined) =>
-      (pointedId && LEVEL_ACTIONS[pointedId]) ||
-      way?.action ||
-      (isAssigning ? assignCombatStatsAction : "Tap Level up!"),
+      (pointedId && LEVEL_ACTIONS[pointedId]) || way?.action || assignCombatStatsAction,
   };
 };
 
 const EXPERIENCE_PAGE = "/profile/experience";
 
 const LEVEL_ACTIONS: Partial<Record<string, string>> = {
-  ...levelUpTarget.elementActions,
   ...specializationAssignActions,
   ...COLLAPSED_TARGET_ACTIONS,
   "tutorial-Simple": "Open the Simple tab.",
-  "tutorial-Character": "Open the Character tab.",
 };
 
 /** The guide for an objective's task, or undefined for a task done where it is told. */

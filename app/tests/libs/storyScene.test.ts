@@ -207,7 +207,9 @@ describe("storySceneActors", () => {
   });
 
   it("lets the player answer the moment the double stands there", () => {
-    expect(namesAt(scene, scene.endsAt - 1)).not.toContain("story-double");
+    const double = scene.cast.find((actor) => actor.role === "double")!;
+    expect(double.from).toBeLessThan(scene.smokeAt);
+    expect(double.walk.revealAt).toBe(START + scene.endsAt);
     expect(namesAt(scene, scene.endsAt)).toContain("story-double");
     expect(scene.endsAt).toBeGreaterThan(scene.smokeAt);
   });
@@ -224,16 +226,34 @@ describe("storySceneActors", () => {
       return walk;
     };
     const pup = walkOf("pup");
-    // The hunter's first walk is its arrival at the double's tile.
     const courier = walkOf("courier");
-    expect(courier.tiles.at(-1)).toEqual(scene.marker);
+    expect(courier.tiles.at(-2)).toEqual(scene.marker);
     courier.tiles.forEach((tile, index) => {
       const pupAt = pup.startAt + pup.tiles.indexOf(tile) * pup.stepMs;
       expect(pupAt).toBeLessThan(courier.startAt + index * courier.stepMs);
     });
   });
 
-  it("brings the double out a few seconds after the flash", () => {
+  it("plants before throwing back at the double's tile and resumes from the same footfall", () => {
+    for (const plan of [scene, staged("ambush", { clearFooting: () => true })]) {
+      const [arrival, flight] = plan.cast.filter(({ role }) => role === "courier");
+      const walk = arrival!.walk;
+      const cast = walk.smokeCast!;
+      expect(cast.target).toEqual(plan.marker);
+      expect(distance(walk.tiles.at(-1)!, cast.target)).toBe(1);
+      expect(cast.startAt).toBeGreaterThanOrEqual(
+        walk.startAt + (walk.tiles.length - 1) * walk.stepMs,
+      );
+      expect(cast.releaseAt).toBeGreaterThan(cast.startAt);
+      expect(cast.impactAt).toBeGreaterThan(cast.releaseAt);
+      expect(cast.impactAt).toBe(START + plan.smokeAt);
+      expect(flight!.walk.tiles[0]).toEqual(walk.tiles.at(-1));
+      expect(flight!.walk.startAt).toBeGreaterThan(cast.impactAt);
+      expect(flight!.walk.startAt).toBeLessThan(START + plan.endsAt);
+    }
+  });
+
+  it("brings the double out a few seconds into the chase", () => {
     // From the east edge of a ridge eleven tiles away to two tiles from the player.
     expect(scene.endsAt).toBeLessThan(5500);
   });
@@ -300,11 +320,11 @@ describe("what the figures say", () => {
   it("hands the hunter's order over to Lemu's call as the double appears", () => {
     const scene = staged("ambush");
     const line = (id: string) => scene.lines.find((entry) => entry.id === id);
-    const doubleAt = scene.cast.find((entry) => entry.role === "double")?.from;
-    expect(line("challenge")?.from).toBe(doubleAt as number);
-    expect(line("order")?.until).toBe(doubleAt as number);
+    const doubleAt = scene.endsAt;
+    expect(line("challenge")?.from).toBe(doubleAt);
+    expect(line("order")?.until).toBe(doubleAt);
     expect(line("warning")?.until).toBe(line("order")?.from as number);
-    expect(linesAt(scene, (doubleAt as number) - 1)).not.toContain("challenge");
+    expect(linesAt(scene, doubleAt - 1)).not.toContain("challenge");
   });
 
   it("leaves each line up long enough to read", () => {

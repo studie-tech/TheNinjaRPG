@@ -17,6 +17,7 @@ import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { stripHtmlPreview } from "@/utils/string";
 import { getUtcDayKey, hasEndDatePassed } from "@/utils/time";
+import { dialogueMeeting } from "@/validators/encounter";
 import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 import { mapLocationFields } from "@/validators/mapLocation";
 import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
@@ -341,12 +342,27 @@ export const getGlobeQuestGoals = (
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal?.done || (tracker && !isQuestObjectiveAvailable(quest, tracker, index)))
         return [];
+      const journey =
+        objective.journey &&
+        !isTutorialActive(user) &&
+        !quest.hidden &&
+        !tracker?.failed &&
+        !tracker?.fieldWork
+          ? objective.journey
+          : undefined;
+      const approach =
+        journey && objective.task === "dialog"
+          ? (dialogueMeeting(quest, objective.id) ?? journey.destination)
+          : journey?.destination;
       const isDestination =
         destination?.questId === entry.questId &&
         destination.objectiveIds.includes(objective.id);
       if (
         ("hideLocation" in objective && objective.hideLocation) ||
-        (objective.task === "dialog" && !isDestination)
+        (objective.task === "dialog" &&
+          !isDestination &&
+          !approach &&
+          !(journey && objective.overworldPlacementId))
       )
         return [];
       // A travel lesson names the destination of a dialog, not the tile where it opened.
@@ -356,7 +372,7 @@ export const getGlobeQuestGoals = (
         : undefined;
       const sector = isDestination
         ? destination.sector
-        : (placement?.sector ?? goal?.sector ?? objective.sector);
+        : (placement?.sector ?? approach?.sector ?? goal?.sector ?? objective.sector);
       // Location-free objectives can carry the default 0/0/0 coordinates.
       if (
         sector === undefined ||
@@ -364,8 +380,16 @@ export const getGlobeQuestGoals = (
         (!sector && !placement && !isDestination && goal?.sector === undefined)
       )
         return [];
-      const col = placement?.longitude ?? goal?.longitude ?? objective.longitude;
-      const row = placement?.latitude ?? goal?.latitude ?? objective.latitude;
+      const col =
+        placement?.longitude ??
+        approach?.longitude ??
+        goal?.longitude ??
+        objective.longitude;
+      const row =
+        placement?.latitude ??
+        approach?.latitude ??
+        goal?.latitude ??
+        objective.latitude;
       const hasTile =
         !isDestination &&
         (!objective.overworldPlacementId || placement) &&

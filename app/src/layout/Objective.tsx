@@ -99,11 +99,13 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const focus = useSetAtom(selectMissionAtom);
   const world = useActiveLayout() === "sector";
   const onTravel = () => {
-    if (userData?.liveStop) focus(props.tracker.id, onFoot ? "resume" : null);
+    if (fieldWalk) focus(tracker.id);
+    else if (userData?.liveStop) focus(props.tracker.id, onFoot ? "resume" : null);
     leaveDialog?.();
   };
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
+    currentSector: !isTutorialActive(u) ? u.sector : undefined,
     role: getContentRole(u),
     atFight:
       objective.task === "defeat_opponents" &&
@@ -197,20 +199,38 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     sectorMapCoordinateSchema.safeParse(status.latitude).success;
   const hiddenLocation =
     "hideLocation" in parsed && parsed.hideLocation && !localSearch;
+  const fieldWalk =
+    world &&
+    userData?.currentSector !== undefined &&
+    !!parsed.journey &&
+    !done &&
+    !hiddenLocation &&
+    !props.grayedOut &&
+    offersTravel;
   const located =
-    "sector" in parsed
+    fieldWalk && parsed.journey?.destination
       ? {
-          sector: status?.sector ?? parsed.sector,
-          longitude: status?.longitude ?? parsed.longitude,
-          latitude: status?.latitude ?? parsed.latitude,
+          ...parsed.journey.destination,
+          sector: parsed.journey.destination.sector ?? userData?.currentSector,
         }
-      : null;
+      : "sector" in parsed
+        ? {
+            sector: status?.sector ?? parsed.sector,
+            longitude: status?.longitude ?? parsed.longitude,
+            latitude: status?.latitude ?? parsed.latitude,
+          }
+        : null;
   const journey =
     world && located && !done && userData?.liveStop && assignment
       ? encounterJourney(assignment, tracker)
       : undefined;
-  const onFoot = journey?.onFoot && journey.step.objectiveId === objective.id;
-  const travelHref = located && !onFoot ? getTravelHref(located) : "/travel";
+  const onFoot =
+    (journey?.onFoot && journey.step.objectiveId === objective.id) ||
+    (fieldWalk && located?.sector === userData?.currentSector);
+  const travelHref =
+    located && !onFoot
+      ? getTravelHref(fieldWalk ? { sector: located.sector } : located)
+      : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
   // Offer a retry only when the loss leaves the battle objective open.
   const canRetryHere = userData?.atFight && canRetryQuestBattle(status);
@@ -468,7 +488,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                           aria-label={
                             onFoot
                               ? "Follow the route on foot"
-                              : located.longitude !== undefined &&
+                              : !fieldWalk &&
+                                  located.longitude !== undefined &&
                                   located.latitude !== undefined
                                 ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
                                 : `Auto travel to sector ${located.sector}`
@@ -495,9 +516,11 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                           <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
                           {onFoot
                             ? "Show walking route"
-                            : fieldPickup
-                              ? "Return to site"
-                              : "Take me there"}
+                            : fieldWalk
+                              ? "Travel to sector"
+                              : fieldPickup
+                                ? "Return to site"
+                                : "Take me there"}
                         </Link>
                       </Button>
                     )}

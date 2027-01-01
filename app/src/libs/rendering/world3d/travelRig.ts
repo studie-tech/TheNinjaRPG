@@ -20,6 +20,8 @@ import {
   wearsFittedCloak,
 } from "@/libs/rendering/world3d/fittedClothing";
 import { createFittedLook, type FittedLook } from "@/libs/rendering/world3d/fittedLook";
+import stars from "@/libs/rendering/world3d/fittedStarThrows.json";
+import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { TravelActorModel } from "@/libs/rendering/world3d/travelActors";
 import { bindWorkStroke } from "@/libs/rendering/world3d/workStroke";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -58,10 +60,12 @@ export const createTravelRig = async (
   const mixer = new AnimationMixer(scene);
   const root = new Group();
   let work: ReturnType<typeof bindWorkStroke> | undefined;
+  let throwClip: ReturnType<typeof acquireModelMedia> | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    throwClip?.release(signal);
     work?.dispose();
     mixer.stopAllAction();
     mixer.uncacheRoot(scene);
@@ -103,6 +107,12 @@ export const createTravelRig = async (
       sprint: action("Sprint"),
     };
     const actions = [idle, ...Object.values(movement)];
+    let throwing: typeof idle | undefined;
+    const motion = (name: Parameters<TravelActorModel["duration"]>[0]) => {
+      if (name === "walk") return movement.walk;
+      if (name === "idle") return idle;
+      if (name === "throw") return throwing;
+    };
     const sample = (key: keyof typeof movement, cycles: number, weight: number) => {
       const current = movement[key];
       current.time =
@@ -135,11 +145,27 @@ export const createTravelRig = async (
       strideLengths: fittedStrideLengths[body],
       dispose,
       setDetail: fitted.setDetail,
-      prepare: async () => {},
-      readyFor: (name) => !disposed && (name === "idle" || name === "walk"),
-      duration: (name) => (name === "walk" ? movement.walk : idle).getClip().duration,
+      // Stream the combat motion only for a scripted caster. Walking never waits on it.
+      prepare: async (name) => {
+        if (name !== "throw" || throwClip || disposed) return;
+        try {
+          throwClip = acquireModelMedia(stars[body]);
+          const media = await throwClip.resource;
+          if (disposed || signal.aborted) return;
+          const clip = media.animations.find((c) => c.name === "StarThrow");
+          if (!clip) throw new Error("Missing StarThrow motion");
+          throwing = mixer.clipAction(clip).setEffectiveWeight(0).play();
+          actions.push(throwing);
+          options.invalidate();
+        } catch (error) {
+          if (!disposed && !signal.aborted) options.onError(error);
+        }
+      },
+      readyFor: (name) => !disposed && !!motion(name),
+      duration: (name) => (motion(name) ?? idle).getClip().duration,
       render: (name, seconds, _loop, stride) => {
-        if (disposed || (name !== "walk" && name !== "idle")) return false;
+        const current = motion(name);
+        if (disposed || !current) return false;
         if (folded) {
           for (const joint of joints) joint.bone.quaternion.copy(joint.base);
           folded = false;
@@ -147,6 +173,7 @@ export const createTravelRig = async (
         work?.restore();
         sprint?.restore();
         for (const a of actions) a.setEffectiveWeight(0);
+        const duration = current.getClip().duration;
         if (name === "walk") {
           const cycles = seconds / movement.walk.getClip().duration;
           const gait = stride?.gait ?? "walk";
@@ -154,8 +181,9 @@ export const createTravelRig = async (
           sample(gait, cycles, 1 - (blend?.weight ?? 0));
           if (blend) sample(blend.gait, cycles, blend.weight);
         } else {
-          idle.time = seconds % idle.getClip().duration;
-          idle.setEffectiveWeight(1);
+          current.time =
+            name === "throw" ? Math.min(seconds, duration - 0.001) : seconds % duration;
+          current.setEffectiveWeight(1);
         }
         mixer.update(0);
         sampleCharacterEyes(
@@ -167,12 +195,7 @@ export const createTravelRig = async (
           sprint ??= bindSprintSweep(skin.skeleton, wearsFittedCloak(look.parts));
           sprint.apply(stride.sweep);
         }
-        fitted.sampleGarment(
-          seconds /
-            (name === "walk"
-              ? movement.walk.getClip().duration
-              : idle.getClip().duration),
-        );
+        fitted.sampleGarment((name === "throw" ? current.time : seconds) / duration);
         return true;
       },
       work: (mine, phase, weight) => {

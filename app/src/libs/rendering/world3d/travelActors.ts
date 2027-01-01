@@ -59,6 +59,7 @@ import {
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { starRelease } from "@/libs/rendering/world3d/fittedThrow";
 import {
   footfallsFor,
   footPan,
@@ -71,7 +72,11 @@ import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfil
 import { configurePropSurface } from "@/libs/rendering/world3d/propSurface";
 import { resourceOffset, strokePeriod } from "@/libs/rendering/world3d/resourceSites";
 import scenery from "@/libs/rendering/world3d/scenery.json";
-import { createStreetCargo } from "@/libs/rendering/world3d/streetCargo";
+import { createSmokeCast, smokeLifetime } from "@/libs/rendering/world3d/smokeCast";
+import {
+  createMovingCart,
+  createStreetCargo,
+} from "@/libs/rendering/world3d/streetCargo";
 import {
   sectorGroundPoint,
   WORLD_HEX_RADIUS,
@@ -101,11 +106,12 @@ import {
   insideTravelCell,
   type JumpSample,
   type SectorFooting,
+  sameTravelCell,
   type TravelCell,
 } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { companionFooting, npcWalkPose } from "@/libs/storyActors";
+import { companionFooting, npcWalkPose, storyPlacementId } from "@/libs/storyActors";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -235,6 +241,10 @@ export const createWorldTravelActors = (options: {
   /** Free-moving party members may be on a different tile from the viewer. */
   trailHeight?: (sector: number, x: number, z: number) => number | undefined;
   solid?: (from: Footing, to: Footing) => boolean;
+  guidePath?: (
+    cell: TravelCell,
+    destination: SectorCoordinate,
+  ) => Footing[] | undefined;
   /** Camera-space sphere membership includes preload/retention padding in physical metres. */
   near: (point: { x: number; y: number; z: number }, radius: number) => boolean;
   map: (duty: boolean) => NormalizedSectorMap | undefined;
@@ -298,6 +308,8 @@ export const createWorldTravelActors = (options: {
   };
   const release = (record: Actor) => {
     unload(record);
+    record.smoke?.dispose();
+    record.cart?.dispose();
     record.root.removeFromParent();
   };
   const mountLandmark = (root: Group, kind: StoryLandmark["kind"]) => {
@@ -366,7 +378,11 @@ export const createWorldTravelActors = (options: {
         });
         container.add(root);
       }
-      if (site.facing !== undefined) root.rotation.y = characterModelYaw(site.facing);
+      const post =
+        site.facing !== undefined
+          ? clearPost(point, characterModelYaw(site.facing), options.solid)
+          : undefined;
+      if (post) root.rotation.y = post.yaw;
       // Large props share space with a resident only at staffed posts. Keep
       // unattended wells on their own tile, clear of lamps on adjacent roads.
       const offset = site.besideMarker
@@ -376,9 +392,13 @@ export const createWorldTravelActors = (options: {
           : 0;
       const centre = site.kind === "well" && !site.besideResident;
       const x =
-        point.x + (centre ? 0 : (prop?.x ?? 0)) + offset * Math.cos(root.rotation.y);
+        (post ?? point).x +
+        (centre ? 0 : (prop?.x ?? 0)) +
+        offset * Math.cos(root.rotation.y);
       const z =
-        point.z + (centre ? 0 : (prop?.z ?? 0)) - offset * Math.sin(root.rotation.y);
+        (post ?? point).z +
+        (centre ? 0 : (prop?.z ?? 0)) -
+        offset * Math.sin(root.rotation.y);
       const height = options.surface?.(x, z, point.y) ?? point.y;
       // Only the open water sheet can take a hull below its surface. Ice and decks are solid.
       const draft = point.openWater && height === point.y ? (prop?.draft ?? 0) : 0;
@@ -459,6 +479,7 @@ export const createWorldTravelActors = (options: {
         record.modelSignature = record.signature;
         record.root.add(model.root);
         if (!model.readyFor("walk")) void model.prepare("walk");
+        if (record.placement.user?.npcWalk?.smokeCast) void model.prepare("throw");
         options.invalidate();
         return;
       }
@@ -584,6 +605,16 @@ export const createWorldTravelActors = (options: {
           placement.battleId,
         ]);
         let record = records.get(placement.key);
+        const facing = placement.user?.npcWalk?.facing;
+        const at =
+          facing !== undefined &&
+          placement.user?.npcPlacementId?.startsWith(storyPlacementId("post:"))
+            ? options.point(next.sector, placement.tile.col, placement.tile.row)
+            : undefined;
+        const post =
+          at && facing !== undefined
+            ? clearPost(at, characterModelYaw(facing), options.solid)
+            : undefined;
         // Keep the walk clock and visible rig only for the same unmasked traveller.
         // NPC placement keys can be reassigned to another character.
         if (
@@ -600,7 +631,13 @@ export const createWorldTravelActors = (options: {
             cancelLoad(record);
             record.signature = signature;
           }
+          if (
+            placement.user?.npcWalk?.smokeCast &&
+            !record.placement.user?.npcWalk?.smokeCast
+          )
+            void record.model?.prepare("throw");
           record.placement = placement;
+          record.post = post;
           record.upright = upright;
           record.animal = animal;
           record.steps = footfallsFor(profile);
@@ -629,6 +666,7 @@ export const createWorldTravelActors = (options: {
         const idlePhase = alea(placement.key)();
         record = {
           root,
+          post,
           proxy,
           placement,
           signature,
@@ -1025,7 +1063,53 @@ export const createWorldTravelActors = (options: {
         }
         // Scripted story walks use the same server-corrected clock as speech and progression.
         const script = user?.npcWalk;
-        if (script?.follow !== undefined && listener) {
+        const cast = reducedMotion ? undefined : script?.smokeCast;
+        if (script?.lead && listener) {
+          const { destination, cart } = script.lead;
+          const tile = records.get(`user:${snapshot.viewer?.userId}`)?.placement.tile;
+          const origin = viewer ?? (tile && { sector, col: tile.col, row: tile.row });
+          if (
+            origin &&
+            (!record.guide ||
+              !sameTravelCell(origin, record.guide.cell) ||
+              record.guide.destination.x !== destination.x ||
+              record.guide.destination.y !== destination.y)
+          ) {
+            record.guide = {
+              cell: origin,
+              destination,
+              path: options.guidePath?.(origin, destination) ?? [],
+            };
+          }
+          const previous = record.root.position;
+          // Wait one stride ahead at a bend. When no route is open the guide
+          // stays put until the player reaches a tile with a clear approach.
+          const target =
+            guideFooting(listener, record.guide?.path, cart, options.solid) ??
+            (wasPlaced ? previous : companionFooting([], listener, 0));
+          const dx = target.x - previous.x,
+            dz = target.z - previous.z;
+          const gap = Math.hypot(dx, dz);
+          const snap = !wasPlaced || gap > 10 || reducedMotion;
+          const speed = 3.6 + Math.max(0, gap - 0.4) * 12;
+          const amount = snap || !gap ? 1 : Math.min(1, (delta * speed) / gap);
+          x = previous.x + dx * amount;
+          z = previous.z + dz * amount;
+          y = options.trailHeight?.(sector, x, z) ?? listener.y;
+          walking = !snap && gap > 0.035;
+          if (walking) record.yaw = Math.atan2(dx, dz);
+          else if (snap) record.yaw = Math.atan2(x - listener.x, z - listener.z);
+          if (cart) {
+            record.cart ??= createMovingCart(record.root);
+            const cx = x - Math.sin(record.yaw) * 1.12;
+            const cz = z - Math.cos(record.yaw) * 1.12;
+            const ground = options.trailHeight?.(sector, cx, cz) ?? y;
+            const rise =
+              (options.surface?.(cx, cz, ground) ?? ground) -
+              (options.surface?.(x, z, y) ?? y);
+            record.cart.move(record.yaw, snap ? 0 : gap * amount, rise);
+          }
+        } else if (script?.follow !== undefined && listener) {
           record.trail ??= [];
           const target = companionFooting(record.trail, listener, script.follow);
           // Walk off the centre line so the follower never fills the chase camera.
@@ -1055,6 +1139,10 @@ export const createWorldTravelActors = (options: {
           walking = !snap && gap > 0.035;
           if (walking) record.yaw = Math.atan2(dx, dz);
           else if (snap) record.yaw = Math.atan2(listener.x - x, listener.z - z);
+        } else if (record.post) {
+          x = record.post.x;
+          z = record.post.z;
+          record.yaw = record.post.yaw;
         } else if (script) {
           record.trail = undefined;
           const pose = npcWalkPose(script, clock);
@@ -1080,9 +1168,18 @@ export const createWorldTravelActors = (options: {
             record.yaw = pose.isMoving
               ? Math.atan2(dx, dz)
               : characterModelYaw(script.facing ?? 2);
+            if (cast && !pose.isMoving && clock >= script.startAt) {
+              const aim = options.point(snapshot.sector, cast.target.x, cast.target.y);
+              if (aim) record.yaw = Math.atan2(aim.x - x, aim.z - z);
+            }
           }
         }
         // Guests share the speaker's footing, clear of the player's approach tile.
+        if (!script?.lead) record.guide = undefined;
+        if (record.cart && !script?.lead?.cart) {
+          record.cart.dispose();
+          record.cart = undefined;
+        }
         // The same spacing drives the group camera in both authored and guided scenes.
         const guest = lead ? (speaker?.company?.indexOf(placement.key) ?? -1) : -1;
         if (guest >= 0 && lead) {
@@ -1300,6 +1397,10 @@ export const createWorldTravelActors = (options: {
           // superseded size need not compete with visible actors for decodes.
           cancelLoad(record);
         }
+        if (script?.revealAt !== undefined && clock < script.revealAt) {
+          record.root.visible = false;
+          continue;
+        }
         // Small patrols can share the scenery cadence. Only use their projected
         // size here, since a nearby guard may also have a low-detail mesh.
         const ambient =
@@ -1380,13 +1481,26 @@ export const createWorldTravelActors = (options: {
             else if (step && walking && !script && !wander)
               blendMs = SECTOR_WALK_STEP_MS / 2;
             else if (controlled) blendMs = walking ? 115 : 170;
+            const throwing =
+              cast &&
+              clock >= cast.startAt &&
+              clock <= cast.impactAt + 100 &&
+              !walking &&
+              model.readyFor("throw");
             const blending = record.pose(
               model.root,
-              air && !reducedMotion ? "air" : walking,
+              throwing ? "throw" : air && !reducedMotion ? "air" : walking,
               now,
               reducedMotion,
               () => {
                 record.pivot?.restore();
+                if (throwing)
+                  return model.render(
+                    "throw",
+                    (starRelease * (clock - cast.startAt)) /
+                      (cast.releaseAt - cast.startAt),
+                    false,
+                  );
                 return air && !reducedMotion && model.groundPose
                   ? // Follow the airborne part of a stride from push-off to the leading foot plant.
                     model.render(
@@ -1547,6 +1661,26 @@ export const createWorldTravelActors = (options: {
           }
           if (landed) record.lastLanding = now;
           record.airborne = !!air;
+        }
+        if (
+          cast &&
+          clock >= cast.startAt &&
+          clock < cast.impactAt + smokeLifetime &&
+          options.screenCamera
+        ) {
+          if (!record.smoke || record.smoke.cue !== cast) {
+            const target = options.point(snapshot.sector, cast.target.x, cast.target.y);
+            if (target) {
+              record.smoke?.dispose();
+              record.smoke = createSmokeCast(cast, target);
+              container.add(record.smoke.container);
+            }
+          }
+          record.smoke?.draw(clock, options.screenCamera(), record.root);
+          fullRate = true;
+        } else if (record.smoke) {
+          record.smoke.dispose();
+          record.smoke = undefined;
         }
         record.moving = walking;
         fullRate ||= walking && near && !ambient;
@@ -1727,8 +1861,59 @@ const spaceBesideViewer = (
   }
 };
 
+/** A rotated building can cover an adjacent resident or prop. Keep the same
+ * approach tile and face it from the nearest clear angle on the street. */
+function clearPost(
+  point: Footing,
+  yaw: number,
+  solid?: (from: Footing, to: Footing) => boolean,
+) {
+  const spacing = WORLD_HEX_RADIUS * Math.sqrt(3);
+  const approach = {
+    x: point.x + Math.sin(yaw) * spacing,
+    z: point.z + Math.cos(yaw) * spacing,
+  };
+  if (solid?.(approach, point)) {
+    for (const turn of [0, 1, -1, 2, -2]) {
+      const angle = yaw + turn * (Math.PI / 6);
+      const spot = {
+        x: approach.x - Math.sin(angle) * 2.3,
+        z: approach.z - Math.cos(angle) * 2.3,
+        yaw: angle,
+      };
+      if (!solid(approach, spot)) return spot;
+    }
+  }
+  return { x: point.x, z: point.z, yaw };
+}
+
+/** Follow the local path instead of pointing through a building at the destination. */
+function guideFooting(
+  listener: Footing,
+  path: Footing[] | undefined,
+  cart: boolean,
+  solid?: (from: Footing, to: Footing) => boolean,
+) {
+  if (!path?.length) return;
+  let from = listener;
+  let ahead = cart ? 3.4 : 2.6;
+  for (const point of path) {
+    const dx = point.x - from.x,
+      dz = point.z - from.z;
+    const gap = Math.hypot(dx, dz);
+    const fraction = gap > ahead ? ahead / gap : 1;
+    const target = { x: from.x + dx * fraction, z: from.z + dz * fraction };
+    if (from !== listener && solid?.(listener, target)) return from;
+    if (fraction < 1) return target;
+    ahead -= gap;
+    from = point;
+  }
+  return from;
+}
+
 type Actor = {
   root: Group;
+  post?: ReturnType<typeof clearPost>;
   proxy: Mesh;
   placement: TravelActorPlacement;
   upright: boolean;
@@ -1748,6 +1933,8 @@ type Actor = {
   marker?: Mesh;
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   trail?: { x: number; z: number }[];
+  guide?: { cell: TravelCell; destination: SectorCoordinate; path: Footing[] };
+  cart?: ReturnType<typeof createMovingCart>;
   moving: boolean;
   gait: number;
   steps: ReturnType<typeof footfallsFor>;
@@ -1759,6 +1946,7 @@ type Actor = {
   stride: TravelStride;
   steering?: ReturnType<typeof createTravelSteering>;
   idlePhase: number;
+  smoke?: ReturnType<typeof createSmokeCast>;
   pose: ReturnType<typeof createTravelPose>;
   poseFrame?: number;
   idleWorld?: Matrix4;
