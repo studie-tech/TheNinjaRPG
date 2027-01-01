@@ -15,12 +15,12 @@ afterEach(() => {
 });
 
 it.each([true, false])(
-  "only joins a passed pickup if its bound NPC arrives in the roster (%s)",
+  "only joins the available NPC at a shared snapped pickup after passing it (%s)",
   (present) => {
     const map = sectorMap(8, 8);
     const journey = {
       label: "Reach the gate",
-      via: { sector: 1, longitude: 4, latitude: 1, label: "Meet the scouts" },
+      via: { sector: 1, longitude: 7, latitude: 1, label: "Meet the scouts" },
     };
     const objective = {
       id: "scouts",
@@ -29,9 +29,21 @@ it.each([true, false])(
       journey,
     };
     const user = trackerUser(
-      [trackerQuest("bridge", [objective])],
-      [{ id: "bridge", goals: [{ id: objective.id, done: false }] }],
-      { longitude: 4, latitude: 1 },
+      [
+        trackerQuest("watch", [
+          {
+            ...objective,
+            overworldPlacementId: "absent",
+            journey: { ...journey, via: { ...journey.via, longitude: 8, latitude: 2 } },
+          },
+        ]),
+        trackerQuest("bridge", [objective]),
+      ],
+      ["watch", "bridge"].map((id) => ({
+        id,
+        goals: [{ id: objective.id, done: false }],
+      })),
+      { longitude: 7, latitude: 1 },
     );
     mockUserContextValue({ data: user });
     Object.assign(vi.spyOn(client, "api" as never), {
@@ -57,10 +69,19 @@ it.each([true, false])(
         undefined,
         pending,
       );
-    const arrived: FieldRouteFor = (at) =>
-      fieldRoute(at, goals, user.userQuests, user.questData ?? [], [npc]);
+    const withNpc =
+      (npcPlacementId: string): FieldRouteFor =>
+      (at) =>
+        fieldRoute(at, goals, user.userQuests, user.questData ?? [], [
+          { ...npc, npcPlacementId },
+        ]);
+    const arrived = withNpc("gate");
     const key = `journey:${arrived(map)?.key}`;
+    const absent = withNpc("absent")(map);
+    expect(absent?.pickup).toEqual({ x: user.longitude, y: user.latitude });
+    const absentKey = `journey:${absent?.key}`;
     sessionStorage.removeItem(key);
+    sessionStorage.removeItem(absentKey);
     try {
       const view = renderHook(
         (loaded: boolean) =>
@@ -71,11 +92,14 @@ it.each([true, false])(
       user.latitude = 4;
       view.rerender(false);
       expect(sessionStorage.getItem(key)).toBeNull();
+      expect(sessionStorage.getItem(absentKey)).toBeNull();
       view.rerender(true);
+      expect(sessionStorage.getItem(absentKey)).toBeNull();
       expect(sessionStorage.getItem(key)).toBe(present ? "1" : null);
       expect(view.result.current.walk?.label).toBe(present ? journey.label : undefined);
     } finally {
       sessionStorage.removeItem(key);
+      sessionStorage.removeItem(absentKey);
     }
   },
 );

@@ -39,10 +39,14 @@ export function useFieldWalk(
       route && u.sector === route.sector
         ? fieldWalkProximity(route, u.longitude, u.latitude, joined)
         : null,
-    passed: pending.find(
-      ({ cell }) =>
-        cell.sector === u.sector && cell.col === u.longitude && cell.row === u.latitude,
-    )?.key,
+    passed: pending.length
+      ? pending.filter(
+          ({ cell }) =>
+            cell.sector === u.sector &&
+            cell.col === u.longitude &&
+            cell.row === u.latitude,
+        )
+      : undefined,
   }));
   const location = position?.location;
   const meet = useCallback(() => {
@@ -54,7 +58,7 @@ export function useFieldWalk(
   // A committed pickup can precede the roster. Confirm only the selected NPC's route.
   const passed = useRef(new Set<string>());
   useEffect(() => {
-    if (position?.passed) passed.current.add(position.passed);
+    for (const pickup of position?.passed ?? []) passed.current.add(pickup.key);
     if (
       !route?.journey.via?.action &&
       (location === "pickup" || (key && passed.current.has(key)))
