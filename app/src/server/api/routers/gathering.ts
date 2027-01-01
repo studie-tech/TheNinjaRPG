@@ -106,7 +106,12 @@ export const gatheringRouter = createTRPCRouter({
       if (!world || user?.occupation !== "GATHERING" || user.sector !== input.sector)
         return [];
       const quests = visibleResourceDefinitions(catalog, user);
-      const pockets = resourcePockets(world.map, quests);
+      // Reserve ground for the full catalog only once a personal site needs it.
+      let pockets: ReturnType<typeof resourcePockets> | undefined;
+      const getPockets = () => {
+        pockets ??= resourcePockets(world.map, quests);
+        return pockets;
+      };
       return quests.flatMap((quest) => {
         const current = user.questData?.find((t) => t.id === quest.id);
         const work = current?.fieldWork;
@@ -126,7 +131,7 @@ export const gatheringRouter = createTRPCRouter({
           user,
           quest.previousCompletes ?? 0,
           world,
-          pockets,
+          getPockets,
         );
         if (!site) return [];
         return [
@@ -188,27 +193,18 @@ export const gatheringRouter = createTRPCRouter({
         !quest ||
         !world ||
         world.id !== input.mapId ||
+        quest.updatedAt.getTime() !== input.revision ||
+        (history?.previousCompletes ?? 0) !== input.generation ||
         history?.pendingRewardChoice ||
         user.petTask?.questId === quest.id ||
         user.questParty?.questId === quest.id
       )
         return errorResponse(changed);
       const objective = fieldObjective(quest);
-      const site = resolveSite(
-        quest,
-        user,
-        history?.previousCompletes ?? 0,
-        world,
+      const site = resolveSite(quest, user, input.generation, world, () =>
         resourcePockets(world.map, quests),
       );
-      if (
-        !site ||
-        !objective ||
-        site.revision !== input.revision ||
-        site.generation !== input.generation ||
-        site.x !== input.x ||
-        site.y !== input.y
-      )
+      if (!site || !objective || site.x !== input.x || site.y !== input.y)
         return errorResponse(changed);
       if (
         user.sector !== site.sector ||
@@ -513,15 +509,15 @@ const resolveSite = (
   user: { userId: string; sector: number; village?: { sector: number } | null },
   generation: number,
   world: Published,
-  pockets: ReturnType<typeof resourcePockets>,
+  getPockets: () => ReturnType<typeof resourcePockets>,
 ): ResourceSite | undefined => {
   const objective = fieldObjective(quest);
   const appearance = resourceProfile(quest);
   if (!objective || !appearance) return;
   const sector = world.map.sector;
-  const cells = pockets.get(quest.id);
-  if (!cells?.length || !resourceSectors(quest, user, generation).includes(sector))
-    return;
+  if (!resourceSectors(quest, user, generation).includes(sector)) return;
+  const cells = getPockets().get(quest.id);
+  if (!cells?.length) return;
   const cell = cells[generation % cells.length];
   if (!cell) return;
   return {

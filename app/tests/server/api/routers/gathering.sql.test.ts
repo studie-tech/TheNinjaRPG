@@ -18,8 +18,13 @@ import {
   warCamp,
 } from "@/drizzle/schema";
 import { AUTO_CHECKOUT_MESSAGE, AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
-import { fieldObjective, resourceProfile } from "@/libs/fieldResources";
+import {
+  fieldObjective,
+  resourcePockets,
+  resourceProfile,
+} from "@/libs/fieldResources";
 import { Pusher } from "@/libs/pusher";
+import * as resources from "@/libs/sector-map/resources";
 import { updateUserDataForMoveInSector } from "@/queries/travel";
 import { appRouter } from "@/server/api/root";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
@@ -177,6 +182,29 @@ describeWithDatabase("personal gathering", () => {
     const finish = { ...site, action: "finish" as const, timerId: start.timer.id };
     return { db, caller, site, timer: start.timer, finish, start };
   };
+  it("skips terrain scans for empty catalogs, locked sources and stale work", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(appRouter, userId, db);
+    const scan = vi.spyOn(resources, "resourceGround");
+    expect(resourcePockets(map, []).size).toBe(0);
+    expect(scan).not.toHaveBeenCalled();
+    const definition = await db.query.quest.findFirst();
+    if (!definition) throw new Error("Missing collection");
+    await insertQuests([{ ...definition, id: "HPUZcNvaep3HcymPIFbOC", name: "Iron" }]);
+    const sites = await caller.gathering.sources({ sector });
+    expect(sites).toHaveLength(2);
+    expect(scan).toHaveBeenCalledTimes(1);
+    const site = sites[0]!;
+    const stale = await caller.gathering.work({
+      ...site,
+      action: "start",
+      generation: site.generation + 1,
+    });
+    expect(stale.success).toBe(false);
+    await db.update(quest).set({ requiredLevel: 90 });
+    expect(await caller.gathering.sources({ sector })).toEqual([]);
+    expect(scan).toHaveBeenCalledTimes(1);
+  });
   it("publishes only current field sources and uses final rewards for companion hints", async () => {
     const db = await getTestDatabase();
     const ore = {

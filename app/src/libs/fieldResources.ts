@@ -233,8 +233,9 @@ export const resourcePockets = (
         })
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     : Object.entries(standardProfiles);
-  const candidates = resourceGround(map);
   const pockets = new Map<string, SectorCoordinate[]>();
+  if (!catalog.length) return pockets;
+  const candidates = resourceGround(map);
   const used = new Set<string>();
   for (const [questId] of catalog) {
     const fixed: SectorCoordinate[] = [];
