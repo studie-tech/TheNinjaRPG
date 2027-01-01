@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { getQueryKey } from "@trpc/react-query";
+import { getMutationKey, getQueryKey } from "@trpc/react-query";
 import { useState } from "react";
-import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import type { OccupationType } from "@/drizzle/constants";
 
 /** The server can leave the sector while the walk to its edge is still animating. */
@@ -16,6 +16,14 @@ export const useCancelSectorOccupationRead = (
   onDeparture?: (sector: number) => void,
 ) => {
   const client = useQueryClient();
+  const isStartingWork = (sector: number) =>
+    client.isMutating({
+      mutationKey: getMutationKey(api.gathering.work),
+      predicate: (mutation) => {
+        const input = mutation.state.variables as RouterInputs["gathering"]["work"];
+        return input?.action === "start" && Number(input.sector) === sector;
+      },
+    }) > 0;
   return (sector: number, occupation: OccupationType | null | undefined) => {
     if (occupation !== "GATHERING" && occupation !== "HUNTER") return;
     // Global travel disables the scene. A walk must also block new reads until it settles.
@@ -28,11 +36,15 @@ export const useCancelSectorOccupationRead = (
       RouterOutputs["gathering"]["sources"] | RouterOutputs["hunting"]["getTrails"]
     >(queryKey);
     if (!state) return;
-    // A crossing can unmount FieldAction before it sees the player leave a timed site.
-    const hasTimer = Array.isArray(state.data) && state.data.some((site) => site.timer);
     const exact = { queryKey, exact: true };
     if (state.fetchStatus !== "idle") void client.cancelQueries(exact);
-    else if (!hasTimer) return;
+    else {
+      // FieldAction can unmount before it sees the interrupted timer. Invalidation
+      // also prevents a late start response from patching it back onto the deposit.
+      if (!Array.isArray(state.data) || !state.data.length) return;
+      const hasTimer = state.data.some((site) => site.timer);
+      if (!hasTimer && !isStartingWork(sector)) return;
+    }
     // Retry only when this sector is enabled again, including after a rejected crossing.
     void client.invalidateQueries({ ...exact, refetchType: "none" });
   };

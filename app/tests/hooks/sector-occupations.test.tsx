@@ -102,8 +102,16 @@ for (const procedure of ["hunting.getTrails", "gathering.sources"] as const) {
   );
 }
 
-it("rechecks an interrupted timer when crossing straight back onto its deposit", async () => {
-  const deposit = { sector: 337, questId: "ore", x: 2, y: 1 };
+it.each(["before", "after"])("clears timers confirmed %s crossing", async (timing) => {
+  const deposit = {
+    sector: 337,
+    questId: "ore",
+    x: 2,
+    y: 1,
+    generation: 0,
+    mapId: "map",
+    revision: 1,
+  };
   const timer = { id: "timer", start: 0, deadline: 12000 };
   const user = { sector: 337, longitude: 2, latitude: 1, status: "AWAKE" };
   mockUserContextValue({ data: user });
@@ -116,12 +124,19 @@ it("rechecks an interrupted timer when crossing straight back onto its deposit",
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   const reads: number[] = [];
-  const trpc = fakeTrpcClient((path, input) => {
+  const started = deferred();
+  const response = deferred();
+  const trpc = fakeTrpcClient(async (path, input) => {
+    if (path === "gathering.work") {
+      started.resolve();
+      await response.promise;
+      return { success: true, timer };
+    }
     if (path !== "gathering.sources") throw Error(path);
     const { sector } = input as { sector: number };
     reads.push(sector);
     if (sector !== deposit.sector) return [];
-    return [{ ...deposit, timer: reads.length === 1 ? timer : undefined }];
+    return [{ ...deposit, timer: undefined }];
   });
   const view = renderHook(
     () => {
@@ -130,8 +145,8 @@ it("rechecks an interrupted timer when crossing straight back onto its deposit",
         user.sector,
         crossing.departing !== user.sector,
       );
-      const { near } = useGathering(user.sector, fieldSites ?? []);
-      return { crossing, near, fieldSites };
+      const { near, interact } = useGathering(user.sector, fieldSites ?? []);
+      return { crossing, near, interact, fieldSites };
     },
     {
       wrapper: ({ children }) => (
@@ -146,11 +161,26 @@ it("rechecks an interrupted timer when crossing straight back onto its deposit",
     user.sector = sector;
     act(() => view.result.current.crossing.resume());
   };
-  await waitFor(() =>
-    expect(view.result.current.near?.site.timer).toMatchObject(timer),
-  );
+  await waitFor(() => expect(view.result.current.near?.at).toBe(true));
+  const { near, interact } = view.result.current;
+  if (!near) throw Error("Missing deposit");
+  act(() => interact(near.site, "start"));
+  await started.promise;
+  const confirm = async () => {
+    response.resolve();
+    await waitFor(() =>
+      expect(cache.getMutationCache().getAll()[0]?.state.status).toBe("success"),
+    );
+  };
+  if (timing === "before") {
+    await confirm();
+    await waitFor(() =>
+      expect(view.result.current.near?.site.timer).toMatchObject(timer),
+    );
+  }
   cross(336);
   await waitFor(() => expect(view.result.current.fieldSites).toEqual([]));
+  if (timing === "after") await confirm();
   expect(reads).toEqual([337, 336]);
   cross(337);
   await waitFor(() =>
