@@ -1898,6 +1898,7 @@ const Sector = (props: SectorProps) => {
         crossingRes.data,
         {
           ...mutation,
+          fieldTimerId: crossingRes.interruptedFieldTimerId ?? mutation.fieldTimerId,
           userRecovery: crossingRes.userRecovery ?? mutation.userRecovery,
         },
         requestTarget,
@@ -1996,7 +1997,11 @@ const Sector = (props: SectorProps) => {
           latitude: d.latitude,
           location: d.location,
         },
-        { ...mutation, userRecovery: res.userRecovery ?? mutation.userRecovery },
+        {
+          ...mutation,
+          fieldTimerId: res.interruptedFieldTimerId ?? mutation.fieldTimerId,
+          userRecovery: res.userRecovery ?? mutation.userRecovery,
+        },
       );
       publishSurroundings();
       // runQuestTriggers(…, true) issues checkQuest itself
@@ -2059,7 +2064,6 @@ const Sector = (props: SectorProps) => {
         entryCommitted: false,
         target: moveTargetRef.current,
         sector: prepareSectorUpdate(),
-        fieldTimerId: getDepartureFieldTimerId(userRef.current?.questData),
         userRevision: prepareUserUpdate(),
       };
     },
@@ -2068,7 +2072,7 @@ const Sector = (props: SectorProps) => {
       const walk = context?.walk ?? Promise.resolve();
       const mutation = {
         revision: context?.userRevision,
-        fieldTimerId: context?.fieldTimerId,
+        fieldTimerId: res.interruptedFieldTimerId,
         refetch: false,
         userRecovery: res.userRecovery,
       };

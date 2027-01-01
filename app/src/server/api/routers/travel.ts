@@ -3,7 +3,11 @@ import { and, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
 import * as map from "@/data/hexasphere.json";
-import { getFinishGlobalMoveUserUpdate, getRobPlayerUserUpdate } from "@/deltas/travel";
+import {
+  getDepartureFieldTimerId,
+  getFinishGlobalMoveUserUpdate,
+  getRobPlayerUserUpdate,
+} from "@/deltas/travel";
 import {
   ARRIVAL_PUP_AI_ID,
   BLACKSTEEL_COURIER_AI_ID,
@@ -1089,6 +1093,7 @@ export const travelRouter = createTRPCRouter({
     .output(
       baseServerResponse.extend(
         z.object({
+          interruptedFieldTimerId: z.string().optional(),
           data: z
             .object({
               longitude: z.number(),
@@ -1367,8 +1372,18 @@ export const travelRouter = createTRPCRouter({
             after(() => updateUserOnMap(pusher, sector, broadcast));
           }
         }
+        // The guarded write interrupts the timer in this snapshot, even if its
+        // start response reaches the player during the walk. Keep it off the broadcast.
+        const interruptedFieldTimerId = getDepartureFieldTimerId(
+          readiness.initial.questData,
+        );
         return actionReadinessResponse(
-          { success: true, message: "OK", data: output },
+          {
+            success: true,
+            message: "OK",
+            data: output,
+            ...(interruptedFieldTimerId ? { interruptedFieldTimerId } : {}),
+          },
           readiness,
           ctx.drizzle,
         );

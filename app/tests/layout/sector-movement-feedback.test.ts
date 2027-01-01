@@ -68,7 +68,7 @@ const setup = (autoAttackMode = false) => {
     refreshMovementPosition: vi.fn(async () => {}),
     runQuestTriggers: vi.fn(),
     applyCrossing: vi.fn(async () => {}),
-    runJourneySegment: vi.fn(async () => {}),
+    runJourneySegment: vi.fn(async (..._args: unknown[]) => {}),
     updateSector: vi.fn(async () => false),
     autoAttackMode,
     isAutoAttackActive,
@@ -246,21 +246,21 @@ it("records a committed crossing even when another mutation reconciled the profi
 });
 
 it("clears the interrupted gathering timer on a local walk and preserves a restarted attempt", async () => {
-  const { scope, commitMovePosition } = setup();
+  const { scope, commitMovePosition, executeMove } = setup();
   const attempt = {
     historyId: "attempt",
     startedAt: 1000,
     mapId: "coast",
     revision: 1,
   };
-  const field = (id: string) =>
+  const field = (id: string, longitude = 4) =>
     QuestTracker.parse({
       id: "copper",
       fieldWork: {
         ...attempt,
         timer: { id, start: 1000, deadline: 13000, bonus: 0 },
       },
-      goals: [{ id: "collect", sector: 1, longitude: 4, latitude: 3 }],
+      goals: [{ id: "collect", sector: 1, longitude, latitude: 3 }],
     });
   const gathering = field("work");
   const departure = {
@@ -271,17 +271,20 @@ it("clears the interrupted gathering timer on a local walk and preserves a resta
     questData: [gathering],
   };
   const landing = { sector: 1, longitude: 5, latitude: 3, location: "" };
-  const mutation = {
-    revision: 4,
-    fieldTimerId: getDepartureFieldTimerId(departure.questData),
-  };
+  // The walk starts without a timer. Work settles before the animation finishes.
+  await executeMove.onSuccess(
+    { success: true, data: landing, interruptedFieldTimerId: "work" },
+    landing,
+    { walk: Promise.resolve(), userRevision: 4 },
+  );
+  const mutation = scope.runJourneySegment.mock.calls[0]?.[2];
   scope.userRef.current = departure;
-  scope.updateUser.mockResolvedValueOnce(true);
   await commitMovePosition(landing, mutation);
-  const patch = scope.updateUser.mock.calls[0]?.[0] as Pick<
+  const patch = scope.updateUser.mock.calls[1]?.[0] as Pick<
     typeof departure,
     "questData"
   >;
+  expect(scope.updateUser.mock.calls[0]?.[0]).toEqual(patch);
   expect(hasPendingQuestTimer(departure.questData)).toBeTrue();
   expect(hasPendingQuestTimer(patch.questData)).toBeFalse();
   expect(patch.questData).toEqual([
@@ -289,12 +292,15 @@ it("clears the interrupted gathering timer on a local walk and preserves a resta
   ]);
 
   scope.updateUser.mockImplementationOnce(async () => {
-    scope.userRef.current = { ...departure, questData: [field("restart")] } as never;
+    scope.userRef.current = {
+      ...departure,
+      questData: [field("restart", landing.longitude)],
+    } as never;
     return false;
   });
   await commitMovePosition(landing, mutation);
-  expect(scope.updateUser.mock.calls[2]?.[0]).toMatchObject(landing);
-  expect(scope.updateUser.mock.calls[2]?.[0]).not.toHaveProperty("questData");
+  expect(scope.updateUser.mock.calls[3]?.[0]).toMatchObject(landing);
+  expect(scope.updateUser.mock.calls[3]?.[0]).not.toHaveProperty("questData");
 });
 
 it("keeps a mission on local walks and preserves a newer one at the destination", async () => {

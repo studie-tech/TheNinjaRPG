@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { asc, eq } from "drizzle-orm";
-import { GATHERING_REQUIRED_EXP } from "@/drizzle/constants";
+import { GATHERING_REQUIRED_EXP, IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   badge,
   item,
@@ -25,7 +25,6 @@ import {
 } from "@/libs/fieldResources";
 import { Pusher } from "@/libs/pusher";
 import * as resources from "@/libs/sector-map/resources";
-import { updateUserDataForMoveInSector } from "@/queries/travel";
 import { appRouter } from "@/server/api/root";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import {
@@ -942,18 +941,20 @@ describeWithDatabase("personal gathering", () => {
     for (const x of [5, 4]) {
       const user = await db.query.userData.findFirst();
       if (!user) throw new Error("Missing collector");
-      const move = await updateUserDataForMoveInSector(
-        db,
+      const move = await caller.travel.moveInSector({
         sector,
-        user,
-        { x, y: 3 },
-        "",
-        userId,
-        sector,
-        { curLongitude: user.longitude, curLatitude: 3 },
-        null,
-      );
-      expect(move.rowsAffected).toBe(1);
+        curLongitude: user.longitude,
+        curLatitude: user.latitude,
+        longitude: x,
+        latitude: 3,
+        villageId: user.villageId,
+        level: user.level,
+        avatar: IMG_AVATAR_DEFAULT,
+        avatarLight: IMG_AVATAR_DEFAULT,
+        username: user.username,
+      });
+      expect(move.success, move.message).toBe(true);
+      expect(move.interruptedFieldTimerId).toBe(x === 5 ? timer.id : undefined);
     }
     setSystemTime(new Date(timer.deadline));
     expect((await caller.gathering.work(finish)).success).toBe(false);

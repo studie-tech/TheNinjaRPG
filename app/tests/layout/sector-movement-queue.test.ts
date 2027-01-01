@@ -1,7 +1,6 @@
 import { expect, it, vi } from "bun:test";
 import { renderHook } from "@testing-library/react";
 import { useEffect, useMemo } from "react";
-import { getDepartureFieldTimerId } from "@/deltas/travel";
 import type { VillageStructure } from "@/drizzle/schema";
 import { useSectorRoute } from "@/hooks/useSectorRoute";
 import { createBuildingSelection } from "@/layout/TravelBuildingActions";
@@ -31,7 +30,6 @@ type Handler = (...args: unknown[]) => Promise<void>;
 const setup = (follow?: { x: number; y: number }) => {
   const requested: Destination = { sector: 1, x: 25, y: 5 };
   const scope = {
-    getDepartureFieldTimerId,
     oddQHexDistance,
     travelSnapshot: { current: { follow } },
     travel: { scene: { current: null } },
