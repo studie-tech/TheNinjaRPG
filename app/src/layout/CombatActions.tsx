@@ -524,7 +524,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
       {settings.combatMode &&
         settings.battle?.extraState.tutorialGuided &&
         !settings.showLabels && (
-          <span aria-hidden="true" className="guided-action-name">
+          <span aria-hidden="true" className="guided-action-name hidden">
             {name}
           </span>
         )}

@@ -335,6 +335,30 @@ it("clears the proctor's instruction for the walk to the exam marker", async () 
   expect(start).not.toHaveBeenCalled();
 });
 
+it("leaves the map open for preparation before a guided exam rematch", async () => {
+  castArt = { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "exam.webp" } };
+  const id = "exam-proctor-retry";
+  const view = renderHook(() =>
+    useStoryScene({
+      ...atWake,
+      step: TUTORIAL_STEPS.find((step) => step.id === id),
+      isWorldCentric: true,
+      trials: { key: "wake", id },
+    }),
+  );
+  await act(async () => undefined);
+  const scene = view.result.current;
+  expect(scene.exchange).toBeUndefined();
+  expect(scene.cameraFocus).toBeUndefined();
+  expect(scene.closeUp).toBeUndefined();
+  const clone = storyPlacementId("clone");
+  expect(scene.target).toEqual({ kind: "actor", key: `npc:${clone}:0:0` });
+  expect(castOf(view).some((actor) => actor.userId === clone)).toBe(true);
+  expect(start).not.toHaveBeenCalled();
+  expect(scene.onStoryTap(clone)?.attacked?.userId).toBe(clone);
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
 it("keeps the first test automatic and only lets the clone take a rematch", async () => {
   const marker = { x: 13, y: 8 };
   let retry = false;

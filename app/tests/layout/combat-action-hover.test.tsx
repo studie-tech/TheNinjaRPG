@@ -70,6 +70,21 @@ it.each([false, true])(
   },
 );
 
+it("hides compact guided action names until the World spotlight reveals them", () => {
+  render(
+    <ActionSelector
+      items={[fireball] as never}
+      showLabels={false}
+      combatMode
+      battle={{ extraState: { tutorialGuided: true } } as never}
+      onClick={vi.fn()}
+    />,
+  );
+  const label = screen.getByText("Fireball");
+  expect(label.classList.contains("hidden")).toBe(true);
+  expect(label.classList.contains("guided-action-name")).toBe(true);
+});
+
 it("focuses a native battle action and describes its target, range and cost", async () => {
   renderActions(true);
   const action = screen.getByRole("button", { name: "Fireball" });

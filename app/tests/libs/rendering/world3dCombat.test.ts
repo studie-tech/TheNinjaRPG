@@ -1129,6 +1129,33 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
   expect(f.numbers.show).toHaveBeenCalledTimes(1);
 });
 
+it("keeps the compact knockout below the timer and fighter cards on a phone", async () => {
+  const f = fixture();
+  f.game.canvas.getBoundingClientRect = () => new DOMRect(0, 0, 390, 844);
+  f.state.presentationTopInset = 66;
+  const field = await createWorldCombatScene({ ...f.options, fillViewport: true });
+  try {
+    f.advance(100);
+    // A fighter across the centre collapses the knockout into the edge ribbon.
+    const centre = f.game.controls.target;
+    f.actor.position.mockReturnValue(centre);
+    f.actor.headPosition = () => centre.clone().add(new Vector3(0, 5, 0));
+    const next = structuredClone(f.state.battle);
+    next.version++;
+    next.usersState[1]!.curHealth = 0;
+    f.state.battle = next;
+    field.refresh();
+    f.advance(200);
+    const ribbon = f.options.mount.querySelector<HTMLElement>(
+      "[data-combat-announcement]",
+    )!;
+    expect(ribbon.textContent).toContain("K.O.");
+    expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(66 + 90);
+  } finally {
+    field.dispose();
+  }
+});
+
 it("keeps recorded log cutoffs during a knockout and releases them when the cue finishes", async () => {
   const f = fixture();
   let frame = f.state.battle,

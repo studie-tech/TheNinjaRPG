@@ -408,6 +408,9 @@ export const useStoryScene = (info: {
   const departed = scene && departure?.plan === scene.plan ? departure : undefined;
   const { isWorldCentric } = info;
   const walkMarker = trials?.examMarker;
+  // The proctor waits while the player prepares. Keep doors and navigation
+  // available and let the highlighted clone take the challenge on the map.
+  const canPrepare = isWorldCentric && isRematch;
   const exchange = (() => {
     if (!guided || !scene || !step || !isWorldCentric || departed) return;
     const { plan } = scene;
@@ -440,11 +443,11 @@ export const useStoryScene = (info: {
         ),
       };
     }
-    if (!lastLine) return;
+    if (!lastLine || canPrepare) return;
     if (canAttack)
       return {
-        title: isRematch ? "Genin exam" : "A violet flash",
-        name: isRematch ? lastLine.speaker : `${lastLine.speaker}, beside you`,
+        title: "A violet flash",
+        name: `${lastLine.speaker}, beside you`,
         line: lastLine.text,
         replies: (
           <button
@@ -454,11 +457,7 @@ export const useStoryScene = (info: {
             onClick={fight.start}
           >
             <Swords size={18} />
-            {fight.isPending
-              ? "Entering battle…"
-              : isRematch
-                ? "Challenge the clone"
-                : "Attack smoke double"}
+            {fight.isPending ? "Entering battle…" : "Attack smoke double"}
           </button>
         ),
       };
@@ -700,7 +699,7 @@ export const useStoryScene = (info: {
     cameraFocus:
       departed && destination
         ? { kind: "tile" as const, sector, ...destination }
-        : guided && !walkMarker
+        : guided && !walkMarker && !canPrepare
           ? isWorldCentric && scene?.plan.kind === "ambush"
             ? (target ?? marker)
             : (target ?? (departed ? marker : speaking))

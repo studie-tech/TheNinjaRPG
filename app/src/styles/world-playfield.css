@@ -940,9 +940,6 @@ body:has([data-world-stage])
   scrollbar-width: thin;
 }
 /* Associate the highlighted artwork with the action named by the instructor. */
-.guided-action-name {
-  display: none;
-}
 .battle-abilities [data-tutorial-spotlit] .guided-action-name {
   display: block;
   position: absolute;

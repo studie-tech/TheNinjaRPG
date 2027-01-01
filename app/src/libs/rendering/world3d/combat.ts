@@ -428,6 +428,13 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         depth: p.z,
       };
     };
+    // Portrait battles stack fighter cards under the timer. Keep both the
+    // formation and announcements below the same controls.
+    const battleTopInset = (snapshot: CombatSceneSnapshot) =>
+      (snapshot.presentationTopInset ?? 0) +
+      (options.fillViewport && snapshot.userId && viewport.width < viewport.height
+        ? 90
+        : 0);
     // Use the standing positions so lunges, recoil and camera shake never steer the view.
     const frameFormation = (
       destination: Vector3,
@@ -484,16 +491,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           minY = Math.min(minY, y - WORLD_HEX_RADIUS);
           maxY = Math.max(maxY, y + WORLD_HEX_RADIUS);
         }
-      // Reserve the action controls and a stack of meters, including on narrow screens.
-      const upper = Math.min(
-        0.33,
-        ((snapshot.presentationTopInset ?? 0) +
-          16 +
-          (options.fillViewport && snapshot.userId && viewport.width < viewport.height
-            ? 90
-            : 0)) /
-          viewport.height,
-      );
+      const upper = Math.min(0.33, (battleTopInset(snapshot) + 16) / viewport.height);
       const lower = Math.max(
         // Leave at least a fifth of a short screen available for the formation.
         Math.min(0.8 - upper, lessonInset / viewport.height),
@@ -942,19 +940,20 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           );
         }
       announcementOccupants.length = occupied;
+      const topInset = battleTopInset(snapshot);
       presentation.animate(
         clock,
         reduced,
         viewport.width,
         viewport.height,
-        snapshot.presentationTopInset ?? 0,
+        topInset,
         announcementOccupants,
         snapshot.presentationBottomInset,
       );
       transformation.animate(
         clock,
         viewport,
-        snapshot.presentationTopInset,
+        topInset,
         announcementOccupants,
         snapshot.presentationBottomInset,
       );
