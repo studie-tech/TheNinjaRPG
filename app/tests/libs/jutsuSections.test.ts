@@ -18,7 +18,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { makeJutsu, makeTag } from "../setup/combat";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z").getTime();
-const ALL: JutsuListFilter = { category: "all", group: null, search: "" };
+const ALL: JutsuListFilter = { category: "all", search: "" };
 const locked = (...ids: string[]) =>
   new Map(ids.map((id) => [id, { short: "Needs Fire", warning: "Fire is missing." }]));
 
@@ -166,7 +166,7 @@ describe("filtering", () => {
     ]);
   });
 
-  it("needs category, group and name together", () => {
+  it("needs category and name together", () => {
     const jutsu = makeJutsu({
       id: "heal",
       name: "Heaven's Blessing",
@@ -179,13 +179,8 @@ describe("filtering", () => {
         { ...ALL, ...filter },
         { favoriteJutsuIds: new Set() },
       );
-    expect(matches({ category: "Ninjutsu", group: "Guard", search: "bless" })).toBe(
-      true,
-    );
-    expect(matches({ category: "Genjutsu", group: "Guard", search: "bless" })).toBe(
-      false,
-    );
-    expect(matches({ group: "Damage" })).toBe(false);
+    expect(matches({ category: "Ninjutsu", search: "bless" })).toBe(true);
+    expect(matches({ category: "Genjutsu", search: "bless" })).toBe(false);
     expect(matches({ search: "hell" })).toBe(false);
   });
 });

@@ -8,9 +8,6 @@ import {
   compareJutsuCosts,
   compareJutsuEffects,
   fillJutsuSentence,
-  getJutsuEffectGroups,
-  getJutsuGroupEffectTypes,
-  JUTSU_EFFECT_GROUPS,
   JUTSU_EFFECTS,
   type JutsuEffectRow,
 } from "@/libs/jutsuDisplay";
@@ -28,37 +25,30 @@ type BattleType = keyof typeof JUTSU_EFFECTS;
 const valuesOf = (rows: Pick<JutsuEffectRow, "from" | "to" | "tone">[]) =>
   rows.map(({ from, to, tone }) => [from, to, tone]);
 
-describe("the groups of an effect", () => {
+/** What stands for each effect of a jutsu, in its own order. */
+const marksOf = (jutsu: Parameters<typeof compareJutsuEffects>[0]) =>
+  compareJutsuEffects(jutsu, 1, null).map(({ mark }) => mark);
+
+describe("the mark of an effect", () => {
   it("covers every effect type", () => {
     expect(Object.keys(JUTSU_EFFECTS).sort()).toEqual([...tagTypes].sort());
   });
 
-  it("lists the groups of all effects once, in the order of the strip", () => {
-    const jutsu = jutsuWith([
-      makeTag("stun"),
-      makeTag("shield", { target: "SELF" }),
-      makeTag("damage"),
-      makeTag("pierce"),
-      makeTag("move"),
-    ]);
-    expect(getJutsuEffectGroups(jutsu)).toEqual(["Damage", "Guard", "Control"]);
-  });
-
   it.each([
-    ["recoil on the opponent", "recoil", "INHERIT", "OPPONENT", ["Weaken"]],
-    ["recoil on yourself", "recoil", "SELF", "OPPONENT", []],
-    ["recoil of a jutsu used on yourself", "recoil", "INHERIT", "SELF", []],
-    ["a buff on yourself", "increasestat", "SELF", "OPPONENT", ["Boost"]],
-    ["a buff on an ally", "increasestat", "INHERIT", "ALLY", ["Boost"]],
-    ["a buff on the opponent", "increasestat", "INHERIT", "OPPONENT", []],
-    ["a buff on anyone", "increasestat", "INHERIT", "OTHER_USER", ["Boost"]],
-    ["a debuff on anyone", "decreasestat", "INHERIT", "CHARACTER", ["Weaken"]],
-    ["damage to yourself", "damage", "SELF", "OPPONENT", []],
-    ["damage on the ground", "damage", "INHERIT", "EMPTY_GROUND", ["Damage"]],
-    ["a summon", "summon", "INHERIT", "EMPTY_GROUND", ["Summon"]],
-  ] as const)("reads %s", (_name, type, target, jutsuTarget, groups) => {
+    ["recoil on the opponent", "recoil", "INHERIT", "OPPONENT", "Weaken"],
+    ["recoil on yourself", "recoil", "SELF", "OPPONENT", "Drawback"],
+    ["recoil of a jutsu used on yourself", "recoil", "INHERIT", "SELF", "Drawback"],
+    ["a buff on yourself", "increasestat", "SELF", "OPPONENT", "Boost"],
+    ["a buff on an ally", "increasestat", "INHERIT", "ALLY", "Boost"],
+    ["a buff on the opponent", "increasestat", "INHERIT", "OPPONENT", "Drawback"],
+    ["a buff on anyone", "increasestat", "INHERIT", "OTHER_USER", "Boost"],
+    ["a debuff on anyone", "decreasestat", "INHERIT", "CHARACTER", "Weaken"],
+    ["damage to yourself", "damage", "SELF", "OPPONENT", "Drawback"],
+    ["damage on the ground", "damage", "INHERIT", "EMPTY_GROUND", "Damage"],
+    ["a summon", "summon", "INHERIT", "EMPTY_GROUND", "Summon"],
+  ] as const)("reads %s", (_name, type, target, jutsuTarget, mark) => {
     const effect = makeTag(type, { target });
-    expect(getJutsuEffectGroups(jutsuWith([effect], jutsuTarget))).toEqual([...groups]);
+    expect(marksOf(jutsuWith([effect], jutsuTarget))).toEqual([mark]);
   });
 
   it.each([
@@ -81,39 +71,39 @@ describe("the groups of an effect", () => {
           ? { mark: "Drawback", tone: "worse" }
           : { mark: "Boost", tone: "better" },
       );
-      expect(getJutsuEffectGroups(jutsu).includes("Boost")).toBe(!isDrawback);
     },
   );
 
   it("keeps a buff on the player beside a harm for the target", () => {
     const own = makeTag("increasestat", { target: "SELF" });
     const jutsu = jutsuWith([own, makeTag("damage")], "OTHER_USER");
-    expect(getJutsuEffectGroups(jutsu)).toEqual(["Damage", "Boost"]);
+    expect(marksOf(jutsu)).toEqual(["Boost", "Damage"]);
     // What the player suffers does not make the target an opponent.
     const recoil = makeTag("recoil", { target: "SELF", rounds: 2 });
     const given = makeTag("increasestat", { target: "INHERIT" });
-    expect(getJutsuEffectGroups(jutsuWith([recoil, given], "OTHER_USER"))).toEqual([
+    expect(marksOf(jutsuWith([recoil, given], "OTHER_USER"))).toEqual([
+      "Drawback",
       "Boost",
     ]);
   });
 
   it("follows who an area effect spares", () => {
     const onGround = (friendlyFire: "ENEMIES" | "FRIENDLY") =>
-      getJutsuEffectGroups(
-        jutsuWith([makeTag("increaseheal", { friendlyFire })], "EMPTY_GROUND"),
-      );
+      marksOf(jutsuWith([makeTag("increaseheal", { friendlyFire })], "EMPTY_GROUND"));
     expect(onGround("FRIENDLY")).toEqual(["Guard"]);
-    expect(onGround("ENEMIES")).toEqual([]);
+    expect(onGround("ENEMIES")).toEqual(["Drawback"]);
     // Summons carry the setting for what they do, not for whom they help.
     const summon = makeTag("summon", { friendlyFire: "ENEMIES" });
-    expect(getJutsuEffectGroups(jutsuWith([summon], "EMPTY_GROUND"))).toEqual([
-      "Summon",
-    ]);
+    expect(marksOf(jutsuWith([summon], "EMPTY_GROUND"))).toEqual(["Summon"]);
   });
 
   it("puts each type in its group", () => {
-    const types = JUTSU_EFFECT_GROUPS.map((group) =>
-      getJutsuGroupEffectTypes(group).sort().join(" "),
+    const groups = ["Damage", "Guard", "Boost", "Weaken", "Control", "Summon"];
+    const types = groups.map((group) =>
+      Object.entries(JUTSU_EFFECTS)
+        .flatMap(([type, display]) => (display.group === group ? [type] : []))
+        .sort()
+        .join(" "),
     );
     expect(types).toEqual([
       "damage elementaldamage onehitkill pierce",
@@ -147,18 +137,8 @@ describe("the groups of an effect", () => {
   it("ignores stored effects of an unknown type", () => {
     const unknown = { type: "gone" } as unknown as ZodAllTags;
     const jutsu = jutsuWith([unknown, makeTag("damage")]);
-    expect(getJutsuEffectGroups(jutsu)).toEqual(["Damage"]);
+    expect(marksOf(jutsu)).toEqual(["Damage"]);
     expect(compareJutsuEffects(jutsu, 1, 2)).toHaveLength(1);
-  });
-
-  it("names the effect types of a group for the server's effect filter", () => {
-    expect(getJutsuGroupEffectTypes("Summon").sort()).toEqual(["clone", "summon"]);
-    expect(getJutsuGroupEffectTypes("Damage")).toContain("pierce");
-    expect(
-      JUTSU_EFFECT_GROUPS.flatMap(getJutsuGroupEffectTypes).every((type) =>
-        tagTypes.includes(type),
-      ),
-    ).toBe(true);
   });
 });
 
@@ -674,6 +654,16 @@ describe("the sentences of the effects", () => {
       from: "23.4",
       notes: ["For the next 3 rounds"],
     });
+  });
+
+  it("multiplies a share of health only after its limit, as battles do", () => {
+    const share = { calculation: "percentage", power: 80, dmgModifier: 1.4, rounds: 0 };
+    const [hit] = compareJutsuEffects(
+      jutsuWith([makeTag("damage", { ...share, powerPerLevel: 0 } as never)]),
+      1,
+      null,
+    );
+    expect(hit?.from).toBe("112");
   });
 
   it("names the element of damage only where the jutsu has more than that one", () => {

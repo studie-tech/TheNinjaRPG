@@ -3,7 +3,6 @@
 import {
   ArrowLeftRight,
   Check,
-  ChevronDown,
   Clock,
   GraduationCap,
   Keyboard,
@@ -60,7 +59,7 @@ import type { JutsuRequirementFailure } from "@/libs/jutsuRequirements";
 import { canGiveJutsuLevels } from "@/libs/jutsuTransfer";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
-import { getScrollBehavior, isFocusLost } from "@/utils/dom";
+import { isFocusLost } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
 import {
   canChangeContent,
@@ -100,8 +99,6 @@ export function JutsuDetails({
   onAskPlace,
   onSetKey,
   hasStayed,
-  isMoreOpen,
-  onMoreChange,
   headingRef,
 }: JutsuDetailsProps) {
   const jutsuId = jutsu.id;
@@ -109,7 +106,7 @@ export function JutsuDetails({
   const isOnlyTraining = isTraining || !userJutsu;
   const { data: evolutions } = api.jutsu.getEvolutions.useQuery(
     { jutsuId },
-    { enabled: hasStayed && (!isOnlyTraining || isMoreOpen) },
+    { enabled: hasStayed },
   );
   const { level, from, to } = offer;
   // The dialogs read it as they mount; one that mounts later was not asked for.
@@ -179,89 +176,91 @@ export function JutsuDetails({
       <div
         ref={bodyRef}
         className={cn(
-          "@container relative min-h-[130px] flex-1 overflow-y-auto px-[16px] sm:px-[20px]",
+          "relative min-h-[130px] flex-1 overflow-y-auto px-[16px] sm:px-[20px]",
           THIN_SCROLL,
+          "md:grid md:grid-cols-2 md:items-start md:gap-x-[28px]",
         )}
       >
-        <div className="mb-[12px] flex min-h-[calc(146px*var(--font-scale,1))] items-center gap-[16px] pt-[4px]">
-          <Image
-            src={jutsu.image}
-            alt=""
-            width={128}
-            height={128}
-            className={cn(
-              "h-[104px] w-[104px] shrink-0 rounded-[15px] object-cover shadow-sm",
-              lock && "grayscale",
-            )}
-          />
-          <div className="min-w-0 flex-1">
-            <DialogTitle
-              ref={headingRef}
-              tabIndex={-1}
-              className="text-foreground text-scaled-20/23 font-bold tracking-normal break-words outline-none"
-            >
-              {jutsu.name}
-            </DialogTitle>
-            <p className="text-muted-foreground text-scaled-14/18 mt-[4px]">
-              {getJutsuKind(jutsu)}
-              {activeReskin && ", reskinned"}
-            </p>
-            <Progress
-              jutsu={jutsu}
-              userJutsu={userJutsu}
-              level={level}
-              training={training}
-              isFresh={hasStarted}
-            >
-              {canOpenBar && (
-                <Button
-                  ref={trainRef}
-                  id={isBarOpen ? undefined : trainButtonId}
-                  variant={isBarOpen ? "default" : "outline"}
-                  aria-expanded={isBarOpen}
-                  aria-controls={barId}
-                  onClick={toggleBar}
-                  className={cn(
-                    "text-scaled-14 h-[44px] shrink-0 gap-[7px] rounded-[12px] px-[14px] font-bold",
-                    isBarOpen ? "border-primary border" : "bg-card",
-                  )}
-                >
-                  {isBarOpen ? (
-                    <X className="h-[17px] w-[17px]" aria-hidden />
-                  ) : (
-                    <GraduationCap className="h-[17px] w-[17px]" aria-hidden />
-                  )}
-                  Train
-                </Button>
+        <div className="@container">
+          <div className="mb-[12px] flex min-h-[calc(146px*var(--font-scale,1))] items-center gap-[16px] pt-[4px]">
+            <Image
+              src={jutsu.image}
+              alt=""
+              width={128}
+              height={128}
+              className={cn(
+                "h-[104px] w-[104px] shrink-0 rounded-[15px] object-cover shadow-sm",
+                lock && "grayscale",
               )}
-            </Progress>
+            />
+            <div className="min-w-0 flex-1">
+              <DialogTitle
+                ref={headingRef}
+                tabIndex={-1}
+                className="text-foreground text-scaled-20/23 font-bold tracking-normal break-words outline-none"
+              >
+                {jutsu.name}
+              </DialogTitle>
+              <p className="text-muted-foreground text-scaled-14/18 mt-[4px]">
+                {getJutsuKind(jutsu)}
+                {activeReskin && ", reskinned"}
+              </p>
+              <Progress
+                jutsu={jutsu}
+                userJutsu={userJutsu}
+                level={level}
+                training={training}
+                isFresh={hasStarted}
+              >
+                {canOpenBar && (
+                  <Button
+                    ref={trainRef}
+                    id={isBarOpen ? undefined : trainButtonId}
+                    variant={isBarOpen ? "default" : "outline"}
+                    aria-expanded={isBarOpen}
+                    aria-controls={barId}
+                    onClick={toggleBar}
+                    className={cn(
+                      "text-scaled-14 h-[44px] shrink-0 gap-[7px] rounded-[12px] px-[14px] font-bold",
+                      isBarOpen ? "border-primary border" : "bg-card",
+                    )}
+                  >
+                    {isBarOpen ? (
+                      <X className="h-[17px] w-[17px]" aria-hidden />
+                    ) : (
+                      <GraduationCap className="h-[17px] w-[17px]" aria-hidden />
+                    )}
+                    Train
+                  </Button>
+                )}
+              </Progress>
+            </div>
           </div>
+
+          {lock && (
+            <Note icon={Lock} title="You cannot use it now">
+              {lock.warning}
+            </Note>
+          )}
+          {isTrainable && trainingGain !== "better" && (
+            <Note icon={TriangleAlert} title="Training won't make it stronger">
+              {trainingGain === "same"
+                ? "It is the same at every level."
+                : "Higher levels only make its drawback stronger."}
+            </Note>
+          )}
+
+          <JutsuEffects jutsu={jutsu} from={from} to={shownLevel} isFresh={isBarOpen} />
+          <JutsuUse jutsu={jutsu} from={from} to={shownLevel} isFresh={isBarOpen} />
         </div>
-
-        {lock && (
-          <Note icon={Lock} title="You cannot use it now">
-            {lock.warning}
-          </Note>
-        )}
-        {isTrainable && trainingGain !== "better" && (
-          <Note icon={TriangleAlert} title="Training won't make it stronger">
-            {trainingGain === "same"
-              ? "It is the same at every level."
-              : "Higher levels only make its drawback stronger."}
-          </Note>
-        )}
-
-        <JutsuEffects jutsu={jutsu} from={from} to={shownLevel} isFresh={isBarOpen} />
-        <JutsuUse jutsu={jutsu} from={from} to={shownLevel} isFresh={isBarOpen} />
-        <MoreAboutJutsu
+        <AllDetails
           jutsu={jutsu}
           userJutsu={userJutsu}
           level={from}
           userData={userData}
           evolutions={evolutions?.map(({ name }) => name) ?? []}
           canReskinAgain={!!userJutsu && hasReskinRecord && !activeReskin}
-          isOpen={isMoreOpen}
-          onOpenChange={onMoreChange}
+          hasStayed={hasStayed}
         />
       </div>
 
@@ -505,16 +504,18 @@ function Note({
   );
 }
 
-/** Folded: its description, the finer points of its effects, its class and what it asks for. */
-function MoreAboutJutsu({
+/**
+ * What players who know the game look up: its description, the finer points of its effects,
+ * its class and what it asks for. It stands after the plain words, never behind a press.
+ */
+function AllDetails({
   jutsu,
   userJutsu,
   level,
   userData,
   evolutions,
   canReskinAgain,
-  isOpen,
-  onOpenChange,
+  hasStayed,
 }: {
   jutsu: Jutsu;
   userJutsu: UserJutsuWithRelations | undefined;
@@ -523,29 +524,20 @@ function MoreAboutJutsu({
   evolutions: string[];
   /** A reskin of it was made before and is not in use. */
   canReskinAgain: boolean;
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
+  /** The player has stopped at it; names that only some jutsu need are read from then on. */
+  hasStayed: boolean;
 }) {
-  const contentId = useId();
-  const partRef = useRef<HTMLDivElement>(null);
-  // Unfolded by the player its first lines would stand below the fold. For the next jutsu it
-  // is unfolded already and stays where it is.
-  const wasOpen = useRef(isOpen);
-  useEffect(() => {
-    if (isOpen && !wasOpen.current)
-      partRef.current?.scrollIntoView({ behavior: getScrollBehavior() });
-    wasOpen.current = isOpen;
-  }, [isOpen]);
-  const { data: bloodlines } = api.bloodline.getAllNames.useQuery(undefined, {
-    enabled: isOpen && !!jutsu.bloodlineId,
+  const headingId = useId();
+  const bloodlines = api.bloodline.getAllNames.useQuery(undefined, {
+    enabled: hasStayed && !!jutsu.bloodlineId,
   });
-  const { data: skills } = api.skillTree.getAllNames.useQuery(undefined, {
-    enabled: isOpen && !!jutsu.requiredSkillId,
+  const skills = api.skillTree.getAllNames.useQuery(undefined, {
+    enabled: hasStayed && !!jutsu.requiredSkillId,
   });
   const nameOf = (
-    rows: { id: string; name: string }[] | undefined,
+    names: { data?: { id: string; name: string }[]; isPending: boolean },
     id: string | null,
-  ) => rows?.find((row) => row.id === id)?.name;
+  ) => (names.isPending ? "…" : names.data?.find((row) => row.id === id)?.name);
   const { reached, needed } = getExperience(jutsu, userJutsu, level);
   const rows = [
     ...(userJutsu
@@ -571,73 +563,56 @@ function MoreAboutJutsu({
   const eliteHours =
     (MAX_JUTSU_TRAIN_TIME_MS * ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER) / 3_600_000;
   return (
-    <div ref={partRef} className="border-input/60 border-t pb-[6px]">
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={contentId}
-        onClick={() => onOpenChange(!isOpen)}
-        className="focus-visible:ring-ring text-scaled-14 flex h-[44px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-inset"
-      >
-        More details
-        <ChevronDown
-          className={cn(
-            "h-[18px] w-[18px] transition-transform motion-reduce:transition-none",
-            isOpen && "rotate-180",
-          )}
-          aria-hidden
-        />
-      </button>
-      {isOpen && (
-        <div
-          id={contentId}
-          className="text-scaled-14/19 flex flex-col gap-[10px] pb-[10px]"
+    <section
+      aria-labelledby={headingId}
+      className="border-input/60 text-scaled-14/19 flex flex-col gap-[10px] border-t pb-[16px] md:border-t-0"
+    >
+      <div className="-mb-[6px] flex min-h-[44px] items-center justify-between gap-[8px]">
+        <h3 id={headingId} className="font-bold">
+          All details
+        </h3>
+        <Link
+          href={`/manual/jutsu/statistics/${jutsu.id}`}
+          className="text-link py-[12px] font-semibold underline underline-offset-2"
         >
-          <div data-reading-text className="italic">
-            {parseHtml(jutsu.description)}
-          </div>
-          {canReskinAgain && (
-            <p>
-              You have made a reskin for it before. You can create a new one for free.
-            </p>
-          )}
-          <ul className="flex flex-col gap-[8px] empty:hidden">
-            {getJutsuEffectFacts(jutsu, level, getPreferredDamageElement(userData)).map(
-              ({ key, title, text }) => (
-                <li key={key}>
-                  <b className="block">{title}</b>
-                  <span className="text-muted-foreground">{text}</span>
-                </li>
-              ),
-            )}
-          </ul>
-          {jutsu.requiredRank === "ELITE JONIN" && (
-            <p className="text-muted-foreground">
-              Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long
-              to train, up to {eliteHours} hours per level. Training Grounds cap: level{" "}
-              {JUTSU_LEVEL_CAP}.
-            </p>
-          )}
-          <dl>
-            {rows.map((row) => (
-              <DetailRow key={row.label} {...row} />
-            ))}
-          </dl>
-          <Link
-            href={`/manual/jutsu/statistics/${jutsu.id}`}
-            className="text-link self-start font-semibold underline underline-offset-2"
-          >
-            Statistics of this jutsu
-          </Link>
-        </div>
+          Statistics <span className="sr-only">of this jutsu</span>
+        </Link>
+      </div>
+      <div data-reading-text className="italic">
+        {parseHtml(jutsu.description)}
+      </div>
+      {canReskinAgain && (
+        <p>You have made a reskin for it before. You can create a new one for free.</p>
       )}
-    </div>
+      <ul className="flex flex-col gap-[8px] empty:hidden">
+        {getJutsuEffectFacts(jutsu, level, getPreferredDamageElement(userData)).map(
+          ({ key, title, text }) => (
+            <li key={key}>
+              <b className="block">{title}</b>
+              <span className="text-muted-foreground">{text}</span>
+            </li>
+          ),
+        )}
+      </ul>
+      {jutsu.requiredRank === "ELITE JONIN" && (
+        <p className="text-muted-foreground">
+          Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long to
+          train, up to {eliteHours} hours per level. Training Grounds cap: level{" "}
+          {JUTSU_LEVEL_CAP}.
+        </p>
+      )}
+      <dl>
+        {rows.map((row) => (
+          <DetailRow key={row.label} {...row} />
+        ))}
+      </dl>
+    </section>
   );
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border-input/60 flex items-baseline justify-between gap-[8px] border-t py-[5px]">
+    <div className="border-input/60 flex items-baseline justify-between gap-[8px] border-t py-[5px] md:py-[2px]">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="text-right font-bold">{value}</dd>
     </div>
@@ -702,7 +677,5 @@ interface JutsuDetailsProps {
   onSetKey: () => void;
   /** The player looks at it, and is not on the way past it to another one. */
   hasStayed: boolean;
-  isMoreOpen: boolean;
-  onMoreChange: (isOpen: boolean) => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }

@@ -31,8 +31,6 @@ const Unfolded = (props: Partial<Parameters<typeof JutsuFilterPopover>[0]>) => {
       <PopoverTrigger>Tool</PopoverTrigger>
       <JutsuFilterPopover
         state={state}
-        group={null}
-        onGroup={vi.fn()}
         jutsus={undefined}
         onClear={vi.fn()}
         shownCount={3}
@@ -81,15 +79,12 @@ afterEach(async () => {
 });
 
 describe("exclusions", () => {
-  it("apply when picked and stay when the fold closes over the picker", () => {
+  it("apply when picked and are named once the picker closes", () => {
     render(<Unfolded />);
-    press("More filters");
     press("+ Add Exclusion");
     pick("Exclude Items", "BLOODLINE");
     expect(getFilter(state)).toEqual({ excludedJutsuTypes: ["BLOODLINE"] });
-    press(/^More filters/);
-    expect(getFilter(state)).toEqual({ excludedJutsuTypes: ["BLOODLINE"] });
-    press(/^More filters/);
+    press("Done");
     expect(screen.getByText("Excluded Jutsu Types:")).toBeTruthy();
     expect(screen.getByText("BLOODLINE")).toBeTruthy();
   });
@@ -120,20 +115,15 @@ it("names every field after its label", () => {
     expect(field(name)).toBeTruthy();
 });
 
-describe("the number beside More filters", () => {
-  it("counts what is set in the fold, whatever is chosen above it", () => {
-    render(<Unfolded />);
-    press("Fire");
-    press("Water");
-    press("Ninjutsu");
-    expect(screen.getByRole("button", { name: "More filters" })).toBeTruthy();
-    press("More filters");
-    pick("Effects", "damage");
-    expect(screen.getByRole("button", { name: /^More filters ?1$/ })).toBeTruthy();
-    press("+ Add Exclusion");
-    pick("Exclude Items", "BLOODLINE");
-    expect(screen.getByRole("button", { name: /^More filters ?2$/ })).toBeTruthy();
-  });
+it("shows every filter at once, without those the categories offer", () => {
+  render(<Unfolded />);
+  for (const name of ["Element", "Jutsu rank", "Works in"])
+    expect(screen.getByRole("group", { name })).toBeTruthy();
+  for (const name of ["Bloodline", "Effects", "Stat", "Method", "Target"])
+    expect(field(name)).toBeTruthy();
+  for (const name of ["What it does", "Class"])
+    expect(screen.queryByRole("group", { name })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Classification" })).toBeNull();
 });
 
 it.each([

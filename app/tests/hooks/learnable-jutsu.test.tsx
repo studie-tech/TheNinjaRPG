@@ -4,7 +4,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useJutsuListView } from "@/hooks/useJutsuListView";
 import { useLearnableJutsu } from "@/hooks/useLearnableJutsu";
 import { useFiltering } from "@/layout/JutsuFiltering";
-import { getJutsuGroupEffectTypes } from "@/libs/jutsuDisplay";
 import { closeMyJutsu, openMyJutsu, server } from "../setup/myJutsu";
 import { fakeTrpcClient, TrpcTestProviders } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -56,15 +55,13 @@ const mount = () => {
 };
 const last = () => inputs.at(-1)!;
 
-it("sends category and group, but never over the player's own filter", async () => {
+it("sends the category, but never over the player's own filter", async () => {
   const { result } = mount();
   await waitFor(() => expect(inputs).toHaveLength(1));
   act(() => {
     result.current.setCategory("Ninjutsu");
-    result.current.setGroup("Guard");
   });
   await waitFor(() => expect(last().classification).toBe("Ninjutsu"));
-  expect(last().effect).toEqual(getJutsuGroupEffectTypes("Guard"));
   act(() => {
     result.current.filter.cf.setters.classification("Genjutsu");
     result.current.filter.cf.setters.effect(["stun"]);

@@ -317,8 +317,8 @@ describe("the second half of a double press", () => {
     expect(!!filter()).toBe(true);
     pressLater(document.documentElement);
     await waitFor(() => expect(!!filter()).toBe(false));
-    await doublePress(tool, () => button(/^Damage/, filter()!));
-    expect(button(/^Damage/, filter()!).ariaPressed).toBe("false");
+    await doublePress(tool, () => button(/^D, /, filter()!));
+    expect(button(/^D, /, filter()!).ariaPressed).toBe("false");
     // Neither does closing it beside it open what lay there.
     under = tile("Gale");
     const at = later();
@@ -331,7 +331,6 @@ describe("the second half of a double press", () => {
   it("on a field with several values leaves its list open and chooses nothing", async () => {
     await show();
     pressLater(button("Filter"));
-    pressLater(button("More filters"));
     for (const name of ["Effects", "Stat", "Jutsu Type", "Required Rank"]) {
       const field = screen.getByRole("combobox", { name });
       await doublePress(field, () => field, "touch");
@@ -405,15 +404,15 @@ describe("quick presses that are meant", () => {
   };
 
   it("change a filter, and choose two values from one list", async () => {
+    server.rows[2]!.jutsu.jutsuRank = "C";
     await show();
     pressLater(button("Filter"));
     const filter = screen.getByRole("dialog", { name: "Filter" });
-    const genjutsu = button(/^Genjutsu/, filter);
-    const taijutsu = button(/^Taijutsu/, filter);
-    pressNeighbours(genjutsu, taijutsu);
-    expect(genjutsu.ariaPressed).toBe("false");
-    expect(taijutsu.ariaPressed).toBe("true");
-    pressLater(button("More filters"));
+    const rankD = button(/^D, /, filter);
+    const rankC = button(/^C, /, filter);
+    pressNeighbours(rankD, rankC);
+    expect(rankD.ariaPressed).toBe("false");
+    expect(rankC.ariaPressed).toBe("true");
     const field = screen.getByRole("combobox", { name: "Effects" });
     pressLater(field);
     await settle();

@@ -17,7 +17,7 @@ import {
 import type { StatType } from "@/drizzle/constants";
 import type { JutsuEffectMark } from "@/libs/jutsuDisplay";
 
-/** What stands for each kind of effect, in the details and in the filters. */
+/** What stands for each kind of effect in the details. */
 export const JUTSU_MARK_ICONS: Record<JutsuEffectMark, LucideIcon> = {
   Damage: Swords,
   Guard: Shield,
@@ -30,7 +30,7 @@ export const JUTSU_MARK_ICONS: Record<JutsuEffectMark, LucideIcon> = {
   Drawback: TriangleAlert,
 };
 
-/** What stands for each class, at the side of the list and in the filters. */
+/** What stands for each class at the side of the list. */
 export const JUTSU_CLASS_ICONS: Record<Exclude<StatType, "None">, LucideIcon> = {
   Ninjutsu: Wind,
   Genjutsu: Sparkles,
