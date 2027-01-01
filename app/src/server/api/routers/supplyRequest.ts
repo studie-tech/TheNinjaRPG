@@ -116,6 +116,7 @@ export const supplyRequestProcedures = {
           updatedAt: stack.updatedAt,
           name: stack.item.name,
           image: stack.item.image,
+          retired: stack.item.hidden,
           auctionMaxPrice: stack.item.auctionMaxPrice ?? 0,
         })),
     };

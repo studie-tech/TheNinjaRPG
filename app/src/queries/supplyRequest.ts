@@ -57,6 +57,7 @@ export const listSupplyRequestStacks = (
         columns: {
           name: true,
           image: true,
+          hidden: true,
           auctionMaxPrice: true,
           canBeCrafted: true,
           canBeGathered: true,
