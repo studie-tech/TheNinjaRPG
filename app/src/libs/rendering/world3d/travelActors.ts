@@ -1,6 +1,7 @@
 import alea from "alea";
 import {
   BoxGeometry,
+  type Camera,
   CapsuleGeometry,
   Group,
   MathUtils,
@@ -10,7 +11,7 @@ import {
   MeshLambertMaterial,
   type Object3D,
   OctahedronGeometry,
-  type Vector3,
+  Vector3,
 } from "three";
 import {
   IMG_AVATAR_DEFAULT,
@@ -18,7 +19,6 @@ import {
   SECTOR_WALK_STEP_MS,
 } from "@/drizzle/constants";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
-import { oddQHexDistance } from "@/libs/hexgrid";
 import {
   type WanderConfig,
   type WanderLeg,
@@ -59,6 +59,12 @@ import {
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import {
+  footfallsFor,
+  footPan,
+  footPosition,
+  plantedFeet,
+} from "@/libs/rendering/world3d/footfalls";
 import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
@@ -83,7 +89,6 @@ import {
   footfallSound,
   gatheringSound,
   jumpSound,
-  quarrySound,
   type TravelSound,
 } from "@/libs/rendering/world3d/travelSounds";
 import {
@@ -199,6 +204,7 @@ export const createWorldTravelActors = (options: {
   signal: AbortSignal;
   footContacts?: () => boolean;
   trackSurface?: TrackSurface;
+  screenCamera?: () => Camera;
   onMovementSound?: (sound: TravelSound) => void;
   modelCeiling?: () => CharacterModelDetail;
   zoomingOut?: () => boolean;
@@ -239,10 +245,11 @@ export const createWorldTravelActors = (options: {
   const waterClock = { value: 0 };
   // The translucent water sheet sorts by sector centre. Draw contacts after it at every yaw.
   const contacts = createGroundContacts(container, 1, waterClock);
-  let viewerAirborne = false;
-  let lastLanding = -Infinity;
+  const strikePoint = new Vector3();
+  // Bound crowd noise without stealing contacts from the player or story actors.
+  let crowdBudget = 4;
+  let lastRefill = 0;
   let lastStrike = -1;
-  let lastQuarryCue = -Infinity;
   let quarryOffset: Footing | undefined;
   let facedQuarry: SectorCoordinate | undefined;
   let working: NonNullable<TravelActorsSnapshot["resources"]>[number] | undefined;
@@ -554,13 +561,12 @@ export const createWorldTravelActors = (options: {
         );
         const appearance =
           placement.user && resolveWorldActorAppearance(placement.user);
+        const profile = appearance?.layers.find(
+          (layer) => layer.slot === "body",
+        )?.profile;
         const animal =
           placement.user?.npcInteractionType === "AMBIENT"
-            ? wildlifeWalk(
-                appearance?.layers.find((layer) => layer.slot === "body")?.profile ??
-                  "",
-                placementScale,
-              )
+            ? wildlifeWalk(profile ?? "", placementScale)
             : undefined;
         const scale = animal?.scale ?? placementScale;
         const upright = !!appearance && hasFittedBody(appearance);
@@ -594,6 +600,7 @@ export const createWorldTravelActors = (options: {
           record.placement = placement;
           record.upright = upright;
           record.animal = animal;
+          record.steps = footfallsFor(profile);
           record.root.scale.setScalar(scale);
           continue;
         }
@@ -626,6 +633,7 @@ export const createWorldTravelActors = (options: {
           animal,
           moving: false,
           gait: 0,
+          steps: footfallsFor(profile),
           speed: 0,
           sweep: 0,
           stride: travelStride(0),
@@ -676,6 +684,9 @@ export const createWorldTravelActors = (options: {
           ? options.footing?.(snapshot.viewer.userId)
           : undefined;
 
+      const listener = records.get(`user:${snapshot.viewer?.userId}`)?.root.position;
+      crowdBudget = Math.min(4, crowdBudget + Math.max(0, now - lastRefill) * 0.012);
+      lastRefill = now;
       const pickupTile =
         pickup && clock >= pickup.start && clock < pickup.deadline
           ? records.get(pickup.key)?.placement.tile
@@ -1031,21 +1042,6 @@ export const createWorldTravelActors = (options: {
             y = from.y + (to.y - from.y) * progress;
             z = from.z + dz * stride;
             walking = pose.isMoving && !reducedMotion;
-            if (
-              huntTarget &&
-              snapshot.viewer &&
-              pose.isMoving &&
-              script.startAt !== lastQuarryCue
-            ) {
-              lastQuarryCue = script.startAt;
-              const col = viewer?.col ?? snapshot.viewer.longitude;
-              const row = viewer?.row ?? snapshot.viewer.latitude;
-              if (oddQHexDistance(col, row, pose.from.x, pose.from.y) <= 4) {
-                options.onMovementSound?.(
-                  quarrySound(options.trackSurface?.(sector, x, y, z)),
-                );
-              }
-            }
             record.yaw = pose.isMoving
               ? Math.atan2(dx, dz)
               : characterModelYaw(script.facing ?? 2);
@@ -1190,26 +1186,8 @@ export const createWorldTravelActors = (options: {
                 record.model?.strideLengths,
               );
         }
-        // Only the viewer makes sound. Count foot plants by distance even when
-        // the graphics preset skips toe sampling or blends away the walk pose.
-        if (own && options.onMovementSound) {
-          const stepIndex = Math.floor(record.gait * 2);
-          const planted = stepIndex !== Math.floor(previousGait * 2);
-          if (flight?.impulse || (step?.vault && air && !viewerAirborne)) {
-            options.onMovementSound(jumpSound(!!flight?.impulse?.midair));
-          } else if (
-            !air &&
-            wasPlaced &&
-            (viewerAirborne || (planted && now - lastLanding > 115))
-          ) {
-            const surface = options.trackSurface?.(sector, x, flight?.y ?? ground, z);
-            options.onMovementSound(
-              footfallSound(surface, stepIndex, record.speed, viewerAirborne),
-            );
-            if (viewerAirborne) lastLanding = now;
-          }
-          viewerAirborne = !!air;
-        }
+        // Idle turns can advance the pose below, but never count as a walking step.
+        const gait = record.gait;
         // Idle and takeoff crossfade from the last visible pose. Give extended
         // arms time to return even when a collision stops movement instantly.
         const extended = record.sweep > 0.4;
@@ -1466,6 +1444,59 @@ export const createWorldTravelActors = (options: {
             }
           }
         }
+        if (user && options.onMovementSound && listener) {
+          const launch = flight?.impulse || (step?.vault && air && !record.airborne);
+          const landed = !air && !!record.airborne;
+          const feet =
+            !air && now - (record.lastLanding ?? -Infinity) > 115
+              ? plantedFeet(record.steps, previousGait, gait)
+              : undefined;
+          const priority =
+            own ||
+            user.isStoryActor ||
+            (quarry?.placementId && quarry.placementId === user.npcPlacementId);
+          if ((launch || landed || feet) && (priority || crowdBudget >= 1)) {
+            const point = footPosition(
+              strikePoint,
+              near ? record.model?.root : undefined,
+              feet,
+              record.root.position,
+            );
+            const distance = own ? 0 : point.distanceTo(listener);
+            if (distance < 24) {
+              if (!priority) crowdBudget--;
+              const sound: TravelSound = launch
+                ? jumpSound(!!flight?.impulse?.midair)
+                : footfallSound(
+                    options.trackSurface?.(
+                      sector,
+                      point.x,
+                      flight?.y ?? ground,
+                      point.z,
+                    ),
+                    feet && feet.length > 1
+                      ? record.steps.indexOf(feet)
+                      : Math.floor(gait * 2),
+                    record.speed,
+                    landed,
+                  );
+              if (!own) {
+                sound.volume *=
+                  (priority ? 0.86 : 0.56) *
+                  (1 - MathUtils.smoothstep(distance, 2, 24));
+                if (record.steps.length > 2) {
+                  sound.rate *= MathUtils.clamp(1.15 / record.root.scale.y, 0.85, 1.4);
+                  sound.volume *= 0.72;
+                }
+              }
+              if (options.screenCamera)
+                sound.pan = footPan(point, listener, options.screenCamera());
+              options.onMovementSound(sound);
+            }
+          }
+          if (landed) record.lastLanding = now;
+          record.airborne = !!air;
+        }
         record.moving = walking;
         fullRate ||= walking && near && !ambient;
       }
@@ -1667,6 +1698,9 @@ type Actor = {
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
   gait: number;
+  steps: ReturnType<typeof footfallsFor>;
+  airborne?: boolean;
+  lastLanding?: number;
   speed: number;
   sweep: number;
   lift?: number;

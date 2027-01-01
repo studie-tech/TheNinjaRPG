@@ -12,7 +12,7 @@ const cue = (slot: number, rate: number, volume: number) => ({
   volume,
 });
 
-export type TravelSound = ReturnType<typeof cue>;
+export type TravelSound = ReturnType<typeof cue> & { pan?: number };
 
 /** A short cloth snap on push-off and a brighter air burst on the second jump. */
 export const jumpSound = (midair: boolean) =>
@@ -50,7 +50,3 @@ export const gatheringSound = (mine: boolean, strike: number) =>
     mine ? 1.38 : 0.83,
     mine ? 0.46 : 0.32,
   );
-
-/** A single scuff as the quarry breaks cover, lower than a running footstep. */
-export const quarrySound = (surface: ReturnType<TrackSurface>) =>
-  cue(firstSlot[surface ?? "ground"] + 1, 0.79, 0.34);

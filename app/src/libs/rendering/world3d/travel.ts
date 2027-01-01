@@ -510,6 +510,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const actors = createWorldTravelActors({
     sources: options.sources,
     onMovementSound: options.onMovementSound,
+    screenCamera,
     pixelsPerMetre: (point, upright, marker) =>
       pixelsPerMetre(point, upright) * (marker ? 1 : game.modelPixelRatio),
     modelCeiling: () => game.detail.models,

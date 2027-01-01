@@ -30,7 +30,6 @@ import {
   SECTOR_WALK_STEP_MS,
   STRUCTURE_ADJACENTS,
   type StructureRoute,
-  TRAVEL_SFX_URL,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   WAR_SHRINE_IMAGE_BY_BIOME,
 } from "@/drizzle/constants";
@@ -48,6 +47,7 @@ import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
 import { useHuntTrails } from "@/hooks/useHuntTrails";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useMovementSound } from "@/hooks/useMovementSound";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
@@ -62,7 +62,6 @@ import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import AvatarImage from "@/layout/Avatar";
 import Countdown from "@/layout/Countdown";
 import { DayNightIndicator } from "@/layout/DayNightIndicator";
-import { useGlobalAudio } from "@/layout/GlobalAudioProvider";
 import HealingPopover from "@/layout/HealingPopover";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
@@ -164,7 +163,6 @@ import {
   travelActorKey,
   travelAvatar,
 } from "@/libs/rendering/travelPlacements";
-import type { TravelSound } from "@/libs/rendering/world3d/travelSounds";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   beyondSectorMapEdge,
@@ -228,7 +226,6 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
-import { playPreloadedAudio, preloadAudioBuffers } from "@/utils/audio";
 import { getContentRole, isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
 import {
@@ -252,15 +249,7 @@ const Sector = (props: SectorProps) => {
   const { stream, currentSectorMap: sectorMap } = sectorWindow;
   const isActiveRef = useRef(props.isActive);
   isActiveRef.current = props.isActive;
-  const { sfxOn, sfxVolume } = useGlobalAudio();
-  const audible = props.isActive && sfxOn && sfxVolume > 0;
-  useEffect(() => {
-    if (audible) void preloadAudioBuffers([TRAVEL_SFX_URL]);
-  }, [audible]);
-  const onMovementSound = (sound: TravelSound) => {
-    if (audible && !document.hidden)
-      void playPreloadedAudio(TRAVEL_SFX_URL, sfxVolume * sound.volume, sound);
-  };
+  const onMovementSound = useMovementSound(props.isActive);
   const { setPosition } = props;
   const mountRef = useRef<HTMLDivElement | null>(null);
   // Light layout preference state

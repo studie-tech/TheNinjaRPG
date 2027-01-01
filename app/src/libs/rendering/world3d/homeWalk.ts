@@ -24,6 +24,12 @@ import {
   createChaseCamera,
   travelPixelsPerMetre,
 } from "@/libs/rendering/world3d/exploration";
+import {
+  footfallsFor,
+  footPan,
+  footPosition,
+  plantedFeet,
+} from "@/libs/rendering/world3d/footfalls";
 import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import type { HomeModels } from "@/libs/rendering/world3d/home";
 import {
@@ -41,6 +47,7 @@ import {
 } from "@/libs/rendering/world3d/scene";
 import { createSectorSky } from "@/libs/rendering/world3d/sky";
 import { loadTravelModel } from "@/libs/rendering/world3d/travelActors";
+import { footfallSound, type TravelSound } from "@/libs/rendering/world3d/travelSounds";
 import { createVillagePointLights } from "@/libs/rendering/world3d/villageLamps";
 import type { Footing } from "@/libs/sector-map/footing";
 import type { SpriteAppearance } from "@/validators/characterSprites";
@@ -102,6 +109,10 @@ export const createHomeWalk = async ({
   actor.rotation.y = Math.PI;
   const foot = actor.position.set(0, property.yardY, garden.front * 0.74);
   const contacts = createGroundContacts(world);
+  const steps = footfallsFor(
+    visitor.appearance.layers.find((layer) => layer.slot === "body")?.profile,
+  );
+  const strikePoint = new Vector3();
   const sky = createSectorSky(scene, owner.signal);
   const lights = createVillagePointLights(scene, owner.signal);
 
@@ -119,7 +130,7 @@ export const createHomeWalk = async ({
     )
       floors.push(node);
   });
-  const ground = () => {
+  const groundAt = (foot: Vector3) => {
     ray.ray.origin.set(foot.x, 1, foot.z);
     ray.ray.direction.set(0, -1, 0);
     const landing =
@@ -127,11 +138,11 @@ export const createHomeWalk = async ({
       Math.abs(foot.x + 0.09) < 1.1 &&
       foot.z >= -1.3 &&
       foot.z < 0.4;
-    foot.y = landing
+    return landing
       ? property.floorY
       : (ray.intersectObjects(floors, false)[0]?.point.y ?? property.yardY);
   };
-  ground();
+  foot.y = groundAt(foot);
   const sight = createCameraSightLine(0.1 * scale),
     identity = new Matrix4();
   const blocked = (x: number, z: number) => {
@@ -331,7 +342,7 @@ export const createHomeWalk = async ({
       }
       const distance = Math.hypot(foot.x - fromX, foot.z - fromZ);
       if (distance) {
-        ground();
+        foot.y = groundAt(foot);
         yaw = Math.atan2(foot.x - fromX, foot.z - fromZ);
       }
       const speed = dt ? distance / dt / scale : 0;
@@ -344,6 +355,7 @@ export const createHomeWalk = async ({
       detail = characterModelDetail(height, detail, game.detail.models);
       model.setDetail(detail, height);
       const stride = travelStride(speed);
+      const before = cycles;
       cycles += characterWalkCycles(
         distance,
         scale,
@@ -361,6 +373,16 @@ export const createHomeWalk = async ({
       );
       model.groundPose?.(blending);
       const turning = steering.apply(actor, yaw, speed, dt);
+      const feet = plantedFeet(steps, before, cycles);
+      if (feet) {
+        const at = footPosition(strikePoint, model.root, feet, foot);
+        const yard = terrain === "snow" || terrain === "dessert" ? terrain : "ground";
+        const surface = groundAt(at) === property.yardY ? yard : undefined;
+        visitor.onStep({
+          ...footfallSound(surface, Math.floor(cycles * 2), speed, false),
+          pan: footPan(at, foot, camera),
+        });
+      }
       contacts.begin(1);
       if (game.detail.contacts === "on") contacts.add(foot.x, foot.y, foot.z, scale);
       contacts.finish();
@@ -445,6 +467,7 @@ export const homeBarriers = (
 export type HomeVisitor = {
   appearance: SpriteAppearance;
   sources: CharacterModelSources;
+  onStep: (sound: TravelSound) => void;
   activate: (id: string) => void;
   fail: (error: unknown) => void;
 };

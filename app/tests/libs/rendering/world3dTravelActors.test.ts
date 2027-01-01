@@ -2489,7 +2489,37 @@ it.each([
   },
 );
 
-it("sounds nearby quarry breaking cover once and leaves other scripted walks quiet", () => {
+it("bounds simultaneous crowd noise without consuming a story actor's step", () => {
+  const f = fixture(true);
+  const walk = {
+    tiles: [
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+    ],
+    startAt: 1000,
+    stepMs: 1000,
+  };
+  for (let i = 0; i < 10; i++)
+    f.snapshot.users.push({
+      ...f.snapshot.users[0]!,
+      userId: `walker-${i}`,
+      npcPlacementId: `walker-${i}`,
+      isNpc: true,
+      isStoryActor: i === 9,
+      npcWalk: walk,
+    });
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  for (let time = 980; time <= 1360; time += 20)
+    f.actors.update(time, 0.02, false, undefined, time);
+  expect(f.sound).toHaveBeenCalledTimes(5);
+  expect(f.sound.mock.calls[4]?.[0].volume).toBeGreaterThan(
+    f.sound.mock.calls[0]?.[0].volume ?? 0,
+  );
+  f.actors.dispose();
+});
+
+it("sounds nearby guides and quarry on their strides without replaying on sync or at a distance", () => {
   const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
   const f = fixture(true, undefined, (id) => (id === "viewer" ? viewer : undefined));
   const approach = { x: 2, y: 2 };
@@ -2514,16 +2544,16 @@ it("sounds nearby quarry breaking cover once and leaves other scripted walks qui
   const frame = (time: number) => f.actors.update(time, 0.02, false, undefined, time);
   frame(900);
   expect(f.sound).not.toHaveBeenCalled();
-  frame(1020);
-  expect(f.sound).toHaveBeenCalledTimes(1);
+  for (let time = 1000; time <= 1640; time += 20) frame(time);
+  expect(f.sound.mock.calls.length).toBeGreaterThanOrEqual(4);
+  f.sound.mockClear();
   f.actors.sync(scene);
-  frame(1250);
   frame(1800);
-  expect(f.sound).toHaveBeenCalledTimes(1);
-  viewer.col = 10;
+  expect(f.sound).not.toHaveBeenCalled();
+  viewer.col = 11;
   walk.startAt = 2000;
-  frame(2100);
-  expect(f.sound).toHaveBeenCalledTimes(1);
+  for (let time = 2000; time <= 2640; time += 20) frame(time);
+  expect(f.sound).not.toHaveBeenCalled();
   f.actors.dispose();
 });
 

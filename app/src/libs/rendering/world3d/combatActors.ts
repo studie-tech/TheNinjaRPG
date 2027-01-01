@@ -110,6 +110,11 @@ import {
   kickLength,
   planKick,
 } from "@/libs/rendering/world3d/fittedLowKick";
+import {
+  footfallsFor,
+  footPosition,
+  plantedFeet,
+} from "@/libs/rendering/world3d/footfalls";
 import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import {
   type GuardSpacing,
@@ -1116,6 +1121,7 @@ export const createWorldCombatActors = (options: {
     // Render above the translucent tile fills and below the team markers.
     contacts = createGroundContacts(container, 11),
     summons = createCombatSummons(container, (id) => !!records.get(id)?.visual),
+    stepPoint = new Vector3(),
     screenUp = new Vector3(),
     groundUp = new Vector3(),
     groundPoint = new Vector3(),
@@ -1795,6 +1801,9 @@ export const createWorldCombatActors = (options: {
       }
       const appearance = resolveWorldActorAppearance(user),
         current = canonicalJson(appearance ?? user.avatar ?? IMG_AVATAR_DEFAULT);
+      record.steps = footfallsFor(
+        appearance?.layers.find((layer) => layer.slot === "body")?.profile,
+      );
       const star = record.fitted?.star;
       const spent = !!star && current === star.spent;
       const signature = spent ? canonicalJson(star.appearance) : current;
@@ -2231,6 +2240,8 @@ export const createWorldCombatActors = (options: {
           record.walk.exchangeAfter === undefined
         )
           record.walk.recoil = true;
+        const before = walk?.cycles ?? 0;
+        let contact = record.target;
         const knockback = walk?.recoil && !!record.reaction;
         if (walk) {
           // A route may arrive before the fighter or while its rig is changing.
@@ -2269,7 +2280,6 @@ export const createWorldCombatActors = (options: {
             walk.exchangeAfter === undefined || !walk.total
               ? 0
               : EXCHANGE_BEND * (1 - (travelled + walk.travelled) / walk.total);
-          const previousPlant = Math.floor(walk.cycles * 2);
           walk.cycles += characterWalkCycles(
             tangent ? step * Math.hypot(1, tangent) : step,
             scale,
@@ -2289,7 +2299,6 @@ export const createWorldCombatActors = (options: {
           }
           const from = walk.points[walk.reached],
             to = walk.points[walk.reached + 1];
-          let contact = record.target;
           if (from && to) {
             const start = walk.lengths[walk.reached - 1] ?? 0,
               end = walk.lengths[walk.reached] ?? walk.total,
@@ -2308,25 +2317,6 @@ export const createWorldCombatActors = (options: {
             root.position.copy(point(record.target));
             record.tile = record.target;
             record.walk = undefined;
-          }
-          // A path can come from Move, a jutsu or a swap. Sample the nearest tile
-          // at each foot plant and never replay missed contacts after a slow frame.
-          const plant = Math.floor(walk.cycles * 2);
-          if (
-            plant !== previousPlant &&
-            root.visible &&
-            !knockback &&
-            !frame.reducedMotion
-          ) {
-            record.footfall = (record.footfall ?? 0) + 1;
-            options.onStep(
-              footfallSound(
-                footfallSurface(contact),
-                record.footfall,
-                (1000 * walk.total) / (walk.duration * scale),
-                false,
-              ),
-            );
           }
         }
         moving ||= !!record.walk;
@@ -3237,6 +3227,35 @@ export const createWorldCombatActors = (options: {
             : teamMarker
               ? 0.95
               : 0.8;
+        // Move, jutsu and exchanges all render the same walk. Sample the posing
+        // foot after the animation, falling back to the path tile for portraits.
+        if (
+          walk &&
+          record.steps &&
+          root.visible &&
+          !knockback &&
+          !frame.reducedMotion
+        ) {
+          const feet = plantedFeet(record.steps, before, walk.cycles);
+          if (feet) {
+            const at = footPosition(stepPoint, motion?.root, feet, root.position);
+            const tile = motion
+              ? options.grid.pointToHex(sectorGroundPoint(at, record.tile.width), {
+                  allowOutside: false,
+                })
+              : undefined;
+            record.footfall = (record.footfall ?? 0) + 1;
+            const sound: TravelSound = footfallSound(
+              footfallSurface(tile ?? contact),
+              record.footfall,
+              (1000 * walk.total) / (walk.duration * scale),
+              false,
+            );
+            if (options.camera)
+              sound.pan = MathUtils.clamp(at.project(options.camera).x, -0.85, 0.85);
+            options.onStep(sound);
+          }
+        }
         record.head.copy(root.position).add(art.position);
         if (motion && root.visible && art.visible && alive) {
           // A lunge can cross a shoreline before the logical tile changes.
@@ -3552,6 +3571,7 @@ type PunchRecoil = "direct" | "blended" | "guard";
 type Fighter = {
   /** Keep alternating feet across consecutive short moves. */
   footfall?: number;
+  steps?: ReturnType<typeof footfallsFor>;
   occlusion?: ReturnType<typeof createCharacterOcclusion>;
   root: Group;
   art: Group;

@@ -5,6 +5,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { HomeType } from "@/drizzle/constants";
 import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
+import { useMovementSound } from "@/hooks/useMovementSound";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { HomeCamera } from "@/libs/homeProperty";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
@@ -28,7 +29,9 @@ export const HomeCanvas = ({
   const sources = useCharacterModelSources();
   const [walking, setWalking] = useState(false);
   const steer = useRef<((direction: Footing) => void) | undefined>(undefined);
+  const onMovementSound = useMovementSound(explore);
   const current = useRef({
+    onMovementSound,
     state,
     timeDiff,
     onLayout,
@@ -37,8 +40,16 @@ export const HomeCanvas = ({
     onFallback,
   });
   useEffect(() => {
-    current.current = { state, timeDiff, onLayout, onStatus, onActivate, onFallback };
-  }, [state, timeDiff, onLayout, onStatus, onActivate, onFallback]);
+    current.current = {
+      onMovementSound,
+      state,
+      timeDiff,
+      onLayout,
+      onStatus,
+      onActivate,
+      onFallback,
+    };
+  }, [onMovementSound, state, timeDiff, onLayout, onStatus, onActivate, onFallback]);
   const { scene, error, isReady } = useGameScene(
     "home",
     mount,
@@ -81,7 +92,13 @@ export const HomeCanvas = ({
     };
     void scene.current
       .explore(
-        { appearance, sources, activate: (id) => current.current.onActivate(id), fail },
+        {
+          appearance,
+          sources,
+          onStep: (sound) => current.current.onMovementSound(sound),
+          activate: (id) => current.current.onActivate(id),
+          fail,
+        },
         owner.signal,
       )
       .then((tour) => {

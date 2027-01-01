@@ -247,7 +247,7 @@ const randomPitch = () => 0.9 + Math.random() * 0.2;
 export const playPreloadedAudio = async (
   source: string,
   volume = 0.8,
-  clip?: { offset: number; duration: number; rate: number },
+  clip?: { offset: number; duration: number; rate: number; pan?: number },
 ): Promise<void> => {
   if (!source || typeof window === "undefined") return;
   // Preloads are keyed by the same CDN address.
@@ -287,13 +287,19 @@ export const playPreloadedAudio = async (
       source.playbackRate.value = clip
         ? clip.rate * (0.96 + Math.random() * 0.08)
         : randomPitch();
-      source.connect(gain).connect(ctx.destination);
+      const panner = clip?.pan ? ctx.createStereoPanner?.() : undefined;
+      source.connect(gain);
+      if (panner) {
+        panner.pan.value = clamp(clip?.pan ?? 0, -1, 1);
+        gain.connect(panner).connect(ctx.destination);
+      } else gain.connect(ctx.destination);
       if (clip) source.start(0, clip.offset, clip.duration);
       else source.start(0);
       source.onended = () => {
         try {
           source.disconnect();
           gain.disconnect();
+          panner?.disconnect();
         } catch {}
       };
       return;
