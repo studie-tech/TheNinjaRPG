@@ -208,7 +208,9 @@ describe.each(["dropdown", "sheet", "menu"] as const)(
         compact: true,
       });
       await choose("PvE");
-      // A disabled trigger cannot take it when the list closes.
+      // Browsers take the focus from a button once it is disabled, and a disabled one cannot
+      // take it when the list closes.
+      trigger.blur();
       expect(focused()).toBe("page");
       occupy(true);
       save(false);

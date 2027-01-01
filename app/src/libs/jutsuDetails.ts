@@ -1,3 +1,4 @@
+import type { AttackMethod, AttackTarget } from "@/drizzle/constants";
 import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import { EVOLUTION_STAT_FIELDS, isEvolution } from "@/libs/evolution";
@@ -12,13 +13,7 @@ import {
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import { getNeededRank } from "@/libs/jutsuRequirements";
 import { showUserRank } from "@/libs/profile";
-import {
-  formatAttackMethod,
-  formatAttackTarget,
-  formatBattleUsageType,
-  formatEnumLabel,
-  lowerFirst,
-} from "@/utils/string";
+import { formatBattleUsageType, formatEnumLabel } from "@/utils/string";
 
 /** A jutsu's elements and class in a few words: "Lightning Ninjutsu", "Bloodline jutsu". */
 export const getJutsuKind = (
@@ -51,23 +46,51 @@ export const getJutsuUse = (
 ): (JutsuDetailRow & { key: "action" | "cooldown" | "range" })[] => [
   { key: "action", label: "Action cost", value: `${jutsu.actionCostPerc} AP` },
   { key: "cooldown", label: "Cooldown", value: roundsText(jutsu.cooldown) },
-  {
-    key: "range",
-    label: "Range",
-    value:
-      jutsu.target === "SELF"
-        ? "Yourself"
-        : !isActionRangeLimited(jutsu)
-          ? "Whole battlefield"
-          : `${jutsu.range} ${jutsu.range === 1 ? "tile" : "tiles"}`,
-  },
+  ...(jutsu.target === "SELF"
+    ? []
+    : [
+        {
+          key: "range" as const,
+          label: "Range",
+          value: !isActionRangeLimited(jutsu)
+            ? "All tiles"
+            : `${jutsu.range} ${jutsu.range === 1 ? "tile" : "tiles"}`,
+        },
+      ]),
 ];
 
-/** Whom a jutsu is aimed at and what it hits: "Other player, area: circle around target". */
-export const getJutsuAim = (jutsu: Pick<Jutsu, "target" | "method">) =>
-  jutsu.target === "SELF" && jutsu.method === "SINGLE"
-    ? "Yourself"
-    : `${formatAttackTarget(jutsu.target)}, ${lowerFirst(formatAttackMethod(jutsu.method))}`;
+/** Whom a jutsu is aimed at, and in a word how much it hits beyond that one target. */
+export const getJutsuTarget = ({
+  target,
+  method,
+}: Pick<Jutsu, "target" | "method">) => ({
+  target: TARGET_LABELS[target],
+  reach: method === "SINGLE" ? null : method === "ALL" ? "All" : "AoE",
+});
+
+/** Targets in words short enough for one line beside the costs. */
+const TARGET_LABELS: Record<AttackTarget, string> = {
+  SELF: "Self",
+  OTHER_USER: "Other player",
+  OPPONENT: "Opponent",
+  ALLY: "Ally",
+  CHARACTER: "Anyone",
+  GROUND: "Any tile",
+  EMPTY_GROUND: "Empty tile",
+};
+
+/** The tiles an attack reaches beyond its one target, as battles lay them out. */
+const HIT_TILES: Record<AttackMethod, string | null> = {
+  SINGLE: null,
+  ALL: "The whole battlefield",
+  AOE_CIRCLE_SPAWN: "The target and the tiles around it",
+  AOE_LINE_SHOOT: "All tiles in a line to the target",
+  AOE_WALL_SHOOT: "A wall of tiles across the target",
+  AOE_LARGE_WALL_SHOOT: "A long wall of tiles across the target",
+  AOE_CIRCLE_SHOOT: "A ring of tiles around you",
+  AOE_SPIRAL_SHOOT: "All tiles around you within range",
+  COORDINATES: "A set pattern of tiles",
+};
 
 /**
  * Everything else about a jutsu in plain words: how it is classed, where and with what it
@@ -89,6 +112,7 @@ export const getJutsuDetailRows = (
     value: amount > 0 ? `\u2212${amount.toLocaleString("en-US")}` : null,
   });
   const rows: { label: string; value: string | null | undefined }[] = [
+    { label: "Hits", value: HIT_TILES[jutsu.method] },
     { label: "Jutsu type", value: formatEnumLabel(jutsu.jutsuType) },
     { label: "Jutsu rank", value: jutsu.jutsuRank },
     {

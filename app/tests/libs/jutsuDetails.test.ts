@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { getJutsuElements, getJutsuTransferAllowance } from "@/libs/jutsu";
 import {
-  getJutsuAim,
   getJutsuDetailRows,
   getJutsuEffectFacts,
   getJutsuKind,
+  getJutsuTarget,
   getJutsuTrainingGain,
   getJutsuUse,
 } from "@/libs/jutsuDetails";
@@ -53,14 +53,15 @@ it("says how a jutsu is used, with a range only where it leaves the player", () 
     "1 round",
     "4 tiles",
   ]);
-  expect(getJutsuAim({ ...jutsu, method: "AOE_CIRCLE_SPAWN" })).toBe(
-    "Other player, area: circle around target",
-  );
+  const reachOf = (method: typeof jutsu.method) => getJutsuTarget({ ...jutsu, method });
+  expect(reachOf("SINGLE")).toEqual({ target: "Other player", reach: null });
+  expect(reachOf("AOE_CIRCLE_SPAWN").reach).toBe("AoE");
+  expect(reachOf("ALL").reach).toBe("All");
   // Battles give these no range, whatever is stored.
-  expect(getJutsuUse({ ...jutsu, method: "ALL" })[2]?.value).toBe("Whole battlefield");
+  expect(getJutsuUse({ ...jutsu, method: "ALL" })[2]?.value).toBe("All tiles");
   const onPlayer = { ...jutsu, target: "SELF", method: "SINGLE" } as const;
-  expect(getJutsuUse(onPlayer)[2]?.value).toBe("Yourself");
-  expect(getJutsuAim(onPlayer)).toBe("Yourself");
+  expect(getJutsuUse(onPlayer).map(({ key }) => key)).toEqual(["action", "cooldown"]);
+  expect(getJutsuTarget(onPlayer)).toEqual({ target: "Self", reach: null });
 });
 
 describe("everything else about a jutsu", () => {
@@ -69,6 +70,13 @@ describe("everything else about a jutsu", () => {
       rowsOf(makeJutsu(jutsu), NAMES)["Needs rank"];
     expect(needs({ jutsuRank: "A", requiredRank: "STUDENT" })).toBe("Chunin");
     expect(needs({ jutsuRank: "D", requiredRank: "JONIN" })).toBe("Jonin");
+  });
+
+  it("says which tiles it hits where that is more than the target", () => {
+    const hits = (method: "SINGLE" | "AOE_CIRCLE_SPAWN") =>
+      rowsOf(makeJutsu({ method }), NAMES).Hits;
+    expect(hits("SINGLE")).toBeUndefined();
+    expect(hits("AOE_CIRCLE_SPAWN")).toBe("The target and the tiles around it");
   });
 
   it("leaves out what does not apply", () => {

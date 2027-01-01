@@ -513,14 +513,15 @@ describe("copying another loadout", () => {
     pendingPreview.resolve({ success: true, preview });
     await waitFor(() => expect(copyButton().disabled).toBe(false));
     expect(picker.disabled).toBe(false);
-    expect(document.activeElement).toBe(picker);
+    // The focus follows the render that enables the picker.
+    await waitFor(() => expect(document.activeElement).toBe(picker));
     expect(copyButton().hasAttribute("aria-busy")).toBe(false);
     fireEvent.click(copyButton());
     expect(picker.disabled).toBe(true);
     expect(copyButton().getAttribute("aria-busy")).toBe("true");
     pendingReplace.resolve({ success: false, message: "Loadout changed." });
     await waitFor(() => expect(picker.disabled).toBe(false));
-    expect(document.activeElement).toBe(picker);
+    await waitFor(() => expect(document.activeElement).toBe(picker));
     expect(view.getByRole("alert").textContent).toBe(
       "Loadout changed.Choose the loadout again.",
     );
