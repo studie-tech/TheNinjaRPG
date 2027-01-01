@@ -474,14 +474,8 @@ export const useTutorialStep = () => {
     coachingKey,
   ]);
 
-  // Saves the tutorial step: `mutate` for callers that fire and forget, the async
-  // form for `saveStep`. The step changes at once; one the server does not take is put
-  // back. The page stays: the lesson shows the way to its own.
-  const {
-    mutate: updateTutorialStep,
-    mutateAsync: saveTutorialStep,
-    isPending,
-  } = api.profile.updateTutorialStep.useMutation({
+  // Automatic advances and player actions share the same optimistic save and rollback.
+  const stepOptions = {
     onMutate: async ({ step }) => {
       const previousStep = savedStepNumber;
       await updateUser({ tutorialStep: step });
@@ -513,7 +507,19 @@ export const useTutorialStep = () => {
         await updateUser({ tutorialStep: context.previousStep });
       }
     },
+  } satisfies Parameters<
+    typeof api.profile.updateTutorialStep.useMutation<{ previousStep: number }>
+  >[0];
+  const {
+    mutate: updateTutorialStep,
+    mutateAsync: saveAutomaticStep,
+    isPending: isSavingAutomatically,
+  } = api.profile.updateTutorialStep.useMutation({
+    ...stepOptions,
+    meta: { handlesTransportError: true },
   });
+  const { mutateAsync: saveTutorialStep, isPending } =
+    api.profile.updateTutorialStep.useMutation(stepOptions);
 
   /**
    * Move to `forceStep`, or to the step after the current one. Saving the same
@@ -521,19 +527,26 @@ export const useTutorialStep = () => {
    * the player on by two. The step changes on screen at once and is put back
    * if the server does not take it, so a tap on Next never sits unanswered.
    */
-  const saveStep = async (nextStep: number) => {
-    if (isPending || nextStep === savedStepNumber) return;
+  const saveStep = async (nextStep: number, save = saveTutorialStep) => {
+    if (isPending || isSavingAutomatically || nextStep === savedStepNumber) return;
     // A failed save is already rolled back by the mutation.
-    await saveTutorialStep({
+    await save({
       step: isWorldCentric ? playableLesson(TUTORIAL_STEPS, nextStep) : nextStep,
       fingerprint: TUTORIAL_STEPS_FINGERPRINT,
     }).catch(() => undefined);
   };
 
-  const handleNextStepAsync = async (forceStep?: string) => {
+  const nextStepIndex = (forceStep?: string) => {
     const forcedIndex = TUTORIAL_STEPS.findIndex((step) => step.id === forceStep);
-    return saveStep(forceStep && forcedIndex > -1 ? forcedIndex : stepNumber + 1);
+    return forceStep && forcedIndex > -1 ? forcedIndex : stepNumber + 1;
   };
+
+  const advanceAutomatically = (forceStep?: string) => {
+    void saveStep(nextStepIndex(forceStep), saveAutomaticStep);
+  };
+
+  const handleNextStepAsync = (forceStep?: string) =>
+    saveStep(nextStepIndex(forceStep));
 
   const handleNextStep = (forceStep?: string) => {
     void handleNextStepAsync(forceStep);
@@ -607,6 +620,7 @@ export const useTutorialStep = () => {
           }
         : undefined,
     updateTutorialStep,
+    advanceAutomatically,
     handleNextStep,
     handleNextStepAsync,
     completeTutorialAction,

@@ -815,6 +815,7 @@ describe("step overrides", () => {
       const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-assign");
       const save = deferred<{ success: boolean }>();
       const advance = deferred<{ success: boolean }>();
+      const handlesTransportError: boolean[] = [];
       state.saveStep
         .mockReturnValueOnce(save.promise)
         .mockReturnValueOnce(advance.promise);
@@ -825,10 +826,13 @@ describe("step overrides", () => {
           useMutation({
             ...options,
             mutationKey: getMutationKey(client.api.profile.updateTutorialStep),
-            mutationFn: async (input: { step: number }) => ({
-              ...(await state.saveStep(input)),
-              userPatch: { tutorialStep: input.step },
-            }),
+            mutationFn: async (input: { step: number }, { meta }) => {
+              handlesTransportError.push(meta?.handlesTransportError === true);
+              return {
+                ...(await state.saveStep(input)),
+                userPatch: { tutorialStep: input.step },
+              };
+            },
           }),
       });
       // The form reports its action through a different mutation observer from the dock.
@@ -871,18 +875,26 @@ describe("step overrides", () => {
         fingerprint: TUTORIAL_STEPS_FINGERPRINT,
       });
 
-      // A refusal rolls back the optimistic advance without another automatic save.
+      // Player actions keep transport feedback. Both automatic saves stay quiet.
+      expect(handlesTransportError).toEqual([!fromForm, true]);
+
+      // A refusal or a lost response rolls back the advance without a retry loop.
       state.profile = makeProfile(index + 2, settled);
       view.rerender(page());
       await act(async () => {
-        advance.resolve({ success: false });
-        await advance.promise;
+        if (fromForm) advance.resolve({ success: false });
+        else advance.reject(new Error("offline"));
+        await advance.promise.catch(() => undefined);
       });
       expect(state.updateUser).toHaveBeenLastCalledWith({ tutorialStep: index + 1 });
       state.profile = makeProfile(index + 1, settled);
       view.rerender(page());
       await act(async () => {});
       expect(state.saveStep).toHaveBeenCalledTimes(2);
+      view.unmount();
+      render(page());
+      await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(3));
+      expect(handlesTransportError[2]).toBe(true);
     },
   );
 

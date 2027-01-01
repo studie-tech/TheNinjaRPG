@@ -357,6 +357,7 @@ const TutorialCompletionSync: React.FC = () => {
     lessonStep,
     currentStep,
     updateTutorialStep,
+    advanceAutomatically,
     handleNextStep,
   } = useTutorialStep();
   // Reaching the page a step led to completes it, also while the lesson is collapsed.
@@ -385,7 +386,7 @@ const TutorialCompletionSync: React.FC = () => {
   // A graduate goes straight to the graduation moments instead.
   const activeUser = isOutgrown ? undefined : userData;
   useTutorialCatchUp(activeUser, stepNumber, updateTutorialStep);
-  useLevelLesson(lessonStep, activeUser, handleNextStep);
+  useLevelLesson(lessonStep, activeUser, advanceAutomatically);
   const requestedRef = React.useRef(false);
   useEffect(() => {
     if (!isOutgrown || requestedRef.current) return;
@@ -408,7 +409,7 @@ const useLevelLesson = (
         "tutorialOn" | "rank" | "level" | "experience" | "earnedExperience" | "village"
       >
     | undefined,
-  handleNextStep: () => void,
+  advanceAutomatically: () => void,
 ) => {
   const isSavingStep = useIsTutorialStepSaving();
   const awaitingLevel =
@@ -417,7 +418,7 @@ const useLevelLesson = (
     (user.earnedExperience === 0 ||
       (step.levelGoal !== undefined && user.level >= step.levelGoal));
   const finishedStep = awaitingLevel && levelUpBlockMessage(user) ? step.id : undefined;
-  const advance = React.useEffectEvent(() => handleNextStep());
+  const advance = React.useEffectEvent(() => advanceAutomatically());
   const requestedStep = React.useRef<string | undefined>(undefined);
   useEffect(() => {
     // Ignore optimistic steps until saved, including a move rolled back after refusal.
@@ -655,8 +656,8 @@ const PlayerTutorialAssistant: React.FC<
     currentStep: savedStep,
     fightGuide,
     updateTutorialStep,
+    advanceAutomatically,
     handleNextStep,
-    handleNextStepAsync,
   } = useTutorialStep();
 
   // Reaching the page a step led to completes it.
@@ -756,7 +757,7 @@ const PlayerTutorialAssistant: React.FC<
   // Skip steps that have nothing to do: spending experience the player does
   // not have, adopting a companion when they already formed a bond, shopping
   // for shuriken already in a slot, or travelling somewhere the player already is.
-  const awaitingLevel = useLevelLesson(lessonStep, userData, handleNextStep);
+  const awaitingLevel = useLevelLesson(lessonStep, userData, advanceAutomatically);
   useEffect(() => {
     if (userData?.tutorialOn !== true || !lessonStep) return;
     const nothingToAssign =
@@ -776,7 +777,7 @@ const PlayerTutorialAssistant: React.FC<
       lessonStep.relatedValue === userData.sector &&
       userData.status === "AWAKE";
     if (nothingToAssign || alreadyBonded || alreadyArmed || alreadyThere) {
-      void handleNextStepAsync();
+      advanceAutomatically();
     }
   }, [lessonStep, userData, pathname]);
 
@@ -789,7 +790,7 @@ const PlayerTutorialAssistant: React.FC<
   useEffect(() => {
     if (!strandedBattleStepId) return;
     const timer = setTimeout(
-      () => handleNextStep(strandedBattleStepId),
+      () => advanceAutomatically(strandedBattleStepId),
       STRANDED_BATTLE_STEP_MS,
     );
     return () => clearTimeout(timer);
