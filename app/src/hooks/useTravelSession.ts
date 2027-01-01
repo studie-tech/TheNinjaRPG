@@ -23,6 +23,7 @@ import { useMap } from "@/hooks/map";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useConsumeItem } from "@/hooks/useItemActions";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
+import { useCancelSectorOccupationRead } from "@/hooks/useSectorOccupationCrossing";
 import { useTravelWindow } from "@/hooks/useTravelWindow";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
@@ -394,6 +395,7 @@ export function useTravelSession(isInteractive = true) {
   }, [tutorialFocusSector]);
 
   // Mutations
+  const cancelOccupationRead = useCancelSectorOccupationRead();
   const { mutate: startGlobalMove, isPending: isStartingTravel } =
     api.travel.startGlobalMove.useMutation({
       onMutate: async (variables) => {
@@ -402,6 +404,7 @@ export function useTravelSession(isInteractive = true) {
         // leftover target could overwrite them once the start mutation lands.
         setTargetPosition(null);
         if (!userData) return;
+        cancelOccupationRead(userData.sector, userData.occupation);
         const previous = {
           userId: userData.userId,
           status: userData.status,

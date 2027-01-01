@@ -6,12 +6,20 @@ import type { OccupationType } from "@/drizzle/constants";
 
 /** The server can leave the sector while the walk to its edge is still animating. */
 export const useSectorOccupationCrossing = () => {
-  const client = useQueryClient();
   const [departing, setDeparting] = useState<number>();
-  const pause = (sector: number, occupation: OccupationType | null | undefined) => {
+  const pause = useCancelSectorOccupationRead(setDeparting);
+  return { departing, pause, resume: () => setDeparting(undefined) };
+};
+
+/** A pending read can report an empty sector once the server commits the departure. */
+export const useCancelSectorOccupationRead = (
+  onDeparture?: (sector: number) => void,
+) => {
+  const client = useQueryClient();
+  return (sector: number, occupation: OccupationType | null | undefined) => {
     if (occupation !== "GATHERING" && occupation !== "HUNTER") return;
-    // Block new cooldown and eligibility reads until the profile settles.
-    setDeparting(sector);
+    // Global travel disables the scene. A walk must also block new reads until it settles.
+    onDeparture?.(sector);
     const queryKey =
       occupation === "GATHERING"
         ? getQueryKey(api.gathering.sources, { sector }, "query")
@@ -24,5 +32,4 @@ export const useSectorOccupationCrossing = () => {
     // enabled again, including immediately if the crossing was rejected.
     void client.invalidateQueries({ ...exact, refetchType: "none" });
   };
-  return { departing, pause, resume: () => setDeparting(undefined) };
 };

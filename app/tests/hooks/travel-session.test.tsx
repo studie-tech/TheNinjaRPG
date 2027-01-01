@@ -95,6 +95,8 @@ beforeEach(() => {
     worldMap: testApi.worldMap,
     bounty: testApi.bounty,
     item: testApi.item,
+    hunting: testApi.hunting,
+    gathering: testApi.gathering,
     clan: testApi.clan,
     combat: testApi.combat,
   });
@@ -257,6 +259,44 @@ describe("travel session ownership", () => {
     }
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it.each(["GATHERING", "HUNTER"] as const)(
+    "discards only the pending %s read before global travel commits",
+    async (occupation) => {
+      user = { ...user!, occupation };
+      const move = deferred<ReturnType<typeof admission>>();
+      const test = setup(() => move.promise);
+      await ready(test);
+      const key = (sector: number) =>
+        occupation === "GATHERING"
+          ? getQueryKey(testApi.gathering.sources, { sector }, "query")
+          : getQueryKey(testApi.hunting.getTrails, { sector }, "query");
+      const cache = test.queryClient;
+      const pending = deferred();
+      cache.setQueryData(key(1), ["source"]);
+      cache.setQueryData(key(2), ["destination"]);
+      const late = cache.prefetchQuery({
+        queryKey: key(1),
+        staleTime: 0,
+        queryFn: async () => {
+          await pending.promise;
+          return [];
+        },
+      });
+      expect(cache.getQueryState(key(1))?.fetchStatus).toBe("fetching");
+      act(() => test.result.current.handleGlobalMove(2));
+      await waitFor(() => expect(test.result.current.isStartingTravel).toBe(true));
+      pending.resolve();
+      await late;
+      expect(cache.getQueryState(key(1))).toMatchObject({
+        data: ["source"],
+        isInvalidated: true,
+      });
+      expect(cache.getQueryState(key(2))?.isInvalidated).toBe(false);
+      await act(async () => move.resolve(admission()));
+      await waitFor(() => expect(test.result.current.isStartingTravel).toBe(false));
+    },
+  );
 
   it("waits for admission before applying destination coordinates and clears local movement", async () => {
     const pending = deferred<ReturnType<typeof admission>>();
