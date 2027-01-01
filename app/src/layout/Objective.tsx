@@ -37,6 +37,7 @@ import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   canRetryQuestBattle,
   fieldDestination,
+  fieldJourneySector,
   getObjectiveActionGuide,
   getObjectiveImage,
   getRewardArray,
@@ -211,11 +212,16 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const approach = fieldWalk
     ? fieldDestination(parsed, tracker, userData?.currentSector)
     : undefined;
+  // A bound walk can name a pickup sector, but only the map knows the NPC's tile.
+  const boundSector =
+    fieldWalk && parsed.overworldPlacementId
+      ? fieldJourneySector(parsed, status)
+      : undefined;
   const located =
     approach ??
     ("sector" in parsed
       ? {
-          sector: status?.sector ?? parsed.sector,
+          sector: boundSector ?? status?.sector ?? parsed.sector,
           longitude: status?.longitude ?? parsed.longitude,
           latitude: status?.latitude ?? parsed.latitude,
         }
@@ -501,9 +507,11 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                         located.sector
                       )}
                     </div>
-                    <div>
-                      <b>Position:</b> [{located.longitude}, {located.latitude}]
-                    </div>
+                    {boundSector === undefined && (
+                      <div>
+                        <b>Position:</b> [{located.longitude}, {located.latitude}]
+                      </div>
+                    )}
                     {!done && !props.grayedOut && offersTravel && !canRetryHere && (
                       <Button asChild size="sm" className="my-1">
                         <Link

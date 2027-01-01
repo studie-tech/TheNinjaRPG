@@ -26,7 +26,7 @@ import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
-import { getActiveObjectives } from "@/libs/quest";
+import { getActiveObjectives, getNewTrackers } from "@/libs/quest";
 import { fieldRoute } from "@/libs/quest/fieldJourney";
 import {
   missionEncounterAtom,
@@ -42,7 +42,7 @@ import * as tutorialSteps from "@/libs/tutorialSteps";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import { DAY_S } from "@/utils/time";
-import { ObjectiveTracker } from "@/validators/objectives";
+import { DefeatOpponents, ObjectiveTracker } from "@/validators/objectives";
 import {
   activeDutyUser,
   coldTrailUser,
@@ -1406,6 +1406,41 @@ describe("quest update travel", () => {
       expect(
         getGlobeQuestGoals(user, null, [
           { npcPlacementId: "scout", sector: 3, longitude: 5, latitude: 4 },
+        ]),
+      ).toMatchObject([{ sector: 3, tile: { col: 5, row: 4 } }]);
+    },
+  );
+
+  it.each([2, 0, 1])(
+    "routes a bound fight to its pickup in sector %i until the NPC loads",
+    (sector) => {
+      const fight = DefeatOpponents.parse({
+        id: "fight",
+        task: "defeat_opponents",
+        overworldPlacementId: "guard",
+        sector: sector === 0 ? 1 : undefined,
+        opponentAIs: [{ ids: ["guard"], number: 1 }],
+        journey: {
+          label: "Find the guard",
+          via: { sector, longitude: 2, latitude: 2, label: "Meet the scouts" },
+        },
+      });
+      const { user, entry } = letterEntry(
+        "sector",
+        trackerQuest("gate", [fight], "story"),
+      );
+      user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+      render(entry());
+      const local = sector === user.sector;
+      const name = local ? "Show walking route" : "Travel to sector";
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+        local ? "/travel" : `/travel?sector=${sector}`,
+      );
+      expect(screen.queryByText("Position:")).toBeNull();
+      expect(getGlobeQuestGoals(user)).toMatchObject([{ sector, tile: undefined }]);
+      expect(
+        getGlobeQuestGoals(user, null, [
+          { npcPlacementId: "guard", sector: 3, longitude: 5, latitude: 4 },
         ]),
       ).toMatchObject([{ sector: 3, tile: { col: 5, row: 4 } }]);
     },

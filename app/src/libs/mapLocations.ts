@@ -380,7 +380,7 @@ export const getGlobeQuestGoals = (
       const ready = objectiveLocationReady(objective, goal);
       const walkSector =
         approach?.sector ??
-        (journey && objective.task === "dialog"
+        (journey && objective.overworldPlacementId
           ? fieldJourneySector(objective, goal)
           : undefined);
       const sector = isDestination
