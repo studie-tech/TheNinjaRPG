@@ -58,6 +58,50 @@ describe("objective walking routes", () => {
     ).toEqual([]);
   });
 
+  it.each([
+    { sector: 2, longitude: 2, latitude: 2 },
+    { longitude: 0, latitude: 4 },
+  ])("rejects a meeting skipped by the fixed marker at sector 1 (0, 4): %p", (via) => {
+    const result = QuestValidator.safeParse(
+      mission({
+        sector: 1,
+        longitude: 0,
+        latitude: 4,
+        journey: { ...route, via: { ...meeting, ...via, action: "Meet the scouts" } },
+      }),
+    );
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
+      "content.objectives.0.journey.via",
+    ]);
+  });
+
+  it("uses explicit stops and ignores placeholders for rolled or moving targets", () => {
+    const journey = { ...route, via: { ...meeting, sector: 1 } };
+    const marker = {
+      journey,
+      sector: 2,
+      longitude: meeting.longitude,
+      latitude: meeting.latitude,
+    };
+    expect(
+      messages(
+        mission({ ...marker, sectorType: "user_village", locationType: "random" }),
+      ),
+    ).toEqual([]);
+    expect(messages(mission({ ...marker, overworldPlacementId: "guide" }))).toEqual([]);
+    expect(
+      messages(
+        mission({
+          task: "minutes_passed",
+          journey: {
+            ...journey,
+            destination: { longitude: meeting.longitude, latitude: meeting.latitude },
+          },
+        }),
+      ),
+    ).toContain("Choose a meeting point on a different tile from the destination.");
+  });
+
   it("trims meeting actions and accepts the full forty-character label", () => {
     for (const action of ["A", "Play the supper flute", "a".repeat(40)]) {
       const { content } = QuestValidator.parse(

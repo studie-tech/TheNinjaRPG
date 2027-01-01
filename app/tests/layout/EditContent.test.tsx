@@ -569,9 +569,20 @@ describe("objective walking routes", () => {
     expect(view.container.querySelector('[name="journey"]')).toBeNull();
     fireEvent.click(view.getByLabelText(toggle));
     const directions = view.getByLabelText("Walking directions");
+    expect(directions.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(directions.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe("Enter walking directions.");
     fireEvent.input(directions, { target: { value: "Walk home." } });
     expect(view.queryByLabelText("Meeting point action (optional)")).toBeNull();
     fireEvent.click(view.getByLabelText("Start at a meeting point"));
+    expect(view.getByText("Enter directions to the meeting point.")).toBeDefined();
+    expect(
+      view.getByText(
+        "Choose a meeting point on a different tile from the destination.",
+      ),
+    ).toBeDefined();
     fireEvent.input(view.getByLabelText("Meeting point action (optional)"), {
       target: { value: "Join the convoy" },
     });
@@ -583,6 +594,7 @@ describe("objective walking routes", () => {
     for (const [index, name] of ["Mira", "Ren"].entries()) {
       fireEvent.click(view.getByRole("button", { name: "Add companion" }));
       const actor = within(view.getByRole("group", { name: `Companion ${index + 1}` }));
+      expect(actor.getByRole("alert").textContent).toBe(`Name companion ${index + 1}.`);
       fireEvent.input(actor.getByLabelText("Character name"), {
         target: { value: name },
       });
@@ -590,6 +602,7 @@ describe("objective walking routes", () => {
       if (!index) fireEvent.click(actor.getByLabelText("Pull a cart"));
     }
     expect(view.getAllByLabelText("Pull a cart")).toHaveLength(1);
+    expect(view.container.querySelector('[aria-invalid="true"]')).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Save objective" }));
     await waitFor(() => expect(saveQuest).toHaveBeenCalledTimes(1));
     const saved = saveQuest.mock.lastCall?.[0] as { data: Quest };

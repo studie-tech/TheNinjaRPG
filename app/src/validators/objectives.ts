@@ -696,6 +696,22 @@ const routeStop = z.strictObject({
   latitude: sectorMapCoordinateSchema,
 });
 
+/** A meeting only takes place on a distinct tile in the destination sector. */
+const meetingPointProblem = (
+  via: z.infer<typeof routeStop> | undefined,
+  destination?: Partial<z.infer<typeof routeStop>>,
+) => {
+  if (!via || !destination) return;
+  if (
+    via.sector !== undefined &&
+    destination.sector !== undefined &&
+    via.sector !== destination.sector
+  )
+    return "Keep the meeting point and destination in the same sector.";
+  if (via.longitude === destination.longitude && via.latitude === destination.latitude)
+    return "Choose a meeting point on a different tile from the destination.";
+};
+
 /** A local approach to an existing objective. Progress and rewards belong to the objective. */
 export const fieldJourney = z
   .strictObject({
@@ -703,7 +719,12 @@ export const fieldJourney = z
     via: routeStop
       .extend({
         label: routeLabel,
-        action: z.string().trim().min(1).max(40).optional(),
+        action: z
+          .string()
+          .trim()
+          .min(1, "Enter a meeting point action or leave it blank.")
+          .max(40)
+          .optional(),
       })
       .optional(),
     destination: routeStop.optional(),
@@ -719,16 +740,8 @@ export const fieldJourney = z
       .optional(),
   })
   .superRefine(({ via, destination, companions = [] }, ctx) => {
-    if (
-      via?.sector !== undefined &&
-      destination?.sector !== undefined &&
-      via.sector !== destination.sector
-    )
-      ctx.addIssue({
-        code: "custom",
-        message: "Keep the meeting point and destination in the same sector.",
-        path: ["via"],
-      });
+    const message = meetingPointProblem(via, destination);
+    if (message) ctx.addIssue({ code: "custom", message, path: ["via"] });
     if (
       companions.filter((p) => p.lead).length > 1 ||
       companions.some((p) => p.cart && !p.lead) ||
@@ -898,6 +911,28 @@ const complexObjectiveFields = {
 export const baseComplexObjective = z.object(complexObjectiveFields);
 export type ComplexObjectiveFields = z.infer<typeof baseComplexObjective>;
 
+/** Only compare coordinates known before the tracker rolls a target or locates an NPC. */
+const validateObjectiveMeeting = (
+  objective: ComplexObjectiveFields & {
+    journey?: FieldJourney;
+    overworldPlacementId?: string;
+  },
+  ctx: z.RefinementCtx,
+) => {
+  if (
+    !objective.journey?.via ||
+    objective.overworldPlacementId ||
+    objective.journey.destination
+  )
+    return;
+  const message = meetingPointProblem(objective.journey.via, {
+    sector: objective.sectorType === "specific" ? objective.sector : undefined,
+    longitude: objective.locationType === "specific" ? objective.longitude : undefined,
+    latitude: objective.locationType === "specific" ? objective.latitude : undefined,
+  });
+  if (message) ctx.addIssue({ code: "custom", message, path: ["journey", "via"] });
+};
+
 // Dialog objective schema
 export const DialogObjective = z.object({
   ...baseObjectiveFields,
@@ -926,12 +961,14 @@ export const arrivalProps = [
   "sealedCargo",
   "soundingBuoy",
 ] as const;
-export const MoveToObjective = z.object({
-  ...baseObjectiveFields,
-  ...complexObjectiveFields,
-  task: z.literal("move_to_location"),
-  arrivalProp: z.enum(["", ...arrivalProps]).optional(),
-});
+export const MoveToObjective = z
+  .object({
+    ...baseObjectiveFields,
+    ...complexObjectiveFields,
+    task: z.literal("move_to_location"),
+    arrivalProp: z.enum(["", ...arrivalProps]).optional(),
+  })
+  .superRefine(validateObjectiveMeeting);
 
 export const EncountersAtLocation = z.object({
   ...baseObjectiveFields,
@@ -950,22 +987,24 @@ export const collectionProps = [
   "oilFlask",
 ] as const;
 
-export const CollectItem = z.object({
-  ...baseObjectiveFields,
-  task: z.literal("collect_item"),
-  item_name: z.string().min(3).prefault("Secret scroll"),
-  collectItemIds: z.array(z.string()).prefault([]),
-  collectProp: z.enum(["", ...collectionProps]).optional(),
-  delete_on_complete: z.coerce.boolean().prefault(false),
-  collect_time_minutes: z.coerce.number().min(0).max(60).prefault(0),
-  resourceKind: z
-    .enum(["auto", "off", "ore", "crystal", "flower", "moss", "grass"])
-    .optional(),
-  resourceHabitat: z.enum(["auto", "rock", "shade", "shore", "sun"]).optional(),
-  resourceBiome: z.enum(["auto", "all", ...OverworldHabitats]).optional(),
-  resourceSpread: z.enum(["auto", "sparse", "scattered", "common"]).optional(),
-  ...complexObjectiveFields,
-});
+export const CollectItem = z
+  .object({
+    ...baseObjectiveFields,
+    task: z.literal("collect_item"),
+    item_name: z.string().min(3).prefault("Secret scroll"),
+    collectItemIds: z.array(z.string()).prefault([]),
+    collectProp: z.enum(["", ...collectionProps]).optional(),
+    delete_on_complete: z.coerce.boolean().prefault(false),
+    collect_time_minutes: z.coerce.number().min(0).max(60).prefault(0),
+    resourceKind: z
+      .enum(["auto", "off", "ore", "crystal", "flower", "moss", "grass"])
+      .optional(),
+    resourceHabitat: z.enum(["auto", "rock", "shade", "shore", "sun"]).optional(),
+    resourceBiome: z.enum(["auto", "all", ...OverworldHabitats]).optional(),
+    resourceSpread: z.enum(["auto", "sparse", "scattered", "common"]).optional(),
+    ...complexObjectiveFields,
+  })
+  .superRefine(validateObjectiveMeeting);
 
 export const deliveryProps = ["mooringBuoy", "letterCrate"] as const;
 export const DeliverItem = z.object({
@@ -978,16 +1017,18 @@ export const DeliverItem = z.object({
   ...complexObjectiveFields,
 });
 
-export const DefeatOpponents = z.object({
-  ...baseObjectiveFields,
-  ...battleObjectiveFields,
-  task: z.literal("defeat_opponents"),
-  // The target belongs to another encounter. Only its settlement awards credit.
-  battleResultOnly: z.boolean().optional(),
-  allyAIs: allyAIsField,
-  opponentAIs: idsWithNumberField,
-  ...complexObjectiveFields,
-});
+export const DefeatOpponents = z
+  .object({
+    ...baseObjectiveFields,
+    ...battleObjectiveFields,
+    task: z.literal("defeat_opponents"),
+    // The target belongs to another encounter. Only its settlement awards credit.
+    battleResultOnly: z.boolean().optional(),
+    allyAIs: allyAIsField,
+    opponentAIs: idsWithNumberField,
+    ...complexObjectiveFields,
+  })
+  .superRefine(validateObjectiveMeeting);
 
 /**
  * Win a tower defense challenge at the objective's location: start at `startWave` and

@@ -1,8 +1,9 @@
 "use client";
 
 import { useId } from "react";
+import type { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, type InputProps } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import {
   MAP_SECTOR_ID_MAX,
@@ -21,6 +22,7 @@ import { defaultStarterClothing } from "@/validators/spriteWardrobe";
 /** Edit an objective's local walk while the quest tracker owns its actual target. */
 export function FieldJourneyEditor({
   journey,
+  issues = [],
   supported,
   needsDestination,
   task,
@@ -28,6 +30,7 @@ export function FieldJourneyEditor({
   change,
 }: {
   journey?: FieldJourney;
+  issues?: z.core.$ZodIssue[];
   supported: boolean;
   needsDestination: boolean;
   task: string;
@@ -38,7 +41,13 @@ export function FieldJourneyEditor({
   const { companions = [], via, destination } = journey ?? {};
   const update = (patch: Partial<FieldJourney>) =>
     change({ label: "", ...journey, ...patch });
-  const errors = journey && fieldJourney.safeParse(journey).error?.issues;
+  const errorFor = (path: string, required: string) => {
+    const issue = issues.find((issue) => issue.path.slice(1).join(".") === path);
+    return issue?.code === "too_small" ? required : issue?.message;
+  };
+  const problem = issues.find(
+    ({ path }) => !["label", "name"].includes(String(path.at(-1))),
+  );
   return (
     <fieldset
       className="col-span-full min-w-0 space-y-3 rounded border p-3"
@@ -68,16 +77,14 @@ export function FieldJourneyEditor({
       )}
       {journey && supported && (
         <>
-          <label className="block" htmlFor={`${id}-label`}>
-            Walking directions
-            <Input
-              id={`${id}-label`}
-              maxLength={fieldJourney.shape.label.maxLength ?? undefined}
-              value={journey.label}
-              onChange={(event) => update({ label: event.target.value })}
-              placeholder="Follow the footprints to the mill."
-            />
-          </label>
+          <JourneyInput
+            label="Walking directions"
+            error={errorFor("label", "Enter walking directions.")}
+            maxLength={fieldJourney.shape.label.maxLength ?? undefined}
+            value={journey.label}
+            onChange={(event) => update({ label: event.target.value })}
+            placeholder="Follow the footprints to the mill."
+          />
           {needsDestination !== !!destination ? (
             <div className="space-y-2">
               <p role="alert" className="text-destructive text-sm">
@@ -123,17 +130,15 @@ export function FieldJourneyEditor({
           </label>
           {via && (
             <>
-              <label className="block" htmlFor={`${id}-via`}>
-                Directions to the meeting point
-                <Input
-                  id={`${id}-via`}
-                  value={via.label}
-                  maxLength={fieldJourney.shape.label.maxLength ?? undefined}
-                  onChange={(event) =>
-                    update({ via: { ...via, label: event.target.value } })
-                  }
-                />
-              </label>
+              <JourneyInput
+                label="Directions to the meeting point"
+                error={errorFor("via.label", "Enter directions to the meeting point.")}
+                value={via.label}
+                maxLength={fieldJourney.shape.label.maxLength ?? undefined}
+                onChange={(event) =>
+                  update({ via: { ...via, label: event.target.value } })
+                }
+              />
               <WalkStop
                 title="Meeting point"
                 stop={via}
@@ -161,6 +166,11 @@ export function FieldJourneyEditor({
               </p>
             </>
           )}
+          {problem && (
+            <p className="text-destructive text-sm" role="alert">
+              {problem.message}
+            </p>
+          )}
           <p className="text-muted-foreground text-sm">
             {via?.action
               ? "Companions join after the player chooses the action."
@@ -184,15 +194,16 @@ export function FieldJourneyEditor({
               <fieldset key={index} className="min-w-0 space-y-2 border-t pt-2">
                 <legend className="pr-2 font-medium">Companion {index + 1}</legend>
                 <div className="grid grid-cols-2 gap-2">
-                  <label htmlFor={`${id}-actor-${index}`}>
-                    Character name
-                    <Input
-                      id={`${id}-actor-${index}`}
-                      value={actor.name}
-                      maxLength={100}
-                      onChange={(e) => edit({ name: e.target.value })}
-                    />
-                  </label>
+                  <JourneyInput
+                    label="Character name"
+                    error={errorFor(
+                      `companions.${index}.name`,
+                      `Name companion ${index + 1}.`,
+                    )}
+                    value={actor.name}
+                    maxLength={100}
+                    onChange={(e) => edit({ name: e.target.value })}
+                  />
                   <label>
                     Appearance
                     <select
@@ -277,14 +288,33 @@ export function FieldJourneyEditor({
               Add companion
             </Button>
           )}
-          {errors?.length && (
-            <p className="text-destructive text-sm" role="alert">
-              {errors[0]?.message}
-            </p>
-          )}
         </>
       )}
     </fieldset>
+  );
+}
+
+function JourneyInput({
+  label,
+  error,
+  ...props
+}: InputProps & { label: string; error?: string }) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <Input
+        {...props}
+        id={id}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${id}-error` : undefined}
+      />
+      {error && (
+        <p id={`${id}-error`} className="text-destructive text-sm" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

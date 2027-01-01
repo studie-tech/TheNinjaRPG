@@ -758,6 +758,9 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
         {(watchAll.journey || canGuide) && (
           <FieldJourneyEditor
             journey={watchAll.journey}
+            issues={parsedTag.error?.issues.filter(
+              (issue) => issue.path[0] === "journey",
+            )}
             supported={canGuide}
             needsDestination={needsJourneyDestination(
               {
