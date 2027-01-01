@@ -405,6 +405,23 @@ describe("battle pouch in loadouts and auto equip", () => {
     expect(out.invalidItems).toEqual(["Potion 1 requires level 90"]);
   });
 
+  it("keeps a sixth entry whose item is at home until the item is back", () => {
+    const stored = { ...potions[5]!, storedAtHome: true };
+    const saved = potions.map(({ itemId }, index) => ({
+      itemId,
+      slot: `ITEM_${index + 1}` as ItemSlot,
+    }));
+    const out = computeLoadoutAssignments(
+      saved,
+      [...potions.slice(0, 5), stored],
+      USER,
+      NOW,
+    );
+    expect(out.assignments).toHaveLength(5);
+    expect(out.overPouch).toEqual([]);
+    expect(out.invalidItems).toEqual(["Potion 6 is stored at home"]);
+  });
+
   it("fills five places and leaves the sixth to a cheaper accessory", () => {
     const out = computeAutoEquipAssignments([...potions, ring], USER, NOW);
     expect(out.assignments.map((a) => a.userItemId)).toEqual([

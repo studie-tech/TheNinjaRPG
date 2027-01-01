@@ -15,6 +15,7 @@ import {
 import { COST_EXTRA_ITEM_SLOT, HomeTypeDetails } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useItemsLastVisit } from "@/hooks/useItemsLastVisit";
+import { usePouchLimitNotice } from "@/hooks/usePouchLimitNotice";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import ContentBox from "@/layout/ContentBox";
@@ -23,7 +24,6 @@ import { GearActions } from "@/layout/items/GearActions";
 import { ItemShortcutsButton } from "@/layout/items/ItemShortcuts";
 import { ItemsMenu } from "@/layout/items/ItemsMenu";
 import { type ItemsPlace, ItemsWorkspace } from "@/layout/items/ItemsWorkspace";
-import { PouchLimitNotice } from "@/layout/items/PouchLimitNotice";
 import Loader from "@/layout/Loader";
 import {
   countInventoryBucketSlots,
@@ -81,6 +81,8 @@ export function MyItemsScreen() {
     // that cannot all invalidate this cache, so re-read the inventory on every visit.
     refetchOnMount: "always",
   });
+
+  usePouchLimitNotice(userItems ?? []);
 
   // A deadline must refresh the query timestamp even when the inventory rows are unchanged.
   // Render-time Date reads alone can be memoized by React Compiler.
@@ -231,7 +233,6 @@ export function MyItemsScreen() {
 
   return (
     <>
-      <PouchLimitNotice userItems={userItems ?? []} />
       <ContentBox title="Items" defaultBackHref="/profile" padding={false}>
         <div className="bg-muted/40 flex flex-col gap-3 p-3">
           {/* Wait for the updated equipment state before accepting another action. A refresh

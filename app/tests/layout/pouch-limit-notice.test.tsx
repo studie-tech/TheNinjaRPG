@@ -3,12 +3,10 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createStore, Provider } from "jotai";
 import * as client from "@/app/_trpc/client";
 import type { UserItemWithRelations } from "@/drizzle/schema";
-import { PouchLimitNotice as Notice } from "@/layout/items/PouchLimitNotice";
+import { usePouchLimitNotice } from "@/hooks/usePouchLimitNotice";
+import { PouchChangedModal } from "@/layout/PouchChangedModal";
 import * as userContext from "@/utils/UserContext";
-import {
-  installBrowserGlobals,
-  restoreBrowserGlobals,
-} from "../../setup/browserGlobals";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
 /** The options the notice gives its mutation. */
 let trim: { onSuccess: (data: unknown) => Promise<unknown> };
@@ -27,9 +25,15 @@ const potions = (worn: number) =>
 
 /** What the page keeps between visits, new for every test. */
 let store: ReturnType<typeof createStore>;
-const PouchLimitNotice = (props: Parameters<typeof Notice>[0]) => (
+/** The Items page asks; the window hangs beside every page. */
+const ItemsPage = ({ userItems }: { userItems: UserItemWithRelations[] }) => {
+  usePouchLimitNotice(userItems);
+  return null;
+};
+const Game = ({ userItems }: { userItems?: UserItemWithRelations[] }) => (
   <Provider store={store}>
-    <Notice {...props} />
+    {userItems && <ItemsPage userItems={userItems} />}
+    <PouchChangedModal />
   </Provider>
 );
 
@@ -65,8 +69,8 @@ afterEach(() => {
 });
 
 it("names the item taken off while the player was away, asking the server once", async () => {
-  const { rerender } = render(<PouchLimitNotice userItems={potions(5)} />);
-  rerender(<PouchLimitNotice userItems={potions(5)} />);
+  const { rerender } = render(<Game userItems={potions(5)} />);
+  rerender(<Game userItems={potions(5)} />);
   expect(ask).toHaveBeenCalledTimes(1);
   await act(async () => {
     await trim.onSuccess({ success: true, removedFromPouch: ["Smoke Bomb"] });
@@ -77,20 +81,19 @@ it("names the item taken off while the player was away, asking the server once",
 });
 
 it("still names the item when the answer comes after the player left the page", async () => {
-  render(<PouchLimitNotice userItems={potions(5)} />).unmount();
+  const { rerender } = render(<Game userItems={potions(5)} />);
+  rerender(<Game />);
   await act(async () => {
     await trim.onSuccess({ success: true, removedFromPouch: ["Smoke Bomb"] });
   });
-  render(<PouchLimitNotice userItems={potions(5)} />);
   expect(screen.getByRole("dialog").textContent).toContain("Smoke Bomb");
   act(() => void fireEvent.click(screen.getByRole("button", { name: "Got it" })));
-  cleanup();
-  render(<PouchLimitNotice userItems={potions(5)} />);
+  rerender(<Game userItems={potions(5)} />);
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("stays closed when the server finds nothing to take out", async () => {
-  render(<PouchLimitNotice userItems={potions(5)} />);
+  render(<Game userItems={potions(5)} />);
   await act(async () => {
     await trim.onSuccess({ success: true });
   });
@@ -98,8 +101,8 @@ it("stays closed when the server finds nothing to take out", async () => {
 });
 
 it("asks nothing while six are still worn or the loadout fits", () => {
-  render(<PouchLimitNotice userItems={potions(6)} />);
+  render(<Game userItems={potions(6)} />);
   itemData = itemData.slice(0, 5);
-  render(<PouchLimitNotice userItems={potions(5)} />);
+  render(<Game userItems={potions(5)} />);
   expect(ask).not.toHaveBeenCalled();
 });

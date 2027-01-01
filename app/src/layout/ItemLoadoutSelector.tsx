@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import { useSetAtom } from "jotai";
+import React from "react";
 import { api } from "@/app/_trpc/client";
 import { getEquippedInventory } from "@/deltas/item";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
@@ -8,7 +9,7 @@ import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
 import LoadoutSelector, {
   type LoadoutSelectorDisplayProps,
 } from "@/layout/LoadoutSelector";
-import { PouchChangedModal } from "@/layout/PouchChangedModal";
+import { pouchChangedAtom } from "@/layout/PouchChangedModal";
 import { showMutationToast } from "@/libs/toast";
 import { fedItemLoadouts } from "@/utils/paypal";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -25,9 +26,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
 
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
 
-  // What the battle pouch had no room for.
-  const [removed, setRemoved] = useState<string[]>([]);
-  const [isNoticeOpen, setIsNoticeOpen] = useState(false);
+  const setPouchNotice = useSetAtom(pouchChangedAtom);
 
   // How many loadouts?
   const maxLoadouts = availableSlots ?? 0;
@@ -47,8 +46,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
     onSuccess: async (data, _variables, context) => {
       showMutationToast(data, { hideSuccess: !data.message.includes("Warnings:") });
       if (data.success && data.removedFromPouch?.length) {
-        setRemoved(data.removedFromPouch);
-        setIsNoticeOpen(true);
+        setPouchNotice({ removed: data.removedFromPouch, isOpen: true });
         void utils.item.getItemLoadouts.invalidate();
       }
       if (data.success) {
@@ -72,23 +70,16 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
   });
 
   return (
-    <>
-      <LoadoutSelector
-        {...props}
-        config={{
-          query: queryResult,
-          selectMutation: mutationResult,
-          renameMutation: renameResult,
-          maxLoadoutsFn: fedItemLoadouts,
-          getSelectedId: (userData) => userData.itemLoadout,
-        }}
-      />
-      <PouchChangedModal
-        removed={removed}
-        isOpen={isNoticeOpen}
-        setIsOpen={setIsNoticeOpen}
-      />
-    </>
+    <LoadoutSelector
+      {...props}
+      config={{
+        query: queryResult,
+        selectMutation: mutationResult,
+        renameMutation: renameResult,
+        maxLoadoutsFn: fedItemLoadouts,
+        getSelectedId: (userData) => userData.itemLoadout,
+      }}
+    />
   );
 };
 

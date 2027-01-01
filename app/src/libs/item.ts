@@ -903,9 +903,14 @@ export const computeLoadoutAssignments = (
   const assignments: LoadoutAssignment[] = [];
   const invalidItems: string[] = [];
   // Left out before anything else, so a sixth item does not step in for one that cannot be
-  // worn right now.
-  const overPouch = findOverPouch(itemData, useritems);
-  const dropped = new Set(overPouch.map(({ entry }) => entry));
+  // worn right now. One that is elsewhere, such as at home, stays saved until it is back.
+  const surplus = findOverPouch(itemData, useritems);
+  const dropped = new Set(surplus.map(({ entry }) => entry));
+  const overPouch = surplus.filter(({ userItem }) => {
+    const elsewhere = getEquipBlockReason(userItem, now);
+    if (elsewhere) invalidItems.push(`${userItem.item.name} ${elsewhere}`);
+    return !elsewhere;
+  });
   const usedSlots = new Set<ItemSlot>();
   const consumedRowIds = new Set<string>();
   const current: EquippedAssignment[] = [];

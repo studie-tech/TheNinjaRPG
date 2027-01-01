@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 import * as client from "@/app/_trpc/client";
 import * as inventoryCacheUpdate from "@/hooks/useInventoryCacheUpdate";
 import * as loadoutCacheUpdate from "@/hooks/useItemLoadoutCacheUpdate";
 import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as LoadoutSelector from "@/layout/LoadoutSelector";
+import { PouchChangedModal } from "@/layout/PouchChangedModal";
 import * as toast from "@/libs/toast";
 import * as userContext from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -18,7 +20,22 @@ const answer = (data: object) =>
     await select.onSuccess(data, { id: "two" }, { revision: 1, inventory: undefined });
   });
 
+let store: ReturnType<typeof createStore>;
+/** Two selectors, as on the Items page, beside the one window. */
+const Game = ({ hasSelectors = true }) => (
+  <Provider store={store}>
+    {hasSelectors && (
+      <>
+        <ItemLoadoutSelector />
+        <ItemLoadoutSelector />
+      </>
+    )}
+    <PouchChangedModal />
+  </Provider>
+);
+
 beforeEach(() => {
+  store = createStore();
   installBrowserGlobals({ animationFrame: true });
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({ item: { getItemLoadouts: { invalidate: vi.fn() } } }),
@@ -57,7 +74,7 @@ afterEach(() => {
 });
 
 it("says what an older loadout lost in a window that stays until it is closed", async () => {
-  render(<ItemLoadoutSelector />);
+  render(<Game />);
   await answer({
     success: true,
     message: "Loadout selected. Removed from this loadout: Smoke Bomb.",
@@ -75,7 +92,7 @@ it("says what an older loadout lost in a window that stays until it is closed", 
 });
 
 it("opens no window for a loadout that fits and still toasts warnings", async () => {
-  render(<ItemLoadoutSelector />);
+  render(<Game />);
   await answer({ success: true, message: "Loadout selected", removedFromPouch: [] });
   expect(screen.queryByRole("dialog")).toBeNull();
   await answer({
@@ -87,4 +104,15 @@ it("opens no window for a loadout that fits and still toasts warnings", async ()
   expect(toast.showMutationToast).toHaveBeenLastCalledWith(expect.anything(), {
     hideSuccess: false,
   });
+});
+
+it("still opens the window when the selector closed before the answer", async () => {
+  const { rerender } = render(<Game />);
+  rerender(<Game hasSelectors={false} />);
+  await answer({
+    success: true,
+    message: "Loadout selected. Removed from this loadout: Smoke Bomb.",
+    removedFromPouch: ["Smoke Bomb"],
+  });
+  expect(screen.getByRole("dialog").textContent).toContain("Smoke Bomb");
 });

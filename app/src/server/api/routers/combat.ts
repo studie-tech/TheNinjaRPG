@@ -1698,8 +1698,16 @@ export const combatRouter = createTRPCRouter({
               }),
           )
         : { success: true, message: "Jutsu loadout already selected" };
+      // Each loadout is saved by now, so what it reports is said even if the switch fails.
+      const loadoutNotices = [itemLoadoutResult, jutsuLoadoutResult]
+        .filter((loadout) =>
+          /Warnings:|Removed from this loadout:/.test(loadout.message),
+        )
+        .map((loadout) => loadout.message);
+      const failSwitch = (message: string) =>
+        errorResponse([message, ...loadoutNotices].join(". "));
       if (!jutsuLoadoutResult.success && jutsuChanged) {
-        return errorResponse(jutsuLoadoutResult.message);
+        return failSwitch(jutsuLoadoutResult.message);
       }
       // A saved jutsu loadout reaches the profile, also when the lobby update fails later.
       // An item-only switch reapplies the battle's jutsu loadout, which the profile follows too.
@@ -1842,7 +1850,7 @@ export const combatRouter = createTRPCRouter({
         isSummon: false,
       }).catch(handleSummonPreloadError);
       if (processed instanceof Error)
-        return { ...errorResponse(processed.message), ...loadoutPatch };
+        return { ...failSwitch(processed.message), ...loadoutPatch };
       const { userEffects, usersState, extraState } = processed;
 
       const completeUserEffects = [
@@ -1898,12 +1906,6 @@ export const combatRouter = createTRPCRouter({
       }
 
       const replayRecord = replay.record(userBattle, userBattle.version - 1);
-      // The loadouts are saved already, so these are said even if the battle moved on.
-      const loadoutNotices = [itemLoadoutResult, jutsuLoadoutResult]
-        .filter((loadout) =>
-          /Warnings:|Removed from this loadout:/.test(loadout.message),
-        )
-        .map((loadout) => loadout.message);
       // Mutate
       const result = await updateBattleForUpdateCombatLoadout(
         ctx.drizzle,
@@ -1940,9 +1942,7 @@ export const combatRouter = createTRPCRouter({
         };
       } else {
         return {
-          ...errorResponse(
-            ["Battle state could not be updated", ...loadoutNotices].join(". "),
-          ),
+          ...failSwitch("Battle state could not be updated"),
           ...loadoutPatch,
         };
       }
