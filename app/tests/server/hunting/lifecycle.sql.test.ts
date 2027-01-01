@@ -117,6 +117,7 @@ describeWithDatabase("Hunting lifecycle", () => {
     "none",
     "jutsu",
     "craft",
+    "queued-meal",
     "cooking",
     "queue-failure",
     "cooking-failure",
@@ -139,16 +140,29 @@ describeWithDatabase("Hunting lifecycle", () => {
         })
         .where(eq(userData.userId, "hunter"));
       await db.update(huntingSession).set({ readyAt: new Date(0) });
-      const hasQueue = ["jutsu", "craft", "queue-failure"].includes(settlement);
+      const hasJutsu = settlement === "jutsu" || settlement === "queue-failure";
+      const queuedMeal = settlement === "queued-meal";
+      const hasQueue = hasJutsu || settlement === "craft" || queuedMeal;
       const hasCooking = settlement.startsWith("cooking");
+      if (queuedMeal)
+        await insertItems([
+          {
+            id: "meal",
+            name: "Stew",
+            itemType: "MEAL",
+            canBeCrafted: true,
+            cookingExperience: 99,
+          },
+        ]);
       if (hasQueue)
         await db.insert(userQueue).values({
-          id: "deleted-content-job",
+          id: "queued-job",
           userId: "hunter",
-          kind: settlement === "craft" ? "CRAFT" : "JUTSU",
+          kind: hasJutsu ? "JUTSU" : "CRAFT",
           position: 1,
           jutsuId: "deleted-jutsu",
-          itemId: "deleted-craft",
+          itemId: queuedMeal ? "meal" : "deleted-craft",
+          quantity: 1,
           materials: [],
           reservedRyo: 321,
           durationSeconds: 1,
@@ -222,8 +236,8 @@ describeWithDatabase("Hunting lifecycle", () => {
           where: eq(userData.userId, "hunter"),
         });
         const cached = cache.getQueryData<typeof initial>(key)!.userData;
-        expect(saved?.money).toBe(hasQueue && settlement !== "craft" ? 421 : 100);
-        expect(saved?.cookingExperience).toBe(hasCooking ? 99 : 0);
+        expect(saved?.money).toBe(hasJutsu ? 421 : 100);
+        expect(saved?.cookingExperience).toBe(hasCooking || queuedMeal ? 99 : 0);
         expect(cached?.money).toBe(saved?.money);
         expect(cached?.cookingExperience).toBe(saved?.cookingExperience);
         expect(cached?.queue).toHaveLength(0);

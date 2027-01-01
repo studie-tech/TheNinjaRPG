@@ -3008,9 +3008,19 @@ export const initiateBattle = async (
     return { success: false, message: "The trial is unavailable" };
   }
 
-  // Start due jutsu levels and crafts before the participants are read for the fight,
-  // e.g. an offline opponent's queued jutsu level. Rare, so the participants are read
-  // again after due settlement.
+  // A failed settlement may already have written the account. Wait for every owner
+  // before reloading the snapshots that guard admission, even on partial failure.
+  const reloadAfterSettlement = async (
+    source: "battleQueueSettlement" | "battleCookingSettlement",
+    settlements: Promise<unknown>[],
+  ) => {
+    for (const result of await Promise.allSettled(settlements)) {
+      if (result.status === "rejected") {
+        Sentry.captureException(result.reason, { level: "warning", tags: { source } });
+      }
+    }
+    return queryBattleUsers();
+  };
   let fetchedUsers = preloadedUsers;
   const queueOwners = fetchedUsers.filter(
     (user) => !user.isAi && hasDueTimedJob(user.queue),
@@ -3022,39 +3032,28 @@ export const initiateBattle = async (
     !!info.requiresUserRefresh ||
     !!info.actionReadiness?.userRecovery?.requiresUserRefresh;
   if (queueOwners.length > 0) {
-    try {
-      await settleDueTimedQueues(client, queueOwners, new Date(), achievements);
-      // Dropped jobs also change balances, items and queue rows.
-      fetchedUsers = await queryBattleUsers();
-    } catch (error) {
-      // The fight goes ahead; the queues settle on the next refresh.
-      Sentry.captureException(error, {
-        level: "warning",
-        tags: { source: "battleQueueSettlement" },
-      });
-    }
+    const now = new Date();
+    fetchedUsers = await reloadAfterSettlement(
+      "battleQueueSettlement",
+      queueOwners.map((user) =>
+        settleDueTimedQueues(client, [user], now, achievements),
+      ),
+    );
   }
 
+  // A backdated queued meal can create an already-due cooking receipt.
   const cookingOwners = fetchedUsers.filter(
     (user) =>
       !user.isAi && user.cookingJobs.some((job) => job.finishesAt <= new Date()),
   );
   if (cookingOwners.length) {
     requiresUserRefresh = true;
-    try {
-      await Promise.all(
-        cookingOwners.map((user) =>
-          settleCookingExperience(client, user.userId, user.cookingJobs),
-        ),
-      );
-      fetchedUsers = await queryBattleUsers();
-    } catch (error) {
-      // Completion receipts remain retryable; Cooking XP does not block combat.
-      Sentry.captureException(error, {
-        level: "warning",
-        tags: { source: "battleCookingSettlement" },
-      });
-    }
+    fetchedUsers = await reloadAfterSettlement(
+      "battleCookingSettlement",
+      cookingOwners.map((user) =>
+        settleCookingExperience(client, user.userId, user.cookingJobs),
+      ),
+    );
   }
 
   // Check the final participant snapshot so settlement reloads cannot admit a hidden visitor.
