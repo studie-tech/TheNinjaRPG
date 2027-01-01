@@ -109,8 +109,6 @@
     "drizzle-orm": "0.45.4",
     "drizzle-zod": "^0.8.3",
     "effect": "3.22.2",
-    "embla-carousel-auto-height": "8.6.0",
-    "embla-carousel-react": "^8.6.0",
     "entities": "9.0.0",
     "fflate": "^0.8.3",
     "honeycomb-grid": "4.1.5",

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import {
+  BASIC_MOVE_AP_COST,
   TUTORIAL_ITEM_ID,
   TUTORIAL_JUTSU_ID,
   TUTORIAL_STEPS_FINGERPRINT,
@@ -690,11 +691,11 @@ const describeGuidedTurn = (
         ...base,
         title: isOneTileAway ? "One more tile" : "Close the distance",
         description: isOneTileAway
-          ? "One step puts you in reach. It costs 10 Action Points (AP)."
-          : "Your opponent is out of reach. Moving one tile costs 10 AP.",
+          ? `One step puts you in reach. It costs ${BASIC_MOVE_AP_COST} Action Points (AP).`
+          : `Your opponent is out of reach. Moving one tile costs ${BASIC_MOVE_AP_COST} AP.`,
         action:
           step.id === "combat-fight"
-            ? `Select ${name} · 10\u00a0Action\u00a0Points\u00a0(AP)`
+            ? `Select ${name} · ${BASIC_MOVE_AP_COST}\u00a0Action\u00a0Points\u00a0(AP)`
             : `Select ${name}.`,
         elementIds: [`tutorial-combat-action-${guidance.actionId}`],
       };
@@ -775,8 +776,8 @@ const describeCoachedTurn = (
       return {
         ...base,
         title: "Pick a tile",
-        description: `Highlighted tiles are within reach, and each tile costs 10 AP. You have ${actionPoints} AP left.`,
-        action: `Tap a highlighted tile: 10 AP each, ${actionPoints} AP left.`,
+        description: `Highlighted tiles are within reach, and each tile costs ${BASIC_MOVE_AP_COST} AP. You have ${actionPoints} AP left.`,
+        action: `Tap a highlighted tile: ${BASIC_MOVE_AP_COST} AP each, ${actionPoints} AP left.`,
       };
     case "end":
       return {

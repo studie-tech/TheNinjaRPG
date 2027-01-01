@@ -57,6 +57,7 @@ import { getDockAttentionKey } from "@/libs/storyGuidance";
 import { isTravelKeyBlocked } from "@/libs/travel";
 import {
   isUsableHighlightRect,
+  playableLesson,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_LAYOUT_EVENT,
 } from "@/libs/tutorial";
@@ -144,8 +145,10 @@ export function ActivityDock({
       : storedTab === "tutorial"
         ? "tutorial"
         : "quests";
-  const tutorialStep = user?.tutorialStep ?? 0;
   const isTutorialRunning = isTutorialActive(user);
+  const savedStep = user?.tutorialStep ?? 0;
+  const tutorialStep =
+    world && isTutorialRunning ? playableLesson(TUTORIAL_STEPS, savedStep) : savedStep;
   const pathname = usePublicPathname();
   // Back can cover the world map without unmounting it. Only release the visit that
   // actually reached Travel, leaving an incoming handoff or a panel's own visit alone.
@@ -292,7 +295,7 @@ export function ActivityDock({
   }, [user?.tutorialOn, setOpen, setTab]);
   // A lesson waiting on the Quests tab: the tab leads with its quest, marks as much as
   // the lesson asks, and hands back to the lesson once that quest moves on.
-  const questsLesson = getQuestsTabLesson(user, world);
+  const questsLesson = getQuestsTabLesson(lessonStep);
   const lessonQuest = questsLesson
     ? user?.userQuests?.find((entry) => entry.questId === questsLesson.questId)
     : undefined;

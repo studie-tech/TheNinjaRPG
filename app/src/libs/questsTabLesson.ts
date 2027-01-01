@@ -1,6 +1,4 @@
-import { playableLesson } from "@/libs/tutorial";
-import { isTutorialActive } from "@/libs/tutorialStatus";
-import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 
 /**
  * A lesson that has a reward claimed on the Activity dock's Quests tab: the
@@ -10,17 +8,10 @@ import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
  */
 export type QuestsTabLesson = { questId: string; prompt: string };
 
-/**
- * The saved step's Quests-tab lesson. It is read from the profile rather than from the
- * mounted lesson, so the tab knows it while the lesson is unmounted.
- */
+/** Resolve the claim from the dock's current step even while its lesson is unmounted. */
 export const getQuestsTabLesson = (
-  user?: { tutorialOn?: boolean | null; tutorialStep?: number | null } | null,
-  world = false,
+  step: TutorialStepConfig | undefined,
 ): QuestsTabLesson | null => {
-  if (!isTutorialActive(user)) return null;
-  const index = user?.tutorialStep ?? 0;
-  const step = TUTORIAL_STEPS[world ? playableLesson(TUTORIAL_STEPS, index) : index];
   if (!step?.questsTab || typeof step.relatedValue !== "string") return null;
   return {
     questId: step.relatedValue,

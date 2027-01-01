@@ -2,6 +2,7 @@ import type { Grid } from "honeycomb-grid";
 import { nanoid } from "nanoid";
 import type { AttackTarget, ElementName, UserRank } from "@/drizzle/constants";
 import {
+  BASIC_MOVE_AP_COST,
   ELEMENTAL_SEAL_AP_COST,
   ID_ANIMATION_HEAL,
   ID_ANIMATION_HIT,
@@ -740,7 +741,7 @@ export const getDefaultBasicActions = (
       healthCost: 0,
       chakraCost: 0,
       staminaCost: 0,
-      actionCostPerc: 10,
+      actionCostPerc: BASIC_MOVE_AP_COST,
       effects: [MoveTag.parse({ power: 100, appearSfx: ID_SFX_MOVE })],
     },
     basicReplacementTechnique: {

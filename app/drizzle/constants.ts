@@ -3598,15 +3598,6 @@ export const IMG_FRONTPAGE_SCREENSHOT_SECTOR =
 export const IMG_FRONTPAGE_SCREENSHOT_VILLAGE =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYWrHYFOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d";
 
-export const IMG_REGISTRATIN_STEP1 =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeKNAEEyV3OvUJQExAi0bGoIZDF74LqSnHRdp.webp";
-export const IMG_REGISTRATIN_STEP2 =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTOMd6Y5IU29dZYJPoOKSh5vmlqatMub3EigH.webp";
-export const IMG_REGISTRATIN_STEP8 =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8B9jC0rkkp45TvAnoIBa0rtCf1lbyXYjVKQ2.webp";
-export const IMG_REGISTRATIN_STEP9 =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnjHXr3mojJ0EqeDCvBrNmZaXVdY97gSpOWiA.webp";
-
 export const IMG_SCENE_BACKGROUND =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1HAqWl6bo95WClq4K0wxZUmJcvThgdVenO3P.webp";
 
@@ -4905,6 +4896,7 @@ export const OUT_OF_COMBAT_BASE_DAMAGE_INCREASE = 60; // Percentage points added
 export const PARRY_MAX_PERCENTAGE = 100;
 export const DIFFUSE_MAX_PERCENTAGE = 99;
 export const DIFFUSE_DEFAULT_DELAY_ROUNDS = 3;
+export const BASIC_MOVE_AP_COST = 10;
 export const TEMPORAL_AP_DELTA = 10; // AP added or removed by time compression / dilation
 export const ELEMENTAL_SEAL_AP_COST = 60; // AP cost of the elemental jutsu Elemental Seal blocks
 export const OUT_OF_COMBAT_BASE_DAMAGE_REDUCTION = 50; // Percentage points added to pre-battle DR pool

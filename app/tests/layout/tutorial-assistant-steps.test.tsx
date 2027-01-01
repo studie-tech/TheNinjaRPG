@@ -3282,12 +3282,12 @@ describe("quest steps", () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.questsTab);
     expect(TUTORIAL_STEPS.filter((step) => step.questsTab)).toHaveLength(1);
     expect(TUTORIAL_STEPS[index]?.id).toBe("tools-claim-jutsu");
-    expect(getQuestsTabLesson({ tutorialOn: true, tutorialStep: index })).toEqual({
+    expect(getQuestsTabLesson(TUTORIAL_STEPS[index])).toEqual({
       questId: String(TUTORIAL_STEPS[index]?.relatedValue),
       prompt: "Claim your training XP.",
     });
-    expect(getQuestsTabLesson({ tutorialOn: false, tutorialStep: index })).toBeNull();
-    expect(getQuestsTabLesson({ tutorialOn: true, tutorialStep: 0 })).toBeNull();
+    expect(getQuestsTabLesson(undefined)).toBeNull();
+    expect(getQuestsTabLesson(TUTORIAL_STEPS[0])).toBeNull();
   });
 
   it("answers the Bondkeeper elder in the lesson itself", () => {

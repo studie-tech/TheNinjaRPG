@@ -612,7 +612,9 @@ it("leads a lesson's answer or claim through the Quests tab and hands back after
   const questsTab = view.getByRole("tab", { name: "Quests" });
   expect(questsTab.closest("[data-tutorial-dock-highlight]")).toBeTruthy();
   fireEvent.mouseDown(questsTab, { button: 0, ctrlKey: false });
-  expect(view.getByText(getQuestsTabLesson(user)!.prompt)).toBeTruthy();
+  expect(
+    view.getByText(getQuestsTabLesson(TUTORIAL_STEPS[user.tutorialStep])!.prompt),
+  ).toBeTruthy();
   // The lesson's quest comes first, already open.
   const first = view.container.querySelector("article");
   expect(first?.textContent).toContain("The Trials");
@@ -643,7 +645,30 @@ it.each(
   fireEvent.mouseDown(questsTab, { button: 0, ctrlKey: false });
   expect(document.querySelector("[data-tutorial-dock-highlight]")).toBeNull();
   expect(dim()).toBeNull();
-  expect(view.getByText(getQuestsTabLesson(user)!.prompt)).toBeTruthy();
+  expect(view.getByText(getQuestsTabLesson(step)!.prompt)).toBeTruthy();
+});
+
+it("points to the jutsu claim when World Centric skips the saved queue explanation", () => {
+  onQuestsTabLesson(stepIndex("tools-claim-jutsu"));
+  user.tutorialStep = stepIndex("tools-jutsu-check");
+  vi.spyOn(layout, "useActiveLayout").mockReturnValue("sector");
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+  const view = render(<ActivityDock>Lesson</ActivityDock>);
+  const questsTab = view.getByRole("tab", { name: "Quests" });
+  expect(questsTab.closest("[data-tutorial-dock-highlight]")).toBeTruthy();
+  fireEvent.mouseDown(questsTab, { button: 0, ctrlKey: false });
+  expect(view.getByText("Claim your training XP.")).toBeTruthy();
+});
+
+it("omits a saved claim prompt when the tutorial is off", () => {
+  onQuestsTabLesson();
+  user.tutorialOn = false;
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  expect(
+    view.getByText("Pin the objectives you want to keep at the top."),
+  ).toBeTruthy();
+  expect(view.queryByText("Claim your training XP.")).toBeNull();
 });
 
 it("leaves the Quests tab unmarked where the lesson points elsewhere", () => {
@@ -834,7 +859,9 @@ it("keeps Quests open on a new step answered there, showing that step's prompt",
   user.tutorialStep = index;
   view.rerender(<ActivityDock>Lesson</ActivityDock>);
   expect(view.queryByText("Lesson")).toBeNull();
-  expect(view.getByText(getQuestsTabLesson(user)!.prompt)).toBeTruthy();
+  expect(
+    view.getByText(getQuestsTabLesson(TUTORIAL_STEPS[index])!.prompt),
+  ).toBeTruthy();
 });
 
 /** A dock the player collapsed on the lesson `lessonId`, as a reload finds it. */

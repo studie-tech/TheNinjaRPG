@@ -1,6 +1,7 @@
 import { MapPin } from "lucide-react";
 import { isValidElement, type ReactNode } from "react";
 import {
+  BASIC_MOVE_AP_COST,
   EXPRESS_TRIALS_SHURIKEN,
   GENIN_EXAM_LEVEL,
   IMG_BONDKEEPER_ELDER,
@@ -396,8 +397,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "combat-turns",
     chapter: "arrival",
     title: "Action Points",
-    description:
-      "Every move costs <b>Action Points</b> from this bar: you get 100 a turn, a step costs 10 and a strike 20. There's no clock, and I'll call your first moves.",
+    description: `Every move costs <b>Action Points</b> from this bar: you get 100 a turn, a step costs ${BASIC_MOVE_AP_COST} and a strike 20. There's no clock, and I'll call your first moves.`,
     elementIds: ["tutorial-combat-action-timer"],
     page: "/combat",
     relatedValue: TUTORIAL_STARTER_QUEST_ID,
