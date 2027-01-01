@@ -258,10 +258,12 @@ export const createWorldCombatTransformation = (options: {
           banner.style.fontSize = `${Math.min(42, Math.max(16, width * 0.05))}px`;
           measuredHeight = banner.offsetHeight;
         }
-        // Reserve the largest entrance scale so the title stays in one gap while settling.
-        const margin = 0.08 * measuredHeight;
-        const size = measuredHeight + 2 * margin;
+        // Fit the entire entrance between the team cards and dock, including wrapped titles.
         const top = Math.max(8, topInset);
+        const overshoot = 0.16;
+        const peakHeight = measuredHeight * (1 + overshoot);
+        const size = Math.min(peakHeight, Math.max(0, height - top - bottomInset));
+        const fit = peakHeight ? size / peakHeight : 1;
         const slot = placeCombatAnnouncement(
           occupied,
           top,
@@ -270,9 +272,10 @@ export const createWorldCombatTransformation = (options: {
           lowerPlacement,
         );
         lowerPlacement = slot.lower;
-        banner.style.top = `${slot.y + margin}px`;
+        // CSS scales about the untransformed title's center.
+        banner.style.top = `${slot.y + (size - measuredHeight) / 2}px`;
         const pop = 1 - Math.min(1, (elapsed - clipMs) / 220);
-        banner.style.transform = `scale(${1 + 0.16 * pop * pop})`;
+        banner.style.transform = `scale(${fit * (1 + overshoot * pop * pop)})`;
       }
       shake.x = Math.sin(clock * 0.09) * state.shake * 3;
       shake.y = Math.cos(clock * 0.113) * state.shake * 3;

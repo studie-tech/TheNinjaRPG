@@ -128,3 +128,30 @@ it("fits the transformation title between the replay controls and fighters, incl
   expect(parseFloat(banner.style.top)).toBeGreaterThanOrEqual(32);
   expect(parseFloat(banner.style.top) + 48).toBeLessThan(105);
 });
+
+it.each([46, 92])(
+  "fits a %ipx transformation title above the replay dock as team cards expand",
+  (height) => {
+    const { effect, overlay, form } = fixture();
+    const banner = overlay.firstElementChild?.lastElementChild;
+    if (!(banner instanceof HTMLElement))
+      throw new Error("Missing transformation banner");
+    const measure = vi.fn(() => height);
+    Object.defineProperty(banner, "offsetHeight", { get: measure });
+    const field = { width: 844, height: 320 };
+    const scale = () => Number(banner.style.transform.match(/scale\((.+)\)/)?.[1]);
+    effect.start(form(2), 0);
+    effect.animate(TRANSFORMATION_CLIP_MS + 1, field, 160, [], 126);
+    const center = parseFloat(banner.style.top) + height / 2;
+    const entrance = scale();
+    expect(center - (height * entrance) / 2).toBeGreaterThanOrEqual(160);
+    expect(center + (height * entrance) / 2).toBeLessThanOrEqual(194);
+    effect.animate(TRANSFORMATION_CLIP_MS + 300, field, 160, [], 126);
+    expect(scale()).toBeGreaterThan(0);
+    expect(scale()).toBeLessThan(entrance);
+    expect(parseFloat(banner.style.top) + height / 2).toBe(center);
+    effect.animate(TRANSFORMATION_CLIP_MS + 400, field, 56, [], 126);
+    expect(scale()).toBe(1);
+    expect(measure).toHaveBeenCalledTimes(1);
+  },
+);
