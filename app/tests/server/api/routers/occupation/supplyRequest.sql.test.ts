@@ -420,6 +420,20 @@ describeWithDatabase("daily supply requests", () => {
     expect(user.supplyRequestAt).not.toBeNull();
   });
 
+  it("keeps offering retired stock and flags it as retired", async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(occupationRouter, owner);
+    const retired = async (hidden: boolean) => {
+      await db.update(item).set({ hidden }).where(eq(item.id, "herb"));
+      return (await caller.getSupplyRequest()).stacks.map((row) => [
+        row.id,
+        row.retired,
+      ]);
+    };
+    expect(await retired(true)).toEqual([["stock", true]]);
+    expect(await retired(false)).toEqual([["stock", false]]);
+  });
+
   it("loads only the selected carried stack for its owner", async () => {
     const db = await getTestDatabase();
     const stacks = await listSupplyRequestStacks(db, owner);

@@ -16,6 +16,7 @@ const stack = {
   quantity: 250,
   updatedAt: new Date("2026-11-21T10:00:00Z"),
   image: null,
+  retired: false,
   auctionMaxPrice: 11,
 };
 const renderDesk = (overrides = {}) => {
@@ -176,4 +177,47 @@ it("requires the full daily quantity and confirms only the reviewed task terms",
     experience: task.experience,
     auctionMaxPrice: task.auctionMaxPrice,
   });
+});
+
+it("explains which stacks qualify and labels retired items", () => {
+  renderDesk({
+    request: {
+      data: {
+        occupation: "HUNTER",
+        blocked: null,
+        remaining: 3,
+        nextResetAt: new Date(Date.now() + 86400000),
+        stacks: [{ ...stack, name: "Owlcat's Fur", quantity: 200, retired: true }],
+      },
+    },
+  });
+  expect(
+    screen.getByRole("option", { name: "Owlcat's Fur (retired) — 200 carried" }),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Supply stack").getAttribute("aria-describedby")).toBe(
+    "supply-stack-hint",
+  );
+  expect(screen.getByText(/Only carried stacks of 100 or more/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Supply stack"), {
+    target: { value: "stock" },
+  });
+  expect(screen.getByText(/still hand it in/)).toBeTruthy();
+});
+
+it("states the carried stack rule when nothing qualifies", () => {
+  renderDesk({
+    request: {
+      data: {
+        occupation: "HUNTER",
+        blocked: null,
+        remaining: 3,
+        nextResetAt: new Date(Date.now() + 86400000),
+        stacks: [],
+      },
+    },
+  });
+  expect(screen.getByText(/No eligible supplies/).textContent).toContain(
+    "Only carried stacks of 100 or more show here",
+  );
+  expect(screen.queryByLabelText("Supply stack")).toBeNull();
 });

@@ -36,6 +36,7 @@ export const SupplyRequest = ({ navigation }: { navigation?: React.ReactNode }) 
     quantity <= selected.quantity &&
     quantity % SUPPLY_REQUEST_BUNDLE_SIZE === 0;
   const profession = data?.occupation?.toLowerCase() ?? "profession";
+  const stackRule = `Only carried stacks of ${SUPPLY_REQUEST_BUNDLE_SIZE} or more show here (not stored at home, equipped or listed at auction).`;
 
   return (
     <ContentBox
@@ -75,11 +76,10 @@ export const SupplyRequest = ({ navigation }: { navigation?: React.ReactNode }) 
           {!data.blocked && (
             <>
               {data.stacks.length === 0 && (
-                <p>
-                  No eligible supplies. You need at least {SUPPLY_REQUEST_BUNDLE_SIZE}{" "}
-                  items in one plain carried stack matching your profession, with an
-                  auction maximum price. Equipped, stored, auctioned, unfinished,
-                  modified or imbued copies cannot be submitted.
+                <p className="rounded-md border p-3">
+                  No eligible supplies. {stackRule} Stacks must match your profession,
+                  have an auction maximum price and be plain copies (not upgraded,
+                  imbued or still being crafted).
                 </p>
               )}
               {data.stacks.length > 0 && (
@@ -89,6 +89,7 @@ export const SupplyRequest = ({ navigation }: { navigation?: React.ReactNode }) 
                   </label>
                   <select
                     id="supply-stack"
+                    aria-describedby="supply-stack-hint"
                     className="bg-background w-full rounded-md border p-2"
                     value={selectedId}
                     disabled={isSubmitting}
@@ -100,10 +101,13 @@ export const SupplyRequest = ({ navigation }: { navigation?: React.ReactNode }) 
                     <option value="">Choose one stack</option>
                     {data.stacks.map((stack) => (
                       <option key={stack.id} value={stack.id}>
-                        {stack.name} — {stack.quantity.toLocaleString()} carried
+                        {`${stack.name}${stack.retired ? " (retired)" : ""} — ${stack.quantity.toLocaleString()} carried`}
                       </option>
                     ))}
                   </select>
+                  <p id="supply-stack-hint" className="text-muted-foreground text-sm">
+                    {stackRule}
+                  </p>
                   {selected && (
                     <>
                       <div className="flex items-center gap-3">
@@ -117,7 +121,15 @@ export const SupplyRequest = ({ navigation }: { navigation?: React.ReactNode }) 
                           />
                         )}
                         <div>
-                          <p className="font-bold">{selected.name}</p>
+                          <p className="font-bold">
+                            {selected.name}
+                            {selected.retired ? " (retired)" : ""}
+                          </p>
+                          {selected.retired && (
+                            <p className="text-muted-foreground text-sm">
+                              No longer obtainable, but you can still hand it in.
+                            </p>
+                          )}
                           <p>
                             Auction maximum: {selected.auctionMaxPrice.toLocaleString()}{" "}
                             Ryo per item
