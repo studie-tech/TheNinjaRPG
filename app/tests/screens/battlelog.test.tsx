@@ -9,8 +9,10 @@ import {
   within,
 } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import * as navigation from "next/navigation";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
+import * as nativeEntry from "@/components/native/NativeSettingsEntry";
 import { IMG_BASIC_ATTACK, IMG_BASIC_CLEANSE } from "@/drizzle/constants";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import * as mediaQuery from "@/hooks/useMediaQuery";
@@ -1449,6 +1451,8 @@ it("dismisses action details before leaving viewport full window and closes them
 });
 
 it("keeps combat settings inside the expanded stage without changing browser mode", async () => {
+  vi.spyOn(navigation, "useRouter").mockReturnValue({ refresh: vi.fn() } as never);
+  vi.spyOn(nativeEntry, "NativeSettingsEntry").mockReturnValue(null as never);
   const request = vi.fn();
   restoreFullscreen.push(
     swapProperty(HTMLElement.prototype, "requestFullscreen", request),
@@ -1465,8 +1469,8 @@ it("keeps combat settings inside the expanded stage without changing browser mod
   expect(view.getByRole("switch", { name: "Grid numbers" })).toBeTruthy();
   expect(view.getByRole("combobox", { name: "Resource bars" })).toBeTruthy();
   expect(view.queryByRole("switch", { name: "Small action icons" })).toBeNull();
-  fireEvent.mouseDown(view.getByRole("tab", { name: "Layout" }));
-  expect(view.getByRole("switch", { name: "Light layout" })).toBeTruthy();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Game layout" }));
+  expect(view.getByRole("switch", { name: "Lighter layout" })).toBeTruthy();
   expect(view.queryByRole("switch", { name: "Use tabs" })).toBeNull();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Visual effects" }));
   expect(view.getByRole("tabpanel", { name: "Visual effects" })).toBeTruthy();

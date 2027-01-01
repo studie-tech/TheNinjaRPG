@@ -31,6 +31,7 @@ import * as HelpButton from "@/layout/LowerRightHelpBtn";
 import * as QueueNotice from "@/layout/QueueNotice";
 import { CoachCard } from "@/layout/tutorial/CoachCard";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
+import * as audioPreferences from "@/libs/audioPreferences";
 import {
   SWAP_SIDEBARS_ATTRIBUTE,
   SWAP_SIDEBARS_STORAGE_KEY,
@@ -96,6 +97,7 @@ afterEach(() => {
   document.documentElement.removeAttribute(SWAP_SIDEBARS_ATTRIBUTE);
   localStorage.removeItem(SWAP_SIDEBARS_STORAGE_KEY);
   localStorage.removeItem("gameSettingsTab");
+  localStorage.removeItem("sfxOn");
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith("combat") || key === "showGridNumbers")
       localStorage.removeItem(key);
@@ -442,6 +444,7 @@ describe("game settings categories", () => {
   });
 
   it("adds Battle to the game tabs and shares audio preferences across menus", () => {
+    vi.spyOn(audioPreferences, "isLocalAudioSession").mockReturnValue(false);
     const view = renderSettings(true);
     expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Audio",

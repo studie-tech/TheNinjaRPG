@@ -25,7 +25,7 @@ export function AssignExperienceScreen() {
   const submissionInFlight = useRef(false);
 
   // Alias the procedure so its action name is not interpreted as a React hook.
-  const allocateExperience = api.profile.useUnusedExperiencePoints;
+  const { useUnusedExperiencePoints: allocateExperience } = api.profile;
   const {
     mutateAsync: updateStats,
     isPending,

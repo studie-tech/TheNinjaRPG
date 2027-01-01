@@ -1113,7 +1113,7 @@ it("offers a manual resource retry only for a failed active lookup with no usabl
   const refetch = vi.fn();
   const getRetry = (changes: object, exploring = true) =>
     runInScope(
-      `${block("const gathers =", "const { exchange, follow }")}return retryResources;`,
+      `${block("const gathers =", "const { exchange,")}return retryResources;`,
       {
         props: { isActive: true },
         sector: 42,

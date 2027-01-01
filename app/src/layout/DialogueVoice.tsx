@@ -58,6 +58,8 @@ export function DialoguePlayer({ volume }: { volume: number }) {
   return null;
 }
 
+const loadDialogueVoices = () => import("@/libs/quest/dialogueVoices");
+
 function useRecording(text: string | undefined, volume: number) {
   const current = useRef<HTMLAudioElement | null>(null);
   const audible = volume > 0;
@@ -65,7 +67,7 @@ function useRecording(text: string | undefined, volume: number) {
   useEffect(() => {
     if (!text || !audible) return;
     const controller = new AbortController();
-    void import("@/libs/quest/dialogueVoices")
+    void loadDialogueVoices()
       .then(({ dialogueKey }) => {
         const key = dialogueKey(text);
         if (!key || controller.signal.aborted) return;

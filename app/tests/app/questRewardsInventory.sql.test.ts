@@ -215,6 +215,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         showRewardToast: vi.fn(),
         openRewardChoice: vi.fn(),
         currentStep: undefined,
+        lessonStep: undefined,
         completeTutorialAction: vi.fn(),
       };
       // Execute the feature hook's actual recovery policy after the real profile reconciliation.
