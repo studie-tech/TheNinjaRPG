@@ -1,4 +1,5 @@
 import { expect, it, vi } from "bun:test";
+import { isMissionDialogue } from "@/libs/quest/missionEncounter";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { canScanForEnemies } from "@/libs/travel";
@@ -169,6 +170,7 @@ it("defers an arrival prompt until the retained sector is visible", () => {
     npcDialog: null,
     logbookModalQuestId: null as string | null,
     liveQuestId: undefined,
+    isMissionDialogue,
     encounter: null as string | { post: string } | null,
     get deferNpcArrival() {
       return runInScope(
