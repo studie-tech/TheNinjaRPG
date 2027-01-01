@@ -9,7 +9,7 @@ import {
 } from "@/drizzle/schema";
 import { itemRouter } from "@/server/api/routers/item";
 import { insertItems, insertUserItems, insertUsers } from "../../../../setup/factories";
-import { beforeStatements } from "../../../../setup/statements";
+import { beforeStatements, beforeTransaction } from "../../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -303,18 +303,13 @@ describeWithDatabase("bulk item equipment", () => {
       { id: "flask", name: "flask", itemType: "CONSUMABLE", cost: 1, inShop: true },
     ]);
     await db.update(userData).set({ money: 1000 }).where(eq(userData.userId, userId));
-    const otherTabFirst = beforeStatements(
-      db,
-      userItem,
-      [
-        () =>
-          db
-            .update(userItem)
-            .set({ equipped: "ITEM_5" })
-            .where(eq(userItem.id, "potion-5")),
-      ],
-      { operations: ["insert"] },
-    );
+    // After the purchase chose its slot, before it is paid and delivered.
+    const otherTabFirst = beforeTransaction(db, async () => {
+      await db
+        .update(userItem)
+        .set({ equipped: "ITEM_5" })
+        .where(eq(userItem.id, "potion-5"));
+    });
     const buy = { itemId: "flask", stack: 1, villageId: null };
     const api = callerForDatabase(itemRouter, userId, otherTabFirst);
     expect(await api.buy(buy)).toMatchObject({ success: true });
