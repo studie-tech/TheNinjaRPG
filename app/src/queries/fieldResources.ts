@@ -48,7 +48,7 @@ export const listResourceMapSectors = (
       ),
     );
   return client
-    .select({ sector: sectorMap.sector })
+    .select({ id: sectorMap.id, sector: sectorMap.sector, version: sectorMap.version })
     .from(sectorMap)
     .where(
       and(

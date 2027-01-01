@@ -95,6 +95,7 @@ afterEach(() => {
 });
 
 const mount = (dispatch: boolean | string = false, hasPayout = true) => {
+  const questType = owner.occupation === "GATHERING" ? "gathering" : "hunting";
   const reward = QuestReward.parse({ reward_hunter_items: hasPayout });
   const trpcClient = fakeTrpcClient(async (path, input) => {
     if (path === "quests.getPetTask") return task;
@@ -103,7 +104,7 @@ const mount = (dispatch: boolean | string = false, hasPayout = true) => {
         {
           id: "contract",
           name: "Hunt creature ",
-          questType: "hunting",
+          questType,
           questRank: "D",
           petTaskMinutes: 30,
           content: { reward },
@@ -112,7 +113,7 @@ const mount = (dispatch: boolean | string = false, hasPayout = true) => {
         {
           id: "disabled",
           name: "Not delegated",
-          questType: "hunting",
+          questType,
           petTaskMinutes: null,
           entryRequirements: [],
         },
@@ -150,7 +151,7 @@ const mount = (dispatch: boolean | string = false, hasPayout = true) => {
         <CompanionPostTask
           assignment={{
             questId: dispatch,
-            questType: "hunting",
+            questType,
             prompt: "Read the note",
             assignment: "Bring back the names.",
             searching: "Still searching.",
@@ -171,6 +172,24 @@ const mount = (dispatch: boolean | string = false, hasPayout = true) => {
     </TrpcTestProviders>,
   );
 };
+
+it.each(["profile", "post"])(
+  "keeps companion gathering contracts separate from Jobs directions on the %s",
+  async (source) => {
+    owner.occupation = "GATHERING";
+    const view = mount(source === "post" ? "contract" : false);
+    await view.findByRole("combobox");
+    const listing = { level: owner.level, questType: "gathering" } as const;
+    const key = getQueryKey(testApi.quests.specificQuests, listing, "query");
+    const companion = getQueryKey(
+      testApi.quests.specificQuests,
+      { ...listing, includeFieldDirections: false },
+      "query",
+    );
+    expect(queryClient.getQueryData(key)).toBeUndefined();
+    expect(queryClient.getQueryData(companion)).toHaveLength(2);
+  },
+);
 
 it("offers the resident's exact task and preserves the confirmation", async () => {
   const view = mount("contract");

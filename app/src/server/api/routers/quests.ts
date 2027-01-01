@@ -511,19 +511,26 @@ export const questsRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Get quests filtered by type and level" },
     })
-    .input(z.object({ level: z.number(), questType: z.enum(QuestTypes) }))
+    .input(
+      z.object({
+        level: z.number(),
+        questType: z.enum(QuestTypes),
+        includeFieldDirections: z.boolean().optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       if (isRestrictedQuestType(input.questType)) {
         return [];
       }
-      // Query
+      const includeFieldDirections =
+        input.questType === "gathering" && input.includeFieldDirections !== false;
       const [user, quests, inventory, contacts] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchQuestDiscoveryCandidates(ctx.drizzle, ctx.userId, {
           questTypes: [input.questType],
           // All species reserve ground, including those outside the player's level.
           // Availability below still checks the player's level for the listing.
-          level: input.questType === "gathering" ? undefined : input.level,
+          level: includeFieldDirections ? undefined : input.level,
         }),
         listCarriedItemsForQuestEntry(ctx.drizzle, ctx),
         input.questType === "battlepyramid"
@@ -546,7 +553,7 @@ export const questsRouter = createTRPCRouter({
       });
       const [named, destinations] = await Promise.all([
         listUncarriedQuestEntryItemNames(ctx.drizzle, available, inventory),
-        input.questType === "gathering" &&
+        includeFieldDirections &&
         user.occupation === "GATHERING" &&
         !isTutorialActive(user)
           ? findResourceDestinations(

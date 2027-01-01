@@ -32,6 +32,7 @@ import {
   fetchPublishedSectorMaps,
   getSectorTileType,
   habitatSectorPool,
+  probePublishedSectorMaps,
 } from "@/server/utils/sectorMap";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { rewardPayloads } from "@/validators/rewardPackages";
@@ -105,9 +106,11 @@ export const findResourceDestinations = async (
   const destinations = new Map<string, number>();
   const origin = sectorGridPosition(user.sector);
   if (!origin || !targets.size) return destinations;
-  const published = await listResourceMapSectors(client, [...targets], user.sector);
+  const probe = await probePublishedSectorMaps(() =>
+    listResourceMapSectors(client, [...targets], user.sector),
+  );
   const distances = new Map<number, number>();
-  for (const { sector } of published) {
+  for (const sector of probe.published.keys()) {
     const target = sectorGridPosition(sector);
     if (!target) continue;
     const dx = Math.abs(target.column - origin.column);
@@ -130,7 +133,7 @@ export const findResourceDestinations = async (
   // ground for this species, keep the contract instead of scanning the whole seam.
   const nearest = [...new Set(destinations.values())];
   if (!nearest.length) return destinations;
-  const maps = await fetchPublishedSectorMaps(client, nearest, { revalidate: true });
+  const maps = await fetchPublishedSectorMaps(client, nearest, { probe });
   const sites = new Map<number, ReturnType<typeof resourcePockets>>();
   for (const [sector, map] of maps) {
     const species = visibleResourceDefinitions(catalog, { ...user, sector });

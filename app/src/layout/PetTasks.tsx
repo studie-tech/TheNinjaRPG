@@ -48,10 +48,10 @@ export const PetTasks = ({ petId, visit }: { petId: string; visit?: PetTask }) =
   const task = api.quests.getPetTask.useQuery({ petId }, { enabled: !!user });
   const occupation = user?.occupation;
   const contracts = api.quests.specificQuests.useQuery(
-    {
-      level: user?.level ?? 0,
-      questType: occupation === "GATHERING" ? "gathering" : "hunting",
-    },
+    companionContracts(
+      user?.level ?? 0,
+      occupation === "GATHERING" ? "gathering" : "hunting",
+    ),
     {
       enabled:
         !visit &&
@@ -244,7 +244,7 @@ export function CompanionPostTask({
   const eligible =
     user?.occupation === (questType === "hunting" ? "HUNTER" : "GATHERING");
   const contracts = api.quests.specificQuests.useQuery(
-    { level: user?.level ?? 0, questType },
+    companionContracts(user?.level ?? 0, questType),
     { enabled: eligible && !user?.task && !user?.active },
   );
   if (!user) return null;
@@ -471,5 +471,12 @@ const usePetTaskFeedback = () => {
     },
   };
 };
+
+/** Companion dispatch uses the contract terms without routing the player to a field site. */
+const companionContracts = (level: number, questType: "gathering" | "hunting") => ({
+  level,
+  questType,
+  ...(questType === "gathering" && { includeFieldDirections: false }),
+});
 
 type EntryRequirement = { name: string; quantity: number };

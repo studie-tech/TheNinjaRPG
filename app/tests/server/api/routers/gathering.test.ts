@@ -43,30 +43,47 @@ const collection = (id: string, sector: number) =>
   ) as unknown as Quest;
 
 it("keeps the contract available when the published destination has no site", async () => {
-  const { database } = planetScaleFixture(() => ({
-    fields: [{ name: "sector", type: "INT32" }],
-    rows: [["55"], ["56"]],
-  }));
   const water = generateSectorMap(55, false);
   const island = sectorMap(8, 8, undefined, { sector: 56 });
-  const maps = vi.spyOn(sectorMaps, "fetchPublishedSectorMaps").mockResolvedValue(
-    new Map([
-      [55, water],
-      [56, island],
-    ]),
-  );
+  const { database, statements } = planetScaleFixture((query) => {
+    const blob = query.includes("normalizedJson");
+    return {
+      fields: [
+        { name: "id", type: "VARCHAR" },
+        { name: "sector", type: "INT32" },
+        { name: "version", type: "INT32" },
+        ...(blob ? [{ name: "normalizedJson", type: "JSON" as const }] : []),
+      ],
+      rows: [
+        ["water", "55", "1", ...(blob ? [JSON.stringify(water)] : [])],
+        ["island", "56", "2", ...(blob ? [JSON.stringify(island)] : [])],
+        ["older", "56", "1", ...(blob ? [JSON.stringify(water)] : [])],
+      ],
+    };
+  });
   const quests = [collection(copper, 55), collection(iron, 56)];
   expect(resourcePockets(water, quests).get(copper)).toEqual([]);
-  const destinations = await findResourceDestinations(database, user, quests, quests);
-  expect(destinations.has(copper)).toBeFalse();
-  expect(destinations.get(iron)).toBe(56);
-  expect(maps).toHaveBeenCalledTimes(1);
+  for (const warm of [false, true]) {
+    const destinations = await findResourceDestinations(database, user, quests, quests);
+    expect(destinations.has(copper)).toBeFalse();
+    expect(destinations.get(iron)).toBe(56);
+    expect(statements).toHaveLength(warm ? 1 : 2);
+    expect(statements[0]).toContain("PUBLISHED");
+    expect(statements[0]).toContain("version");
+    expect(statements[0]).not.toContain("normalizedJson");
+    if (!warm) expect(statements[1]).toContain("normalizedJson");
+    statements.length = 0;
+  }
 });
 
 it("checks only the nearest map and respects sites reserved by higher level quests", async () => {
   const { database } = planetScaleFixture(() => ({
-    fields: [{ name: "sector", type: "INT32" }],
-    rows: [["54"], ["55"], ["56"]],
+    fields: [
+      { name: "id", type: "VARCHAR" },
+      { name: "sector", type: "INT32" },
+      { name: "version", type: "INT32" },
+    ],
+    rows: ["54", "55", "56"].map((sector) => [sector, sector, "1"]),
   }));
   const island = sectorMap(
     6,

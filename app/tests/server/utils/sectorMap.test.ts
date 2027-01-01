@@ -6,6 +6,7 @@ import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { DrizzleClient } from "@/server/db";
 import { invalidateRuntimeCaches } from "@/server/utils/caches/runtimeCache";
 import {
+  fetchPublishedMapRevision,
   fetchPublishedSectorMap,
   fetchPublishedSectorMaps,
   invalidatePublishedMapCache,
@@ -91,6 +92,39 @@ describe("published sector map cache", () => {
     expect(findMany).toHaveBeenCalledTimes(2);
     expect(readsBlob(findMany, 0)).toBe(false);
     expect(readsBlob(findMany, 1)).toBe(true);
+  });
+
+  it("pairs each concurrent cold read with its own decoded revision", async () => {
+    const read = () => {
+      const { client } = makeClient([
+        { sector: 54, version: 1, normalizedJson: makeMap(54) },
+      ]);
+      return fetchPublishedMapRevision(client, 54);
+    };
+    const revision = { id: "54-1", map: makeMap(54) };
+    expect(await Promise.all([read(), read()])).toEqual([revision, revision]);
+  });
+
+  it("returns the loaded revision even if another sector invalidates the cache", async () => {
+    const map = makeMap(54);
+    const { client, findMany } = makeClient([
+      { sector: 54, version: 1, normalizedJson: map },
+    ]);
+    const pending = fetchPublishedMapRevision(client, 54);
+    invalidatePublishedMapCache(88);
+    expect(await pending).toEqual({ id: "54-1", map });
+    await fetchPublishedSectorMap(client, 54);
+    expect(findMany).toHaveBeenCalledTimes(3);
+    expect(readsBlob(findMany, 2)).toBeFalse();
+  });
+
+  it("uses the downloaded row identity if a map changes after the probe", async () => {
+    const map = makeMap(54, "republished");
+    const { client, findMany } = makeClient([
+      { sector: 54, version: 2, normalizedJson: map },
+    ]);
+    findMany.mockResolvedValueOnce([{ id: "54-1", sector: 54, version: 1 }]);
+    expect(await fetchPublishedMapRevision(client, 54)).toEqual({ id: "54-2", map });
   });
 
   it("revalidates expired maps with metadata only and renews the TTL", async () => {
