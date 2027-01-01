@@ -42,30 +42,49 @@ afterEach(() => {
 
 const harvest = async (
   action: "start" | "cancel" | "finish",
-  outcome: "paid" | "lost" | "early" | "timer",
+  outcome: "paid" | "promoted" | "stale" | "lost" | "early" | "timer",
   waking = false,
 ) => {
   Object.assign(vi.spyOn(appClient, "api" as never), {
     gathering: testApi.gathering,
+    profile: testApi.profile,
     item: testApi.item,
     useUtils: testApi.useUtils,
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
-  const updateUser = vi.fn(async () => outcome === "timer");
+  const data = {
+    userId: "miner",
+    occupation: "GATHERING",
+    gatheringExperience: 0,
+    completedQuests: [],
+    level: 1,
+    rank: "GENIN",
+    experience: 0,
+    status: waking ? "ASLEEP" : "AWAKE",
+    autoWakeUp: true,
+    sector: 301,
+    longitude: 2,
+    latitude: 1,
+  };
+  const profileKey = getQueryKey(testApi.profile.getUser, undefined, "query");
+  const updateUser = vi.fn(async () => {
+    if (outcome === "promoted") {
+      data.gatheringExperience = GATHERING_REQUIRED_EXP["C RANK"];
+      cache.setQueryData(profileKey, { userData: { ...data } });
+    }
+    return outcome === "timer";
+  });
   mockUserContextValue({
-    data: {
-      status: waking ? "ASLEEP" : "AWAKE",
-      autoWakeUp: true,
-      sector: 301,
-      longitude: 2,
-      latitude: 1,
-    },
+    userId: data.userId,
+    isSignedIn: true,
+    data,
     prepareUserUpdate: () => 3,
     updateUser,
   });
   cache = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
+  cache.setQueryData(profileKey, { userData: { ...data } });
   cache.setQueryData(sitesKey(301), [site]);
   cache.setQueryData(sitesKey(302), [{ ...site, sector: 302 }]);
   cache.setQueryData(sitesKey(303), []);
@@ -87,6 +106,7 @@ const harvest = async (
       success: outcome !== "early",
       message: "Ore",
       bonusUnits: 1,
+      promotedTo: outcome === "promoted" || outcome === "stale" ? "C RANK" : undefined,
       ...(waking
         ? {
             actionNotice: AUTO_WAKE_MESSAGE,
@@ -97,18 +117,18 @@ const harvest = async (
         action === "start" ? { id: "timer", start: 0, deadline: 12000 } : undefined,
     };
   });
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <TrpcTestProviders client={client} queryClient={cache}>
+      {children}
+    </TrpcTestProviders>
+  );
+  const view = render(<AutomaticLevelUp />, { wrapper });
   const { result } = renderHook(
     () => {
       const { data } = testApi.gathering.sources.useQuery({ sector: 301 });
       return useGathering(301, data ?? []);
     },
-    {
-      wrapper: ({ children }) => (
-        <TrpcTestProviders client={client} queryClient={cache}>
-          {children}
-        </TrpcTestProviders>
-      ),
-    },
+    { wrapper },
   );
   expect(result.current.near?.at).toBe(true);
   act(() => result.current.interact(site, action));
@@ -138,14 +158,16 @@ const harvest = async (
       ),
     );
   }
+  // Let the shell observe the reconciled profile after the mutation has settled.
+  view.rerender(<AutomaticLevelUp />);
   return reads;
 };
 
-it.each(["paid", "lost"] as const)(
+it.each(["paid", "lost", "promoted", "stale"] as const)(
   "rechecks the active map once and retires other sectors on a %s harvest receipt",
   async (outcome) => {
     expect(await harvest("finish", outcome)).toEqual([301]);
-    expect(cache.getQueryData(sitesKey(301))).toEqual([]);
+    await waitFor(() => expect(cache.getQueryData(sitesKey(301))).toEqual([]));
     for (const sector of [302, 303, 304])
       expect(cache.getQueryData(sitesKey(sector))).toBeUndefined();
   },

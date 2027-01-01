@@ -2,7 +2,7 @@ import { getQueryKey } from "@trpc/react-query";
 import { useEffect } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getFieldTimerUpdate } from "@/deltas/gathering";
-import { resetFieldSites } from "@/hooks/useFieldSiteCache";
+import { resetFieldSites, selectFieldSiteEligibility } from "@/hooks/useFieldSiteCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
@@ -39,6 +39,7 @@ export const useGathering = (sector: number, sites: Sites) => {
   );
   const {
     data: near,
+    userId,
     timeDiff,
     prepareUserUpdate,
     updateUser,
@@ -60,6 +61,11 @@ export const useGathering = (sector: number, sites: Sites) => {
     // Walking atomically cancels the timer, even when no automatic quest check runs.
     if (departed) void utils.gathering.sources.invalidate({ sector });
   }, [departed, sector, utils]);
+  const currentGatheringRank = () => {
+    const user = utils.profile.getUser.getData()?.userData;
+    if (user && user.userId === userId)
+      return selectFieldSiteEligibility(user)?.gatheringRank;
+  };
   const work = api.gathering.work.useMutation({
     onMutate: () => ({ site: source.prepareUpdate(), user: prepareUserUpdate() }),
     onSettled: async (result, error, input, snapshot) => {
@@ -80,9 +86,13 @@ export const useGathering = (sector: number, sites: Sites) => {
       }
       // A receipt advances the whole seam, even when its confirmation was lost.
       const mayHaveChanged = result?.success || error;
+      // The shell refreshes every sector when it observes a confirmed rank change.
+      const promotion = paid && result?.success ? result.promotedTo : undefined;
+      const before = promotion && currentGatheringRank();
+      const awaitingPromotion = before && before !== promotion;
       const reconcileSite =
         paid && mayHaveChanged
-          ? resetFieldSites(utils)
+          ? !awaitingPromotion && resetFieldSites(utils)
           : snapshot &&
             source.updateCache(
               result?.success
@@ -104,6 +114,9 @@ export const useGathering = (sector: number, sites: Sites) => {
           // A recovery patch only projects activity when rewards or progression are unknown.
           if (!applied && result?.success && result.userRecovery)
             await updateUser(undefined, { revision });
+          // A failed or stale profile read cannot confirm the receipt's promotion.
+          if (awaitingPromotion && currentGatheringRank() !== promotion)
+            await resetFieldSites(utils);
         };
         await Promise.all([
           reconcileSite,
