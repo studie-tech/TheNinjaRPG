@@ -325,7 +325,7 @@ describeWithDatabase("bounded arena recovery immunity", () => {
     const db = await getTestDatabase();
     await db
       .update(userData)
-      .set({ immunityUntil: new Date(Date.now() - 1) })
+      .set({ immunityUntil: sql`NOW(3) - INTERVAL 1 SECOND` })
       .where(eq(userData.userId, raiderId));
     const attack = await initiateBattle(
       { client: db, userIds: [playerId], targetIds: [raiderId], sector: 100 },
