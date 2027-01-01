@@ -204,7 +204,7 @@ describe("the second half of a double press", () => {
     press("Train");
     const gale = await openTile("Gale");
     const start = await enabled(/^Train to level 6/, () => gale);
-    await doublePress(start, () => enabled(/^Queue level 7|to level 7/, () => gale));
+    await doublePress(start, () => enabled("Training started", () => gale));
     expect(callsOf("jutsu.startTraining")).toHaveLength(1);
   });
 

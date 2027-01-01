@@ -393,7 +393,7 @@ describe("how hard the hits of lasting damage are", () => {
       1,
       "ground",
       false,
-      "At once and in the next round, on the tiles it hits",
+      "Current round and the next, on the tiles it hits",
       [150, 150, 0],
     ],
     [
@@ -449,7 +449,7 @@ describe("effects that battles roll a chance for", () => {
     (type) => {
       const tag = makeTag(type, { power: 0, rounds: 2 });
       expect(rowOf(tag).notes).toEqual([
-        "Tried at once and in each of the next 2 rounds, until it works",
+        "Tries at once and in each of the next 2 rounds, until it works",
       ]);
       const rolls = vi.spyOn(Math, "random");
       try {
@@ -472,7 +472,7 @@ describe("effects that battles roll a chance for", () => {
 
   it("take the ryo of the target only with a share to take", () => {
     const rob = makeTag("rob", { power: 100, robPercentage: 10, rounds: 0 });
-    expect(rowOf(rob).notes).toEqual(["10% of the money"]);
+    expect(rowOf(rob).notes).toEqual(["10% of the ryo carried"]);
     expect(userOf(cast(makeBattle(), [rob]).newBattle, "attacker").money).toBe(1100);
     const { robPercentage: _none, ...empty } = rob;
     expect(rowOf(empty as ZodAllTags).notes).toEqual(["Does nothing in battle"]);
@@ -485,7 +485,7 @@ describe("effects that roll in every round", () => {
   it("rob in each round after the cast", () => {
     const rob = makeTag("rob", { power: 100, robPercentage: 10, rounds: 2 });
     expect(rowOf(rob).notes).toEqual([
-      "10% of the money",
+      "10% of the ryo carried",
       "Each round for 2 rounds, starting next round",
     ]);
     let { newBattle: battle } = cast(makeBattle(), [rob]);
@@ -600,6 +600,35 @@ describe("what an effect falls on", () => {
     const later = nextRound(structuredClone(battle));
     expect(lossOf(battle, passTurns(later))).toBeCloseTo(dealt / 2, 0);
   });
+});
+
+it("lets piercing damage through a shield, which it destroys", () => {
+  const shielded = (hit?: ZodAllTags) => {
+    const battle = makeBattle();
+    battle.usersEffects.push(
+      makeEffect(
+        "shield",
+        { power: 500, health: 500, rounds: 3 },
+        {
+          creatorId: "defender",
+          targetId: "defender",
+          castThisRound: false,
+          isNew: false,
+        },
+      ),
+    );
+    const before = structuredClone(battle);
+    const after = hit ? cast(battle, [hit]).newBattle : battle;
+    return [lossOf(before, after), shieldOf(after, "defender")];
+  };
+  const [loss, left = 0] = shielded(hitOf("damage"));
+  expect(loss).toBe(0);
+  expect(left).toBeGreaterThan(0);
+  expect(left).toBeLessThan(500);
+  expect(shielded(hitOf("pierce"))).toEqual([100, 0]);
+  expect(rowOf(hitOf("pierce")).facts).toContain(
+    "It destroys shields and cannot be parried, but a barrier can weaken it",
+  );
 });
 
 /** Damage that lands with the cast, or with `rounds` in the rounds after it. */
@@ -753,7 +782,7 @@ describe("what an effect makes of damage, and of which", () => {
 
   /** What the facts of piercing damage say of its own strength. */
   const isUnchanged = rowOf(hitOf("pierce")).facts.includes(
-    "Effects that make fighters deal or take more or less damage do not change it",
+    "Damage boosts and reductions do not change it. A matching Weakness still makes it stronger",
   );
   const changesDamage = (type: string) =>
     isUnchanged && /^(increase|decrease)damage(given|taken)$/.test(type);
@@ -829,7 +858,7 @@ describe("what an effect makes of damage, and of which", () => {
     const isPiercingIn = counts(generals, "piercing", "Strength");
     expect(note).toBe(
       isPiercingIn
-        ? "Only from piercing hits and those that use Willpower or Speed"
+        ? "Only from piercing hits or hits that use Willpower or Speed"
         : "Only from hits that use Willpower or Speed",
     );
     expect(counts(generals, "direct", "Strength")).toBe(false);
@@ -880,7 +909,7 @@ describe("what an effect makes of damage, and of which", () => {
 
   it("diffuse does not put off a hit that would defeat", () => {
     const diffuse = effectOf("diffuse");
-    expect(rowOf(diffuse).facts).toContain("A hit that would defeat is not put off");
+    expect(rowOf(diffuse).facts).toContain("Damage that would defeat is not delayed");
     const weak = fighters().map((user) => ({ ...user, curHealth: 60 }));
     const { newBattle } = cast(makeBattle(weak), [diffuse]);
     const after = cast(newBattle, [hitOf("damage")], {}, "defender").newBattle;
@@ -1436,7 +1465,7 @@ describe("where fighters end up", () => {
     });
     expect(rowOf(barrier, "EMPTY_GROUND").notes).toEqual([
       "1,500 health",
-      "Absorbs 75% of others' hits through it",
+      "Absorbs 75% of the damage others send through it",
       "Current round and the next",
     ]);
     const raise = (battle: CompleteBattle) => {
@@ -1459,12 +1488,13 @@ describe("where fighters end up", () => {
       target: AttackTarget = "OPPONENT",
       rounds = 0,
       then = (struck: CompleteBattle) => struck,
+      type: "damage" | "pierce" = "damage",
     ) => {
       const hitting = structuredClone(from);
       const hit = makeCombatAction({
         target,
         range: 4,
-        effects: [hitOf("damage", { rounds })],
+        effects: [hitOf(type, { rounds })],
       });
       const { longitude, latitude } = userOf(hitting, victim);
       insertAction({
@@ -1497,6 +1527,20 @@ describe("where fighters end up", () => {
     expect(lossBy("defender", "attacker", spread(), "GROUND", 1, raise)).toBe(
       grounded[0]!,
     );
+    // Piercing hits are held back just the same, and say so where they can be.
+    const pierced = ([0, 1] as const).map((rounds) => {
+      const [free = 0, behind = 0] = [spread(), walled].map((from) =>
+        lossBy("defender", "attacker", from, "OPPONENT", rounds, undefined, "pierce"),
+      );
+      const isNamed = rowOf(hitOf("pierce", { rounds })).facts.some((fact) =>
+        fact.endsWith("but a barrier can weaken it"),
+      );
+      return [behind / free, isNamed];
+    });
+    expect(pierced).toEqual([
+      [expect.closeTo(0.25, 2), true],
+      [1, false],
+    ]);
     const isThere = [walled, nextRound(structuredClone(walled))].map(
       ({ groundEffects }) => groundEffects.length,
     );
@@ -1546,7 +1590,7 @@ describe("the main generals", () => {
     });
     expect(rowOf(damage).notes).toEqual(["Scales with your two main generals"]);
     expect(rowOf(damage).facts).toContain(
-      "The main generals are the two chosen in the battle settings, or else the highest",
+      "Main generals are the two picked in the battle settings. An empty pick takes the highest one left",
     );
     const stats = { strength: 40, intelligence: 30, willpower: 20, speed: 10 };
     expect(getHighestGenerals(stats)).toEqual(["strength", "intelligence"]);
@@ -1798,7 +1842,7 @@ describe("creatures", () => {
     const row = rowOf(tag, "EMPTY_GROUND");
     expect(fillJutsuSentence(row)).toBe("Summons an ally with 40% of its own stats");
     expect(row.notes).toEqual(["500 health", "Current round and the next 2"]);
-    expect(row.ally).toEqual({ isCopy: false, health: "500", stays: "2 rounds" });
+    expect(row.ally).toEqual({ isCopy: false, health: "500", stays: "3 rounds" });
     expect(row.facts).toContain("It has your level and acts on its own");
     const piloted = rowOf({ ...tag, playerControlled: true }, "EMPTY_GROUND");
     expect(piloted.facts).toContain("It has your level, and you control it");
@@ -1819,7 +1863,7 @@ describe("creatures", () => {
     );
     expect(rowOf(clone, "EMPTY_GROUND").ally).toEqual({
       isCopy: true,
-      stays: "2 rounds",
+      stays: "3 rounds",
     });
     const [attacker, defender] = fighters();
     const caster = { ...attacker, offence: 5000, defence: 1000, level: 50 };

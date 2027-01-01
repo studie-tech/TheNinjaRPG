@@ -209,13 +209,22 @@ const sentenceOf = (effect: ZodAllTags, jutsu: EffectSource) => {
 /** What stands under the sentence of an effect that works. */
 const notesOf = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
   [
-    ...row.amounts,
+    ...(effect.type === "stun" ? [stunNote(effect, jutsu)] : row.amounts),
     ...barrierNotes(effect),
     timingNote(effect, jutsu),
     groundDamageNote(effect, jutsu),
     laterHitsNote(effect, jutsu),
     ...reachNotes(effect, jutsu, row),
   ].filter(Boolean);
+
+/** Who loses how many action points to a stun. */
+const stunNote = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const { apReduction } = effect as StoredFields;
+  const receiver = receiverOf(effect, jutsu);
+  if (receiver === "you") return `You lose ${apReduction} AP`;
+  const loser = isOnGround(effect, jutsu) ? GROUND_RECEIVERS[receiver] : "the target";
+  return `${upperFirst(loser)} loses ${apReduction} AP`;
+};
 
 /** The fighter an effect calls to the player's side, with what is told of it. */
 const allyOf = (effect: ZodAllTags): JutsuAlly | undefined => {
@@ -226,7 +235,8 @@ const allyOf = (effect: ZodAllTags): JutsuAlly | undefined => {
     ...(effect.type === "summon" && {
       health: (effect as StoredFields).aiHp?.toLocaleString("en-US"),
     }),
-    stays: rounds === undefined ? "Whole battle" : roundsText(rounds),
+    // It comes at once, and the stored rounds count from the next one.
+    stays: rounds === undefined ? "Whole battle" : roundsText(rounds + 1),
   };
 };
 
@@ -272,7 +282,7 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
   }
   const owner = receiverOf(effect, jutsu) === "you" ? "your" : "the target's";
   if (acts === "tries" && rounds === undefined && !isGround)
-    return `Tried at once and with each of ${owner} actions, until it works`;
+    return `Tries at once and with each of ${owner} actions, until it works`;
   const later =
     rounds === 1
       ? "in the next round"
@@ -281,7 +291,7 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
         : isGround || acts === "pulses"
           ? "each round for the whole battle"
           : `with each of ${owner} actions for the whole battle`;
-  if (acts === "tries") return `Tried at once and ${later}${place}, until it works`;
+  if (acts === "tries") return `Tries at once and ${later}${place}, until it works`;
   if (isAtOnce) return `At once and ${later}${place}`;
   return rounds !== undefined && rounds > 1
     ? `Each round for ${rounds} rounds, starting next round${place}`
@@ -333,7 +343,7 @@ const barrierNotes = (effect: ZodAllTags) => {
   const health = Math.min(effect.curHealth, effect.maxHealth);
   return [
     `${health.toLocaleString("en-US")} health`,
-    `Absorbs ${effect.absorbPercentage}% of others' hits through it`,
+    `Absorbs ${effect.absorbPercentage}% of the damage others send through it`,
   ];
 };
 
@@ -391,10 +401,11 @@ const laterHitsNote = (effect: ZodAllTags, jutsu: EffectSource) => {
 /** Whether damage comes in several rounds, as hard in each. */
 const isEvenEachRound = (effect: ZodAllTags, jutsu: EffectSource) => {
   const display = displayOf(effect);
+  const { rounds = 0 } = effect as StoredFields;
   return (
     display?.group === "Damage" &&
     display.acts === "strikes" &&
-    ((effect as StoredFields).rounds ?? 0) > 1 &&
+    (rounds > 1 || (rounds === 1 && actsWithCast(effect, jutsu))) &&
     hitSharesOf(effect, jutsu).later === undefined
   );
 };
@@ -426,7 +437,7 @@ const reachNotes = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) => 
     return [
       PIERCED_TYPES.includes(type)
         ? `Only from hits that use ${generals}`
-        : `Only from piercing hits and those that use ${generals}`,
+        : `Only from piercing hits or hits that use ${generals}`,
     ];
   }
   const scalesWith = row.scalesWith.map((name) =>
@@ -468,7 +479,9 @@ const battleFacts = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
       namesEveryGeneral(row) &&
       `Hits that use no general ${PIERCED_TYPES.includes(type) ? "do not count" : "count only when they pierce"}`,
     type === "pierce" &&
-      "Effects that make fighters deal or take more or less damage do not change it",
+      "Damage boosts and reductions do not change it. A matching Weakness still makes it stronger",
+    type === "pierce" &&
+      `It destroys shields and cannot be parried${actsWithCast(effect, jutsu) ? ", but a barrier can weaken it" : ""}`,
     type === "barrier" &&
       "Damage over time goes through it, as does damage from the ground that was there before",
     cap && type !== "absorb" && `Never more than ${percentText(cap)} of a hit`,
@@ -478,13 +491,14 @@ const battleFacts = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
       `Never more than ${percentText(cap)} of a hit as health`,
     type === "curse" && "Absorb and vamp do nothing meanwhile",
     type === "curse" && "Removed early, it does not heal",
-    type === "diffuse" && "A hit that would defeat is not put off",
+    type === "diffuse" && "Damage that would defeat is not delayed",
     type === "finalstand" &&
       (row.power ?? 0) < 100 &&
       "The chance is rolled again with every action, and a miss ends it",
     type === "rob" && "Only in 1v1 combat against a player",
-    // The details name only its rounds, not that the one of the cast comes on top.
-    (type === "summon" || type === "clone") && timingNote(effect, jutsu),
+    (type === "summon" || type === "clone") &&
+      (effect as StoredFields).rounds !== undefined &&
+      `Stays for the round it appears in and the next ${(effect as StoredFields).rounds}`,
     (type === "summon" || type === "clone") &&
       (type === "summon" && effect.playerControlled
         ? "It has your level, and you control it"
@@ -936,8 +950,8 @@ export const JUTSU_EFFECTS: Record<
     target: "The target takes {n} of the chakra and stamina they spend as damage",
   }),
   recoil: opponent("Weaken", "next", {
-    you: "You are hurt by {n} of the damage you deal",
-    target: "The target is hurt by {n} of their damage",
+    you: "You take {n} of your own damage",
+    target: "The target takes {n} of their own damage",
   }),
   seal: opponent("Weaken", "now", {
     you: "{n} chance to seal your bloodline",
@@ -1042,7 +1056,7 @@ const NO_DURATION = "Does nothing, as it has no duration";
 const MAIN_GENERALS = "two main generals";
 
 const MAIN_GENERALS_FACT =
-  "The main generals are the two chosen in the battle settings, or else the highest";
+  "Main generals are the two picked in the battle settings. An empty pick takes the highest one left";
 
 /** The two ways a sentence or note speaks of them. */
 const NAMES_MAIN_GENERALS = /main (generals|ones)/;
@@ -1186,7 +1200,7 @@ export type JutsuAlly = {
   isCopy: boolean;
   /** A copy takes the player's own. */
   health?: string;
-  /** "4 rounds". */
+  /** "5 rounds", with the one it appears in. */
   stays: string;
 };
 

@@ -369,7 +369,9 @@ const effectAmounts = (
     tag.type === "curse" &&
       tag.damageBonusPercent &&
       `+${tag.damageBonusPercent}% damage`,
-    tag.type === "rob" && tag.robPercentage && `${tag.robPercentage}% of the money`,
+    tag.type === "rob" &&
+      tag.robPercentage &&
+      `${tag.robPercentage}% of the ryo carried`,
     tag.type === "diffuse" &&
       tag.delayRounds &&
       `repaid over ${roundsText(tag.delayRounds)}`,

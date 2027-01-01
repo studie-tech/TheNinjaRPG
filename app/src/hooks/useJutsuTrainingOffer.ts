@@ -71,6 +71,8 @@ export const useJutsuTrainingOffer = ({
     isOffered: level < JUTSU_LEVEL_CAP && isTrainingShown(trainingAccess, lesson),
     /** It begins with the first level. */
     isLearning: plan ? plan.fromLevel === 0 : !userJutsu,
+    /** Another level is in training, so what is started now waits behind it. */
+    isQueueing: !!training.running,
     label: getTrainLabel(plan, !!userJutsu),
     /** The level it reaches; undefined when the queue already reaches the last one. */
     toLevel,

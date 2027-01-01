@@ -414,7 +414,7 @@ describe("the loadout", () => {
     await show();
     const button = within(await openTile("Gale")).getByRole<HTMLButtonElement>(
       "button",
-      { name: "Cannot equip: Unequip other first" },
+      { name: "Cannot equip: Unequip another jutsu first" },
     );
     expect(button.disabled).toBe(true);
     fireEvent.click(slots()[0]!);
@@ -676,9 +676,11 @@ describe("the filters", () => {
     await waitFor(() => tile("Mend"));
     press("Filter");
     const dialog = await screen.findByRole("dialog", { name: "Filter" });
-    // Equipped jutsu stand in the bar, so they are not counted.
-    press("D, 3", dialog);
+    // Equipped jutsu are found as well once the player looks for something.
     expect(within(dialog).getByText("Show 3 jutsu")).toBeTruthy();
+    press("D, 5", dialog);
+    expect(within(dialog).getByText("Show 5 jutsu")).toBeTruthy();
+    expect(listed()[0]).toEqual(["Equipped", "quake", "fireball"]);
     for (const label of ["Element", "Jutsu rank", "Works in"])
       expect(within(dialog).getByRole("group", { name: label })).toBeTruthy();
     for (const label of ["Stat", "Bloodline", "Exclusions"])
@@ -697,7 +699,7 @@ describe("the filters", () => {
     // Only editors filter by visibility, and the window has a Clear of its own.
     expect(within(dialog).queryByText("Visibility")).toBeNull();
     expect(within(dialog).queryByText("Reset filters")).toBeNull();
-    press("Show 3 jutsu", dialog);
+    press("Show 5 jutsu", dialog);
     await waitFor(() => screen.getByRole("button", { name: "Filter, 2 on" }));
     await flushRadixFocus();
     expect(document.activeElement).toBe(

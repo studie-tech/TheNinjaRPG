@@ -1,8 +1,8 @@
 "use client";
 
-import { GraduationCap } from "lucide-react";
+import { Check, GraduationCap } from "lucide-react";
 import type React from "react";
-import type { RefObject } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useFocusAfterPending } from "@/hooks/useFocusAfterPending";
 import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
@@ -119,8 +119,10 @@ function TrainingRow({
               {isOnDark
                 ? offer.label
                 : toLevel === 1
-                  ? "Learn it"
-                  : `To level ${toLevel}`}
+                  ? "Learn at level 1"
+                  : offer.isLearning
+                    ? offer.label
+                    : `To level ${toLevel}`}
             </b>
           )}
           {/* The line keeps its place while time and price are being read. */}
@@ -148,6 +150,10 @@ function TrainingRow({
   );
 }
 
+/**
+ * Starts the training. Where it stays afterwards it says for a moment that it did, and takes
+ * no press in that time, so a second one does not buy further levels by mistake.
+ */
 function StartButton({
   id,
   offer,
@@ -162,22 +168,40 @@ function StartButton({
 }) {
   const { ref, expect } = useFocusAfterPending(offer.isStarting, headingRef);
   const name = [offer.label, offer.detail].filter(Boolean).join(", ");
+  const [success, setSuccess] = useState<string | null>(null);
+  useEffect(() => {
+    if (!success) return;
+    const timer = setTimeout(() => setSuccess(null), SUCCESS_MS);
+    return () => clearTimeout(timer);
+  }, [success]);
   return (
     <Button
       ref={ref}
       id={id}
-      aria-label={onStarted ? `Start training: ${name}` : name}
+      aria-label={success ?? (onStarted ? `Start training: ${name}` : name)}
+      aria-disabled={!!success}
       className={cn(BIG_ACTION, className)}
       loading={offer.isStarting}
       disabled={!offer.canStart}
       onClick={() => {
+        if (success) return;
         expect();
+        const message = offer.isQueueing ? "Added to the queue" : "Training started";
         void offer.start().then((isStarted) => {
-          if (isStarted) onStarted?.();
+          if (!isStarted) return;
+          if (onStarted) onStarted();
+          else setSuccess(message);
         });
       }}
     >
-      {children}
+      {success ? (
+        <>
+          <Check className="mr-[8px] h-[19px] w-[19px] shrink-0" aria-hidden />
+          {success}
+        </>
+      ) : (
+        children
+      )}
     </Button>
   );
 }
@@ -189,3 +213,6 @@ interface JutsuTrainingProps {
   /** Has the focus when nothing more can be trained. */
   headingRef: RefObject<HTMLElement | null>;
 }
+
+/** As long as a second press by mistake can follow. */
+const SUCCESS_MS = 2000;

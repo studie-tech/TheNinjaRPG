@@ -49,7 +49,7 @@ export function JutsuFilterPopover({
   shownCount: number;
   /** Further jutsu are still to be loaded. */
   hasMore: boolean;
-  /** Equipped jutsu pass the filters; the list leaves them to the bar. */
+  /** Nothing narrows the list, which then leaves equipped jutsu to the bar. */
   hasEquippedMatch: boolean;
 }) {
   const { values, setters } = state.cf;

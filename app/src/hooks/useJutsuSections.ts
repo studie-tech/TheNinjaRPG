@@ -30,7 +30,7 @@ export const useJutsuSections = ({
   access,
   locks,
   favoriteJutsuIds,
-  filter: { category, search },
+  filter: { category, search, isNarrowed },
   lesson: { pinned },
 }: {
   mode: JutsuMode;
@@ -58,7 +58,7 @@ export const useJutsuSections = ({
       // Favorites are not guessed while they are being read.
       (category !== "favorites" || !!favoriteJutsuIds) &&
       (mode === "owned" || status !== "pending");
-    const filter = { category, search };
+    const filter = { category, search, isNarrowed };
     const favorites = new Set(favoriteJutsuIds);
     if (mode === "learn") {
       const learn: JutsuSection<LearnRow>[] =
@@ -117,6 +117,7 @@ export const useJutsuSections = ({
     favoriteJutsuIds,
     category,
     search,
+    isNarrowed,
     pinned,
   ]);
   const count = [...sections.owned, ...sections.train, ...sections.learn].reduce(

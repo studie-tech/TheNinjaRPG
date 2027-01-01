@@ -50,7 +50,7 @@ export function JutsuList<T extends { jutsuId: string }>({
       )}
     >
       {lead && <div className="-mx-[12px] @min-[600px]:-mx-[14px]">{lead}</div>}
-      {sections.map(({ key, title, sign, note, rows }, index) => {
+      {sections.map(({ key, title, sign, hasSigns, rows }, index) => {
         const isFoldable = fold?.key === key;
         return (
           <section key={key} aria-label={title}>
@@ -85,9 +85,18 @@ export function JutsuList<T extends { jutsuId: string }>({
                 <span className="text-muted-foreground text-scaled-12 font-normal tabular-nums">
                   {rows.length}
                   {hasMore && index === sections.length - 1 && "+"}
-                  {note && ` · ${note}`}
                 </span>
               </h2>
+            )}
+            {hasSigns && (
+              <p className="text-muted-foreground text-scaled-12/16 mb-[6px] flex flex-wrap gap-x-[14px] gap-y-[4px]">
+                {SIGNS.map(({ sign, text }) => (
+                  <span key={sign} className="flex items-center gap-[5px]">
+                    <JutsuTrainingSign sign={sign} className="h-[17px] w-[17px]" />
+                    {text}
+                  </span>
+                ))}
+              </p>
             )}
             {(!isFoldable || fold.isOpen) && (
               <ul id={isFoldable ? foldId : undefined} className={GRID}>
@@ -105,6 +114,11 @@ export function JutsuList<T extends { jutsuId: string }>({
     </section>
   );
 }
+
+const SIGNS = [
+  { sign: "up", text: "Gets stronger with training" },
+  { sign: "same", text: "Doesn't get stronger" },
+] as const;
 
 const HEADING =
   "sticky top-0 z-10 -mx-[12px] bg-card px-[12px] font-bold text-foreground text-scaled-15/20 @min-[600px]:-mx-[14px] @min-[600px]:px-[14px]";

@@ -308,7 +308,7 @@ describe("what a change would do", () => {
   it("asks to unequip first with more equipped than places, but still moves", () => {
     expect(
       describeChange(place("titan", "gale"), { maxEquip: 1 })?.refusal?.reason,
-    ).toBe("Unequip other first");
+    ).toBe("Unequip another jutsu first");
     expect(
       describeChange(place("mend", "gale"), { maxEquip: 1 })?.refusal,
     ).toBeUndefined();

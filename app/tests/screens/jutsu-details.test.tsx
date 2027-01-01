@@ -565,7 +565,7 @@ describe("training an owned jutsu", () => {
     press("To learn");
     const spark = await openTile("Spark");
     const isTold = () => !!within(spark).queryByText("Training won't make it stronger");
-    await waitFor(() => within(spark).getByText("Learn it"));
+    await waitFor(() => within(spark).getByText("Learn at level 1"));
     expect(isTold()).toBe(false);
     fireEvent.click(
       await within(spark).findByRole("button", { name: "One level more" }),
@@ -584,7 +584,7 @@ describe("training an owned jutsu", () => {
     fireEvent.click(toggle());
     expect(screen.getByText(/^Effect 1/)).toBeTruthy();
     expect(screen.getByText("250 of 1,000 XP")).toBeTruthy();
-    expect(screen.queryByText("Needs rank")).toBeNull();
+    expect(screen.queryByText("Required rank")).toBeNull();
     await waitFor(() => screen.getByText("Evolutions"));
     press("Next jutsu");
     expect(screen.getByText(/^Effect 1/)).toBeTruthy();
@@ -592,7 +592,7 @@ describe("training an owned jutsu", () => {
     await openTile("Mend");
     expect(toggle().ariaChecked).toBe("true");
     fireEvent.click(toggle());
-    expect(screen.getByText("Needs rank")).toBeTruthy();
+    expect(screen.getByText("Required rank")).toBeTruthy();
   });
 
   it("does not call a bloodline unknown while its name is being read", async () => {
@@ -601,7 +601,7 @@ describe("training an owned jutsu", () => {
     const names = deferred<{ id: string; name: string }[]>();
     answers["bloodline.getAllNames"] = () => names.promise;
     await show();
-    const row = within(await openTile("Gale")).getByText("Needs bloodline");
+    const row = within(await openTile("Gale")).getByText("Required bloodline");
     expect(row.nextElementSibling?.textContent).toBe("…");
     await act(async () => names.resolve([{ id: "storm", name: "Storm Eyes" }]));
     await waitFor(() => expect(row.nextElementSibling?.textContent).toBe("Storm Eyes"));
@@ -721,15 +721,14 @@ describe("the dialog", () => {
       );
     const gale = await openTile("Gale");
     expect(within(gale).getByText("An ally joins you in battle")).toBeTruthy();
-    expect(facts()).toEqual(["Health1,500", "Power42%", "Stays for4 rounds"]);
-    // The round of the cast comes on top of the four.
+    expect(facts()).toEqual(["Health1,500", "Power42%", "Stays for5 rounds"]);
     expect(
       within(gale).getByText(/It has your level and acts on its own/).textContent,
     ).toBe(
-      "+0.4% per level. Current round and the next 4. It has your level and acts on its own",
+      "+0.4% per level. Stays for the round it appears in and the next 4. It has your level and acts on its own",
     );
     press("Next jutsu");
     expect(screen.getByText("A copy of you joins you in battle")).toBeTruthy();
-    expect(facts()).toEqual(["Power100%", "Stays for2 rounds"]);
+    expect(facts()).toEqual(["Power100%", "Stays for3 rounds"]);
   });
 });

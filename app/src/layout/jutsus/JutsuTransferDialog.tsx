@@ -190,7 +190,7 @@ function TransferWindow(
           ) : (
             <>
               <h3 id={`${id}-targets`} className={cn(GROUP_TITLE, "mb-[2px] shrink-0")}>
-                Who receives them?
+                Which jutsu receives the levels?
               </h3>
               <p className="text-muted-foreground text-scaled-12/16 mb-[4px] shrink-0">
                 Only {kind}, up to level {JUTSU_TRANSFER_MAX_LEVEL}.

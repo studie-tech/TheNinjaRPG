@@ -67,7 +67,7 @@ it("says how a jutsu is used, with a range only where it leaves the player", () 
 describe("everything else about a jutsu", () => {
   it("asks for the rank that its own rank needs as well", () => {
     const needs = (jutsu: Parameters<typeof makeJutsu>[0]) =>
-      rowsOf(makeJutsu(jutsu), NAMES)["Needs rank"];
+      rowsOf(makeJutsu(jutsu), NAMES)["Required rank"];
     expect(needs({ jutsuRank: "A", requiredRank: "STUDENT" })).toBe("Chunin");
     expect(needs({ jutsuRank: "D", requiredRank: "JONIN" })).toBe("Jonin");
   });
@@ -92,12 +92,12 @@ describe("everything else about a jutsu", () => {
     expect(rows).toMatchObject({
       "Jutsu type": "Special",
       "Jutsu rank": "B",
-      "Needs rank": "Chunin",
+      "Required rank": "Chunin",
     });
     for (const label of [
       "Weapon",
-      "Needs bloodline",
-      "Needs activated skill",
+      "Required bloodline",
+      "Required activated skill",
       "Chakra cost per level",
       "Evolves into",
       // Only checked when evolving into a jutsu.
@@ -123,10 +123,10 @@ describe("everything else about a jutsu", () => {
     ).toMatchObject({
       Weapon: "Fist weapon",
       "Battle type": "PVP & PVE",
-      "Needs bloodline": "Uchiha",
+      "Required bloodline": "Uchiha",
       // Its name is not loaded; an id says nothing to a player.
-      "Needs activated skill": "Not known",
-      "Needs Ninjutsu Mastery": (1500).toLocaleString(),
+      "Required activated skill": "Not known",
+      "Required Ninjutsu Mastery": (1500).toLocaleString(),
       "Strength to evolve": "500",
       "Chakra cost per level": "\u22120.5",
       Evolved: "From another jutsu",

@@ -47,7 +47,7 @@ it.each([660, NARROW])(
       expect(listed()).toEqual([
         ["In your loadout", "quake", "fireball"],
         ["Gets stronger", "gale"],
-        ["Stays the same", "mend"],
+        ["Doesn't get stronger", "mend"],
       ]),
     );
     const box = screen.getByRole("main", { name: "Jutsu" });

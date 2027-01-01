@@ -45,7 +45,7 @@ export function JutsuLists({
   /** The training queue, where it scrolls with the jutsu to train. */
   queue: React.ReactNode;
   sections: JutsuSections;
-  /** Owned jutsu pass the filters, though only equipped ones, which the bar shows. */
+  /** Nothing narrows the list, which then leaves equipped jutsu to the bar. */
   hasEquippedMatch: boolean;
   isNothingOwned: boolean;
   /** Owned jutsu are being read for a changed filter. */

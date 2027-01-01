@@ -367,8 +367,8 @@ const SENTENCES: Partial<
     "The target takes {n} of the chakra and stamina they spend as damage",
   ],
   recoil: [
-    "You are hurt by {n} of the damage you deal",
-    "The target is hurt by {n} of their damage",
+    "You take {n} of your own damage",
+    "The target takes {n} of their own damage",
   ],
   seal: [
     "{n} chance to seal your bloodline",
@@ -572,7 +572,7 @@ describe("the sentences of the effects", () => {
     expect(rows.map(({ facts }) => facts)).toEqual([
       [],
       [
-        "The main generals are the two chosen in the battle settings, or else the highest",
+        "Main generals are the two picked in the battle settings. An empty pick takes the highest one left",
       ],
       [],
     ]);
@@ -683,6 +683,20 @@ describe("the sentences of the effects", () => {
     expect(bloodline?.map(({ isOn }) => isOn)).toEqual([...allowed]);
   });
 
+  it.each([
+    ["SELF", undefined, "You lose 20 AP"],
+    ["OPPONENT", undefined, "The target loses 20 AP"],
+    ["GROUND", "ENEMIES", "Each opponent loses 20 AP"],
+    ["GROUND", undefined, "Everyone loses 20 AP"],
+  ] as const)(
+    "say who loses action points on %s, sparing %s",
+    (target, friendlyFire, note) => {
+      const stun = makeTag("stun", { apReduction: 20, rounds: 1, friendlyFire });
+      const [row] = compareJutsuEffects(jutsuWith([stun], target), 1, null);
+      expect(row?.notes[0]).toBe(note);
+    },
+  );
+
   it("names the element of damage only where the jutsu has more than that one", () => {
     const water = makeTag("damage", {
       elements: ["Water"],
@@ -736,7 +750,7 @@ describe("the sentences of the effects", () => {
       from: "100%",
       to: "100%",
       changed: false,
-      notes: ["\u221220 AP", "Only next round"],
+      notes: ["The target loses 20 AP", "Only next round"],
     });
   });
 });

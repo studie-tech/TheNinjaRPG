@@ -67,8 +67,8 @@ export const categorizeJutsus = <T extends OwnedJutsu>(
 };
 
 /**
- * The sections of the owned jutsu. Equipped ones stand in the action bar, so only a search
- * by name lists them, in the order of the bar.
+ * The sections of the owned jutsu. Equipped ones stand in the action bar, so they are listed,
+ * in the order of the bar, only once the player looks for something.
  */
 export const getOwnedJutsuSections = <T extends OwnedJutsu>({
   userJutsus,
@@ -92,7 +92,7 @@ export const getOwnedJutsuSections = <T extends OwnedJutsu>({
     {
       key: "equipped",
       title: "Equipped",
-      rows: filter.search.trim()
+      rows: filter.isNarrowed
         ? equipped.sort(compareByLoadoutOrder(shownJutsuIds))
         : [],
     },
@@ -167,6 +167,7 @@ export const getTrainJutsuSections = <
     {
       key: "loadout",
       title: "In your loadout",
+      hasSigns: true,
       rows: trainable
         .filter(({ equipped }) => equipped)
         .sort(compareByLoadoutOrder(shownJutsuIds)),
@@ -179,9 +180,8 @@ export const getTrainJutsuSections = <
     },
     {
       key: "same",
-      title: "Stays the same",
+      title: "Doesn't get stronger",
       sign: "same",
-      note: "training does not make them stronger",
       rows: others.filter(({ jutsu }) => getJutsuTrainingSign(jutsu) === "same"),
     },
   ]);
@@ -256,6 +256,8 @@ export type JutsuListFilter = {
   category: JutsuCategory;
   /** Part of the name; "" for any. */
   search: string;
+  /** The player looks for something, by these or by the filters that the server applies. */
+  isNarrowed: boolean;
 };
 
 /** A heading of the list with its jutsu; never empty. */
@@ -264,8 +266,8 @@ export type JutsuSection<T> = {
   title: string;
   /** What training does for all of its jutsu. */
   sign?: JutsuTrainingSign;
-  /** Said after the count. */
-  note?: string;
+  /** Its tiles carry the signs themselves, which need a word of explanation. */
+  hasSigns?: boolean;
   rows: T[];
 };
 

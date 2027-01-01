@@ -102,7 +102,7 @@ export const getJutsuEquipState = ({
     return {
       kind: "equip",
       label: "Cannot equip",
-      detail: "Unequip other first",
+      detail: "Unequip another jutsu first",
       isBlocked: true,
     };
   // Only a missing weapon still lets a jutsu into the loadout.

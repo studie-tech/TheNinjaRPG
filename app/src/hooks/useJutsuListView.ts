@@ -22,6 +22,7 @@ export const useJutsuListView = (
     "owned";
   const search = filter.cf.values.name;
   const activeCount = useJutsuFilterCount(filter);
+  const isNarrowed = activeCount > 0 || category !== "all";
   const clearFilters = () => filter.cf.reset();
   return {
     mode,
@@ -32,14 +33,14 @@ export const useJutsuListView = (
     category,
     setCategory,
     filter,
-    listFilter: { category, search },
+    listFilter: { category, search, isNarrowed },
     /** The owned jutsu that cannot be used now are unfolded. */
     isUnusableShown,
     toggleUnusable: () => setIsUnusableShown((isShown) => !isShown),
     /** Filters set at the filter tool. */
     filterCount: activeCount - (search ? 1 : 0),
     /** Anything narrows the list. */
-    isNarrowed: activeCount > 0 || category !== "all",
+    isNarrowed,
     clearFilters,
     /** Leaves nothing that narrows the list. */
     clearAll: () => {

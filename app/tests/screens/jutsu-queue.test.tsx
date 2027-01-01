@@ -60,7 +60,9 @@ describe("the training queue", () => {
     ).getByRole<HTMLButtonElement>("button", { name: "About the training queue" });
     act(() => help.focus());
     const tip = await screen.findByRole("tooltip");
-    expect(tip.textContent).toContain("get the ryo back if you remove it");
+    expect(tip.textContent).toContain(
+      "removing one before it starts gives its ryo back",
+    );
     // A press on it leaves the explanation there.
     fireEvent.pointerDown(help);
     fireEvent.click(help);
@@ -649,7 +651,7 @@ describe("the groups to train", () => {
     expect(listed()).toEqual([
       ["In your loadout", "quake", "fireball"],
       ["Gets stronger", "gale"],
-      ["Stays the same", "mend"],
+      ["Doesn't get stronger", "mend"],
     ]);
     const signs = (selector: string) =>
       [...list().querySelectorAll<HTMLElement>(`${selector} [data-jutsu-sign]`)].map(
@@ -657,8 +659,9 @@ describe("the groups to train", () => {
       );
     expect(signs("h2")).toEqual(["up", "same"]);
     expect(
-      within(list()).getByRole("heading", { name: /^Stays the same/ }).textContent,
-    ).toBe("Stays the same1 · training does not make them stronger");
+      within(list()).getByRole("heading", { name: /^Doesn't get stronger/ })
+        .textContent,
+    ).toBe("Doesn't get stronger1");
   });
 });
 

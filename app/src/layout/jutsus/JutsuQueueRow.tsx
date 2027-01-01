@@ -326,7 +326,7 @@ function CrossFace({ className }: { className: string }) {
 }
 
 const HELP =
-  "Train a jutsu while another is in training to queue its next level. You pay when you queue it and get the ryo back if you remove it before it starts. Levels train one after another, also while you are offline.";
+  "Levels you add while one is training wait here. You pay when you add them, and removing one before it starts gives its ryo back. They train one after another, also while you are offline.";
 
 /** A picture or free place of the queue. */
 const PLACE = "block h-[var(--place)] w-[var(--place)] shrink-0 rounded-[13px]";

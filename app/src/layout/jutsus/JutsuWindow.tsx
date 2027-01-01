@@ -53,7 +53,7 @@ import type { JutsuTransferHistory } from "@/layout/jutsus/JutsuTransferDialog";
 import { placeJutsuNews } from "@/layout/jutsus/jutsuNews";
 import { compareByLoadoutOrder } from "@/libs/jutsu";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
-import { getFoldedSectionKey, matchesJutsuListFilter } from "@/libs/jutsuSections";
+import { getFoldedSectionKey } from "@/libs/jutsuSections";
 import type { JutsuTrainingAccess } from "@/libs/jutsuTraining";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
@@ -297,13 +297,9 @@ export function JutsuWindow({
     rows: visibleRows,
     filter: view.listFilter,
   });
-  // The list leaves equipped jutsu out, as the bar shows them.
-  const favoriteJutsuIds = new Set(favorites.favoriteJutsuIds);
+  // Until the player looks for something the list leaves equipped jutsu to the bar.
   const hasEquippedMatch =
-    mode === "owned" &&
-    !!visibleRows?.some(({ jutsu }) =>
-      matchesJutsuListFilter(jutsu, view.listFilter, { favoriteJutsuIds }),
-    );
+    mode === "owned" && !view.isNarrowed && !!visibleRows?.length;
   /** The equipped jutsu the player may see, in the order of their places. */
   const slotted = (loadout.equipped ?? [])
     .filter(isVisible)
@@ -675,7 +671,8 @@ export function JutsuWindow({
   );
 }
 
-const UNFILTERED = { category: "all", search: "" } as const;
+/** Everything a choice would list, which takes in the equipped jutsu. */
+const UNFILTERED = { category: "all", search: "", isNarrowed: true } as const;
 
 const MODES = [
   { value: "owned", label: "Owned", icon: BookOpen },

@@ -96,7 +96,7 @@ export const getJutsuDetailRows = (
     // General stats are only checked when evolving into the jutsu.
     ({ evolveOnly }) => !evolveOnly || isEvolution(jutsu.parentJutsuId),
   ).map(({ id, label, evolveOnly }) => ({
-    label: evolveOnly ? `${label} to evolve` : `Needs ${label}`,
+    label: evolveOnly ? `${label} to evolve` : `Required ${label}`,
     value: jutsu[id]?.toLocaleString("en-US"),
   }));
   const perLevel = (pool: string, amount: number) => ({
@@ -118,20 +118,21 @@ export const getJutsuDetailRows = (
     },
     { label: "Battle type", value: formatBattleUsageType(jutsu.battleUsageType) },
     {
-      label: "Highest level",
-      value: `${getJutsuMaxLevel(jutsu)}, by training ${JUTSU_LEVEL_CAP}`,
+      label: "Maximum level",
+      value: `${getJutsuMaxLevel(jutsu)}`,
     },
+    { label: "Training limit", value: `${JUTSU_LEVEL_CAP}` },
     {
-      label: "Needs rank",
+      label: "Required rank",
       value: showUserRank({ rank: getNeededRank(jutsu), isOutlaw: names.isOutlaw }),
     },
-    { label: "Needs level", value: `${jutsu.requiredLevel}` },
+    { label: "Required level", value: `${jutsu.requiredLevel}` },
     {
-      label: "Needs activated skill",
+      label: "Required activated skill",
       value: jutsu.requiredSkillId && (names.skill ?? UNKNOWN),
     },
     {
-      label: "Needs bloodline",
+      label: "Required bloodline",
       value: jutsu.bloodlineId && (names.bloodline ?? UNKNOWN),
     },
     ...needs,

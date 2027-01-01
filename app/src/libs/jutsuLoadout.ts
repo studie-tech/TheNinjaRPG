@@ -160,7 +160,7 @@ const findJutsuEquipLimitRefusal = ({
   if (staying.length >= maxEquip)
     return {
       message: "You cannot equip more jutsu",
-      reason: "Unequip other first",
+      reason: "Unequip another jutsu first",
       isLimit: true,
     };
   const counts = countEquippedByCap(staying, caps);

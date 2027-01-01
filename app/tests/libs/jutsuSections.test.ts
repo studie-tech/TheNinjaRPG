@@ -18,7 +18,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { makeJutsu, makeTag } from "../setup/combat";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z").getTime();
-const ALL: JutsuListFilter = { category: "all", search: "" };
+const ALL: JutsuListFilter = { category: "all", search: "", isNarrowed: false };
 const locked = (...ids: string[]) =>
   new Map(ids.map((id) => [id, { short: "Needs Fire", warning: "Fire is missing." }]));
 
@@ -137,9 +137,16 @@ describe("the sections of owned jutsu", () => {
     ]);
   });
 
-  it("finds equipped jutsu by name, in the order of the bar", () => {
-    expect(sections({ search: "WORN " })).toEqual([["Equipped", ["a-worn", "b-worn"]]]);
-    expect(sections({ search: "  " })).toEqual(sections());
+  it("lists equipped jutsu once the player looks for something, in the bar's order", () => {
+    const narrowed = { isNarrowed: true };
+    expect(sections({ search: "WORN ", ...narrowed })).toEqual([
+      ["Equipped", ["a-worn", "b-worn"]],
+    ]);
+    // What the server filters by leaves no trace here but this.
+    expect(sections(narrowed)).toEqual([
+      ["Equipped", ["a-worn", "b-worn"]],
+      ...sections(),
+    ]);
   });
 
   it("narrows to a category", () => {
@@ -244,7 +251,7 @@ describe("the sections of jutsu to train", () => {
     expect(train(rows, input)).toEqual([
       ["In your loadout", ["worn-flat"]],
       ["Gets stronger", ["cheaper", "grows"]],
-      ["Stays the same", ["flat-fav", "flat", "recoils"]],
+      ["Doesn't get stronger", ["flat-fav", "flat", "recoils"]],
     ]);
   });
 

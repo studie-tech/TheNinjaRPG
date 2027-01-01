@@ -42,7 +42,7 @@ export function JutsuOwnedList({
   /** The jutsu that cannot be used now are unfolded. */
   isUnusableShown: boolean;
   onUnusableToggle: () => void;
-  /** Equipped jutsu, which the bar shows, pass the filters. */
+  /** Nothing narrows the list, which then leaves equipped jutsu to the bar. */
   hasEquippedMatch: boolean;
   onClear: () => void;
 }) {

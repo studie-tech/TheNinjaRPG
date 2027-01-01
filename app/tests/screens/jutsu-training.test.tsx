@@ -86,8 +86,18 @@ describe("the list to train", () => {
     fireEvent.click(trainButton());
     await waitFor(() => expect(goal(gale)).toStartWith("6 at "));
     expect(callsOf("jutsu.startTraining")).toEqual([{ jutsuId: "gale", levels: 1 }]);
+    // For a moment the button only says so, and a second press buys nothing.
+    const started = within(gale).getByRole("button", { name: "Training started" });
+    fireEvent.click(started);
+    expect(callsOf("jutsu.startTraining")).toHaveLength(1);
     // The details stay for more levels, which now wait behind this one.
-    expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 7");
+    await waitFor(
+      () =>
+        expect(trainButton().getAttribute("aria-label")).toStartWith(
+          "Train to level 7",
+        ),
+      { timeout: 4000 },
+    );
     expect(news()).toBe("You started training: Gale");
     expect(screen.getByRole("status").textContent).toBe("You started training: Gale");
     expect(inQueue(/^Gale, in training/)).toBeTruthy();
@@ -123,8 +133,12 @@ describe("the list to train", () => {
     expect(changes(gale)).toEqual(["better: 39"]);
     expect(within(gale).queryByRole("group", { name: "Levels at once" })).toBeNull();
     fireEvent.click(inQueue(/^Remove Gale, level 8/));
-    await waitFor(() =>
-      expect(trainButton().getAttribute("aria-label")).toStartWith("Train to level 8"),
+    await waitFor(
+      () =>
+        expect(trainButton().getAttribute("aria-label")).toStartWith(
+          "Train to level 8",
+        ),
+      { timeout: 4000 },
     );
     expect(within(gale).queryByRole("group", { name: "Levels at once" })).toBeNull();
   });
@@ -468,6 +482,27 @@ describe("the queue", () => {
     await waitFor(() => expect(trainButton().disabled).toBe(false));
   });
 
+  it("says for two seconds that a level waits now, and takes no press meanwhile", async () => {
+    vi.useFakeTimers();
+    run("quake", 600_000);
+    await show({ isLoaded: false });
+    await pass(100);
+    press("Train");
+    fireEvent.click(tile("Gale"));
+    await pass(400);
+    fireEvent.click(trainButton());
+    await pass(100);
+    const added = screen.getByRole("button", { name: "Added to the queue" });
+    await pass(1800);
+    fireEvent.click(added);
+    expect(callsOf("jutsu.startTraining")).toHaveLength(1);
+    await pass(300);
+    expect(screen.queryByRole("button", { name: "Added to the queue" })).toBeNull();
+    fireEvent.click(trainButton());
+    await pass(100);
+    expect(callsOf("jutsu.startTraining")).toHaveLength(2);
+  });
+
   it("goes on with the next level once when the running one ends", async () => {
     vi.useFakeTimers();
     const end = Date.now() + 60_000;
@@ -566,15 +601,18 @@ describe("the list to learn", () => {
     expect(within(spark).queryByRole("button", { name: "Equip" })).toBeNull();
     expect(within(spark).queryByRole("group", { name: "Actions" })).toBeNull();
     // It is learned at the first level, whose values these are.
-    expect(within(spark).getByText("Learn it")).toBeTruthy();
+    expect(within(spark).getByText("Learn at level 1")).toBeTruthy();
     expect(changes(spark)).toEqual([]);
     expect(within(spark).queryByText(/^Level/)).toBeNull();
     fireEvent.click(within(spark).getByRole("button", { name: /^Learn, 1 min/ }));
     await waitFor(() => expect(goal(spark)).toStartWith("1 at "));
     expect(details("Spark")).toBe(spark);
     // More levels can wait behind the first, and its place in the list is remembered.
-    expect(trainButton().ariaLabel).toStartWith("Train to level 2");
     expect(within(spark).getByText(/1 of 2/)).toBeTruthy();
+    await waitFor(
+      () => expect(trainButton().ariaLabel).toStartWith("Train to level 2"),
+      { timeout: 4000 },
+    );
     expect(listed()).toEqual([["To learn", "wave"]]);
     expect(callsOf("jutsu.getAll")).toHaveLength(1);
     press("Close", spark);
