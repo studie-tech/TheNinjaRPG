@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  render as renderUi,
+} from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
 import type { ReactNode } from "react";
@@ -29,6 +35,7 @@ import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { packSectorMap } from "@/libs/sector-map/packing";
 import { getStoryDockItem } from "@/libs/storyGuidance";
 import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import {
@@ -47,8 +54,32 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { sectorMap } from "../../setup/sectorMap";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 
+let cache: QueryClient;
 let actor: NonNullable<UserWithRelations>;
+
+const render = (ui: ReactNode) => {
+  const trpcClient = fakeTrpcClient((path, input) => {
+    if (path !== "worldMap.getPackedSectorWindow") throw new Error(path);
+    const { sector } = input as { sector: number };
+    const map = packSectorMap(sectorMap(11, 11, undefined, { sector }));
+    return {
+      center: sector,
+      windowLayouts: [{ center: sector, entries: [{ sector, dx: 0, dy: 0 }] }],
+      sectors: [{ sector, dx: 0, dy: 0, map }],
+    };
+  });
+  return renderUi(ui, {
+    wrapper: ({ children }) => (
+      <TrpcTestProviders client={trpcClient} queryClient={cache}>
+        {children}
+      </TrpcTestProviders>
+    ),
+  });
+};
+
 const query = { data: undefined, isLoading: false, isFetching: false };
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 const stableUtils = new Proxy(
@@ -75,6 +106,7 @@ const userRef = { current: undefined as NonNullable<UserWithRelations> | undefin
 const push = vi.fn();
 const RealContentBox = ContentBox.default;
 beforeEach(() => {
+  cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mutation.mutate.mockClear();
   mutation.isPending = false;
   installBrowserGlobals({ resizeObserver: true });
@@ -181,7 +213,7 @@ beforeEach(() => {
     ),
     travel: router,
     mapTerrain: router,
-    worldMap: router,
+    worldMap: testApi.worldMap,
     bounty: router,
     item: router,
     combat: router,
@@ -193,6 +225,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   cleanup();
+  cache.clear();
   getDefaultStore().set(missionEncounterAtom, null);
   await flushRadixFocus();
   vi.restoreAllMocks();
@@ -557,9 +590,6 @@ for (const procedure of ["activateStealth", "useSensory"] as const)
   it.each([true, false])(
     `projects confirmed recovery for ${procedure} without action data (success=%p)`,
     async (success) => {
-      const cache = new QueryClient({
-        defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-      });
       const key = ["profile", "actor"];
       actor.status = "ASLEEP";
       const initial = {
@@ -635,7 +665,6 @@ for (const procedure of ["activateStealth", "useSensory"] as const)
         expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
       } finally {
         unsubscribe();
-        cache.clear();
       }
     },
   );
@@ -652,7 +681,6 @@ for (const outcome of ["transport error", "success", "rejected"] as const)
   ] as const)(
     `reconciles global journey ${outcome} from %s without leaving successful admission on a stale profile`,
     async (initialStatus) => {
-      const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const key = ["profile", "actor"];
       actor.status = initialStatus === "HOSPITALIZED" ? "HOSPITALIZED" : "ASLEEP";
       actor.travelFinishAt = null;
@@ -841,7 +869,6 @@ for (const outcome of ["transport error", "success", "rejected"] as const)
         expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
       } finally {
         unsubscribe();
-        cache.clear();
       }
     },
   );
