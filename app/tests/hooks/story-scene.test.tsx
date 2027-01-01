@@ -11,11 +11,7 @@ import {
 } from "@/drizzle/constants";
 import * as questFight from "@/hooks/useQuestFight";
 import * as storyOffer from "@/hooks/useStoryOffer";
-import {
-  spokenStepAtom,
-  storyScenePlayingAtom,
-  useStoryScene,
-} from "@/hooks/useStoryScene";
+import { useStoryScene } from "@/hooks/useStoryScene";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -24,6 +20,7 @@ import {
   storyActorKey,
   storyPlacementId,
 } from "@/libs/storyActors";
+import { spokenStepAtom, storyScenePlayingAtom } from "@/libs/storySceneState";
 import {
   GENIN_QUEST_OBJECTIVES,
   TUTORIAL_AMBUSH_STEP_ID,

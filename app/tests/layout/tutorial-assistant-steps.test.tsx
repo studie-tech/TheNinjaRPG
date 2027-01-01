@@ -41,6 +41,7 @@ import { calcLevelRequirements } from "@/libs/profile";
 import { sceneCharactersAtom } from "@/libs/questScene";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as scrollGlide from "@/libs/scrollGlide";
+import { spokenStepAtom } from "@/libs/storySceneState";
 import * as toast from "@/libs/toast";
 import {
   GENIN_QUEST_OBJECTIVES,
@@ -83,7 +84,7 @@ const {
   lessonReadingSeconds,
 } = steps;
 const { default: TutorialAssistant } = await import("@/layout/TutorialAssistant");
-const { spokenStepAtom, useStoryScene } = await import("@/hooks/useStoryScene");
+const { useStoryScene } = await import("@/hooks/useStoryScene");
 
 type Profile = {
   userId: string;

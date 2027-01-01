@@ -52,12 +52,6 @@ import {
 import { useTutorialFightNudge } from "@/hooks/tutorialFightNudge";
 import { characterStorageKey } from "@/hooks/useActivityDock";
 import { storyPointedIdAtom, useStoryGuidance } from "@/hooks/useStoryGuidance";
-import {
-  OPENING_KINDS,
-  spokenStepAtom,
-  storyScenePlayingAtom,
-  villageChoiceHiddenAtom,
-} from "@/hooks/useStoryScene";
 import { usePreloadedVillageChoices } from "@/hooks/villageChoice";
 import { ActivityDock } from "@/layout/ActivityDock";
 import { DialogueVoice } from "@/layout/DialogueVoice";
@@ -132,6 +126,12 @@ import { glideScrollBy, type ScrollGlide } from "@/libs/scrollGlide";
 import { cn } from "@/libs/shadui";
 import { getChapterForQuest, getNavigationLevel } from "@/libs/storyGuidance";
 import { getStoryGuides } from "@/libs/storyObjectiveGuide";
+import {
+  OPENING_KINDS,
+  spokenStepAtom,
+  storyScenePlayingAtom,
+  villageChoiceHiddenAtom,
+} from "@/libs/storySceneState";
 import {
   COLLAPSED_TARGET_ACTIONS,
   canPositionTutorialHighlight,

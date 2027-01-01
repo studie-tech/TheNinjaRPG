@@ -1,4 +1,4 @@
-import { atom, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { ChevronRight, Swords } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -34,10 +34,15 @@ import {
   storySceneActors,
 } from "@/libs/storyScene";
 import {
+  OPENING_KINDS,
+  spokenStepAtom,
+  storyScenePlayingAtom,
+  villageChoiceHiddenAtom,
+} from "@/libs/storySceneState";
+import {
   type getTrialsMapScene,
   STARTER_QUEST_OBJECTIVES,
   TUTORIAL_AMBUSH_STEP_ID,
-  TUTORIAL_ARRIVAL_STEP_ID,
   TUTORIAL_VILLAGE_CHOICE_STEP_ID,
   toObjectiveIds,
 } from "@/libs/tutorial";
@@ -47,18 +52,6 @@ import {
   type TutorialStepConfig,
 } from "@/libs/tutorialSteps";
 import { parseHtml } from "@/utils/parse";
-
-/** True while the ambush plays on the map, when its lesson has nothing to answer yet. */
-export const storyScenePlayingAtom = atom(false);
-
-/**
- * Tutorial step a character on the map is speaking for, and whose words it says, so the
- * lesson leaves those out: the lesson's, the quest objective's or the speaker's own.
- */
-export const spokenStepAtom = atom<{
-  stepId: string;
-  words: "lesson" | "objective" | "own";
-} | null>(null);
 
 /** Whose words a scene's speaker says. */
 const spokenWordsOf = (says: TutorialMapScene["says"] | undefined) =>
@@ -75,16 +68,6 @@ const spokenTextOf = (
     : says.from === "objective"
       ? offer?.dialog?.description
       : step.description;
-
-/** The player closed the village choice to look around; talking to the proctor reopens it. */
-export const villageChoiceHiddenAtom = atom(false);
-
-/** The moments of the opening the sector map stages. */
-export const OPENING_KINDS: Record<string, Exclude<StorySceneKind, "meeting">> = {
-  [TUTORIAL_ARRIVAL_STEP_ID]: "greeting",
-  [TUTORIAL_AMBUSH_STEP_ID]: "ambush",
-  "combat-rematch": "standoff",
-};
 
 /**
  * The tutorial's scenes on the sector map, drawn only for the player: the opening of the
