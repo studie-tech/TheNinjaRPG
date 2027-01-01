@@ -152,6 +152,8 @@ export const showMutationToast = (
     /** Confirmed feedback that a later profile read cannot redeliver. */
     announcements?: string[];
     title?: string;
+    /** Keep an essential heading when compact management notices hide titles. */
+    showTitleOnMobile?: boolean;
     action?: ToastActionElement;
     /** A contextual glyph for the compact world notice. */
     icon?: React.ReactNode;
@@ -216,6 +218,7 @@ export const showMutationToast = (
     const needsTime = error || data.action || typeof data.message !== "string";
     toast({
       title: showHeading ? title : <span className="sr-only">{title}</span>,
+      classNames: data.showTitleOnMobile ? { title: "block!" } : undefined,
       icon:
         world && !error
           ? (data.icon ??

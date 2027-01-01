@@ -160,6 +160,7 @@ describe("showMutationToast", () => {
         success,
         message: "Custom",
         title: "Title",
+        showTitleOnMobile: true,
         id: "stable",
         variant: "destructive",
         action: action as never,
@@ -168,6 +169,7 @@ describe("showMutationToast", () => {
     for (const options of toastCalls()) {
       expect(options).toMatchObject({
         title: "Title",
+        classNames: { title: "block!" },
         id: "stable",
         variant: "destructive",
       });

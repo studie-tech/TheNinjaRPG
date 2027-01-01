@@ -42,6 +42,7 @@ function ApplyLevels({ userId }: { userId: string }) {
       if (gain) {
         showMutationToast({
           id: "level-up",
+          showTitleOnMobile: true,
           success: true,
           title:
             gain.to === gain.from + 1
