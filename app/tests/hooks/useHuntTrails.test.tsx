@@ -102,10 +102,10 @@ it("catches up each sector's cooldown once when revisiting cached trails", async
   expect(view.result.current.trails).toEqual([]);
   await advance(21_000);
   expect(reads).toEqual([330, 331, 331]);
-  expect(view.result.current.trails).toMatchObject([{ sector: 331 }]);
+  expect(view.result.current.trails?.map((t) => t.sector)).toEqual([331]);
   view.rerender(330);
   await advance(1000);
-  expect(view.result.current.trails).toMatchObject([{ sector: 330 }]);
+  expect(view.result.current.trails?.map((t) => t.sector)).toEqual([330]);
   view.rerender(331);
   await advance(60_000);
   expect(reads).toEqual([330, 331, 331, 330]);
