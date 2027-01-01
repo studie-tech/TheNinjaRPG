@@ -51,10 +51,11 @@ export const useFieldSiteEligibility = (
   useEffect(() => {
     const before = previous.current;
     previous.current = user;
+    // Eligibility can change unobserved while the player works another job.
     if (
-      user &&
       before &&
-      (shareUserCache(before.thresholds, user.thresholds) !== before.thresholds ||
+      (!user ||
+        shareUserCache(before.thresholds, user.thresholds) !== before.thresholds ||
         prerequisitesChanged(before.completedQuests, user.completedQuests))
     )
       void resetFieldSites(utils);

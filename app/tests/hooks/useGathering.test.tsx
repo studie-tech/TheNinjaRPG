@@ -204,6 +204,7 @@ it.each(["start", "finish"] as const)(
 it.each([
   { level: 3 },
   { rank: "CHUNIN" },
+  { occupation: "HUNTER", rank: "CHUNIN" },
   { villageId: "home" },
   { isOutlaw: true },
   { bloodlineId: "bloodline" },
@@ -260,7 +261,10 @@ it.each([
         {children}
       </TrpcTestProviders>
     );
-    const field = renderHook(() => useFieldSites(301, true), { wrapper });
+    const field = renderHook(
+      () => useFieldSites(301, data.occupation === "GATHERING"),
+      { wrapper },
+    );
     const view = render(<AutomaticLevelUp />, { wrapper });
     data.gatheringExperience = GATHERING_REQUIRED_EXP["C RANK"] - 1;
     data.farmingExperience = calcLevelRequirements(1) - 1;
@@ -271,7 +275,19 @@ it.each([
     data.completedQuests = [...data.completedQuests];
     view.rerender(<AutomaticLevelUp />);
     expect(reads).toEqual([]);
-    Object.assign(data, change);
+    if ("occupation" in change && change.occupation) {
+      data.occupation = change.occupation;
+      field.rerender();
+      view.rerender(<AutomaticLevelUp />);
+      expect(cache.getQueryData(sitesKey(301))).toBeUndefined();
+      data.rank = change.rank;
+      view.rerender(<AutomaticLevelUp />);
+      expect(reads).toEqual([]);
+      data.occupation = "GATHERING";
+      field.rerender();
+    } else {
+      Object.assign(data, change);
+    }
     view.rerender(<AutomaticLevelUp />);
     await waitFor(() => expect(field.result.current.fieldSites).toEqual([site]));
     expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
