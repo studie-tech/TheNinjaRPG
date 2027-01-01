@@ -19,6 +19,7 @@ import {
 } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
 import { capitalizeFirstLetter } from "@/utils/string";
+import { hasEndDatePassed } from "@/utils/time";
 import { isFixedBattleRoute, isSurveyRoute } from "@/validators/encounter";
 import {
   type AllObjectivesType,
@@ -29,6 +30,7 @@ import {
   objectiveImageMap,
   type QuestContentType,
   type QuestTrackerType,
+  supportsFieldJourney,
 } from "@/validators/objectives";
 import {
   QuestReward,
@@ -523,6 +525,64 @@ export const hasUnclaimedPredecessorReward = (
   if (!predecessor) return false;
   const goal = tracker.goals.find((g) => g.id === predecessor.id);
   return !!goal?.done && !goal.collected && hasReward(predecessor);
+};
+
+/** A dynamic sector can be known before its tile. Authored placeholders never count as rolls. */
+export const objectiveLocationReady = (
+  objective: AllObjectivesType,
+  goal?: ObjectiveTrackerType,
+) => ({
+  sector:
+    !("sectorType" in objective) ||
+    objective.sectorType === "specific" ||
+    goal?.sector !== undefined,
+  tile:
+    !("locationType" in objective) ||
+    objective.locationType === "specific" ||
+    (goal?.longitude !== undefined && goal.latitude !== undefined),
+});
+
+/** Only a playable step can supply a walking route or its marker. */
+export const activeFieldJourney = (
+  quest: Quest,
+  tracker: QuestTrackerType | undefined,
+  objective: AllObjectivesType,
+) => {
+  if (
+    !objective.journey ||
+    !supportsFieldJourney(objective) ||
+    !tracker ||
+    tracker.failed ||
+    tracker.fieldWork ||
+    quest.hidden ||
+    hasEndDatePassed(quest.endsAt) ||
+    hasUnclaimedPredecessorReward(quest, tracker, objective.id)
+  )
+    return;
+  return objective.journey;
+};
+
+/** An Auto stop shares its pickup's sector, then the saved objective's. Only
+ * an unplaced walk follows the player. A bare objective origin can be a default. */
+export const fieldDestination = (
+  objective: AllObjectivesType,
+  tracker: QuestTrackerType | undefined,
+  currentSector?: number,
+) => {
+  const { journey } = objective;
+  if (!journey?.destination) return;
+  const saved = tracker?.goals.find((g) => g.id === objective.id);
+  const defaultOrigin =
+    objective.sector === 0 && objective.longitude === 0 && objective.latitude === 0;
+  return {
+    ...journey.destination,
+    sector:
+      journey.destination.sector ??
+      journey.via?.sector ??
+      saved?.sector ??
+      (defaultOrigin ? undefined : objective.sector) ??
+      currentSector,
+  };
 };
 
 /** Each successful roll pays the configured quantity for every item in its group. */

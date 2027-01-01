@@ -23,6 +23,7 @@ import {
   getActiveObjective,
   hasObjectiveGear,
   isQuestObjectiveAvailable,
+  objectiveLocationReady,
   orderObjectivesByPrerequisites,
   requiredJutsuClassification,
 } from "@/libs/objectives";
@@ -352,21 +353,17 @@ export const getActiveObjectives = (
       if (objective.task === "defeat_opponents" && objective.battleResultOnly) return;
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal && goal.done === false) {
-        // A random objective starts with authored placeholders. Neither a sign nor
-        // its action belongs at that tile before the player rolls a destination.
-        if (
-          scope === "map" &&
-          (("sectorType" in objective &&
-            objective.sectorType !== "specific" &&
-            goal.sector === undefined) ||
-            ("locationType" in objective &&
-              objective.locationType !== "specific" &&
-              (goal.longitude === undefined || goal.latitude === undefined)) ||
+        if (scope === "map") {
+          const ready = objectiveLocationReady(objective, goal);
+          if (
+            !ready.sector ||
+            !ready.tile ||
             (isQuestChallengeTask(objective.task) &&
               "hideLocation" in objective &&
-              objective.hideLocation))
-        )
-          return;
+              objective.hideLocation)
+          )
+            return;
+        }
         const resolved = { ...objective, questId: quest.id };
         resolved.sector = goal.sector ?? objective.sector;
         resolved.longitude = goal.longitude ?? objective.longitude;

@@ -1,9 +1,12 @@
 import { SECTOR_MAP_MAX_DIMENSION } from "@/drizzle/constants";
 import type { Quest, UserData, UserQuest } from "@/drizzle/schema";
 import {
+  activeFieldJourney,
+  fieldDestination,
   findCompletedPredecessor,
   getObjectiveImage,
   isQuestObjectiveAvailable,
+  objectiveLocationReady,
 } from "@/libs/objectives";
 import {
   encounterJourney,
@@ -296,7 +299,10 @@ export const getGlobeQuestGoals = (
   user:
     | (Pick<UserData, "questData"> &
         Partial<
-          Pick<UserData, "isOutlaw" | "villageId" | "tutorialOn" | "tutorialStep">
+          Pick<
+            UserData,
+            "isOutlaw" | "sector" | "villageId" | "tutorialOn" | "tutorialStep"
+          >
         > & {
           userQuests: Pick<UserQuest, "questId" | "completed" | "endAt" | "quest">[];
         })
@@ -343,17 +349,14 @@ export const getGlobeQuestGoals = (
       if (goal?.done || (tracker && !isQuestObjectiveAvailable(quest, tracker, index)))
         return [];
       const journey =
-        objective.journey &&
-        !isTutorialActive(user) &&
-        !quest.hidden &&
-        !tracker?.failed &&
-        !tracker?.fieldWork
-          ? objective.journey
+        !isTutorialActive(user) && activeFieldJourney(quest, tracker, objective);
+      const meeting =
+        journey && objective.task === "dialog"
+          ? dialogueMeeting(quest, objective.id)
           : undefined;
       const approach =
-        journey && objective.task === "dialog"
-          ? (dialogueMeeting(quest, objective.id) ?? journey.destination)
-          : journey?.destination;
+        meeting ??
+        (journey ? fieldDestination(objective, tracker, user.sector) : undefined);
       const isDestination =
         destination?.questId === entry.questId &&
         destination.objectiveIds.includes(objective.id);
@@ -370,9 +373,12 @@ export const getGlobeQuestGoals = (
       const placement = objective.overworldPlacementId
         ? placements?.find((p) => p.npcPlacementId === objective.overworldPlacementId)
         : undefined;
+      const ready = objectiveLocationReady(objective, goal);
       const sector = isDestination
         ? destination.sector
-        : (placement?.sector ?? approach?.sector ?? goal?.sector ?? objective.sector);
+        : (placement?.sector ??
+          approach?.sector ??
+          (ready.sector ? (goal?.sector ?? objective.sector) : undefined));
       // Location-free objectives can carry the default 0/0/0 coordinates.
       if (
         sector === undefined ||
@@ -396,6 +402,7 @@ export const getGlobeQuestGoals = (
         objective.latitude;
       const hasTile =
         !isDestination &&
+        (placement || approach || ready.tile) &&
         (!objective.overworldPlacementId || placement) &&
         isMapCoordinate(col) &&
         isMapCoordinate(row);

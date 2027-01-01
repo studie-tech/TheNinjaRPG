@@ -1,20 +1,15 @@
 import type { UserQuest } from "@/drizzle/schema";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import type { MapAnchor } from "@/libs/mapAnchors";
-import { hasUnclaimedPredecessorReward } from "@/libs/objectives";
+import { activeFieldJourney, fieldDestination } from "@/libs/objectives";
 import { stageResident, waitingSpots } from "@/libs/quest/villageCast";
 import { travelActorKey } from "@/libs/rendering/travelPlacements";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import { findNearestWalkableCoordinate } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { leaderWalk } from "@/libs/storyActors";
-import { hasEndDatePassed } from "@/utils/time";
 import { dialogueMeeting } from "@/validators/encounter";
-import {
-  type AllObjectivesType,
-  type QuestTrackerType,
-  supportsFieldJourney,
-} from "@/validators/objectives";
+import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
 
 /** Use tracker-resolved goals from getActiveObjectives. A field cue must never reveal an unrolled target. */
 export function fieldRoute(
@@ -26,21 +21,16 @@ export function fieldRoute(
   focus?: string,
 ) {
   for (const goal of goals) {
-    const { journey, questId } = goal;
-    if (!journey || (focus && questId !== focus) || !supportsFieldJourney(goal))
-      continue;
+    const { questId } = goal;
+    if (!goal.journey || (focus && questId !== focus)) continue;
     const history = attempts.find(
       (a) => a.questId === questId && !a.endAt && !a.completed,
     );
     const tracker = trackers.find((t) => t.id === questId);
-    if (!history || !tracker || tracker.failed) continue;
+    if (!history) continue;
     const { quest } = history;
-    if (
-      quest.hidden ||
-      hasEndDatePassed(quest.endsAt) ||
-      hasUnclaimedPredecessorReward(quest, tracker, goal.id)
-    )
-      continue;
+    const journey = activeFieldJourney(quest, tracker, goal);
+    if (!journey) continue;
     const meeting =
       goal.task === "dialog" ? dialogueMeeting(quest, goal.id) : undefined;
     const placement = goal.overworldPlacementId ?? meeting?.placementId;
@@ -54,9 +44,9 @@ export function fieldRoute(
         )
       : undefined;
     if (placement && !npc) continue;
-    const stop = npc ?? meeting ?? journey.destination ?? goal;
-    const sector =
-      stop.sector ?? (stop === journey.destination ? map.sector : undefined);
+    const approach = fieldDestination(goal, tracker, map.sector);
+    const stop = npc ?? meeting ?? approach ?? goal;
+    const sector = stop.sector;
     if (
       sector !== map.sector ||
       stop.longitude === undefined ||
@@ -65,9 +55,7 @@ export function fieldRoute(
       continue;
     const tile = { x: stop.longitude, y: stop.latitude };
     const destination =
-      stop === journey.destination
-        ? findNearestWalkableCoordinate(map, tile, null)
-        : tile;
+      stop === approach ? findNearestWalkableCoordinate(map, tile, null) : tile;
     if (!destination) continue;
     const via = journey.via;
     const pickup =

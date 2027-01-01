@@ -55,6 +55,7 @@ import { oddQHexDistance } from "@/libs/hexgrid";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   dialogChoiceContentId,
+  fieldDestination,
   getActiveObjective,
   getPyramidClimb,
   getRewardArray,
@@ -700,7 +701,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const activeObjective = getActiveObjective(props.userQuest.quest, props.tracker);
   const approach =
     activeObjective?.task === "dialog"
-      ? activeObjective.journey?.destination
+      ? fieldDestination(activeObjective, props.tracker)
       : undefined;
   const {
     data: userData,
@@ -812,9 +813,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     !userData?.atApproach &&
     activeObjective?.task === "dialog" &&
     activeObjective.journey;
-  const walkSector = dialogWalk
-    ? (meeting?.sector ?? dialogWalk.destination?.sector)
-    : undefined;
+  const walkSector = dialogWalk ? (meeting?.sector ?? approach?.sector) : undefined;
   const localWalk = walkSector === undefined || walkSector === userData?.sector;
   const fieldNotes = hasFieldNotes(quest) || briefingNotes;
   // The final fight may close before the quest update opens. Keep the earned

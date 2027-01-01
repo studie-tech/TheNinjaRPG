@@ -36,6 +36,7 @@ import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   canRetryQuestBattle,
+  fieldDestination,
   getObjectiveActionGuide,
   getObjectiveImage,
   getRewardArray,
@@ -207,19 +208,18 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     !hiddenLocation &&
     !props.grayedOut &&
     offersTravel;
+  const approach = fieldWalk
+    ? fieldDestination(parsed, tracker, userData?.currentSector)
+    : undefined;
   const located =
-    fieldWalk && parsed.journey?.destination
+    approach ??
+    ("sector" in parsed
       ? {
-          ...parsed.journey.destination,
-          sector: parsed.journey.destination.sector ?? userData?.currentSector,
+          sector: status?.sector ?? parsed.sector,
+          longitude: status?.longitude ?? parsed.longitude,
+          latitude: status?.latitude ?? parsed.latitude,
         }
-      : "sector" in parsed
-        ? {
-            sector: status?.sector ?? parsed.sector,
-            longitude: status?.longitude ?? parsed.longitude,
-            latitude: status?.latitude ?? parsed.latitude,
-          }
-        : null;
+      : null);
   const journey =
     world && located && !done && userData?.liveStop && assignment
       ? encounterJourney(assignment, tracker)

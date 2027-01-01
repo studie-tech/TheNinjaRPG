@@ -863,6 +863,7 @@ const Sector = (props: SectorProps) => {
             {
               userQuests,
               questData: questData ?? null,
+              sector: userSector,
               tutorialOn: !exploring,
               isOutlaw: profile?.isOutlaw,
               villageId: profile?.villageId,
@@ -874,6 +875,7 @@ const Sector = (props: SectorProps) => {
     [
       hasMinimap,
       userQuests,
+      userSector,
       questData,
       currentStep,
       data?.questPlacements,

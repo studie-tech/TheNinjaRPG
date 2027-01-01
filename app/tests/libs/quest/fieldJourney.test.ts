@@ -99,6 +99,96 @@ describe("player-led field journeys", () => {
     expect(fieldWalkProximity(route, 2, 2, true)).toBe("handoff");
     expect(fieldWalkProximity(route, 2, 1, true)).toBeNull();
   });
+  it("marks only the rolled parts of a dynamic destination", () => {
+    const goals = (goal: object) => {
+      const user = trackerUser(
+        [trackerQuest("bridge", [target])],
+        [{ id: "bridge", goals: [goal] }],
+        { tutorialOn: false },
+      );
+      return getGlobeQuestGoals(user);
+    };
+    const pending = { id: "river", done: false };
+    expect(goals(pending)).toEqual([]);
+    expect(goals({ ...pending, sector: 0, longitude: 2 })).toMatchObject([
+      { sector: 0, tile: undefined },
+    ]);
+    expect(goals(progress)).toMatchObject([{ sector: 1, tile: { col: 0, row: 4 } }]);
+  });
+  it("keeps an Auto destination with its pickup or inherited sector across crossings", () => {
+    const question = {
+      id: "river",
+      task: "dialog",
+      journey: { ...journey, destination: { longitude: 4, latitude: 6 } },
+    };
+    const check = (
+      objective: object,
+      goal: object,
+      sector: number,
+      expected: number,
+    ) => {
+      const user = trackerUser(
+        [trackerQuest("bridge", [objective], "story")],
+        [{ id: "bridge", goals: [goal] }],
+        { tutorialOn: false, sector },
+      );
+      expect(getGlobeQuestGoals(user)).toMatchObject([
+        { sector: expected, tile: { col: 4, row: 6 } },
+      ]);
+      const route = fieldRoute(
+        { ...map, sector },
+        getActiveObjectives(user, "map"),
+        user.userQuests,
+        user.questData ?? [],
+      );
+      if (sector === expected) expect(route?.pickup).toEqual({ x: 2, y: 2 });
+      else expect(route).toBeUndefined();
+    };
+    const pickup = {
+      ...question,
+      journey: { ...question.journey, via: { ...journey.via, sector: 1 } },
+    };
+    check(pickup, progress, 2, 1);
+    check(pickup, { ...progress, sector: 2 }, 1, 1);
+    check(question, progress, 2, 1);
+    check(question, { ...progress, sector: 0 }, 2, 0);
+    check({ ...question, sector: 0 }, { id: "river", done: false }, 2, 0);
+    check(question, { id: "river", done: false }, 2, 2);
+    check(
+      { ...question, sector: 0, longitude: 0, latitude: 0 },
+      { id: "river", done: false },
+      2,
+      2,
+    );
+  });
+  it("leaves an expired dialogue off both maps without suppressing a lesson", () => {
+    const question = {
+      id: "river",
+      task: "dialog",
+      journey: { ...journey, destination: { sector: 1, longitude: 4, latitude: 6 } },
+    };
+    const user = trackerUser(
+      [trackerQuest("bridge", [question], "story", { endsAt: "2000-01-01" })],
+      [{ id: "bridge", goals: [progress] }],
+      { tutorialOn: false },
+    );
+    expect(
+      fieldRoute(
+        map,
+        getActiveObjectives(user, "map"),
+        user.userQuests,
+        user.questData ?? [],
+      ),
+    ).toBeUndefined();
+    expect(getGlobeQuestGoals(user)).toEqual([]);
+    expect(
+      getGlobeQuestGoals(user, {
+        questId: "bridge",
+        objectiveIds: ["river"],
+        sector: 3,
+      }),
+    ).toMatchObject([{ sector: 3, tile: undefined }]);
+  });
   it("marks an explicit sector zero destination before the dialogue has a tracker location", () => {
     const question = {
       id: "river",

@@ -1304,6 +1304,33 @@ describe("quest update travel", () => {
     return { entry, quest, user, store: getDefaultStore() };
   };
 
+  it("offers travel to a dialogue pickup even at the matching tile in another sector", () => {
+    const quest = trackerQuest(
+      "river",
+      [
+        {
+          id: "ask",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Ask about the bridge" }],
+          journey: {
+            label: "Walk to the river",
+            via: { sector: 0, longitude: 2, latitude: 2, label: "Meet the scouts" },
+            destination: { longitude: 4, latitude: 6 },
+          },
+        },
+      ],
+      "story",
+      { consecutiveObjectives: true },
+    );
+    const { user, entry } = letterEntry("sector", quest);
+    user.longitude = 4;
+    user.latitude = 6;
+    render(entry());
+    expect(
+      screen.getByRole("link", { name: "Travel to sector 0" }).getAttribute("href"),
+    ).toBe("/travel?sector=0");
+  });
+
   it.each<[boolean, boolean]>([
     [true, true],
     [false, true],
