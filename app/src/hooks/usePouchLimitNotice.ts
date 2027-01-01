@@ -2,6 +2,7 @@ import { useSetAtom } from "jotai";
 import { useEffect, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import type { UserItemWithRelations } from "@/drizzle/schema";
+import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
 import { pouchChangedAtom } from "@/layout/PouchChangedModal";
 import { isLoadoutOverPouch } from "@/libs/item";
 import { fedItemLoadouts } from "@/utils/paypal";
@@ -17,7 +18,7 @@ export const usePouchLimitNotice = (userItems: UserItemWithRelations[]) => {
     maxLoadouts: fedItemLoadouts(user),
     selectedId: user.itemLoadout,
   }));
-  const utils = api.useUtils();
+  const { refetchLoadouts } = useItemLoadoutCacheUpdate();
   const addNotice = useSetAtom(pouchChangedAtom);
   const { data: loadouts } = api.item.getItemLoadouts.useQuery(undefined, {
     enabled: (selection?.maxLoadouts ?? 0) > 1,
@@ -28,7 +29,7 @@ export const usePouchLimitNotice = (userItems: UserItemWithRelations[]) => {
       if (data.removedFromPouch?.length) {
         addNotice(data.removedFromPouch);
       }
-      if (data.success) await utils.item.getItemLoadouts.invalidate();
+      if (data.success) await refetchLoadouts();
     },
   });
 

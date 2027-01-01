@@ -4268,7 +4268,15 @@ export const itemRouter = createTRPCRouter({
             await insertUserItems(tx, [purchasedItem]);
             if (countWornPouchItems([{ equipped, item: info }]) > 0) {
               const moved = await updateUserItemForFullPouch(tx, uid, purchasedItem.id);
-              if (moved.rowsAffected > 0) purchasedItem.equipped = "NONE";
+              if (moved.rowsAffected > 0) {
+                // Throw to roll back the payment: equipped, it needed no backpack space.
+                if (
+                  countInventoryBucketSlots(useritems, purchaseBucket) >=
+                  getInventoryBucketCapacity(purchaseBucket, user)
+                )
+                  throw fullBackpack;
+                purchasedItem.equipped = "NONE";
+              }
             }
           }
           // Only content staff reach this with an unreleased item; keep it auditable.
@@ -4725,6 +4733,7 @@ const dropOverPouch = (
     client,
     loadout.itemData.filter((entry) => !dropped.has(entry)),
     loadout,
+    overPouch.map(({ userItem }) => userItem.id),
   );
 };
 

@@ -38,7 +38,6 @@ beforeEach(() => {
   store = createStore();
   installBrowserGlobals({ animationFrame: true });
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ item: { getItemLoadouts: { invalidate: vi.fn() } } }),
     item: {
       getItemLoadouts: { useQuery: () => ({ data: [] }) },
       selectItemLoadout: {
@@ -62,6 +61,7 @@ beforeEach(() => {
   vi.spyOn(loadoutCacheUpdate, "useItemLoadoutCacheUpdate").mockReturnValue({
     prepareLoadoutUpdate: vi.fn(),
     updateRenamedLoadout: vi.fn(),
+    refetchLoadouts: vi.fn(),
   } as never);
   vi.spyOn(LoadoutSelector, "default").mockImplementation((() => null) as never);
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);

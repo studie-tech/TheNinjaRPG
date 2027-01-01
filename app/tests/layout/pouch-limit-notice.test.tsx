@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createStore, Provider } from "jotai";
 import * as client from "@/app/_trpc/client";
 import type { UserItemWithRelations } from "@/drizzle/schema";
+import * as loadoutCacheUpdate from "@/hooks/useItemLoadoutCacheUpdate";
 import { usePouchLimitNotice } from "@/hooks/usePouchLimitNotice";
 import { PouchChangedModal } from "@/layout/PouchChangedModal";
 import * as userContext from "@/utils/UserContext";
@@ -46,7 +47,6 @@ beforeEach(() => {
     slot: `ITEM_${place}`,
   }));
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ item: { getItemLoadouts: { invalidate: vi.fn() } } }),
     item: {
       getItemLoadouts: { useQuery: () => ({ data: [{ id: "one", itemData }] }) },
       trimItemLoadout: {
@@ -57,6 +57,9 @@ beforeEach(() => {
       },
     },
   });
+  vi.spyOn(loadoutCacheUpdate, "useItemLoadoutCacheUpdate").mockReturnValue({
+    refetchLoadouts: vi.fn(),
+  } as never);
   vi.spyOn(userContext, "useUserDataSelector").mockReturnValue({
     data: { maxLoadouts: 2, selectedId: "one" },
   } as never);

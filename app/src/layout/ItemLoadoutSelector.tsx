@@ -17,7 +17,6 @@ import { useUserDataSelector } from "@/utils/UserContext";
 /** Select or rename an item loadout and reconcile its profile, equipment and inventory caches. */
 const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
   // State
-  const utils = api.useUtils();
   const {
     data: availableSlots,
     prepareUserUpdate,
@@ -35,7 +34,8 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
   const queryResult = api.item.getItemLoadouts.useQuery(undefined, {
     enabled: maxLoadouts > 1,
   });
-  const { prepareLoadoutUpdate, updateRenamedLoadout } = useItemLoadoutCacheUpdate();
+  const { prepareLoadoutUpdate, updateRenamedLoadout, refetchLoadouts } =
+    useItemLoadoutCacheUpdate();
 
   // Mutations
   const mutationResult = api.item.selectItemLoadout.useMutation({
@@ -47,7 +47,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
       showMutationToast(data, { hideSuccess: !data.message.includes("Warnings:") });
       if (data.success && data.removedFromPouch?.length) {
         addPouchNotice(data.removedFromPouch);
-        void utils.item.getItemLoadouts.invalidate();
+        void refetchLoadouts();
       }
       if (data.success) {
         const profileApplied = await updateUser(data, { revision: context.revision });

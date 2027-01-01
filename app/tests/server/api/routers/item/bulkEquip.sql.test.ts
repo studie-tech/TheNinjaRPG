@@ -329,6 +329,74 @@ describeWithDatabase("bulk item equipment", () => {
     expect((await flask()).filter((slot) => slot !== "NONE")).toHaveLength(1);
   });
 
+  it("keeps a loadout entry whose item goes home while the trim runs", async () => {
+    const db = await getTestDatabase();
+    const saved = await wearSix();
+    await db
+      .update(userItem)
+      .set({ equipped: "NONE" })
+      .where(eq(userItem.id, "potion-6"));
+    const storedFirst = beforeStatements(
+      db,
+      itemLoadout,
+      [
+        () =>
+          db
+            .update(userItem)
+            .set({ storedAtHome: true })
+            .where(eq(userItem.id, "potion-6")),
+      ],
+      { operations: ["update"] },
+    );
+    const api = callerForDatabase(itemRouter, userId, storedFirst);
+    expect((await api.trimItemLoadout()).removedFromPouch).toBeUndefined();
+    const kept = await db.query.itemLoadout.findFirst({
+      where: eq(itemLoadout.id, loadoutId),
+    });
+    expect(kept?.itemData).toHaveLength(saved.length);
+  });
+
+  it("takes no payment when neither the pouch nor the backpack has room", async () => {
+    const db = await getTestDatabase();
+    await wearSix();
+    await db.delete(userItem).where(eq(userItem.id, "potion-6"));
+    await db
+      .update(userItem)
+      .set({ equipped: "NONE" })
+      .where(eq(userItem.id, "potion-5"));
+    await insertItems([
+      { id: "flask", name: "flask", itemType: "CONSUMABLE", cost: 1, inShop: true },
+      { id: "charm", name: "charm", itemType: "CONSUMABLE" },
+    ]);
+    await insertUserItems(
+      Array.from({ length: 400 }, (_, index) => ({
+        id: `charm-${index}`,
+        itemId: "charm",
+        userId,
+      })),
+    );
+    await db.update(userData).set({ money: 1000 }).where(eq(userData.userId, userId));
+    const otherTabFirst = beforeTransaction(db, async () => {
+      await db
+        .update(userItem)
+        .set({ equipped: "ITEM_5" })
+        .where(eq(userItem.id, "potion-5"));
+    });
+    const result = await callerForDatabase(itemRouter, userId, otherTabFirst).buy({
+      itemId: "flask",
+      stack: 1,
+      villageId: null,
+    });
+    expect(result.success).toBe(false);
+    const buyer = await db.query.userData.findFirst({
+      where: eq(userData.userId, userId),
+    });
+    expect(buyer?.money).toBe(1000);
+    expect(
+      await db.query.userItem.findMany({ where: eq(userItem.itemId, "flask") }),
+    ).toEqual([]);
+  });
+
   it("auto-equips nothing when another tab filled the pouch first", async () => {
     const db = await getTestDatabase();
     await wearSix();

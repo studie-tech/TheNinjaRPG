@@ -1804,12 +1804,14 @@ export const updateItemLoadoutForToggleEquip = (
 
 /**
  * Build the `itemLoadout` update that leaves out what the battle pouch has no room for. It
- * writes only over the list it was worked out from, so an equip saved since then stays.
+ * writes only over the list it was worked out from, so an equip saved since then stays, and
+ * only while the `removedIds` are still in the backpack, where the player is told to look.
  */
 export const updateItemLoadoutForPouchLimit = (
   client: Pick<DrizzleClient, "update">,
   newItemData: ItemLoadout["itemData"],
   loadout: ItemLoadout,
+  removedIds: string[],
 ) =>
   client
     .update(itemLoadout)
@@ -1819,6 +1821,10 @@ export const updateItemLoadoutForPouchLimit = (
         eq(itemLoadout.id, loadout.id),
         eq(itemLoadout.userId, loadout.userId),
         sql`${itemLoadout.itemData} = CAST(${JSON.stringify(loadout.itemData)} AS JSON)`,
+        sql`NOT EXISTS (SELECT 1 FROM ${userItem} WHERE ${and(
+          inArray(userItem.id, removedIds),
+          or(eq(userItem.storedAtHome, true), eq(userItem.isInAuction, true)),
+        )})`,
       ),
     );
 
