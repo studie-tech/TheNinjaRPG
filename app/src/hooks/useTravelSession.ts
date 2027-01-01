@@ -685,11 +685,20 @@ export function useTravelSession(isInteractive = true) {
         (userData?.status === "AWAKE" || userData?.status === "QUEUED")));
   useEffect(() => {
     if (!shouldPrefetchSector || currentSector === undefined) return;
-    void utils.travel.getSectorData.prefetch(
-      { sector: currentSector },
-      { staleTime: SECTOR_DATA_STALE_MS },
-    );
-  }, [utils, currentSector, shouldPrefetchSector]);
+    const input = { sector: currentSector };
+    if (isPreparingSector && utils.travel.getSectorData.getData(input) !== undefined) {
+      // Travel reads omit the viewer. Keep the cached roster for staging, but
+      // don't let the arrival patch make a stale roster from a prior visit fresh.
+      void utils.travel.getSectorData.invalidate(input, {
+        refetchType: "none",
+        predicate: (query) => query.isStaleByTime(SECTOR_DATA_STALE_MS),
+      });
+      return;
+    }
+    void utils.travel.getSectorData.prefetch(input, {
+      staleTime: SECTOR_DATA_STALE_MS,
+    });
+  }, [utils, currentSector, shouldPrefetchSector, isPreparingSector]);
   useEffect(() => {
     if (showGlobal) setHasOpenedGlobal(true);
   }, [showGlobal]);

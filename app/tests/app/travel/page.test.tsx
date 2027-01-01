@@ -88,7 +88,14 @@ const stableUtils = new Proxy(
     get: () =>
       new Proxy(
         {},
-        { get: () => ({ fetch: async () => ({}), invalidate: async () => {} }) },
+        {
+          get: () => ({
+            fetch: async () => ({}),
+            getData: () => undefined,
+            prefetch: async () => {},
+            invalidate: async () => {},
+          }),
+        },
       ),
   },
 );

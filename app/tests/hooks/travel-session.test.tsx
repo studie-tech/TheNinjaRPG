@@ -14,6 +14,7 @@ import { useTravelSession } from "@/hooks/useTravelSession";
 import { packSectorMap } from "@/libs/sector-map/packing";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import * as toast from "@/libs/toast";
+import { SECTOR_DATA_STALE_MS } from "@/libs/travel";
 import type { UserWithRelations } from "@/routers/profile";
 import {
   buildSectorWindowLayout,
@@ -298,6 +299,36 @@ describe("travel session ownership", () => {
     expect(test.read).toHaveBeenCalledWith("travel.getSectorData", { sector: 2 });
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it.each(["fresh", "stale"])(
+    "keeps a %s destination cached during the countdown and refreshes only stale presence on arrival",
+    async (age) => {
+      const map = deferred();
+      const test = setup(undefined, () => map.promise);
+      await waitFor(() => expect(test.result.current.villages).toBeDefined());
+      const input = { sector: 2 };
+      const key = getQueryKey(testApi.travel.getSectorData, input, "query");
+      const stale = age === "stale";
+      test.queryClient.setQueryData(
+        key,
+        { users: [{ userId: user!.userId }] },
+        { updatedAt: Date.now() - (stale ? SECTOR_DATA_STALE_MS + 1 : 0) },
+      );
+      user = { ...user!, ...admission().data };
+      test.rerender();
+      expect(test.result.current.isPreparingSector).toBe(true);
+      expect(test.read).not.toHaveBeenCalledWith("travel.getSectorData", input);
+      expect(test.queryClient.getQueryState(key)?.isInvalidated).toBe(stale);
+
+      user = { ...user!, status: "AWAKE", travelFinishAt: null };
+      test.rerender();
+      if (stale)
+        await waitFor(() =>
+          expect(test.read).toHaveBeenCalledWith("travel.getSectorData", input),
+        );
+      else expect(test.read).not.toHaveBeenCalledWith("travel.getSectorData", input);
+    },
+  );
 
   it("restores the prior status and deadline after a rejected admission", async () => {
     const test = setup(() => ({ success: false, message: "Not available" }));
