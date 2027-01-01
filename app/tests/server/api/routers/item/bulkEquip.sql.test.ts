@@ -150,7 +150,7 @@ describeWithDatabase("bulk item equipment", () => {
 
   it("takes the sixth pouch item out of an older loadout and says so once", async () => {
     const db = await getTestDatabase();
-    const potions = [1, 2, 3, 4, 5, 6].map((place) => ({
+    const potions = ([1, 2, 3, 4, 5, 6] as const).map((place) => ({
       id: `potion-${place}`,
       itemId: `potion-${place}`,
       slot: `ITEM_${place}` as const,
