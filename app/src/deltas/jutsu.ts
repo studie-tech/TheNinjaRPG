@@ -4,7 +4,7 @@ import { getSavedTrainingQueueUserUpdate } from "@/deltas/train";
 import type { UserQueue } from "@/drizzle/schema";
 import { hasEnergyQueue } from "@/libs/queue";
 import type { UserWithRelations } from "@/server/api/routers/profile";
-import type { JutsuLevelTransfer, UserJutsuFilteringSchema } from "@/validators/jutsu";
+import type { JutsuFilteringSchema, JutsuLevelTransfer } from "@/validators/jutsu";
 import type { QuestTrackerType } from "@/validators/objectives";
 import type { UserCachePatch, UserDeltaResponse } from "@/validators/userCache";
 
@@ -27,7 +27,7 @@ export const getStartedJutsuUserUpdate = ({
   publishedAchievementIds: readonly string[];
   equippedJutsus?: { jutsuId: string }[];
   /** A learned jutsu auto-equipped into the active loadout, whose saved order matched `loadout`. */
-  equip?: { jutsuId: string; equipped: boolean; loadout?: { jutsuIds: string[] } };
+  equip?: { jutsuId: string; loadout?: { jutsuIds: string[] } };
 }) => {
   const projection: Pick<UserDeltaResponse, "userPatch" | "achievementProgress"> =
     getSavedTrainingQueueUserUpdate({
@@ -42,7 +42,7 @@ export const getStartedJutsuUserUpdate = ({
       ? {
           ...projection.userPatch,
           ...(equip?.loadout
-            ? getEquippedJutsuUserPatch(equip.loadout.jutsuIds, equip)
+            ? getEquippedJutsuUserPatch(equip.loadout.jutsuIds, equip.jutsuId)
             : {}),
           ...(equippedJutsus
             ? {
@@ -55,19 +55,16 @@ export const getStartedJutsuUserUpdate = ({
   };
 };
 
-/** Debit reputation when required by a level transfer; queued energy work withholds the delta. */
+/** Debit the price of a level transfer; queued energy work withholds the delta. */
 export const getTransferLevelUserUpdate = ({
   user,
-  needsReputation,
-  transferCost,
+  cost,
 }: {
   user: UserQueueState;
-  needsReputation: boolean;
-  transferCost: number;
+  /** In reputation points, 0 for a free one. */
+  cost: number;
 }) => ({
-  userDelta: hasEnergyQueue(user)
-    ? undefined
-    : { reputationPoints: needsReputation ? -transferCost : 0 },
+  userDelta: hasEnergyQueue(user) ? undefined : { reputationPoints: 0 - cost },
 });
 
 /**
@@ -176,49 +173,36 @@ export const getCancelQueuedTrainingUserUpdate = ({
   userDelta: { money: cancelledRefunded },
 });
 
-/** Replace the active loadout's jutsu ordering with the saved sequence. */
-export const getUpdateUserJutsuOrderUserUpdate = ({
-  newOrder,
+/** Show the active loadout's changed order and exactly the jutsu it now has equipped. */
+export const getArrangedLoadoutUserUpdate = ({
+  jutsuIds,
+  equippedJutsuIds,
 }: {
-  newOrder: string[];
+  jutsuIds: string[];
+  equippedJutsuIds: string[];
 }) => ({
-  userPatch: { loadout: { jutsuIds: newOrder } },
+  userPatch: {
+    loadout: { jutsuIds },
+    jutsus: equippedJutsuIds.map((jutsuId) => ({ jutsuId })),
+  },
 });
 
-const isFilteredInventory = (input: UserJutsuFilteringSchema) =>
-  Object.entries(input).some(
-    ([key, value]) => key !== "includeEquipped" && value !== undefined,
-  );
+const isFilteredInventory = (input: JutsuFilteringSchema) =>
+  Object.values(input).some((value) => value !== undefined);
 
-/** Apply a committed equip flag; filtered unequips need a read to resolve list membership. */
-export const getEquippedJutsus = <
-  T extends { id: string; jutsuId: string; equipped: boolean },
->(
-  rows: T[],
-  userJutsuId: string,
-  change: { equipped: boolean; jutsuId: string } | undefined,
-  input: UserJutsuFilteringSchema,
-): T[] | undefined => {
-  if (
-    !change ||
-    !rows.some((row) => row.id === userJutsuId && row.jutsuId === change.jutsuId)
-  )
-    return;
-  // includeEquipped admits rows that need not match the other filters.
-  if (!change.equipped && input.includeEquipped && isFilteredInventory(input)) return;
-  return rows.map((row) =>
-    row.id === userJutsuId ? { ...row, equipped: change.equipped } : row,
-  );
-};
-
-/** Remove a confirmed forgotten jutsu; a row missing from the loaded list refetches. */
+/**
+ * Remove a confirmed forgotten jutsu. A filtered list may never have held it, but a full one
+ * without the row is not the inventory the server changed and is read again.
+ */
 export const getForgottenJutsus = <T extends { id: string }>(
   rows: T[],
   userJutsuId: string,
-): T[] | undefined =>
-  rows.some((row) => row.id === userJutsuId)
-    ? rows.filter((row) => row.id !== userJutsuId)
-    : undefined;
+  input: JutsuFilteringSchema,
+): T[] | undefined => {
+  if (rows.some((row) => row.id === userJutsuId))
+    return rows.filter((row) => row.id !== userJutsuId);
+  return isFilteredInventory(input) ? rows : undefined;
+};
 
 /** Remove confirmed forgotten equipment from the profile so its warning follows actual equips, independently of saved loadout IDs. */
 export const getForgottenJutsuProfilePatch = (
@@ -252,7 +236,7 @@ export const hasLoadoutInventoryMismatch = (
     entries: { jutsuId: string }[];
     owned: { id: string; jutsuId: string; name: string; image: string }[];
   },
-  input: UserJutsuFilteringSchema,
+  input: JutsuFilteringSchema,
 ) => {
   if (!rows) return false;
   const filtered = isFilteredInventory(input);
@@ -276,18 +260,16 @@ export const hasLoadoutInventoryMismatch = (
 };
 
 /**
- * Set the equip flags a confirmed loadout selection applied: exactly the listed jutsu stay
- * equipped. Filtered lists that admit equipped rows need a read for membership.
+ * Set the equip flags a confirmed loadout selection or change left: exactly the listed
+ * jutsu stay equipped. A full list without one of them is read again.
  */
 export const getLoadoutEquippedJutsus = <
   T extends { jutsuId: string; equipped: boolean },
 >(
   rows: T[],
   equippedJutsuIds: string[],
-  input: UserJutsuFilteringSchema,
+  input: JutsuFilteringSchema,
 ): T[] | undefined => {
-  const filtered = isFilteredInventory(input);
-  if (filtered && input.includeEquipped) return;
   const remaining = new Set(equippedJutsuIds);
   const updated = rows.map((row) => {
     // Each owned jutsu appears once per inventory.
@@ -295,75 +277,55 @@ export const getLoadoutEquippedJutsus = <
     return row.equipped === equipped ? row : { ...row, equipped };
   });
   // A jutsu learned in another session may be missing from the full inventory.
-  return !filtered && remaining.size > 0 ? undefined : updated;
+  return !isFilteredInventory(input) && remaining.size > 0 ? undefined : updated;
 };
 
-/** Clear every equip flag; filtered lists that admit equipped rows need a read for membership. */
-export const getUnequippedJutsus = <T extends { equipped: boolean }>(
+/** Mark exactly the listed jutsu as equipped, keeping every loaded row in its list. */
+export const getJutsusWithEquipped = <T extends { jutsuId: string; equipped: boolean }>(
   rows: T[],
-  input: UserJutsuFilteringSchema,
-): T[] | undefined => {
-  if (input.includeEquipped && isFilteredInventory(input)) return;
-  return rows.map((row) => (row.equipped ? { ...row, equipped: false } : row));
+  equippedJutsuIds: string[],
+): T[] => {
+  const ids = new Set(equippedJutsuIds);
+  return rows.map((row) =>
+    row.equipped === ids.has(row.jutsuId) ? row : { ...row, equipped: !row.equipped },
+  );
 };
 
-/** Move confirmed transferred levels between loaded baselines; any mismatch refetches. */
+/** Clear every equip flag. */
+export const getUnequippedJutsus = <T extends { equipped: boolean }>(rows: T[]): T[] =>
+  rows.map((row) => (row.equipped ? { ...row, equipped: false } : row));
+
+/**
+ * Move confirmed transferred levels between loaded baselines; any mismatch refetches. A
+ * filtered list may hold only one of the two jutsu, or none.
+ */
 export const getTransferredJutsus = <T extends { id: string; level: number }>(
   rows: T[],
   transfer: JutsuLevelTransfer | undefined,
+  input: JutsuFilteringSchema,
 ): T[] | undefined => {
-  if (
-    !transfer ||
-    !rows.some(
-      (row) => row.id === transfer.fromUserJutsuId && row.level === transfer.fromLevel,
-    ) ||
-    !rows.some(
-      (row) => row.id === transfer.toUserJutsuId && row.level === transfer.toLevel,
-    )
-  )
+  if (!transfer) return;
+  const { fromUserJutsuId, fromLevel, toUserJutsuId, toLevel, levels } = transfer;
+  const isFiltered = isFilteredInventory(input);
+  const isUnknown = (id: string, level: number) => {
+    const row = rows.find((entry) => entry.id === id);
+    return row ? row.level !== level : !isFiltered;
+  };
+  if (isUnknown(fromUserJutsuId, fromLevel) || isUnknown(toUserJutsuId, toLevel))
     return;
   return rows.map((row) =>
-    row.id === transfer.fromUserJutsuId
-      ? { ...row, level: transfer.fromLevel - transfer.levels }
-      : row.id === transfer.toUserJutsuId
-        ? { ...row, level: transfer.toLevel + transfer.levels }
+    row.id === fromUserJutsuId
+      ? { ...row, level: fromLevel - levels }
+      : row.id === toUserJutsuId
+        ? { ...row, level: toLevel + levels }
         : row,
   );
 };
 
-/** Keep the active loadout's IDs aligned with the confirmed equipment flag. */
-export const getEquippedJutsuUserPatch = (
-  jutsuIds: string[],
-  change: { jutsuId: string; equipped: boolean },
-) => ({
-  loadout: {
-    jutsuIds: change.equipped
-      ? [...new Set([...jutsuIds, change.jutsuId])]
-      : jutsuIds.filter((id) => id !== change.jutsuId),
-  },
+/** Add a jutsu equipped with its training to the active loadout's IDs. */
+export const getEquippedJutsuUserPatch = (jutsuIds: string[], jutsuId: string) => ({
+  loadout: { jutsuIds: [...new Set([...jutsuIds, jutsuId])] },
 });
-
-/** Keep profile equipment on the confirmed active loadout and baseline; changed selections refetch. */
-export const getEquippedJutsuProfilePatch = (
-  user: Pick<NonNullable<UserWithRelations>, "jutsuLoadout" | "loadout" | "jutsus">,
-  change: RouterOutputs["jutsu"]["toggleEquip"]["data"],
-) => {
-  if (
-    !user.jutsus ||
-    !change?.loadout ||
-    user.jutsuLoadout !== change.loadout.id ||
-    JSON.stringify(user.loadout?.jutsuIds) !== JSON.stringify(change.loadout.jutsuIds)
-  )
-    return;
-  return {
-    ...getEquippedJutsuUserPatch(user.loadout?.jutsuIds ?? [], change),
-    jutsus: change.equipped
-      ? [...new Set([...user.jutsus.map((row) => row.jutsuId), change.jutsuId])].map(
-          (jutsuId) => ({ jutsuId }),
-        )
-      : user.jutsus.filter((row) => row.jutsuId !== change.jutsuId),
-  };
-};
 
 /** Confirmed single-level training with no waiting jobs; timestamps also identify its sidebar timer. */
 export type JutsuTrainingUpdate = {
@@ -414,10 +376,15 @@ export const getTrainingJutsus = (
   );
 };
 
+/** Once the levels that a read of the queue started are read as well, they are no news. */
+export const getSettledJutsuTrainingQueue = (
+  current: RouterOutputs["jutsu"]["getTrainingQueue"],
+) => ({ ...current, hasStarted: false });
+
 /** A confirmed single-level start leaves an empty waiting queue unchanged; other baselines refetch. */
 export const getUnchangedJutsuTrainingQueue = (
   current: RouterOutputs["jutsu"]["getTrainingQueue"],
-) => (current.waiting.length === 0 ? current : undefined);
+) => (current.waiting.length === 0 ? getSettledJutsuTrainingQueue(current) : undefined);
 
 /** Replace only the jutsu timer when no active or waiting training conflicts with the confirmed start. */
 export const getJutsuTrainingTimers = (

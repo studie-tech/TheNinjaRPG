@@ -6,10 +6,16 @@ import {
   jutsuLoadout,
   userData,
   userJutsu,
+  userVote,
 } from "@/drizzle/schema";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { DamageTag } from "@/validators/combat";
-import { insertJutsus, insertUsers, jutsuRow } from "../../../../setup/factories";
+import {
+  insertJutsus,
+  insertUsers,
+  insertUserVotes,
+  jutsuRow,
+} from "../../../../setup/factories";
 import { aroundStatements, beforeStatements } from "../../../../setup/statements";
 import {
   callerForDatabase,
@@ -30,15 +36,15 @@ const isEquipped = async () =>
   (
     await (
       await getTestDatabase()
-    ).query.userJutsu.findFirst({ where: eq(userJutsu.id, "owned") })
+    ).query.userJutsu.findFirst({ where: eq(userJutsu.jutsuId, "strike") })
   )?.equipped;
 
-/** Equipping writes the jutsu row, then the active loadout; switching loadouts in between must not split them. */
-describeWithDatabase("jutsu equip racing a loadout switch", () => {
+/** Learning equips the jutsu row, then lists it in the loadout, which may change in between. */
+describeWithDatabase("learning a jutsu while the loadout changes", () => {
   // The table is shared across suites, and a leftover cap breaks their loadouts.
   afterEach(() => resetTables(jutsuEquipLimit));
   beforeEach(async () => {
-    await resetTables(jutsuLoadout, userJutsu, jutsu, userData);
+    await resetTables(jutsuLoadout, userJutsu, jutsu, userVote, userData);
     await insertUsers([
       {
         userId,
@@ -46,22 +52,21 @@ describeWithDatabase("jutsu equip racing a loadout switch", () => {
         rank: "JONIN",
         level: 50,
         status: "AWAKE",
+        money: 100_000,
         jutsuLoadout: "main",
       },
     ]);
+    await insertUserVotes([{ userId }]);
     await insertJutsus([jutsuRow("strike")]);
     const db = await getTestDatabase();
     await db.insert(jutsuLoadout).values([
       { id: "main", userId, jutsuIds: [] },
       { id: "other", userId, jutsuIds: [] },
     ]);
-    await db
-      .insert(userJutsu)
-      .values({ id: "owned", userId, jutsuId: "strike", equipped: false });
   });
 
-  /** Equip `owned` while the user switches to `other`, holding `otherIds`, just before the loadout append. */
-  const equipDuringSwitch = async (otherIds: string[]) => {
+  /** Learn `strike` while the user switches to `other`, holding `otherIds`, before the append. */
+  const learnDuringSwitch = async (otherIds: string[]) => {
     const db = await getTestDatabase();
     const raced = beforeStatements(
       db,
@@ -80,69 +85,30 @@ describeWithDatabase("jutsu equip racing a loadout switch", () => {
       ],
       { operations: ["update"] },
     );
-    return callerForDatabase(jutsuRouter, userId, raced).toggleEquip({
-      userJutsuId: "owned",
+    return callerForDatabase(jutsuRouter, userId, raced).startTraining({
+      jutsuId: "strike",
     });
   };
 
-  it("does not append to a loadout that stopped being active and rolls the equip back", async () => {
-    expect(await equipDuringSwitch([])).toMatchObject({
-      success: false,
-      message: "Failed to update loadout — please retry",
-    });
+  it("does not append to a loadout that stopped being active", async () => {
+    const learned = await learnDuringSwitch([]);
+    expect(learned.success, learned.message).toBe(true);
+    expect(learned.equip).toEqual({ jutsuId: "strike" });
     expect(await loadoutIds("main")).toEqual([]);
-    expect(await isEquipped()).toBe(false);
-  });
-
-  it("keeps the equip when the newly active loadout already lists the jutsu", async () => {
-    expect((await equipDuringSwitch(["strike"])).success).toBe(true);
-    expect(await loadoutIds("main")).toEqual([]);
+    expect(await loadoutIds("other")).toEqual([]);
     expect(await isEquipped()).toBe(true);
   });
 
-  it("does not roll back an equip once the newly active loadout lists the jutsu", async () => {
-    const db = await getTestDatabase();
-    let switched = false;
-    const switching = beforeStatements(
-      db,
-      jutsuLoadout,
-      [
-        async () => {
-          switched = true;
-          await db
-            .update(userData)
-            .set({ jutsuLoadout: "other" })
-            .where(eq(userData.userId, userId));
-        },
-      ],
-      { operations: ["update"] },
-    );
-    // The rollback unequip lands after another request already listed the jutsu.
-    const raced = aroundStatements(
-      switching,
-      userJutsu,
-      async (run) => {
-        if (switched)
-          await db
-            .update(jutsuLoadout)
-            .set({ jutsuIds: ["strike"] })
-            .where(eq(jutsuLoadout.id, "other"));
-        return run();
-      },
-      { when: (values) => values.equipped === false },
-    );
-    expect(
-      (
-        await callerForDatabase(jutsuRouter, userId, raced).toggleEquip({
-          userJutsuId: "owned",
-        })
-      ).success,
-    ).toBe(true);
+  it("lists the jutsu once when the newly active loadout already holds it", async () => {
+    const learned = await learnDuringSwitch(["strike"]);
+    expect(learned.success, learned.message).toBe(true);
+    expect(learned.equip).toEqual({ jutsuId: "strike" });
     expect(await loadoutIds("main")).toEqual([]);
+    expect(await loadoutIds("other")).toEqual(["strike"]);
     expect(await isEquipped()).toBe(true);
   });
 
-  it("takes the jutsu back out of the loadout when a concurrent equip keeps the capped slot", async () => {
+  it("learns the jutsu unequipped and unlisted when a concurrent equip keeps the capped slot", async () => {
     const db = await getTestDatabase();
     const effects = [DamageTag.parse({})];
     await db
@@ -170,14 +136,12 @@ describeWithDatabase("jutsu equip racing a loadout switch", () => {
       },
       { when: (values) => values.equipped === false },
     );
-    expect(
-      await callerForDatabase(jutsuRouter, userId, raced).toggleEquip({
-        userJutsuId: "owned",
-      }),
-    ).toMatchObject({
-      success: false,
-      message: "Could not equip jutsu — an equip limit was reached. Please retry.",
+    const learned = await callerForDatabase(jutsuRouter, userId, raced).startTraining({
+      jutsuId: "strike",
     });
+    expect(learned.success, learned.message).toBe(true);
+    expect(learned.equip).toBeUndefined();
+    expect(learned.userPatch?.jutsus).toEqual([{ jutsuId: "rival" }]);
     expect(await isEquipped()).toBe(false);
     expect(await loadoutIds("main")).toEqual([]);
   });

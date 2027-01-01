@@ -62,12 +62,6 @@ export const jutsuFilteringSchema = z.object({
 
 export type JutsuFilteringSchema = z.infer<typeof jutsuFilteringSchema>;
 
-/** Keep the active loadout visible while filtering the rest of the owned inventory. */
-export const userJutsuFilteringSchema = jutsuFilteringSchema.extend({
-  includeEquipped: z.boolean().optional(),
-});
-export type UserJutsuFilteringSchema = z.infer<typeof userJutsuFilteringSchema>;
-
 /**
  * Base schema for reskins
  */
@@ -117,3 +111,18 @@ export const jutsuLevelTransferSchema = z.object({
 });
 
 export type JutsuLevelTransfer = z.infer<typeof jutsuLevelTransferSchema>;
+
+/**
+ * One change to the active loadout, naming jutsu by ID. Placing puts a jutsu in its
+ * target's place, or at the end of the loadout without a target.
+ */
+export const jutsuLoadoutChangeSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("place"),
+    jutsuId: z.string(),
+    targetJutsuId: z.string().optional(),
+  }),
+  z.object({ type: z.literal("remove"), jutsuId: z.string() }),
+]);
+
+export type JutsuLoadoutChange = z.infer<typeof jutsuLoadoutChangeSchema>;

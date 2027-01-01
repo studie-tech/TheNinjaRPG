@@ -7,6 +7,7 @@ import {
   getUnchangedJutsuTrainingQueue,
 } from "@/deltas/jutsu";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { refetchAfter } from "@/utils/queryRecovery";
 
 /** Bind confirmed single-level training to ownership, waiting jobs and sidebar timers. */
 export const useJutsuTrainingCacheUpdate = () => {
@@ -26,17 +27,23 @@ export const useJutsuTrainingCacheUpdate = () => {
     queue: queue.prepareUpdate(),
     timers: timers.prepareUpdate(),
   });
-  /** Settle successors before refreshing ownership and timers. */
+  /**
+   * Settle successors before refreshing ownership and timers. Resolves to whether the queue
+   * could be read.
+   */
   const refreshTraining = async () => {
     // serial-invalidation-ok: the queue read starts successors before dependent recovery.
-    await utils.jutsu.getTrainingQueue.invalidate();
+    const { isReached, refetch } = await refetchAfter(
+      utils.jutsu.getTrainingQueue.invalidate(undefined, undefined, {
+        throwOnError: true,
+      }),
+    );
+    // The jutsu catalogue holds no ownership, so its pages stay as they are.
     await Promise.all([
-      utils.jutsu.getUserJutsus.invalidate(),
-      utils.profile.getSidebarTimers.invalidate(),
-      // A newly learned jutsu joins the owned block and shifts later offset pages. Loaded
-      // rows re-sort locally, so the catalogue rereads on its next mount, not now.
-      utils.jutsu.getAll.invalidate({ ownedFirst: true }, { refetchType: "none" }),
+      utils.jutsu.getUserJutsus.invalidate(undefined, refetch),
+      utils.profile.getSidebarTimers.invalidate(undefined, refetch),
     ]);
+    return isReached;
   };
   /** Preserve queue settlement ordering when learned jutsus, successors or uncertain writes require reads. */
   const updateTraining = async (

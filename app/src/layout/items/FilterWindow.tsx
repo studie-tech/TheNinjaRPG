@@ -1,23 +1,26 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { X } from "lucide-react";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { ItemRarity } from "@/drizzle/constants";
-import { WINDOW, WINDOW_BODY, WINDOW_FOOT } from "@/layout/items/controls";
+import {
+  CHOICE,
+  FLAT,
+  GROUP_TITLE,
+  RAISED,
+  TRAY,
+  WINDOW,
+  WINDOW_BODY,
+  WINDOW_FOOT,
+} from "@/layout/items/controls";
 import {
   rarityFrameClass,
   rarityLabel,
   rarityTintClass,
 } from "@/layout/items/ItemCard";
+import { WindowHead } from "@/layout/items/WindowHead";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -71,24 +74,10 @@ export function FilterWindow<S extends string, K extends string>({
           (event.currentTarget as HTMLElement | null)?.focus();
         }}
       >
-        <div className="flex h-[32px] shrink-0 items-center">
-          <DialogTitle className="text-scaled-18/22 font-bold tracking-normal">
-            Filter and sort
-          </DialogTitle>
-          <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Close"
-              className="text-foreground -mr-[12px] ml-auto h-[44px] w-[44px] rounded-[12px]"
-            >
-              <X className="h-[20px] w-[20px]" aria-hidden />
-            </Button>
-          </DialogClose>
-        </div>
-        <DialogDescription className="sr-only">
-          Choices change the list at once.
-        </DialogDescription>
+        <WindowHead
+          title="Filter and sort"
+          description="Choices change the list at once."
+        />
         <div className={cn(WINDOW_BODY, "pb-[14px]")}>
           <h3 id={`${id}-sort`} className={cn(GROUP_TITLE, "mt-[8px]")}>
             Sort by
@@ -203,18 +192,3 @@ export function FilterWindow<S extends string, K extends string>({
     </Dialog>
   );
 }
-
-const GROUP_TITLE =
-  "mt-[14px] mb-[8px] font-bold text-scaled-13/16 text-muted-foreground";
-
-/** What a group's choices lie on, as in the page's mode switch. */
-const TRAY = "rounded-[12px] bg-muted p-[2px]";
-
-/** One choice; chosen or not, its border, type and size are the same, so none moves. */
-const CHOICE =
-  "flex h-[40px] min-w-0 cursor-pointer items-center rounded-[10px] border-2 font-semibold text-scaled-13 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-[44px]";
-
-/** A chosen one: raised off the tray under a strong border. */
-const RAISED = "border-ring bg-card text-foreground shadow-sm";
-
-const FLAT = "border-transparent text-muted-foreground hover:text-foreground";

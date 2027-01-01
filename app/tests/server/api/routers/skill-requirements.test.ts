@@ -34,6 +34,30 @@ import {
 
 const USER = "skill-requirement-player";
 
+/** Equip an owned jutsu at the end of the active loadout, as the player sees it now. */
+const equipJutsu = async (jutsuId: string) => {
+  const caller = await callerFor(jutsuRouter, USER);
+  const loadouts = await caller.getLoadouts();
+  const [owned, user] = await Promise.all([
+    caller.getUserJutsus({}),
+    (await getTestDatabase()).query.userData.findFirst({
+      where: eq(userData.userId, USER),
+    }),
+  ]);
+  const active = loadouts.find((loadout) => loadout.id === user?.jutsuLoadout);
+  if (!active) throw new Error("No active loadout");
+  return caller.arrangeLoadout({
+    loadoutId: active.id,
+    change: { type: "place", jutsuId },
+    expectedJutsuIds: active.jutsuIds,
+    expectedEquippedIds: owned.flatMap((row) => (row.equipped ? [row.jutsuId] : [])),
+  });
+};
+const MISSING_REQUIREMENTS = {
+  success: false,
+  message: "You cannot equip this jutsu due to missing requirements",
+};
+
 describeWithDatabase("skill requirements against MySQL", () => {
   beforeEach(async () => {
     await resetTables(
@@ -161,9 +185,12 @@ describeWithDatabase("skill requirements against MySQL", () => {
       where: eq(userJutsu.userId, USER),
     });
     expect(learned?.equipped).toBe(false);
-    expect((await jutsus.toggleEquip({ userJutsuId: learned!.id })).success).toBe(
-      false,
-    );
+    expect(await equipJutsu("jutsu")).toEqual(MISSING_REQUIREMENTS);
+    await db
+      .update(userSkill)
+      .set({ activated: true })
+      .where(eq(userSkill.userId, USER));
+    expect((await equipJutsu("jutsu")).success).toBe(true);
   });
 
   it("refuses deletion of skills referenced by content even before purchase", async () => {
@@ -217,8 +244,6 @@ describeWithDatabase("skill requirements against MySQL", () => {
     });
     expect(evolved?.jutsuId).toBe("jutsu");
     expect(evolved?.equipped).toBe(false);
-    expect((await caller.toggleEquip({ userJutsuId: "owned-parent" })).success).toBe(
-      false,
-    );
+    expect(await equipJutsu("jutsu")).toEqual(MISSING_REQUIREMENTS);
   });
 });

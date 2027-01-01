@@ -3,6 +3,8 @@ import {
   formatClockTime,
   formatDateTime,
   formatHoursMinutes,
+  formatMinutes,
+  formatTimeOfDay,
   getLocalDateStringMonthsAgo,
   getTimeLeftStr,
 } from "@/utils/time";
@@ -86,5 +88,28 @@ describe("getTimeLeftStr", () => {
     expect(label(999)).toBe("0 seconds");
     expect(label(0)).toBe("0 seconds");
     expect(label(-5 * SECOND)).toBe("0 seconds");
+  });
+});
+
+describe("formatMinutes", () => {
+  it.each([
+    [0, "0 min"],
+    [1, "1 min"],
+    [60_000, "1 min"],
+    [60_001, "2 min"],
+    [90 * 60_000, "90 min"],
+    [90 * 60_000 + 1, "1h 31m"],
+    [180 * 60_000, "3h"],
+  ])("rounds %d ms up to %s", (ms, text) => {
+    expect(formatMinutes(ms)).toBe(text);
+  });
+});
+
+describe("formatTimeOfDay", () => {
+  it("names the weekday only from a full day ahead, where the time alone is unclear", () => {
+    const now = new Date(2026, 2, 4, 23, 50);
+    expect(formatTimeOfDay(new Date(2026, 2, 5, 0, 5), now)).toBe("00:05");
+    expect(formatTimeOfDay(new Date(2026, 2, 5, 23, 49), now)).toBe("23:49");
+    expect(formatTimeOfDay(new Date(2026, 2, 5, 23, 50), now)).toBe("Thu 23:50");
   });
 });

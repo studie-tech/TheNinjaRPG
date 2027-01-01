@@ -21,7 +21,12 @@ import {
 
 const USER = "transfer-quota-owner";
 const REPUTATION = 100;
-const transferInput = { fromJutsuId: "source", toJutsuId: "target", transferLevels: 1 };
+const transferInput = {
+  fromJutsuId: "source",
+  toJutsuId: "target",
+  transferLevels: 1,
+  expectedCost: 0,
+};
 
 /** A free transfer log, as another request of the same player writes it. */
 const freeTransferLog = () => ({
@@ -117,11 +122,28 @@ describeWithDatabase("jutsu transfer free quota", () => {
       .values(
         Array.from({ length: JUTSU_TRANSFER_FREE.NONE }, () => freeTransferLog()),
       );
-    const result = await (await callerFor(jutsuRouter, USER)).transferLevel(
-      transferInput,
-    );
+    const result = await (await callerFor(jutsuRouter, USER)).transferLevel({
+      ...transferInput,
+      expectedCost: JUTSU_TRANSFER_COST,
+    });
     expect(result).toMatchObject({ success: true });
     expect(await reputation()).toBe(REPUTATION - JUTSU_TRANSFER_COST);
+  });
+
+  it("moves nothing at another price than the player agreed to", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(actionLog)
+      .values(
+        Array.from({ length: JUTSU_TRANSFER_FREE.NONE }, () => freeTransferLog()),
+      );
+    const caller = await callerFor(jutsuRouter, USER);
+    expect(await caller.transferLevel(transferInput)).toMatchObject({
+      success: false,
+      message: expect.stringMatching(/price/),
+    });
+    expect(await reputation()).toBe(REPUTATION);
+    expect(await transferLogs()).toHaveLength(JUTSU_TRANSFER_FREE.NONE);
   });
 
   it("withdraws the transfer record when the levels do not move", async () => {

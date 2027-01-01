@@ -1803,6 +1803,9 @@ export const combatRouter = createTRPCRouter({
       const equippedSageMode = user.sageModeId
         ? userBattle.extraState.sageModes?.[user.sageModeId]
         : null;
+      const jutsuLoadout = jutsuLoadouts.find(
+        (row) => row.id === (jId ?? user.jutsuLoadout),
+      );
       // Build rawUserForProcessing from BattleUserState + extraState data
       // The jutsus/items are reconstructed from refs + static data with all required fields
       const rawUserForProcessing = {
@@ -1817,6 +1820,8 @@ export const combatRouter = createTRPCRouter({
             : combatant.aiProfile,
         sageMode: equippedSageMode ?? null,
         jutsuLoadout: jId ?? user.jutsuLoadout,
+        // The battle holds the order of the loadout it started with.
+        loadout: jutsuLoadout ? { jutsuIds: jutsuLoadout.jutsuIds } : null,
         itemLoadout: iId ?? user.itemLoadout,
         jutsus: hydratedJutsus,
         items: hydratedItems,

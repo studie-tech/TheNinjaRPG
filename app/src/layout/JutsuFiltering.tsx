@@ -6,31 +6,26 @@ import {
   ElementNames,
   JutsuTypes,
   StatTypes,
-  type UserRank,
   UserRanks,
 } from "@/drizzle/constants";
 import {
   buildFilter,
   ContentFiltering,
+  ContentFilteringFields,
   type ContentFilteringOptions,
+  countActiveFilters,
+  countExclusions,
   defineFilteringSchema,
   hiddenVisibilityField,
   useContentEditContext,
   useContentFiltering,
 } from "@/layout/ContentFiltering";
-import NavTabs from "@/layout/NavTabs";
 import { formatBattleUsageType } from "@/utils/string";
 import { tagTypes } from "@/validators/combat";
-import {
-  getJutsuStatQuickFilter,
-  jutsuStatQuickFilterSelection,
-  jutsuStatQuickFilters,
-  rarities,
-  statFilters,
-} from "@/validators/statFilters";
+import { rarities, statFilters } from "@/validators/statFilters";
 
 // Single-source schema
-const makeJutsuFilteringSchema = (defaultRank: UserRank[] = []) =>
+const makeJutsuFilteringSchema = () =>
   defineFilteringSchema({
     fields: [
       { id: "name", label: "Name", type: "text", defaultValue: "" },
@@ -60,12 +55,7 @@ const makeJutsuFilteringSchema = (defaultRank: UserRank[] = []) =>
         includeNone: true,
         emptyValues: ["None"],
         dataSource: "bloodlines",
-        filterOptions: (opts, ctx) => {
-          const fixed = (ctx as { fixedBloodline?: string } | undefined)
-            ?.fixedBloodline;
-          const filtered = fixed ? opts.filter((o) => o.value === fixed) : opts;
-          return filtered.sort((a, b) => a.label.localeCompare(b.label));
-        },
+        filterOptions: (opts) => opts.sort((a, b) => a.label.localeCompare(b.label)),
       },
       {
         id: "element",
@@ -135,7 +125,7 @@ const makeJutsuFilteringSchema = (defaultRank: UserRank[] = []) =>
         id: "rank",
         label: "Required Rank",
         type: "multi-select",
-        defaultValue: defaultRank,
+        defaultValue: [],
         options: UserRanks.map((r) => ({ value: r, label: r })),
       },
       {
@@ -181,38 +171,27 @@ export type JutsuFilteringState = ReturnType<typeof useFiltering>;
 
 interface JutsuFilteringProps {
   state: JutsuFilteringState;
-  fixedBloodline?: string | null;
   disabled?: boolean;
-  compact?: boolean;
 }
 
-export const useFiltering = (
-  defaultRank?: UserRank[],
-  options?: ContentFilteringOptions,
-) => {
-  const schema = useMemo(() => makeJutsuFilteringSchema(defaultRank), [defaultRank]);
+export const useFiltering = (options?: ContentFilteringOptions) => {
+  const schema = useMemo(() => makeJutsuFilteringSchema(), []);
   const cf = useContentFiltering(schema, options);
   return {
     ...cf.values,
     cf,
     setEffect: cf.setters.effect,
-    setRank: cf.setters.rank,
-    setStat: cf.setters.stat,
   };
 };
 
 const JutsuFiltering: React.FC<JutsuFilteringProps> = (props) => {
-  const context = {
-    ...useContentEditContext(),
-    fixedBloodline: props.fixedBloodline ?? undefined,
-  };
+  const context = useContentEditContext();
   return (
     <ContentFiltering
       schema={makeJutsuFilteringSchema()}
       state={props.state.cf}
       context={context}
       disabled={props.disabled}
-      buttonSize={props.compact ? "icon" : undefined}
     />
   );
 };
@@ -220,29 +199,34 @@ const JutsuFiltering: React.FC<JutsuFilteringProps> = (props) => {
 export default JutsuFiltering;
 
 /**
- * One-tap stat filters above a jutsu list. They drive the same "Stat" field as the full
- * filter, so both stay in sync; a custom stat selection leaves no quick filter active.
+ * The jutsu filters and exclusions as form fields, for the jutsu window's own filter popover.
+ * @param without - fields the popover offers in another way
  */
-export const JutsuStatQuickFilters: React.FC<{ state: JutsuFilteringState }> = ({
-  state,
-}) => {
-  const current = getJutsuStatQuickFilter(state.stat);
+export const JutsuFilterFields: React.FC<{
+  state: JutsuFilteringState;
+  without: readonly JutsuFilterField[];
+}> = ({ state, without }) => {
+  const context = useContentEditContext();
   return (
-    <div className="overflow-x-auto overflow-y-hidden">
-      <div className="mx-auto w-max min-w-full">
-        <NavTabs
-          remember={false}
-          current={current ?? "Custom"}
-          options={jutsuStatQuickFilters}
-          onChange={(value) => {
-            const option = jutsuStatQuickFilters.find((o) => o === value);
-            if (option) state.setStat(jutsuStatQuickFilterSelection(option));
-          }}
-          className="min-h-10 whitespace-nowrap px-2 py-2"
-        />
-      </div>
-    </div>
+    <ContentFilteringFields
+      schema={makeSchemaWithout(without)}
+      state={state.cf}
+      context={context}
+    />
   );
+};
+
+export type JutsuFilterField = keyof JutsuFilteringState["cf"]["values"];
+
+/** How many jutsu filters and exclusions are set, as far as this viewer sees them. */
+export const useJutsuFilterCount = (state: JutsuFilteringState) =>
+  countActiveFilters(makeJutsuFilteringSchema(), state.cf, useContentEditContext()) +
+  countExclusions(state.cf);
+
+const makeSchemaWithout = (without: readonly JutsuFilterField[]) => {
+  const schema = makeJutsuFilteringSchema();
+  const fields = schema.fields.filter(({ id }) => !without.includes(id));
+  return { ...schema, fields: fields as unknown as typeof schema.fields };
 };
 
 export const getFilter = (state: JutsuFilteringState) =>

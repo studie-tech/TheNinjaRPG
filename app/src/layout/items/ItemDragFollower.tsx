@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { usePortalContainer } from "@/components/ui/portal-container";
 import { type ItemSlot, ItemSlots } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import {
@@ -12,10 +10,10 @@ import {
   useItemDrag,
 } from "@/hooks/useItemDrag";
 import { useItemSlots } from "@/hooks/useItemSlots";
-import { DARK_SURFACE, ItemArt } from "@/layout/items/ItemCard";
+import { DragFollower, FOLLOWER_FADE_MS, placeFollower } from "@/layout/DragFollower";
+import { ItemArt } from "@/layout/items/ItemCard";
 import { applyActiveVariant, isHandSwap } from "@/libs/item";
 import { type ItemSlotLayout, inSlot, isPouchOnly } from "@/libs/itemsPage";
-import { cn } from "@/libs/shadui";
 
 /**
  * The dragged item beside the pointer: its tile, slightly raised and tilted, over a label
@@ -29,7 +27,6 @@ export function ItemDragFollower({
   dropTargets,
   onLost,
 }: ItemDragFollowerProps) {
-  const container = usePortalContainer();
   const place = useItemDrag((drag) => drag.place);
   const hasPicture = useItemDrag((drag) => drag.hasPicture);
   const followerRef = useRef<HTMLDivElement>(null);
@@ -76,7 +73,7 @@ export function ItemDragFollower({
     let entered: EventTarget | null = null;
     const move = () => {
       frame = 0;
-      moveTo(followerRef.current, pointRef.current);
+      placeFollower(followerRef.current, pointRef.current);
     };
     const onDragEnter = (event: DragEvent) => {
       entered = event.target;
@@ -115,27 +112,25 @@ export function ItemDragFollower({
 
   // In place before its first paint, and again whenever the label changes its size.
   useLayoutEffect(() => {
-    if (shown) moveTo(followerRef.current, pointRef.current);
+    if (shown) placeFollower(followerRef.current, pointRef.current);
   }, [shown]);
 
   const isFading = !dragged && !!shown;
   useEffect(() => {
     if (!isFading) return;
-    const timer = setTimeout(() => setShown(null), FADE_MS);
+    const timer = setTimeout(() => setShown(null), FOLLOWER_FADE_MS);
     return () => clearTimeout(timer);
   }, [isFading]);
 
   if (!shown) return null;
   const look = applyActiveVariant(shown.userItem);
-  return createPortal(
-    <div
+  return (
+    <DragFollower
       ref={followerRef}
-      aria-hidden
       data-item-drag={isFading ? "ending" : "active"}
-      className={cn(
-        "pointer-events-none fixed top-0 left-0 z-[100] flex w-max max-w-[200px] flex-col items-start gap-[8px] transition-opacity duration-150 will-change-transform motion-reduce:transition-none",
-        isFading && "opacity-0",
-      )}
+      name={look.name}
+      effect={shown.effect}
+      isFading={isFading}
     >
       <ItemArt
         image={look.image}
@@ -144,19 +139,7 @@ export function ItemDragFollower({
         isShaded={false}
         className="bg-card ml-[4px] h-[64px] w-[64px] -rotate-4 rounded-[12px] shadow-[0_10px_22px_rgb(0_0_0/0.45)]"
       />
-      <div
-        className={cn(
-          "text-scaled-12/16 flex max-w-full flex-col rounded-[9px] border px-[9px] py-[5px] shadow-lg",
-          DARK_SURFACE,
-        )}
-      >
-        <span className="font-semibold break-words">{look.name}</span>
-        {shown.effect && (
-          <span className="font-bold break-words text-green-300">{shown.effect}</span>
-        )}
-      </div>
-    </div>,
-    container ?? document.body,
+    </DragFollower>
   );
 }
 
@@ -201,24 +184,6 @@ const elementOf = (target: EventTarget | null) =>
     : target instanceof Node
       ? target.parentElement
       : null;
-
-/**
- * Puts the follower below the pointer, so the slot under it stays in view: above it near
- * the window's foot, and never past the sides.
- */
-const moveTo = (follower: HTMLElement | null, { x, y }: Point) => {
-  if (!follower) return;
-  const { offsetWidth: width, offsetHeight: height } = follower;
-  const left = Math.min(x + POINTER_GAP, window.innerWidth - width - EDGE_GAP);
-  const below = y + POINTER_GAP;
-  const top =
-    below + height > window.innerHeight - EDGE_GAP ? y - POINTER_GAP - height : below;
-  follower.style.transform = `translate3d(${Math.max(EDGE_GAP, left)}px, ${Math.max(EDGE_GAP, top)}px, 0)`;
-};
-
-const POINTER_GAP = 14;
-const EDGE_GAP = 8;
-const FADE_MS = 150;
 
 /** The Items page's tiles that can be dragged now. */
 const DRAG_SOURCE = '[data-user-item-id][draggable="true"]';

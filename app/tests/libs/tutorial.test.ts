@@ -37,7 +37,6 @@ import {
   hasOutgrownTutorial,
   hasStruckThisRound,
   isDialogAheadOfLesson,
-  isJutsuAheadOfLesson,
   isStarterObjectiveSatisfied,
   isTutorialCaptureStep,
   isTutorialGuidedBattle,
@@ -511,6 +510,19 @@ describe("TUTORIAL_STEPS", () => {
       const words = `${String(step.description)} ${step.action}`.toLowerCase();
       expect(words).not.toMatch(/\b(minute|second|hour)s?\b|once your energy is back/);
     }
+  });
+
+  it("leads to Sonic Slash by the tab, the list to learn, its tile and its button", () => {
+    const step = TUTORIAL_STEPS.find(({ id }) => id === TUTORIAL_JUTSU_PICK_STEP_ID);
+    // The first one on screen is pointed at, so the last control on the way comes first.
+    expect(step?.elementIds).toEqual([
+      "tutorial-traininggrounds-trainJutsu-proceed",
+      `tutorial-combat-action-${TUTORIAL_JUTSU_ID}`,
+      "tutorial-jutsu-learn",
+      "tutorial-jutsu-close",
+      "tutorial-Jutsu",
+    ]);
+    expect(step?.elementActions?.["tutorial-jutsu-learn"]).toBe("Tap To learn.");
   });
 
   it("has no Next past Sonic Slash, which the starter quest cannot go on without", () => {
@@ -1582,15 +1594,6 @@ describe("map conversation objectives", () => {
 
 describe("lessons that hold the player back", () => {
   const step = (id: string) => TUTORIAL_STEPS.find((entry) => entry.id === id)!;
-
-  it("holds back every jutsu but the lesson's own while the first jutsu is taught", () => {
-    const pick = step("tools-train-jutsu");
-    expect(isJutsuAheadOfLesson(pick, "another-jutsu")).toBe(true);
-    expect(isJutsuAheadOfLesson(pick, TUTORIAL_JUTSU_ID)).toBe(false);
-    expect(isJutsuAheadOfLesson(step("tools-jutsu-check"), "another-jutsu")).toBe(
-      false,
-    );
-  });
 
   it("keeps a trials conversation for the lesson that tells it", () => {
     const ahead = (lesson: string, objectiveId: string, tutorialActive = true) =>

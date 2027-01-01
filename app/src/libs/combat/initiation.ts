@@ -267,6 +267,8 @@ export const applyForcedLoadouts = (
             durability: 100,
           };
         });
+      // Battle order follows the forced loadout, not the player's own active one.
+      user.loadout = { jutsuIds: userLoadout.loadout.jutsuIds };
       user.jutsus = loadoutJutsus
         .filter((jutsu) => userLoadout.loadout.jutsuIds.includes(jutsu.id))
         .map((jutsu) => ({

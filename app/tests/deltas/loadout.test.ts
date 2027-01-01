@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { getEquippedJutsuProfilePatch } from "@/deltas/jutsu";
+import { getArrangedLoadoutUserUpdate, getJutsusWithEquipped } from "@/deltas/jutsu";
 import {
   getClearedItemLoadouts,
   getEquippedJutsuLoadouts,
@@ -31,7 +31,6 @@ it("applies confirmed equip membership against its server baseline without repla
     { id: "two", name: "Spare", jutsuIds: ["c"] },
   ];
   const change = {
-    equipped: true,
     jutsuId: "b",
     loadout: { id: "one", jutsuIds: ["a"] },
   };
@@ -39,10 +38,6 @@ it("applies confirmed equip membership against its server baseline without repla
     { ...rows[0]!, jutsuIds: ["a", "b"] },
     rows[1]!,
   ]);
-  expect(
-    getEquippedJutsuLoadouts(rows, { ...change, equipped: false, jutsuId: "a" })?.[0]
-      ?.jutsuIds,
-  ).toEqual([]);
   expect(
     getEquippedJutsuLoadouts(rows, {
       ...change,
@@ -54,35 +49,6 @@ it("applies confirmed equip membership against its server baseline without repla
   ).toBeUndefined();
   expect(getEquippedJutsuLoadouts(rows, undefined)).toBeUndefined();
   expect(rows[0]?.jutsuIds).toEqual(["a"]);
-});
-
-it("reconciles profile equipment only for the confirmed active loadout and membership baseline", () => {
-  const user = {
-    jutsuLoadout: "one",
-    loadout: { jutsuIds: ["a"] },
-    jutsus: [{ jutsuId: "a" }],
-  } as Parameters<typeof getEquippedJutsuProfilePatch>[0];
-  const change = {
-    equipped: true,
-    jutsuId: "b",
-    loadout: { id: "one", jutsuIds: ["a"] },
-  };
-  expect(getEquippedJutsuProfilePatch(user, change)).toEqual({
-    loadout: { jutsuIds: ["a", "b"] },
-    jutsus: [{ jutsuId: "a" }, { jutsuId: "b" }],
-  });
-  expect(
-    getEquippedJutsuProfilePatch({ ...user, jutsuLoadout: "other" }, change),
-  ).toBeUndefined();
-  expect(
-    getEquippedJutsuProfilePatch(user, {
-      ...change,
-      loadout: { id: "one", jutsuIds: [] },
-    }),
-  ).toBeUndefined();
-  expect(
-    getEquippedJutsuProfilePatch(user, { ...change, loadout: undefined }),
-  ).toBeUndefined();
 });
 
 it("keeps the saved order bound to its requested loadout and recovers missing destinations", () => {
@@ -115,4 +81,32 @@ describe("loadout hotkeys", () => {
   it("patches nothing when the loadout is not loaded", () => {
     expect(getLoadoutsWithHotkeys(rows, "missing", { e: "item-b" })).toBeUndefined();
   });
+});
+
+it("shows a changed loadout's order and equipment on the profile", () => {
+  expect(
+    getArrangedLoadoutUserUpdate({
+      jutsuIds: ["b", "stored", "a"],
+      equippedJutsuIds: ["b", "a"],
+    }),
+  ).toEqual({
+    userPatch: {
+      loadout: { jutsuIds: ["b", "stored", "a"] },
+      jutsus: [{ jutsuId: "b" }, { jutsuId: "a" }],
+    },
+  });
+});
+
+const owned = [
+  { jutsuId: "a", equipped: true },
+  { jutsuId: "b", equipped: false },
+];
+
+it("marks exactly the equipped jutsu and keeps unchanged rows", () => {
+  const rows = getJutsusWithEquipped(owned, ["a", "b", "not-loaded"]);
+  expect(rows).toEqual([
+    { jutsuId: "a", equipped: true },
+    { jutsuId: "b", equipped: true },
+  ]);
+  expect(rows[0]).toBe(owned[0]!);
 });

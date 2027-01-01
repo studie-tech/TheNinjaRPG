@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { downloadBlob, getScrollBehavior } from "@/utils/dom";
+import { downloadBlob, getScrollBehavior, getTabStops } from "@/utils/dom";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -48,4 +48,17 @@ describe("getScrollBehavior", () => {
     expect(getScrollBehavior()).toBe(behavior);
     expect(matchMedia).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
   });
+});
+
+it("getTabStops lists what Tab reaches, in order", () => {
+  const box = document.createElement("div");
+  box.innerHTML = `
+    <button id="a"></button><button disabled></button><button tabindex="-1"></button>
+    <span></span><a href="/x" id="b"></a><a></a>
+    <div inert><input /></div>
+    <fieldset disabled><input /></fieldset>
+    <div tabindex="0" id="c"></div><button id="hidden"></button>`;
+  const hidden = box.querySelector<HTMLElement>("#hidden")!;
+  hidden.checkVisibility = () => false;
+  expect(getTabStops(box).map(({ id }) => id)).toEqual(["a", "b", "c"]);
 });

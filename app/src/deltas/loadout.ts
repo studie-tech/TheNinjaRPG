@@ -54,7 +54,6 @@ export const getEquippedJutsuLoadouts = <T extends { id: string; jutsuIds: strin
   change:
     | {
         jutsuId: string;
-        equipped: boolean;
         loadout?: { id: string; jutsuIds: string[] };
       }
     | undefined,
@@ -71,7 +70,7 @@ export const getEquippedJutsuLoadouts = <T extends { id: string; jutsuIds: strin
   return getOrderedJutsuLoadouts(
     loadouts,
     before.id,
-    getEquippedJutsuUserPatch(current.jutsuIds, change).loadout.jutsuIds,
+    getEquippedJutsuUserPatch(current.jutsuIds, change.jutsuId).loadout.jutsuIds,
   );
 };
 

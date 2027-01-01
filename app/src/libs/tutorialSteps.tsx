@@ -610,14 +610,20 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "Your first jutsu",
     description:
-      "Now, a real technique. I've put <b>Sonic Slash</b> first in the <b>Jutsu</b> tab: a piercing blade strike from a few tiles away. That double wouldn't have lasted. It costs a little ryo.",
+      "Now, a real technique. In the <b>Jutsu</b> tab, I've put <b>Sonic Slash</b> first under <b>To learn</b>: a piercing blade strike from a few tiles away. That double wouldn't have lasted. It costs a little ryo.",
     action: "Tap Sonic Slash, then Learn.",
     elementIds: [
       "tutorial-traininggrounds-trainJutsu-proceed",
       `tutorial-combat-action-${TUTORIAL_JUTSU_ID}`,
+      "tutorial-jutsu-learn",
+      "tutorial-jutsu-close",
       "tutorial-Jutsu",
     ],
-    elementActions: openJutsuTab,
+    elementActions: {
+      ...openJutsuTab,
+      "tutorial-jutsu-close": "Close this jutsu first.",
+      "tutorial-jutsu-learn": "Tap To learn.",
+    },
     page: "/traininggrounds",
     objectiveId: STARTER_QUEST_OBJECTIVES.jutsu,
     advanceOn: "trainJutsu",

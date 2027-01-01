@@ -66,7 +66,6 @@ describeWithDatabase("learning a new jutsu", () => {
     expect((await readOwnership("fresh"))?.equipped).toBe(true);
     expect(await readLoadout()).toEqual(["known", "fresh"]);
     expect(result.equip).toEqual({
-      equipped: true,
       jutsuId: "fresh",
       loadout: { id: "active", jutsuIds: ["known"] },
     });
@@ -84,7 +83,6 @@ describeWithDatabase("learning a new jutsu", () => {
     expect(result.success, result.message).toBe(true);
     expect(await readLoadout()).toEqual(["known"]);
     expect(result.equip).toEqual({
-      equipped: true,
       jutsuId: "fresh",
       loadout: undefined,
     });

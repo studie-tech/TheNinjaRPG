@@ -1,11 +1,12 @@
-import type { FederalStatus } from "@/drizzle/constants";
-import { JUTSU_TRANSFER_FREE } from "@/drizzle/constants";
+import type { ElementName, FederalStatus } from "@/drizzle/constants";
+import { JUTSU_TRANSFER_DAYS, JUTSU_TRANSFER_FREE } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { applyLinkedJutsuReskin } from "@/libs/jutsu/reskins";
 import { calcJutsuEquipLimit, canUseJutsu } from "@/libs/jutsuRequirements";
 import type { MasteryStatSource } from "@/libs/mastery";
 import type { UserWithRelations } from "@/routers/profile";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
+import { DAY_S, secondsFromDate } from "@/utils/time";
 import { tagTypes } from "@/validators/combat";
 import type { JutsuEquipLimit } from "@/validators/jutsuEquipLimit";
 
@@ -33,6 +34,46 @@ export const compareByLoadoutOrder =
 /** Number of free jutsu level transfers available for the federal status. */
 export const getFreeTransfers = (federalStatus: FederalStatus) =>
   JUTSU_TRANSFER_FREE[federalStatus];
+
+/**
+ * The free transfers a player has and has used, and when the oldest used one returns; null
+ * while none is used. `logs` are those of the last JUTSU_TRANSFER_DAYS.
+ */
+export const getJutsuTransferAllowance = (
+  logs: readonly { changes: unknown; createdAt: Date }[],
+  federalStatus: FederalStatus,
+) => {
+  const usedAt = filterFreeJutsuTransfers([...logs]).map(({ createdAt }) =>
+    new Date(createdAt).getTime(),
+  );
+  return {
+    free: getFreeTransfers(federalStatus),
+    used: usedAt.length,
+    returnsAt:
+      usedAt.length > 0
+        ? secondsFromDate(JUTSU_TRANSFER_DAYS * DAY_S, new Date(Math.min(...usedAt)))
+        : null,
+  };
+};
+
+/** Whether players may give a jutsu a name, texts and picture of their own. */
+export const canReskinJutsu = ({ jutsuType }: Pick<Jutsu, "jutsuType">) =>
+  jutsuType !== "SPECIAL" && jutsuType !== "BLOODLINE";
+
+/** The elements of a jutsu, its classification first and then those of its effects. */
+export const getJutsuElements = (
+  jutsu: Pick<Jutsu, "elementClassification" | "effects">,
+): ElementName[] => {
+  const elements = [
+    jutsu.elementClassification,
+    ...jutsu.effects.flatMap((effect) =>
+      "elements" in effect && effect.elements ? effect.elements : [],
+    ),
+  ];
+  return [...new Set(elements)].filter(
+    (element): element is ElementName => !!element && element !== "None",
+  );
+};
 
 export interface ComputedJutsuLoadout {
   equipIds: string[];
@@ -131,7 +172,6 @@ export const getJutsuCapFlags = (jutsu: JutsuCapMatchInput): JutsuCapFlags =>
 export type JutsuEquipCap = {
   key: string;
   max: number;
-  countAlias: string;
   sql: JutsuCategoryMatch;
 };
 
@@ -140,11 +180,11 @@ export const buildJutsuEquipCaps = (
   rules: JutsuEquipLimit[],
   mode: "ranked" | "unranked",
 ): JutsuEquipCap[] =>
-  rules.flatMap((rule, index) => {
+  rules.flatMap((rule) => {
     const max = mode === "ranked" ? rule.rankedMaxEquipped : rule.unrankedMaxEquipped;
     if (max === null) return [];
     const def = getJutsuCategoryDef(rule.category);
-    return [{ key: def.key, max, countAlias: `cap_${index}`, sql: def.match }];
+    return [{ key: def.key, max, sql: def.match }];
   });
 
 export type JutsuCapCounts = Record<string, number>;
@@ -276,7 +316,7 @@ export const computeJutsuLoadoutCapAssignments = (args: {
 /**
  * Pure decision logic for applying a jutsu loadout. Validates every saved
  * jutsuId against the user's ownership, the hidden-content gate, usability
- * requirements (canUseJutsu) and the same equip caps toggleEquip enforces,
+ * requirements (canUseJutsu) and the same equip caps arrangeLoadout enforces,
  * preserving the loadout's order and stopping at each cap. Skipped jutsu are
  * reported in `invalidJutsus`. No database access — fully unit-testable.
  *

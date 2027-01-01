@@ -35,6 +35,7 @@ import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useFavoriteItem } from "@/hooks/useFavoriteItem";
 import { holdsSticky, useGearStrip } from "@/hooks/useGearStrip";
 import { useHomeStorageMove } from "@/hooks/useHomeStorageMove";
+import { useIsNarrow } from "@/hooks/useIsNarrow";
 import { type PrepareGearChange, useItemActions } from "@/hooks/useItemActions";
 import { ItemSlotsContext, useItemSlots } from "@/hooks/useItemSlots";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -56,7 +57,7 @@ import {
   LookSlotMenu,
   useCosmeticLooks,
 } from "@/layout/items/CosmeticWorkspace";
-import { CHAT_ROOM, isNarrowPage, THIN_SCROLL } from "@/layout/items/controls";
+import { CHAT_ROOM, THIN_SCROLL } from "@/layout/items/controls";
 import {
   EquipmentFigure,
   equipmentLayout,
@@ -73,12 +74,7 @@ import { ItemArt, ItemHoverSummary, NEW_TAG } from "@/layout/items/ItemCard";
 import { type CardAction, ItemContextMenu } from "@/layout/items/ItemContextMenu";
 import { ItemDragFollower } from "@/layout/items/ItemDragFollower";
 import { ItemInspector } from "@/layout/items/ItemInspector";
-import {
-  isOverlayOpen,
-  isTyping,
-  useItemShortcuts,
-  usePointedTile,
-} from "@/layout/items/ItemShortcuts";
+import { useItemShortcuts, usePointedTile } from "@/layout/items/ItemShortcuts";
 import { type ItemsMode, ItemsModeSwitch } from "@/layout/items/ItemsModeSwitch";
 import { ItemTooltip } from "@/layout/items/ItemTooltip";
 import { SelectAction, SelectPanel } from "@/layout/items/SelectPanel";
@@ -123,7 +119,7 @@ import { cn } from "@/libs/shadui";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { getScrollBehavior } from "@/utils/dom";
+import { getScrollBehavior, isOverlayOpen, isTyping } from "@/utils/dom";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import type { CardPackReveal } from "@/validators/weightedCache";
 
@@ -260,13 +256,13 @@ export function ItemsWorkspace({
   // A tile that leaves the bag under the pointer cannot say that the pointer left it.
   if (hoveredId && !bagItems.some((ui) => ui.id === hoveredId)) setHoveredId(null);
   const evolutionFeedback = useMutationFeedback();
-  const [isNarrow, setIsNarrow] = useState(false);
   // The pinned gear and the select panel both follow this one answer.
   const [canStick, setCanStick] = useState(false);
   const [packReveal, setPackReveal] = useState<CardPackReveal | null>(null);
   // Read here, where it has settled long before a pack opens.
   const packMotion = useKessenMotion();
   const rootRef = useRef<HTMLDivElement>(null);
+  const isNarrow = useIsNarrow(rootRef);
   // Hover summaries stay inside the Items box, flipping or shifting at its edges.
   const [tooltipBoundary, setTooltipBoundary] = useState<HTMLDivElement | null>(null);
   const attachRoot = useCallback((element: HTMLDivElement | null) => {
@@ -685,16 +681,7 @@ export function ItemsWorkspace({
   // Panels sit beside the figure when there is room, else in a bottom sheet above the
   // layout's own navigation.
   useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root || typeof ResizeObserver === "undefined") return;
-    // Measured before the first paint, so a phone never flashes the wide layout.
-    if (root.clientWidth > 0) setIsNarrow(isNarrowPage(root.clientWidth));
-    setCanStick(holdsSticky(root));
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setIsNarrow(isNarrowPage(entry.contentRect.width));
-    });
-    observer.observe(root);
-    return () => observer.disconnect();
+    if (rootRef.current) setCanStick(holdsSticky(rootRef.current));
   }, []);
 
   /**

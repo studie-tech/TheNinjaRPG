@@ -35,6 +35,8 @@ import {
   formatConjunctionList,
   formatEnumLabel,
   humanizeIdentifier,
+  lowerFirst,
+  upperFirst,
 } from "@/utils/string";
 import { formatExactLength, formatHoursMinutes } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
@@ -59,7 +61,7 @@ export const effectLabel = (type: string) => {
     return `${match[1] === "increase" ? "Increase" : "Decrease"} ${what}`;
   }
   const name = type.replace(/prevent$/, " prevention");
-  return name.charAt(0).toUpperCase() + name.slice(1);
+  return upperFirst(name);
 };
 
 /** Item types that are of no use in battle. */
@@ -112,6 +114,8 @@ export const passiveGearEffects = <
  * rounds it lasts. `stat` and `value` name the same in plain, neutral words: "Damage" and
  * "27 Fire", "Pool cost" and "+60%, 2 rounds". With `use`, effects a weapon or consumable
  * puts on its target are named as the opponent's. What neither says stands in `facts`.
+ * The effects of a jutsu get their numbers and facts here and their words from
+ * `compareJutsuEffects`.
  */
 export const effectRows = (
   effects: ZodAllTags[],
@@ -155,7 +159,7 @@ export const effectRows = (
             `${signed(roundStat(tag.powerPerLevel * scale))}${unit === "%" ? "%" : ""} per level`,
           ]
         : [];
-    const amounts = effectAmounts(tag);
+    const amounts = effectAmounts(tag, use?.locale);
     return {
       key: `${tag.type}-${index}`,
       type: tag.type,
@@ -169,6 +173,7 @@ export const effectRows = (
         ? []
         : [...scope.generalTypes, ...(isDamage ? [] : scope.elements)],
       stat: isOnOpponent ? `Opponent's ${lowerFirst(name)}` : name,
+      amounts,
       value: valueText(scope, power, unit, rounds, amounts, false),
       fullValue: valueText(scope, power, unit, rounds, amounts, true),
       counted: countedText(tag),
@@ -233,7 +238,10 @@ export const effectText = (row: EffectRow, element?: string) => {
 };
 
 /** "scales with your highest general", "for Fire": what an effect follows. */
-const scalesWithText = ({ type, scalesWith }: EffectRow) => {
+export const scalesWithText = ({
+  type,
+  scalesWith,
+}: Pick<EffectRow, "type" | "scalesWith">) => {
   const names = scalesWith.map(scopeName);
   if (names.length === 0) return "";
   // Damage grows with these; other effects are limited to them.
@@ -327,8 +335,7 @@ const describe = (
     const highest =
       generals.includes("Highest") &&
       `${POSSESSIVES[bearer]} highest general is ${change}`;
-    if (highest && stats.length === 0)
-      return highest.charAt(0).toUpperCase() + highest.slice(1);
+    if (highest && stats.length === 0) return upperFirst(highest);
     const named = `${bearer === "you" ? "You have" : `The ${bearer} has`} ${change} ${
       stats.length > 0 ? formatConjunctionList(stats) : "stats"
     }`;
@@ -348,16 +355,23 @@ const describe = (
 };
 
 /** Amounts an effect carries beside its power, which belong to its value. */
-const effectAmounts = (tag: Partial<TagFields> & { type: string }): string[] => {
+const effectAmounts = (
+  tag: Partial<TagFields> & { type: string },
+  locale: string | undefined,
+): string[] => {
   const amounts = [
-    tag.type === "shield" && tag.health && `${tag.health.toLocaleString()} health`,
-    tag.type === "summon" && tag.aiHp && `${tag.aiHp.toLocaleString()} health`,
+    tag.type === "shield" &&
+      tag.health &&
+      `${tag.health.toLocaleString(locale)} health`,
+    tag.type === "summon" && tag.aiHp && `${tag.aiHp.toLocaleString(locale)} health`,
     tag.type === "stun" && tag.apReduction && `\u2212${tag.apReduction} AP`,
     tag.type === "puppet" && tag.apControl && `up to ${tag.apControl} AP`,
     tag.type === "curse" &&
       tag.damageBonusPercent &&
       `+${tag.damageBonusPercent}% damage`,
-    tag.type === "rob" && tag.robPercentage && `${tag.robPercentage}% of the money`,
+    tag.type === "rob" &&
+      tag.robPercentage &&
+      `${tag.robPercentage}% of the ryo carried`,
     tag.type === "diffuse" &&
       tag.delayRounds &&
       `repaid over ${roundsText(tag.delayRounds)}`,
@@ -375,6 +389,9 @@ const effectFacts = (
   // Battles take 0 as not set.
   const residual = tag.residualModifier || 1;
   const isUsed = !use?.itemType || USED_ITEM_TYPES.includes(use.itemType);
+  // A jutsu's sentence names whom and which way, and its notes when each hit deals what,
+  // and its flags what bloodlines do to it.
+  const isJutsu = use?.itemType === "JUTSU";
   const facts = [
     isUsed &&
       tag.target === "SELF" &&
@@ -388,19 +405,24 @@ const effectFacts = (
       !use.preventBattleUsage &&
       `Outside battle it heals ${roundStat(tag.power ?? 0).toLocaleString()}`,
     isDamage &&
+      !isJutsu &&
       !!tag.rounds &&
       residual !== 1 &&
       `Later rounds deal ${roundStat(residual * 100)}%`,
     isDamage &&
+      !isJutsu &&
       tag.allowBloodlineDamageIncrease === false &&
       "Bloodlines do not raise it",
     isDamage &&
+      !isJutsu &&
       tag.allowBloodlineDamageDecrease === false &&
       "Bloodlines do not lower it",
     tag.type === "redirection" &&
+      !isJutsu &&
       (tag.direction === "push" ? "Pushes the target away" : "Pulls the target closer"),
     !!tag.shieldRounds && `Each shield lasts ${roundsText(tag.shieldRounds)}`,
     !!tag.actionsAffected?.length &&
+      !isJutsu &&
       `Only for ${formatConjunctionList(tag.actionsAffected.map(actionName))}`,
     tag.type === "unlockrecipe" &&
       !!tag.itemIds?.length &&
@@ -684,8 +706,8 @@ const withImbuements = (userItem: ComparableUserItem): ComparedItem => {
   return { ...compared, effects: [...compared.effects, ...imbued] };
 };
 
-/** What using an item costs at its level, as battles charge it. */
-const costsAtLevel = (item: ItemCosts, level: number) => {
+/** What using an item or jutsu costs at its level, as battles charge it. */
+export const costsAtLevel = (item: ItemCosts, level: number) => {
   const cost = (base: number, reducePerLevel: number) =>
     roundStat(Math.max(0, base - reducePerLevel * level));
   return {
@@ -857,7 +879,7 @@ const statName = (type: string) => {
   if (!isAdjustment(type)) return effectLabel(type);
   const what = type.replace(/^(increase|decrease)/, "");
   const word = STAT_WORDS[what] ?? EFFECT_WORDS[what] ?? what;
-  return word.charAt(0).toUpperCase() + word.slice(1);
+  return upperFirst(word);
 };
 
 /** Effects that raise or lower a stat, and so show a sign; those with own names do not. */
@@ -866,9 +888,7 @@ const isAdjustment = (type: string) =>
 
 const signed = (value: number) => (value < 0 ? `\u2212${-value}` : `+${value}`);
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-
-const roundsText = (value: number) =>
+export const roundsText = (value: number) =>
   value <= 0 ? "None" : value === 1 ? "1 round" : `${value} rounds`;
 
 const costText = (value: number, suffix = "") =>
@@ -1215,6 +1235,8 @@ export type EffectRow = {
   scalesWith: string[];
   /** The stat it touches, without a direction: "Damage", "Opponent's pool cost". */
   stat: string;
+  /** The amounts it carries beside its power: "500 health", "−40 AP". */
+  amounts: string[];
   /** Its amount and duration in plain words: "27 Fire", "+60%, 2 rounds". */
   value: string;
   /** The same with every name it applies to, where `value` only counts them. */
@@ -1255,12 +1277,15 @@ type ItemCosts = Pick<
 
 /** How an item is used, which decides whose stats its effects touch. */
 type ItemUse = {
+  /** The type of the item, or "JUTSU" for the numbers and facts of a jutsu's effects. */
   itemType?: string;
   target?: string | null;
   /** Bars an item from being used in battle; worn gear and crystals act regardless. */
   preventBattleUsage?: boolean;
   /** The kind of item a crystal can be set in. */
   crystalTargetTypes?: string | null;
+  /** Whose way of writing numbers `amounts` follow; the browser's without one. */
+  locale?: string;
 };
 
 /** Whom an effect stays with, from the item owner's point of view. */
@@ -1633,7 +1658,7 @@ const potencyReach = (tag: Partial<TagFields>) => {
 };
 
 /** "damage and afterburn effects of your Fire jutsu"; "" where potency covers nothing. */
-const potencyScope = (tag: Partial<TagFields>, owner: string) => {
+export const potencyScope = (tag: Partial<TagFields>, owner: string) => {
   const selected = getPotencyTagSelection(tag.affectedTag ?? "none");
   const elements = tag.affectedElements ?? [];
   if (selected.includes("none") && elements.length === 0) return "";

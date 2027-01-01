@@ -1,4 +1,4 @@
-import { HelpCircle, Info, Palette, Star, Zap } from "lucide-react";
+import { HelpCircle, Star, Zap } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -36,7 +36,6 @@ interface ActionItemProps
   userItemId?: string;
   name: string;
   image: string;
-  warning?: string;
   rarity?: ItemRarity;
   type?: "jutsu" | "item" | "basic" | "village" | "asset" | "bloodline";
   effects?: ZodAllTags[];
@@ -49,7 +48,6 @@ interface ActionItemProps
   lastUsedRound?: number;
   durability?: number;
   maxDurability?: number;
-  isReskinned?: boolean;
   assetType?: GameAssetType;
   url?: string;
   actionCostPerc?: number;
@@ -293,7 +291,7 @@ interface ActionOptionProps {
 
 export const ActionOption: React.FC<ActionOptionProps> = (props) => {
   const { item, settings } = props;
-  const { cooldown, image, name, rarity, frames, speed, warning, isReskinned } = item;
+  const { cooldown, image, name, rarity, frames, speed } = item;
 
   // Derived values
   const remainingCooldown = getRemainingCooldown(item, settings.currentRound);
@@ -399,32 +397,6 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         {props.level !== undefined && (
           <div className="absolute bottom-0 left-0 flex h-7 w-7 flex-row items-center justify-center rounded-full border-2 border-red-600 bg-slate-300 font-bold text-base text-black">
             {props.level}
-          </div>
-        )}
-        {/* Warning icon - top right corner */}
-        {warning !== undefined && warning && (
-          <div className="absolute top-0 right-0">
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger>
-                  <Info className="h-7 w-7 cursor-pointer fill-red-600 text-white hover:text-orange-500" />
-                </TooltipTrigger>
-                <TooltipContent>{warning}</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
-        )}
-        {/* Reskin indicator - bottom centre */}
-        {isReskinned && (
-          <div className="absolute right-1/2 bottom-0 translate-x-1/2">
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger>
-                  <Palette className="h-7 w-7 cursor-pointer text-white hover:text-orange-500" />
-                </TooltipTrigger>
-                <TooltipContent>Reskinned</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
           </div>
         )}
         {/* Cooldown pie overlay */}

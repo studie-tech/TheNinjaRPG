@@ -8,6 +8,7 @@ import type { ItemRarity } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
 import { useItemDrag } from "@/hooks/useItemDrag";
 import DurabilityBar from "@/layout/DurabilityBar";
+import { DARK_SURFACE } from "@/layout/items/controls";
 import { ItemArt, rarityLabel } from "@/layout/items/ItemArt";
 import { applyActiveVariant, showsItemLevelBadge } from "@/libs/item";
 import { itemKindWord } from "@/libs/itemStats";
@@ -344,14 +345,6 @@ const subscribeSummary = (listener: () => void) => {
     isShiftHeld = false;
   };
 };
-
-/**
- * The dark surface of hover summaries: the theme's primary colour darkened, with light
- * text, so every styling keeps a warm or cool tone of its own. Browsers without color-mix
- * show the first colour alone.
- */
-export const DARK_SURFACE =
-  "border-white/10 bg-[color-mix(in_oklab,black_70%,hsl(var(--primary)))] text-[#f6ead6]";
 
 /** The favorite star on a top corner of the art. */
 const FAVORITE_STAR =

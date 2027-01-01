@@ -11,8 +11,10 @@ import * as userContext from "@/utils/UserContext";
 const snapshot = { revision: 1, jutsus: new Map() };
 /** The options the selector gives its select mutation. */
 let select: {
+  networkMode?: string;
   onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<unknown>;
 };
+let rename: { networkMode?: string };
 /** The selection's patch of the loaded jutsu lists. */
 let updateLoadoutJutsus: ReturnType<typeof vi.fn>;
 
@@ -29,7 +31,12 @@ beforeEach(() => {
           return {};
         },
       },
-      renameLoadout: { useMutation: () => ({}) },
+      renameLoadout: {
+        useMutation: (options: typeof rename) => {
+          rename = options;
+          return {};
+        },
+      },
     },
   });
   vi.spyOn(userContext, "useUserDataSelector").mockReturnValue({
@@ -85,4 +92,9 @@ it("patches the loaded jutsu lists with the equipment the selection confirmed", 
     snapshot,
   );
   expect(updateLoadoutJutsus).toHaveBeenCalledWith(["a", "c"], snapshot.jutsus);
+});
+
+it("does not hold a selection or a name back until the connection returns", () => {
+  render(<JutsuLoadoutSelector />);
+  expect([select.networkMode, rename.networkMode]).toEqual(["always", "always"]);
 });

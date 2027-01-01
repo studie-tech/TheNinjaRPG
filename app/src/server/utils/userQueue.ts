@@ -29,6 +29,7 @@ import {
   splitIntoStacks,
 } from "@/libs/item";
 import { checkJutsuBloodline, checkJutsuVillage } from "@/libs/jutsuRequirements";
+import type { planJutsuLevels } from "@/libs/jutsuTraining";
 import { getPvpBoost } from "@/libs/pvpExperience";
 import {
   filterQuestTrackersForDbPersist,
@@ -39,7 +40,6 @@ import {
 } from "@/libs/quest";
 import type { AwayTraining } from "@/libs/queue";
 import {
-  getNextQueueSchedule,
   getQueuedJobStart,
   isOrderedSubsequence,
   latestDate,
@@ -397,51 +397,6 @@ export const editTrainingQueue = async <
     message: entries.length ? messages.saved : messages.cleared,
     saved,
   };
-};
-
-/**
- * Price and schedule `count` successive levels of one jutsu, starting at `fromLevel` (the
- * level the first queued entry trains from) and running back to back after
- * `previousFinish`. Each level is priced and timed for the level it will be at.
- */
-export const planJutsuLevels = ({
-  info,
-  user,
-  students,
-  fromLevel,
-  count,
-  previousFinish,
-  now = new Date(),
-}: {
-  info: Jutsu;
-  user: UserData;
-  students: readonly unknown[];
-  fromLevel: number;
-  count: number;
-  previousFinish: Date | null | undefined;
-  now?: Date;
-}) => {
-  const entries: {
-    level: number;
-    reservedRyo: number;
-    durationSeconds: number;
-    startsAt: Date;
-    finishesAt: Date;
-  }[] = [];
-  let cursor = previousFinish;
-  for (let i = 0; i < count; i++) {
-    const level = fromLevel + i;
-    const durationSeconds = Math.ceil(calcJutsuTrainTime(info, level, user) / 1000);
-    const schedule = getNextQueueSchedule(durationSeconds, cursor, now);
-    entries.push({
-      level,
-      reservedRyo: calcJutsuTrainCost(info, level, user, students),
-      durationSeconds,
-      ...schedule,
-    });
-    cursor = schedule.finishesAt;
-  }
-  return entries;
 };
 
 /**
