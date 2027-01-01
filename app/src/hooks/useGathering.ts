@@ -2,12 +2,12 @@ import { getQueryKey } from "@trpc/react-query";
 import { useEffect } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getFieldTimerUpdate } from "@/deltas/gathering";
-import { resetFieldSites, selectFieldSiteEligibility } from "@/hooks/useFieldSiteCache";
+import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
-import { formatFieldCollection } from "@/libs/gathering";
+import { formatFieldCollection, getGatheringRank } from "@/libs/gathering";
 import { showMutationToast } from "@/libs/toast";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -63,8 +63,8 @@ export const useGathering = (sector: number, sites: Sites) => {
   }, [departed, sector, utils]);
   const currentGatheringRank = () => {
     const user = utils.profile.getUser.getData()?.userData;
-    if (user && user.userId === userId)
-      return selectFieldSiteEligibility(user)?.gatheringRank;
+    if (user?.occupation === "GATHERING" && user.userId === userId)
+      return getGatheringRank(user.gatheringExperience);
   };
   const work = api.gathering.work.useMutation({
     onMutate: () => ({ site: source.prepareUpdate(), user: prepareUserUpdate() }),

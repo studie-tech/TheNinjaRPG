@@ -12,29 +12,32 @@ import {
 } from "@/libs/quest/availability";
 import { getSageMasteryDisplayRank } from "@/libs/sageMode";
 import type { UserWithRelations } from "@/routers/profile";
+import { shareUserCache } from "@/utils/userCacheSharing";
 
 /** Track quest requirements at their level and rank thresholds so XP within a tier leaves fields alone. */
 export const selectFieldSiteEligibility = (user: NonNullable<UserWithRelations>) =>
   user.occupation === "GATHERING"
     ? {
-        level: getUnscaledLevel(user),
-        rank: user.rank,
-        villageId: user.villageId,
-        isOutlaw: user.isOutlaw,
-        bloodlineId: user.bloodlineId,
-        sageModeId: user.sageModeId,
-        sageRank: getSageMasteryDisplayRank(
-          user.sageMasteryExperience,
-          !!user.sageModeId,
-        ),
-        medicalRank: calcMedninRank(user),
-        huntingRank: getHuntingRank(user.huntingExperience),
-        gatheringRank: getGatheringRank(user.gatheringExperience),
-        farmingLevel: getFarmingLevel(user.farmingExperience),
-        masteries: MASTERY_REQUIREMENT_FIELDS.map(([, stat]) => ({
-          value: user[stat],
-          rank: getMasteryRank(user, stat),
-        })),
+        thresholds: {
+          level: getUnscaledLevel(user),
+          rank: user.rank,
+          villageId: user.villageId,
+          isOutlaw: user.isOutlaw,
+          bloodlineId: user.bloodlineId,
+          sageModeId: user.sageModeId,
+          sageRank: getSageMasteryDisplayRank(
+            user.sageMasteryExperience,
+            !!user.sageModeId,
+          ),
+          medicalRank: calcMedninRank(user),
+          huntingRank: getHuntingRank(user.huntingExperience),
+          gatheringRank: getGatheringRank(user.gatheringExperience),
+          farmingLevel: getFarmingLevel(user.farmingExperience),
+          masteries: MASTERY_REQUIREMENT_FIELDS.map(([, stat]) => ({
+            value: user[stat],
+            rank: getMasteryRank(user, stat),
+          })),
+        },
         completedQuests: user.completedQuests,
       }
     : undefined;
@@ -51,22 +54,7 @@ export const useFieldSiteEligibility = (
     if (
       user &&
       before &&
-      (user.level !== before.level ||
-        user.rank !== before.rank ||
-        user.villageId !== before.villageId ||
-        user.isOutlaw !== before.isOutlaw ||
-        user.bloodlineId !== before.bloodlineId ||
-        user.sageModeId !== before.sageModeId ||
-        user.sageRank !== before.sageRank ||
-        user.medicalRank !== before.medicalRank ||
-        user.huntingRank !== before.huntingRank ||
-        user.gatheringRank !== before.gatheringRank ||
-        user.farmingLevel !== before.farmingLevel ||
-        user.masteries.some(
-          ({ value, rank }, index) =>
-            value !== before.masteries[index]?.value ||
-            rank !== before.masteries[index]?.rank,
-        ) ||
+      (shareUserCache(before.thresholds, user.thresholds) !== before.thresholds ||
         prerequisitesChanged(before.completedQuests, user.completedQuests))
     )
       void resetFieldSites(utils);
