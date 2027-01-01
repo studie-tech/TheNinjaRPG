@@ -199,7 +199,7 @@ export const showMutationToast = (
     const title = data.title ?? (success ? "Success" : "Error");
     const showHeading = !world || (data.title && !announcement);
     const needsTime = error || data.action || typeof data.message !== "string";
-    toast({
+    const toastId = toast({
       title: showHeading ? title : <span className="sr-only">{title}</span>,
       classNames: data.showTitleOnMobile ? { title: "block!" } : undefined,
       icon:
@@ -211,7 +211,9 @@ export const showMutationToast = (
       duration: data.duration ?? (world && needsTime ? 8000 : undefined),
       id: data.id ?? (success ? undefined : getSessionErrorToastId(data.message)),
       variant: world && error ? "destructive" : (data.variant ?? "default"),
-      action: data.action ?? (world ? undefined : dismissAction(success)),
+      action:
+        data.action ??
+        (world ? undefined : dismissAction(success, () => toast.dismiss(toastId))),
     });
   }
   // Deliver consumed feedback before any caller awaits profile reconciliation.
@@ -261,13 +263,13 @@ export const showRetryToast = (options: {
 };
 
 /** Management layouts acknowledge the outcome with a colored button. */
-const dismissAction = (success: boolean) => {
+const dismissAction = (success: boolean, dismiss: () => void) => {
   const Icon = success ? CheckCircle : XOctagon;
   return (
     <ToastAction
       altText="OK"
       className={success ? "h-5 bg-green-600 md:h-10" : "h-5 bg-red-600 md:h-10"}
-      onClick={() => toast.dismiss()}
+      onClick={dismiss}
     >
       <Icon className="my-4 h-4 w-4 text-white md:h-6 md:w-6" />
     </ToastAction>

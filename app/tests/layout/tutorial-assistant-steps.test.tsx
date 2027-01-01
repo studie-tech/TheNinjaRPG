@@ -827,6 +827,7 @@ describe("step overrides", () => {
       const save = deferred<{ success: boolean }>();
       const advance = deferred<{ success: boolean }>();
       const handlesTransportError: boolean[] = [];
+      const handlesUnstructuredError: boolean[] = [];
       state.saveStep
         .mockReturnValueOnce(save.promise)
         .mockReturnValueOnce(advance.promise);
@@ -839,6 +840,7 @@ describe("step overrides", () => {
             mutationKey: getMutationKey(client.api.profile.updateTutorialStep),
             mutationFn: async (input: { step: number }, { meta }) => {
               handlesTransportError.push(meta?.handlesTransportError === true);
+              handlesUnstructuredError.push(meta?.handlesUnstructuredError === true);
               return {
                 ...(await state.saveStep(input)),
                 userPatch: { tutorialStep: input.step },
@@ -888,6 +890,8 @@ describe("step overrides", () => {
 
       // Player actions keep transport feedback. Both automatic saves stay quiet.
       expect(handlesTransportError).toEqual([!fromForm, true]);
+      // Only the level lesson offers its own recovery for an unreadable response.
+      expect(handlesUnstructuredError).toEqual([false, true]);
 
       // A refusal or a lost response rolls back the advance without a retry loop.
       state.profile = makeProfile(index + 2, settled);
@@ -926,6 +930,7 @@ describe("step overrides", () => {
         fingerprint: TUTORIAL_STEPS_FINGERPRINT,
       });
       expect(handlesTransportError[2]).toBe(true);
+      expect(handlesUnstructuredError[2]).toBe(true);
       await waitFor(() => expect(dismiss).toHaveBeenCalledWith(notice.id));
       fireEvent.click(retry);
       fireEvent(window, new Event("online"));

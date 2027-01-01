@@ -138,6 +138,25 @@ describe("showMutationToast", () => {
     );
   });
 
+  it.each(["level-up", undefined])(
+    "acknowledges only its own notice (id: %s)",
+    (id) => {
+      vi.spyOn(uiToast, "toast").mockRestore();
+      sonnerToast.dismiss();
+      try {
+        actualShowMutationToast({ success: true, message: "Level gained", id });
+        const grant = sonnerToast.getToasts()[0]!;
+        if (!("action" in grant)) throw new Error("Missing level acknowledgement");
+        const retryId = sonnerToast("Retry tutorial save", { duration: Infinity });
+        const action = grant.action as ReactElement<ActionProps>;
+        action.props.onClick();
+        expect(sonnerToast.getToasts().map((notice) => notice.id)).toEqual([retryId]);
+      } finally {
+        sonnerToast.dismiss();
+      }
+    },
+  );
+
   it("reports a failure with a red mark and no stable id of its own", () => {
     actualShowMutationToast({ success: false, message: "Nope" });
     const options = toastCalls()[0]!;

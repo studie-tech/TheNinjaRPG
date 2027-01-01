@@ -518,7 +518,12 @@ export const useTutorialStep = () => {
     context: automaticStepContext,
   } = api.profile.updateTutorialStep.useMutation({
     ...stepOptions,
-    meta: { handlesTransportError: true },
+    meta: {
+      handlesTransportError: true,
+      // Capture the lesson before the optimistic update replaces it. Only a
+      // completed level lesson offers Retry when the response is unreadable.
+      handlesUnstructuredError: staticStep?.advanceOn === "levelUp",
+    },
   });
   const { mutateAsync: saveTutorialStep, isPending } =
     api.profile.updateTutorialStep.useMutation(stepOptions);

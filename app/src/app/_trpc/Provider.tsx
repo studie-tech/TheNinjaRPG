@@ -4,6 +4,7 @@ import { useClerk } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
 import {
   MutationCache,
+  type MutationMeta,
   QueryCache,
   QueryClient,
   QueryClientProvider,
@@ -115,11 +116,7 @@ const TrpcClientProvider = (props: {
         mutations: {
           // A caller's onError replaces this fallback, preserving its recovery UX.
           onError: (error, _variables, _result, context) =>
-            handleTrpcError(
-              error,
-              "mutation",
-              context.meta?.handlesTransportError === true,
-            ),
+            handleTrpcError(error, "mutation", context.meta),
         },
       },
       queryCache: new QueryCache({
@@ -232,7 +229,7 @@ export default TrpcClientProvider;
 const handleTrpcError = (
   error: unknown,
   operation: "query" | "mutation",
-  handlesTransportError = false,
+  meta?: MutationMeta,
 ) => {
   // The page is reloading onto the current bundle; the failure is expected.
   if (isReloadPending()) return;
@@ -273,7 +270,7 @@ const handleTrpcError = (
   // Mutations are never retried: losing the response does not imply a rollback.
   if (error instanceof TRPCClientError && isRetryableTrpcError(error)) {
     // Some mutateAsync callers reconcile the result and report uncertainty in catch.
-    if (handlesTransportError) return;
+    if (meta?.handlesTransportError === true) return;
     showMutationToast({
       success: false,
       message:
@@ -345,6 +342,8 @@ const handleTrpcError = (
       return;
     }
     Sentry.captureException(error, { extra: { message: "TRPC Client Error" } });
+    // Some mutations offer their own retry when no readable server response arrives.
+    if (!error.data && meta?.handlesUnstructuredError === true) return;
     toast({
       variant: "destructive",
       title: trpcErrorCode ?? "Unknown",
