@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { type GlobeQuestGoal, questLocationId } from "@/libs/mapLocations";
 import {
+  type FieldRouteFor,
   fieldPickupResolver,
-  type fieldRoute,
   fieldWalkProximity,
+  resolveFieldWalk,
   stageFieldRoute,
 } from "@/libs/quest/fieldJourney";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -13,36 +14,62 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Track just entry into a meeting or handoff tile. Ordinary steps do not rebuild the party or pins. */
 export function useFieldWalk(
-  routeFor: (map: NormalizedSectorMap) => ReturnType<typeof fieldRoute>,
+  routeFor: FieldRouteFor,
   map: NormalizedSectorMap | null | undefined,
+  hasRoster: boolean,
   goals: GlobeQuestGoal[],
   openQuest: (id: string) => void,
 ) {
   const utils = api.useUtils();
-  const route = useMemo(() => (map ? routeFor(map) : undefined), [map, routeFor]);
   // An optional pickup is local to this attempt. Resume it after opening another screen
   // or reloading, without adding a database write or changing the saved objective graph.
-  const key = route?.pickup ? route.key : undefined;
   const [met, setMet] = useState<ReadonlySet<string>>(() => new Set());
   const hasJoined = useCallback(
     (id: string) => met.has(id) || safeSessionStorageGetItem(`journey:${id}`) === "1",
     [met],
   );
-  const joined = useMemo(() => !!key && hasJoined(key), [key, hasJoined]);
-  const { data: location } = useRequiredUserDataSelector((u) =>
-    route && u.sector === route.sector
-      ? fieldWalkProximity(route, u.longitude, u.latitude, joined)
-      : null,
+  const active = useMemo(
+    () => resolveFieldWalk(map, routeFor, hasRoster, hasJoined),
+    [map, routeFor, hasRoster, hasJoined],
   );
+  const { route, joined, pending } = active;
+  const key = route?.pickup ? route.key : undefined;
+  const { data: position } = useRequiredUserDataSelector((u) => ({
+    location:
+      route && u.sector === route.sector
+        ? fieldWalkProximity(route, u.longitude, u.latitude, joined)
+        : null,
+    passed: pending.find(
+      ({ cell }) =>
+        cell.sector === u.sector && cell.col === u.longitude && cell.row === u.latitude,
+    )?.key,
+  }));
+  const location = position?.location;
   const meet = useCallback(() => {
-    if (!key || location !== "pickup") return;
+    if (!key || joined) return;
     safeSessionStorageSetItem(`journey:${key}`, "1");
     setMet((previous) => new Set(previous).add(key));
-  }, [key, location]);
+  }, [key, joined]);
   const action = location === "pickup" ? route?.journey.via?.action : undefined;
+  // A committed pickup can precede the roster. Confirm only the selected NPC's route.
+  const passed = useRef(new Set<string>());
   useEffect(() => {
-    if (!action) meet();
-  }, [action, meet]);
+    if (position?.passed) passed.current.add(position.passed);
+    if (
+      !route?.journey.via?.action &&
+      (location === "pickup" || (key && passed.current.has(key)))
+    )
+      meet();
+    if (hasRoster || !map) passed.current.clear();
+  }, [
+    position?.passed,
+    key,
+    location,
+    hasRoster,
+    map,
+    route?.journey.via?.action,
+    meet,
+  ]);
   const walk = useMemo(() => {
     const user = utils.profile.getUser.getData()?.userData;
     return route && user && map
@@ -50,8 +77,8 @@ export function useFieldWalk(
       : undefined;
   }, [route, joined, utils, map]);
   const pickupFor = useMemo(
-    () => fieldPickupResolver(map, walk?.automaticPickup, routeFor, hasJoined),
-    [map, walk?.automaticPickup, routeFor, hasJoined],
+    () => fieldPickupResolver(active, routeFor, hasJoined),
+    [active, routeFor, hasJoined],
   );
   const pins = useMemo(() => {
     if (!walk || !route) return goals;

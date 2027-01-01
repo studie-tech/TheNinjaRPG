@@ -146,7 +146,7 @@ import {
 } from "@/libs/quest";
 import { isMapChallenge } from "@/libs/quest/challenge";
 import { encounterJourney } from "@/libs/quest/encounter";
-import { fieldRoute } from "@/libs/quest/fieldJourney";
+import { type FieldRouteFor, fieldRoute } from "@/libs/quest/fieldJourney";
 import { giverPage, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
   isMissionDialogue,
@@ -3284,7 +3284,7 @@ const Sector = (props: SectorProps) => {
               origin,
               user.village?.sector,
               next,
-              travelSnapshot.current.pickupFor(map),
+              travelSnapshot.current.pickupFor(map, cell),
             )
           )
             return false;
@@ -3530,8 +3530,8 @@ const Sector = (props: SectorProps) => {
     !exchange &&
     !storyScene.walking &&
     !guidedSector;
-  const routeFor = useCallback(
-    (map: NormalizedSectorMap) =>
+  const routeFor = useCallback<FieldRouteFor>(
+    (map, onPendingPickup) =>
       showFieldRoute && userQuests && questData
         ? fieldRoute(
             map,
@@ -3540,6 +3540,7 @@ const Sector = (props: SectorProps) => {
             questData,
             data?.overworldAis,
             focusId,
+            onPendingPickup,
           )
         : undefined,
     [showFieldRoute, mapObjectives, userQuests, questData, data?.overworldAis, focusId],
@@ -3554,6 +3555,7 @@ const Sector = (props: SectorProps) => {
   } = useFieldWalk(
     routeFor,
     sector === userSector && sectorMap?.sector === sector ? sectorMap : undefined,
+    !isPlaceholderData && data?.viewer?.sector === sector,
     minimapGoals,
     setLogbookModalQuestId,
   );

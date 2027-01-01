@@ -1111,9 +1111,15 @@ it.each(["stealth", "departure"])(
 
 it("offers a manual resource retry only for a failed active lookup with no usable sites", () => {
   const refetch = vi.fn();
+  const fieldSitesHook = block(
+    "const useFieldSites =",
+    "export const useGathering =",
+    readSource("hooks/useGathering.ts"),
+  );
   const getRetry = (changes: object, exploring = true) =>
     runInScope(
-      `${block("const gathers =", "const { exchange,")}return retryResources;`,
+      `${fieldSitesHook}
+${block("const gathers =", "const { exchange,")}return retryResources;`,
       {
         props: { isActive: true },
         sector: 42,

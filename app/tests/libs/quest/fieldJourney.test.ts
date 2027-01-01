@@ -5,6 +5,7 @@ import { getActiveObjectives, getArrivalQuestTriggers } from "@/libs/quest";
 import {
   fieldRoute,
   fieldWalkProximity,
+  resolveFieldWalk,
   stageFieldRoute,
 } from "@/libs/quest/fieldJourney";
 import { getPublicQuestUser } from "@/libs/quest/projection";
@@ -78,17 +79,19 @@ describe("player-led field journeys", () => {
   it("requires a sprint step only at a pending automatic pickup's walkable tile", () => {
     const route = routeFor({ ...progress, longitude: 4, latitude: 6 });
     if (!route) throw new Error("Missing river route");
-    const start = { x: 4, y: 0 };
     const snapped = { ...route, pickup: { x: 4, y: 2 } };
-    expect(stageFieldRoute(snapped, false, start, map).automaticPickup).toEqual({
-      sector: 1,
-      col: 4,
-      row: 2,
-    });
-    expect(stageFieldRoute(snapped, true, start, map).automaticPickup).toBeUndefined();
+    const pickup = (walk: typeof route, joined: boolean) =>
+      resolveFieldWalk(
+        map,
+        () => walk,
+        true,
+        () => joined,
+      ).automaticPickup;
+    expect(pickup(snapped, false)).toEqual({ sector: 1, col: 4, row: 2 });
+    expect(pickup(snapped, true)).toBeUndefined();
     const via = { ...journey.via, action: "Speak" };
     const manual = { ...route, journey: { ...journey, via } };
-    expect(stageFieldRoute(manual, false, start, map).automaticPickup).toBeUndefined();
+    expect(pickup(manual, false)).toBeUndefined();
   });
   it("does not stage the wrong quest, stale targets, hidden goals or an unavailable NPC", () => {
     expect(routeFor(progress, target, {}, "other")).toBeUndefined();

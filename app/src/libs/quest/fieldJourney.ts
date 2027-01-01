@@ -4,7 +4,7 @@ import type { MapAnchor } from "@/libs/mapAnchors";
 import { activeFieldJourney, fieldDestination } from "@/libs/objectives";
 import { stageResident, waitingSpots } from "@/libs/quest/villageCast";
 import { travelActorKey } from "@/libs/rendering/travelPlacements";
-import type { TravelCell } from "@/libs/sector-map/footing";
+import { sameTravelCell, type TravelCell } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import { findNearestWalkableCoordinate } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -20,6 +20,7 @@ export function fieldRoute(
   trackers: readonly QuestTrackerType[],
   npcs: readonly SectorUser[] = [],
   focus?: string,
+  onPendingPickup?: (key: string, pickup: TravelCell) => void,
 ) {
   for (const goal of goals) {
     const { questId } = goal;
@@ -44,7 +45,25 @@ export function fieldRoute(
             !n.npcMember,
         )
       : undefined;
-    if (placement && !npc) continue;
+    const key = `${history.id}:${history.startedAt?.getTime()}:${goal.id}:${map.sector}`;
+    const via = journey.via;
+    const pickupTile = () =>
+      via && (via.sector ?? map.sector) === map.sector
+        ? findNearestWalkableCoordinate(
+            map,
+            { x: via.longitude, y: via.latitude },
+            null,
+          )
+        : null;
+    if (placement && !npc) {
+      // Only a live roster can locate a bound NPC. Until it arrives, keep the
+      // possible meeting step without placing a speaker or exposing a route.
+      if (onPendingPickup && via && !via.action) {
+        const at = pickupTile();
+        if (at) onPendingPickup(key, { sector: map.sector, col: at.x, row: at.y });
+      }
+      continue;
+    }
     const approach = fieldDestination(goal, tracker, map.sector);
     const stop = npc ?? meeting ?? approach ?? goal;
     const sector = stop.sector;
@@ -58,20 +77,12 @@ export function fieldRoute(
     const destination =
       stop === approach ? findNearestWalkableCoordinate(map, tile, null) : tile;
     if (!destination) continue;
-    const via = journey.via;
-    const pickup =
-      via && (via.sector ?? sector) === sector
-        ? findNearestWalkableCoordinate(
-            map,
-            { x: via.longitude, y: via.latitude },
-            null,
-          )
-        : null;
+    const pickup = pickupTile();
     const anchor: MapAnchor = npc
       ? { kind: "actor", key: travelActorKey(npc) }
       : { kind: "tile", sector, ...destination };
     return {
-      key: `${history.id}:${history.startedAt?.getTime()}:${goal.id}:${sector}`,
+      key,
       logbook: goal.task === "dialog" && !placement && !meeting,
       // Preserve physical landmarks. A plain illustration would sit behind the live waypoint.
       hasProp: !!(
@@ -101,33 +112,46 @@ export function fieldRoute(
   }
 }
 
-const automaticPickup = (
-  route: NonNullable<ReturnType<typeof fieldRoute>>,
-  joined: boolean,
-) => {
-  const { pickup, journey, sector } = route;
-  if (!joined && pickup && !journey.via?.action)
-    return { sector, col: pickup.x, row: pickup.y };
-};
+/** Reserve automatic meeting tiles while an NPC's position is unknown.
+ * Only the roster can turn one of those candidates into the live route. */
+export function resolveFieldWalk(
+  map: NormalizedSectorMap | null | undefined,
+  routeFor: FieldRouteFor,
+  hasRoster: boolean,
+  hasJoined: (key: string) => boolean,
+) {
+  const pending: { key: string; cell: TravelCell }[] = [];
+  const reserve = (key: string, cell: TravelCell) => {
+    if (!hasJoined(key)) pending.push({ key, cell });
+  };
+  const route = map ? routeFor(map, hasRoster ? undefined : reserve) : undefined;
+  const joined = !!route?.pickup && hasJoined(route.key);
+  const automaticPickup =
+    route?.pickup && !joined && !route.journey.via?.action
+      ? { sector: route.sector, col: route.pickup.x, row: route.pickup.y }
+      : undefined;
+  return { sector: map?.sector, route, joined, automaticPickup, pending };
+}
 
 /** A sprint can reach the next map before the profile crosses. Resolve that map's
  * pickup once from loaded objectives without staging companions or changing the live route. */
 export function fieldPickupResolver(
-  current: NormalizedSectorMap | null | undefined,
-  staged: TravelCell | undefined,
-  routeFor: (map: NormalizedSectorMap) => ReturnType<typeof fieldRoute>,
+  active: ReturnType<typeof resolveFieldWalk>,
+  routeFor: FieldRouteFor,
   hasJoined: (key: string) => boolean,
 ) {
   let preview: NormalizedSectorMap | undefined;
-  let pickup: TravelCell | undefined;
-  return (map: NormalizedSectorMap) => {
-    if (map.sector === current?.sector) return staged;
-    if (preview !== map) {
+  let predicted = active;
+  return (map: NormalizedSectorMap, cell: TravelCell) => {
+    if (map.sector !== active.sector && preview !== map) {
       preview = map;
-      const route = routeFor(map);
-      pickup = route?.pickup ? automaticPickup(route, hasJoined(route.key)) : undefined;
+      predicted = resolveFieldWalk(map, routeFor, false, hasJoined);
     }
-    return pickup;
+    const walk = map.sector === active.sector ? active : predicted;
+    return (
+      walk.pending.find((at) => sameTravelCell(at.cell, cell))?.cell ??
+      walk.automaticPickup
+    );
   };
 }
 
@@ -166,8 +190,6 @@ export function stageFieldRoute(
   return {
     anchor,
     guests,
-    // Automatic meetings need a committed position on the snapped pickup tile.
-    automaticPickup: automaticPickup(route, joined),
     label: waiting && journey.via ? journey.via.label : journey.label,
   };
 }
@@ -191,3 +213,8 @@ export function fieldWalkProximity(
     return "handoff";
   return null;
 }
+
+export type FieldRouteFor = (
+  map: NormalizedSectorMap,
+  onPendingPickup?: (key: string, pickup: TravelCell) => void,
+) => ReturnType<typeof fieldRoute>;

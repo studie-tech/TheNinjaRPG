@@ -11,7 +11,12 @@ import {
 import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import { getActiveObjectives } from "@/libs/quest";
-import { fieldPickupResolver, fieldRoute } from "@/libs/quest/fieldJourney";
+import {
+  type FieldRouteFor,
+  fieldPickupResolver,
+  fieldRoute,
+  resolveFieldWalk,
+} from "@/libs/quest/fieldJourney";
 import { createBoundaryVeil } from "@/libs/rendering/world3d/boundaryVeil";
 import {
   createChaseCamera,
@@ -1415,17 +1420,20 @@ it("combines ordinary sprint steps and sends a stop or required arrival immediat
 });
 
 it.each([
-  { accepted: true, joined: true },
-  { accepted: true, joined: false },
-  { accepted: false, joined: false },
+  { accepted: true, joined: true, bound: false },
+  { accepted: true, joined: false, bound: false },
+  { accepted: true, joined: false, bound: true },
+  { accepted: true, joined: true, bound: true },
+  { accepted: false, joined: false, bound: true },
 ])(
   "preserves a pending pickup through a delayed sprint border check %j",
-  ({ accepted, joined }) => {
+  ({ accepted, joined, bound }) => {
     const road = sectorMap(8, 8, () => ({ zone: "road" }));
     const preview = { ...road, sector: 2 };
     const goal = {
       id: "scouts",
-      task: "move_to_location",
+      task: bound ? "dialog" : "move_to_location",
+      overworldPlacementId: bound ? "scout" : undefined,
       sector: 2,
       longitude: 4,
       latitude: 6,
@@ -1439,17 +1447,27 @@ it.each([
       [{ id: "bridge", goals: [{ id: goal.id, done: false }] }],
     );
     const goals = getActiveObjectives(user, "map");
-    const routeFor = vi.fn((map: typeof road) =>
-      fieldRoute(map, goals, user.userQuests, user.questData ?? []),
-    );
-    const pickupFor = fieldPickupResolver(road, undefined, routeFor, () => joined);
+    const resolve: FieldRouteFor = (map, pending) =>
+      fieldRoute(
+        map,
+        goals,
+        user.userQuests,
+        user.questData ?? [],
+        [],
+        undefined,
+        pending,
+      );
+    if (bound) expect(resolve(preview)).toBeUndefined();
+    const routeFor = vi.fn(resolve);
+    const active = resolveFieldWalk(road, resolve, true, () => joined);
+    const pickupFor = fieldPickupResolver(active, routeFor, () => joined);
     const onStep = vi.fn();
     const walker = createSectorWalker(
       {
         onStep,
         canBatchStep: (cell, origin, next) => {
           const map = cell.sector === 1 ? road : preview;
-          return canBatchTravelTile(map, cell, origin, 1, next, pickupFor(map));
+          return canBatchTravelTile(map, cell, origin, 1, next, pickupFor(map, cell));
         },
       },
       vi.fn(),
@@ -1481,7 +1499,7 @@ it.each([
     expect(onStep.mock.calls[0]![0]).toMatchObject({ sector: 2, row: 0 });
     expect(walker.point()).toMatchObject({ sector: 2, row: 4 });
     expect(routeFor).toHaveBeenCalledTimes(1);
-    expect(routeFor).toHaveBeenCalledWith(preview);
+    expect(routeFor.mock.calls[0]?.[0]).toBe(preview);
     walker.stop();
     walker.update(
       accepted ? { ...start, sector: 2, row: 0, routeTarget } : start,
