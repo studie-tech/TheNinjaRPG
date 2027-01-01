@@ -72,6 +72,22 @@ it("moves a bubble at rest out of the way of what comes to stand under it", () =
   expect(bubble.dataset.speechSide).not.toBe("above");
 });
 
+it("only tracks speakers and obstacles while placing bubbles", () => {
+  const anchors = createMapAnchors();
+  const lines = [line("a", "lemu")];
+  const avoid = [{ anchor: { kind: "objective" } }] as const;
+  const bubbles = <MapSpeech anchors={anchors} lines={lines} avoid={avoid} />;
+  const view = render(bubbles);
+  expect(anchors.wanted().size).toBe(2);
+  view.rerender(<MapSpeech anchors={anchors} lines={lines} avoid={avoid} subtitles />);
+  expect(view.getByText("lemu speaks")).toBeTruthy();
+  expect(anchors.wanted().size).toBe(0);
+  view.rerender(bubbles);
+  expect(anchors.wanted().size).toBe(2);
+  view.rerender(<MapSpeech anchors={anchors} lines={[]} avoid={avoid} />);
+  expect(anchors.wanted().size).toBe(0);
+});
+
 it("announces each character's line and drops the ones that end", () => {
   const anchors = createMapAnchors();
   const lines = [line("a", "lemu"), line("b", "pup", { tone: "shout" })];

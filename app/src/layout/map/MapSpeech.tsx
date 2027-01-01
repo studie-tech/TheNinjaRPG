@@ -50,8 +50,9 @@ export const MapSpeech = ({
   const placed = useRef(new Map<string, SpeechRect>());
   const [replacers] = useState(() => new Map<string, () => void>());
   const layerId = useId();
-  const avoidKey = JSON.stringify(avoid);
+  const avoidKey = subtitles || !lines.length ? undefined : JSON.stringify(avoid);
   useEffect(() => {
+    if (!avoidKey) return;
     const rects = avoided.current;
     const cleanups = (JSON.parse(avoidKey) as SpeechAvoid[]).map((subject, index) => {
       const id = `${layerId}avoid${index}`;

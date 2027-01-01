@@ -104,7 +104,8 @@ export const planStoryScene = (info: {
   clearApproach?: (tile: Tile) => boolean;
   ridge?: Tile;
 }): StoryScene | undefined => {
-  const { kind, player, isOpen, isCovered, startAt, previousLemu, clearFooting } = info;
+  const { kind, player, isOpen, isCovered, startAt, previousLemu } = info;
+  const clearFooting = info.clearFooting && oncePerTile(info.clearFooting);
   const key = (tile: Tile) => getSectorTileKey(tile.x, tile.y);
   const distance = (a: Tile, b: Tile) => oddQHexDistance(a.x, a.y, b.x, b.y);
   const still = (tile: Tile): NpcWalk => ({
@@ -353,7 +354,8 @@ export const planStoryMeeting = (info: {
   isCovered: (tile: Tile) => boolean;
   startAt: number;
 }): StoryScene | undefined => {
-  const { cast, player, isOpen, isCovered, startAt } = info;
+  const { cast, player, isOpen, startAt } = info;
+  const isCovered = oncePerTile(info.isCovered);
   const key = (tile: Tile) => getSectorTileKey(tile.x, tile.y);
   const candidates = info.beside
     ? getNeighborCoordinates(info.beside).filter(
@@ -405,6 +407,19 @@ export const planStoryMeeting = (info: {
     marker,
     smokeAt: 0,
     endsAt: 0,
+  };
+};
+
+/** Paths and cast members share scenery probes only within the same scene plan. */
+const oncePerTile = (probe: (tile: Tile) => boolean) => {
+  const results = new Map<string, boolean>();
+  return (tile: Tile) => {
+    const key = getSectorTileKey(tile.x, tile.y);
+    const cached = results.get(key);
+    if (cached !== undefined) return cached;
+    const result = probe(tile);
+    results.set(key, result);
+    return result;
   };
 };
 

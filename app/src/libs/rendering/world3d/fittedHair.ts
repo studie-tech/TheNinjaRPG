@@ -489,11 +489,9 @@ export const bindHairContact = (
   hair.customDepthMaterial = depth;
   hair.customDistanceMaterial = distance;
   for (const material of [hair.material, depth, distance]) {
-    if (material !== hair.material) {
-      configureFittedSkinning(material);
-      const key = material.customProgramCacheKey();
-      material.customProgramCacheKey = () => `${key}/hair-contact`;
-    }
+    if (material !== hair.material) configureFittedSkinning(material);
+    const key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => `${key}/hair-contact`;
     const prepare = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
       prepare.call(material, shader, renderer);

@@ -9,6 +9,7 @@ import {
   SkinnedMesh,
   Vector3,
 } from "three";
+import { configureFittedSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import {
   acquireFittedHair,
   bindHairContact,
@@ -104,6 +105,7 @@ it("rests soft locks above a moving support plane in the visible, shadow and pic
   );
   const dye = new MeshBasicMaterial({ vertexColors: true });
   const hair = new SkinnedMesh(geometry, createFittedHairMaterial(dye));
+  const plain = createFittedHairMaterial(dye);
   expect(hair.material.vertexColors).toBe(true);
   expect(hair.material.color).not.toBe(dye.color);
   dye.dispose();
@@ -111,10 +113,15 @@ it("rests soft locks above a moving support plane in the visible, shadow and pic
   hair.add(bone);
   hair.bind(new Skeleton([bone]));
   const binding = bindHairContact(hair);
+  configureFittedSkinning(hair.material);
+  configureFittedSkinning(plain);
   const height = (i: number) => hair.getVertexPosition(i, new Vector3()).y;
   const release = vi.fn();
   const uniforms = [];
   try {
+    expect(hair.material.customProgramCacheKey()).not.toBe(
+      plain.customProgramCacheKey(),
+    );
     expect(height(0)).toBeCloseTo(-0.1);
     for (const material of [
       hair.material,
@@ -139,10 +146,8 @@ it("rests soft locks above a moving support plane in the visible, shadow and pic
       expect(shader.fragmentShader.includes("reflectedLight.directDiffuse")).toBe(
         material === hair.material,
       );
-      if (material !== hair.material) {
-        expect(shader.vertexShader).toContain("skinWeight.w > 0.0 ? getBoneMatrix");
-        expect(material.customProgramCacheKey()).toContain("/hair-contact");
-      }
+      expect(shader.vertexShader).toContain("skinWeight.w > 0.0 ? getBoneMatrix");
+      expect(material.customProgramCacheKey()).toContain("/hair-contact");
       expect(shader.vertexShader).toContain("uniform float hairFloor;");
       expect(shader.vertexShader.indexOf("float gap")).toBeGreaterThan(
         shader.vertexShader.indexOf("<skinning_vertex>"),
@@ -179,6 +184,7 @@ it("rests soft locks above a moving support plane in the visible, shadow and pic
     expect(height(0)).toBeCloseTo(-0.1);
   } finally {
     binding.dispose();
+    plain.dispose();
     hair.material.dispose();
     hair.skeleton.dispose();
     geometry.dispose();

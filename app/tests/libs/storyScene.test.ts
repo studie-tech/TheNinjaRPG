@@ -79,8 +79,13 @@ describe("planStoryScene", () => {
   it("keeps the marked walk clear even when the nearest row beside Lemu is covered", () => {
     const start = { x: 10, y: 7 };
     const probes: string[] = [];
+    const footing: string[] = [];
     const scene = staged("greeting", {
       player: start,
+      clearFooting: (tile) => {
+        footing.push(`${tile.x},${tile.y}`);
+        return true;
+      },
       isCovered: (tile) => {
         probes.push(`${tile.x},${tile.y}`);
         return distance(start, tile) === 2 && tile.y >= start.y;
@@ -88,6 +93,8 @@ describe("planStoryScene", () => {
     });
     const lemu = standingOf(scene, "lemu");
     expect(scene.marker.y).toBeLessThan(start.y);
+    expect(footing.length).toBeGreaterThan(0);
+    expect(new Set(footing).size).toBe(footing.length);
     expect(new Set(probes).size).toBe(probes.length);
     expect(distance(scene.marker, start)).toBe(2);
     expect(distance(lemu, start)).toBe(3);
@@ -327,9 +334,14 @@ describe("planStoryMeeting", () => {
     expect(scene.lines.map((line) => line.role)).toEqual(["proctor"]);
   });
 
-  it("stands where no scenery covers them, nearer or farther if need be", () => {
+  it("checks each tile once for the whole cast and keeps both figures clear", () => {
     const isCovered = (tile: Tile) => distance(tile, player) === 2;
-    const scene = meet(isCovered);
+    const probes: string[] = [];
+    const scene = meet((tile) => {
+      probes.push(`${tile.x},${tile.y}`);
+      return isCovered(tile);
+    });
+    expect(new Set(probes).size).toBe(probes.length);
     if (!scene) throw new Error("expected a scene");
     expect(isCovered(standingOf(scene, "proctor"))).toBe(false);
     expect(isCovered(standingOf(scene, "clone"))).toBe(false);
