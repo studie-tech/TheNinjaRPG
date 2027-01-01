@@ -53,7 +53,7 @@ const SliderField: React.FC<SliderFieldProps> = (props) => {
         .join(" ");
 
   return (
-    <div className="m-1">
+    <div className="m-1 min-w-0">
       <label htmlFor={props.id} className="block font-medium">
         {props.label ? `${props.label}.` : ""}
         {selectedLabel ? ` ${selectedLabel}` : ""}
@@ -107,7 +107,7 @@ export const UncontrolledSliderField: React.FC<UncontrolledSliderFieldProps> = (
   props,
 ) => {
   return (
-    <div>
+    <div className="min-w-0">
       {props.label && (
         <label htmlFor={props.id} className="block font-medium">
           {props.label}
