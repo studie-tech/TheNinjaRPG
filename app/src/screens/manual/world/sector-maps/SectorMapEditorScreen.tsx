@@ -42,6 +42,7 @@ import {
   MAP_SECTOR_ID_MIN,
   SECTOR_MAP_VERSION,
 } from "@/drizzle/constants";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import ContentBox from "@/layout/ContentBox";
@@ -345,21 +346,29 @@ function Workspace({
         : { past: past.slice(0, -1), map: next, future: [map, ...future] },
     );
   };
+  const blocksShortcut = (event: KeyboardEvent) =>
+    !!confirm ||
+    (event.target instanceof Element &&
+      !!event.target.closest("input,textarea,select,[contenteditable]")) ||
+    // The editor can be inside a dialog. Only layers above it own the keyboard.
+    Array.from(
+      document.querySelectorAll(
+        ":is([role=dialog],[role=alertdialog],[role=listbox],[role=menu])[data-state=open]",
+      ),
+    ).some((layer) => !layer.contains(element));
+  useEscapeKey((event) => {
+    if (blocksShortcut(event)) return false;
+    choose("inspect");
+    return true;
+  }, !!moving);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (
-        confirm ||
-        (event.target instanceof HTMLElement &&
-          event.target.closest(
-            "input,textarea,select,[contenteditable],[role=dialog] input",
-          ))
-      )
-        return;
-      if (event.key === "Escape" && moving) {
-        event.preventDefault();
-        choose("inspect");
-      }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "z" &&
+        !event.defaultPrevented &&
+        !blocksShortcut(event)
+      ) {
         event.preventDefault();
         step(event.shiftKey);
       }
