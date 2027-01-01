@@ -33,6 +33,7 @@ import {
   TUTORIAL_FIGHT_CLAIM_ID,
 } from "@/libs/tutorial";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { useRequiredUserDataSelector, userBattleAtom } from "@/utils/UserContext";
 
 interface CombatResultScreenProps {
@@ -51,12 +52,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const router = useRouter();
   const utils = api.useUtils();
   const [returningTo, setReturningTo] = useState<string>();
-  const isReturningToMap = returningTo === "/travel";
-  const isReturningFromTutorial = !!returningTo && !isReturningToMap;
+  const isWorldCentric = useActiveLayout() === "sector";
   const [isClaiming, setIsClaiming] = useState(false);
   const isReturnDisabled = !!returningTo || isClaiming;
   const returnLockRef = useRef(false);
-  // A result screen that offered a claim still returns to the profile after it is claimed,
+  // Management keeps the profile destination after a claim,
   // even once the tutorial moves on to a lesson with no page of its own.
   const hadFightClaimRef = useRef(false);
   const battle = battleRef.current;
@@ -129,6 +129,28 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !!result &&
     sendsToHospital(battleRef.current, result.curHealth);
 
+  // Keep the destination and caption together. Only the generic exit closes the
+  // world dialog, leaving the instructor and other battle-specific routes intact.
+  const primary = returnToPost
+    ? { href: "/travel", label: "Return to instructor" }
+    : isLesson
+      ? { href: "/academy", label: "Return to Academy" }
+      : isPyramid
+        ? { href: "/combat", label: "Continue Pyramid" }
+        : toHospital
+          ? {
+              href: "/hospital",
+              label: isTutorialFight ? "Continue" : "Return to Hospital",
+            }
+          : isWorldCentric
+            ? { href: "/travel", label: "Close" }
+            : {
+                href: "/profile",
+                label: isTutorialFight ? "Continue" : "Return to Profile",
+              };
+  const closeToWorld = primary.href === "/travel" && !returnToPost;
+  const isReturning = returningTo === primary.href;
+
   const handleBattleReturn = async (
     event: React.MouseEvent<HTMLAnchorElement>,
     destination: string,
@@ -179,6 +201,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
       !userData.battleId &&
       (!toHospital || userData.status === "HOSPITALIZED")
     ) {
+      if (closeToWorld && userData.status === "HOSPITALIZED") {
+        event.preventDefault();
+        router.replace("/hospital", { scroll: false });
+        return;
+      }
       if (toMap) {
         resumeLesson(userData.userQuests);
         return;
@@ -206,7 +233,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
         return;
       }
       if (toMap && profile) resumeLesson(profile.userQuests);
-      router.push(toMap ? destination : resolveReturnPage(profile));
+      if (closeToWorld)
+        router.replace(profile?.status === "HOSPITALIZED" ? "/hospital" : destination, {
+          scroll: false,
+        });
+      else router.push(toMap ? destination : resolveReturnPage(profile));
     } catch {
       showMutationToast({
         success: false,
@@ -258,20 +289,22 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
         <div
           className={cn(
             "grid gap-2 pt-3",
-            showPvpMap ? "grid-cols-2" : "sm:grid-cols-2 [&>:only-child]:sm:col-span-2",
+            showPvpMap && !closeToWorld
+              ? "grid-cols-2"
+              : "sm:grid-cols-2 [&>:only-child]:sm:col-span-2",
           )}
         >
           {fightClaim && (
             <TutorialFightClaim
               {...fightClaim}
-              disabled={isReturningFromTutorial}
+              disabled={isReturning}
               onPendingChange={setIsClaiming}
             />
           )}
           <Button
             asChild
             id="return"
-            // Beside a reward to claim, Continue steps back; it is the call to action
+            // Beside a reward to claim, the exit steps back; it is the call to action
             // once the reward is in hand.
             variant={fightClaim ? "outline" : undefined}
             size={isTutorialFight ? "xl" : undefined}
@@ -284,19 +317,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             )}
           >
             <Link
-              href={
-                returnToPost
-                  ? "/travel"
-                  : isLesson
-                    ? "/academy"
-                    : isPyramid
-                      ? "/combat"
-                      : toHospital
-                        ? "/hospital"
-                        : "/profile"
-              }
+              href={primary.href}
+              replace={closeToWorld}
+              scroll={closeToWorld ? false : undefined}
               aria-disabled={isReturnDisabled || undefined}
-              aria-busy={isReturningFromTutorial || undefined}
+              aria-busy={isReturning || undefined}
               tabIndex={isReturnDisabled ? -1 : undefined}
               onClick={(event) => {
                 if (isReturnDisabled) {
@@ -304,23 +329,10 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                   return;
                 }
                 if (isPyramid) setBattleState(undefined);
-                void handleBattleReturn(
-                  event,
-                  returnToPost ? "/travel" : toHospital ? "/hospital" : "/profile",
-                );
+                void handleBattleReturn(event, primary.href);
               }}
             >
-              {isReturningFromTutorial
-                ? "Returning..."
-                : returnToPost
-                  ? "Return to instructor"
-                  : isLesson
-                    ? "Return to Academy"
-                    : isPyramid
-                      ? "Continue Pyramid"
-                      : isTutorialFight
-                        ? "Continue"
-                        : `Return to ${toHospital ? "Hospital" : "Profile"}`}
+              {isReturning ? "Returning..." : primary.label}
             </Link>
           </Button>
           {showShrineAgain && (
@@ -344,7 +356,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               <Link href="/dungeon">Return to party</Link>
             </Button>
           )}
-          {(showQuestMap || showPvpMap) && (
+          {!closeToWorld && (showQuestMap || showPvpMap) && (
             <Button
               asChild
               id="toTravel"
@@ -357,7 +369,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               <Link
                 href="/travel"
                 aria-disabled={isReturnDisabled || undefined}
-                aria-busy={isReturningToMap || undefined}
+                aria-busy={returningTo === "/travel" || undefined}
                 tabIndex={isReturnDisabled ? -1 : undefined}
                 onClick={(event) => {
                   if (isReturnDisabled) {

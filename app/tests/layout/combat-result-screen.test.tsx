@@ -9,6 +9,7 @@ import { getSpotlightPanel } from "@/layout/tutorial/Spotlight";
 import type { CombatResult, ReturnedBattle } from "@/libs/combat/types";
 import { STARTER_QUEST_OBJECTIVES, TUTORIAL_FIGHT_CLAIM_ID } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import * as LayoutContext from "@/utils/LayoutContext";
 import { mockUserContextValue } from "../setup/userContext";
 
 // Assistant suites install a synthetic lesson; this screen needs the authored reward step.
@@ -161,6 +162,41 @@ describe("the result screen of a tutorial fight", () => {
     );
     fireEvent.click(view.getByRole("link", { name: "Continue" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
+  });
+
+  it.each([
+    ["AWAKE", "/travel"],
+    ["HOSPITALIZED", "/hospital"],
+  ])("closes a world result after settling a %s character", async (status, href) => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const replace = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
+      push,
+      replace,
+    } as never);
+    mockTutorialUser({ status: "BATTLE", battleId: "intercept" });
+    fetchUser.mockResolvedValue({ userData: { status } });
+    const view = renderResultScreen();
+    const close = view.getByRole("link", { name: "Close" });
+    expect(close.getAttribute("href")).toBe("/travel");
+    fireEvent.click(close);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(href, { scroll: false }));
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("offers a single way back to the world after an ordinary quest fight", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const view = renderResultScreen({
+      battle: {
+        ...guidedBattle,
+        extraState: { ...guidedBattle.extraState, tutorialGuided: false },
+      },
+      currentStep: undefined,
+    });
+    expect(view.getByRole("link", { name: "Close" }).getAttribute("href")).toBe(
+      "/travel",
+    );
+    expect(view.queryByRole("link", { name: "To Map" })).toBeNull();
   });
 
   it("settles a quest battle before returning to the map", async () => {

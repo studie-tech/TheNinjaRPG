@@ -30,6 +30,7 @@ import * as combatSettings from "@/layout/UserCombatSettings";
 import { resolveHotkeys } from "@/libs/combat/hotkeys";
 import type { BattleState } from "@/libs/combat/types";
 import * as toast from "@/libs/toast";
+import * as LayoutContext from "@/utils/LayoutContext";
 import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
@@ -671,6 +672,13 @@ it("mounts the physical battlefield without requesting the sprite catalog", asyn
   await act(async () => respond({ battle, result: null } as unknown as Response));
   await view.findByText("Active battle physical");
   expect(fetchSceneCatalog).not.toHaveBeenCalled();
+});
+
+it("closes a missing world battle back to the sector", async () => {
+  vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+  const { view } = mount("settled", async () => empty);
+  const close = await view.findByRole("link", { name: "Close" });
+  expect(close.getAttribute("href")).toBe("/travel");
 });
 
 it("recovers a settled battle missing behind a cached character ID", async () => {

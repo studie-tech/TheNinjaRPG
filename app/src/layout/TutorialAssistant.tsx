@@ -1855,13 +1855,6 @@ const PlayerTutorialAssistant: React.FC<
           // The real control under the hole takes the press.
           <Spotlight
             box={highlight}
-            dim={
-              !(
-                isWorldCentric &&
-                pathname === "/combat" &&
-                highlight.elementId.startsWith("tutorial-combat-action-")
-              )
-            }
             scene={highlight.scene}
             marks={marks}
             ping={showPointer}
@@ -2046,7 +2039,7 @@ const PlayerTutorialAssistant: React.FC<
  * hand pointer and placement as the main tutorial, with the step supplied by the scene
  * that registered it. Its target is only revealed, never centred, so a game table stays
  * in view around it, and taps fall through the ring to the real control. A blocking
- * step dims the whole page behind the dock and waits for an answer in its footer.
+ * step waits for an answer in the footer and dims the page in management mode.
  */
 const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) => {
   const pathname = usePublicPathname();
@@ -2101,12 +2094,9 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
               data-battle-focus-layer
               data-guided-lesson-block=""
               aria-hidden="true"
-              className={cn(
-                "fixed inset-0 z-[60]",
-                marks.length === 0 && "bg-black/55",
-              )}
+              className="fixed inset-0 z-[60]"
             >
-              {marks.length > 0 ? <SpotlightMarks marks={marks} /> : null}
+              <SpotlightMarks marks={marks} />
             </div>,
             document.body,
           )

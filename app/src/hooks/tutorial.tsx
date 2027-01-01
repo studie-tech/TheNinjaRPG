@@ -341,7 +341,9 @@ export const useTutorialStep = () => {
       // Until the result is on screen, the lesson tells of the fight and names no button.
       action: isResultHeld
         ? undefined
-        : (afterFight?.action ?? "Tap the highlighted button."),
+        : isWorldCentric && afterFight
+          ? "Tap Close to return to the world."
+          : (afterFight?.action ?? "Tap the highlighted button."),
       elementIds: isResultHeld
         ? []
         : claimAction

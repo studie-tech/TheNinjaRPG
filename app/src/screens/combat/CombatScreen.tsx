@@ -71,6 +71,7 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import {
   combatActionIdAtom,
   combatHeldResultAtom,
@@ -86,6 +87,7 @@ import type { StatSchemaType } from "@/validators/combat";
 export function CombatScreen() {
   // State
   const router = useRouter();
+  const isWorldCentric = useActiveLayout() === "sector";
   const [actionId, setActionId] = useAtom(combatActionIdAtom);
   const config = useCombatPreferences();
   const [battleState, setBattleState] = useState<BattleState | undefined>(undefined);
@@ -1090,6 +1092,10 @@ export function CombatScreen() {
         <Button asChild id="return" className="mt-3">
           {releasedRaid ? (
             <Link href="/globalanbuhq">View raids</Link>
+          ) : isWorldCentric ? (
+            <Link href="/travel" replace scroll={false}>
+              Close
+            </Link>
           ) : (
             <Link href="/profile">Continue to Profile</Link>
           )}

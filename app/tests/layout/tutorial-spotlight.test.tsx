@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import * as image from "@/layout/Image";
+import { DockHighlight } from "@/layout/tutorial/DockHighlight";
 import {
   clipToHostedPage,
   focusSpotlightControl,
@@ -14,6 +15,7 @@ import {
   Spotlight,
   SpotlightPointer,
 } from "@/layout/tutorial/Spotlight";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
 const originalElementsFromPoint = Object.getOwnPropertyDescriptor(
@@ -120,6 +122,22 @@ describe("tutorial spotlight", () => {
     const tab = document.querySelector("[data-spotlight-keep].border-dashed span");
     expect(tab?.textContent).toBe(mark.label);
     expect(tab?.classList.contains("sr-only")).toBe(true);
+  });
+
+  it("keeps the world and dock highlights without dimming the scene", () => {
+    stubHits(() => [document.body]);
+    render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <Spotlight box={box} pointer={false} shape="hex" />
+        <DockHighlight active>Quests</DockHighlight>
+      </LayoutContextProvider>,
+    );
+    expect(document.querySelector("[data-spotlight-keep] polygon")).toBeTruthy();
+    expect(document.querySelector("[data-tutorial-dock-highlight]")).toBeTruthy();
+    expect(document.querySelector("[data-tutorial-spotlight] mask")).toBeNull();
+    expect(
+      document.querySelector('[data-tutorial-spotlight] [class*="bg-black"]'),
+    ).toBeNull();
   });
 
   it("rings a map tile's hex and cuts the same hex from the dimmed page", () => {

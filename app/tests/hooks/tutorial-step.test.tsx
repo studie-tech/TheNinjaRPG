@@ -345,6 +345,19 @@ describe("useTutorialStep after a fight", () => {
     expect(profile?.elementIds?.[0]).toBe("tutorial-objective-claim");
   });
 
+  it("points at Close after claiming a world battle reward", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    tutorialStep = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-assign-notice",
+    );
+    pathname = "/combat";
+    const { result } = renderHook(() => useTutorialStep());
+    expect(result.current.currentStep?.action).toBe(
+      "Tap Close to return to the world.",
+    );
+    expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+  });
+
   it("guides the player to Continue on the result screen after claiming the first win's reward", () => {
     tutorialStep = TUTORIAL_STEPS.findIndex(
       (step) => step.id === "combat-assign-notice",

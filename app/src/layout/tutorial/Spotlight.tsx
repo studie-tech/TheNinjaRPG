@@ -22,10 +22,11 @@ import {
   type TutorialScreenBox,
 } from "@/libs/tutorial";
 import { getScrollBehavior } from "@/utils/dom";
+import { useActiveLayout } from "@/utils/LayoutContext";
 
 /**
- * The tutorial's spotlight over the viewport: the page dims around one control, an amber
- * ring marks it and a hand points at it. The layer lets every tap through except where
+ * An amber ring and hand point at a control. Management also dims its surroundings.
+ * The layer lets every tap through except where
  * `children` (placed inside the ring) take them, so the real control under the hole
  * receives the press. Around a control standing alone in the lit element, as an answer in
  * its box or a Claim in its row, the rest of the element presses it too. A control inside a
@@ -275,6 +276,11 @@ export const SpotlightDim = ({
   extra?: SpotlightBox[];
 }) => {
   const maskId = useId();
+  // World lessons keep the scenery and HUD visible around their rings and pointers.
+  const layout = useActiveLayout();
+  if (layout === "sector") return null;
+  if (!box && !scene && !extra.length)
+    return <div className="pointer-events-none absolute inset-0 bg-black/55" />;
   return (
     <svg
       className="pointer-events-none absolute inset-0 h-full w-full"
