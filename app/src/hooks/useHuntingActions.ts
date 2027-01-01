@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterInputs } from "@/app/_trpc/client";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
@@ -23,7 +23,7 @@ export function useHuntingActions(onStarted?: () => void, sector?: number) {
   /** Keep expected rejections beside the action and refetch authoritative state after success. */
   const refresh = async (
     result: UserDeltaResponse,
-    _variables: unknown,
+    input: RouterInputs["hunting"]["accept"] | RouterInputs["hunting"]["sessionAction"],
     revision: number | undefined,
   ) => {
     showActionReadinessToast(result);
@@ -42,7 +42,11 @@ export function useHuntingActions(onStarted?: () => void, sector?: number) {
       await Promise.all([
         utils.hunting.getBoard.invalidate(),
         utils.hunting.getSession.invalidate(),
-        refreshTrails(),
+        // Accepting or finishing a hunt changes eligibility in every sector.
+        // Reset discards in-flight reads and refetches only the observed map.
+        "action" in input && input.action === "prepare"
+          ? refreshTrails()
+          : utils.hunting.getTrails.reset(),
       ]);
     else if (sector !== undefined) await refreshTrails();
   };

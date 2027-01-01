@@ -1,7 +1,13 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
+import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
+import { useHuntingActions } from "@/hooks/useHuntingActions";
 import { type LocalHunt, useHuntTrails } from "@/hooks/useHuntTrails";
+import { deferred } from "../setup/deferred";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 afterEach(() => {
@@ -49,4 +55,91 @@ it("allows retry after an empty trail list fails to refresh when cooldown expire
   data.trails.push({ session: null } as LocalHunt);
   hook.rerender(true);
   expect(hook.result.current.retry).toBeUndefined();
+});
+
+it("hides other sectors on acceptance and restores them on finish without remounting travel", async () => {
+  mockUserContextValue({ timeDiff: 0 });
+  vi.spyOn(navigation, "useRouter").mockReturnValue({} as never);
+  Object.assign(vi.spyOn(client, "api" as never), {
+    hunting: testApi.hunting,
+    profile: testApi.profile,
+    useUtils: testApi.useUtils,
+  });
+  const cache = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const key = (sector: number) =>
+    getQueryKey(testApi.hunting.getTrails, { sector }, "query");
+  const pending = deferred();
+  const late = cache
+    .fetchQuery({
+      queryKey: key(334),
+      queryFn: async () => {
+        await pending.promise;
+        return { trails: [{ sector: 334 }] };
+      },
+    })
+    .catch(() => undefined);
+  const reads: number[] = [];
+  let hunting = false;
+  const trpc = fakeTrpcClient((path, input) => {
+    if (path === "hunting.getTrails") {
+      const { sector } = input as { sector: number };
+      reads.push(sector);
+      const trails = hunting && sector !== 337 ? [] : [{ sector }];
+      return { trails, cooldowns: [], serverTime: new Date() };
+    }
+    if (path !== "hunting.accept" && path !== "hunting.sessionAction")
+      throw Error(path);
+    hunting = path === "hunting.accept";
+    return { success: true, message: "OK" };
+  });
+  const view = renderHook(
+    (sector: number) => ({
+      ...useHuntingActions(undefined, sector),
+      ...useHuntTrails(sector, true, undefined, vi.fn()),
+    }),
+    {
+      initialProps: 336,
+      wrapper: ({ children }) => (
+        <TrpcTestProviders client={trpc} queryClient={cache}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    },
+  );
+  const visit = async (sector: number, visible = true) => {
+    view.rerender(sector);
+    await waitFor(() =>
+      expect(view.result.current.trails?.map((t) => t.sector)).toEqual(
+        visible ? [sector] : [],
+      ),
+    );
+  };
+  await visit(336);
+  await visit(337);
+  await act(async () => {
+    await view.result.current.accept.mutateAsync({
+      habitatId: "forest",
+      contractId: "ferret",
+      version: null,
+    });
+  });
+  pending.resolve();
+  await late;
+  expect(cache.getQueryData(key(334))).toBeUndefined();
+  expect(reads).toEqual([336, 337, 337]);
+  await visit(336, false);
+  await visit(337);
+  await act(async () => {
+    await view.result.current.action.mutateAsync({
+      action: "finish",
+      id: "hunt",
+      version: 1,
+    });
+  });
+  expect(reads).toEqual([336, 337, 337, 336, 337]);
+  await visit(336);
+  view.unmount();
+  cache.clear();
 });

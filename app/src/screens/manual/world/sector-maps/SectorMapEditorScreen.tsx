@@ -294,6 +294,9 @@ function Workspace({
       utils.worldMap.getPackedSectorWindow.invalidate(),
       utils.worldMap.getPackedSectorEntries.invalidate(),
       utils.worldMap.encounterPosts.invalidate(),
+      // Field claims include the published map ID, even when their tiles stay put.
+      utils.gathering.sources.reset({ sector }),
+      utils.hunting.getTrails.reset({ sector }),
     ]);
   const save = api.worldMap.saveSectorMap.useMutation({
     onMutate: prepareUserUpdate,
