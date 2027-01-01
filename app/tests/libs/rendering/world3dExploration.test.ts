@@ -1284,29 +1284,41 @@ it("includes the stride on the frame when the previous reply frees the queue", (
   expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 3]);
 });
 
-it("keeps a required sprint arrival while the preceding step is in flight", () => {
-  const onStep = vi.fn();
-  const walker = createSectorWalker(
-    { onStep, canBatchStep: (cell) => cell.row !== 2 },
-    vi.fn(),
-  );
-  walker.key("w");
-  walker.key("shift");
-  const pending = {
-    ...snapshot,
-    row: 1,
-    routeTarget: { sector: 1, x: 4, y: 1 },
-  };
-  for (let frame = 1; frame <= 24; frame++) {
-    const marker = onStep.mock.calls.length
-      ? { ...pending, travelling: true }
-      : { ...snapshot, row: 0 };
-    walker.update(marker, frame * 16, 0.016, 0);
-  }
-  expect(onStep).toHaveBeenCalledTimes(1);
-  walker.update(pending, 400, 0.016, 0);
-  expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 2]);
-});
+it.each([
+  { sector: 1, expected: [1, 2] },
+  { sector: 2, expected: [1, 3] },
+])(
+  "keeps a pending sprint pickup only in its sector while the previous step is in flight %j",
+  ({ sector, expected }) => {
+    const road = sectorMap(8, 8, () => ({ zone: "road" }));
+    const pickup = { sector, col: 4, row: 2 };
+    const onStep = vi.fn();
+    const walker = createSectorWalker(
+      {
+        onStep,
+        canBatchStep: (cell, origin, next) =>
+          canBatchTravelTile(road, cell, origin, 1, next, pickup),
+      },
+      vi.fn(),
+    );
+    walker.key("w");
+    walker.key("shift");
+    const pending = {
+      ...snapshot,
+      row: 1,
+      routeTarget: { sector: 1, x: 4, y: 1 },
+    };
+    for (let frame = 1; frame <= 24; frame++) {
+      const marker = onStep.mock.calls.length
+        ? { ...pending, travelling: true }
+        : { ...snapshot, row: 0 };
+      walker.update(marker, frame * 16, 0.016, 0);
+    }
+    expect(onStep).toHaveBeenCalledTimes(1);
+    walker.update(pending, 400, 0.016, 0);
+    expect(onStep.mock.calls.map(([p]) => p.row)).toEqual(expected);
+  },
+);
 
 it.each([
   { home: 1, expected: [1, 7] },

@@ -3277,7 +3277,14 @@ const Sector = (props: SectorProps) => {
             !map ||
             isAutoAttackActive(travelSnapshot.current.autoAttackMode, user, sector) ||
             buildingEntryRef.current ||
-            !canBatchTravelTile(map, cell, origin, user.village?.sector, next)
+            !canBatchTravelTile(
+              map,
+              cell,
+              origin,
+              user.village?.sector,
+              next,
+              travelSnapshot.current.automaticPickup,
+            )
           )
             return false;
           const { shouldCheckQuest, dialogQuestIds } = getArrivalQuestTriggers(user, {
@@ -3618,6 +3625,7 @@ const Sector = (props: SectorProps) => {
     walkArea,
     dialogueActive: dialogueActive || !!exchange || storyScene.showingChase,
     resources: fieldSites,
+    automaticPickup: fieldWalk?.automaticPickup,
     pickup: pickup && {
       key: questLocationId(pickup.questId, pickup.objectiveId),
       start: Date.parse(pickup.started),

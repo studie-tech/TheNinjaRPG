@@ -1,12 +1,15 @@
 import { describe, expect, it } from "bun:test";
+import { createHexGrid } from "@/libs/hexgrid";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
-import { getActiveObjectives } from "@/libs/quest";
+import { getActiveObjectives, getArrivalQuestTriggers } from "@/libs/quest";
 import {
   fieldRoute,
   fieldWalkProximity,
   stageFieldRoute,
 } from "@/libs/quest/fieldJourney";
+import { getPublicQuestUser } from "@/libs/quest/projection";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
+import { travelActorPlacements } from "@/libs/rendering/travelPlacements";
 import { QuestTracker } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 import { sectorMap } from "../../setup/sectorMap";
@@ -71,6 +74,21 @@ describe("player-led field journeys", () => {
     );
     expect(walking.guests?.[0]?.npcWalk?.lead?.destination).toEqual({ x: 0, y: 4 });
     expect(walking.guests?.[1]?.npcWalk?.follow).toBeDefined();
+  });
+  it("requires a sprint step only at a pending automatic pickup's walkable tile", () => {
+    const route = routeFor({ ...progress, longitude: 4, latitude: 6 });
+    if (!route) throw new Error("Missing river route");
+    const start = { x: 4, y: 0 };
+    const snapped = { ...route, pickup: { x: 4, y: 2 } };
+    expect(stageFieldRoute(snapped, false, start, map).automaticPickup).toEqual({
+      sector: 1,
+      col: 4,
+      row: 2,
+    });
+    expect(stageFieldRoute(snapped, true, start, map).automaticPickup).toBeUndefined();
+    const via = { ...journey.via, action: "Speak" };
+    const manual = { ...route, journey: { ...journey, via } };
+    expect(stageFieldRoute(manual, false, start, map).automaticPickup).toBeUndefined();
   });
   it("does not stage the wrong quest, stale targets, hidden goals or an unavailable NPC", () => {
     expect(routeFor(progress, target, {}, "other")).toBeUndefined();
@@ -208,6 +226,7 @@ describe("player-led field journeys", () => {
     const question = {
       id: "river",
       task: "dialog",
+      image: "river.webp",
       journey: { ...journey, destination: { sector: 1, longitude: 4, latitude: 6 } },
     };
     expect(routeFor(progress, question)?.anchor).toEqual({
@@ -216,12 +235,28 @@ describe("player-led field journeys", () => {
       x: 4,
       y: 6,
     });
-    const user = trackerUser(
-      [trackerQuest("bridge", [question])],
-      [{ id: "bridge", goals: [progress] }],
-      { tutorialOn: false },
+    const user = getPublicQuestUser(
+      trackerUser(
+        [trackerQuest("bridge", [question])],
+        [{ id: "bridge", goals: [progress] }],
+        { tutorialOn: false },
+      ),
     );
     expect(getGlobeQuestGoals(user)[0]?.tile).toEqual({ col: 4, row: 6 });
+    expect(getArrivalQuestTriggers(user, progress)).toEqual({
+      shouldCheckQuest: false,
+      dialogQuestIds: [],
+    });
+    const { actors } = travelActorPlacements({
+      viewer: user,
+      grid: createHexGrid(40, map.width, map.height, { x: 0, y: 0 }),
+      users: [],
+      sector: map.sector,
+      bracketFilter: null,
+      showUsers: true,
+      unmarkedObjectiveIds: new Set(),
+    });
+    expect(actors).toEqual([]);
   });
 });
 

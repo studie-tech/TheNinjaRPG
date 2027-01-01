@@ -135,6 +135,11 @@ export function stageFieldRoute(
   return {
     anchor,
     guests,
+    // Automatic meetings need a committed position on the snapped pickup tile.
+    automaticPickup:
+      waiting && !journey.via?.action
+        ? { sector, col: waiting.x, row: waiting.y }
+        : undefined,
     label: waiting && journey.via ? journey.via.label : journey.label,
   };
 }

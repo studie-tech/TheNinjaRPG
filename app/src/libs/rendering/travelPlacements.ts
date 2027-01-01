@@ -143,8 +143,9 @@ export const travelActorPlacements = (
         continue;
       const key = questLocationId(objective.questId, objective.id);
       if (snapshot.unmarkedObjectiveIds.has(key)) continue;
-      // Logbook letters inherit the previous tile, but have no speaker on it.
+      // A walking handoff or a logbook letter has no speaker on the inherited tile.
       if (objective.task === "dialog" && !objective.overworldPlacementId) {
+        if (objective.journey?.destination) continue;
         const owner = snapshot.viewer.userQuests.find(
           (q) => q.questId === objective.questId,
         );

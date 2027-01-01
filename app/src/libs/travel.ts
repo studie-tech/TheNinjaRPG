@@ -7,7 +7,11 @@ import { actionStatusMessage } from "@/libs/actionReadiness";
 import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { isQuestComplete } from "@/libs/objectives";
-import type { FootingEvent, TravelCell } from "@/libs/sector-map/footing";
+import {
+  type FootingEvent,
+  sameTravelCell,
+  type TravelCell,
+} from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import {
   chebyshevDistance,
@@ -313,9 +317,11 @@ export const canBatchTravelTile = (
   origin: TravelCell,
   homeSector: number | undefined,
   next?: TravelCell,
+  automaticPickup?: TravelCell,
 ) => {
   const { col, row } = cell;
   if (
+    (automaticPickup && sameTravelCell(cell, automaticPickup)) ||
     cell.sector !== origin.sector ||
     (origin.col !== col && (col === 0 || col === map.width - 1)) ||
     (origin.row !== row && (row === 0 || row === map.height - 1))
