@@ -142,7 +142,13 @@ export interface TutorialStepConfig {
    * `claimAction`, a step that claims a quest reward offers that claim on the result
    * screen itself, and `claimAction` is what Lemu says while it is there to tap.
    */
-  afterFight?: { description: string; action: string; claimAction?: string };
+  afterFight?: {
+    description: string;
+    action: string;
+    claimAction?: string;
+    /** A local conversation on returning to the field, before regular guidance resumes. */
+    returnScene?: TutorialMapScene;
+  };
   /** Set on the way to a step: where the next move leads, for a player who cannot find it. */
   wayHref?: string;
   requiresGameMenu?: boolean;
@@ -217,7 +223,8 @@ export interface TutorialStepConfig {
  */
 export type TutorialMapScene = {
   cast: readonly StoryRole[];
-  offers: "answer" | "claim" | "fight" | "walk";
+  offers: "answer" | "claim" | "fight" | "walk" | "continue";
+  reply?: string;
   /**
    * What the speaker says: their own words, or the lesson's or the quest objective's, which
    * the lesson then leaves out.
@@ -257,7 +264,7 @@ const sceneAnswers = {
 const bondkeeperElder = { name: "Bondkeeper elder", image: IMG_BONDKEEPER_ELDER };
 export const BONDKEEPER_SIGNAL = {
   speaker: bondkeeperElder,
-  description: "Our hounds yelp twice for help.",
+  description: "Our hounds yelp twice when they want you to follow.",
 };
 // The trip's confirmation and arrival timer, ahead of the controls that lead to them.
 const globalTravelElements = [
@@ -353,7 +360,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "arrival",
     title: "Welcome to Horizon",
     description:
-      "Welcome to Horizon! I’m <b>Lemu</b>, your instructor. Walk with me. I want to show you something.",
+      "Welcome to Horizon! I’m <b>Lemu</b>, your instructor. I’ll show you the way to the Academy. Stay close.",
     action: "Tap the marked ground to walk over to me.",
     ...mapSceneTarget,
     page: "/travel",
@@ -365,12 +372,12 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "arrival",
     title: "A violet flash",
     description:
-      "That hunter is a masked courier! Break his smoke double so we can follow the pup.",
+      "The courier left a smoke double to block us. I’ll cover you. Take it down!",
     action: "Tap the smoke double to attack it.",
     // The double on the map is the answer; the dock's own button helps a stuck player.
     teachOnPage: true,
     sceneLead: {
-      description: "That flash on the ridge… Stay close!",
+      description: "Watch out! Something’s chasing that pup!",
       action: "Get ready! When the smoke double appears, tap it to attack.",
     },
     ...mapSceneTarget,
@@ -447,8 +454,13 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     // the way to it should the claim not be ready there yet.
     afterFight: {
       description:
-        "You held your ground. The courier got away, but we have a trail. Your quest <b>reward</b> is extra XP.",
+        "You held your ground. The courier got away. I’ll send a scout after the pup. Your quest <b>reward</b> is extra XP.",
       claimAction: "Tap Claim to collect your reward.",
+      returnScene: {
+        cast: ["lemu"],
+        offers: "claim",
+        says: "That was a smoke double. You earned this for breaking it.",
+      },
       action: "Continue to your logbook to claim it.",
     },
     // The profile tells the beat again beside the Claim.
@@ -476,6 +488,12 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     afterFight: {
       description: "Your new experience is ready to put into your stats.",
       action: "Tap Continue.",
+      returnScene: {
+        cast: ["lemu"],
+        offers: "continue",
+        says: "You held your ground. Did you hear those two yelps? I’ll send a scout after the pup while we get you ready.",
+        reply: "Where do I start?",
+      },
     },
     description:
       "That fight taught you something. Experience goes into the stats you choose, and new experience always shows up here.",
@@ -517,7 +535,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "To the academy",
     wayLead:
-      "The masked one will be back, and we'll make sure you're ready. Your training begins at the academy, here in Horizon.",
+      "Let’s finish our walk to the <b>Academy</b>. I’ll show you how to train while the scout follows the trail.",
     description:
       "Every building in Horizon has its use. Yours today is the <b>academy</b>.",
     action: "Tap Academy.",
@@ -797,7 +815,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "mission",
     title: "A real mission",
     wayLead: "A scout just ran into the <b>academy</b>. Someone has seen the pup!",
-    description: "You heard him. Take the mission, and we're off.",
+    description: "The scout found the pup. Take the mission and we’ll go after him.",
     action: "Accept the mission in the Academy Trials.",
     elementIds: ["tutorial-dialog-options", starterLogbookEntry],
     teachOnPage: true,
@@ -856,7 +874,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     objectiveId: STARTER_QUEST_OBJECTIVES.pup,
     fightOpening: {
       title: "The masked one",
-      lead: "That's the masked one from the ridge, and the pup is cornered behind them. Whoever sent this courier, they won't get it. Drive them off!",
+      lead: "That’s the courier we saw in Horizon, and the pup is cornered behind them. Whoever sent this courier, they won't get it. Drive them off!",
     },
     onCombatWin: "mission-claim-pup",
     onCombatLoss: "mission-travel-to-pup",

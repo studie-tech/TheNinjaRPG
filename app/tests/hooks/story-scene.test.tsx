@@ -115,11 +115,31 @@ it("holds the welcome until the player chooses to walk and releases the camera f
   expect(trail?.[0]).toEqual(startTile);
   expect(trail?.length).toBeGreaterThan(1);
   expect(view.result.current.follow).toEqual(trail?.at(-1));
+  const walk = castOf(view)[0]?.npcWalk;
+  if (!walk) throw new Error("Missing walk");
+  expect(walk.stepMs).toBeGreaterThan(1500);
+  expect(view.result.current.guideArrivesAt).toBe(
+    now + (walk.tiles.length - 1) * walk.stepMs,
+  );
   pass(60_000);
   expect(view.result.current.walking).toBe("Follow Lemu");
   expect(view.result.current.exchange).toBeUndefined();
   expect(view.result.current.closeUp).toBeUndefined();
   expect(start).not.toHaveBeenCalled();
+});
+
+it("releases the camera for the XP lesson when the student answers Lemu", async () => {
+  const step = TUTORIAL_STEPS.find((step) => step.id === "combat-assign-notice");
+  if (!step) throw new Error("Missing lesson");
+  const view = await stage({ ...step, mapScene: step.afterFight?.returnScene }, true);
+  const exchange = view.result.current.exchange;
+  if (!exchange) throw new Error("Missing debrief");
+  expect(String(exchange.line)).toContain("held your ground");
+  const menu = render(exchange.replies);
+  fireEvent.click(menu.getByRole("button", { name: "Where do I start?" }));
+  expect(view.result.current.exchange).toBeUndefined();
+  expect(view.result.current.closeUp).toBeUndefined();
+  expect(view.result.current.walking).toBeUndefined();
 });
 
 it("shows the double during the warning and waits for the player's challenge", async () => {

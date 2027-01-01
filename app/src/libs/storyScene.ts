@@ -99,6 +99,8 @@ export const planStoryScene = (info: {
   isCovered: (tile: Tile) => boolean;
   startAt: number;
   previousLemu?: Tile;
+  /** A service entrance gives the opening walk and the interception a heading. */
+  destination?: Tile;
   /** A ground-level scene needs a clear path between the figures. */
   clearFooting?: (tile: Tile) => boolean;
   clearApproach?: (tile: Tile) => boolean;
@@ -170,18 +172,31 @@ export const planStoryScene = (info: {
     until = Number.POSITIVE_INFINITY,
   ): StoryLine => ({ id, role, from, until });
 
+  // Score progress in ground space. Hex distance alone ties routes which veer
+  // off the road and routes heading directly for the building.
+  const goal = info.destination;
+  const towards = (at: Tile) =>
+    goal
+      ? Math.hypot(
+          (at.x - goal.x) * Math.sqrt(0.75),
+          at.y - goal.y + ((at.x & 1) - (goal.x & 1)) / 2,
+        )
+      : 0;
   if (kind === "greeting") {
     // Choose the landing and Lemu together. A clear speaker can have only covered
     // approaches. Probe each tile just once, even when several pairs share it.
     const landings = new Map(
       tiles
         .filter((tile) => distance(tile, player) === 2)
-        .map((tile) => [key(tile), standing(tile)]),
+        .map((tile) => [key(tile), goal ? towards(tile) * 6 : standing(tile)]),
     );
     let pair: { lemu: Tile; marker: Tile; cost: number } | undefined;
     for (const lemu of tiles) {
       if (distance(lemu, player) !== 3) continue;
-      const speaker = standing(lemu) + (info.clearApproach?.(lemu) === false ? 80 : 0);
+      const speaker =
+        (goal
+          ? towards(lemu) * 10 + (clearFooting?.(lemu) === false ? 100 : 0)
+          : standing(lemu)) + (info.clearApproach?.(lemu) === false ? 80 : 0);
       for (const marker of getNeighborCoordinates(lemu)) {
         const landing = landings.get(key(marker));
         if (landing === undefined) continue;
@@ -209,12 +224,16 @@ export const planStoryScene = (info: {
     };
   }
 
-  // The double stands two tiles away, to the east if it can: between player and ridge.
+  // Intercept the walk two tiles ahead. An unstaged encounter favours the east.
   const candidates = tiles.filter((tile) => distance(tile, player) === 2);
   const lane =
     kind === "ambush" && clearFooting
       ? crossingLane(
-          candidates,
+          candidates.sort((a, b) =>
+            goal
+              ? towards(a) - towards(b)
+              : Math.abs(a.y - player.y) - Math.abs(b.y - player.y),
+          ),
           player,
           previousLemu,
           (at) => isOpen(at) && clearFooting(at),
@@ -446,9 +465,7 @@ const crossingLane = (
     return tiles;
   };
   // Look across the direction of travel so the runners pass in silhouette.
-  for (const centre of candidates.sort(
-    (a, b) => Math.abs(a.y - player.y) - Math.abs(b.y - player.y),
-  )) {
+  for (const centre of candidates) {
     if (!available(centre)) continue;
     for (const [a, b] of [
       [0, 1],

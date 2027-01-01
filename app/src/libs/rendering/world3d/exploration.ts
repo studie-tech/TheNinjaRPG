@@ -206,6 +206,7 @@ export const createSectorWalker = (
         | "row"
         | "enabled"
         | "thirdPerson"
+        | "walkingWithGuide"
         | "walkArea"
         | "travelling"
         | "nav"
@@ -310,7 +311,12 @@ export const createSectorWalker = (
       const length = Math.hypot(dx, dz);
       // The first frame after idle establishes the clock. Keep the input for a timed stride.
       if (delta === 0 && length > 0 && !crossing) return true;
-      const pace = !retreat && (goal || keys.has("shift")) ? sprintSpeed : walkSpeed;
+      const pace =
+        !retreat && (keys.has("shift") || (goal && !snapshot.walkingWithGuide))
+          ? sprintSpeed
+          : snapshot.walkingWithGuide
+            ? 1.85
+            : walkSpeed;
       const stride = pace * delta;
       const scale = length ? stride / Math.max(goal ? stride : 1, length) : 0;
       // Lose momentum before pushing off in the opposite direction. A tap still

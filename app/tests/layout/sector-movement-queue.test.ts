@@ -103,6 +103,7 @@ const setup = (follow?: { x: number; y: number }) => {
     refreshMovementPosition: vi.fn(),
     continueMovement: vi.fn(),
     completeTutorialAction: vi.fn(),
+    setMetGuide: vi.fn(),
     healTargetUser: null,
     buildStepPayload: vi.fn((from, dest, sector) => ({ from, dest, sector })),
     move: vi.fn(),
@@ -196,15 +197,17 @@ const setup = (follow?: { x: number; y: number }) => {
   };
 };
 
-it("credits a guided walk only on a confirmed arrival beside the guide", async () => {
+it("schedules the ambush only on a confirmed arrival beside the guide", async () => {
   const { controller, scope } = setup({ x: 10, y: 5 });
   const data = { sector: 1, longitude: 10, latitude: 6 };
   await controller.onSettled({ success: false });
   await controller.onSettled({ success: true, data: { ...data, sector: 2 } });
   await controller.onSettled({ success: true, data: { ...data, latitude: 7 } });
   expect(scope.completeTutorialAction).not.toHaveBeenCalled();
+  expect(scope.setMetGuide).toHaveBeenLastCalledWith(undefined);
   await controller.onSettled({ success: true, data });
-  expect(scope.completeTutorialAction).toHaveBeenCalledWith("sectorWalk");
+  expect(scope.setMetGuide).toHaveBeenLastCalledWith({ x: 10, y: 5 });
+  expect(scope.completeTutorialAction).not.toHaveBeenCalled();
 });
 
 it("keeps a late NPC prompt pending until movement settles and allows another visit", async () => {

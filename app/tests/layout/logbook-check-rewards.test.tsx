@@ -75,6 +75,25 @@ it("moves a dialog lesson on once the server accepts the answer", async () => {
   expect(completeTutorialAction).toHaveBeenCalledWith("questDialog");
 });
 
+it("keeps other notices when Lemu delivers the victory line in person", async () => {
+  const receipt = vi
+    .spyOn(toast, "showRewardToast")
+    .mockImplementation(() => undefined as never);
+  spies.push(receipt);
+  renderHook(() => logbook.useCheckRewards());
+  await onSuccess?.(
+    {
+      success: true,
+      notifications: ["The smoke clears.", "Inventory full."],
+      userQuest: { quest: { name: "Trials" } },
+      rewards: { reward_experience: 500 },
+    },
+    { questId: "trials" },
+    { ...context, quests: { spoken: "The smoke clears." } },
+  );
+  expect(receipt.mock.calls[0]?.[0]).toEqual(["Inventory full."]);
+});
+
 it("reports an accepted retry as a hint without celebrating a victory", async () => {
   spies.push(
     vi.spyOn(toast, "showRewardToast").mockImplementation(() => undefined as never),

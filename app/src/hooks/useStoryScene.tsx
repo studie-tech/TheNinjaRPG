@@ -97,6 +97,8 @@ const OPENING_KINDS: Record<string, Exclude<StorySceneKind, "meeting">> = {
 export const useStoryScene = (info: {
   userId?: string;
   step: TutorialStepConfig | undefined;
+  /** Published entrance of the school Lemu is leading the player to. */
+  academy?: { longitude: number; latitude: number };
   /** A live World Centric scene can hold the speaker for the player's reply. */
   isWorldCentric?: boolean;
   /** A Trials scene follows the attempt even when lessons are off. */
@@ -120,8 +122,12 @@ export const useStoryScene = (info: {
     info.step ?? (trials && TUTORIAL_STEPS.find((entry) => entry.id === trials.id));
   const guided = !!info.step;
   const stepId = step?.id;
+  const opening = stepId ? OPENING_KINDS[stepId] : undefined;
   const offer = useStoryOffer(step?.mapScene && step);
   const { map, sector, userId } = info;
+  const academy = info.isWorldCentric && opening ? info.academy : undefined;
+  const schoolX = academy?.longitude;
+  const schoolY = academy?.latitude;
   const report = trials?.report;
   const officer = useMemo(
     () =>
@@ -134,7 +140,6 @@ export const useStoryScene = (info: {
     (stepId === "exam-claim" && (!offer?.claim || (!guided && !captain)))
       ? undefined
       : step?.mapScene;
-  const opening = stepId ? OPENING_KINDS[stepId] : undefined;
   const kind: StorySceneKind | undefined = trials?.ridge
     ? "ridge"
     : (opening ?? (mapScene && "meeting"));
@@ -242,6 +247,10 @@ export const useStoryScene = (info: {
             ...ground,
             kind: repeat ? "standoff" : kind,
             previousLemu: lemuRef.current,
+            destination:
+              schoolX !== undefined && schoolY !== undefined
+                ? { x: schoolX, y: schoolY }
+                : undefined,
             clearApproach: infoRef.current.isWorldCentric
               ? (at) => scenery.clearApproach(sector, player, at)
               : undefined,
@@ -278,7 +287,7 @@ export const useStoryScene = (info: {
       timers.forEach(clearTimeout);
       setPlaying(false);
     };
-  }, [kind, sceneKey, isStageable, map, sector, scenery, setPlaying]);
+  }, [kind, sceneKey, isStageable, map, sector, scenery, setPlaying, schoolX, schoolY]);
 
   // Each line stands for its own stretch of the scene.
   const setSpokenStep = useSetAtom(spokenStepAtom);
@@ -407,6 +416,7 @@ export const useStoryScene = (info: {
   const [departure, depart] = useState<{ plan: StoryScene; at: number }>();
   const departed = scene && departure?.plan === scene.plan ? departure : undefined;
   const { isWorldCentric } = info;
+  const dismissed = departed && mapScene?.offers === "continue";
   const walkMarker = trials?.examMarker;
   // The proctor waits while the player prepares. Keep doors and navigation
   // available and let the highlighted clone take the challenge on the map.
@@ -414,7 +424,12 @@ export const useStoryScene = (info: {
   const exchange = (() => {
     if (!guided || !scene || !step || !isWorldCentric || departed) return;
     const { plan } = scene;
-    if (plan.kind === "greeting" || plan.kind === "ridge" || walkMarker) {
+    if (
+      plan.kind === "greeting" ||
+      plan.kind === "ridge" ||
+      walkMarker ||
+      mapScene?.offers === "continue"
+    ) {
       const rescue = plan.kind === "ridge";
       if (!rescue && !lastLine) return;
       return {
@@ -422,7 +437,9 @@ export const useStoryScene = (info: {
           ? "The missing pup"
           : walkMarker
             ? "Genin exam"
-            : "Horizon · Ninja Academy",
+            : mapScene?.offers === "continue"
+              ? "After the ambush"
+              : "Horizon · Village gate",
         name: rescue ? "Cornered on the ridge" : lastLine?.speaker,
         line: rescue
           ? "The courier blocks your path. Get between them and the pup."
@@ -438,7 +455,7 @@ export const useStoryScene = (info: {
               ? "I’ll reach the pup"
               : walkMarker
                 ? "I’m ready"
-                : "I’ll follow you"}
+                : (mapScene?.reply ?? "I’ll follow you")}
           </button>
         ),
       };
@@ -446,8 +463,8 @@ export const useStoryScene = (info: {
     if (!lastLine || canPrepare) return;
     if (canAttack)
       return {
-        title: "A violet flash",
-        name: `${lastLine.speaker}, beside you`,
+        title: "Smoke double",
+        name: `${lastLine.speaker}, at your side`,
         line: lastLine.text,
         replies: (
           <button
@@ -481,7 +498,8 @@ export const useStoryScene = (info: {
     ? storyRoleKey("pup")
     : holdShot && canAttack
       ? storyRoleKey(foe)
-      : (!guided || !!isWorldCentric) &&
+      : !dismissed &&
+          (!guided || !!isWorldCentric) &&
           speaking?.kind === "actor" &&
           (holdShot ||
             (!guided && spoken.includes("challenge")) ||
@@ -522,7 +540,8 @@ export const useStoryScene = (info: {
       lemu.npcWalk = {
         tiles: departed ? lead : lead.slice(0, 1),
         startAt: departed?.at ?? scene.startAt,
-        stepMs: 650,
+        // A hex spans 3.46 m. A brisk walking pace keeps the planted walk clip.
+        stepMs: 2100,
       };
     return actors;
   }, [scene, lead, departed, sector]);
@@ -611,6 +630,10 @@ export const useStoryScene = (info: {
     exchange,
     crossing: scene?.plan.crossing,
     follow,
+    guideArrivesAt:
+      departed && lead && guide?.[0]?.npcWalk
+        ? departed.at + (lead.length - 1) * guide[0].npcWalk.stepMs
+        : undefined,
     waypoint: lead
       ? actorAnchor("lemu")
       : walkMarker
@@ -619,7 +642,7 @@ export const useStoryScene = (info: {
           ? { kind: "actor" as const, key: storyRoleKey("pup"), height: 0.65 }
           : marker,
     walking:
-      guided && isWorldCentric && departed
+      guided && isWorldCentric && departed && !dismissed
         ? lead
           ? "Follow Lemu"
           : walkMarker
@@ -628,7 +651,9 @@ export const useStoryScene = (info: {
         : undefined,
     // A walking instruction heard in the close-up would cover the waypoint.
     lines:
-      isWorldCentric && guided && (scene?.plan.kind === "greeting" || walkMarker)
+      isWorldCentric &&
+      guided &&
+      (scene?.plan.kind === "greeting" || walkMarker || mapScene?.offers === "continue")
         ? []
         : lines,
     closeUp: speakerKey && speakerKey === closeUp?.key ? closeUp : undefined,
@@ -699,7 +724,7 @@ export const useStoryScene = (info: {
     cameraFocus:
       departed && destination
         ? { kind: "tile" as const, sector, ...destination }
-        : guided && !walkMarker && !canPrepare
+        : guided && !dismissed && !walkMarker && !canPrepare
           ? isWorldCentric && scene?.plan.kind === "ambush"
             ? (target ?? marker)
             : (target ?? (departed ? marker : speaking))

@@ -12,7 +12,7 @@
 }
 /* The guide replaces lesson panels while the player walks. Keep the stick live. */
 .sector-game:has([data-guided-walk]) :is(.sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-travel-actions]),
-body:has([data-mission-scene], [data-guided-walk]) > :is([data-activity-dock], [data-tutorial-spotlight]),
+body:has([data-mission-scene], [data-guided-walk], [data-guided-result]) > :is([data-activity-dock], [data-tutorial-spotlight]),
 .sector-game:has([data-mission-scene]) :is(.sector-header:not([data-guided-tutorial]), .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-sector-touch-controls]),
 [data-map-root]:has([data-mission-scene]) :is(.mission-prompt, [data-map-hud="navigation"], [data-travel-minimap], [data-sector-touch-controls]) {
   visibility: hidden;

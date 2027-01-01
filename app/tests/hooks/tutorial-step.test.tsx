@@ -345,6 +345,22 @@ describe("useTutorialStep after a fight", () => {
     expect(profile?.elementIds?.[0]).toBe("tutorial-objective-claim");
   });
 
+  it("keeps the first reward and its follow-up with Lemu on a world return", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    pathname = "/travel";
+    for (const [id, offers] of [
+      ["combat-claim-reward", "claim"],
+      ["combat-assign-notice", "continue"],
+    ]) {
+      tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const { result, unmount } = renderHook(() => useTutorialStep());
+      const step = result.current.currentStep;
+      expect(step?.mapScene).toMatchObject({ cast: ["lemu"], offers });
+      expect(step?.advanceOn).toEqual(TUTORIAL_STEPS[tutorialStep]?.advanceOn);
+      unmount();
+    }
+  });
+
   it("points at Close after claiming a world battle reward", () => {
     vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
     tutorialStep = TUTORIAL_STEPS.findIndex(

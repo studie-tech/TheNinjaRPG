@@ -49,6 +49,7 @@ import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { trackConversion } from "@/libs/conversionTracking";
+import { isWorldFrame } from "@/libs/gameLayouts";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   dialogChoiceContentId,
@@ -1909,7 +1910,7 @@ export const useCheckRewards = (automatic = false) => {
   } = useQuestRewardCacheUpdate();
 
   // Tutorial step
-  const { currentStep, completeTutorialAction } = useTutorialStep();
+  const { currentStep, lessonStep, completeTutorialAction } = useTutorialStep();
 
   // Mutations
   const { mutate: requestRewards, isPending: isCheckingRewards } =
@@ -1917,7 +1918,15 @@ export const useCheckRewards = (automatic = false) => {
       meta: { handlesTransportError: automatic },
       onMutate: (input) => ({
         userRevision: prepareUserUpdate(),
-        quests: prepareQuestRewardUpdate(input?.questId),
+        quests: prepareQuestRewardUpdate(
+          input?.questId,
+          lessonStep?.afterFight?.returnScene &&
+            lessonStep.relatedValue === input?.questId &&
+            typeof lessonStep.objectiveId === "string" &&
+            isWorldFrame()
+            ? lessonStep.objectiveId
+            : undefined,
+        ),
       }),
       onError: async (_error, _input, context) => {
         if (context?.quests.farm || context?.quests.gathering)
@@ -1953,8 +1962,11 @@ export const useCheckRewards = (automatic = false) => {
         // If there is a userQuest, show the rewards
         if (data.userQuest && data.rewards) {
           const { rewards, userQuest, resolved, failed } = data;
+          // The instructor delivers the story in person. Keep the receipt and
+          // any other notices, including reward choices and failures.
+          const spoken = !failed && !resolved && context?.quests?.spoken;
           const notifications = [
-            ...(data.notifications ?? []),
+            ...(data.notifications ?? []).filter((line) => line !== spoken),
             ...(data.actionNotice ? [data.actionNotice] : []),
           ];
           const badges = data.badges ?? [];

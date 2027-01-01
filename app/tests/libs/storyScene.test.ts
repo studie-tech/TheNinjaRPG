@@ -70,6 +70,17 @@ describe("planStoryScene", () => {
     expect(distance(scene.marker, lemu)).toBe(1);
   });
 
+  it("leads the player toward the published Academy even when the entrance moves", () => {
+    for (const y of [2, 26]) {
+      const destination = { x: player.x, y };
+      const scene = staged("greeting", { destination, clearFooting: () => true });
+      expect(scene.lead?.map((tile) => distance(tile, destination))).toEqual([
+        11, 10, 9,
+      ]);
+      expect(scene.lead?.at(-1)).toEqual(standingOf(scene, "lemu"));
+    }
+  });
+
   it("stands its figures where no scenery covers them", () => {
     const isCovered = (tile: Tile) => tile.x !== player.x;
     const scene = staged("greeting", { isCovered });

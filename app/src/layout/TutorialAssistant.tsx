@@ -1362,6 +1362,9 @@ const PlayerTutorialAssistant: React.FC<
       );
     }
 
+    // A conversation temporarily hides Alerts. Let the existing layout tracker
+    // pick it up on dismissal instead of putting a modal over the speaker.
+    if (isWorldCentric && currentStep?.mapScene) return null;
     // Fallback dialog only for a page without the menu button
     return (
       <Dialog open={true}>

@@ -156,37 +156,52 @@ export function CombatRewards({
  * What the battle's end changed beyond its rewards (quest progress, worn equipment,
  * shrines changing hands), read on the result screen once the fight has played out.
  */
-export function CombatNotices({ notices }: { notices: string[] }) {
+export function CombatNotices({
+  notices,
+  compactQuest,
+}: {
+  notices: string[];
+  compactQuest?: boolean;
+}) {
   // Multiple opponents can report the same objective outcome in one battle.
   const messages = [...new Set(notices)];
   const groups = NOTICE_GROUPS.map((group) => ({
     ...group,
     notices: messages.filter((notice) => getNoticeKind(notice) === group.kind),
   })).filter((group) => group.notices.length > 0);
-  return groups.map((group) => (
-    <section
-      key={group.kind}
-      className="min-w-0 space-y-2 rounded border bg-muted/30 p-3 text-left"
-      aria-label={group.title}
-    >
-      <h3 className="break-words font-semibold">{group.title}</h3>
-      {group.notices.map((notice) => (
-        <p
-          key={notice}
-          data-reading-text
-          className={cn(
-            "break-words",
-            notice.includes(ITEM_BROKEN_NOTICE) && "text-red-700 dark:text-red-400",
-            (notice.includes(ITEM_DURABILITY_NOTICE) ||
-              notice.includes(ITEM_DURABILITY_CRITICAL_NOTICE)) &&
-              "text-amber-700 dark:text-amber-400",
-          )}
+  return groups.map((group) => {
+    const compact = compactQuest && group.kind === "quest";
+    const Section = compact ? "details" : "section";
+    const Heading = compact ? "summary" : "h3";
+    return (
+      <Section
+        key={group.kind}
+        className="min-w-0 space-y-2 rounded border bg-muted/30 p-3 text-left"
+        aria-label={group.title}
+      >
+        <Heading
+          className={cn("font-semibold break-words", compact && "cursor-pointer")}
         >
-          {parseHtml(notice)}
-        </p>
-      ))}
-    </section>
-  ));
+          {group.title}
+        </Heading>
+        {group.notices.map((notice) => (
+          <p
+            key={notice}
+            data-reading-text
+            className={cn(
+              "break-words",
+              notice.includes(ITEM_BROKEN_NOTICE) && "text-red-700 dark:text-red-400",
+              (notice.includes(ITEM_DURABILITY_NOTICE) ||
+                notice.includes(ITEM_DURABILITY_CRITICAL_NOTICE)) &&
+                "text-amber-700 dark:text-amber-400",
+            )}
+          >
+            {parseHtml(notice)}
+          </p>
+        ))}
+      </Section>
+    );
+  });
 }
 
 /** Reuse the combat summary for persisted hunting receipts, including failed encounters. */

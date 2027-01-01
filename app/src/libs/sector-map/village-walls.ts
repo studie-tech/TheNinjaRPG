@@ -5,6 +5,7 @@ import {
   getSectorTile,
   getSectorTileKey,
   isCoordinateInSectorMap,
+  isWalkableCoordinate,
   resolveSectorAnchor,
 } from "@/libs/sector-map/validation";
 
@@ -361,6 +362,19 @@ const traceContours = (
     contours.push(contour);
   }
   return contours.sort((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
+};
+
+/** Start at the authored entrance, or just inside the northernmost open gate. */
+export const tutorialEntrance = (map: NormalizedSectorMap) => {
+  const spawn = resolveSectorAnchor(map, "spawn.tutorial");
+  if (spawn && isWalkableCoordinate(map, spawn)) return spawn;
+  const walls = planVillageWalls(
+    map,
+    (map.buildings ?? []).map(({ x, y }) => ({ longitude: x, latitude: y })),
+  );
+  return walls.edges
+    .filter((edge) => edge.kind === "gate" && isWalkableCoordinate(map, edge.tile))
+    .sort((a, b) => b.tile.y - a.tile.y)[0]?.tile;
 };
 
 /** Build a deterministic wall, gate and tower plan around village structures present on the map. */

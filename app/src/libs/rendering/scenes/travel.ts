@@ -85,6 +85,8 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   /** Increment for user/presence changes; users-array identity alone does not reconcile actors. */
   actorRevision: number;
   thirdPerson?: boolean;
+  /** Keep an ordinary stride alongside a walking guide. Sprint stays manual. */
+  walkingWithGuide?: boolean;
   /** Stable membership rule shared by steering, tap destinations and the visible border. */
   walkArea?: (cell: TravelCell) => boolean;
   travelling?: boolean;

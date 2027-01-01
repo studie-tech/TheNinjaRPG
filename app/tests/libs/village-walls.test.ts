@@ -10,6 +10,7 @@ import {
   planVillageWalls,
   planVillageWallWindow,
   selectVillageWallTowerVertices,
+  tutorialEntrance,
   usesVillageWalls,
 } from "@/libs/sector-map/village-walls";
 import { sectorMap } from "../setup/sectorMap";
@@ -170,6 +171,19 @@ describe("isVillageStructurePlacementAllowed", () => {
     expect(isVillageStructurePlacementAllowed(map, { x: 3, y: 2 })).toBe(false);
     expect(isVillageStructurePlacementAllowed(map, { x: 4, y: 2 })).toBe(false);
   });
+});
+
+it("starts at a real gate unless the map defines a tutorial entrance", () => {
+  const map = sectorMap(26, 26);
+  expect(tutorialEntrance(map)).toBeUndefined();
+  map.buildings = [{ id: "school", x: 13, y: 13 }];
+  const gates = planVillageWalls(map, [{ longitude: 13, latitude: 13 }])
+    .edges.filter((edge) => edge.kind === "gate")
+    .map((edge) => edge.tile);
+  expect(gates.length).toBeGreaterThan(0);
+  expect(tutorialEntrance(map)).toEqual(gates.sort((a, b) => b.y - a.y)[0]);
+  map.anchors.push({ key: "spawn.tutorial", x: 5, y: 7 });
+  expect(tutorialEntrance(map)).toMatchObject({ x: 5, y: 7 });
 });
 
 describe("planVillageWalls", () => {

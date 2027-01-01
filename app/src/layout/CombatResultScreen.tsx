@@ -1,7 +1,7 @@
 import { useSetAtom } from "jotai";
 import { Gift, Loader2 } from "lucide-react";
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
@@ -33,6 +33,7 @@ import {
   TUTORIAL_FIGHT_CLAIM_ID,
 } from "@/libs/tutorial";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
+import { ScreenDismissContext } from "@/screens/ScreenNavigationContext";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { useRequiredUserDataSelector, userBattleAtom } from "@/utils/UserContext";
 
@@ -150,6 +151,19 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               };
   const closeToWorld = primary.href === "/travel" && !returnToPost;
   const isReturning = returningTo === primary.href;
+  const guidedResult = isWorldCentric && isTutorialFight && closeToWorld;
+  const dismissGuard = useContext(ScreenDismissContext);
+  const closeLink = useRef<HTMLAnchorElement>(null);
+  // Escape and the frame's close button must wait for the same claim and
+  // profile settlement as the exit beside the reward.
+  useEffect(() => {
+    if (!dismissGuard || !closeToWorld) return;
+    const dismiss = () => closeLink.current?.click();
+    dismissGuard.current = dismiss;
+    return () => {
+      if (dismissGuard.current === dismiss) dismissGuard.current = null;
+    };
+  }, [dismissGuard, closeToWorld]);
 
   const handleBattleReturn = async (
     event: React.MouseEvent<HTMLAnchorElement>,
@@ -254,6 +268,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     // rewards stay readable around the way on.
     <div
       data-spotlight-panel=""
+      data-guided-result={guidedResult || undefined}
       className={cn("relative z-20 bg-black/90", showPvpMap && "max-md:z-0")}
     >
       <div className="mx-auto max-w-3xl px-3 pb-3 text-center text-white sm:px-5 sm:pb-5">
@@ -270,7 +285,10 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             />
           )}
           {lessonPassed && <p>{lessonRecaps[lesson]}</p>}
-          <CombatNotices notices={result.notifications} />
+          <CombatNotices
+            notices={result.notifications}
+            compactQuest={guidedResult && result.outcome === "Won"}
+          />
           {!isLesson && (
             <CombatRewards
               result={result}
@@ -317,6 +335,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             )}
           >
             <Link
+              ref={closeLink}
               href={primary.href}
               replace={closeToWorld}
               scroll={closeToWorld ? false : undefined}

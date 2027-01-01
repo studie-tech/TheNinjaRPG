@@ -1196,6 +1196,22 @@ export function CombatScreen() {
     );
   }
 
+  // The field owns the claim and the exit. Keep the keyed combat instance alive
+  // through settlement, with history available but no inactive turn controls.
+  if (isWorldCentric && resultShown && battle?.extraState.tutorialGuided) {
+    return (
+      <div ref={layoutRef} tabIndex={-1} data-spotlight-panel="">
+        {renderPanels(["battlefield"])}
+        <details className="mt-2">
+          <summary className="cursor-pointer py-2 font-semibold">
+            Battle history
+          </summary>
+          {renderTimeline(true)}
+          {renderBattleLog(true)}
+        </details>
+      </div>
+    );
+  }
   if (config.battleFocus && battle) {
     return (
       <>

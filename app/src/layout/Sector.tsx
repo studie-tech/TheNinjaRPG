@@ -1989,6 +1989,7 @@ const Sector = (props: SectorProps) => {
   };
 
   const [isMoving, setMoving] = useState(false);
+  const [metGuide, setMetGuide] = useState<{ x: number; y: number }>();
   const movementUiPending = useRef(false);
   const autoAttackRef = useRef(() => {});
   const publishMovementStatus = (pending: boolean, arrival = arrivalNpc) => {
@@ -2012,6 +2013,7 @@ const Sector = (props: SectorProps) => {
       utils.client.travel.moveInSector.mutate(input),
     onMutate: (input) => {
       movePendingRef.current = true;
+      if (travelSnapshot.current.follow) setMetGuide(undefined);
       publishMovementStatus(true);
       if (!input.arrival) document.body.style.cursor = "wait";
       const targetHex = gridRef.current?.getHex({
@@ -2143,15 +2145,21 @@ const Sector = (props: SectorProps) => {
         if (!isEntryAtDestination) autoAttackRef.current();
         const arrived = result?.success && result.data;
         const guide = travelSnapshot.current.follow;
-        if (
-          !movePendingRef.current &&
-          arrived &&
-          (!guide ||
-            (arrived.sector === sectorRef.current &&
-              oddQHexDistance(arrived.longitude, arrived.latitude, guide.x, guide.y) <=
-                1))
-        )
-          void completeTutorialAction("sectorWalk");
+        if (!movePendingRef.current && arrived) {
+          if (!guide) void completeTutorialAction("sectorWalk");
+          else
+            setMetGuide(
+              arrived.sector === sectorRef.current &&
+                oddQHexDistance(
+                  arrived.longitude,
+                  arrived.latitude,
+                  guide.x,
+                  guide.y,
+                ) <= 1
+                ? guide
+                : undefined,
+            );
+        }
       } else if (!context?.entryCommitted) {
         // Navigation can outlive a committed move. Refresh rather than apply an
         // older location over a later action in this account's profile cache.
@@ -3336,6 +3344,10 @@ const Sector = (props: SectorProps) => {
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
     isWorldCentric: hasMinimap,
+    academy:
+      hasMinimap && isTutorialArrivalStep(currentStep)
+        ? villageStructures?.find((s) => s.route === "/academy")
+        : undefined,
     userId: profile?.userId,
     step:
       props.isActive && profile?.status === "AWAKE" && !hasForegroundDialog
@@ -3442,7 +3454,20 @@ const Sector = (props: SectorProps) => {
     gathers && resources.isError && !resources.isFetching && !fieldSites?.length
       ? () => void resources.refetch()
       : undefined;
-  const { exchange, follow } = storyScene;
+  const { exchange, follow, guideArrivesAt } = storyScene;
+  // A sprint can beat the guide. Only stage the ambush once both have arrived,
+  // and cancel the rendezvous if the player leaves or the scene changes.
+  const finishWalk = useEffectEvent(() => {
+    if (!movePendingRef.current) void completeTutorialAction("sectorWalk");
+  });
+  useEffect(() => {
+    if (!follow || metGuide !== follow || guideArrivesAt === undefined) return;
+    const timer = setTimeout(
+      finishWalk,
+      Math.max(0, guideArrivesAt - Date.now() + timeDiffRef.current),
+    );
+    return () => clearTimeout(timer);
+  }, [follow, metGuide, guideArrivesAt]);
   // The same predicate clips steering, filters routes and builds the visible veil.
   // Keep the perimeter stable across lesson changes and tighten it for Lemu's walk.
   const guidedSector = !!props.tutorialBoundary;
@@ -3455,6 +3480,7 @@ const Sector = (props: SectorProps) => {
   const warn = !!walkArea && (areaEdge !== "clear" || rejectedTap);
   const inputs = {
     follow,
+    walkingWithGuide: !!follow,
     walkArea,
     dialogueActive: dialogueActive || !!exchange || storyScene.showingChase,
     resources: fieldSites,

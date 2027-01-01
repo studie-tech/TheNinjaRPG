@@ -311,6 +311,14 @@ export const useTutorialStep = () => {
   const currentStep = useMemo(() => {
     if (!staticStep) return staticStep;
     if (pathname !== "/combat") {
+      const onMap =
+        isWorldCentric && pathname === "/travel" && staticStep.afterFight?.returnScene;
+      if (onMap)
+        return {
+          ...staticStep,
+          ...(way && getWayStep(staticStep, way)),
+          mapScene: onMap,
+        };
       if (way) return getWayStep(staticStep, way);
       if (isWorldCentric && staticStep.worldVisit?.page === pathname)
         return {

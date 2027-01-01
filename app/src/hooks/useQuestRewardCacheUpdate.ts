@@ -24,7 +24,7 @@ export const useQuestRewardCacheUpdate = () => {
         questId,
     }) > 0;
   /** Capture the lesson before completion can remove it from the profile. */
-  const prepareQuestRewardUpdate = (questId?: string) => {
+  const prepareQuestRewardUpdate = (questId?: string, spokenObjectiveId?: string) => {
     const quest = questId
       ? utils.profile.getUser
           .getData()
@@ -32,6 +32,11 @@ export const useQuestRewardCacheUpdate = () => {
       : undefined;
     return {
       ...dashboard.prepareUpdate(),
+      spoken: spokenObjectiveId
+        ? quest?.content.objectives.find(
+            (objective) => objective.id === spokenObjectiveId,
+          )?.successDescription
+        : undefined,
       gathering: quest?.questType === "gathering",
       farm: !!quest && isFarmLesson(quest),
     };

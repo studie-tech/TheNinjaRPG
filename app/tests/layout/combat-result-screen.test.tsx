@@ -9,6 +9,10 @@ import { getSpotlightPanel } from "@/layout/tutorial/Spotlight";
 import type { CombatResult, ReturnedBattle } from "@/libs/combat/types";
 import { STARTER_QUEST_OBJECTIVES, TUTORIAL_FIGHT_CLAIM_ID } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import {
+  ScreenDismissContext,
+  type ScreenDismissGuard,
+} from "@/screens/ScreenNavigationContext";
 import * as LayoutContext from "@/utils/LayoutContext";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -182,6 +186,34 @@ describe("the result screen of a tutorial fight", () => {
     fireEvent.click(close);
     await waitFor(() => expect(replace).toHaveBeenCalledWith(href, { scroll: false }));
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("holds the window open during a claim and collapses the extra quest notes", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    mockTutorialUser({}, { claim: "ready" });
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards: vi.fn(),
+      isCheckingRewards: true,
+    } as never);
+    const guard = { current: null as ScreenDismissGuard | null };
+    const view = render(
+      <ScreenDismissContext value={guard}>
+        <CombatResultScreen
+          result={{ ...wonResult, notifications: ["The smoke clears."] }}
+          battleRef={{ current: guidedBattle }}
+          currentStep={claimStep}
+          userId="u1"
+          setBattleState={vi.fn()}
+        />
+      </ScreenDismissContext>,
+    );
+    expect(view.getByText("The smoke clears.").closest("details")?.open).toBe(false);
+    expect(guard.current).toBeFunction();
+    guard.current?.(vi.fn());
+    expect(fetchUser).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    view.unmount();
+    expect(guard.current).toBeNull();
   });
 
   it("offers a single way back to the world after an ordinary quest fight", () => {
