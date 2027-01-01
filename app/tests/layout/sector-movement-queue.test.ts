@@ -5,6 +5,7 @@ import { getDepartureFieldTimerId } from "@/deltas/travel";
 import type { VillageStructure } from "@/drizzle/schema";
 import { useSectorRoute } from "@/hooks/useSectorRoute";
 import { createBuildingSelection } from "@/layout/TravelBuildingActions";
+import { oddQHexDistance } from "@/libs/hexgrid";
 import { sectorMapEdgeOffset } from "@/libs/sector-map/crossing";
 import { canAccessStructure } from "@/utils/village";
 import { deferred } from "../setup/deferred";
@@ -27,10 +28,12 @@ type Position = {
 };
 type Handler = (...args: unknown[]) => Promise<void>;
 
-const setup = () => {
+const setup = (follow?: { x: number; y: number }) => {
   const requested: Destination = { sector: 1, x: 25, y: 5 };
   const scope = {
     getDepartureFieldTimerId,
+    oddQHexDistance,
+    travelSnapshot: { current: { follow } },
     travel: { scene: { current: null } },
     userData: { userId: "self" },
     userRef: { current: { status: "AWAKE", location: "" } },
@@ -192,6 +195,17 @@ const setup = () => {
     controller,
   };
 };
+
+it("credits a guided walk only on a confirmed arrival beside the guide", async () => {
+  const { controller, scope } = setup({ x: 10, y: 5 });
+  const data = { sector: 1, longitude: 10, latitude: 6 };
+  await controller.onSettled({ success: false });
+  await controller.onSettled({ success: true, data: { ...data, sector: 2 } });
+  await controller.onSettled({ success: true, data: { ...data, latitude: 7 } });
+  expect(scope.completeTutorialAction).not.toHaveBeenCalled();
+  await controller.onSettled({ success: true, data });
+  expect(scope.completeTutorialAction).toHaveBeenCalledWith("sectorWalk");
+});
 
 it("keeps a late NPC prompt pending until movement settles and allows another visit", async () => {
   const { controller, setMoving, setArrivalNpc, offerNpcArrival } = setup();
@@ -371,16 +385,13 @@ it("enters after a walk that was already accepted when the player clicked Enter"
   test.scope.animateWalk.mockImplementation(() => walk);
   const input = { sector: 1, longitude: bank.longitude, latitude: bank.latitude };
   const context = test.controller.onMutate(input);
-  const completion = test.controller.onSuccess(
-    { success: true, data: { ...input, location: "Village" } },
-    input,
-    context,
-  );
+  const result = { success: true, data: { ...input, location: "Village" } };
+  const completion = test.controller.onSuccess(result, input, context);
   await Promise.resolve();
   test.enterBuilding(bank);
   finishWalk();
   await completion;
-  await test.controller.onSettled();
+  await test.controller.onSettled(result, null, input, context);
   expect(test.scope.router.push).toHaveBeenCalledTimes(1);
   expect(test.scope.router.push).toHaveBeenCalledWith("/bank");
   expect(test.scope.buildingEntryRef.current).toBeNull();

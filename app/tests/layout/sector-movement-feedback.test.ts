@@ -1111,13 +1111,13 @@ it.each(["stealth", "departure"])(
 
 it("offers a manual resource retry only for a failed active lookup with no usable sites", () => {
   const refetch = vi.fn();
-  const getRetry = (changes: object, thirdPerson = true) =>
+  const getRetry = (changes: object, exploring = true) =>
     runInScope(
-      `${block("const gathers =", "const inputs = {")}return retryResources;`,
+      `${block("const gathers =", "const { exchange, follow }")}return retryResources;`,
       {
         props: { isActive: true },
         sector: 42,
-        thirdPerson,
+        exploring,
         profile: { occupation: "GATHERING", sector: 42 },
         api: {
           gathering: {

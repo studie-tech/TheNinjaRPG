@@ -387,7 +387,7 @@ const setup = (
 };
 
 const rosterStart = source.indexOf("  const [sorrounding, setSorrounding]");
-const rosterEnd = source.indexOf("  const thirdPerson =", rosterStart);
+const rosterEnd = source.indexOf("  const exploring =", rosterStart);
 const publishStart = source.indexOf("  const publishSurroundings = () =>");
 const bindPresence = compileInScope(
   `${source.slice(rosterStart, rosterEnd)}${source.slice(publishStart, updateStart)}\nreturn publishSurroundings;`,
