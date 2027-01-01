@@ -371,34 +371,28 @@ describe("how hard the hits of lasting damage are", () => {
   const fullHit = lossOf(first, cast(makeBattle(), [plain]).newBattle);
 
   const cases: [number, Place, boolean, string, number[]][] = [
-    [0, "fighter", false, "Hits at 150% power", [150, 0]],
-    [1, "fighter", false, "In the next round \u00b7 Hits at 60% power", [0, 60, 0]],
-    [
-      3,
-      "fighter",
-      false,
-      "In each of the next 3 rounds \u00b7 Each hit at 60% power",
-      [0, 60, 60, 60, 0],
-    ],
+    [0, "fighter", false, "", [150, 0]],
+    [1, "fighter", false, "In the next round", [0, 60, 0]],
+    [3, "fighter", false, "For the next 3 rounds", [0, 60, 60, 60, 0]],
     [
       1,
       "fighter",
       true,
-      "At once and in the next round \u00b7 Hits at 150% power at once, then at 60%",
+      "At once and in the next round \u00b7 Later hits at 40% of that",
       [150, 60, 0],
     ],
     [
       1,
       "ground",
       false,
-      "At once and in the next round, on the tiles it hits \u00b7 Each hit at 150% power",
+      "At once and in the next round, on the tiles it hits",
       [150, 150, 0],
     ],
     [
       3,
       "ground",
       true,
-      "At once and in each of the next 3 rounds, on the tiles it hits \u00b7 Each hit at 150% power",
+      "This round and the next 3, on the tiles it hits",
       [150, 150, 150, 150, 0],
     ],
   ];
@@ -423,6 +417,8 @@ describe("how hard the hits of lasting damage are", () => {
         return Math.round((lossOf(start, battle) / fullHit) * 100);
       });
       expect(shares).toEqual(hits);
+      // The card names the power of the first hit that lands.
+      expect(rowOf(tag, target).from).toBe(`${hits.find((hit) => hit > 0)}`);
     },
   );
 

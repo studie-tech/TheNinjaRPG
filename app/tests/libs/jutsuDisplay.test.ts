@@ -388,7 +388,7 @@ const SENTENCES: Partial<
   ],
   recoil: [
     "You are hurt by {n} of the damage you deal",
-    "The target is hurt by {n} of the damage they deal",
+    "The target is hurt by {n} of their damage",
   ],
   seal: [
     "{n} chance to seal your bloodline",
@@ -644,12 +644,62 @@ describe("the sentences of the effects", () => {
     ]);
   });
 
+  it("put what battles multiply damage with into the number and its growth", () => {
+    const strong = { power: 33, powerPerLevel: 0.4, elements: [], generalTypes: [] };
+    const [hit, burn] = compareJutsuEffects(
+      jutsuWith([
+        makeTag("damage", {
+          ...strong,
+          calculation: "formula",
+          dmgModifier: 1.4,
+          rounds: 0,
+        }),
+        makeTag("damage", {
+          ...strong,
+          calculation: "formula",
+          residualModifier: 0.7,
+          rounds: 3,
+        }),
+      ]),
+      1,
+      2,
+    );
+    expect(hit).toMatchObject({ from: "46.8", to: "47.3", tone: "better", notes: [] });
+    expect(hit?.facts.slice(0, 2)).toEqual([
+      "33.4 power \u00d7 140%",
+      "+0.56 per level",
+    ]);
+    expect(burn).toMatchObject({
+      sentence: "Deals damage with {n} power each round",
+      from: "23.4",
+      notes: ["For the next 3 rounds"],
+    });
+  });
+
+  it("names the element of damage only where the jutsu has more than that one", () => {
+    const water = makeTag("damage", {
+      elements: ["Water"],
+      generalTypes: [],
+      rounds: 0,
+    });
+    const plain = makeTag("damage", { elements: [], generalTypes: [], rounds: 0 });
+    const notes = (effects: ZodAllTags[], elementClassification?: "Fire" | "Water") =>
+      compareJutsuEffects(
+        { ...jutsuWith(effects), elementClassification: elementClassification ?? null },
+        1,
+        null,
+      ).map((row) => row.notes);
+    expect(notes([water], "Water")).toEqual([[]]);
+    expect(notes([water], "Fire")).toEqual([["Water"]]);
+    expect(notes([water, plain])).toEqual([["Water"], []]);
+  });
+
   it("note the element, what damage follows and what is held beside the strength", () => {
     const [damage] = compareJutsuEffects(
       jutsuWith([
         makeTag("damage", {
           calculation: "formula",
-          elements: ["Water", "None"],
+          elements: ["Water", "Fire", "None"],
           generalTypes: ["Strength", "Speed"],
           rounds: 1,
         }),
@@ -659,7 +709,7 @@ describe("the sentences of the effects", () => {
     );
     expect(damage?.notes).toEqual([
       "In the next round",
-      "Water",
+      "Water, Fire",
       "Scales with Strength and Speed",
     ]);
     const [stun] = compareJutsuEffects(

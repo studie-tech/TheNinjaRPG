@@ -25,6 +25,7 @@ import {
   roundsText,
   scalesWithText,
 } from "@/libs/itemStats";
+import { getJutsuElements } from "@/libs/jutsu";
 import { formatConjunctionList, humanizeIdentifier, upperFirst } from "@/utils/string";
 import { PreventTagTypes, type ZodAllTags } from "@/validators/combat";
 
@@ -81,8 +82,9 @@ export const compareJutsuEffects = (
     const use = { itemType: "JUTSU", locale: "en-US" };
     const sentence = sentenceOf(effect, jutsu);
     // A strength that stands in no sentence does nothing, at a higher level as well.
+    const { share } = hitSharesOf(effect, jutsu);
     const shown = sentence.includes(STRENGTH_PLACE)
-      ? effect
+      ? multiplied(effect, share)
       : ({ ...effect, powerPerLevel: 0 } as ZodAllTags);
     const [now] = effectRows([shown], from, use);
     const [next] = to === null ? [] : effectRows([shown], to, use);
@@ -90,9 +92,15 @@ export const compareJutsuEffects = (
     const growth = (next?.power ?? 0) - (now.power ?? 0);
     const idle = sentence && idleNote(effect, jutsu);
     const works = !!sentence && !idle;
-    const strength = strengthText(now);
+    const strength = strengthText(now, share);
     const notes = works ? notesOf(effect, jutsu, now) : idle ? [idle] : [];
     const facts = works ? [...now.facts, ...battleFacts(effect, jutsu, now)] : [];
+    if (works && share !== 1) {
+      const [stored] = effectRows([effect], from, use);
+      facts.unshift(
+        `${stored ? strengthText(stored, 1) : ""} power \u00d7 ${percentText(share)}`,
+      );
+    }
     // The words are explained once, where they come first.
     if (
       works &&
@@ -107,7 +115,7 @@ export const compareJutsuEffects = (
         ...compared({
           from: strength,
           // What does nothing is no better at a higher level.
-          to: next && works ? strengthText(next) : null,
+          to: next && works ? strengthText(next, share) : null,
           growth,
           isLessBetter: mark === "Drawback",
         }),
@@ -189,11 +197,11 @@ const markOf = (
   return display.group ?? (effect.type.startsWith("rob") ? "Ryo" : "Move");
 };
 
-/** "28.4", "20.4%", or "" for an effect without a strength. */
-const strengthText = ({ power, unit }: EffectRow) =>
+/** "28.4", "20.4%", or "" for an effect without a strength; multiplied to one decimal. */
+const strengthText = ({ power, unit }: EffectRow, share: number) =>
   power === undefined
     ? ""
-    : `${power.toLocaleString("en-US")}${unit === "%" ? "%" : ""}`;
+    : `${power.toLocaleString("en-US", share === 1 ? {} : { maximumFractionDigits: 1 })}${unit === "%" ? "%" : ""}`;
 
 /**
  * An effect as a sentence that leaves a place for its strength; "" for one that is stored
@@ -206,15 +214,16 @@ const sentenceOf = (effect: ZodAllTags, jutsu: EffectSource) => {
   const text = typeof says === "function" ? says(effect as StoredFields) : says;
   if (typeof text === "string") return text;
   const receiver = receiverOf(effect, jutsu);
-  if (receiver === "you") return text.you;
-  if (!isOnGround(effect, jutsu)) return text.target;
+  const pace = isEvenEachRound(effect, jutsu) ? " each round" : "";
+  if (receiver === "you") return text.you + pace;
+  if (!isOnGround(effect, jutsu)) return text.target + pace;
   const target = UNROLLED_GROUND_TYPES.includes(effect.type)
     ? text.target
         .replace(`${STRENGTH_PLACE} chance to stun`, "Stuns")
         .replace(`${STRENGTH_PLACE} chance to seal`, "Seals")
         .replace(`${STRENGTH_PLACE} chance that `, "")
     : text.target;
-  return upperFirst(target.replace(/the target/gi, GROUND_RECEIVERS[receiver]));
+  return upperFirst(target.replace(/the target/gi, GROUND_RECEIVERS[receiver])) + pace;
 };
 
 /** What stands under the sentence of an effect that works. */
@@ -224,8 +233,8 @@ const notesOf = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) =>
     ...barrierNotes(effect),
     timingNote(effect, jutsu),
     groundDamageNote(effect, jutsu),
-    multiplierNote(effect, jutsu),
-    ...reachNotes(effect, row),
+    laterHitsNote(effect, jutsu),
+    ...reachNotes(effect, jutsu, row),
   ].filter(Boolean);
 
 /** The fighter an effect calls to the player's side, with what is told of it. */
@@ -276,7 +285,8 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
     acts === "pulses" ||
     isInstant(effect, jutsu) ||
     (isGround && acts !== "ticks" && type !== "stun");
-  if (acts === "now" || acts === "next") {
+  // Where the sentence says that it comes each round, this only says for how long.
+  if (acts === "now" || acts === "next" || isEvenEachRound(effect, jutsu)) {
     if (rounds === undefined) return `For the whole battle${place}`;
     const span = rounds === 1 ? "next" : `next ${rounds}`;
     if (isAtOnce) return `This round and the ${span}${place}`;
@@ -322,35 +332,62 @@ const groundDamageNote = (effect: ZodAllTags, jutsu: EffectSource) => {
 };
 
 /**
- * What battles multiply the strength of damage with. The modifier for later rounds counts
- * for every hit that does not land with the cast, but never on the ground.
+ * What battles multiply the strength of damage with: `share` for its first hit and, where the
+ * hits after that one differ, `later` for those. The modifier for later rounds counts for
+ * every hit that does not land with the cast, but never on the ground.
  */
-const multiplierNote = (effect: ZodAllTags, jutsu: EffectSource) => {
-  if (displayOf(effect)?.group !== "Damage") return "";
+const hitSharesOf = (
+  effect: ZodAllTags,
+  jutsu: EffectSource,
+): { share: number; later?: number } => {
+  if (displayOf(effect)?.group !== "Damage") return { share: 1 };
   const { rounds, dmgModifier, residualModifier } = effect as StoredFields;
   const isGround = isOnGround(effect, jutsu);
   // Battles take 0 as not set.
   const first = dmgModifier || 1;
   const later = first * ((!isGround && residualModifier) || 1);
   const lands = rounds === 0 || isGround || (rounds && isInstant(effect, jutsu));
-  if (lands && rounds !== 0 && first !== later)
-    return `Hits at ${percentText(first)} power at once, then at ${percentText(later)}`;
-  const share = lands ? first : later;
-  if (share === 1) return "";
-  const isSingle = rounds === 0 || (rounds === 1 && !lands);
-  return `${isSingle ? "Hits" : "Each hit"} at ${percentText(share)} power`;
+  if (!lands) return { share: later };
+  return rounds !== 0 && first !== later ? { share: first, later } : { share: first };
+};
+
+/** Damage is in proportion to its power, so the multiplier can go into the number. */
+const multiplied = (effect: ZodAllTags, share: number) => {
+  const { power, powerPerLevel = 0 } = effect as StoredFields;
+  if (share === 1 || power === undefined) return effect;
+  return {
+    ...effect,
+    power: power * share,
+    powerPerLevel: powerPerLevel * share,
+  } as ZodAllTags;
+};
+
+/** How hard the hits after the first one are, where that is not as hard as the first. */
+const laterHitsNote = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const { share, later } = hitSharesOf(effect, jutsu);
+  return later === undefined
+    ? ""
+    : `Later hits at ${percentText(later / share)} of that`;
+};
+
+/** Whether damage comes in several rounds, as hard in each. */
+const isEvenEachRound = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const display = displayOf(effect);
+  return (
+    display?.group === "Damage" &&
+    display.acts === "strikes" &&
+    ((effect as StoredFields).rounds ?? 0) > 1 &&
+    hitSharesOf(effect, jutsu).later === undefined
+  );
 };
 
 const percentText = (share: number) => `${Math.round(share * 10000) / 100}%`;
 
 /** The elements of damage and what an effect grows with or is limited to. */
-const reachNotes = (effect: ZodAllTags, row: EffectRow) => {
+const reachNotes = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) => {
   const { type } = effect;
   const isDamage = displayOf(effect)?.group === "Damage";
-  const elements =
-    isDamage && "elements" in effect
-      ? (effect.elements ?? []).filter((element) => element !== "None")
-      : [];
+  const elements = isDamage && !isOfOneElement(jutsu) ? elementsOf(effect) : [];
   // Naming all generals is no limit worth a note; wounds never read theirs.
   const isUnlimited =
     row.scalesWith.length === 0 ||
@@ -379,6 +416,19 @@ const reachNotes = (effect: ZodAllTags, row: EffectRow) => {
   );
   return [elements.join(", "), upperFirst(scalesWithText({ type, scalesWith }))];
 };
+
+const elementsOf = (effect: ZodAllTags) =>
+  "elements" in effect
+    ? (effect.elements ?? []).filter((element) => element !== "None")
+    : [];
+
+/** Whether all damage of a jutsu has the one element that its kind already names. */
+const isOfOneElement = (jutsu: EffectSource) =>
+  getJutsuElements({ elementClassification: null, ...jutsu }).length === 1 &&
+  jutsu.effects.every(
+    (effect) =>
+      displayOf(effect)?.group !== "Damage" || elementsOf(effect).length === 1,
+  );
 
 /** Limits of an effect in battle that its sentence leaves out, one sentence each. */
 const battleFacts = (effect: ZodAllTags, jutsu: EffectSource, row: EffectRow) => {
@@ -869,7 +919,7 @@ export const JUTSU_EFFECTS: Record<
   }),
   recoil: opponent("Weaken", "next", {
     you: "You are hurt by {n} of the damage you deal",
-    target: "The target is hurt by {n} of the damage they deal",
+    target: "The target is hurt by {n} of their damage",
   }),
   seal: opponent("Weaken", "now", {
     you: "{n} chance to seal your bloodline",
@@ -1099,7 +1149,7 @@ export type JutsuEffectRow = JutsuLevelChange & {
   mark: JutsuEffectMark;
   /** What it does, with `STRENGTH_PLACE` where its strength belongs. */
   sentence: string;
-  /** When it acts, its element and what it follows: "For the next 2 rounds", "Water". */
+  /** When it acts and what it follows: "For the next 2 rounds", "Scales with Speed". */
   notes: string[];
   /** What else there is to say, one sentence each: "+0.4 per level". */
   facts: string[];
@@ -1157,6 +1207,8 @@ type EffectDisplay =
  * An effect's fields as battles read them: as stored, without the defaults of its schema.
  */
 type StoredFields = {
+  power?: number;
+  powerPerLevel?: number;
   rounds?: number;
   calculation?: string;
   direction?: string;
@@ -1178,4 +1230,5 @@ type StoredFields = {
 
 type Receiver = "you" | "ally" | "opponent" | "anyone";
 
-type EffectSource = Pick<Jutsu, "effects" | "target">;
+type EffectSource = Pick<Jutsu, "effects" | "target"> &
+  Partial<Pick<Jutsu, "elementClassification">>;
