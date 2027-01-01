@@ -8,8 +8,7 @@ import {
   isPetTaskQuestType,
   LOCAL_GREETING_QUEST_TYPES,
   MAP_SECTOR_ID_MAX,
-  SECTOR_HEIGHT,
-  SECTOR_WIDTH,
+  SECTOR_MAP_MAX_DIMENSION,
   VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
@@ -1666,8 +1665,8 @@ function SpeakerFields({
         {(
           [
             ["sector", MAP_SECTOR_ID_MAX],
-            ["longitude", SECTOR_WIDTH - 1],
-            ["latitude", SECTOR_HEIGHT - 1],
+            ["longitude", SECTOR_MAP_MAX_DIMENSION - 1],
+            ["latitude", SECTOR_MAP_MAX_DIMENSION - 1],
             ["side", villagePost.shape.side.maxValue],
           ] as const
         ).map(([key, max]) => {

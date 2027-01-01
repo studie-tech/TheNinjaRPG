@@ -15,7 +15,7 @@ import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { isFirstPartyMediaUrl } from "@/utils/image";
 import { objectKeys } from "@/utils/typeutils";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
-import { sectorLatitudeSchema, sectorLongitudeSchema } from "@/validators/travel";
+import { sectorMapCoordinateSchema } from "@/validators/travel";
 
 const label = z.string().trim().min(1).max(100);
 const line = z.string().trim().min(1).max(1200);
@@ -210,10 +210,11 @@ const greetingTopic = z.strictObject({
     .min(1)
     .max(50),
 });
+/** The published sector determines whether the meeting tile and its neighbor are usable. */
 const readerVisit = z.strictObject({
   sector: z.int().refine(isValidSectorId),
-  longitude: sectorLongitudeSchema,
-  latitude: sectorLatitudeSchema,
+  longitude: sectorMapCoordinateSchema,
+  latitude: sectorMapCoordinateSchema,
   label,
   reader: z.strictObject({
     side: villagePost.shape.side,

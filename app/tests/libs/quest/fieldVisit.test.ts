@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { SECTOR_MAP_MAX_DIMENSION } from "@/drizzle/constants";
 import { placementToSectorUser } from "@/libs/overworldAi";
 import { fieldVisitUpdate, giverPage, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import { villageCast } from "@/libs/quest/villageCast";
@@ -699,6 +700,30 @@ describe("private readers for item-started quests and events", () => {
   const attempts = trackerUser([intro]).userQuests;
   const trackers = [QuestTracker.parse({ id: "chart", goals: [] })];
   const shore = sectorMap(5, 5);
+  it("accepts main and additional speakers up to the last authored map tile", () => {
+    const size = SECTOR_MAP_MAX_DIMENSION;
+    const edge = { ...visit.meeting, longitude: size - 1, latitude: size - 1 };
+    const speaker = { ...edge, sector: 2, objectives: ["sail"] };
+    const meeting = { ...edge, speakers: [speaker] };
+    const scene = postDialogue.parse({ ...visit, meeting });
+    const content = { ...intro.content, postDialogue: scene };
+    const history = trackerUser([{ ...intro, content }]).userQuests;
+    const map = sectorMap(size, size);
+    expect(stageFieldVisit(map, history, trackers, clear)?.story.reader).toMatchObject({
+      x: size - 1,
+      y: size - 1,
+    });
+    expect(stageFieldVisit(shore, history, trackers, clear)).toBeUndefined();
+    for (const invalid of [
+      { ...meeting, longitude: size },
+      { ...meeting, speakers: [{ ...speaker, latitude: size }] },
+    ]) {
+      expect(
+        postDialogue.safeParse({ ...visit, meeting: invalid }).success,
+      ).toBeFalse();
+    }
+  });
+
   it("uses a private speaker’s game portrait only by request and only without a native outfit", () => {
     const scene = (npcPortrait?: string, showNpcPortrait?: true) => ({
       ...visit,

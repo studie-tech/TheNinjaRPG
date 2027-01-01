@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import * as client from "@/app/_trpc/client";
+import { SECTOR_MAP_MAX_DIMENSION } from "@/drizzle/constants";
 import * as modelHooks from "@/hooks/characterModels";
 import * as ContentBox from "@/layout/ContentBox";
 import SectorPreview, * as preview from "@/layout/SectorPreview";
@@ -549,6 +550,11 @@ it("assigns a second story speaker without changing the original post", () => {
   const pair = change.mock.calls.at(-1)?.[0];
   expect(pair.meeting.speakers[0].objectives).toEqual(["council"]);
   view.rerender(entry(pair));
+  const axes = view.getAllByRole("spinbutton", { name: /longitude|latitude/i });
+  expect(axes).toHaveLength(4);
+  for (const axis of axes) {
+    expect(axis.getAttribute("max")).toBe(String(SECTOR_MAP_MAX_DIMENSION - 1));
+  }
   const side = view.getAllByRole("spinbutton", { name: /side/i })[1]!;
   fireEvent.input(side, { target: { value: "6" } });
   view.rerender(entry(change.mock.calls.at(-1)?.[0]));
