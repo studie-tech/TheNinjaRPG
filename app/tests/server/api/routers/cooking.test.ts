@@ -871,12 +871,16 @@ describeWithDatabase("Cooking production and consumption", () => {
     // atomically deactivated and the new slot extends the legacy meal's duration.
     const retrySnapshot = await mealSnapshot();
     const cleanupFailure = new Error("Legacy cleanup failed");
-    const client = beforeStatements(db, userRaidBuff, [
-      async () => {},
-      async () => {
-        throw cleanupFailure;
-      },
-    ]);
+    const client = beforeStatements(
+      db,
+      userRaidBuff,
+      [
+        () => {
+          throw cleanupFailure;
+        },
+      ],
+      { operations: ["delete"] },
+    );
     vi.spyOn(Sentry, "captureException").mockReturnValue("warning-event");
     const result = await consumeMeal({ ...retrySnapshot, client });
     expect(result.success).toBe(true);
