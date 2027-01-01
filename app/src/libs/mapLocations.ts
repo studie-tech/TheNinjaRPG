@@ -3,6 +3,7 @@ import type { Quest, UserData, UserQuest } from "@/drizzle/schema";
 import {
   activeFieldJourney,
   fieldDestination,
+  fieldJourneySector,
   findCompletedPredecessor,
   getObjectiveImage,
   hasDialogHandoff,
@@ -377,10 +378,15 @@ export const getGlobeQuestGoals = (
         ? placements?.find((p) => p.npcPlacementId === objective.overworldPlacementId)
         : undefined;
       const ready = objectiveLocationReady(objective, goal);
+      const walkSector =
+        approach?.sector ??
+        (journey && objective.task === "dialog"
+          ? fieldJourneySector(objective, goal)
+          : undefined);
       const sector = isDestination
         ? destination.sector
         : (placement?.sector ??
-          approach?.sector ??
+          walkSector ??
           (ready.sector ? (goal?.sector ?? objective.sector) : undefined));
       // Location-free objectives can carry the default 0/0/0 coordinates.
       if (
@@ -389,7 +395,7 @@ export const getGlobeQuestGoals = (
         (!sector &&
           !placement &&
           !isDestination &&
-          approach?.sector === undefined &&
+          walkSector === undefined &&
           goal?.sector === undefined)
       )
         return [];

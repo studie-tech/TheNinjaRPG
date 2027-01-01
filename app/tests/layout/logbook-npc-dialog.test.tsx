@@ -25,6 +25,7 @@ import * as Modal from "@/layout/Modal";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
+import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjectives } from "@/libs/quest";
 import { fieldRoute } from "@/libs/quest/fieldJourney";
 import {
@@ -1351,6 +1352,64 @@ describe("quest update travel", () => {
     expect(store.get(missionFocusAtom)?.objectiveId).toBeUndefined();
     expect(walk()).toBeUndefined();
   });
+
+  it.each([
+    { pickup: 2, speaker: undefined, sector: 2 },
+    { pickup: 0, speaker: 1, sector: 0 },
+    { pickup: undefined, speaker: 2, sector: 2 },
+    { pickup: 1, speaker: undefined, sector: 1 },
+    { pickup: undefined, speaker: undefined, sector: undefined },
+  ])(
+    "offers the same sector as the globe for a bound dialogue %j",
+    ({ pickup, speaker, sector }) => {
+      const quest = trackerQuest(
+        "river",
+        [
+          {
+            id: "ask",
+            task: "dialog",
+            overworldPlacementId: "scout",
+            sector: speaker,
+            nextObjectiveId: [
+              { text: "Ask about the bridge", nextObjectiveId: "finish" },
+            ],
+            journey: {
+              label: "Walk to the river",
+              via: {
+                sector: pickup,
+                longitude: 2,
+                latitude: 2,
+                label: "Meet the scouts",
+              },
+            },
+          },
+          { id: "finish", task: "win_quest" },
+        ],
+        "story",
+        { consecutiveObjectives: true },
+      );
+      const { user, entry } = letterEntry("sector", quest);
+      render(entry());
+      expect(getGlobeQuestGoals(user)).toMatchObject(
+        sector === undefined ? [] : [{ sector, tile: undefined }],
+      );
+      const local = sector === user.sector;
+      const name =
+        sector === undefined
+          ? "Open travel map"
+          : local
+            ? "Show walking route"
+            : `Travel to sector ${sector}`;
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+        local || sector === undefined ? "/travel" : `/travel?sector=${sector}`,
+      );
+      expect(
+        getGlobeQuestGoals(user, null, [
+          { npcPlacementId: "scout", sector: 3, longitude: 5, latitude: 4 },
+        ]),
+      ).toMatchObject([{ sector: 3, tile: { col: 5, row: 4 } }]);
+    },
+  );
 
   it("offers travel to a dialogue pickup even at the matching tile in another sector", () => {
     const quest = trackerQuest(

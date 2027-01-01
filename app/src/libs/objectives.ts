@@ -568,8 +568,23 @@ export const hasDialogHandoff = (objective: AllObjectivesType) =>
   !objective.overworldPlacementId &&
   !!objective.journey?.destination;
 
-/** An Auto stop shares its pickup's sector, then the saved objective's. Only
- * an unplaced walk follows the player. A bare objective origin can be a default. */
+/** A speaker may have a known sector before its live placement supplies the tile.
+ * A bare objective origin can be a default. */
+export const fieldJourneySector = (
+  objective: AllObjectivesType,
+  saved?: ObjectiveTrackerType,
+) => {
+  const defaultOrigin =
+    objective.sector === 0 && objective.longitude === 0 && objective.latitude === 0;
+  return (
+    objective.journey?.destination?.sector ??
+    objective.journey?.via?.sector ??
+    saved?.sector ??
+    (defaultOrigin ? undefined : objective.sector)
+  );
+};
+
+/** Only an unplaced walk follows the player when no sector is known. */
 export const fieldDestination = (
   objective: AllObjectivesType,
   tracker: QuestTrackerType | undefined,
@@ -578,16 +593,9 @@ export const fieldDestination = (
   const { journey } = objective;
   if (!journey?.destination) return;
   const saved = tracker?.goals.find((g) => g.id === objective.id);
-  const defaultOrigin =
-    objective.sector === 0 && objective.longitude === 0 && objective.latitude === 0;
   return {
     ...journey.destination,
-    sector:
-      journey.destination.sector ??
-      journey.via?.sector ??
-      saved?.sector ??
-      (defaultOrigin ? undefined : objective.sector) ??
-      currentSector,
+    sector: fieldJourneySector(objective, saved) ?? currentSector,
   };
 };
 
