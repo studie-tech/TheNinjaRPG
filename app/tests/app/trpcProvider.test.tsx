@@ -1257,8 +1257,10 @@ it.each([
     });
     await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(TRPCClientError);
     expect(capture).toHaveBeenCalledTimes(1);
+    const { error } = mutation.state;
+    if (!(error instanceof Error)) throw error;
     expect(toastMessages()).toEqual(
-      local && failure !== "structured" ? [] : [mutation.state.error?.message],
+      local && failure !== "structured" ? [] : [error.message],
     );
   },
 );
