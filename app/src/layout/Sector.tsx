@@ -3283,7 +3283,7 @@ const Sector = (props: SectorProps) => {
               origin,
               user.village?.sector,
               next,
-              travelSnapshot.current.automaticPickup,
+              travelSnapshot.current.pickupFor(map),
             )
           )
             return false;
@@ -3526,7 +3526,6 @@ const Sector = (props: SectorProps) => {
     exploring &&
     props.isActive &&
     travel.isReady &&
-    sector === userSector &&
     profile?.status === "AWAKE" &&
     !missionTrail &&
     !encounter &&
@@ -3535,11 +3534,11 @@ const Sector = (props: SectorProps) => {
     !exchange &&
     !storyScene.walking &&
     !guidedSector;
-  const route = useMemo(
-    () =>
-      showFieldRoute && sectorMap?.sector === sector && userQuests && questData
+  const routeFor = useCallback(
+    (map: NormalizedSectorMap) =>
+      showFieldRoute && userQuests && questData
         ? fieldRoute(
-            sectorMap,
+            map,
             mapObjectives,
             userQuests,
             questData,
@@ -3547,23 +3546,21 @@ const Sector = (props: SectorProps) => {
             focusId,
           )
         : undefined,
-    [
-      showFieldRoute,
-      sectorMap,
-      sector,
-      mapObjectives,
-      userQuests,
-      questData,
-      data?.overworldAis,
-      focusId,
-    ],
+    [showFieldRoute, mapObjectives, userQuests, questData, data?.overworldAis, focusId],
   );
   const {
+    route,
     walk: fieldWalk,
+    pickupFor,
     pins: shownGoals,
     interaction: fieldAction,
     replacesMarker,
-  } = useFieldWalk(route, sectorMap, minimapGoals, setLogbookModalQuestId);
+  } = useFieldWalk(
+    routeFor,
+    sector === userSector && sectorMap?.sector === sector ? sectorMap : undefined,
+    minimapGoals,
+    setLogbookModalQuestId,
+  );
   const unmarkedObjectiveIds = useMemo(
     () =>
       getUnmarkedObjectiveIds(questLocations, [
@@ -3625,7 +3622,7 @@ const Sector = (props: SectorProps) => {
     walkArea,
     dialogueActive: dialogueActive || !!exchange || storyScene.showingChase,
     resources: fieldSites,
-    automaticPickup: fieldWalk?.automaticPickup,
+    pickupFor,
     pickup: pickup && {
       key: questLocationId(pickup.questId, pickup.objectiveId),
       start: Date.parse(pickup.started),

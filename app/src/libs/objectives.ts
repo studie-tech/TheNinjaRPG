@@ -562,6 +562,12 @@ export const activeFieldJourney = (
   return objective.journey;
 };
 
+/** An unplaced walking dialog uses Continue at the handoff, even if its tracker still holds the previous tile. */
+export const hasDialogHandoff = (objective: AllObjectivesType) =>
+  objective.task === "dialog" &&
+  !objective.overworldPlacementId &&
+  !!objective.journey?.destination;
+
 /** An Auto stop shares its pickup's sector, then the saved objective's. Only
  * an unplaced walk follows the player. A bare objective origin can be a default. */
 export const fieldDestination = (

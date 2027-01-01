@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { type GlobeQuestGoal, questLocationId } from "@/libs/mapLocations";
 import {
+  fieldPickupResolver,
   type fieldRoute,
   fieldWalkProximity,
   stageFieldRoute,
@@ -12,21 +13,22 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Track just entry into a meeting or handoff tile. Ordinary steps do not rebuild the party or pins. */
 export function useFieldWalk(
-  route: ReturnType<typeof fieldRoute>,
+  routeFor: (map: NormalizedSectorMap) => ReturnType<typeof fieldRoute>,
   map: NormalizedSectorMap | null | undefined,
   goals: GlobeQuestGoal[],
   openQuest: (id: string) => void,
 ) {
   const utils = api.useUtils();
+  const route = useMemo(() => (map ? routeFor(map) : undefined), [map, routeFor]);
   // An optional pickup is local to this attempt. Resume it after opening another screen
   // or reloading, without adding a database write or changing the saved objective graph.
   const key = route?.pickup ? route.key : undefined;
   const [met, setMet] = useState<ReadonlySet<string>>(() => new Set());
-  const joined = useMemo(
-    () =>
-      !!key && (met.has(key) || safeSessionStorageGetItem(`journey:${key}`) === "1"),
-    [key, met],
+  const hasJoined = useCallback(
+    (id: string) => met.has(id) || safeSessionStorageGetItem(`journey:${id}`) === "1",
+    [met],
   );
+  const joined = useMemo(() => !!key && hasJoined(key), [key, hasJoined]);
   const { data: location } = useRequiredUserDataSelector((u) =>
     route && u.sector === route.sector
       ? fieldWalkProximity(route, u.longitude, u.latitude, joined)
@@ -47,6 +49,10 @@ export function useFieldWalk(
       ? stageFieldRoute(route, joined, { x: user.longitude, y: user.latitude }, map)
       : undefined;
   }, [route, joined, utils, map]);
+  const pickupFor = useMemo(
+    () => fieldPickupResolver(map, walk?.automaticPickup, routeFor, hasJoined),
+    [map, walk?.automaticPickup, routeFor, hasJoined],
+  );
   const pins = useMemo(() => {
     if (!walk || !route) return goals;
     const id = questLocationId(route.questId, route.objectiveId);
@@ -73,5 +79,5 @@ export function useFieldWalk(
     route && !route.hasProp && location !== "handoff"
       ? questLocationId(route.questId, route.objectiveId)
       : undefined;
-  return { walk, pins, interaction, replacesMarker };
+  return { route, walk, pickupFor, pins, interaction, replacesMarker };
 }

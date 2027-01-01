@@ -4,6 +4,7 @@ import type { MapAnchor } from "@/libs/mapAnchors";
 import { activeFieldJourney, fieldDestination } from "@/libs/objectives";
 import { stageResident, waitingSpots } from "@/libs/quest/villageCast";
 import { travelActorKey } from "@/libs/rendering/travelPlacements";
+import type { TravelCell } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import { findNearestWalkableCoordinate } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -100,6 +101,36 @@ export function fieldRoute(
   }
 }
 
+const automaticPickup = (
+  route: NonNullable<ReturnType<typeof fieldRoute>>,
+  joined: boolean,
+) => {
+  const { pickup, journey, sector } = route;
+  if (!joined && pickup && !journey.via?.action)
+    return { sector, col: pickup.x, row: pickup.y };
+};
+
+/** A sprint can reach the next map before the profile crosses. Resolve that map's
+ * pickup once from loaded objectives without staging companions or changing the live route. */
+export function fieldPickupResolver(
+  current: NormalizedSectorMap | null | undefined,
+  staged: TravelCell | undefined,
+  routeFor: (map: NormalizedSectorMap) => ReturnType<typeof fieldRoute>,
+  hasJoined: (key: string) => boolean,
+) {
+  let preview: NormalizedSectorMap | undefined;
+  let pickup: TravelCell | undefined;
+  return (map: NormalizedSectorMap) => {
+    if (map.sector === current?.sector) return staged;
+    if (preview !== map) {
+      preview = map;
+      const route = routeFor(map);
+      pickup = route?.pickup ? automaticPickup(route, hasJoined(route.key)) : undefined;
+    }
+    return pickup;
+  };
+}
+
 /** Guests belong to this viewer's route, including in shared quests. The server still owns arrival. */
 export function stageFieldRoute(
   route: NonNullable<ReturnType<typeof fieldRoute>>,
@@ -136,10 +167,7 @@ export function stageFieldRoute(
     anchor,
     guests,
     // Automatic meetings need a committed position on the snapped pickup tile.
-    automaticPickup:
-      waiting && !journey.via?.action
-        ? { sector, col: waiting.x, row: waiting.y }
-        : undefined,
+    automaticPickup: automaticPickup(route, joined),
     label: waiting && journey.via ? journey.via.label : journey.label,
   };
 }

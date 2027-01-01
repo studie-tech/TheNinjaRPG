@@ -21,6 +21,7 @@ import {
   findCompletedPredecessor,
   findPredecessor,
   getActiveObjective,
+  hasDialogHandoff,
   hasObjectiveGear,
   isQuestObjectiveAvailable,
   objectiveLocationReady,
@@ -482,11 +483,8 @@ export const getArrivalQuestTriggers = (
   userData?.userQuests?.forEach((userquest) => {
     const tracker = userData.questData?.find((q) => q.id === userquest.questId);
     userquest.quest.content.objectives.forEach((objective, i) => {
-      // A separate dialogue approach uses Continue at the handoff. Its tracker
-      // coordinates can still point to the preceding objective.
       const isOnLocation =
-        !(objective.task === "dialog" && objective.journey?.destination) &&
-        isLocationObjective(data, objective);
+        !hasDialogHandoff(objective) && isLocationObjective(data, objective);
       // A minigame challenge completes only from its run's claim, never on arrival.
       const completesOnArrival =
         !isQuestChallengeTask(objective.task) &&

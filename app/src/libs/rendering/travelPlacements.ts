@@ -8,6 +8,7 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ResourceSite } from "@/libs/fieldResources";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { questLocationId } from "@/libs/mapLocations";
+import { hasDialogHandoff } from "@/libs/objectives";
 import { passesBracketFilter } from "@/libs/profile";
 import { getActiveObjectives } from "@/libs/quest";
 import { isMapChallenge } from "@/libs/quest/challenge";
@@ -145,7 +146,7 @@ export const travelActorPlacements = (
       if (snapshot.unmarkedObjectiveIds.has(key)) continue;
       // A walking handoff or a logbook letter has no speaker on the inherited tile.
       if (objective.task === "dialog" && !objective.overworldPlacementId) {
-        if (objective.journey?.destination) continue;
+        if (hasDialogHandoff(objective)) continue;
         const owner = snapshot.viewer.userQuests.find(
           (q) => q.questId === objective.questId,
         );

@@ -503,6 +503,40 @@ describe("personal structure lifecycle", () => {
       active: true,
     });
   });
+  it.each([
+    { sector: 728, longitude: 8, latitude: 6 },
+    { sector: 724, longitude: 8, latitude: 6 },
+  ])("leaves only neutral scenery behind a walking dialog at %j", (destination) => {
+    const actor = structuredClone(
+      user(
+        [
+          {
+            ...arrival,
+            done: true,
+            collected: true,
+            selectedNextObjectiveId: "dialog",
+          },
+          { ...arrival, id: "dialog" },
+        ],
+        { tutorialOn: false },
+      ),
+    );
+    const mission = actor.userQuests[0]!.quest;
+    mission.content.objectives[1] = {
+      ...dialog,
+      journey: { label: "Meet the scout", destination },
+    };
+    expect(getGlobeQuestGoals(actor)).toMatchObject([
+      {
+        sector: destination.sector,
+        tile: { col: destination.longitude, row: destination.latitude },
+      },
+    ]);
+    expect(getQuestMapLocations(actor, [])).toEqual([]);
+    const scenery = publicQuestLocations([mission]);
+    expect(scenery).toHaveLength(1);
+    expect(getQuestMapLocations(actor, scenery)).toEqual(scenery);
+  });
   it("removes private scenery on departure to another objective location", () => {
     expect(
       getQuestMapLocations(

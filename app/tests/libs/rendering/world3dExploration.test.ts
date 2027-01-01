@@ -10,6 +10,8 @@ import {
 } from "three";
 import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
+import { getActiveObjectives } from "@/libs/quest";
+import { fieldPickupResolver, fieldRoute } from "@/libs/quest/fieldJourney";
 import { createBoundaryVeil } from "@/libs/rendering/world3d/boundaryVeil";
 import {
   createChaseCamera,
@@ -27,6 +29,7 @@ import {
 } from "@/libs/sector-map/footing";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import { canBatchTravelTile } from "@/libs/travel";
+import { trackerQuest, trackerUser } from "../../setup/quest";
 import { sectorMap } from "../../setup/sectorMap";
 
 const map = sectorMap(8, 8, () => ({}));
@@ -1316,7 +1319,7 @@ it.each([
     }
     expect(onStep).toHaveBeenCalledTimes(1);
     walker.update(pending, 400, 0.016, 0);
-    expect(onStep.mock.calls.map(([p]) => p.row)).toEqual(expected);
+    expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([...expected]);
   },
 );
 
@@ -1412,17 +1415,42 @@ it("combines ordinary sprint steps and sends a stop or required arrival immediat
 });
 
 it.each([
-  { accepted: true, required: false },
-  { accepted: true, required: true },
-  { accepted: false, required: false },
+  { accepted: true, joined: true },
+  { accepted: true, joined: false },
+  { accepted: false, joined: false },
 ])(
-  "keeps bounded sprint predictions through a delayed border check %j",
-  ({ accepted, required }) => {
+  "preserves a pending pickup through a delayed sprint border check %j",
+  ({ accepted, joined }) => {
+    const road = sectorMap(8, 8, () => ({ zone: "road" }));
+    const preview = { ...road, sector: 2 };
+    const goal = {
+      id: "scouts",
+      task: "move_to_location",
+      sector: 2,
+      longitude: 4,
+      latitude: 6,
+      journey: {
+        label: "Reach the gate",
+        via: { longitude: 4, latitude: 1, label: "Meet the scouts" },
+      },
+    };
+    const user = trackerUser(
+      [trackerQuest("bridge", [goal])],
+      [{ id: "bridge", goals: [{ id: goal.id, done: false }] }],
+    );
+    const goals = getActiveObjectives(user, "map");
+    const routeFor = vi.fn((map: typeof road) =>
+      fieldRoute(map, goals, user.userQuests, user.questData ?? []),
+    );
+    const pickupFor = fieldPickupResolver(road, undefined, routeFor, () => joined);
     const onStep = vi.fn();
     const walker = createSectorWalker(
       {
         onStep,
-        canBatchStep: (cell) => cell.row !== 0 && (!required || cell.row !== 1),
+        canBatchStep: (cell, origin, next) => {
+          const map = cell.sector === 1 ? road : preview;
+          return canBatchTravelTile(map, cell, origin, 1, next, pickupFor(map));
+        },
       },
       vi.fn(),
     );
@@ -1431,8 +1459,8 @@ it.each([
       row: 7,
       nav: buildWindowNav(
         [
-          { sector: 1, dx: 0, dy: 0, map },
-          { sector: 2, dx: 0, dy: 1, map },
+          { sector: 1, dx: 0, dy: 0, map: road },
+          { sector: 2, dx: 0, dy: 1, map: preview },
         ],
         40,
       )!,
@@ -1452,6 +1480,8 @@ it.each([
     expect(onStep).toHaveBeenCalledTimes(1);
     expect(onStep.mock.calls[0]![0]).toMatchObject({ sector: 2, row: 0 });
     expect(walker.point()).toMatchObject({ sector: 2, row: 4 });
+    expect(routeFor).toHaveBeenCalledTimes(1);
+    expect(routeFor).toHaveBeenCalledWith(preview);
     walker.stop();
     walker.update(
       accepted ? { ...start, sector: 2, row: 0, routeTarget } : start,
@@ -1463,7 +1493,7 @@ it.each([
       expect(onStep).toHaveBeenCalledTimes(2);
       expect(onStep.mock.calls[1]![0]).toMatchObject({
         sector: 2,
-        row: required ? 1 : 4,
+        row: joined ? 4 : 1,
       });
     } else {
       expect(onStep).toHaveBeenCalledTimes(1);

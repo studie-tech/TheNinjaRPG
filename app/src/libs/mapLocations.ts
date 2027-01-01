@@ -5,6 +5,7 @@ import {
   fieldDestination,
   findCompletedPredecessor,
   getObjectiveImage,
+  hasDialogHandoff,
   isQuestObjectiveAvailable,
   objectiveLocationReady,
 } from "@/libs/objectives";
@@ -203,10 +204,12 @@ const resolveObjectiveCoordinates = (
       : undefined;
     if (current.overworldPlacementId && !placement) return null;
     hasConcealedLocation ||= "hideLocation" in current && current.hideLocation;
-    coordinates.sector ??= placement?.sector ?? goal?.sector ?? current.sector;
-    coordinates.longitude ??=
-      placement?.longitude ?? goal?.longitude ?? current.longitude;
-    coordinates.latitude ??= placement?.latitude ?? goal?.latitude ?? current.latitude;
+    const stop = hasDialogHandoff(current)
+      ? fieldDestination(current, tracker, viewer.sector)
+      : placement;
+    coordinates.sector ??= stop?.sector ?? goal?.sector ?? current.sector;
+    coordinates.longitude ??= stop?.longitude ?? goal?.longitude ?? current.longitude;
+    coordinates.latitude ??= stop?.latitude ?? goal?.latitude ?? current.latitude;
     if (
       current.task !== "dialog" ||
       (coordinates.sector !== undefined &&

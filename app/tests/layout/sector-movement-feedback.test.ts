@@ -150,7 +150,7 @@ it("checks ANBU auto-attack against the sprint tile while the profile trails a c
     `return ({${block("        canBatchStep:", "        onWindowPreview:")}}).canBatchStep;`,
     {
       userRef: { current: user },
-      travelSnapshot: { current: { autoAttackMode: true } },
+      travelSnapshot: { current: { autoAttackMode: true, pickupFor: () => undefined } },
       stream: { read: () => [1, 2].map((sector) => ({ sector, map: {} })) },
       buildingEntryRef: { current: null },
       isAutoAttackActive,
