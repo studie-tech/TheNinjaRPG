@@ -196,8 +196,8 @@ export function JutsuOpenDetails({
         </div>
         {jutsu ? (
           <OpenJutsu
-            {...details}
             key={jutsu.id}
+            {...details}
             jutsu={jutsu}
             userJutsu={opened.row}
             startsWith={asked?.action}
