@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/dialog";
 import type { SortableItem } from "@/components/ui/sortable-list";
 import { SortableList } from "@/components/ui/sortable-list";
+import { ToastAction } from "@/components/ui/toast";
+import { toast } from "@/components/ui/use-toast";
 import type { QuestType } from "@/drizzle/constants";
 import {
   IMG_URL_ASSISTANT,
@@ -132,6 +134,7 @@ import {
   storyScenePlayingAtom,
   villageChoiceHiddenAtom,
 } from "@/libs/storySceneState";
+import { showMutationToast } from "@/libs/toast";
 import {
   COLLAPSED_TARGET_ACTIONS,
   canPositionTutorialHighlight,
@@ -358,6 +361,7 @@ const TutorialCompletionSync: React.FC = () => {
     currentStep,
     updateTutorialStep,
     advanceAutomatically,
+    hasAutomaticStepError,
     handleNextStep,
   } = useTutorialStep();
   // Reaching the page a step led to completes it, also while the lesson is collapsed.
@@ -386,7 +390,7 @@ const TutorialCompletionSync: React.FC = () => {
   // A graduate goes straight to the graduation moments instead.
   const activeUser = isOutgrown ? undefined : userData;
   useTutorialCatchUp(activeUser, stepNumber, updateTutorialStep);
-  useLevelLesson(lessonStep, activeUser, advanceAutomatically);
+  useLevelLesson(lessonStep, activeUser, advanceAutomatically, hasAutomaticStepError);
   const requestedRef = React.useRef(false);
   useEffect(() => {
     if (!isOutgrown || requestedRef.current) return;
@@ -410,6 +414,7 @@ const useLevelLesson = (
       >
     | undefined,
   advanceAutomatically: () => void,
+  hasAutomaticStepError: boolean,
 ) => {
   const isSavingStep = useIsTutorialStepSaving();
   const awaitingLevel =
@@ -422,10 +427,38 @@ const useLevelLesson = (
   const requestedStep = React.useRef<string | undefined>(undefined);
   useEffect(() => {
     // Ignore optimistic steps until saved, including a move rolled back after refusal.
-    if (isSavingStep || requestedStep.current === finishedStep) return;
-    requestedStep.current = finishedStep;
-    if (finishedStep) advance();
-  }, [finishedStep, isSavingStep]);
+    if (isSavingStep) return;
+    if (requestedStep.current !== finishedStep) {
+      requestedStep.current = finishedStep;
+      if (finishedStep) advance();
+      return;
+    }
+    // A refusal offers Reload. A lost response can retry the same completed lesson.
+    if (!finishedStep || !hasAutomaticStepError) return;
+    const id = "tutorial-level-retry";
+    // A dismissed toast can still receive a click during its exit animation.
+    let active = true;
+    const retry = () => {
+      if (active) advance();
+    };
+    showMutationToast({
+      id,
+      duration: Infinity,
+      success: false,
+      message: "Your next lesson is delayed. We'll retry when you reconnect.",
+      action: (
+        <ToastAction altText="Retry tutorial save" onClick={retry}>
+          Retry
+        </ToastAction>
+      ),
+    });
+    window.addEventListener("online", retry);
+    return () => {
+      active = false;
+      window.removeEventListener("online", retry);
+      toast.dismiss(id);
+    };
+  }, [finishedStep, isSavingStep, hasAutomaticStepError]);
   return awaitingLevel;
 };
 
@@ -657,6 +690,7 @@ const PlayerTutorialAssistant: React.FC<
     fightGuide,
     updateTutorialStep,
     advanceAutomatically,
+    hasAutomaticStepError,
     handleNextStep,
   } = useTutorialStep();
 
@@ -757,7 +791,12 @@ const PlayerTutorialAssistant: React.FC<
   // Skip steps that have nothing to do: spending experience the player does
   // not have, adopting a companion when they already formed a bond, shopping
   // for shuriken already in a slot, or travelling somewhere the player already is.
-  const awaitingLevel = useLevelLesson(lessonStep, userData, advanceAutomatically);
+  const awaitingLevel = useLevelLesson(
+    lessonStep,
+    userData,
+    advanceAutomatically,
+    hasAutomaticStepError,
+  );
   useEffect(() => {
     if (userData?.tutorialOn !== true || !lessonStep) return;
     const nothingToAssign =

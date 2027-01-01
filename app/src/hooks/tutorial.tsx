@@ -514,6 +514,8 @@ export const useTutorialStep = () => {
     mutate: updateTutorialStep,
     mutateAsync: saveAutomaticStep,
     isPending: isSavingAutomatically,
+    isError: automaticStepFailed,
+    context: automaticStepContext,
   } = api.profile.updateTutorialStep.useMutation({
     ...stepOptions,
     meta: { handlesTransportError: true },
@@ -621,6 +623,8 @@ export const useTutorialStep = () => {
         : undefined,
     updateTutorialStep,
     advanceAutomatically,
+    hasAutomaticStepError:
+      automaticStepFailed && automaticStepContext?.previousStep === savedStepNumber,
     handleNextStep,
     handleNextStepAsync,
     completeTutorialAction,

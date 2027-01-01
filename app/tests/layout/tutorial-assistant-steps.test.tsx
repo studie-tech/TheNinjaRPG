@@ -15,6 +15,7 @@ import { type ReactNode, useMemo } from "react";
 import { createPortal } from "react-dom";
 import * as client from "@/app/_trpc/client";
 import * as sortableList from "@/components/ui/sortable-list";
+import { toast as notices } from "@/components/ui/use-toast";
 import {
   BLACKSTEEL_CHAPTERS,
   BLACKSTEEL_PROCTOR_AI_ID,
@@ -119,6 +120,7 @@ const state = {
   replace: vi.fn(),
   updateUser: vi.fn(async (_patch: unknown) => {}),
   updateStep: vi.fn(),
+  notify: vi.fn((_result: Parameters<typeof toast.showMutationToast>[0]) => {}),
   saveStep: vi.fn(async (_input: { step: number }) => ({ success: true })),
   disable: vi.fn(async () => ({ success: true, message: "Saved" })),
   sceneAssets: vi.fn(),
@@ -184,6 +186,7 @@ beforeEach(() => {
     state.replace,
     state.updateUser,
     state.updateStep,
+    state.notify,
     state.saveStep,
     state.disable,
     state.sceneAssets,
@@ -253,7 +256,7 @@ beforeEach(() => {
       </ol>
     )) as never),
   );
-  spies.push(vi.spyOn(toast, "showMutationToast").mockImplementation(() => {}));
+  spies.push(vi.spyOn(toast, "showMutationToast").mockImplementation(state.notify));
   const invalidate = { invalidate: async () => {} };
   const api = Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
@@ -809,9 +812,17 @@ describe("step overrides", () => {
     );
   });
 
-  it.each(["XP form", "assignment skip"])(
-    "waits for the %s save when the automatic level settles first",
-    async (source) => {
+  it.each([
+    ["XP form", "refusal"],
+    ["assignment skip", "Retry"],
+    ["XP form", "reconnect behind chat"],
+  ])(
+    "waits for the %s save when the level settles first and handles %s",
+    async (source, recovery) => {
+      const dismiss = vi.spyOn(notices, "dismiss").mockImplementation(() => "");
+      spies.push(dismiss);
+      if (recovery === "reconnect behind chat")
+        getDefaultStore().set(chatPanelAtom, { owner: "chat", tab: "tavern" });
       const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-assign");
       const save = deferred<{ success: boolean }>();
       const advance = deferred<{ success: boolean }>();
@@ -882,7 +893,7 @@ describe("step overrides", () => {
       state.profile = makeProfile(index + 2, settled);
       view.rerender(page());
       await act(async () => {
-        if (fromForm) advance.resolve({ success: false });
+        if (recovery === "refusal") advance.resolve({ success: false });
         else advance.reject(new Error("offline"));
         await advance.promise.catch(() => undefined);
       });
@@ -891,10 +902,34 @@ describe("step overrides", () => {
       view.rerender(page());
       await act(async () => {});
       expect(state.saveStep).toHaveBeenCalledTimes(2);
-      view.unmount();
-      render(page());
+      await waitFor(() => expect(state.notify).toHaveBeenCalledTimes(1));
+      const notice = state.notify.mock.calls[0]![0];
+      if (recovery === "refusal") {
+        expect(
+          render(notice.action).getByRole("button", { name: "Reload the page" }),
+        ).toBeTruthy();
+        fireEvent(window, new Event("online"));
+        await act(async () => {});
+        expect(state.saveStep).toHaveBeenCalledTimes(2);
+        return;
+      }
+      expect(notice.duration).toBe(Infinity);
+      const retry = render(notice.action).getByRole("button", {
+        name: "Retry tutorial save",
+      });
+      if (recovery === "Retry") fireEvent.click(retry);
+      else fireEvent(window, new Event("online"));
       await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(3));
+      expect(state.saveStep).toHaveBeenLastCalledWith({
+        step: index + 2,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
       expect(handlesTransportError[2]).toBe(true);
+      await waitFor(() => expect(dismiss).toHaveBeenCalledWith(notice.id));
+      fireEvent.click(retry);
+      fireEvent(window, new Event("online"));
+      await act(async () => {});
+      expect(state.saveStep).toHaveBeenCalledTimes(3);
     },
   );
 
