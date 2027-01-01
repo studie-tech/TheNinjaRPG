@@ -231,13 +231,14 @@ describeWithDatabase("Hunting lifecycle", () => {
           "event",
           expect.objectContaining({ type: "battle" }),
         );
-        await updateUserCache(cache, key, response.userPatch, { revision });
+        // Check admission writes before profile.getUser can settle due jobs itself.
         const saved = await db.query.userData.findFirst({
           where: eq(userData.userId, "hunter"),
         });
-        const cached = cache.getQueryData<typeof initial>(key)!.userData;
         expect(saved?.money).toBe(hasJutsu ? 421 : 100);
         expect(saved?.cookingExperience).toBe(hasCooking || queuedMeal ? 99 : 0);
+        await updateUserCache(cache, key, response.userPatch, { revision });
+        const cached = cache.getQueryData<typeof initial>(key)!.userData;
         expect(cached?.money).toBe(saved?.money);
         expect(cached?.cookingExperience).toBe(saved?.cookingExperience);
         expect(cached?.queue).toHaveLength(0);
