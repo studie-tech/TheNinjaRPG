@@ -486,12 +486,21 @@ export const useTutorialStep = () => {
       await updateUser({ tutorialStep: step });
       return { previousStep };
     },
-    onSuccess: async (data) => {
+    onSuccess: async (data, { step }, context) => {
       showTutorialSaveRefusal(data);
       const savedStep = data.success ? data.userPatch?.tutorialStep : undefined;
-      if (savedStep !== undefined) {
-        await updateUser({ tutorialStep: savedStep });
-      }
+      if (savedStep === undefined) return;
+      // Reapply a step displaced by a stale read. Rewriting an already confirmed
+      // step would invalidate the profile revision of a pending level grant.
+      await updateUser(
+        (user) =>
+          user.userId === userId &&
+          user.tutorialStep !== savedStep &&
+          (user.tutorialStep === context?.previousStep || user.tutorialStep === step)
+            ? data.userPatch
+            : undefined,
+        { refetch: false },
+      );
     },
     // Settled rather than onError, which would replace the shared transport-failure feedback.
     onSettled: async (data, error, _variables, context) => {

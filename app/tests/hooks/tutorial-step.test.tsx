@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
@@ -11,6 +12,7 @@ import type * as TutorialSteps from "@/libs/tutorialSteps";
 import * as LayoutContext from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
+import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import {
   makeBattleUser,
   makeBattleUserItem,
@@ -571,6 +573,46 @@ describe("useTutorialStep step saving", () => {
     expect(context.previousStep).toBe(tutorialStep);
   });
 
+  const saveLevelLesson = async () => {
+    tutorialStep = stepIndex("combat-assign-form");
+    const step = stepIndex("combat-level-up");
+    const profile = new QueryClient();
+    const key = [["profile", "getUser"], { type: "query" }];
+    profile.setQueryData(key, { userData: { userId: "u1", tutorialStep, level: 1 } });
+    updateUser.mockImplementation(updateUserCache.bind(null, profile, key));
+    const { options, context } = await saveStep(step);
+    const confirm = () =>
+      options.onSuccess(
+        { success: true, userPatch: { tutorialStep: step } },
+        { step },
+        context,
+      );
+    return { profile, key, step, confirm };
+  };
+
+  it("keeps a pending level grant's profile revision when the XP lesson is confirmed", async () => {
+    const { profile, key, step, confirm } = await saveLevelLesson();
+    const revision = prepareUserUpdate(profile, key);
+    await confirm();
+    expect(await updateUserCache(profile, key, { level: 2 }, { revision })).toBe(true);
+    expect(profile.getQueryData(key)).toMatchObject({
+      userData: { tutorialStep: step, level: 2 },
+    });
+    profile.clear();
+  });
+
+  it("restores a step displaced by a stale read but leaves a later lesson alone", async () => {
+    for (const offset of [-1, 1]) {
+      const { profile, key, step, confirm } = await saveLevelLesson();
+      await updateUserCache(profile, key, { tutorialStep: step + offset });
+      await confirm();
+      expect(profile.getQueryData(key)).toMatchObject({
+        userData: { tutorialStep: offset < 0 ? step : step + 1 },
+      });
+      profile.clear();
+    }
+  });
+
   it("puts the step back when the save fails, and keeps a confirmed one", async () => {
     tutorialStep = stepIndex("tools-itemshop-building");
     pathname = "/village";
@@ -838,6 +880,11 @@ type StepMutationContext = {
 
 type StepMutationOptions = {
   onMutate: (variables: { step: number }) => Promise<StepMutationContext>;
+  onSuccess: (
+    data: { success: boolean; userPatch: { tutorialStep: number } },
+    variables: { step: number },
+    context: StepMutationContext,
+  ) => Promise<void>;
   onSettled: (
     data: { success: boolean; userPatch?: { tutorialStep: number } } | undefined,
     error: Error | null,
