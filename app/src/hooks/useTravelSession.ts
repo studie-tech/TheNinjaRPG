@@ -495,7 +495,7 @@ export function useTravelSession(isInteractive = true) {
         setIsArrivalRejected(false);
         return {
           revision: prepareUserUpdate(),
-          sector: prepareSectorUpdate(),
+          sector: prepareSectorUpdate(SECTOR_DATA_STALE_MS),
           // Starting the trip already stored its server-confirmed destination.
           arrivalSector: userData?.sector,
         };
@@ -686,15 +686,9 @@ export function useTravelSession(isInteractive = true) {
   useEffect(() => {
     if (!shouldPrefetchSector || currentSector === undefined) return;
     const input = { sector: currentSector };
-    if (isPreparingSector && utils.travel.getSectorData.getData(input) !== undefined) {
-      // Travel reads omit the viewer. Keep the cached roster for staging, but
-      // don't let the arrival patch make a stale roster from a prior visit fresh.
-      void utils.travel.getSectorData.invalidate(input, {
-        refetchType: "none",
-        predicate: (query) => query.isStaleByTime(SECTOR_DATA_STALE_MS),
-      });
+    // Travel reads omit the viewer. Stage cached rosters until arrival checks their age.
+    if (isPreparingSector && utils.travel.getSectorData.getData(input) !== undefined)
       return;
-    }
     void utils.travel.getSectorData.prefetch(input, {
       staleTime: SECTOR_DATA_STALE_MS,
     });

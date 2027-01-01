@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import type { PropsWithChildren } from "react";
@@ -34,8 +34,6 @@ const globe = {
 } as unknown as GlobalMapData;
 const completeTutorialAction = vi.fn(async () => undefined);
 const navigate = vi.fn();
-const snapshot = { sector: 1, query: 7 };
-const updateSector = vi.fn(async () => true);
 const announce = vi.fn();
 let user: UserWithRelations;
 let currentStep: ReturnType<typeof tutorial.useTutorialStep>["currentStep"];
@@ -82,10 +80,6 @@ beforeEach(() => {
   vi.spyOn(items, "useConsumeItem").mockReturnValue({
     consume: vi.fn(),
     isConsuming: false,
-  } as never);
-  vi.spyOn(sectorCache, "useSectorCacheUpdate").mockReturnValue({
-    prepareSectorUpdate: () => snapshot,
-    updateSector,
   } as never);
   vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
     push: navigate,
@@ -300,33 +294,78 @@ describe("travel session ownership", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it.each(["fresh", "stale"])(
-    "keeps a %s destination cached during the countdown and refreshes only stale presence on arrival",
-    async (age) => {
-      const map = deferred();
-      const test = setup(undefined, () => map.promise);
-      await waitFor(() => expect(test.result.current.villages).toBeDefined());
+  it.each([
+    ["fresh", 2_000, 5_000, 0, 0],
+    ["already stale", SECTOR_DATA_STALE_MS, 5_000, 0, 1],
+    ["expired during travel", 2_000, 10_000, 0, 1],
+    ["expired during settlement", 2_000, 5_000, 3_000, 1],
+  ] as const)(
+    "rechecks cached destination presence on arrival (%s)",
+    async (_age, initialAge, duration, settlement, reads) => {
+      let now = Date.now();
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      const test = setup(() => {
+        now += settlement;
+        return { success: true, userPatch: { status: "AWAKE", travelFinishAt: null } };
+      });
+      await ready(test);
       const input = { sector: 2 };
       const key = getQueryKey(testApi.travel.getSectorData, input, "query");
-      const stale = age === "stale";
+      const roster = {
+        sectorData: input,
+        users: [
+          { ...user!, sector: 2 },
+          { userId: "departed", sector: 2 },
+        ],
+        overworldAis: [],
+        questPlacements: [],
+      };
+      const updatedAt = now - initialAge;
+      test.queryClient.setQueryData(key, roster, { updatedAt });
+      user = {
+        ...user!,
+        ...admission().data,
+        travelFinishAt: new Date(now + duration),
+      };
       test.queryClient.setQueryData(
-        key,
-        { users: [{ userId: user!.userId }] },
-        { updatedAt: Date.now() - (stale ? SECTOR_DATA_STALE_MS + 1 : 0) },
+        getQueryKey(testApi.profile.getUser, undefined, "query"),
+        { userData: user },
       );
-      user = { ...user!, ...admission().data };
       test.rerender();
+      await ready(test);
       expect(test.result.current.isPreparingSector).toBe(true);
       expect(test.read).not.toHaveBeenCalledWith("travel.getSectorData", input);
-      expect(test.queryClient.getQueryState(key)?.isInvalidated).toBe(stale);
 
-      user = { ...user!, status: "AWAKE", travelFinishAt: null };
-      test.rerender();
-      if (stale)
+      const options = {
+        queryKey: key,
+        queryFn: vi.fn(async () => ({ ...roster, users: [user] })),
+        staleTime: SECTOR_DATA_STALE_MS,
+      };
+      const observer = new QueryObserver(test.queryClient, {
+        ...options,
+        enabled: false,
+      });
+      const stop = observer.subscribe(() => {});
+      try {
+        now += duration;
+        act(() => test.result.current.finishGlobalMove());
         await waitFor(() =>
-          expect(test.read).toHaveBeenCalledWith("travel.getSectorData", input),
+          expect(completeTutorialAction).toHaveBeenCalledWith("travelArrive"),
         );
-      else expect(test.read).not.toHaveBeenCalledWith("travel.getSectorData", input);
+        expect(test.queryClient.getQueryState(key)).toMatchObject({
+          isInvalidated: reads > 0,
+          dataUpdatedAt: reads ? updatedAt : now,
+        });
+        expect(test.read).not.toHaveBeenCalledWith("travel.getSectorData", input);
+        observer.setOptions({ ...options, enabled: true });
+        expect(options.queryFn).toHaveBeenCalledTimes(reads);
+        if (!reads)
+          expect(test.queryClient.getQueryData(key)).toMatchObject({
+            users: [{ longitude: 2 }, { userId: "departed" }],
+          });
+      } finally {
+        stop();
+      }
     },
   );
 
@@ -899,6 +938,12 @@ describe("travel session ownership", () => {
   });
 
   it("only completes tutorial arrival after a successful settlement at its target", async () => {
+    const snapshot = { sector: 2, query: 7 };
+    const updateSector = vi.fn(async () => true);
+    vi.spyOn(sectorCache, "useSectorCacheUpdate").mockReturnValue({
+      prepareSectorUpdate: () => snapshot,
+      updateSector,
+    } as never);
     currentStep = { advanceOn: "travelArrive", relatedValue: 2 } as never;
     user = { ...user!, sector: 2, status: "TRAVEL", tutorialOn: true };
     let succeeds = false;
