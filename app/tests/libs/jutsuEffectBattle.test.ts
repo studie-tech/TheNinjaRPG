@@ -213,12 +213,12 @@ const promiseOf = (effect: ZodAllTags, target: AttackTarget) => {
   const [row] = compareJutsuEffects(makeJutsu({ effects: [effect], target }), 0, null);
   const notes = row?.notes.join(" \u00b7 ") ?? "";
   const isForever = /whole battle/.test(notes);
-  const rounds = /next (\d+)/.exec(notes)?.[1];
+  const rounds = /(?:next|lasts|for) (\d+)/.exec(notes)?.[1];
   const isBare = !/round|battle|nothing|only/i.test(notes);
   return {
     notes,
     isInstant: !!row?.flags.find(({ label }) => label === "Instant")?.isOn,
-    now: isBare || isForever || /this round|at once/i.test(notes),
+    now: isBare || isForever || /current round|at once/i.test(notes),
     later: isForever ? 9 : rounds ? Number(rounds) : /next/.test(notes) ? 1 : 0,
   };
 };
@@ -381,7 +381,7 @@ describe("how hard the hits of lasting damage are", () => {
   const cases: [number, Place, boolean, string, number[]][] = [
     [0, "fighter", false, "", [150, 0]],
     [1, "fighter", false, "In the next round", [0, 60, 0]],
-    [3, "fighter", false, "For the next 3 rounds", [0, 60, 60, 60, 0]],
+    [3, "fighter", false, "Starts next round, lasts 3 rounds", [0, 60, 60, 60, 0]],
     [
       1,
       "fighter",
@@ -400,7 +400,7 @@ describe("how hard the hits of lasting damage are", () => {
       3,
       "ground",
       true,
-      "This round and the next 3, on the tiles it hits",
+      "Current round and the next 3, on the tiles it hits",
       [150, 150, 150, 150, 0],
     ],
   ];
@@ -486,7 +486,7 @@ describe("effects that roll in every round", () => {
     const rob = makeTag("rob", { power: 100, robPercentage: 10, rounds: 2 });
     expect(rowOf(rob).notes).toEqual([
       "10% of the money",
-      "In each of the next 2 rounds",
+      "Each round for 2 rounds, starting next round",
     ]);
     let { newBattle: battle } = cast(makeBattle(), [rob]);
     const purses = [userOf(battle, "defender").money];
@@ -553,7 +553,7 @@ describe("what an effect falls on", () => {
   it("lets a status on a tile stop what lands there", () => {
     const guard = makeTag("stunprevent", { power: 100, rounds: 2 });
     expect(rowOf(guard, "GROUND").notes).toEqual([
-      "This round and the next 2, on the tiles it hits",
+      "Current round and the next 2, on the tiles it hits",
     ]);
     const stun = makeTag("stun", { power: 100, apReduction: 20, rounds: 2 });
     const { newBattle: battle } = cast(makeBattle(), [guard], { target: "GROUND" });
@@ -563,7 +563,7 @@ describe("what an effect falls on", () => {
 
   it("gives control of a puppet from the next round on", () => {
     const tag = makeTag("puppet", { power: 100, rounds: 1, apControl: 50 });
-    expect(rowOf(tag).notes).toEqual(["up to 50 AP", "For the next round"]);
+    expect(rowOf(tag).notes).toEqual(["up to 50 AP", "Only next round"]);
     const { newBattle: battle } = cast(makeBattle(), [tag]);
     expect(isActorPuppeted(battle, "defender")).toBe(false);
     nextRound(battle);
@@ -574,7 +574,7 @@ describe("what an effect falls on", () => {
 
   it("holds a fighter at 1 health from the cast on", () => {
     const tag = makeTag("finalstand", { target: "SELF", power: 100, rounds: 1 });
-    expect(rowOf(tag).notes).toEqual(["This round and the next"]);
+    expect(rowOf(tag).notes).toEqual(["Current round and the next"]);
     const blow = makeTag("damage", { power: 100, calculation: "static", rounds: 0 });
     const weak = fighters().map((user) => ({ ...user, curHealth: 20 }));
     let { newBattle: battle } = cast(makeBattle(weak), [tag]);
@@ -1244,7 +1244,7 @@ describe("an immunity", () => {
     expect(rowOf(immunity).sentence).toBe(
       "New stun prevention has no effect on the target",
     );
-    expect(rowOf(immunity).notes).toEqual(["This round and the next"]);
+    expect(rowOf(immunity).notes).toEqual(["Current round and the next"]);
     const blocked = makeTag("stunprevent", { power: 100, rounds: 4 });
     const other = makeTag("healprevent", { power: 100, rounds: 4 });
     let battle = cast(makeBattle(), [immunity]).newBattle;
@@ -1356,7 +1356,7 @@ describe("what a fighter can still do", () => {
       rounds: 1,
     });
     expect(rowOf(tag).sentence).toBe("Gives you 1 more jutsu to use");
-    expect(rowOf(tag).notes).toEqual(["This round and the next"]);
+    expect(rowOf(tag).notes).toEqual(["Current round and the next"]);
     let battle = armed([tag]);
     const has = [0, 1, 2].map((round) => {
       if (round > 0) battle = passTurns(nextRound(battle));
@@ -1437,7 +1437,7 @@ describe("where fighters end up", () => {
     expect(rowOf(barrier, "EMPTY_GROUND").notes).toEqual([
       "1,500 health",
       "Absorbs 75% of others' hits through it",
-      "This round and the next",
+      "Current round and the next",
     ]);
     const raise = (battle: CompleteBattle) => {
       const action = makeCombatAction({
@@ -1797,7 +1797,7 @@ describe("creatures", () => {
   it("have their own stats at the caster's level, and not the caster's", () => {
     const row = rowOf(tag, "EMPTY_GROUND");
     expect(fillJutsuSentence(row)).toBe("Summons an ally with 40% of its own stats");
-    expect(row.notes).toEqual(["500 health", "This round and the next 2"]);
+    expect(row.notes).toEqual(["500 health", "Current round and the next 2"]);
     expect(row.ally).toEqual({ isCopy: false, health: "500", stays: "2 rounds" });
     expect(row.facts).toContain("It has your level and acts on its own");
     const piloted = rowOf({ ...tag, playerControlled: true }, "EMPTY_GROUND");
@@ -1841,7 +1841,7 @@ describe("creatures", () => {
     "stay for the round of the cast and all their rounds: %s",
     (_type, effect) => {
       expect(rowOf(effect, "EMPTY_GROUND").notes.at(-1)).toBe(
-        "This round and the next 2",
+        "Current round and the next 2",
       );
       let battle = call(effect, 50, 100);
       const isThere = [!!creatureOf(battle)];

@@ -265,8 +265,10 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
   if (acts === "now" || acts === "next" || isEvenEachRound(effect, jutsu)) {
     if (rounds === undefined) return `For the whole battle${place}`;
     const span = rounds === 1 ? "next" : `next ${rounds}`;
-    if (isAtOnce) return `This round and the ${span}${place}`;
-    return `For the ${span} ${rounds === 1 ? "round" : "rounds"}${place}`;
+    if (isAtOnce) return `Current round and the ${span}${place}`;
+    return rounds === 1
+      ? `Only next round${place}`
+      : `Starts next round, lasts ${rounds} rounds${place}`;
   }
   const owner = receiverOf(effect, jutsu) === "you" ? "your" : "the target's";
   if (acts === "tries" && rounds === undefined && !isGround)
@@ -280,7 +282,10 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
           ? "each round for the whole battle"
           : `with each of ${owner} actions for the whole battle`;
   if (acts === "tries") return `Tried at once and ${later}${place}, until it works`;
-  return `${isAtOnce ? `At once and ${later}` : upperFirst(later)}${place}`;
+  if (isAtOnce) return `At once and ${later}${place}`;
+  return rounds !== undefined && rounds > 1
+    ? `Each round for ${rounds} rounds, starting next round${place}`
+    : `${upperFirst(later)}${place}`;
 };
 
 /** Whether an effect acts in the round of the cast already. */
@@ -1162,7 +1167,7 @@ export type JutsuEffectRow = JutsuLevelChange & {
   mark: JutsuEffectMark;
   /** What it does, with `STRENGTH_PLACE` where its strength belongs. */
   sentence: string;
-  /** When it acts and what it follows: "For the next 2 rounds", "Scales with Speed". */
+  /** When it acts and what it follows: "Starts next round, lasts 2 rounds", "Scales with Speed". */
   notes: string[];
   /** What else there is to say, one sentence each: "+0.4 per level". */
   facts: string[];

@@ -726,7 +726,7 @@ describe("the dialog", () => {
     expect(
       within(gale).getByText(/It has your level and acts on its own/).textContent,
     ).toBe(
-      "+0.4% per level. This round and the next 4. It has your level and acts on its own",
+      "+0.4% per level. Current round and the next 4. It has your level and acts on its own",
     );
     press("Next jutsu");
     expect(screen.getByText("A copy of you joins you in battle")).toBeTruthy();

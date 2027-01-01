@@ -552,7 +552,7 @@ describe("the sentences of the effects", () => {
     for (const friendlyFire of ["ALL", undefined] as const)
       expect(rowFor(friendlyFire)?.sentence).toBe("Lowers everyone's offence by {n}");
     expect(rowFor("ALL")?.notes).toEqual([
-      "This round and the next, on the tiles it hits",
+      "Current round and the next, on the tiles it hits",
     ]);
   });
 
@@ -619,7 +619,7 @@ describe("the sentences of the effects", () => {
       null,
     );
     expect(row?.notes).toEqual([
-      "For the next 2 rounds",
+      "Starts next round, lasts 2 rounds",
       "Only Fire and non-elemental damage",
     ]);
   });
@@ -652,7 +652,7 @@ describe("the sentences of the effects", () => {
     expect(burn).toMatchObject({
       sentence: "Deals damage with {n} power each round",
       from: "23.4",
-      notes: ["For the next 3 rounds"],
+      notes: ["Starts next round, lasts 3 rounds"],
     });
   });
 
@@ -736,7 +736,7 @@ describe("the sentences of the effects", () => {
       from: "100%",
       to: "100%",
       changed: false,
-      notes: ["\u221220 AP", "For the next round"],
+      notes: ["\u221220 AP", "Only next round"],
     });
   });
 });
