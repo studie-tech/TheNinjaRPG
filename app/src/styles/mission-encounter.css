@@ -1,8 +1,19 @@
 /* Conversation keeps the running map behind its choices and gives input back on exit. */
+/* During lessons, keep the player and settings available through dialogue and walks. */
+.sector-game:has([data-guided-walk], [data-mission-scene])
+  .sector-header[data-guided-tutorial] .world-actions > :not(.sector-settings) {
+  display: none;
+}
+/* Leave room for the character panel and the longest guide warning. */
+@media (max-width: 1000px) {
+  .sector-game [data-map-hud="guide"] {
+    top: var(--sector-header-height);
+  }
+}
 /* The guide replaces lesson panels while the player walks. Keep the stick live. */
-.sector-game:has([data-guided-walk]) :is(.sector-header, .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-travel-actions]),
+.sector-game:has([data-guided-walk]) :is(.sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-travel-actions]),
 body:has([data-mission-scene], [data-guided-walk]) > :is([data-activity-dock], [data-tutorial-spotlight]),
-.sector-game:has([data-mission-scene]) :is(.sector-header, .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-sector-touch-controls]),
+.sector-game:has([data-mission-scene]) :is(.sector-header:not([data-guided-tutorial]), .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-sector-touch-controls]),
 [data-map-root]:has([data-mission-scene]) :is(.mission-prompt, [data-map-hud="navigation"], [data-travel-minimap], [data-sector-touch-controls]) {
   visibility: hidden;
 }

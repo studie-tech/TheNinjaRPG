@@ -716,6 +716,19 @@ describe("responsive sector menus", () => {
     );
   }
 
+  it("keeps the player and settings in the guided header only while the lesson is active", () => {
+    const input = props();
+    const view = render(<Layout {...input} />);
+    const header = view.container.querySelector("header[data-guided-tutorial]")!;
+    expect(header.contains(view.getByLabelText("Character status"))).toBe(true);
+    expect(header.querySelector(".sector-settings")).toBe(
+      view.getByRole("button", { name: "Settings and account" }),
+    );
+    input.userData = { ...input.userData, tutorialOn: false } as never;
+    view.rerender(<Layout {...input} />);
+    expect(view.container.querySelector("header[data-guided-tutorial]")).toBeNull();
+  });
+
   it("switches between notifications and account settings without moving the map", async () => {
     const input = props();
     input.navbarMenuItems = getMainNavbarLinks();

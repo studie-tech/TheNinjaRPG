@@ -97,7 +97,10 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         <a href="#game-content" className="theme-skip-link">
           Skip to game content
         </a>
-        <header className="sector-header">
+        <header
+          className="sector-header"
+          data-guided-tutorial={isGuidedTutorial || undefined}
+        >
           {userData && (
             <SectorPlayerStatus
               hasLocation={!!location}
@@ -182,7 +185,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
               }}
             >
               <PopoverTrigger
-                className="sector-tool"
+                className="sector-tool sector-settings"
                 aria-label="Settings and account"
                 title="Settings and account"
                 data-sector-travel-link
