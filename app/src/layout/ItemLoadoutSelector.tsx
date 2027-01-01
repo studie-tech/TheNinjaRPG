@@ -1,5 +1,6 @@
 "use client";
 
+import { useSetAtom } from "jotai";
 import React from "react";
 import { api } from "@/app/_trpc/client";
 import { getEquippedInventory } from "@/deltas/item";
@@ -8,6 +9,7 @@ import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
 import LoadoutSelector, {
   type LoadoutSelectorDisplayProps,
 } from "@/layout/LoadoutSelector";
+import { pouchChangedAtom } from "@/layout/PouchChangedModal";
 import { showMutationToast } from "@/libs/toast";
 import { fedItemLoadouts } from "@/utils/paypal";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -23,6 +25,8 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
 
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
 
+  const addPouchNotice = useSetAtom(pouchChangedAtom);
+
   // How many loadouts?
   const maxLoadouts = availableSlots ?? 0;
 
@@ -30,7 +34,8 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
   const queryResult = api.item.getItemLoadouts.useQuery(undefined, {
     enabled: maxLoadouts > 1,
   });
-  const { prepareLoadoutUpdate, updateRenamedLoadout } = useItemLoadoutCacheUpdate();
+  const { prepareLoadoutUpdate, updateRenamedLoadout, refetchLoadouts } =
+    useItemLoadoutCacheUpdate();
 
   // Mutations
   const mutationResult = api.item.selectItemLoadout.useMutation({
@@ -39,7 +44,11 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
       inventory: prepareInventoryUpdate(),
     }),
     onSuccess: async (data, _variables, context) => {
-      showMutationToast(data, { hideSuccess: data.message === "Loadout selected" });
+      showMutationToast(data, { hideSuccess: !data.message.includes("Warnings:") });
+      if (data.success && data.removedFromPouch?.length) {
+        addPouchNotice(data.removedFromPouch);
+        void refetchLoadouts();
+      }
       if (data.success) {
         const profileApplied = await updateUser(data, { revision: context.revision });
         await updateInventory(

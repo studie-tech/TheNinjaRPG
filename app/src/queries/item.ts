@@ -41,9 +41,11 @@ import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import type { z } from "zod";
 import {
+  BATTLE_POUCH_SIZE,
   DEFAULT_ITEM_DESCRIPTION,
   DURABILITY_MAX_DEFAULT,
   IMG_AVATAR_DEFAULT,
+  ItemSlots,
   KESSEN_PACK_ID_PREFIX,
   type VariantCostType,
   type VariantCurrencyField,
@@ -55,6 +57,7 @@ import {
   craftingRequirement,
   huntingSession,
   type Item,
+  type ItemLoadout,
   type ItemSlot,
   item,
   itemLoadout,
@@ -1791,17 +1794,39 @@ export const insertActionLogForBuyHiddenItem = (
 /** Build the `itemLoadout` update for `toggleEquip`, setting `itemData`, using predicates on `id`. */
 export const updateItemLoadoutForToggleEquip = (
   client: Pick<DrizzleClient, "update">,
-  newItemData: {
-    userItemId: string;
-    itemId: string;
-    slot: import("@/drizzle/schema").ItemSlot;
-  }[],
+  newItemData: ItemLoadout["itemData"],
   currentLoadout: { id: string },
 ) =>
   client
     .update(itemLoadout)
     .set({ itemData: newItemData })
     .where(eq(itemLoadout.id, currentLoadout.id));
+
+/**
+ * Build the `itemLoadout` update that leaves out what the battle pouch has no room for. It
+ * writes only over the list it was worked out from, so an equip saved since then stays, and
+ * only while the `removedIds` are still in the backpack, where the player is told to look.
+ */
+export const updateItemLoadoutForPouchLimit = (
+  client: Pick<DrizzleClient, "update">,
+  newItemData: ItemLoadout["itemData"],
+  loadout: ItemLoadout,
+  removedIds: string[],
+) =>
+  client
+    .update(itemLoadout)
+    .set({ itemData: newItemData })
+    .where(
+      and(
+        eq(itemLoadout.id, loadout.id),
+        eq(itemLoadout.userId, loadout.userId),
+        sql`${itemLoadout.itemData} = CAST(${JSON.stringify(loadout.itemData)} AS JSON)`,
+        sql`NOT EXISTS (SELECT 1 FROM ${userItem} WHERE ${and(
+          inArray(userItem.id, removedIds),
+          or(eq(userItem.storedAtHome, true), eq(userItem.isInAuction, true)),
+        )})`,
+      ),
+    );
 
 /** Build the `itemLoadout` update for `unequipAllItems`, setting `itemData`, using predicates on `id` and `userId`. */
 export const updateItemLoadoutForUnequipAllItems = (
@@ -2163,17 +2188,65 @@ export const updateItemPurchaseCounterForBuy = (
       ),
     );
 
+const ITEM_SLOTS = ItemSlots.filter((slot) => slot.startsWith("ITEM_"));
+
+/**
+ * Whether `added` more battle pouch items fit beside those worn apart from the `changed`
+ * rows. Checked as the write happens: two equips into different free slots each pass the
+ * check made on their own read.
+ */
+const pouchHasRoom = (userId: string, changed: string[], added: number) =>
+  added === 0
+    ? undefined
+    : sql`EXISTS (
+        SELECT 1 FROM (
+          SELECT COUNT(*) AS worn FROM ${userItem}
+          INNER JOIN ${item} ON ${eq(item.id, userItem.itemId)}
+          WHERE ${and(
+            eq(userItem.userId, userId),
+            gt(userItem.quantity, 0),
+            inArray(userItem.equipped, ITEM_SLOTS),
+            ne(item.itemType, "ACCESSORY"),
+            eq(item.hidden, false),
+            notInArray(userItem.id, changed),
+          )}
+        ) AS pouch
+        WHERE pouch.worn + ${added} <= ${BATTLE_POUCH_SIZE}
+      )`;
+
+/**
+ * Build the `userItem` update that puts a pouch item just bought in the backpack when an
+ * equip committed since the purchase was read has filled the battle pouch.
+ */
+export const updateUserItemForFullPouch = (
+  client: Pick<DrizzleClient, "update">,
+  userId: string,
+  userItemId: string,
+) =>
+  client
+    .update(userItem)
+    .set({ equipped: "NONE" })
+    .where(
+      and(
+        eq(userItem.id, userItemId),
+        eq(userItem.userId, userId),
+        sql`NOT ${pouchHasRoom(userId, [userItemId], 1)}`,
+      ),
+    );
+
 /**
  * Build the `userItem` update for `autoEquipOptimal`, setting each assigned row's
  * `equipped` slot in one statement. A row is written only while it is still unequipped,
  * available at `now`, its slot is still empty and no hunting battle owns the inventory, so
- * each row counts in `rowsAffected` only when its slot was saved.
+ * each row counts in `rowsAffected` only when its slot was saved. Nothing is written once
+ * the `pouchItems` among them no longer fit the battle pouch.
  */
 export const updateUserItemForAutoEquipOptimal = (
   client: Pick<DrizzleClient, "update" | "select">,
   assignments: { slot: ItemSlot; userItemId: string }[],
   user: { userId: string },
   now: Date,
+  pouchItems: number,
 ) => {
   const assignedSlot = sql`(case ${sql.join(
     assignments.map((a) => sql`when ${userItem.id} = ${a.userItemId} then ${a.slot}`),
@@ -2208,6 +2281,11 @@ export const updateUserItemForAutoEquipOptimal = (
             gt(userItem.quantity, 0),
             ne(userItem.equipped, "NONE"),
           )}) AS occupied WHERE occupied.slot = ${assignedSlot})`,
+        pouchHasRoom(
+          user.userId,
+          assignments.map((a) => a.userItemId),
+          pouchItems,
+        ),
         hasNoHuntingBattle(user.userId),
       ),
     );
@@ -2495,6 +2573,7 @@ export const updateUserItemForToggleEquipItem = (
   client: Pick<DrizzleClient, "update">,
   changes: { id: string; equipped: ItemSlot; beforeEquipped: ItemSlot }[],
   user: { userId: string },
+  pouchItems: number,
 ) => {
   const changedRows = inArray(
     userItem.id,
@@ -2530,6 +2609,11 @@ export const updateUserItemForToggleEquipItem = (
           ) AS gear
           WHERE gear.total = ${changes.length} AND gear.matched = gear.total
         )`,
+        pouchHasRoom(
+          user.userId,
+          changes.map((change) => change.id),
+          pouchItems,
+        ),
         hasNoHuntingBattle(user.userId),
       ),
     );

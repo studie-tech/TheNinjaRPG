@@ -138,6 +138,42 @@ describe("toggleEquipItem slot choice", () => {
     expect(equipped.find((row) => row.id === "a")?.equipped).toBe("ITEM_5");
   });
 
+  const slotsOf = (result: Awaited<ReturnType<typeof equip>>) =>
+    Object.fromEntries(
+      ("newUserItems" in result ? result.newUserItems : []).map((row) => [
+        row.id,
+        row.equipped,
+      ]),
+    );
+  const five = [1, 2, 3, 4, 6].map((place) => trinket(`worn${place}`, `ITEM_${place}`));
+
+  it("trades the last pouch item when the pouch is full and no slot is asked for", async () => {
+    const result = await equip([trinket("a"), ...five], "a", 100);
+    expect(result).toMatchObject({ success: true, expectedRowsAffected: 2 });
+    expect(slotsOf(result)).toMatchObject({
+      a: "ITEM_6",
+      worn6: "NONE",
+      worn4: "ITEM_4",
+    });
+  });
+
+  it("replaces the requested item of a full pouch, but adds no sixth", async () => {
+    const swap = await equip([trinket("a"), ...five], "a", 100, "ITEM_2");
+    expect(slotsOf(swap)).toMatchObject({ a: "ITEM_2", worn2: "NONE" });
+    const sixth = await equip([trinket("a"), ...five], "a", 100, "ITEM_5");
+    expect(sixth).toMatchObject({
+      success: false,
+      message: "Your battle pouch holds 5 items besides an accessory",
+    });
+  });
+
+  it("gives an accessory the place a full pouch leaves", async () => {
+    const ring = trinket("ring");
+    ring.item = { ...ring.item, itemType: "ACCESSORY" };
+    const result = await equip([ring, ...five], "ring", 100);
+    expect(slotsOf(result)).toMatchObject({ ring: "ITEM_5", worn6: "ITEM_6" });
+  });
+
   it("refuses an item without a real slot type", async () => {
     const row = chestArmor("slotless");
     row.item = { ...row.item, slot: "NONE" };

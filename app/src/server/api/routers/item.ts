@@ -41,6 +41,7 @@ import {
 } from "@/deltas/item";
 import { getUserProgressionUpdate } from "@/deltas/profile";
 import {
+  BATTLE_POUCH_SIZE,
   CACHE_MAX_GRANTED_ITEMS,
   DURABILITY_MAX_DEFAULT,
   EVOLUTION_MAX_CHILDREN,
@@ -103,15 +104,18 @@ import {
 } from "@/libs/furnitureImage";
 import {
   buildItemLoadoutData,
+  type ComputedLoadout,
   calcItemRepairCost,
   calcItemSellingPrice,
   canEquipAdditional,
   canUnlockVariant,
-  compatibleEquipSlots,
   computeAutoEquipAssignments,
   computeLoadoutAssignments,
   countInventoryBucketSlots,
+  countWornPouchItems,
+  defaultEquipSlot,
   findFreeEquipSlot,
+  findOverPouch,
   getEffectiveStackSize,
   getHomeStorageBucket,
   getHomeStorageBucketCapacity,
@@ -120,6 +124,7 @@ import {
   getInventoryBucketCapacity,
   getInventoryBucketFullMessage,
   getItemStackMergeBucketKey,
+  isCarriedUserItem,
   isCompatibleEquipSlot,
   isHandSwap,
   isImbuing,
@@ -325,6 +330,7 @@ import {
   summarizeItemOwnersForDelete,
   updateItemForUpdate,
   updateItemLoadoutForEvolveItem,
+  updateItemLoadoutForPouchLimit,
   updateItemLoadoutForRenameLoadout,
   updateItemLoadoutForSetLoadoutHotkeys,
   updateItemLoadoutForToggleEquip,
@@ -343,6 +349,7 @@ import {
   updateUserItemForEvolveItem,
   updateUserItemForExecuteMergeStacksForItemBucket,
   updateUserItemForExecuteMergeStacksForItemBucket2,
+  updateUserItemForFullPouch,
   updateUserItemForRestoreOriginalQuantities,
   updateUserItemForSelectItemLoadout,
   updateUserItemForSelectVariant,
@@ -4257,7 +4264,20 @@ export const itemRouter = createTRPCRouter({
             // Throw to roll back the payment when the carried stacks lack room.
             if (topUpOnly && unstacked.length > 0) throw fullBackpack;
           } else {
+            purchasedItem.equipped = equipped;
             await insertUserItems(tx, [purchasedItem]);
+            if (countWornPouchItems([{ equipped, item: info }]) > 0) {
+              const moved = await updateUserItemForFullPouch(tx, uid, purchasedItem.id);
+              if (moved.rowsAffected > 0) {
+                // Throw to roll back the payment: equipped, it needed no backpack space.
+                if (
+                  countInventoryBucketSlots(useritems, purchaseBucket) >=
+                  getInventoryBucketCapacity(purchaseBucket, user)
+                )
+                  throw fullBackpack;
+                purchasedItem.equipped = "NONE";
+              }
+            }
           }
           // Only content staff reach this with an unreleased item; keep it auditable.
           if (info.hidden)
@@ -4321,7 +4341,7 @@ export const itemRouter = createTRPCRouter({
           ryoCost,
           repsCost,
           seichiSilverCost,
-          equipped,
+          equipped: purchasedItem.equipped,
           purchasedItem,
           info,
         }),
@@ -4355,17 +4375,26 @@ export const itemRouter = createTRPCRouter({
       if (!hasAvailableSlots) {
         return errorResponse("No available slots to equip items");
       }
+      // A slot can be free without a use, such as the accessory's beside a full pouch.
+      if (assignments.length === 0) {
+        return errorResponse("Nothing in your backpack can be equipped in a free slot");
+      }
 
-      const nEquipped =
-        assignments.length > 0
-          ? (
-              await retryOnDeadlock(async () =>
-                updateUserItemForAutoEquipOptimal(ctx.drizzle, assignments, user, now),
-              )
-            ).rowsAffected
-          : 0;
-      if (assignments.length > 0 && nEquipped === 0)
-        return errorResponse(HUNTING_INVENTORY_UNAVAILABLE_MESSAGE);
+      const { rowsAffected: nEquipped } = await retryOnDeadlock(async () =>
+        updateUserItemForAutoEquipOptimal(
+          ctx.drizzle,
+          assignments,
+          user,
+          now,
+          countWornPouchItems(
+            assignments.flatMap(({ userItemId, slot }) => {
+              const row = useritems.find((ui) => ui.id === userItemId);
+              return row ? [{ equipped: slot, item: row.item }] : [];
+            }),
+          ),
+        ),
+      );
+      if (nEquipped === 0) return errorResponse(HUNTING_INVENTORY_UNAVAILABLE_MESSAGE);
 
       return {
         success: true,
@@ -4413,7 +4442,10 @@ export const itemRouter = createTRPCRouter({
     .meta({ mcp: { description: "Select an item loadout" } })
     .input(idSchema)
     .output(
-      userDeltaResponseSchema.extend({ equipmentChanges: equipmentChangesSchema }),
+      userDeltaResponseSchema.extend({
+        equipmentChanges: equipmentChangesSchema,
+        removedFromPouch: z.array(z.string()).optional(),
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       // Query
@@ -4457,6 +4489,48 @@ export const itemRouter = createTRPCRouter({
             }),
           }
         : result;
+    }),
+
+  // A sixth pouch item taken off outside the game's own equips is still in the active
+  // loadout. It is taken out there as well, and named so the player learns of it.
+  trimItemLoadout: protectedProcedure
+    .meta({
+      mcp: {
+        description:
+          "Take items beyond the battle pouch's size out of the active item loadout",
+      },
+    })
+    .output(
+      baseServerResponse.extend({ removedFromPouch: z.array(z.string()).optional() }),
+    )
+    .mutation(async ({ ctx }) => {
+      const [loadouts, user, useritems] = await Promise.all([
+        fetchItemLoadouts(ctx.drizzle, ctx.userId),
+        fetchUserEquipmentSnapshot(ctx.drizzle, ctx.userId),
+        fetchUserItems(ctx.drizzle, ctx.userId),
+      ]);
+      if (!user) return errorResponse("User not found");
+      const unchanged = { success: true, message: "Loadout fits the battle pouch" };
+      const loadout = loadouts.find(({ id }) => id === user.itemLoadout);
+      if (!loadout) return unchanged;
+      const overPouch = findOverPouch(loadout.itemData, useritems);
+      // Only what was taken off and is in the backpack; selecting the loadout again sorts
+      // out the rest.
+      if (
+        overPouch.length === 0 ||
+        !overPouch.every(
+          ({ userItem }) => userItem.equipped === "NONE" && isCarriedUserItem(userItem),
+        )
+      )
+        return unchanged;
+      const saved = await dropOverPouch(ctx.drizzle, loadout, overPouch);
+      // An equip saved in the meantime already wrote the gear as it is now.
+      if (saved.rowsAffected === 0) return unchanged;
+      return {
+        success: true,
+        message: "Loadout shortened to the battle pouch's size",
+        removedFromPouch: overPouch.map(({ userItem: { item } }) => item.name),
+      };
     }),
 
   setLoadoutHotkeys: protectedProcedure
@@ -4648,6 +4722,21 @@ const fetchRewardPetSpecies = (client: DrizzleClient, effects: Item["effects"]) 
  * COMMON QUERIES WHICH ARE REUSED
  */
 
+/** Takes what the battle pouch has no room for out of a saved loadout. */
+const dropOverPouch = (
+  client: DrizzleClient,
+  loadout: ItemLoadout,
+  overPouch: ComputedLoadout["overPouch"],
+) => {
+  const dropped = new Set(overPouch.map(({ entry }) => entry));
+  return updateItemLoadoutForPouchLimit(
+    client,
+    loadout.itemData.filter((entry) => !dropped.has(entry)),
+    loadout,
+    overPouch.map(({ userItem }) => userItem.id),
+  );
+};
+
 /**
  * @param client - The database client
  * @param loadoutId - The ID of the loadout to select
@@ -4679,7 +4768,7 @@ export const selectItemLoadout = async (
   // for the SQL availability guards below so the snapshot validation and the
   // atomic update reason about the same instant.
   const now = new Date();
-  const { assignments, invalidItems } = computeLoadoutAssignments(
+  const { assignments, invalidItems, overPouch } = computeLoadoutAssignments(
     loadout.itemData,
     useritems,
     user,
@@ -4708,6 +4797,14 @@ export const selectItemLoadout = async (
   );
   if (useritems.length > 0 && equippedRows.rowsAffected === 0)
     return errorResponse(HUNTING_INVENTORY_UNAVAILABLE_MESSAGE);
+
+  // A loadout saved before the battle pouch was limited drops what no longer fits for good,
+  // so the player is told once. It goes before the pointer: until the loadout is active, no
+  // equip writes to it.
+  // When another tab saved the loadout since it was read, that list stays as it is.
+  const isShortened =
+    overPouch.length > 0 &&
+    (await dropOverPouch(client, loadout, overPouch)).rowsAffected > 0;
 
   // The equip above is one atomic statement, so it never half-applies. Advance
   // the active-loadout pointer only AFTER it succeeds (one extra round-trip, not
@@ -4744,14 +4841,25 @@ export const selectItemLoadout = async (
       invalidItems.push(`${name} became unavailable`);
     });
 
-  const message =
-    invalidItems.length > 0
-      ? `Loadout selected. Warnings: ${invalidItems.join(", ")}`
-      : "Loadout selected";
+  const removedFromPouch = isShortened
+    ? overPouch.map(({ userItem: { item } }) => item.name)
+    : [];
+  const message = [
+    "Loadout selected",
+    ...(removedFromPouch.length > 0
+      ? [
+          `Removed from this loadout: ${removedFromPouch.join(", ")}`,
+          `The battle pouch now holds ${BATTLE_POUCH_SIZE} items besides an accessory`,
+        ]
+      : []),
+    ...(invalidItems.length > 0 ? [`Warnings: ${invalidItems.join(", ")}`] : []),
+  ].join(". ");
 
   return {
     success: true,
     message,
+    /** Names of what an older loadout held beyond the battle pouch's size. */
+    removedFromPouch,
     userCacheEligible: pointerUpdate.rowsAffected === 1,
     // Dropped assignments can reflect moved or unavailable rows beyond their equipment slots.
     inventoryCacheEligible: invalidItems.length === 0,
@@ -4952,6 +5060,7 @@ export const toggleEquipItem = async (
   const previousSlot = useritem.equipped;
   const isHandMove = doEquip && !!slot && isHandSwap(previousSlot, slot);
   const info = useritem.item;
+  const newEquipSlot = slot ?? defaultEquipSlot(info, newUserItems);
 
   // Only check requirements when equipping (not when unequipping)
   if (doEquip && !isHandMove) {
@@ -4989,14 +5098,9 @@ export const toggleEquipItem = async (
         `No more than ${info.maxEquips} instances. Already have ${instancesEquipped} equipped.`,
       );
     }
-    const categoryError = equipCategoryReason(useritem, newUserItems);
+    const categoryError = equipCategoryReason(useritem, newUserItems, newEquipSlot);
     if (categoryError) return errorResponse(categoryError);
   }
-  // Determine equipment slot (first empty slots, then any slot)
-  const newEquipSlot =
-    slot ??
-    findFreeEquipSlot(info.slot, newUserItems) ??
-    compatibleEquipSlots(info.slot).at(-1);
   // We need to have a slot
   if (doEquip && !newEquipSlot) return errorResponse("No slot found");
   // Gated on the gear worn after the swap, so the item it displaces unlocks nothing
@@ -5044,7 +5148,12 @@ export const toggleEquipItem = async (
     success: true,
     message,
     equipmentChanges,
-    write: updateUserItemForToggleEquipItem(client, writeChanges, user),
+    write: updateUserItemForToggleEquipItem(
+      client,
+      writeChanges,
+      user,
+      previousSlot === "NONE" ? countWornPouchItems([useritem]) : 0,
+    ),
     expectedRowsAffected: writeChanges.length,
     newUserItems,
   };

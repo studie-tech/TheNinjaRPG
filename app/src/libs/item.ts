@@ -1,5 +1,6 @@
 import {
   ANBU_ITEMSHOP_DISCOUNT_PERC,
+  BATTLE_POUCH_SIZE,
   CARDS_BASE_SLOTS,
   COOKING_BASE_SLOTS,
   DURABILITY_MAX_DEFAULT,
@@ -626,25 +627,31 @@ export interface EquippedAssignment {
   info: EquipConstraintInfo;
 }
 
-/** Minimal equipped-item shape for category equip limits (bloodline / hand armor / accessory). */
+/** Minimal equipped-item shape for category equip limits (bloodline / hand armor / accessory / pouch). */
 export interface EquippedConstraintState {
   slot: string;
   itemType: string;
   bloodlineId: string | null;
 }
 
+/** Whether an item's own or worn slot is an ITEM slot and it counts toward the battle pouch. */
+const isPouchItem = ({ slot, itemType }: { slot: string; itemType: string }) =>
+  (slot === "ITEM" || slot.startsWith("ITEM_")) && itemType !== "ACCESSORY";
+
 /**
  * Category equip limits shared by loadout application, buyItem auto-equip,
  * autoEquipOptimal planning, and toggleEquipItem: at most one bloodline-gated
- * item, one hand armor, and one accessory. maxEquips is intentionally excluded
- * — callers count that against their own notion of already-equipped instances
- * (assignments built so far vs live equipped rows that may include the
- * candidate when re-slotting). Returns an error message if `candidate` cannot
- * be equipped given `equippedItems`, otherwise null.
+ * item, one hand armor, one accessory and BATTLE_POUCH_SIZE pouch items.
+ * maxEquips is intentionally excluded — callers count that against their own
+ * notion of already-equipped instances (assignments built so far vs live equipped
+ * rows that may include the candidate when re-slotting). A full pouch still takes
+ * an item that replaces the one in `replacedSlot`. Returns an error message if
+ * `candidate` cannot be equipped given `equippedItems`, otherwise null.
  */
 export const canEquipAdditional = (
   candidate: Pick<EquipConstraintInfo, "bloodlineId" | "itemType" | "slot">,
   equippedItems: EquippedConstraintState[],
+  replacedSlot?: ItemSlot,
 ): string | null => {
   if (candidate.itemType === "COSMETIC")
     return "Unlock this appearance with Make Cosmetic, then choose it under Look on the Items page";
@@ -672,6 +679,13 @@ export const canEquipAdditional = (
     if (equippedItems.some((a) => a.itemType === "ACCESSORY")) {
       return "You can only equip one accessory";
     }
+  }
+  if (
+    isPouchItem(candidate) &&
+    equippedItems.filter((a) => isPouchItem(a) && a.slot !== replacedSlot).length >=
+      BATTLE_POUCH_SIZE
+  ) {
+    return `Your battle pouch holds ${BATTLE_POUCH_SIZE} items besides an accessory`;
   }
   return null;
 };
@@ -743,6 +757,29 @@ export const findFreeEquipSlot = (
     .at(-1);
 
 /**
+ * The slot an item takes when none is asked for: a free one, else the last compatible one,
+ * whose item it replaces. A full pouch gives up its last item, as the slot still free is the
+ * accessory's.
+ */
+export const defaultEquipSlot = (
+  item: Pick<Item, "slot" | "itemType">,
+  useritems: { equipped: ItemSlot; item: Pick<Item, "itemType"> }[],
+): ItemSlot | undefined => {
+  const pouchSlots = isPouchItem(item)
+    ? compatibleEquipSlots(item.slot).filter((slot) =>
+        useritems.some(
+          (ui) =>
+            ui.equipped === slot && isPouchItem({ slot, itemType: ui.item.itemType }),
+        ),
+      )
+    : [];
+  return pouchSlots.length >= BATTLE_POUCH_SIZE
+    ? pouchSlots.at(-1)
+    : (findFreeEquipSlot(item.slot, useritems) ??
+        compatibleEquipSlots(item.slot).at(-1));
+};
+
+/**
  * Catalog slot and item type for an item-list filter. Equipped positions are
  * named `catalogSlot_n` (`HAND_1`, `ITEM_2`), the same rule `isCompatibleEquipSlot`
  * uses, so the catalog slot is the text before `_`. A value that is an item type
@@ -778,7 +815,65 @@ export interface LoadoutAssignment {
 export interface ComputedLoadout {
   assignments: LoadoutAssignment[];
   invalidItems: string[];
+  /** Saved entries beyond the battle pouch's size, from before it was limited. */
+  overPouch: {
+    entry: ItemLoadout["itemData"][number];
+    userItem: UserItemWithRelations;
+  }[];
 }
+
+/** How many battle pouch items are worn, which is more than fit only from before the limit. */
+export const countWornPouchItems = (
+  useritems: { equipped: ItemSlot; item: { itemType: string } }[],
+) =>
+  useritems.filter((ui) =>
+    isPouchItem({ slot: ui.equipped, itemType: ui.item.itemType }),
+  ).length;
+
+/** Saved slots in order; retired ones such as ITEM_7 come after the real ones. */
+const bySlot = (a: { slot: string }, b: { slot: string }) => {
+  const rank = (slot: string) =>
+    (ItemSlots as readonly string[]).indexOf(slot) + 1 || ItemSlots.length + 1;
+  return rank(a.slot) - rank(b.slot);
+};
+
+/**
+ * The pouch items a saved loadout lists beyond the battle pouch's size, from its last slots,
+ * whether or not the others can be worn right now. An entry without a row of its own means
+ * any copy, a worn one first.
+ */
+export const findOverPouch = (
+  itemData: ItemLoadout["itemData"],
+  useritems: UserItemWithRelations[],
+): ComputedLoadout["overPouch"] => {
+  const free = new Set(
+    [...useritems].sort(
+      (a, b) => Number(b.equipped !== "NONE") - Number(a.equipped !== "NONE"),
+    ),
+  );
+  return [...itemData]
+    .sort(bySlot)
+    .flatMap((entry) => {
+      const copies = [...free].filter((ui) => ui.itemId === entry.itemId);
+      const userItem = copies.find((ui) => ui.id === entry.userItemId) ?? copies[0];
+      // A hidden item cannot be worn, so it takes no place from the others.
+      if (!userItem || userItem.item.hidden || !isPouchItem(userItem.item)) return [];
+      free.delete(userItem);
+      return [{ entry, userItem }];
+    })
+    .slice(BATTLE_POUCH_SIZE);
+};
+
+/** Whether a saved loadout lists more pouch items than fit, while no more are worn. */
+export const isLoadoutOverPouch = (
+  itemData: ItemLoadout["itemData"],
+  useritems: Pick<UserItemWithRelations, "itemId" | "equipped" | "item">[],
+) =>
+  countWornPouchItems(useritems) <= BATTLE_POUCH_SIZE &&
+  itemData.filter(({ itemId, slot }) => {
+    const owned = useritems.find((ui) => ui.itemId === itemId);
+    return !!owned && isPouchItem({ slot, itemType: owned.item.itemType });
+  }).length > BATTLE_POUCH_SIZE;
 
 /**
  * Captures the equipped inventory rows for a loadout. `itemId` remains alongside
@@ -797,7 +892,8 @@ export const buildItemLoadoutData = (
  * entry against the user's current inventory and equip limits, assigning each
  * to a unique slot and a unique owned row. Mastery gates run last, against the
  * gear this loadout equips rather than the gear worn now. Skipped entries are
- * reported in `invalidItems`. No database access — fully unit-testable.
+ * reported in `invalidItems`, and those the battle pouch has no room for, the last
+ * slots first, in `overPouch`. No database access — fully unit-testable.
  */
 export const computeLoadoutAssignments = (
   itemData: ItemLoadout["itemData"],
@@ -807,12 +903,22 @@ export const computeLoadoutAssignments = (
 ): ComputedLoadout => {
   const assignments: LoadoutAssignment[] = [];
   const invalidItems: string[] = [];
+  // Left out before anything else, so a sixth item does not step in for one that cannot be
+  // worn right now. One that is elsewhere, such as at home, stays saved until it is back.
+  const surplus = findOverPouch(itemData, useritems);
+  const dropped = new Set(surplus.map(({ entry }) => entry));
+  const overPouch = surplus.filter(({ userItem }) => {
+    const elsewhere = getEquipBlockReason(userItem, now);
+    if (elsewhere) invalidItems.push(`${userItem.item.name} ${elsewhere}`);
+    return !elsewhere;
+  });
   const usedSlots = new Set<ItemSlot>();
   const consumedRowIds = new Set<string>();
   const current: EquippedAssignment[] = [];
   const isFree = (it: UserItemWithRelations) => !consumedRowIds.has(it.id);
 
-  for (const entry of itemData) {
+  for (const entry of [...itemData].sort(bySlot)) {
+    if (dropped.has(entry)) continue;
     // Prefer the exact saved inventory row, then fall back to other copies of
     // the same catalog item if it was removed or is currently unavailable.
     // Entries saved before userItemId was introduced use only the catalog-id path.
@@ -922,6 +1028,7 @@ export const computeLoadoutAssignments = (
   return {
     assignments: assignments.filter((a) => !gatedIds.has(a.userItemId)),
     invalidItems,
+    overPouch,
   };
 };
 

@@ -593,6 +593,9 @@ export const ItemSlots = [
 ] as const;
 export type ItemSlot = (typeof ItemSlots)[number];
 
+/** Items worn in the six ITEM slots besides the accessory, which has one of them to itself. */
+export const BATTLE_POUCH_SIZE = 5;
+
 export const AutomoderationCategories = [
   "comment",
   "privateMessage",

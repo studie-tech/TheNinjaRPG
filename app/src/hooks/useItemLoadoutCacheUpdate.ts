@@ -6,6 +6,7 @@ import type { RenameLoadoutSchema } from "@/validators/loadout";
 
 /** Reconcile the item loadout list against the snapshot captured before a mutation. */
 export const useItemLoadoutCacheUpdate = () => {
+  const utils = api.useUtils();
   const cache = useQueryCacheUpdate<RouterOutputs["item"]["getItemLoadouts"]>(
     getQueryKey(api.item.getItemLoadouts, undefined, "query"),
   );
@@ -27,5 +28,12 @@ export const useItemLoadoutCacheUpdate = () => {
         : (rows) => getClearedItemLoadouts(rows, clearedLoadoutId),
       snapshot,
     );
-  return { prepareLoadoutUpdate, updateRenamedLoadout, updateClearedLoadout };
+  /** Read the list again after the server shortened a loadout to the battle pouch's size. */
+  const refetchLoadouts = () => utils.item.getItemLoadouts.invalidate();
+  return {
+    prepareLoadoutUpdate,
+    updateRenamedLoadout,
+    updateClearedLoadout,
+    refetchLoadouts,
+  };
 };

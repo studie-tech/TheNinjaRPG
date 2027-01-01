@@ -341,20 +341,17 @@ const inPouch = (id: string, itemType: string, equipped: ItemSlot = "NONE") => {
   } as UserItemWithRelations;
 };
 
-it("explains how to use the last free place from the backpack when a pouch item fits", () => {
+it("offers no pouch item for the accessory's place, even the last free one", () => {
   const pouch = ([1, 2, 3, 4, 5] as const).map((place) =>
     inPouch(`Pill ${place}`, "CONSUMABLE", `ITEM_${place}`),
   );
-  const userItems = [...pouch, inPouch("Potion", "CONSUMABLE")];
-  renderPicker({ slot: "ITEM_6", userItems });
-  expect(screen.getByText(/No accessories in your bags/)).toBeDefined();
-  expect(screen.getByText(/equip a pouch item here from your backpack/)).toBeDefined();
+  renderPicker({
+    slot: "ITEM_6",
+    userItems: [...pouch, inPouch("Potion", "CONSUMABLE")],
+  });
+  expect(screen.getByText("No accessories in your bags")).toBeDefined();
   expect(screen.queryByText("0 items fit")).toBeNull();
   expect(screen.queryByRole("list")).toBeNull();
-  cleanup();
-  renderPicker({ slot: "ITEM_6", userItems, getBlockedReason: () => "Needs a skill" });
-  expect(screen.getByText("No accessories in your bags.")).toBeDefined();
-  expect(screen.queryByText(/pouch item/)).toBeNull();
 });
 
 it("lists only accessories in the accessory's place, wherever that lies", () => {

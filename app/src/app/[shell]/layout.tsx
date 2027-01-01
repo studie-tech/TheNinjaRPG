@@ -21,6 +21,7 @@ import { ExperimentSpeedInsights } from "@/layout/ExperimentSpeedInsights";
 import LayoutSwitcher from "@/layout/LayoutSwitcher";
 import { MetaPixel } from "@/layout/MetaPixel";
 import { MetaTrackingConsent } from "@/layout/MetaTrackingConsent";
+import { PouchChangedModal } from "@/layout/PouchChangedModal";
 import { PyramidRunBoundary } from "@/layout/PyramidRunBoundary";
 import { RewardChoiceModal } from "@/layout/RewardChoice";
 import StructuredData from "@/layout/StructuredData";
@@ -227,6 +228,7 @@ export default async function RootLayout({
                   <AcceptWarning />
                   <ActivityStreakPopup />
                   <RewardChoiceModal />
+                  <PouchChangedModal />
                   <EventTournamentNotice />
                   <TavernActivity />
                   <PWAManager />

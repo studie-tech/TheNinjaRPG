@@ -173,18 +173,14 @@ export function ItemsWorkspace({
     bag,
     view: { kind: "backpack" },
   });
-  // The accessory place shown when the player last emptied a slot here, null for none, so
-  // that what else is worn keeps its place. It holds for one loadout, and "none" only while
-  // one of the six slots is still worn.
+  // The accessory place shown when the player last emptied a slot here, so that what else is
+  // worn keeps its place. It holds for one loadout.
   const [keptPlace, setKeptPlace] = useState<{
-    slot: ItemSlot | null;
+    slot: ItemSlot | undefined;
     loadoutId: string | null;
   } | null>(null);
   const loadoutId = userData.itemLoadout;
-  const isPlaceOver =
-    !!keptPlace &&
-    (keptPlace.loadoutId !== loadoutId ||
-      (keptPlace.slot === null && !userItems.some(isWornInItemSlot)));
+  const isPlaceOver = !!keptPlace && keptPlace.loadoutId !== loadoutId;
   if (isPlaceOver) setKeptPlace(null);
   const { wardrobe } = useCosmetics();
   const cosmeticSlots = wardrobe.data?.slots ?? userData.cosmeticSlots;
@@ -227,7 +223,7 @@ export function ItemsWorkspace({
    */
   const prepareGearChange = ({ userItemId }: { userItemId: string }) => {
     const item = userItems.find((ui) => ui.id === userItemId);
-    const place = { slot: itemSlots.accessorySlot ?? null, loadoutId };
+    const place = { slot: itemSlots.accessorySlot, loadoutId };
     return () => {
       if (item && isWornInItemSlot(item)) setKeptPlace(place);
       setListedAs((old) => old && { ...old, changedId: userItemId });
@@ -790,10 +786,7 @@ export function ItemsWorkspace({
   const pickSlot = (slot: ItemSlot) => {
     if (!inspected) return;
     keepsFocus.current = true;
-    // A full pouch's item can take the empty accessory place, whose list is not about it.
-    const isOtherList =
-      slot === itemSlots.accessorySlot && inspected.item.itemType !== "ACCESSORY";
-    const list = listedSlot && (isOtherList ? listedSlot : slot);
+    const list = listedSlot && slot;
     openView({ kind: "item", userItemId: inspected.id, slot, list }, null);
   };
 
@@ -1000,7 +993,7 @@ export function ItemsWorkspace({
       return "Needs a bloodline you do not have";
     const category =
       secondAccessoryReason(userItem, userItems) ??
-      equipCategoryReason(userItem, userItems);
+      equipCategoryReason(userItem, userItems, slot);
     if (category) return category;
     const missing = gearMissingMastery(userItem, {
       ...wearer,
@@ -1434,9 +1427,7 @@ export function ItemsWorkspace({
       hotkeys={hotkeys.byAction}
       onSlotClick={(slot) => {
         if (isLook) return openView({ kind: "look", slot });
-        // A pouch list can stay open while its card targets the empty accessory place.
-        if (slot === listedSlot && (view.kind !== "item" || view.slot === slot))
-          return closeView();
+        if (slot === listedSlot) return closeView();
         // While a card is open its fitting slots choose where it goes.
         if (
           inspected?.equipped === "NONE" &&

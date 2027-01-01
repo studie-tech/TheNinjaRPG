@@ -14,7 +14,7 @@ import {
 import { useItemSlots } from "@/hooks/useItemSlots";
 import { DARK_SURFACE, ItemArt } from "@/layout/items/ItemCard";
 import { applyActiveVariant, isHandSwap } from "@/libs/item";
-import { type ItemSlotLayout, inSlot, isPouchOnly } from "@/libs/itemsPage";
+import { type ItemSlotLayout, inSlot } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
@@ -171,15 +171,7 @@ const dropEffect = (
   if (place === "backpack") return "Unequip";
   if (!place || !dropTargets.includes(place)) return null;
   const worn = userItems.find((ui) => ui.equipped === place);
-  if (!worn) {
-    // An accessory makes any ITEM slot its place, and a full pouch takes the empty
-    // accessory place as one more of its own.
-    if (dragged.item.itemType === "ACCESSORY" && isPouchOnly([place]))
-      return "Equip as accessory";
-    return place === itemSlots.accessorySlot
-      ? "Add to pouch"
-      : `Equip ${inSlot(place, itemSlots)}`;
-  }
+  if (!worn) return `Equip ${inSlot(place, itemSlots)}`;
   const { name } = applyActiveVariant(worn);
   // A weapon from the other hand trades places instead of sending this one to the bag.
   return isHandSwap(dragged.equipped, place)

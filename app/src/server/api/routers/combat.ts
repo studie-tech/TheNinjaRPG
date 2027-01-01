@@ -1698,8 +1698,16 @@ export const combatRouter = createTRPCRouter({
               }),
           )
         : { success: true, message: "Jutsu loadout already selected" };
+      // Each loadout is saved by now, so what it reports is said even if the switch fails.
+      const loadoutNotices = [itemLoadoutResult, jutsuLoadoutResult]
+        .filter((loadout) =>
+          /Warnings:|Removed from this loadout:/.test(loadout.message),
+        )
+        .map((loadout) => loadout.message);
+      const failSwitch = (message: string) =>
+        errorResponse([message, ...loadoutNotices].join(". "));
       if (!jutsuLoadoutResult.success && jutsuChanged) {
-        return errorResponse(jutsuLoadoutResult.message);
+        return failSwitch(jutsuLoadoutResult.message);
       }
       // A saved jutsu loadout reaches the profile, also when the lobby update fails later.
       // An item-only switch reapplies the battle's jutsu loadout, which the profile follows too.
@@ -1842,7 +1850,7 @@ export const combatRouter = createTRPCRouter({
         isSummon: false,
       }).catch(handleSummonPreloadError);
       if (processed instanceof Error)
-        return { ...errorResponse(processed.message), ...loadoutPatch };
+        return { ...failSwitch(processed.message), ...loadoutPatch };
       const { userEffects, usersState, extraState } = processed;
 
       const completeUserEffects = [
@@ -1924,9 +1932,7 @@ export const combatRouter = createTRPCRouter({
         return {
           success: true,
           message: [
-            ...[itemLoadoutResult, jutsuLoadoutResult]
-              .filter((loadout) => loadout.message.includes("Warnings:"))
-              .map((loadout) => loadout.message),
+            ...loadoutNotices,
             ...(invalidatedJutsuIds.length > 0
               ? ["Jutsu with unmet loadout requirements were unequipped"]
               : []),
@@ -1936,7 +1942,7 @@ export const combatRouter = createTRPCRouter({
         };
       } else {
         return {
-          ...errorResponse("Battle state could not be updated"),
+          ...failSwitch("Battle state could not be updated"),
           ...loadoutPatch,
         };
       }

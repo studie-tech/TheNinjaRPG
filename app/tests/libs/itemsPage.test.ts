@@ -8,6 +8,7 @@ import {
   countHeldInventorySlots,
   countUnlistedBagStacks,
   dropTargetsFor,
+  equipCategoryReason,
   equipLimitReason,
   filterBackpack,
   fittingSlots,
@@ -479,7 +480,6 @@ describe("slot rules", () => {
     const worn = wornIn(1, 3, 5);
     expect(itemSlotLayout(worn, undefined, saved).accessorySlot).toBe("ITEM_4");
     expect(itemSlotLayout(worn, "ITEM_2", saved).accessorySlot).toBe("ITEM_2");
-    expect(itemSlotLayout(worn, null, saved).accessorySlot).toBeUndefined();
     expect(itemSlotLayout([ring("ITEM_3")], undefined, saved).accessorySlot).toBe(
       "ITEM_3",
     );
@@ -498,18 +498,10 @@ describe("slot rules", () => {
     expect(cardTargetSlot(ring().item, layout, "ITEM_2")).toBe("ITEM_2");
   });
 
-  it("keeps six pouch places once six other items left none for an accessory", () => {
-    const layout = itemSlotLayout(wornIn(1, 2, 4, 5, 6), null);
-    expect(layout.accessorySlot).toBeUndefined();
-    expect(slotName("ITEM_3", layout)).toBe("Pouch 3");
-    // Potions and accessories alike go in the free place, and nothing has to be picked.
-    const pill = userItem({ id: "Pill", itemType: "CONSUMABLE", slot: "ITEM" });
-    for (const { item } of [ring(), pill]) {
-      expect(cardTargetSlot(item, layout)).toBe("ITEM_3");
-      expect(needsPouchPick(offeredSlots(item, layout), layout)).toBe(false);
-    }
-    // Worn there, the accessory has a place.
-    expect(itemSlotLayout([ring("ITEM_3")], null).accessorySlot).toBe("ITEM_3");
+  it("gives the place a sixth other item leaves to the accessory", () => {
+    const layout = itemSlotLayout(wornIn(1, 2, 4, 5, 6));
+    expect(layout.accessorySlot).toBe("ITEM_3");
+    expect(slotName("ITEM_6", layout)).toBe("Pouch 5");
   });
 
   it("offers the accessory place to accessories and the pouch to the rest", () => {
@@ -530,21 +522,34 @@ describe("slot rules", () => {
     expect(dropTargetsFor(worn, () => null, itemSlotLayout([worn]))).toEqual([]);
   });
 
-  it("lets a full pouch take the empty accessory place, without listing it there", () => {
+  it("has a pouch item replace another when only the accessory place is free", () => {
     const pill = userItem({ id: "Pill", itemType: "CONSUMABLE", slot: "ITEM" });
-    const carried = [pill, ...wornIn(1, 2, 4, 5, 6)];
-    const layout = itemSlotLayout(carried);
-    expect(layout.accessorySlot).toBe("ITEM_3");
-    expect(cardTargetSlot(pill.item, layout)).toBe("ITEM_3");
-    expect(needsPouchPick(offeredSlots(pill.item, layout), layout)).toBe(false);
-    expect(rankSlotCandidates(carried, "ITEM_3", () => null, layout)).toEqual([]);
-    // Moving a worn potion there would only move the empty place.
-    expect(offeredSlots(pill.item, layout, "ITEM_1")).not.toContain("ITEM_3");
-    // With an accessory there the pouch has to give something up.
-    const taken = itemSlotLayout([...wornIn(1, 2, 4, 5, 6), ring("ITEM_3")]);
-    expect(offeredSlots(pill.item, taken)).not.toContain("ITEM_3");
-    expect(needsPouchPick(offeredSlots(pill.item, taken), taken)).toBe(true);
-    expect(needsPouchPick(offeredSlots(ring().item, taken), taken)).toBe(false);
+    const five = wornIn(1, 2, 4, 5, 6);
+    for (const layout of [
+      itemSlotLayout(five),
+      itemSlotLayout([...five, ring("ITEM_3")]),
+    ]) {
+      expect(layout.accessorySlot).toBe("ITEM_3");
+      expect(offeredSlots(pill.item, layout)).toEqual(layout.pouchSlots);
+      expect(needsPouchPick(offeredSlots(pill.item, layout), layout)).toBe(true);
+      expect(cardTargetSlot(pill.item, layout)).toBe("ITEM_6");
+      expect(needsPouchPick(offeredSlots(ring().item, layout), layout)).toBe(false);
+    }
+  });
+
+  it("takes an item into a full pouch only in trade for another", () => {
+    const pill = userItem({ id: "Pill", itemType: "CONSUMABLE", slot: "ITEM" });
+    const five = wornIn(1, 2, 3, 4, 5);
+    expect(equipCategoryReason(pill, five, "ITEM_5")).toBeNull();
+    expect(equipCategoryReason(pill, five, "ITEM_6")).toMatch(/holds 5 items/);
+    expect(equipCategoryReason(pill, five)).toMatch(/holds 5 items/);
+    expect(equipCategoryReason(ring(), five, "ITEM_6")).toBeNull();
+    // A worn one moves within the pouch.
+    expect(equipCategoryReason(five[0]!, five, "ITEM_6")).toBeNull();
+    // Trading one of six would leave six.
+    expect(equipCategoryReason(pill, wornIn(1, 2, 3, 4, 5, 6), "ITEM_6")).toMatch(
+      /holds 5 items/,
+    );
   });
 
   it("names the accessory to take off before another, wherever it is worn", () => {

@@ -4,6 +4,7 @@ import * as client from "@/app/_trpc/client";
 import { COST_EXTRA_ITEM_SLOT, INVENTORY_BASE_SLOTS } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as lastVisit from "@/hooks/useItemsLastVisit";
+import * as pouchNotice from "@/hooks/usePouchLimitNotice";
 import * as contentBox from "@/layout/ContentBox";
 import * as itemsMenu from "@/layout/items/ItemsMenu";
 import * as workspace from "@/layout/items/ItemsWorkspace";
@@ -55,6 +56,7 @@ beforeEach(() => {
     shown = props;
     return <>{props.renderMenu?.("gear")}</>;
   });
+  vi.spyOn(pouchNotice, "usePouchLimitNotice").mockReturnValue(undefined);
   vi.spyOn(itemsMenu, "ItemsMenu").mockImplementation(({ onBuyItemSlot }) => (
     <button type="button" onClick={onBuyItemSlot}>
       Buy item slot

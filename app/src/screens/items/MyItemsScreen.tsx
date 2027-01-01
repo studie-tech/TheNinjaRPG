@@ -15,6 +15,7 @@ import {
 import { COST_EXTRA_ITEM_SLOT, HomeTypeDetails } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useItemsLastVisit } from "@/hooks/useItemsLastVisit";
+import { usePouchLimitNotice } from "@/hooks/usePouchLimitNotice";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import ContentBox from "@/layout/ContentBox";
@@ -80,6 +81,8 @@ export function MyItemsScreen() {
     // that cannot all invalidate this cache, so re-read the inventory on every visit.
     refetchOnMount: "always",
   });
+
+  usePouchLimitNotice(userItems ?? []);
 
   // A deadline must refresh the query timestamp even when the inventory rows are unchanged.
   // Render-time Date reads alone can be memoized by React Compiler.

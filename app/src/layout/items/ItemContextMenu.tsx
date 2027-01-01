@@ -278,17 +278,10 @@ function ItemMenuEntries({
                 title={reason ?? undefined}
                 onSelect={() => onEquip(userItem.id, slot)}
               >
-                {/* A full pouch's item can still take the place kept for an accessory. */}
-                {slot === itemSlots.accessorySlot && item.itemType !== "ACCESSORY" ? (
-                  "Empty accessory slot"
-                ) : (
-                  <>
-                    {slotName(slot, itemSlots)}{" "}
-                    <span className="text-muted-foreground ml-auto pl-3 text-xs">
-                      {!occupied ? "Empty" : reason ? "In use" : "Replaces"}
-                    </span>
-                  </>
-                )}
+                {slotName(slot, itemSlots)}{" "}
+                <span className="text-muted-foreground ml-auto pl-3 text-xs">
+                  {!occupied ? "Empty" : reason ? "In use" : "Replaces"}
+                </span>
               </ContextMenuItem>
             );
           })}
