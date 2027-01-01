@@ -178,6 +178,7 @@ import {
   settleQueuedTraining,
 } from "@/libs/train";
 import {
+  getClanJoinRequestNotifications,
   getNoJutsuEquippedNotifications,
   getUserFactionNotifications,
 } from "@/libs/userNotifications";
@@ -1286,6 +1287,12 @@ export const profileRouter = createTRPCRouter({
 
       notifications.push(...getFarmNotifications(readyFarmPlots, waterableFarmPlots));
 
+      notifications.push(
+        ...getClanJoinRequestNotifications(
+          alertCounts?.clanJoinRequests ?? 0,
+          user?.isOutlaw,
+        ),
+      );
       notifications.push(...getUserFactionNotifications(user, now));
       notifications.push(...getNoJutsuEquippedNotifications(user));
 

@@ -1,4 +1,6 @@
+import { useSearchParams } from "next/navigation";
 import type React from "react";
+import { Suspense, useEffect } from "react";
 import { api } from "@/app/_trpc/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLocalStorage } from "@/hooks/localstorage";
@@ -20,6 +22,25 @@ import { useRequiredUserData } from "@/utils/UserContext";
 import { checkClanLeadership } from "@/validators/clan";
 import { ObjectiveReward } from "@/validators/rewards";
 
+/** Tabs a link can open with `?tab=`, such as the sidebar's join request reminder. */
+const LINKABLE_TABS = [
+  "orders",
+  "battles",
+  "requests",
+  "tournaments",
+  "members",
+  "war",
+];
+
+/** Open the tab named in the URL; search params need their own Suspense boundary. */
+const TabFromUrl: React.FC<{ onTab: (tab: string) => void }> = ({ onTab }) => {
+  const tab = useSearchParams()?.get("tab");
+  useEffect(() => {
+    if (tab && LINKABLE_TABS.includes(tab)) onTab(tab);
+  }, [tab, onTab]);
+  return null;
+};
+
 interface ClanProfileProps {
   clanId: string;
   defaultBackHref?: string;
@@ -39,6 +60,18 @@ export const ClanProfile: React.FC<ClanProfileProps> = (props) => {
     isFetching: isFetchingClan,
     refetch: refetchClan,
   } = api.clan.get.useQuery({ clanId: clanId }, { enabled: !!userData });
+  const leaderLike =
+    !!userData && !!clanData && checkClanLeadership(userData.userId, clanData);
+  // Shares the Requests tab's query, so the count matches the rows it lists.
+  const { data: requests } = api.clan.getRequests.useQuery(
+    { clanLeaderId: clanData?.leaderId ?? "" },
+    { enabled: leaderLike, staleTime: 5000 },
+  );
+  const pendingRequests = leaderLike
+    ? (requests?.filter(
+        (r) => r.status === "PENDING" && r.receiverId === clanData?.leaderId,
+      ).length ?? 0)
+    : 0;
 
   // Two-level filtering
   const state = useFiltering("clan");
@@ -73,24 +106,26 @@ export const ClanProfile: React.FC<ClanProfileProps> = (props) => {
   if (!clanData) return <Loader explanation="Loading clan data" />;
   if (!userData) return <Loader explanation="Loading user data" />;
 
-  // Derived
-  const leaderLike = checkClanLeadership(userData.userId, clanData);
-
   // Render
   return (
     <>
       {/** OVERVIEW */}
       <ClanInfo defaultBackHref={defaultBackHref} clanData={clanData} />
       <div className="w-full pt-2">
+        <Suspense fallback={null}>
+          <TabFromUrl onTab={setShowActive} />
+        </Suspense>
         <Tabs
-          defaultValue={showActive}
+          value={showActive}
           className="flex flex-col items-center justify-center"
           onValueChange={(value) => setShowActive(value)}
         >
           <TabsList className="text-center">
             <TabsTrigger value="orders">Orders</TabsTrigger>
             <TabsTrigger value="battles">Battles</TabsTrigger>
-            <TabsTrigger value="requests">Requests</TabsTrigger>
+            <TabsTrigger value="requests">
+              Requests{pendingRequests > 0 ? ` (${pendingRequests})` : ""}
+            </TabsTrigger>
             <TabsTrigger value="tournaments">Tournaments</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
             <TabsTrigger value="war">War</TabsTrigger>

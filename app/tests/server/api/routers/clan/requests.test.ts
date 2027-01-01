@@ -16,6 +16,7 @@ import {
 import { Pusher } from "@/libs/pusher";
 import { selectAllVillagesForUpdate } from "@/queries/worldWar";
 import { clanRouter } from "@/server/api/routers/clan";
+import { fetchProgressionProfileUser } from "@/server/utils/profileDefinitions";
 import { insertClans, insertUsers } from "../../../../setup/factories";
 import { beforeStatements, withoutTransactions } from "../../../../setup/statements";
 import {
@@ -88,6 +89,47 @@ describeWithDatabase("clan request visibility", () => {
     expect(
       (await applicant.getRequests({ clanLeaderId: "leader" })).map(({ id }) => id),
     ).toEqual(["private"]);
+  });
+
+  it("keeps unanswered requests listed past the 12-hour window of answered ones", async () => {
+    const db = await getTestDatabase();
+    const twoDaysAgo = new Date(Date.now() - 48 * 3600_000);
+    await db.insert(userRequest).values([
+      {
+        id: "waiting",
+        senderId: "outsider",
+        receiverId: "leader",
+        status: "PENDING",
+        type: "CLAN",
+        createdAt: twoDaysAgo,
+      },
+      {
+        id: "answered",
+        senderId: "outsider",
+        receiverId: "leader",
+        status: "REJECTED",
+        type: "CLAN",
+        createdAt: twoDaysAgo,
+      },
+    ]);
+    const leader = await callerFor(clanRouter, "leader");
+    expect(
+      (await leader.getRequests({ clanLeaderId: "leader" })).map(({ id }) => id).sort(),
+    ).toEqual(["join", "waiting"]);
+  });
+
+  it("counts pending join requests in the profile alerts of the clan's leadership only", async () => {
+    const db = await getTestDatabase();
+    const now = new Date();
+    const alerts = async (userId: string) =>
+      (
+        await fetchProgressionProfileUser(db, userId, {
+          alerts: { now, currentDayCycleStartedAt: now },
+        })
+      )?.alertCounts?.clanJoinRequests;
+    expect(
+      await Promise.all(["leader", "coleader", "member", "applicant"].map(alerts)),
+    ).toEqual([1, 1, 0, 0]);
   });
 });
 

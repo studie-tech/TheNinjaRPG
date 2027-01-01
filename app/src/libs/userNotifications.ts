@@ -33,6 +33,28 @@ export const getNoJutsuEquippedNotifications = (
     ? [NO_JUTSU_EQUIPPED_NOTIFICATION]
     : [];
 
+/** Where a clan or faction leader answers join requests. */
+export const CLAN_REQUESTS_HREF = "/clanhall?tab=requests";
+
+/**
+ * Remind a clan or faction leader (or co-leader) of join requests still waiting on them,
+ * so a request sent while they were offline is not missed.
+ */
+export const getClanJoinRequestNotifications = (
+  pendingRequests: number,
+  isOutlaw: boolean | undefined,
+): NavBarDropdownLink[] =>
+  pendingRequests > 0
+    ? [
+        {
+          href: CLAN_REQUESTS_HREF,
+          name: `${isOutlaw ? "Faction" : "Clan"} join ${pendingRequests === 1 ? "request" : "requests"}`,
+          color: "green",
+          notificationCount: pendingRequests,
+        },
+      ]
+    : [];
+
 /** Derive faction activity notices from the same profile snapshot on server and client. */
 export const getUserFactionNotifications = (
   user: UserWithRelations,

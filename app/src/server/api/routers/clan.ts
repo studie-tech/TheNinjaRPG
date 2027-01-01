@@ -482,10 +482,15 @@ export const clanRouter = createTRPCRouter({
       // Fetch
       const [user, requests] = await Promise.all([
         findUserDataForGetRequests(ctx.drizzle, ctx),
-        fetchRequests(ctx.drizzle, ["CLAN"], 3600 * 12, [
-          ctx.userId,
-          input.clanLeaderId,
-        ]),
+        // Pending requests stay until answered, so a leader who was away still sees them.
+        fetchRequests(
+          ctx.drizzle,
+          ["CLAN"],
+          3600 * 12,
+          [ctx.userId, input.clanLeaderId],
+          undefined,
+          true,
+        ),
       ]);
       // Early Return For Non Clan User
       if (!user) return [];
@@ -573,7 +578,14 @@ export const clanRouter = createTRPCRouter({
         task: "join_clan",
         questData: user.questData,
       });
-      deferPushToUsers(ctx.drizzle, [fetchedClan.leaderId], membershipUpdate("clan"));
+      // Co-leaders can answer requests too; the sidebar keeps a reminder while any is pending.
+      const answerers = [
+        fetchedClan.leaderId,
+        fetchedClan.coLeader1,
+        fetchedClan.coLeader2,
+        fetchedClan.coLeader3,
+      ].filter((id): id is string => !!id);
+      deferPushToUsers(ctx.drizzle, answerers, membershipUpdate("clan"));
       void pusher.trigger(fetchedClan.id, "event", {
         type: "userMessage",
         message: `${user.username} requested to join your ${user.isOutlaw ? "faction" : "clan"}`,

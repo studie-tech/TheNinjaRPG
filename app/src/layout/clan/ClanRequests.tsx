@@ -52,6 +52,8 @@ export const ClanRequests: React.FC<ClanRequestsProps> = (props) => {
       await Promise.all([
         utils.clan.get.invalidate(),
         utils.clan.getRequests.invalidate(),
+        // Answering a request clears the sidebar's join request reminder.
+        isLeaderOrColeader && utils.profile.getUser.invalidate(),
       ]);
     }
   };
