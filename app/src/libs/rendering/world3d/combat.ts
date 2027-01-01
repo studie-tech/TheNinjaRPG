@@ -436,25 +436,32 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         : 0);
     // Cards can sit beside or below the clock. Only announcements need to
     // clear the full height of both teams, including expanded fighter details.
-    const teams = options.fillViewport
-      ? options.mount
-          .closest(".world-battle")
-          ?.querySelectorAll<HTMLElement>(".battle-team")
-      : undefined;
+    let teams = new Set<HTMLElement>();
     let teamInset = 0,
       measuredHeader: number | undefined;
     const fitTeams = () => {
+      if (!teamObserver) return;
+      // Full window mounts and removes the replay teams around the same field.
+      const current = new Set(
+        options.mount
+          .closest(".world-battle")
+          ?.querySelectorAll<HTMLElement>(".battle-team"),
+      );
+      for (const team of teams) if (!current.has(team)) teamObserver.unobserve(team);
       teamInset = 0;
-      for (const team of teams ?? []) {
+      for (const team of current) {
+        if (!teams.has(team)) teamObserver.observe(team);
         const height = team.offsetHeight;
         if (height) teamInset = Math.max(teamInset, team.offsetTop + height + 6);
       }
+      teams = current;
     };
-    if (teams?.length) {
-      const observer = new ResizeObserver(fitTeams);
-      for (const team of teams) observer.observe(team);
-      observer.observe(options.mount);
-      owner.signal.addEventListener("abort", () => observer.disconnect(), {
+    const teamObserver = options.fillViewport
+      ? new ResizeObserver(fitTeams)
+      : undefined;
+    if (teamObserver) {
+      teamObserver.observe(options.mount);
+      owner.signal.addEventListener("abort", () => teamObserver.disconnect(), {
         once: true,
       });
     }

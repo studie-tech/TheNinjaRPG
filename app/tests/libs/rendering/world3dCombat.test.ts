@@ -42,12 +42,14 @@ import { deferred } from "../../setup/deferred";
 const cleanups: (() => void)[] = [];
 let mediaQuery: ReturnType<typeof installMatchMedia>;
 beforeEach(() => {
+  installBrowserGlobals({ events: [], resizeObserver: true });
   mediaQuery = installMatchMedia();
 });
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
   mediaQuery.restore();
+  restoreBrowserGlobals();
 });
 
 const fixture = () => {
@@ -1136,30 +1138,38 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
 it("keeps announcements below both team rails as the battlefield layout changes", async () => {
   const f = fixture();
   const world = document.createElement("div");
-  world.className = "world-battle";
+  world.append(f.options.mount);
   const teams = [document.createElement("aside"), document.createElement("aside")];
   for (const team of teams) team.className = "battle-team";
-  world.append(f.options.mount, ...teams);
+  f.state.userId = "";
   let width = 800,
     height = 600,
     top = 66,
     rows = 1;
   f.game.canvas.getBoundingClientRect = () => new DOMRect(0, 0, width, height);
-  f.state.presentationTopInset = 66;
+  f.state.presentationTopInset = 42;
   f.state.presentationBottomInset = 137;
   const measure = vi.fn(() => 44 * rows);
   for (const [i, team] of teams.entries()) {
     Object.defineProperty(team, "offsetTop", { get: () => top });
     Object.defineProperty(team, "offsetHeight", { get: i ? measure : () => 44 });
   }
+  const observed = new Set<Element>();
   let resize = () => {};
   installBrowserGlobals({
     resizeObserver: class {
       constructor(measure: () => void) {
         resize = measure;
       }
-      observe() {}
-      disconnect() {}
+      observe(element: Element) {
+        observed.add(element);
+      }
+      unobserve(element: Element) {
+        observed.delete(element);
+      }
+      disconnect() {
+        observed.clear();
+      }
     },
   });
   cleanups.push(restoreBrowserGlobals);
@@ -1179,7 +1189,13 @@ it("keeps announcements below both team rails as the battlefield layout changes"
       reserve?.(new Vector3(0, 0, 0).unproject(camera), 40),
   );
   f.advance(200);
+  expect(parseFloat(ribbon.style.top)).toBe(42);
+  world.className = "world-battle";
+  world.append(...teams);
+  f.state.presentationTopInset = 56;
+  f.advance(250);
   expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(110);
+  expect(teams.every((team) => observed.has(team))).toBe(true);
   const reads = measure.mock.calls.length;
   f.advance(300);
   expect(measure).toHaveBeenCalledTimes(reads);
@@ -1194,8 +1210,17 @@ it("keeps announcements below both team rails as the battlefield layout changes"
   top = 6;
   resize();
   f.advance(500);
-  expect(parseFloat(ribbon.style.top)).toBe(66);
+  expect(parseFloat(ribbon.style.top)).toBe(56);
+  world.className = "";
+  for (const team of teams) team.remove();
+  resize();
+  expect(observed.size).toBe(1);
+  expect(observed.has(f.options.mount)).toBe(true);
+  f.state.presentationTopInset = 42;
+  f.advance(600);
+  expect(parseFloat(ribbon.style.top)).toBe(42);
   field.dispose();
+  expect(observed.size).toBe(0);
 });
 
 it("keeps a phone knockout between fighter cards and the guided lesson dock", async () => {
