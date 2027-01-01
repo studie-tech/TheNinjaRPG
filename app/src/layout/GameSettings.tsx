@@ -157,15 +157,10 @@ export const useGameSettings = (
   };
 };
 
-/**
- * Shared settings content component
- */
-const GameSettingsContent: React.FC<GameSettingsProps> = ({
-  userData,
-  updateUser,
-  onNavigate,
-  section = "all",
-}) => {
+/** Combat adds one tab and remembers its selection separately from the game menu. */
+export const GameSettingsContent: React.FC<
+  GameSettingsProps & { battle?: React.ReactElement }
+> = ({ battle, userData, updateUser, onNavigate, section = "all" }) => {
   const sfxVolumeId = useId();
   const {
     audioEnabled,
@@ -184,13 +179,14 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
     updatePreferences,
   } = useGameSettings(userData, updateUser);
 
+  const defaultTab = battle ? "battle" : "audio";
   const [settingsTab, setSettingsTab] = useLocalStorage<string>(
-    "gameSettingsTab",
-    "audio",
+    battle ? "combatSettingsTab" : "gameSettingsTab",
+    defaultTab,
   );
   const activeSettingsTab = ["audio", "layout", "effects"].includes(settingsTab)
     ? settingsTab
-    : "audio";
+    : defaultTab;
 
   // Track initial lightLayout value to detect changes
   const [initialLightLayout] = useState<boolean>(lightLayout);
@@ -326,22 +322,49 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
     return sections[section === "display" ? "layout" : section];
   }
 
+  // Scroll each category independently so the tabs stay reachable on short screens.
+  const panelClass = battle
+    ? "overflow-y-auto overscroll-contain [scrollbar-width:thin]"
+    : undefined;
   return (
-    <Tabs value={activeSettingsTab} onValueChange={setSettingsTab} className="min-w-0">
-      <TabsList aria-label="Settings categories" className="flex-nowrap">
+    <Tabs
+      value={activeSettingsTab}
+      onValueChange={setSettingsTab}
+      className={cn("min-w-0", battle && "flex min-h-0 flex-col")}
+    >
+      <TabsList
+        aria-label={battle ? "Combat settings categories" : "Settings categories"}
+        className="shrink-0 flex-nowrap"
+      >
         <TabsTrigger value="audio" className="min-h-9 flex-1 px-2 text-xs">
           Audio
         </TabsTrigger>
         <TabsTrigger value="layout" className="min-h-9 flex-1 px-2 text-xs">
           Game layout
         </TabsTrigger>
+        {battle && (
+          <TabsTrigger value="battle" className="min-h-9 flex-1 px-2 text-xs">
+            Battle
+          </TabsTrigger>
+        )}
         <TabsTrigger value="effects" className="min-h-9 flex-1 px-2 text-xs">
           Visual effects
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="audio">{sections.audio}</TabsContent>
-      <TabsContent value="layout">{sections.layout}</TabsContent>
-      <TabsContent value="effects">{sections.effects}</TabsContent>
+      <TabsContent className={panelClass} value="audio">
+        {sections.audio}
+      </TabsContent>
+      <TabsContent className={panelClass} value="layout">
+        {sections.layout}
+      </TabsContent>
+      {battle && (
+        <TabsContent className={panelClass} value="battle">
+          {battle}
+        </TabsContent>
+      )}
+      <TabsContent className={panelClass} value="effects">
+        {sections.effects}
+      </TabsContent>
     </Tabs>
   );
 };
@@ -377,7 +400,7 @@ function SidebarSettings({ children }: { children: React.ReactNode }) {
 }
 
 /** Graphics controls share one device preference across game and combat settings. */
-export const VisualEffectsSettings = () => {
+const VisualEffectsSettings = () => {
   const { visualEffects, setVisualEffect } = useVisualEffects();
   const settings = useRenderQuality();
   const { status } = settings;

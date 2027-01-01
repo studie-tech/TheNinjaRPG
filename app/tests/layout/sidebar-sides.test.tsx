@@ -82,7 +82,10 @@ const setViewportWidth = (width: number) => {
   });
 };
 
-beforeEach(() => setViewportWidth(1440));
+beforeEach(() => {
+  setViewportWidth(1440);
+  vi.spyOn(navigation, "useRouter").mockReturnValue({ refresh: vi.fn() } as never);
+});
 
 afterEach(() => {
   cleanup();
@@ -367,7 +370,6 @@ describe("game settings categories", () => {
   );
   const renderSettings = (withCombat = false, supportsBattleFocus = true) => {
     vi.spyOn(clerk, "useUser").mockReturnValue({ isSignedIn: false } as never);
-    vi.spyOn(navigation, "useRouter").mockReturnValue({ refresh: vi.fn() } as never);
     vi.spyOn(userContext, "useUserDataSelector").mockReturnValue({
       data: undefined,
     } as never);
@@ -439,6 +441,45 @@ describe("game settings categories", () => {
     expect(reopened.getByRole("switch", { name: "Day/night colors" })).toBeTruthy();
   });
 
+  it("adds Battle to the game tabs and shares audio preferences across menus", () => {
+    const view = renderSettings(true);
+    expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Audio",
+      "Game layout",
+      "Visual effects",
+    ]);
+    const sound = view.getByRole("switch", { name: "Game sounds" });
+    const initial = sound.getAttribute("aria-checked");
+    fireEvent.click(view.getByRole("button", { name: "Open combat settings" }));
+    const dialog = within(view.getByRole("dialog", { name: "Combat settings" }));
+    expect(dialog.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Audio",
+      "Game layout",
+      "Battle",
+      "Visual effects",
+    ]);
+    expect(dialog.getByRole("combobox", { name: "Resource bars" })).toBeTruthy();
+    expect(dialog.getByRole("switch", { name: "Battle focus" })).toBeTruthy();
+    expect(dialog.queryByRole("switch", { name: "Game sounds" })).toBeNull();
+
+    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Audio" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    for (const name of ["Music", "Nindo audio", "Button sounds"]) {
+      expect(dialog.getByRole("switch", { name })).toBeTruthy();
+    }
+    fireEvent.click(dialog.getByRole("switch", { name: "Game sounds" }));
+    expect(sound.getAttribute("aria-checked")).not.toBe(initial);
+
+    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Game layout" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(dialog.getByRole("switch", { name: "Swap sidebars" })).toBeTruthy();
+    expect(dialog.queryByRole("switch", { name: "Battle focus" })).toBeNull();
+  });
+
   it("shares graphics between game and combat, remembers the combat category and keeps hidden panels out of ordering", () => {
     const view = renderSettings(true);
     fireEvent.mouseDown(view.getByRole("tab", { name: "Visual effects" }), {
@@ -473,7 +514,7 @@ describe("game settings categories", () => {
     expect(
       dialog.getByRole("tab", { name: "Visual effects" }).getAttribute("aria-selected"),
     ).toBe("true");
-    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Layout" }), {
+    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Battle" }), {
       button: 0,
       ctrlKey: false,
     });
@@ -507,10 +548,6 @@ describe("game settings categories", () => {
     fireEvent.click(view.getByRole("button", { name: "Open combat settings" }));
     const dialog = within(view.getByRole("dialog", { name: "Combat settings" }));
     expect(dialog.getByRole("switch", { name: "Small action icons" })).toBeTruthy();
-    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Layout" }), {
-      button: 0,
-      ctrlKey: false,
-    });
     expect(dialog.queryByRole("switch", { name: "Battle focus" })).toBeNull();
     expect(dialog.queryByRole("switch", { name: "Swap actions and log" })).toBeNull();
     expect(dialog.getByText("Panel order")).toBeTruthy();
@@ -533,10 +570,6 @@ describe("game settings categories", () => {
         .getByRole("switch", { name: "Battle focus" })
         .getAttribute("aria-checked"),
     ).toBe("true");
-    fireEvent.mouseDown(liveDialog.getByRole("tab", { name: "Battle" }), {
-      button: 0,
-      ctrlKey: false,
-    });
     expect(liveDialog.getByRole("switch", { name: "Small action icons" })).toBeTruthy();
     expect(liveDialog.queryByText("Panel order")).toBeNull();
   });
