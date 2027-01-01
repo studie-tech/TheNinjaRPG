@@ -1,7 +1,7 @@
 import { expect, it } from "bun:test";
 import { getActiveObjective } from "@/libs/objectives";
 import { pendingFieldDelivery } from "@/libs/quest";
-import { getQuestRouteChange, hasPendingRouteChoice } from "@/libs/quest/routeChoice";
+import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import { QuestTracker } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 
@@ -66,8 +66,7 @@ const setup = () => {
   return { entry, tracker, user, change, objectives: entry.quest.content.objectives };
 };
 it("allows only the original alternate reply before delivery", () => {
-  const { entry, tracker, user, change } = setup();
-  expect(hasPendingRouteChoice(user)).toBe(true);
+  const { entry, tracker, change } = setup();
   const choice = change()!;
   expect(choice.description).toContain("I lost it.");
   expect(choice.answer.id).toBe("offer");
@@ -75,7 +74,6 @@ it("allows only the original alternate reply before delivery", () => {
   choice.answer.selectedNextObjectiveId = choice.nextObjectiveId;
   expect(getActiveObjective(entry.quest, tracker)?.id).toBe("lost");
   expect(change()).toBeUndefined();
-  expect(hasPendingRouteChoice(user)).toBe(false);
 });
 it("requires a saved promise, but no prefilled destination for the untouched delivery", () => {
   const { tracker, change } = setup();

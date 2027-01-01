@@ -1217,10 +1217,13 @@ export const insertBattleHistoryForCreateBattle = (
     ),
   );
 
-/** A heal or a change to any Cypher participant's eligibility rejects the whole group. */
+/**
+ * Reject the group if a participant healed or their account snapshot changed.
+ * Settlement writes back every player's preloaded quest progress, including solo pickups.
+ */
 const matchBattleParticipants = (
   participantIds: string[],
-  snapshots: Pick<UserData, "userId" | "curHealth">[],
+  snapshots: Pick<UserData, "userId" | "curHealth" | "updatedAt">[],
   cypherBoss: { huntId: string; warId: string; sideVillageId: string } | undefined,
   ...entryConditions: (SQL | undefined)[]
 ) => {
@@ -1240,12 +1243,17 @@ const matchBattleParticipants = (
       participants,
       eligible,
       eq(userData.curHealth, snapshots[0].curHealth),
+      eq(userData.updatedAt, snapshots[0].updatedAt),
       cypherEntry,
     );
 
   const matches = or(
-    ...snapshots.map(({ userId, curHealth }) =>
-      and(eq(userData.userId, userId), eq(userData.curHealth, curHealth)),
+    ...snapshots.map(({ userId, curHealth, updatedAt }) =>
+      and(
+        eq(userData.userId, userId),
+        eq(userData.curHealth, curHealth),
+        eq(userData.updatedAt, updatedAt),
+      ),
     ),
   );
   // COUNT forces MySQL to materialize and lock the matching rows before the UPDATE.
@@ -1309,6 +1317,7 @@ export const updateUserDataForCreateBattle = (
     UserData,
     | "userId"
     | "curHealth"
+    | "updatedAt"
     | "activePetId"
     | "petTask"
     | "stealthActive"
@@ -1319,10 +1328,6 @@ export const updateUserDataForCreateBattle = (
   huntingEquipment: Pick<
     import("@/drizzle/schema").UserItem,
     "id" | "quantity" | "equipped" | "durability"
-  >[],
-  partyQuestSnapshots: Pick<
-    import("@/drizzle/schema").BattleAction,
-    "updatedAt" | "userId"
   >[],
   users: Pick<
     UserData,
@@ -1554,12 +1559,6 @@ export const updateUserDataForCreateBattle = (
               ),
             ]
           : []),
-        ...partyQuestSnapshots.map((snapshot) =>
-          or(
-            ne(userData.userId, snapshot.userId),
-            eq(userData.updatedAt, snapshot.updatedAt),
-          ),
-        ),
         info.questAttempt
           ? questAttemptIsActive(
               client,
@@ -1577,7 +1576,6 @@ export const updateUserDataForCreateBattle = (
           or(
             ne(userData.userId, original.userId),
             and(
-              eq(userData.updatedAt, original.updatedAt),
               eq(userData.status, original.status),
               queueUpdate.regenAt
                 ? and(

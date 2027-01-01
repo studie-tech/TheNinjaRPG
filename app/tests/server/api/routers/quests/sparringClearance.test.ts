@@ -4,7 +4,7 @@ import { userData } from "@/drizzle/schema";
 import { getActiveObjective, getSeenQuestDialogue } from "@/libs/objectives";
 import { getNewTrackers } from "@/libs/quest";
 import { getReward } from "@/libs/quest/rewards";
-import { hasPendingRouteChoice } from "@/libs/quest/routeChoice";
+import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import { questsRouter } from "@/server/api/routers/quests";
 import { sparringClearanceUser } from "../../../../setup/quest";
 import { resetServerModuleStubs, stubProfile } from "../../../../setup/serverModules";
@@ -37,12 +37,11 @@ const setup = (wins = 2, rowsAffected = 1) => {
   return { api, user, entry, questId, quest, update, set, change, goal };
 };
 
-it("checks for another route when a battle also preloads orphaned history", () => {
+it("offers no route change for orphaned history", () => {
   const { user, entry } = setup();
   // History can outlive a removed quest definition.
   const orphan = { ...entry, quest: null } as unknown as typeof entry;
-  expect(hasPendingRouteChoice({ ...user, userQuests: [orphan] })).toBe(false);
-  expect(hasPendingRouteChoice({ ...user, userQuests: [orphan, entry] })).toBe(true);
+  expect(getQuestRouteChange(orphan, user.questData?.[0], user)).toBeUndefined();
 });
 
 it.each([0, 1, 2])(
@@ -51,14 +50,12 @@ it.each([0, 1, 2])(
     const { user, questId, quest, update, set, change, goal } = setup(wins);
     const expected = structuredClone(user.questData);
     expected![0]!.goals[0]!.selectedNextObjectiveId = "c1b";
-    expect(hasPendingRouteChoice(user)).toBe(true);
     expect(await change()).toMatchObject({
       success: true,
       resolved: false,
       rewards: { reward_exp: 0, reward_money: 0 },
       userPatch: { questData: expected },
     });
-    expect(hasPendingRouteChoice(user)).toBe(false);
     expect((await change()).success).toBe(false);
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith(userData);
@@ -118,15 +115,15 @@ it("refuses a stale account or attempt snapshot with no prize", async () => {
   expect(result.userPatch).toBeUndefined();
 });
 
-it("guards only a live attempt with a matching unsatisfied choice during battle preload", () => {
+it("offers a route change only on a live attempt with a matching tracker", () => {
   const { user, entry } = setup();
-  expect(hasPendingRouteChoice(user)).toBe(true);
-  expect(hasPendingRouteChoice({ ...user, userQuests: [] })).toBe(false);
-  expect(hasPendingRouteChoice({ ...user, questData: [] })).toBe(false);
+  const tracker = user.questData?.[0];
+  expect(getQuestRouteChange(entry, tracker, user)).toBeDefined();
+  expect(getQuestRouteChange(undefined, tracker, user)).toBeUndefined();
+  expect(getQuestRouteChange(entry, undefined, user)).toBeUndefined();
   entry.endAt = new Date();
-  expect(hasPendingRouteChoice(user)).toBe(false);
+  expect(getQuestRouteChange(entry, tracker, user)).toBeUndefined();
   entry.endAt = null;
   entry.completed = 1;
-  expect(hasPendingRouteChoice(user)).toBe(false);
-  expect(hasPendingRouteChoice(sparringClearanceUser(3))).toBe(false);
+  expect(getQuestRouteChange(entry, tracker, user)).toBeUndefined();
 });

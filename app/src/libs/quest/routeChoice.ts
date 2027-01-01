@@ -227,20 +227,3 @@ function getDeliveryRouteChange(quest: Quest, tracker: QuestTrackerType) {
     description: `Switch to “${reply.text}” without handing anything over. You can’t switch back.`,
   };
 }
-
-/** Settlement writes the preloaded tracker back, so a route change must invalidate that battle preload. */
-export function hasPendingRouteChoice(
-  user: Pick<UserData, "isOutlaw" | "missionsC" | "questData"> & {
-    userQuests: UserQuest[];
-  },
-) {
-  return user.userQuests.some(
-    (entry) =>
-      (entry.quest?.questType === "starter" || entry.quest?.questType === "event") &&
-      !!getQuestRouteChange(
-        entry,
-        user.questData?.find((tracker) => tracker.id === entry.questId),
-        user,
-      ),
-  );
-}

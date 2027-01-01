@@ -243,7 +243,6 @@ import {
   includeTrainingAchievements,
   mockAchievementHistoryEntries,
 } from "@/libs/quest/projection";
-import { hasPendingRouteChoice } from "@/libs/quest/routeChoice";
 import {
   getIsolatedPyramid,
   getQuestEntryRequirements,
@@ -3215,20 +3214,6 @@ export const initiateBattle = async (
       }))
     : [];
 
-  // Team receipts, solo detachment and route choices must survive until the battle claim.
-  // Capture before projection/training mutates the preloaded trackers in memory.
-  const questSnapshots = fetchedUsers
-    .filter(
-      (user) =>
-        !user.isAi &&
-        (user.questPartyId ||
-          hasPendingRouteChoice(user) ||
-          user.questData?.some((tracker) =>
-            tracker.goals.some((goal) => goal.partyEffectsApplied !== undefined),
-          )),
-    )
-    .map(({ userId, updatedAt }) => ({ userId, updatedAt }));
-
   if (questEncounter) {
     const failure = projectQuestParty(
       fetchedUsers.filter((user) => userIds.includes(user.userId)),
@@ -4412,7 +4397,6 @@ export const initiateBattle = async (
           fetchedUsers,
           sector,
           huntingEquipment,
-          questSnapshots,
           users,
           queuedParticipants,
           questEncounter,
