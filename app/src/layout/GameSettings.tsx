@@ -25,6 +25,7 @@ import {
   useVisualEffects,
   useWorldDetails,
 } from "@/hooks/visual-effects";
+import { useDialoguePreference } from "@/layout/DialogueVoice";
 import { GameLayoutPicker } from "@/layout/GameLayoutPicker";
 import { useGlobalAudio } from "@/layout/GlobalAudioProvider";
 import Link from "@/layout/Link";
@@ -162,6 +163,7 @@ export const GameSettingsContent: React.FC<
   GameSettingsProps & { battle?: React.ReactElement }
 > = ({ battle, userData, updateUser, onNavigate, section = "all" }) => {
   const sfxVolumeId = useId();
+  const [dialogueOn, setDialogueOn] = useDialoguePreference();
   const {
     audioEnabled,
     setMusicEnabled,
@@ -250,6 +252,14 @@ export const GameSettingsContent: React.FC<
             checked={!!sfxOn}
             onCheckedChange={setSfxEnabled}
           />
+          {sfxOn && (
+            <SettingsToggle
+              label="Character voices"
+              description="Spoken dialogue in quests and tutorials"
+              checked={dialogueOn}
+              onCheckedChange={setDialogueOn}
+            />
+          )}
           <SettingsToggle
             label="Button sounds"
             checked={!!buttonSfxOn}

@@ -13,11 +13,12 @@ import {
   USER_CAPS,
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import Image from "@/layout/Image";
 import { getEnergyQueue } from "@/libs/queue";
 import { cn } from "@/libs/shadui";
 import { showMutationToast, triggerConfetti } from "@/libs/toast";
-import type { TutorialScreenKind } from "@/libs/tutorialSteps";
+import { TUTORIAL_STEPS, type TutorialScreenKind } from "@/libs/tutorialSteps";
 import { getTimeLeftStr, nextUtcDayAt } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { ObjectiveRewardType } from "@/validators/rewards";
@@ -30,6 +31,9 @@ export const TutorialScreen: React.FC<{
   // 960px at the 12px root: two readable columns on desktop, one on phones.
   <WideDialog className="md:max-w-7xl">
     <div className="@container flex w-full flex-col justify-center px-4 py-8">
+      <DialogueVoice
+        line={TUTORIAL_STEPS.find((step) => step.screen === kind)?.description}
+      />
       {kind === "rankUp" ? (
         <RankUpContent onContinue={onContinue} />
       ) : (

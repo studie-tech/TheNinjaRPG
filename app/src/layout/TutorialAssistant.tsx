@@ -52,12 +52,14 @@ import { useTutorialFightNudge } from "@/hooks/tutorialFightNudge";
 import { characterStorageKey } from "@/hooks/useActivityDock";
 import { storyPointedIdAtom, useStoryGuidance } from "@/hooks/useStoryGuidance";
 import {
+  OPENING_KINDS,
   spokenStepAtom,
   storyScenePlayingAtom,
   villageChoiceHiddenAtom,
 } from "@/hooks/useStoryScene";
 import { usePreloadedVillageChoices } from "@/hooks/villageChoice";
 import { ActivityDock } from "@/layout/ActivityDock";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import { SETTINGS_HREF } from "@/layout/GameSettings";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
@@ -1346,6 +1348,10 @@ const PlayerTutorialAssistant: React.FC<
             // and then names the menu.
             lead={
               <div className="space-y-2 text-base leading-relaxed">
+                <DialogueVoice
+                  layer="lesson"
+                  line={currentStep?.gameMenuLead ?? currentStep?.description}
+                />
                 {!currentStep?.gameMenuLead && currentStep?.description && (
                   <StepDescription description={currentStep.description} />
                 )}
@@ -1528,6 +1534,14 @@ const PlayerTutorialAssistant: React.FC<
   }
 
   const isQuestOverlay = !!dynamicQuestStep;
+  // Reserve the first line for the actor even while the map and its cast load.
+  const sceneOwnsVoice =
+    isInStoryScene ||
+    (pathname === "/travel" && !!OPENING_KINDS[currentTutorialStep.id]) ||
+    (isWorldCentric && !!currentTutorialStep.mapScene) ||
+    (currentTutorialStep.worldVisit?.page === pathname &&
+      currentTutorialStep.elementIds?.includes("tutorial-dialog-options") &&
+      activeRelatedObjective?.task === "dialog");
   const sceneLead = isScenePlaying ? currentTutorialStep.sceneLead : undefined;
   // A character in the scene says the words; the lesson keeps its title and what to do.
   const spokenWords =
@@ -1968,6 +1982,17 @@ const PlayerTutorialAssistant: React.FC<
                     {currentTutorialStep.speaker.name}
                   </p>
                 )}
+                {!isQuestOverlay &&
+                  !currentTutorialStep.quoteObjective &&
+                  !spokenWords &&
+                  !sceneOwnsVoice &&
+                  !isScenePlaying &&
+                  !currentTutorialStep.screen && (
+                    <DialogueVoice
+                      layer="lesson"
+                      line={elementDescription ?? currentTutorialStep.description}
+                    />
+                  )}
                 <StepDescription
                   description={elementDescription ?? currentTutorialStep.description}
                   className={leadClassName}
@@ -1991,6 +2016,12 @@ const PlayerTutorialAssistant: React.FC<
             spokenWords !== "objective" &&
             activeRelatedObjective?.description && (
               <blockquote className="border-primary bg-muted/40 border-l-4 py-2 pr-3 pl-3 text-base leading-relaxed italic">
+                {!sceneOwnsVoice && (
+                  <DialogueVoice
+                    layer="lesson"
+                    line={activeRelatedObjective.description}
+                  />
+                )}
                 {parseHtml(activeRelatedObjective.description)}
               </blockquote>
             )}

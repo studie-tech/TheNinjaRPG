@@ -27,6 +27,7 @@ import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
 import Accordion from "@/layout/Accordion";
 import { BattleHistoryTable } from "@/layout/BattleHistoryTable";
 import ContentBox from "@/layout/ContentBox";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
@@ -1233,6 +1234,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const lessonDialogue = isTrialsQuest && userData?.tutorialActive && isLogbookDialog;
   const illustration = showScene && (
     <>
+      {!isAnsweredInLesson && (isLogbookDialog || scene?.task === "start_battle") && (
+        <DialogueVoice line={shownText} />
+      )}
       <QuestDialogScene
         background={background}
         characters={characters}

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TUTORIAL_GENIN_EXAM_QUEST_ID } from "@/drizzle/constants";
 import { useVillageChoices, villageArtSrc } from "@/hooks/villageChoice";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import type { useCheckRewards } from "@/layout/Logbook";
@@ -85,6 +86,7 @@ export const VillageChooser: React.FC<{
           </p>
           {guide && (
             <p className="border-primary/40 bg-primary/5 mx-auto mt-1 max-w-2xl rounded-lg border px-4 py-2 text-base">
+              <DialogueVoice line={guide} />
               <b>Lemu:</b> {guide}
             </p>
           )}

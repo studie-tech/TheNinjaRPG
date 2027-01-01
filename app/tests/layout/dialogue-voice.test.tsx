@@ -1,0 +1,94 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import { cleanup, render, waitFor } from "@testing-library/react";
+import { DialoguePlayer, DialogueVoice } from "@/layout/DialogueVoice";
+import { dialogueKey } from "@/libs/quest/dialogueVoices";
+import { STORY_LINES } from "@/libs/storyScene";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import * as audio from "@/utils/audio";
+import { nodeText } from "@/utils/nodeText";
+import { parseHtml } from "@/utils/parse";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+it("covers every lesson and the spoken variants on the map and in live visits", () => {
+  for (const step of TUTORIAL_STEPS) {
+    for (const line of [
+      step.description,
+      step.sceneLead?.description,
+      step.worldVisit?.says,
+      step.mapScene?.says,
+      step.afterFight?.returnScene?.says,
+      step.afterFight?.description,
+      step.afterAction?.description,
+      step.fightOpening?.lead,
+      step.wayLead,
+      step.onArrival?.description,
+      step.gameMenuLead,
+      step.sidebarDescription,
+      step.onEntryPage?.description,
+      ...Object.values(step.elementDescriptions ?? {}),
+      step.fadedPointers?.description,
+      step.fadedPointers?.onceAssigned.description,
+      step.fadedPointers?.whileUnassigned.sidebarDescription,
+      step.fadedPointers?.whileUnassigned.gameMenuLead,
+      step.fadedPointers?.whileUnassigned.onEntryPage?.description,
+    ]) {
+      if (!line || (typeof line === "object" && "from" in line)) continue;
+      const text = nodeText(typeof line === "string" ? parseHtml(line) : line);
+      expect(dialogueKey(text), `${step.id} ${text}`).toBeDefined();
+    }
+  }
+  expect(dialogueKey(STORY_LINES.yelp)).toBeDefined();
+  expect(dialogueKey(`${STORY_LINES.order} Changed.`)).toBeUndefined();
+});
+
+it("gives a scene priority, adjusts volume without restarting and stops on dismissal", async () => {
+  const clip = new Audio();
+  const play = vi.spyOn(audio, "playDialogue").mockReturnValue(clip);
+  const scene = (volume: number) => (
+    <>
+      <DialoguePlayer volume={volume} />
+      <DialogueVoice layer="lesson" line={TUTORIAL_STEPS[0]?.description} />
+      <DialogueVoice line={STORY_LINES.order} />
+    </>
+  );
+  const view = render(scene(0));
+  expect(play).not.toHaveBeenCalled();
+  view.rerender(scene(0.8));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  const [key, , signal] = play.mock.calls[0] ?? [];
+  expect(key).toBe(dialogueKey(STORY_LINES.order));
+  view.rerender(scene(0.4));
+  expect(clip.volume).toBe(0.4);
+  expect(play).toHaveBeenCalledTimes(1);
+  view.unmount();
+  expect(signal?.aborted).toBe(true);
+});
+
+it("lets the pup call over Lemu without replacing her and cancels both when the scene changes", async () => {
+  const play = vi.spyOn(audio, "playDialogue").mockReturnValue(null);
+  const scene = (chase: boolean) => (
+    <>
+      <DialoguePlayer volume={1} />
+      <DialogueVoice
+        line={
+          chase
+            ? TUTORIAL_STEPS.find((step) => step.sceneLead)?.sceneLead?.description
+            : STORY_LINES.order
+        }
+      />
+      {chase && <DialogueVoice layer="call" line={STORY_LINES.yelp} />}
+    </>
+  );
+  const view = render(scene(true));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  const signals = play.mock.calls.map(([, , signal]) => signal);
+  expect(signals.every((signal) => !signal.aborted)).toBe(true);
+  view.rerender(scene(false));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+  expect(signals.every((signal) => signal.aborted)).toBe(true);
+  expect(play.mock.calls[2]?.[0]).toBe(dialogueKey(STORY_LINES.order));
+});

@@ -75,7 +75,7 @@ const YELP_UNTIL = 3200;
 const PUP_STARTS_AT = 500;
 const COURIER_STARTS_AT = 1100;
 /** The masked figure calls its order as it comes to a stop. */
-const ORDER_LEAD_MS = 400;
+const ORDER_LEAD_MS = 600;
 /**
  * The masked figure stops for one breath to raise the double, and runs once the double
  * stands in the smoke.
@@ -298,8 +298,11 @@ export const planStoryScene = (info: {
     startAt: startAt + (lane ? 950 : COURIER_STARTS_AT),
     stepMs: lane ? 490 : COURIER_STEP_MS,
   };
-  const reached =
-    courierWalk.startAt - startAt + (arrival.length - 1) * courierWalk.stepMs;
+  // On short paths the courier holds position through Lemu’s 2.7s warning.
+  const reached = Math.max(
+    WARNING_AT + 3100 + ORDER_LEAD_MS,
+    courierWalk.startAt - startAt + (arrival.length - 1) * courierWalk.stepMs,
+  );
   // The double is the player's to strike from the moment it stands on the map.
   const doubleAt = reached + DOUBLE_DELAY_MS;
   const leaves = lane ? reached + SMOKE_DELAY_MS : reached + COURIER_PAUSE_MS;
@@ -348,7 +351,7 @@ export const planStoryScene = (info: {
         "pup",
         "yelp",
         lane ? 1350 : PUP_STARTS_AT + YELP_FROM,
-        lane ? reached - ORDER_LEAD_MS : PUP_STARTS_AT + YELP_UNTIL,
+        Math.min(reached - ORDER_LEAD_MS, PUP_STARTS_AT + YELP_UNTIL),
       ),
       says("courier", "order", reached - ORDER_LEAD_MS, doubleAt),
       says("lemu", "challenge", doubleAt),

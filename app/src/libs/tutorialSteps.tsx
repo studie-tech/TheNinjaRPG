@@ -1,5 +1,4 @@
 import { MapPin } from "lucide-react";
-import { isValidElement, type ReactNode } from "react";
 import {
   BASIC_MOVE_AP_COST,
   EXPRESS_TRIALS_SHURIKEN,
@@ -24,6 +23,7 @@ import {
   type TutorialTrigger,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { nodeText } from "@/utils/nodeText";
 
 export const TUTORIAL_CHAPTERS = [
   { id: "arrival", title: "A Violet Flash" },
@@ -1334,12 +1334,3 @@ export const lessonReadingSeconds = (
     .replace(/<[^>]+>/g, " ")
     .split(/\s+/)
     .filter(Boolean).length * LESSON_SECONDS_PER_WORD;
-
-/** The words a lesson shows, ignoring inline markup and icons. */
-const nodeText = (node: ReactNode): string => {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(nodeText).join(" ");
-  if (isValidElement<{ children?: ReactNode }>(node))
-    return nodeText(node.props.children);
-  return "";
-};

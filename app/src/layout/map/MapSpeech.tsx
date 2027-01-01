@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import { SpeechBubble } from "@/layout/map/SpeechBubble";
 import {
   type AnchoredBox,
@@ -133,6 +134,13 @@ export const MapSpeech = ({
       // Over the map's panels, which a bubble without room elsewhere covers.
       className="pointer-events-none absolute inset-0 z-[25] overflow-hidden"
     >
+      {lines.map((line) => (
+        <DialogueVoice
+          key={line.id}
+          line={line.text}
+          layer={line.isAnimalCall ? "call" : "scene"}
+        />
+      ))}
       {subtitles ? (
         <div
           aria-live="polite"
@@ -309,6 +317,7 @@ export function ConversationPanel({
             {title}
           </p>
           <h2 className="my-1 font-serif text-3xl font-bold text-white">{name}</h2>
+          <DialogueVoice line={line} />
           <p className="text-[clamp(15px,1.4vw,19px)] leading-snug font-medium">
             {line}
           </p>

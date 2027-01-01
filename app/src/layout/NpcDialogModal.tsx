@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { useQuestSceneAssets } from "@/hooks/useQuestSceneAssets";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import { QuestDialogScene } from "@/layout/Logbook";
 import Modal from "@/layout/Modal";
 
@@ -43,6 +44,7 @@ export const NpcDialogModal = ({
       title={title}
     >
       <div className="flex flex-col gap-3 p-2">
+        <DialogueVoice line={dialog.description} />
         <QuestDialogScene
           background={background}
           characters={

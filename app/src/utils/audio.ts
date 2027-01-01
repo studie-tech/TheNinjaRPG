@@ -599,3 +599,43 @@ const muteAddedIframes = (mutations: MutationRecord[]) => {
 let iframesMuted = false;
 let iframeObserver: MutationObserver | null = null;
 let activeObservations = 0;
+
+/** Stream spoken lines at their recorded pitch. A blocked first line can still
+ * start on the next gesture, but only while its subtitle is current. */
+export function playDialogue(key: string, volume: number, signal: AbortSignal) {
+  if (signal.aborted || audioHolds.size || document.hidden) return null;
+  const audio = new Audio(transformImageUrl(`https://utfs.io/f/${key}`));
+  audio.volume = clamp(volume, 0, 1);
+  elementsPlaying.add(audio);
+  const stop = () => {
+    elementsPlaying.delete(audio);
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  audio.onended = audio.onerror = () => elementsPlaying.delete(audio);
+  const play = () => {
+    if (!elementsPlaying.has(audio) || document.hidden) return;
+    void audio.play().catch((error: unknown) => {
+      if (
+        elementsPlaying.has(audio) &&
+        error instanceof Error &&
+        error.name === "NotAllowedError"
+      ) {
+        const remove = addUserInteractionListeners(play);
+        signal.addEventListener("abort", remove, { once: true });
+      } else elementsPlaying.delete(audio);
+    });
+  };
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) audio.pause();
+      else play();
+    },
+    { signal },
+  );
+  play();
+  return audio;
+}

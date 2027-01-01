@@ -16,6 +16,8 @@ export type MapSpeechLine = {
   speaker?: string;
   text: ReactNode;
   tone?: SpeechTone;
+  /** Animal calls can sound alongside a speaking character. */
+  isAnimalCall?: boolean;
   footer?: ReactNode;
 };
 

@@ -79,7 +79,7 @@ const spokenTextOf = (
 export const villageChoiceHiddenAtom = atom(false);
 
 /** The moments of the opening the sector map stages. */
-const OPENING_KINDS: Record<string, Exclude<StorySceneKind, "meeting">> = {
+export const OPENING_KINDS: Record<string, Exclude<StorySceneKind, "meeting">> = {
   [TUTORIAL_ARRIVAL_STEP_ID]: "greeting",
   [TUTORIAL_AMBUSH_STEP_ID]: "ambush",
   "combat-rematch": "standoff",
@@ -393,6 +393,7 @@ export const useStoryScene = (info: {
                 captain?.name ??
                 step.speaker?.name ??
                 (line.role === "pup" ? undefined : CAST_NAMES[line.role]),
+              isAnimalCall: line.id === "yelp",
               tone: line.id === "yelp" ? ("shout" as const) : ("say" as const),
               text: typeof text === "string" ? parseHtml(text) : text,
               footer:

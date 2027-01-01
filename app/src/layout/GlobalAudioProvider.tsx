@@ -13,6 +13,7 @@ import {
 } from "react";
 import { BUTTON_CLICK_SFX_URLS, CONFETTI_SFX_URL } from "@/drizzle/constants";
 import { useAudio } from "@/hooks/useAudio";
+import { DialoguePlayer } from "@/layout/DialogueVoice";
 import type { GameSettingsUser } from "@/layout/GameSettings";
 import {
   getAudioPreference,
@@ -322,7 +323,12 @@ export const GlobalAudioProvider: React.FC<{
     requiresInteraction,
   };
 
-  return <AudioContext value={contextValue}>{children}</AudioContext>;
+  return (
+    <AudioContext value={contextValue}>
+      {isClient && sfxOn && <DialoguePlayer volume={sfxVolume} />}
+      {children}
+    </AudioContext>
+  );
 };
 
 /**
