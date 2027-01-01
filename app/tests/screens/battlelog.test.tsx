@@ -1511,10 +1511,14 @@ it("expands public fighter cards with recipient-specific next-round effects", as
   await view.findByRole("region", { name: "Action timeline" });
   selectAction(view, 1);
   const field = view.container.querySelector("canvas");
+  // A short landscape window stacks turn, audio, resources and playback controls.
+  restoreFullscreen.push(swapProperty(HTMLElement.prototype, "offsetHeight", 184));
   fireEvent.click(view.getByRole("button", { name: "Full window" }));
   const blue = view.getByRole("complementary", { name: "Blue side" });
   const red = view.getByRole("complementary", { name: "Red side" });
   for (const team of [blue, red]) {
+    const bottom = team.parentElement!.style.getPropertyValue("--replay-team-bottom");
+    expect(parseFloat(bottom)).toBeGreaterThanOrEqual(184 + 6 + 28);
     const card = team.querySelector("details")!;
     expect(card.open).toBe(false);
     card.open = true;

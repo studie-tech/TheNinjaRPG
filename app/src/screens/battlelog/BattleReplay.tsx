@@ -11,6 +11,7 @@ import {
   SkipForward,
 } from "lucide-react";
 import dynamic from "next/dynamic";
+import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -251,6 +252,12 @@ export const BattleReplayPlayer = ({
         isFullscreen
           ? "relative flex h-full flex-col justify-end"
           : "flex flex-col gap-3"
+      }
+      // A compact strike or knockout needs one line and clearance on both sides.
+      style={
+        isFullscreen
+          ? ({ "--replay-team-bottom": `${dockInset + 40}px` } as CSSProperties)
+          : undefined
       }
     >
       <div

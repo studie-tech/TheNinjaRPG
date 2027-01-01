@@ -800,17 +800,27 @@ body:has([data-world-stage])
 }
 
 .battle-team {
+  --team-top: max(env(safe-area-inset-top), 9px);
+  --team-max-height: 62%;
   position: absolute;
   z-index: 11;
-  top: max(env(safe-area-inset-top), 9px);
+  top: var(--team-top);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   width: min(21%, 232px);
-  max-height: 62%;
+  max-height: var(--team-max-height);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+/* Let expanded details scroll before they displace announcements into the replay controls. */
+.replay-window .battle-team {
+  max-height: clamp(
+    44px,
+    100% - var(--team-top) - var(--replay-team-bottom),
+    var(--team-max-height)
+  );
 }
 .battle-allies {
   left: max(env(safe-area-inset-left), 9px);
@@ -1074,9 +1084,9 @@ body:has([data-world-stage])
     width: min(96%, 32rem);
   }
   .battle-team {
-    top: max(calc(64px + env(safe-area-inset-top)), var(--battle-header-inset));
+    --team-top: max(calc(64px + env(safe-area-inset-top)), var(--battle-header-inset));
+    --team-max-height: 45%;
     width: min(46%, 222px);
-    max-height: 45%;
   }
   .arena-status {
     grid-template-columns: 34px minmax(0, 1fr);
@@ -1155,9 +1165,9 @@ body:has([data-world-stage])
 }
 @media (max-height: 510px) and (orientation: landscape) {
   .battle-team {
-    top: max(env(safe-area-inset-top), 6px);
+    --team-top: max(env(safe-area-inset-top), 6px);
+    --team-max-height: 55%;
     width: 22%;
-    max-height: 55%;
   }
   .world-battle .battle-header {
     width: 51%;
