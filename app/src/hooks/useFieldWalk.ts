@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { api } from "@/app/_trpc/client";
 import { type GlobeQuestGoal, questLocationId } from "@/libs/mapLocations";
 import {
   type fieldRoute,
@@ -7,7 +8,7 @@ import {
 } from "@/libs/quest/fieldJourney";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { safeSessionStorageGetItem, safeSessionStorageSetItem } from "@/utils/storage";
-import { useRequiredUserDataSelector, useUserDataRef } from "@/utils/UserContext";
+import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Track just entry into a meeting or handoff tile. Ordinary steps do not rebuild the party or pins. */
 export function useFieldWalk(
@@ -16,7 +17,7 @@ export function useFieldWalk(
   goals: GlobeQuestGoal[],
   openQuest: (id: string) => void,
 ) {
-  const userRef = useUserDataRef();
+  const utils = api.useUtils();
   // An optional pickup is local to this attempt. Resume it after opening another screen
   // or reloading, without adding a database write or changing the saved objective graph.
   const key = route?.pickup ? route.key : undefined;
@@ -41,11 +42,11 @@ export function useFieldWalk(
     if (!action) meet();
   }, [action, meet]);
   const walk = useMemo(() => {
-    const user = userRef.current;
+    const user = utils.profile.getUser.getData()?.userData;
     return route && user && map
       ? stageFieldRoute(route, joined, { x: user.longitude, y: user.latitude }, map)
       : undefined;
-  }, [route, joined, userRef, map]);
+  }, [route, joined, utils, map]);
   const pins = useMemo(() => {
     if (!walk || !route) return goals;
     const id = questLocationId(route.questId, route.objectiveId);
