@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Star, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Jutsu, UserItemWithItem } from "@/drizzle/schema";
@@ -55,7 +55,6 @@ export function JutsuOpenDetails({
   const { openId, jutsu, close } = opened;
   const stayedId = useDebouncedValue(openId, STAY_MS);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   /** Where a finger went down on the text, unless it set out up or down since. */
   const swipeRef = useRef<{ x: number; y: number; isSideways: boolean } | null>(null);
@@ -96,7 +95,9 @@ export function JutsuOpenDetails({
         className={cn(
           WINDOW,
           // Phones held sideways scroll all of it, as they are lower than its parts.
-          "h-[calc(600px*var(--font-scale,1))] overflow-x-hidden overflow-y-auto p-0 pt-0 max-sm:h-[calc(620px*var(--font-scale,1))] max-sm:pb-0 sm:max-w-[500px] md:max-w-[500px]",
+          "h-[calc(600px*var(--font-scale,1))] overflow-x-hidden overflow-y-auto p-0 pt-0 max-sm:h-[calc(620px*var(--font-scale,1))] max-sm:pb-0 sm:max-w-[500px]",
+          // Wide screens have room for all details beside what it does.
+          "md:h-[calc(720px*var(--font-scale,1))] md:max-w-[880px]",
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -204,8 +205,6 @@ export function JutsuOpenDetails({
             // What a menu asks for belongs to the other buttons, also in lists for training.
             isTraining={isTraining && !asked}
             hasStayed={stayedId === jutsu.id}
-            isMoreOpen={isMoreOpen}
-            onMoreChange={setIsMoreOpen}
             headingRef={headingRef}
           />
         ) : (
@@ -296,7 +295,7 @@ const SWIPE_PX = 70;
 const STAY_MS = 300;
 
 /** What the dialog itself gives the details. */
-type SharedProps = "hasStayed" | "isMoreOpen" | "onMoreChange" | "headingRef";
+type SharedProps = "hasStayed" | "headingRef";
 
 type ContentProps = Omit<
   React.ComponentProps<typeof JutsuDetails>,

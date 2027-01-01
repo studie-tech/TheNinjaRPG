@@ -29,41 +29,11 @@ import { getJutsuElements } from "@/libs/jutsu";
 import { formatConjunctionList, humanizeIdentifier, upperFirst } from "@/utils/string";
 import { PreventTagTypes, type ZodAllTags } from "@/validators/combat";
 
-/** What a jutsu can do for its user, in the order the filter shows it. */
-export const JUTSU_EFFECT_GROUPS = [
-  "Damage",
-  "Guard",
-  "Boost",
-  "Weaken",
-  "Control",
-  "Summon",
-] as const;
-export type JutsuEffectGroup = (typeof JUTSU_EFFECT_GROUPS)[number];
+/** What an effect can do for the player. */
+type JutsuEffectGroup = "Damage" | "Guard" | "Boost" | "Weaken" | "Control" | "Summon";
 
 /** What stands for an effect in the window: its group, or what it does instead. */
 export type JutsuEffectMark = JutsuEffectGroup | "Move" | "Ryo" | "Drawback";
-
-/**
- * The groups a jutsu belongs to, each once and in display order. An effect that works
- * against the player, such as recoil on themselves, puts it in none.
- */
-export const getJutsuEffectGroups = (jutsu: EffectSource): JutsuEffectGroup[] => {
-  const groups = new Set(
-    jutsu.effects.map((effect) =>
-      isDrawback(effect, jutsu) ? null : displayOf(effect)?.group,
-    ),
-  );
-  return JUTSU_EFFECT_GROUPS.filter((group) => groups.has(group));
-};
-
-/**
- * The effect types of a group, for filters that only know types. They also match jutsu on
- * which such an effect is a drawback.
- */
-export const getJutsuGroupEffectTypes = (group: JutsuEffectGroup): string[] =>
-  Object.entries(JUTSU_EFFECTS).flatMap(([type, display]) =>
-    display.group === group ? [type] : [],
-  );
 
 /**
  * Every effect of a jutsu as a sentence with its strength at one level or at two, as battles
@@ -83,11 +53,20 @@ export const compareJutsuEffects = (
     const sentence = sentenceOf(effect, jutsu);
     // A strength that stands in no sentence does nothing, at a higher level as well.
     const { share } = hitSharesOf(effect, jutsu);
-    const shown = sentence.includes(STRENGTH_PLACE)
+    const hasStrength = sentence.includes(STRENGTH_PLACE);
+    const shown = hasStrength
       ? multiplied(effect, share)
       : ({ ...effect, powerPerLevel: 0 } as ZodAllTags);
-    const [now] = effectRows([shown], from, use);
-    const [next] = to === null ? [] : effectRows([shown], to, use);
+    const rowAt = (level: number) => {
+      const [row] = effectRows([shown], level, use);
+      const [stored] = effectRows([effect], level, use);
+      // Battles cap the power before they multiply it.
+      return row && hasStrength && share !== 1 && stored?.power !== undefined
+        ? { ...row, power: stored.power * share }
+        : row;
+    };
+    const now = rowAt(from);
+    const next = to === null ? undefined : rowAt(to);
     if (!now) return [];
     const growth = (next?.power ?? 0) - (now.power ?? 0);
     const idle = sentence && idleNote(effect, jutsu);
@@ -699,7 +678,7 @@ const temporal = (change: "more" | "less"): Says => ({
 });
 
 /**
- * How the jutsu window sorts, names and times each effect type. A new type has to be added
+ * How the jutsu window marks, names and times each effect type. A new type has to be added
  * here before it compiles. `jutsuDisplay.test.ts` holds the exact sentence of each type, so
  * a new one needs its line there. `jutsuEffectBattle.test.ts` runs the types in real battles:
  * when each acts, which way it changes what its sentence names, and which damage it counts.

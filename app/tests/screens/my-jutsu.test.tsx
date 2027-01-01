@@ -242,7 +242,7 @@ describe("an opened jutsu", () => {
       await show();
       const panel = await openTile("Gale");
       const heading = within(panel).getByRole("heading", { name: "Gale" });
-      expect(within(panel).getByText("Taijutsu")).toBeTruthy();
+      expect(within(panel).getByText("Taijutsu", { selector: "p" })).toBeTruthy();
       expect(within(panel).getByText("Level 5")).toBeTruthy();
       expect(tile("Gale").getAttribute("aria-pressed")).toBe("true");
       await waitFor(() => expect(document.activeElement).toBe(heading));
@@ -306,8 +306,6 @@ describe("an opened jutsu", () => {
     expect(cost()).toContain("88");
     for (const text of ["60 AP", "7 rounds"])
       expect(within(panel).getByText(text)).toBeTruthy();
-    expect(within(panel).queryByText("Sword")).toBeNull();
-    press("More details", panel);
     expect(within(panel).getByText("Sword")).toBeTruthy();
     expect(within(panel).getByText("−2")).toBeTruthy();
     expect(within(panel).getByText(/\+1 per level/)).toBeTruthy();
@@ -679,13 +677,10 @@ describe("the filters", () => {
     press("Filter");
     const dialog = await screen.findByRole("dialog", { name: "Filter" });
     // Equipped jutsu stand in the bar, so they are not counted.
-    press("Damage, 2", dialog);
-    expect(listed()).toEqual([["General", "gale"], ["Cannot use now"]]);
-    expect(within(dialog).getByText("Show 2 jutsu")).toBeTruthy();
-    for (const label of ["Class", "Element", "Jutsu rank", "Works in"])
+    press("D, 3", dialog);
+    expect(within(dialog).getByText("Show 3 jutsu")).toBeTruthy();
+    for (const label of ["Element", "Jutsu rank", "Works in"])
       expect(within(dialog).getByRole("group", { name: label })).toBeTruthy();
-    expect(within(dialog).queryByText("Stat")).toBeNull();
-    press("More filters", dialog);
     for (const label of ["Stat", "Bloodline", "Exclusions"])
       expect(within(dialog).getByText(label)).toBeTruthy();
     fireEvent.input(within(dialog).getByLabelText("Action Cost (%)"), {
@@ -693,13 +688,16 @@ describe("the filters", () => {
     });
     await waitFor(
       () =>
-        expect(callsOf("jutsu.getUserJutsus")).toEqual([{}, { actionCostPerc: 60 }]),
+        expect(callsOf("jutsu.getUserJutsus")).toContainEqual({
+          rarity: "D",
+          actionCostPerc: 60,
+        }),
       { timeout: 3000 },
     );
     // Only editors filter by visibility, and the window has a Clear of its own.
     expect(within(dialog).queryByText("Visibility")).toBeNull();
     expect(within(dialog).queryByText("Reset filters")).toBeNull();
-    press("Show 2 jutsu", dialog);
+    press("Show 3 jutsu", dialog);
     await waitFor(() => screen.getByRole("button", { name: "Filter, 2 on" }));
     await flushRadixFocus();
     expect(document.activeElement).toBe(

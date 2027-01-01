@@ -99,7 +99,7 @@ export function JutsuWindow({
   const [isSheetAsked, setIsSheetAsked] = useState(false);
   const isNarrow = useIsNarrow(rootRef);
 
-  const { mode, category, group } = view;
+  const { mode, category } = view;
   // The lists to train and to learn from are for training alone.
   const showsLoadout = hasLoadout && mode === "owned";
   const hasSheet = showsLoadout && isNarrow;
@@ -492,8 +492,6 @@ export function JutsuWindow({
               {isFilterOpen && (
                 <JutsuFilterPopover
                   state={view.filter}
-                  group={group}
-                  onGroup={view.setGroup}
                   jutsus={
                     mode === "learn"
                       ? undefined
@@ -677,7 +675,7 @@ export function JutsuWindow({
   );
 }
 
-const UNFILTERED = { category: "all", group: null, search: "" } as const;
+const UNFILTERED = { category: "all", search: "" } as const;
 
 const MODES = [
   { value: "owned", label: "Owned", icon: BookOpen },

@@ -218,15 +218,9 @@ export const JutsuFilterFields: React.FC<{
 
 export type JutsuFilterField = keyof JutsuFilteringState["cf"]["values"];
 
-/**
- * How many jutsu filters and exclusions are set, as far as this viewer sees them.
- * @param without - fields that are not counted
- */
-export const useJutsuFilterCount = (
-  state: JutsuFilteringState,
-  without: readonly JutsuFilterField[] = [],
-) =>
-  countActiveFilters(makeSchemaWithout(without), state.cf, useContentEditContext()) +
+/** How many jutsu filters and exclusions are set, as far as this viewer sees them. */
+export const useJutsuFilterCount = (state: JutsuFilteringState) =>
+  countActiveFilters(makeJutsuFilteringSchema(), state.cf, useContentEditContext()) +
   countExclusions(state.cf);
 
 const makeSchemaWithout = (without: readonly JutsuFilterField[]) => {

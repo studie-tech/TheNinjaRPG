@@ -3,7 +3,6 @@ import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
 import { compareByLoadoutOrder } from "@/libs/jutsu";
 import { getJutsuTrainingGain } from "@/libs/jutsuDetails";
-import { getJutsuEffectGroups, type JutsuEffectGroup } from "@/libs/jutsuDisplay";
 import type { JutsuLocks } from "@/libs/jutsuRequirements";
 import {
   compareTrainableJutsu,
@@ -25,13 +24,12 @@ export const JUTSU_CATEGORIES = [
   { id: "Bukijutsu", label: "Bukijutsu" },
 ] as const satisfies readonly { id: JutsuCategory; label: string }[];
 
-/** Whether a jutsu passes the category, what-it-does and name filters together. */
+/** Whether a jutsu passes the category and name filters together. */
 export const matchesJutsuListFilter = (
   jutsu: Jutsu,
-  { category, group, search }: JutsuListFilter,
+  { category, search }: JutsuListFilter,
   { favoriteJutsuIds }: JutsuListMarks,
 ) => {
-  if (group && !getJutsuEffectGroups(jutsu).includes(group)) return false;
   if (!jutsu.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
   switch (category) {
     case "all":
@@ -256,8 +254,6 @@ export type JutsuCategory =
 
 export type JutsuListFilter = {
   category: JutsuCategory;
-  /** What the jutsu has to do; null for anything. */
-  group: JutsuEffectGroup | null;
   /** Part of the name; "" for any. */
   search: string;
 };

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import type { JutsuListView } from "@/hooks/useJutsuListView";
 import { getFilter } from "@/layout/JutsuFiltering";
-import { getJutsuGroupEffectTypes } from "@/libs/jutsuDisplay";
 import { uniqueJutsus } from "@/libs/jutsuSections";
 import { availableRanks } from "@/libs/rank";
 import type { UserWithRelations } from "@/routers/profile";
@@ -75,16 +74,15 @@ export const useLearnableJutsu = ({
 export type LearnableJutsu = ReturnType<typeof useLearnableJutsu>;
 
 /**
- * The catalogue's filter. Category and group narrow it where the player has not set the
- * same field; the list applies them in any case. Without a chosen rank it holds the ranks
+ * The catalogue's filter. The category narrows it where the player has not set the same
+ * field; the list applies it in any case. Without a chosen rank it holds the ranks
  * within the player's reach.
  */
 const getCatalogueFilter = (
-  { filter, category, group }: Pick<JutsuListView, "filter" | "category" | "group">,
+  { filter, category }: Pick<JutsuListView, "filter" | "category">,
   { rank }: Pick<NonNullable<UserWithRelations>, "rank">,
 ): Partial<RouterInputs["jutsu"]["getAll"]> => ({
   rank: availableRanks(rank),
-  ...(group && { effect: getJutsuGroupEffectTypes(group) }),
   ...(category === "bloodline" && { jutsuType: ["BLOODLINE" as const] }),
   ...(category !== "all" &&
     category !== "favorites" &&

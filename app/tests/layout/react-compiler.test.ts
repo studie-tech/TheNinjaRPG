@@ -135,7 +135,7 @@ const targets = [
   ["layout/jutsus/JutsuList.tsx", ["JutsuList"]],
   ["layout/jutsus/JutsuTile.tsx", ["JutsuTile"]],
   ["layout/jutsus/JutsuStrips.tsx", ["JutsuCategoryStrip"]],
-  ["layout/jutsus/JutsuDetails.tsx", ["JutsuDetails", "Progress", "MoreAboutJutsu"]],
+  ["layout/jutsus/JutsuDetails.tsx", ["JutsuDetails", "Progress", "AllDetails"]],
   [
     "layout/jutsus/JutsuEffects.tsx",
     ["JutsuEffects", "JutsuUse", "EffectRow", "Change"],
@@ -172,7 +172,7 @@ const targets = [
   ["hooks/useIsNarrow.ts", ["useIsNarrow"]],
   ["hooks/useRenameJutsuLoadout.ts", ["useRenameJutsuLoadout"]],
   ["hooks/useArrangeLoadout.ts", ["useArrangeLoadout"]],
-  ["layout/jutsus/JutsuFilterPopover.tsx", ["JutsuFilterPopover", "MoreFilters"]],
+  ["layout/jutsus/JutsuFilterPopover.tsx", ["JutsuFilterPopover"]],
   ["layout/jutsus/JutsuTransferDialog.tsx", ["JutsuTransferDialog", "TransferWindow"]],
   [
     "layout/jutsus/JutsuReskinDialog.tsx",

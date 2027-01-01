@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   act,
   createEvent,
@@ -364,17 +364,9 @@ describe("the way through the jutsu", () => {
     press("Cancel", details("Gale")!);
     expect(hasRow()).toBe(true);
     press("Close");
-    // The lists for training offer none, so only the text that names them asks.
+    // The lists for training offer none, but name them among all details.
     press("Train");
-    vi.useFakeTimers();
-    try {
-      await openTile("Storm");
-      await act(async () => void vi.advanceTimersByTime(300));
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(asked()).toEqual(["mend", "gale"]);
-    press("More details");
+    await openTile("Storm");
     await waitFor(() => screen.getByText("Evolves into"));
     expect(asked()).toEqual(["mend", "gale", "storm"]);
   });
@@ -399,39 +391,14 @@ describe("the way through the jutsu", () => {
     expect(shown()).toBe("Gale");
   });
 
-  it("keeps what a jutsu says about itself unfolded for the next", async () => {
+  it("says everything about a jutsu without another press", async () => {
     server.rows[1]!.jutsu.description = "<p>A cutting wind.</p>";
     await show();
     await openTile("Mend");
-    press("More details");
     press("Next jutsu");
-    expect(screen.getByText("A cutting wind.")).toBeTruthy();
-    expect(screen.getByText("250 of 1,000 XP")).toBeTruthy();
-    press("Close");
-    await openTile("Mend");
-    expect(screen.queryByText(/XP$/)).toBeNull();
-  });
-
-  it("brings what it unfolds into view, once and only for the player's press", async () => {
-    const seen: string[] = [];
-    const restore = swapProperty(
-      HTMLElement.prototype,
-      "scrollIntoView",
-      function (this: HTMLElement) {
-        seen.push(this.textContent ?? "");
-      },
-    );
-    try {
-      await show();
-      await openTile("Mend");
-      press("More details");
-      expect(seen).toEqual([expect.stringMatching(/^More details/)]);
-      press("Next jutsu");
-      press("More details");
-      expect(seen).toHaveLength(1);
-    } finally {
-      restore();
-    }
+    const all = within(screen.getByRole("region", { name: "All details" }));
+    expect(all.getByText("A cutting wind.")).toBeTruthy();
+    expect(all.getByText("250 of 1,000 XP")).toBeTruthy();
   });
 });
 
@@ -608,13 +575,24 @@ describe("training an owned jutsu", () => {
     expect(isTold()).toBe(false);
   });
 
+  it("does not call a bloodline unknown while its name is being read", async () => {
+    server.rows = [owned("gale", { bloodlineId: "storm" })];
+    server.jutsuIds = [];
+    const names = deferred<{ id: string; name: string }[]>();
+    answers["bloodline.getAllNames"] = () => names.promise;
+    await show();
+    const row = within(await openTile("Gale")).getByText("Needs bloodline");
+    expect(row.nextElementSibling?.textContent).toBe("…");
+    await act(async () => names.resolve([{ id: "storm", name: "Storm Eyes" }]));
+    await waitFor(() => expect(row.nextElementSibling?.textContent).toBe("Storm Eyes"));
+  });
+
   it("names the cap of the Training Grounds for Elite Jonin jutsu", async () => {
     server.rows = [owned("gale", { requiredRank: "ELITE JONIN" })];
     server.rows[0]!.equipped = true;
     server.jutsuIds = ["gale"];
     await show();
     fireEvent.click(slots()[0]!);
-    press("More details");
     expect(screen.getByText(/^Elite Jonin jutsu take/).textContent).toEndWith(
       `Training Grounds cap: level ${JUTSU_LEVEL_CAP}.`,
     );
@@ -724,7 +702,6 @@ describe("the dialog", () => {
     const gale = await openTile("Gale");
     expect(within(gale).getByText("An ally joins you in battle")).toBeTruthy();
     expect(facts()).toEqual(["Health1,500", "Power42%", "Stays for4 rounds"]);
-    press("More details", gale);
     // The round of the cast comes on top of the four.
     expect(
       within(gale).getByText(/It has your level and acts on its own/).textContent,

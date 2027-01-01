@@ -338,7 +338,7 @@ describe("where training starts", () => {
       within(spark)
         .getAllByRole("button")
         .map((button) => button.ariaLabel ?? button.textContent),
-    ).toEqual(["Favorite", "Close", "More details"]);
+    ).toEqual(["Favorite", "Close"]);
   });
 
   it("waits without a reason while the place is being checked", async () => {
@@ -749,16 +749,16 @@ describe("the list to learn", () => {
     expect(place()).toBe("2 of 2");
   });
 
-  it("narrows by category and group on the server, unless the player filters the same", async () => {
+  it("narrows by category and filter together on the server", async () => {
     await showLearn();
     press("Bloodline");
     await waitFor(() => expect(lastCatalogue().jutsuType).toEqual(["BLOODLINE"]));
     press("Taijutsu");
     await waitFor(() => expect(lastCatalogue().classification).toBe("Taijutsu"));
     press("Filter");
-    press(/^Guard/, await screen.findByRole("group", { name: "What it does" }));
-    await waitFor(() => expect(lastCatalogue().effect).toContain("heal"));
-    await waitFor(() => within(list()).getByText("No jutsu matches."));
+    press("B", await screen.findByRole("group", { name: "Jutsu rank" }));
+    await waitFor(() => expect(lastCatalogue().rarity).toBe("B"));
+    expect(lastCatalogue().classification).toBe("Taijutsu");
   });
 
   it("locks nothing that can be learned, but says what its use asks for", async () => {
