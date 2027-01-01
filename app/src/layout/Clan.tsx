@@ -118,7 +118,15 @@ export const ClanProfile: React.FC<ClanProfileProps> = (props) => {
         <Tabs
           value={showActive}
           className="flex flex-col items-center justify-center"
-          onValueChange={(value) => setShowActive(value)}
+          onValueChange={(value) => {
+            setShowActive(value);
+            // Drop a linked tab from the URL, so following the link again reopens it.
+            const url = new URL(window.location.href);
+            if (url.searchParams.has("tab")) {
+              url.searchParams.delete("tab");
+              window.history.replaceState(null, "", url);
+            }
+          }}
         >
           <TabsList className="text-center">
             <TabsTrigger value="orders">Orders</TabsTrigger>
