@@ -249,6 +249,9 @@ const facade = `
     // Wood fibres follow the posts. Break up long highlights with the
     // same grain that colours the plaster, without another texture fetch.
     float relief = pores + 0.35 * weathering;
+    // Water darkens exposed post ends and stains plaster along the sill.
+    float damp = (1.-smoothstep(.06,.68,heightAboveBase+.46*relief))*(1.-finish.x);
+    diffuseColor.rgb *= mix(vec3(1.),vec3(.69,.78,.85),damp);
     #if defined(WORLD_MASONRY) && !defined(USE_MAP)
       // Gilded edges on vertex-painted buildings share the wall grain.
       if (!roof && surface.r > .68 && surface.g > .28 && surface.b < .16) {
@@ -313,7 +316,13 @@ const facade = `
         float aa = max(0.01,0.58 * fwidth(course));
         float detail = stone * (1.0 - smoothstep(0.22,0.64,aa));
         float rim = fract(course + 0.15 * pores + 0.066 * weathering);
-        float mortar = 1.0 - smoothstep(0.014-aa,0.07+aa,min(rim,1.0-rim));
+        // Stagger the short joints and fade them independently on receding walls.
+        float block = wall.x / .54;
+        float width = max(.01,.58*fwidth(block));
+        block += .5*mod(floor(course),2.)+.07*pores;
+        float blockEnd = abs(fract(block+.5)-.5);
+        float joint = (1.-smoothstep(.004-width,.024+width,blockEnd)) * (1.-smoothstep(.08,.27,width));
+        float mortar = max(joint,1.0 - smoothstep(0.014-aa,0.07+aa,min(rim,1.0-rim)));
         float bevel = smoothstep(0.64,0.89,rim) - smoothstep(0.89,1.0,rim);
         float tone = smoothstep(0.115,0.31,surface.g);
         vec3 granite = mix(vec3(0.43,0.51,0.69),vec3(0.71,0.75,0.88),tone);
@@ -339,6 +348,9 @@ const facade = `
       // Packed snow fills tile joints and hides the glaze.
       detail *= 1.0 - snowCap;
       diffuseColor.rgb *= mix(1.0,(relief + 0.18*(1.0-fract(grid.y))) * tint,detail);
+      // The leading edge catches light over the recessed course below.
+      float ridge = smoothstep(.71,.91,fract(grid.y))*lip*detail;
+      normal = normalize(normal + viewMatrix[1].xyz * (.28*ridge - .14*(1.-lip)*detail));
       // Keep bare tiles matte under the low winter sun.
       roughnessFactor = mix(roughnessFactor,0.49,detail*lip*(1.0 - winterSun));
     }

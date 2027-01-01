@@ -22,6 +22,7 @@ import {
   acquireModelMedia,
   type ModelMediaReference,
 } from "@/libs/rendering/world3d/modelMedia";
+import { configurePropSurface } from "@/libs/rendering/world3d/propSurface";
 import { configureWorldTerrainSurface } from "@/libs/rendering/world3d/terrainSurface";
 import type { WorldDetails } from "@/libs/visualEffects";
 import type { FarmPlotState } from "@/validators/farming";
@@ -63,7 +64,12 @@ export const createFarmYard = async (
     const sources = await Promise.all(leases.map((lease) => lease.resource));
     signal.throwIfAborted();
     for (const [i, source] of sources.entries()) {
-      const pool = createWorldModelInstances(source.scene, i === 0 ? 64 : 1);
+      const pool = createWorldModelInstances(
+        source.scene,
+        i === 0 ? 64 : 1,
+        undefined,
+        configurePropSurface,
+      );
       pools.push(pool);
       pool.container.traverse((part) => {
         if (!(part instanceof InstancedMesh)) return;

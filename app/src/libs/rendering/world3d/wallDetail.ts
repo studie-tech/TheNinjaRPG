@@ -187,6 +187,9 @@ const wallSurface = `
       diffuseColor.rgb = rock * mix(.91,facet,relief) * contact * (1.+grain*.77);
       if (worldSurfaceClose) {
         diffuseColor.rgb *= mix(vec3(.94,.97,1.),vec3(1.09,1.04,1.),shade*relief);
+        // Moisture settles into the lower joints below the exposed bevel.
+        float moss = smoothstep(.015,.13,grain) * (1.-smoothstep(foot,.97,y)) * relief;
+        if (!wallWinter) diffuseColor.rgb *= mix(vec3(1.),vec3(.53,.81,.39),moss*(1.-.61*joint));
         normal = normalize(normal + viewMatrix[1].xyz * (.63*lip-.18*(1.-joint)) * relief);
       }
     } else {

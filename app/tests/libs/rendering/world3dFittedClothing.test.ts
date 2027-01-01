@@ -1690,6 +1690,26 @@ const sheathSource = () => {
   return new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true }));
 };
 
+it("retains grip coverage only on the dyed grip, without changing the source", () => {
+  const source = sheathSource();
+  const sword = fittedAttachmentMesh(source, "female", {
+    profile: "katana",
+    socket: "RightStow",
+    color: "black",
+    grip: "brown",
+  });
+  try {
+    const mask = sword.mesh.geometry.getAttribute("gripDye");
+    expect([mask.getX(0), mask.getX(1), mask.getX(2)]).toEqual([0, 0, 1]);
+    expect(source.geometry.hasAttribute("gripDye")).toBe(false);
+    expect(source.geometry.hasAttribute("uv1")).toBe(true);
+  } finally {
+    sword.dispose();
+    source.geometry.dispose();
+    source.material.dispose();
+  }
+});
+
 it("offsets the left dagger clear of the tied ponytail at full stride", () => {
   const source = sheathSource();
   const dagger = { profile: "dagger", socket: "LeftStow", color: "black" } as const;

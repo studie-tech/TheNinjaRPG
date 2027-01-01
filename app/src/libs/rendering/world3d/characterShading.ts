@@ -126,6 +126,7 @@ export const shadeFittedCharacter = (
     );
   shader.fragmentShader =
     varying +
+    (face ? "" : fabricWeave) +
     shader.fragmentShader
       .replace(
         "#include <shadowmap_pars_fragment>",
@@ -218,8 +219,7 @@ const faceLight = `
 `;
 
 const garmentLight = `
-  float thread = 1.24*p.x-.78*p.y+.46*p.z;
-  float threadWidth = fwidth(thread);
+  float yarnLight = fabricLight(p / 180.);
   // Hair is painted in bind space. Fade individual strands once their spacing
   // approaches a few pixels so the highlight stays continuous on distant heads.
   float lockPhase = p.x*1.16+.42*p.z;
@@ -238,11 +238,7 @@ const garmentLight = `
     pigment += vec3(.61,.60,.84)*(.047+.155*band)*streak*(.41+.59*visibility);
     pigment += vec3(.25,.36,.48)*smoothstep(.72,.93,n.x)*smoothstep(-.12,.72,n.y)*.45;
   } else {
-    // Keep fine crosshatching on the cloth as the character moves, fading it
-    // before the weave becomes smaller than a few pixels.
-    float weave = 1.-smoothstep(.09,.22,abs(fract(thread)-.5));
-    float hatch = characterSurface.y*weave*(1.-smoothstep(.16,.42,threadWidth));
-    pigment *= tint*(1.-.24*hatch*(1.-smoothstep(.0,.27,abs(lightAmount))));
+    pigment *= tint*(1.+characterSurface.y*yarnLight);
     float neck = smoothstep(145.,149.,p.y)*(1.-smoothstep(153.,155.,p.y));
     pigment *= mix(vec3(1.),vec3(.84,.72,.81),neck);
     float collar = smoothstep(145.,151.,p.y)*(1.-smoothstep(151.,155.,p.y));
@@ -297,6 +293,21 @@ const fabricWeave = `
     // direction independently as a sleeve turns away from the camera.
     vec2 threadLight = yarn * weight;
     return dot(threadLight, vec2(.62,.54)) + threadLight.x*threadLight.y*1.2;
+  }
+
+  // Pull the cloth up at the sides of the sash and under the arm.
+  // Rest coordinates are in body heights on both rigs.
+  float fabricLight(vec3 p) {
+    float side = abs(p.x + .14*p.z);
+    float seam = p.y - .38*side + .12*p.x + 1.8*p.x*p.x;
+    float course = 31.*seam + 4.*p.z;
+    float detail = 1.-smoothstep(.11,.42,fwidth(course));
+    float folds = max(1.-smoothstep(.012,.074,abs(seam-.57)),
+                      1.-smoothstep(.006,.048,abs(seam-.73)));
+    float ridge = fract(course);
+    float shadow = 1.-smoothstep(.03,.24,abs(ridge-.32));
+    float crest = 1.-smoothstep(.01,.32,abs(ridge-.61));
+    return weave(p) + detail*folds*(.19*crest-.25*shadow);
   }
 `;
 
@@ -390,7 +401,10 @@ export const bindPortraitLight = (
          // stitches and retain the original value of the surrounding cloth.
          float trim = smoothstep(.04,.31,dye.r-dye.g)*smoothstep(.015,.16,.82*dye.g-dye.b);
          bounce += trim*key*(.13+.84*smoothstep(.64,.99,dot(normal,vec3(-.53,.39,.75))));
-         outgoingLight += strength * bounce * (1.-.75*smoothstep(.12,.48,dye.b));
+         // Leave headroom for sunlit fur, gold and warm skin in painted textures.
+         float peak = max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+         float reserve = 1.-.82*smoothstep(.24,.89,max(peak,1.8*dye.b));
+         outgoingLight += strength * bounce * reserve;
        }
       #endif
       #include <opaque_fragment>`,
@@ -398,20 +412,34 @@ export const bindPortraitLight = (
   };
 };
 
+// Two crossing leather strips. The grip mask excludes the blade, guard and metal caps.
+const gripBinding = `
+  vec2 strands = vec2(gearPoint.y + gearPoint.z,gearPoint.y - gearPoint.z) + gearPoint.x*.7;
+  strands *= 46.;
+  vec2 cover = 1.-smoothstep(vec2(.12),vec2(.45),fwidth(strands));
+  vec2 ridge = abs(fract(strands)-.5);
+  vec2 seam = smoothstep(vec2(.30), vec2(.47), ridge);
+  vec2 bevel = 1.-smoothstep(vec2(.0), vec2(.13), abs(ridge-.28));
+  outgoingLight *= 1.+gripWeight*dot(cover, .23*bevel-.37*seam);
+`;
+
 /** Keep painted gear readable in shade while the sky and key catch its edges. */
 export const createFittedGearMaterial = (
   source: MeshBasicMaterial,
   rounded: boolean,
+  wrapped = false,
 ) => {
   const material = fittedLambertMaterial(source);
-  material.customProgramCacheKey = () => (rounded ? "rounded-gear" : "rigid-gear");
+  material.customProgramCacheKey = () =>
+    `${rounded ? "rounded" : "rigid"}-gear${wrapped ? "/grip" : ""}`;
   material.onBeforeCompile = (shader) => {
-    const point = "varying vec3 gearPoint;\n";
+    const point = `varying vec3 gearPoint;\n${wrapped ? "varying float gripWeight;\n" : ""}`;
     shader.vertexShader =
+      (wrapped ? "attribute float gripDye;\n" : "") +
       point +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\ngearPoint = position;",
+        `#include <begin_vertex>\ngearPoint = position; ${wrapped ? "gripWeight = gripDye;" : ""}`,
       );
     shader.fragmentShader = point + fabricWeave + shader.fragmentShader;
     if (rounded) shadeRoundedHead(shader);
@@ -431,6 +459,7 @@ export const createFittedGearMaterial = (
         outgoingLight += vec3(.047,.036,.027)*day*silk;
         float fabric = 1.-smoothstep(.055,.16,max(paint.r,max(paint.g,paint.b)));
         outgoingLight *= 1. + fabric*weave(gearPoint);
+        ${wrapped ? gripBinding : ""}
       #else
         outgoingLight = diffuseColor.rgb;
       #endif
@@ -703,7 +732,7 @@ const clothBounce = `
     // bright surfaces and cloth already receiving direct sunlight.
     float dye = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
     float cloth = smoothstep(.001,.005,dye)*(1.-smoothstep(.024,.12,dye));
-    float fabric = cloth*weave(paintedPoint);
+    float fabric = cloth*fabricLight(paintedPoint);
     cloth *= 1. - smoothstep(.80,.86,paintedPoint.y);
     float sunlit = smoothstep(.016*dye+.0001,.26*dye+.0003,luminance(reflectedLight.directDiffuse));
     float facingSky = smoothstep(-.8,.65,normal.y);

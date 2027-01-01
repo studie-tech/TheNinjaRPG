@@ -180,15 +180,15 @@ export const createStreetCargo = (
         oilFlask(face, 0.03, 0, 1);
         spareWicks(face);
       } else if (kind === "cat" || kind === "gingerCat")
-        sittingCat(face, kind === "gingerCat");
+        sittingCat(coatSurface(face), kind === "gingerCat");
       else if (kind === "chewedRail") chewedRail(face);
-      else if (kind === "packGoat") packGoat(face);
+      else if (kind === "packGoat") packGoat(coatSurface(face));
       else if (
         kind === "penguin" ||
         kind === "crestedPenguin" ||
         kind === "royalPenguin"
       )
-        penguin(face, kind);
+        penguin(coatSurface(face), kind);
       else if (kind === "fieldComputer") fieldComputer(face);
       else if (
         kind === "win_kessen_challenge" ||
@@ -288,6 +288,12 @@ const bark: RGB = [64, 28, 11],
   straw: RGB = [206, 144, 63],
   iron: RGB = [19, 16, 19],
   rope: RGB = [43, 18, 8];
+
+/** Keep the same batch and UV budget for fur and feathers as the street props. */
+const coatSurface =
+  (face: Face): Face =>
+  (colour, a, b, c, d, wrap) =>
+    face(colour, a, b, c, d, wrap ?? "coat");
 
 const joinRings = (
   surface: Face,

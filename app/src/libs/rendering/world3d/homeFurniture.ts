@@ -16,6 +16,7 @@ import {
   acquireModelMedia,
   batchModelUpdates,
 } from "@/libs/rendering/world3d/modelMedia";
+import { configurePropSurface } from "@/libs/rendering/world3d/propSurface";
 import { bundledMediaKey, transformImageUrl } from "@/utils/image";
 import type { HomePlacement } from "@/validators/home";
 
@@ -178,7 +179,12 @@ export const createHomeFurnitureModels = (
       void entry.lease.resource
         .then((source) => {
           if (disposed || entry.released || entries.get(id) !== entry) return;
-          entry.pool = createWorldModelInstances(source.scene, 1);
+          entry.pool = createWorldModelInstances(
+            source.scene,
+            1,
+            undefined,
+            configurePropSurface,
+          );
           entry.failed = false;
           container.add(entry.pool.container);
           invalidate();

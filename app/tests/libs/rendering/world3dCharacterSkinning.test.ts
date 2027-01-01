@@ -471,9 +471,13 @@ describe("Fitted character lighting", () => {
           expect(material.toneMapped).toBe(!fitted);
           expect(shader.vertexShader.includes("portraitLightDirection")).toBe(fitted);
           expect(shader.fragmentShader.includes("cheekLine")).toBe(fitted);
-          expect(shader.fragmentShader.includes("directionalLights[0].color.r")).toBe(
-            fitted,
-          );
+          // Both rigs respond to a close camera. Only illustrated faces replace the scene exposure.
+          expect(shader.uniforms).toHaveProperty("portraitFocus");
+          expect(
+            shader.fragmentShader.includes(
+              "float sunlight = directionalLights[0].color.r",
+            ),
+          ).toBe(fitted);
           expect(shader.fragmentShader.includes("hemisphereLights[0].skyColor.b")).toBe(
             fitted,
           );

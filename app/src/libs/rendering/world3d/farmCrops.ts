@@ -8,6 +8,7 @@ import {
   batchModelUpdates,
   type ModelMediaReference,
 } from "@/libs/rendering/world3d/modelMedia";
+import { configurePropSurface } from "@/libs/rendering/world3d/propSurface";
 import type { FarmPlotState } from "@/validators/farming";
 
 /** Stable seed identities select authored growth-stage assemblies independently of inventory icon changes. */
@@ -122,7 +123,9 @@ export const createFarmCrops = (
             for (let stage = 1; stage <= FARM_GROWTH_STAGES; stage++) {
               const model = source.scene.getObjectByName(`${id}-stage-${stage}`);
               if (!model) throw new Error("Crop growth stage is unavailable");
-              const pool = createWorldModelInstances(model, 4),
+              const pool = createWorldModelInstances(model, 4, undefined, (material) =>
+                  configurePropSurface(material, "organic"),
+                ),
                 slots: number[] = [];
               pool.container.traverse((part) => {
                 if (part instanceof InstancedMesh) {

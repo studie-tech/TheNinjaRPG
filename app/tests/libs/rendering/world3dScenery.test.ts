@@ -458,6 +458,33 @@ it.each(["woodland.rocks", "woodland.stones"])(
   },
 );
 
+it("keeps a single terrain sampler on procedural cactus batches", async () => {
+  const grid = ground();
+  const result = worldSceneryLayout([], grid, catalog());
+  result.groups.set("cactus.saguaro-dry", {
+    matrices: [new Matrix4()],
+    definition: { media: reference, displayHeight: 2, randomRotation: true },
+  });
+  vi.spyOn(layout, "worldSceneryLayout").mockReturnValue(result);
+  const scenery = await createWorldScenery([], grid, new AbortController().signal);
+  try {
+    let checked = false;
+    scenery.container.traverseVisible((part) => {
+      if (!(part instanceof Mesh) || !(part.material instanceof MeshStandardMaterial))
+        return;
+      const { fragmentShader } = compile(part.material);
+      expect(fragmentShader).toContain("vCactus");
+      expect(
+        fragmentShader.match(/uniform sampler2D worldTerrainSurface;/g),
+      ).toHaveLength(1);
+      checked = true;
+    });
+    expect(checked).toBe(true);
+  } finally {
+    scenery.dispose();
+  }
+});
+
 it("rotates the ground footprint of a scaled stone cluster around its offset base", async () => {
   const grid = ground();
   const result = worldSceneryLayout([], grid, catalog());

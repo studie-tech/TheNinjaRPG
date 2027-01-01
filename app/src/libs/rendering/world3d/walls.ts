@@ -6,6 +6,7 @@ import {
   instanceWorldModel,
 } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import { finishPropBatch } from "@/libs/rendering/world3d/propSurface";
 import {
   createWallDetail,
   wallDetailRadius,
@@ -67,6 +68,7 @@ export const createWorldVillageWalls = async (
           container.add(batch.container);
           const detail = createWallDetail(kind, model.scene, batch.container, winter);
           if (detail) details.push(detail);
+          else finishPropBatch(batch.container);
           return 0;
         } catch (error) {
           if (signal.aborted) throw error;

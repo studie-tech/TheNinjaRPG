@@ -11,6 +11,7 @@ import {
   TetrahedronGeometry,
 } from "three";
 import type { ResourceAppearance, ResourceSite } from "@/libs/fieldResources";
+import { configurePropSurface } from "@/libs/rendering/world3d/propSurface";
 import {
   type Point,
   plantBuilder,
@@ -204,6 +205,7 @@ export const createResourceSites = (
     roughness: 0.74,
     flatShading: true,
   });
+  configurePropSurface(material);
   const meshes = new Map<string, Mesh>();
   let lastSites: readonly ResourceSite[] | undefined;
   let lastGround: unknown;

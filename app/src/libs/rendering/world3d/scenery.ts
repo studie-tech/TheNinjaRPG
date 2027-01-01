@@ -26,6 +26,7 @@ import {
 } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { acquirePlant } from "@/libs/rendering/world3d/plantGeometry";
+import { finishPropBatch } from "@/libs/rendering/world3d/propSurface";
 import published from "@/libs/rendering/world3d/scenery.json";
 import {
   isWorldTree,
@@ -135,13 +136,16 @@ export const instanceWorldScenery = async (
               ? createUndergrowth(id, grid, dressing, sceneryRange("dense"), shelter)
               : undefined,
           );
-          if (
-            !locationId &&
-            (definition.wind ||
-              usesBoulderMaterial(id) ||
-              (plant && id.startsWith("ground-detail.")))
-          )
+          // Procedural models own their paint, including the ribbed cactus surface.
+          if (!locationId && (plant || definition.wind || usesBoulderMaterial(id)))
             configureWorldFoliage(batch.container, id, winter, canopy);
+          else if (
+            locationId ||
+            (/^(quest|wreck|camp|training|oasis|world|woodland)\./.test(id) &&
+              !id.startsWith("woodland.lantern-") &&
+              !id.startsWith("woodland.ninja-"))
+          )
+            finishPropBatch(batch.container);
           const trunk = isWorldTree(id) || id.startsWith("woodland.golden-tree-");
           if (
             dressing?.shade &&

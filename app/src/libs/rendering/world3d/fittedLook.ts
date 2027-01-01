@@ -13,6 +13,7 @@ import {
 } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import {
+  bindPortraitLight,
   configurePaintedClothing,
   shadeGlowingEyes,
   shadeShadowFace,
@@ -2333,6 +2334,7 @@ export const createFittedLook = async (
     cloth.onBeforeCompile = shadeShadowFace;
   } else if (glow) cloth.onBeforeCompile = shadeGlowingEyes;
   else configurePaintedClothing(cloth, look.body, scene, look.dyes.skin);
+  if (shadow || glow) bindPortraitLight(cloth);
   skin.material = cloth;
   const hair = visible.hair.map((part, index) => {
     const mesh = new SkinnedMesh(

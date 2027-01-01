@@ -48,6 +48,7 @@ import {
   settleLongLocks,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
+import { bindPortraitLight } from "@/libs/rendering/world3d/characterShading";
 import { shieldTilt } from "@/libs/rendering/world3d/characterShield";
 import {
   hideTemplateMesh,
@@ -533,7 +534,10 @@ export const createCharacterModel = (
     for (const geometry of contactGeometry) geometry.dispose();
     contactGeometry.length = 0;
     body.length = 0;
-    releaseLighting = configureWorldCloudMaterials(root);
+    releaseLighting = configureWorldCloudMaterials(root, (material) => {
+      if (!material.transparent && material.emissive.getHex() === 0)
+        bindPortraitLight(material);
+    });
     return { root, skeleton, dispose, ...(bowGrip ? { bowGrip } : {}) };
   } catch (error) {
     dispose();

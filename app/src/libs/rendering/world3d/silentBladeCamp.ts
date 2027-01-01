@@ -7,8 +7,10 @@ import {
   prepareWorldArenaTerrain,
 } from "@/libs/rendering/world3d/arenaTerrain";
 import { createCameraSightLine } from "@/libs/rendering/world3d/cameraSightLine";
+import { configureWorldFoliage } from "@/libs/rendering/world3d/foliage";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import { finishPropBatch } from "@/libs/rendering/world3d/propSurface";
 import published from "@/libs/rendering/world3d/scenery.json";
 import type { WorldSceneryCatalog } from "@/libs/rendering/world3d/sceneryLayout";
 import { SB_REGION_INFO } from "@/libs/silentBlade/content";
@@ -158,6 +160,9 @@ export const createWorldSilentBladeCamp = async (
           Infinity,
           definition.wind,
         );
+        if (definition.wind)
+          configureWorldFoliage(batch.container, `camp.${id}`, id === "bush-snow");
+        else finishPropBatch(batch.container);
         batches.push(batch);
         container.add(batch.container);
       }),
@@ -195,6 +200,7 @@ export const createWorldSilentBladeCamp = async (
           pouchSource.scene,
           values.map((p) => campModelPlacement(box, { ...p, height: 0.55 }, plan)),
         );
+        finishPropBatch(pouches.container);
         container.add(pouches.container);
       },
     };

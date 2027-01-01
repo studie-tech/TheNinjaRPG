@@ -235,6 +235,9 @@ export const createWorldScene = (options: {
       // Reflected sky follows the same daylight/weather irradiance as the diffuse light.
       if (scene.environment)
         scene.environmentIntensity = Math.max(0, ambient.intensity) * 0.25;
+      if (portrait)
+        scene.userData.characterSunlight =
+          quality.visualEffects.sunlight && quality.detail.materials === "detailed";
       options.prepareFrame?.();
       const updatesWorld = scene.matrixWorldAutoUpdate;
       if (updatesWorld) scene.updateMatrixWorld();
@@ -523,6 +526,7 @@ export const createWorldScene = (options: {
       const center = bounds.getCenter(new Vector3());
       controls.target.copy(center);
       camera.position.copy(center).add(cameraOffset);
+      if (portrait) camera.userData.portrait = new Vector2(cameraOffset.length(), 0.55);
       controls.update();
       camera.updateMatrixWorld(true);
       const projected = bounds

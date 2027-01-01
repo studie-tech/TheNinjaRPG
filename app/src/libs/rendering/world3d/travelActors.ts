@@ -58,9 +58,11 @@ import {
   type TravelStride,
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
+import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import { configurePropSurface } from "@/libs/rendering/world3d/propSurface";
 import { resourceOffset, strokePeriod } from "@/libs/rendering/world3d/resourceSites";
 import scenery from "@/libs/rendering/world3d/scenery.json";
 import { createStreetCargo } from "@/libs/rendering/world3d/streetCargo";
@@ -299,17 +301,23 @@ export const createWorldTravelActors = (options: {
       ]).dispose;
     }
     const lease = acquireModelMedia(scenery.models[landmarkModels[kind]].media);
+    let releaseLighting: (() => void) | undefined;
     void lease.resource
       .then(({ scene }) => {
         if (!root.parent) return;
-        root.add(scene.clone());
+        const instance = scene.clone();
+        releaseLighting = configureWorldCloudMaterials(instance, configurePropSurface);
+        root.add(instance);
         options.invalidate();
       })
       .catch((error) => {
         if (root.parent)
           reportRendererFailure(error, { surface: "travel", phase: "init" });
       });
-    return lease.release;
+    return () => {
+      releaseLighting?.();
+      lease.release();
+    };
   };
   // Props outlive changes of speaker and actor LOD. Release only when their anchor leaves the scene.
   const landmarks = new Map<

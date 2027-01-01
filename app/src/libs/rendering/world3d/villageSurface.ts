@@ -24,6 +24,17 @@ export const villageBands = {
   frieze: 14,
 };
 
+/** Uneven tension below the hanging edge shapes both banners and shop curtains. */
+export const hangingCloth = `
+  float clothFold(vec2 uv) {
+    float wave = 21.*uv.x + uv.y*(1.9 + .63*sin(uv.x*13.));
+    float visible = 1.-smoothstep(1.,2.8,fwidth(wave));
+    float fold = sin(wave);
+    float tuck = max(0.,-fold);
+    return visible*(.19*fold + .09*cos(2.*wave+.8) - .17*tuck*tuck + .04);
+  }
+`;
+
 /** Shade built-up landmarks in one draw using the terrain's mipmapped grain.
  * Keep the large light and shadow shapes when the joinery is subpixel. */
 export const configureVillageSurface = (
@@ -41,6 +52,7 @@ export const configureVillageSurface = (
     vPanel=uv; vHouse=position;`,
     );
     shader.fragmentShader = `${worldGrainUniforms}
+    ${hangingCloth}
     varying vec2 vPanel; varying vec3 vHouse; uniform float streetLight;
     ${shader.fragmentShader}`.replace(
       "#include <emissivemap_fragment>",
@@ -119,7 +131,7 @@ const surface = `
     float gold=1.-smoothstep(.014,.045+aa.y,trim);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.36,.076),gold*detail)*(.51+.41*reveal+grain);
   }else if(band==6.||band>=12.){
-    float fold=sin(21.*panel.x+panel.y*1.9);
+    float fold=clothFold(panel);
     float seam=abs(edge.x-.067);
     if(band!=12.)seam=min(seam,abs(edge.y-.076));
     float trim=1.-smoothstep(.009,.027+aa.x,seam);
@@ -128,7 +140,7 @@ const surface = `
       float seal=min(abs(length(knot)-.234),abs(knot.x+knot.y-.158));
       trim=max(trim,1.-smoothstep(.018,.04+aa.x,seal));
     }
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.56,.14),trim*detail)*(.98+fold*.18+grain);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.56,.14),trim*detail)*(.98+fold+grain);
   }else if(band<=9.){
     // Project the staggered courses in the roof plane so they don't taper
     // with the triangles at the apex. Raised ribs catch grazing light.

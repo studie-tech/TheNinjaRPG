@@ -13,8 +13,10 @@ import {
   Vector3,
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { configurePropSurface } from "@/libs/rendering/world3d/propSurface";
 import {
   configureVillageSurface,
+  hangingCloth,
   villageBands,
 } from "@/libs/rendering/world3d/villageSurface";
 
@@ -63,13 +65,18 @@ export const createStreetBatch = (
           // Disjoint vertical UV bands share a draw across lanterns, crates, stone and fabric.
           if (landmark) {
             const band =
-              typeof wrap === "string" && wrap !== "stone" && wrap !== "crate"
+              typeof wrap === "string" &&
+              wrap !== "stone" &&
+              wrap !== "crate" &&
+              wrap !== "coat"
                 ? villageBands[wrap]
                 : villageBands.wood;
             ink.push(u * 255, band * 16 + 1 + 13 * v);
           } else if (wrap === "crate") ink.push(u * 255, 97 + v * 30);
           else if (wrap === "stone")
             ink.push(Math.round(u * span * 63), 66 + Math.round(y * 32));
+          // The bottom row reserves byte 1 for coats and 8–255 for illuminated paper.
+          else if (wrap === "coat") ink.push(1, 0);
           else if (wrap === "paper") ink.push(8 + v * 247, 0);
           else if (wrap === "hem") ink.push(u * 255, 1 + v * 30);
           else if (typeof wrap === "number")
@@ -153,10 +160,10 @@ export const createStreetBatch = (
               "#include <begin_vertex>",
               "#include <begin_vertex>\nvStreetFabric=uv;",
             );
-          shader.fragmentShader =
-            `varying vec2 vStreetFabric; uniform float streetLight;\n${shader.fragmentShader}`.replace(
-              "#include <emissivemap_fragment>",
-              `#include <emissivemap_fragment>
+          shader.fragmentShader = `${hangingCloth}
+varying vec2 vStreetFabric; uniform float streetLight;\n${shader.fragmentShader}`.replace(
+            "#include <emissivemap_fragment>",
+            `#include <emissivemap_fragment>
         if (vStreetFabric.y>0.5){
           float paperY = (vStreetFabric.y * 255.0 - 129.0) / 126.0;
           float width = max(0.004,fwidth(paperY));
@@ -194,17 +201,20 @@ export const createStreetBatch = (
           float bevel = smoothstep(0.28,0.45,edge.y);
           diffuseColor.rgb *= mix(1.0,0.83+0.20*tone+0.18*bevel-0.44*seam,detail);
         }else if(vStreetFabric.y>0.0){
-          float pleat = sin(vStreetFabric.x*17.0+vStreetFabric.y*6.8);
+          float pleat = clothFold(vec2(vStreetFabric.x,vStreetFabric.y*4.));
           float hem = 1.0-smoothstep(0.004,0.016,abs(min(vStreetFabric.x,1.0-vStreetFabric.x)-0.051));
           if (vStreetFabric.y<0.125) hem=max(hem,smoothstep(0.093,0.107,vStreetFabric.y));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.75,0.43,0.16),hem*0.84)*(1.02+0.185*pleat);
-        }else if(vStreetFabric.x>0.){
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.75,0.43,0.16),hem*0.84)*(1.02+pleat);
+        }else if(vStreetFabric.x>.02){
           float glow = 1.-abs(vStreetFabric.x-.48);
           totalEmissiveRadiance+=vec3(1.48,.57,.11)*streetLight*glow;
         }`,
-            );
+          );
         };
-      release = configureWorldCloudMaterials(batch);
+      release = configureWorldCloudMaterials(
+        batch,
+        landmark ? undefined : (material) => configurePropSurface(material, "street"),
+      );
       container.add(batch);
       return batch;
     },
@@ -253,6 +263,6 @@ export type Face = (
   b: Point,
   c: Point,
   d?: Point,
-  wrap?: number | "crate" | "stone" | keyof typeof villageBands,
+  wrap?: number | "crate" | "stone" | "coat" | keyof typeof villageBands,
 ) => void;
 type Wall = (dx: number, dz: number, plane: number, dye?: RGB) => Face;

@@ -1,4 +1,4 @@
-import type { BufferGeometry, Camera, Object3D } from "three";
+import type { BufferGeometry, Camera, MeshStandardMaterial, Object3D } from "three";
 import {
   Box3,
   Color,
@@ -774,6 +774,7 @@ export const createWorldModelInstances = (
   source: Object3D,
   initialCapacity: number,
   normalization = new Matrix4(),
+  configure?: (material: MeshStandardMaterial) => void,
 ) => {
   const container = new Group(),
     parts: { mesh: InstancedMesh; local: Matrix4 }[] = [],
@@ -810,7 +811,7 @@ export const createWorldModelInstances = (
       parts.push({ mesh, local: normalization.clone().multiply(part.matrixWorld) });
       container.add(mesh);
     });
-    release = configureWorldCloudMaterials(container);
+    release = configureWorldCloudMaterials(container, configure);
   };
   reserve(Math.max(1, initialCapacity));
   return {

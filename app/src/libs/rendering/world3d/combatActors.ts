@@ -118,6 +118,7 @@ import {
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import { finishPropBatch } from "@/libs/rendering/world3d/propSurface";
 import {
   sectorGroundPoint,
   WORLD_HEX_RADIUS,
@@ -3294,6 +3295,7 @@ export const createWorldCombatActors = (options: {
             ),
           ),
         );
+        finishPropBatch(graves.container);
         container.add(graves.container);
       }
       animating =

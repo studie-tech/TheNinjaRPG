@@ -18,6 +18,7 @@ import {
 import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import {
   createInstanceView,
+  createWorldModelInstances,
   instanceWorldModel,
   WORLD_MODEL_RENDER_LAYER,
   WORLD_MODEL_SHADOW_LAYER,
@@ -25,6 +26,27 @@ import {
 import { acquirePlant } from "@/libs/rendering/world3d/plantGeometry";
 import { scenerySilhouette } from "@/libs/rendering/world3d/scenerySilhouettes";
 import { createWorldShadowCamera } from "@/libs/rendering/world3d/shadowCamera";
+
+it("reapplies the surface finish to replacement pools without changing the template", () => {
+  const source = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+  const materials: MeshStandardMaterial[] = [];
+  const pool = createWorldModelInstances(source, 1, undefined, (material) => {
+    materials.push(material);
+    material.roughness = 0.6;
+  });
+  try {
+    pool.begin(10);
+    pool.begin(9);
+    expect(materials).toHaveLength(2);
+    expect(materials[0]).not.toBe(materials[1]);
+    expect((pool.container.children[0] as Mesh).material).toBe(materials[1]!);
+    expect(source.material.roughness).toBe(1);
+  } finally {
+    pool.dispose();
+    source.geometry.dispose();
+    source.material.dispose();
+  }
+});
 
 const fixture = (groundCover = false) => {
   const root = new Group();

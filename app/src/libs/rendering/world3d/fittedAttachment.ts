@@ -934,6 +934,7 @@ const dyeSurface = (source: BufferGeometry, choice: FittedAttachment) => {
   const accent = plate ? linear(plate) : steel;
   const wraps = weapon ? source.getAttribute("uv1") : undefined;
   if (weapon && !wraps) throw new Error("Missing grip dye channel");
+  let grip: Uint8Array | undefined;
   const leather = linear(
     fittedSwatch(("grip" in choice && choice.grip) || "brown") ?? steelSwatch,
   );
@@ -945,6 +946,10 @@ const dyeSurface = (source: BufferGeometry, choice: FittedAttachment) => {
       highlight = plate ? weights.getY(i) : 0,
       wrap = wraps?.getX(i) ?? 0,
       edge = edgeDye ? (wraps?.getY(i) ?? 0) : 0;
+    if (wrap > 0) {
+      grip ??= new Uint8Array(paint.count);
+      grip[i] = Math.round(255 * wrap);
+    }
     for (const c of [0, 1, 2] as const) {
       const value = paint.getComponent(i, c);
       colors.setComponent(
@@ -966,6 +971,7 @@ const dyeSurface = (source: BufferGeometry, choice: FittedAttachment) => {
   const geometry = source.clone();
   geometry.deleteAttribute("uv");
   geometry.deleteAttribute("uv1");
+  if (grip) geometry.setAttribute("gripDye", new BufferAttribute(grip, 1, true));
   geometry.setAttribute("color", colors);
   return geometry;
 };
@@ -1420,7 +1426,11 @@ export const fittedAttachmentMesh = (
       source.material.transparent ||
       source.material.userData.characterFlame
       ? source.material.clone()
-      : createFittedGearMaterial(source.material, rounded),
+      : createFittedGearMaterial(
+          source.material,
+          rounded,
+          geometry.hasAttribute("gripDye"),
+        ),
   );
   mesh.name =
     choice.profile === "dagger" && choice.socket === "Hips"
