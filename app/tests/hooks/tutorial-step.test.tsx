@@ -19,6 +19,7 @@ import {
   makeCompleteBattle,
   makeWeapon,
 } from "../setup/combat";
+import { deferred } from "../setup/deferred";
 
 // An assistant suite replaces these modules with one synthetic step, and Bun keeps
 // module mocks across files. Query-suffixed imports load the real definitions again.
@@ -35,6 +36,7 @@ let pathname = "/profile";
 let status = "AWAKE";
 let place: Record<string, unknown> = {};
 let updateUser = vi.fn();
+let prepareProfile = vi.fn();
 let push = vi.fn();
 let replace = vi.fn();
 let mutationOptions: StepMutationOptions | undefined;
@@ -46,6 +48,7 @@ beforeEach(() => {
   status = "AWAKE";
   place = { sector: 301, villageName: "Horizon", villageSector: 301 };
   updateUser = vi.fn();
+  prepareProfile = vi.fn();
   push = vi.fn();
   replace = vi.fn();
   mutationOptions = undefined;
@@ -55,6 +58,7 @@ beforeEach(() => {
       ({
         data: { userId: "u1", tutorialOn: true, tutorialStep, status, ...place },
         updateUser,
+        prepareUserUpdate: prepareProfile,
         timeDiff: 0,
       }) as never,
   );
@@ -580,6 +584,7 @@ describe("useTutorialStep step saving", () => {
     const key = [["profile", "getUser"], { type: "query" }];
     profile.setQueryData(key, { userData: { userId: "u1", tutorialStep, level: 1 } });
     updateUser.mockImplementation(updateUserCache.bind(null, profile, key));
+    prepareProfile.mockImplementation(() => prepareUserUpdate(profile, key));
     const { options, context } = await saveStep(step);
     const confirm = () =>
       options.onSuccess(
@@ -597,6 +602,25 @@ describe("useTutorialStep step saving", () => {
     expect(await updateUserCache(profile, key, { level: 2 }, { revision })).toBe(true);
     expect(profile.getQueryData(key)).toMatchObject({
       userData: { tutorialStep: step, level: 2 },
+    });
+    profile.clear();
+  });
+
+  it("keeps a confirmed lesson when an older profile read finishes after the save", async () => {
+    const { profile, key, step, confirm } = await saveLevelLesson();
+    const pending = deferred();
+    const read = profile.prefetchQuery({
+      queryKey: key,
+      queryFn: async () => {
+        await pending.promise;
+        return { userData: { userId: "u1", tutorialStep, level: 1 } };
+      },
+    });
+    await confirm();
+    pending.resolve();
+    await read;
+    expect(profile.getQueryData(key)).toMatchObject({
+      userData: { tutorialStep: step },
     });
     profile.clear();
   });

@@ -81,6 +81,7 @@ export const useTutorialStep = () => {
   // State
   const {
     data: userData,
+    prepareUserUpdate,
     updateUser,
     timeDiff,
   } = useUserDataSelector((user) => ({
@@ -499,7 +500,8 @@ export const useTutorialStep = () => {
           (user.tutorialStep === context?.previousStep || user.tutorialStep === step)
             ? data.userPatch
             : undefined,
-        { refetch: false },
+        // An unsettled profile may still return the previous step after this save.
+        { refetch: prepareUserUpdate() === undefined },
       );
     },
     // Settled rather than onError, which would replace the shared transport-failure feedback.
