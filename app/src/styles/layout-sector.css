@@ -1098,7 +1098,12 @@ body:has(.sector-drawer) .sector-chat-launcher,
 @media (max-width: 365px) {
   .world-tools:has(> .sector-nav-view:not(:empty)) {
     display: grid;
-    grid-template-columns: repeat(2, 32px);
+    /* Keep the 44px map button beside the stacked view and shortcut buttons. */
+    grid-template-columns: 44px 32px;
+
+    & > .sector-nav-map-controls {
+      grid-row: span 2;
+    }
   }
   .world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
   .world-tools > button {

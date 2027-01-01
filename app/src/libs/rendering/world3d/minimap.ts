@@ -240,10 +240,11 @@ export const createTravelMinimap = (sectors: Sectors) => {
       ctx.restore();
       // Draw quests first. Keep service badges clear of objectives, the player and one another.
       occupied.length = 0;
-      const mark = (dx: number, dz: number, kind?: MinimapMarker["kind"]) => {
+      const mark = (dx: number, dz: number, marker?: MinimapMarker) => {
+        const kind = marker?.kind;
         const pin = minimapPin(dx, dz, rotation, zoom, kind);
         if (kind) {
-          if (pin.edge && kind !== "village") return;
+          if (pin.edge && !marker?.showBearing) return;
           if (pin.x ** 2 + pin.y ** 2 < 16 ** 2) return;
           for (const other of occupied)
             if ((other.x - pin.x) ** 2 + (other.y - pin.y) ** 2 < 17 ** 2) return;
@@ -292,7 +293,7 @@ export const createTravelMinimap = (sectors: Sectors) => {
         ctx.restore();
       };
       const locate = (goal: GlobeQuestGoal | MinimapMarker) => {
-        const kind = "kind" in goal ? goal.kind : undefined;
+        const marker = "kind" in goal ? goal : undefined;
         const model = sectors.get(goal.sector)?.model;
         const tile = goal.tile && model?.grid.getHex(goal.tile);
         if (tile && model) {
@@ -300,14 +301,14 @@ export const createTravelMinimap = (sectors: Sectors) => {
           mark(
             p.x + model.container.position.x - player.x,
             p.z + model.container.position.z - player.z,
-            kind,
+            marker,
           );
         } else {
-          if (kind && goal.tile) return;
+          if (marker && goal.tile) return;
           const bearing = getSectorCompassBearing(sector, goal.sector);
           if (!bearing || bearing.arrived) return;
           const angle = (bearing.angle * Math.PI) / 180;
-          mark(100 * Math.sin(angle), -100 * Math.cos(angle), kind);
+          mark(100 * Math.sin(angle), -100 * Math.cos(angle), marker);
         }
       };
       for (const goal of goals) locate(goal);

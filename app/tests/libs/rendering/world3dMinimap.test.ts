@@ -48,8 +48,20 @@ it("uses the current village doors and avoids duplicate dungeon and quest pins",
       301,
     ),
   ).toEqual([
-    { kind: "village", sector: 301, tile: { col: 4, row: 7 } },
+    { kind: "village", sector: 301, showBearing: true, tile: { col: 4, row: 7 } },
     { kind: "dungeon", sector: 301, tile: { col: 8, row: 7 } },
     { kind: "landmark", sector: 301, tile: { col: 1, row: 2 } },
+  ]);
+});
+
+it("keeps the Town Hall badge but reserves the rim arrow for a remote destination", () => {
+  const townHall = { route: "/townhall", longitude: 4, latitude: 7, hasPage: 1 };
+  const local = { kind: "village", sector: 301, tile: { col: 4, row: 7 } } as const;
+  expect(minimapMarkers(301, [townHall], [], 0)).toEqual([
+    { kind: "village", sector: 0, showBearing: true },
+    { ...local, showBearing: false },
+  ]);
+  expect(minimapMarkers(301, [townHall], [])).toEqual([
+    { ...local, showBearing: true },
   ]);
 });

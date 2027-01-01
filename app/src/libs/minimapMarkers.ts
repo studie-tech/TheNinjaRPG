@@ -63,6 +63,8 @@ export type MinimapMarker = {
   kind: Exclude<MinimapLayer, "quests">;
   sector: number;
   tile?: { col: number; row: number };
+  /** Only the compass target may point beyond the visible tiles. */
+  showBearing?: boolean;
 };
 
 const routes: Partial<Record<string, MinimapMarker["kind"]>> = {
@@ -94,14 +96,16 @@ export function minimapMarkers(
   }[],
 ) {
   const markers: MinimapMarker[] = [];
-  if (destination !== undefined && destination !== sector)
-    markers.push({ kind: "village", sector: destination });
+  const hasRemoteTarget = destination !== undefined && destination !== sector;
+  if (hasRemoteTarget)
+    markers.push({ kind: "village", sector: destination, showBearing: true });
   for (const building of buildings) {
     const kind = routes[building.route];
     if (!kind || (building.hasPage === 0 && kind !== "dungeon")) continue;
     markers.push({
       kind,
       sector,
+      ...(kind === "village" && { showBearing: !hasRemoteTarget }),
       tile: { col: building.longitude, row: building.latitude },
     });
   }

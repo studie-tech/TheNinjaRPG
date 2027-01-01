@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
@@ -293,6 +294,26 @@ it("keeps a single guided globe shortcut as the minimap hides and reopens", () =
   );
   fireEvent.click(view.getByRole("button", { name: "Show minimap" }));
   expect(dockGlobe()).toBeNull();
+});
+
+it("keeps the map controls beside both dock buttons on narrow phones", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+    </TravelNavigationHarness>,
+  );
+  const controls = view.getByRole("button", { name: "Map controls" });
+  expect(controls.classList.contains("size-[44px]")).toBe(true);
+  expect(controls.closest(".world-tools > .sector-nav-map-controls")).toBeTruthy();
+  const css = readFileSync(
+    new URL("../../../src/styles/layout-sector.css", import.meta.url),
+    "utf8",
+  );
+  const grid = css.match(
+    /@media \(max-width: 365px\)\s*\{\s*\.world-tools:has\(> \.sector-nav-view:not\(:empty\)\)\s*\{([^}]*)/,
+  );
+  expect(grid?.[1]).toContain("grid-template-columns: 44px 32px;");
+  expect(grid?.[1]).toMatch(/> \.sector-nav-map-controls\s*\{\s*grid-row: span 2;/);
 });
 
 it("switches the retained tutorial map from the bottom bar and pauses its controls with a building", async () => {

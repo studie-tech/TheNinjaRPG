@@ -141,7 +141,9 @@ it("follows the compass selection and lets the village layer hide its bearing", 
       villages={[{ id: "harbor", name: "Harbor", sector: 0 }]}
     />,
   );
-  expect(current()?.markers).toEqual([{ kind: "village", sector: 0 }]);
+  expect(current()?.markers).toEqual([
+    { kind: "village", sector: 0, showBearing: true },
+  ]);
   click(/Minimap markers/);
   fireEvent.click(view.getByRole("switch", { name: "Village & compass" }));
   expect(current()?.markers).toEqual([]);
