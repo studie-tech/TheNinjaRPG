@@ -4,10 +4,16 @@ import { act, cleanup, render, renderHook, waitFor } from "@testing-library/reac
 import { getQueryKey } from "@trpc/react-query";
 import type { PropsWithChildren } from "react";
 import * as appClient from "@/app/_trpc/client";
-import { GATHERING_REQUIRED_EXP } from "@/drizzle/constants";
+import {
+  GATHERING_REQUIRED_EXP,
+  HUNTING_REQUIRED_EXP,
+  MEDNIN_REQUIRED_EXP,
+  SAGE_MASTERY_REQUIRED_EXP,
+} from "@/drizzle/constants";
 import { type FieldSite, useFieldSites, useGathering } from "@/hooks/useGathering";
 import { AutomaticLevelUp } from "@/layout/AutomaticLevelUp";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
+import { calcLevelRequirements } from "@/libs/profile";
 import * as toast from "@/libs/toast";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -199,6 +205,15 @@ it.each([
   { level: 3 },
   { rank: "CHUNIN" },
   { villageId: "home" },
+  { isOutlaw: true },
+  { bloodlineId: "bloodline" },
+  { sageModeId: "other" },
+  { sageMasteryExperience: SAGE_MASTERY_REQUIRED_EXP.ADEPT },
+  { medicalExperience: MEDNIN_REQUIRED_EXP.APPRENTICE },
+  { huntingExperience: HUNTING_REQUIRED_EXP["C RANK"] },
+  { farmingExperience: calcLevelRequirements(1) },
+  { ninjutsuMastery: 1 },
+  { masteryRanks: { ninjutsuMastery: "NOVICE" } },
   { gatheringExperience: GATHERING_REQUIRED_EXP["C RANK"] },
   { completedQuests: [{ questId: "intro", questType: "story", completed: 1 }] },
 ])(
@@ -214,6 +229,14 @@ it.each([
       level: 1,
       rank: "GENIN",
       villageId: "outlaws",
+      isOutlaw: false,
+      sageModeId: "sage",
+      sageMasteryExperience: 0,
+      medicalExperience: 0,
+      huntingExperience: 0,
+      farmingExperience: 0,
+      ninjutsuMastery: 0,
+      masteryRanks: {},
       experience: 0,
       status: "AWAKE",
     };
@@ -240,6 +263,11 @@ it.each([
     const field = renderHook(() => useFieldSites(301, true), { wrapper });
     const view = render(<AutomaticLevelUp />, { wrapper });
     data.gatheringExperience = GATHERING_REQUIRED_EXP["C RANK"] - 1;
+    data.farmingExperience = calcLevelRequirements(1) - 1;
+    data.huntingExperience = HUNTING_REQUIRED_EXP["C RANK"] - 1;
+    data.medicalExperience = MEDNIN_REQUIRED_EXP.APPRENTICE - 1;
+    data.sageMasteryExperience = SAGE_MASTERY_REQUIRED_EXP.ADEPT - 1;
+    data.masteryRanks = {};
     data.completedQuests = [...data.completedQuests];
     view.rerender(<AutomaticLevelUp />);
     expect(reads).toEqual([]);

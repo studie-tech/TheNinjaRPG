@@ -197,6 +197,7 @@ const playerViewQueries = new Set([
   "coop.quest.overview",
   "data.getSkillTreeBalanceStatistics",
   "data.getSkillTreeEffectsBalanceStatistics",
+  "gathering.sources",
   "item.getAllNames",
   "item.getEvolutions",
   "item.getItemRelations",
