@@ -339,7 +339,7 @@ export function ProfileEdit() {
         {
           id: "audio",
           title: "Sound & music",
-          description: "Music, sound effects, and effect volume",
+          description: "Adjust music and effects separately.",
           keywords: "audio music soundtrack sfx volume mute nindo",
           icon: Volume2,
           content: (

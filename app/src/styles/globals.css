@@ -1556,6 +1556,43 @@ html[data-mobile-activity-nav="true"] [data-activity-dock]:not(:has([data-dodge-
   bottom: calc(var(--game-bottom-nav-h, 0px) + 1rem);
 }
 
+/* The native range retains a full-height touch target around a slim painted rail. */
+.game-slider {
+  --rail: linear-gradient(to right, currentColor var(--progress), hsl(var(--foreground) / 0.21) var(--progress));
+  --handle: 0 0 0 2px hsl(var(--background)), 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.game-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rail);
+}
+
+.game-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rail);
+}
+
+.game-slider::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: var(--handle);
+}
+
+.game-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: var(--handle);
+}
+
 /* Character creation and the live world share this surface across route layouts. */
 .world-glass,
 .minigame-run .arena-status,

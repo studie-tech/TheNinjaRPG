@@ -93,6 +93,8 @@ export const useGameSettings = (
     setSfxEnabled: applySfxEnabled,
     buttonSfxOn,
     setButtonSfxOn,
+    musicVolume,
+    setMusicVolume,
     sfxVolume,
     setSfxVolume,
     requiresInteraction,
@@ -147,6 +149,8 @@ export const useGameSettings = (
     setSfxEnabled,
     buttonSfxOn,
     setButtonSfxOn,
+    musicVolume,
+    setMusicVolume,
     sfxVolume,
     setSfxVolume,
     lightLayout,
@@ -162,7 +166,6 @@ export const useGameSettings = (
 export const GameSettingsContent: React.FC<
   GameSettingsProps & { battle?: React.ReactElement }
 > = ({ battle, userData, updateUser, onNavigate, section = "all" }) => {
-  const sfxVolumeId = useId();
   const [dialogueOn, setDialogueOn] = useDialoguePreference();
   const {
     audioEnabled,
@@ -171,6 +174,8 @@ export const GameSettingsContent: React.FC<
     setSfxEnabled,
     buttonSfxOn,
     setButtonSfxOn,
+    musicVolume,
+    setMusicVolume,
     sfxVolume,
     setSfxVolume,
     lightLayout,
@@ -215,19 +220,6 @@ export const GameSettingsContent: React.FC<
     }
   };
 
-  const handleSfxVolumeChange = (nextValue: React.SetStateAction<number>) => {
-    let percent: number;
-    if (typeof nextValue === "function") {
-      percent = nextValue(Math.round(sfxVolume * 100));
-    } else {
-      percent = nextValue;
-    }
-    const safePercent = clamp(percent, 0, 100);
-    const newVolume = safePercent / 100;
-    setSfxVolume(newVolume);
-    safeLocalStorageSetItem("sfxVolume", JSON.stringify(newVolume));
-  };
-
   const handleLayoutChange = useSelectGameLayout();
 
   const sections = {
@@ -266,24 +258,18 @@ export const GameSettingsContent: React.FC<
             onCheckedChange={handleButtonSfxToggle}
           />
         </div>
-        {(sfxOn || buttonSfxOn) && (
-          <div className="space-y-2 pb-2">
-            <label htmlFor={sfxVolumeId} className="block text-sm">
-              Effects volume{" "}
-              <span className="text-muted-foreground float-right tabular-nums">
-                {Math.round(sfxVolume * 100)}%
-              </span>
-            </label>
-            <UncontrolledSliderField
-              id={sfxVolumeId}
-              label=""
-              value={Math.round(sfxVolume * 100)}
-              min={0}
-              max={100}
-              setValue={handleSfxVolumeChange}
-            />
-          </div>
-        )}
+        <div className="space-y-1">
+          <VolumeSlider
+            label="Music volume"
+            volume={musicVolume}
+            onChange={setMusicVolume}
+          />
+          <VolumeSlider
+            label="Effects volume"
+            volume={sfxVolume}
+            onChange={setSfxVolume}
+          />
+        </div>
         {requiresInteraction && audioEnabled && (
           <p className="text-muted-foreground text-xs">
             Click anywhere to start audio.
@@ -408,6 +394,34 @@ function SidebarSettings({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+
+/** Levels stay adjustable while muted, independently of account sound switches. */
+const VolumeSlider = ({
+  label,
+  volume,
+  onChange,
+}: {
+  label: string;
+  volume: number;
+  onChange: (volume: number) => void;
+}) => {
+  const id = useId();
+  const percent = Math.round(volume * 100);
+  return (
+    <div>
+      <label htmlFor={id} className="flex justify-between text-sm">
+        {label} <span className="text-muted-foreground tabular-nums">{percent}%</span>
+      </label>
+      <UncontrolledSliderField
+        id={id}
+        value={percent}
+        min={0}
+        max={100}
+        setValue={(value) => onChange(clamp(value, 0, 100) / 100)}
+      />
+    </div>
+  );
+};
 
 /** Graphics controls share one device preference across game and combat settings. */
 const VisualEffectsSettings = () => {

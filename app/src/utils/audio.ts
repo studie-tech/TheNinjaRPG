@@ -6,17 +6,22 @@ import { transformImageUrl } from "@/utils/image";
 import { clamp } from "@/utils/math";
 import { safeLocalStorageGetItem } from "@/utils/storage";
 
-/** Sound effect volume the player chose in the game settings; 0.8 until they change it. */
-export const savedSfxVolume = () => {
-  const saved = safeLocalStorageGetItem("sfxVolume");
+/** Device volume must be safe to assign directly to an HTML media element. */
+export const savedAudioVolume = (key: "musicVolume" | "sfxVolume") => {
+  const fallback = key === "musicVolume" ? 0.5 : 0.8;
+  const saved = safeLocalStorageGetItem(key);
   try {
     const volume: unknown = saved === null ? null : JSON.parse(saved);
-    return typeof volume === "number" && Number.isFinite(volume) ? volume : 0.8;
+    return typeof volume === "number" && Number.isFinite(volume)
+      ? clamp(volume, 0, 1)
+      : fallback;
   } catch {
-    // Storage another version or an extension wrote is not worth failing a battle over.
-    return 0.8;
+    return fallback;
   }
 };
+
+/** Effects also play outside the React audio provider, including in battle replays. */
+export const savedSfxVolume = () => savedAudioVolume("sfxVolume");
 
 /**
  * Detect if the current browser is Safari or iOS

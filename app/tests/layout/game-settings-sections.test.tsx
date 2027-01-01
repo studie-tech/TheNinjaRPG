@@ -87,7 +87,7 @@ describe("game settings sections", () => {
     renderInAudio(
       <section>
         <h2>Sound &amp; music</h2>
-        <p>Music, sound effects, and effect volume</p>
+        <p>Adjust music and effects separately.</p>
         <GameSettingsPanel section="audio" />
       </section>,
     );
@@ -97,6 +97,20 @@ describe("game settings sections", () => {
     expect(screen.getByLabelText(SFX)).toBeTruthy();
     expect(screen.queryByLabelText(LIGHTING)).toBeNull();
     expect(screen.queryByLabelText(SIDEBARS)).toBeNull();
+  });
+
+  it("saves music independently of effects and restores it on the next visit", () => {
+    const view = renderInAudio(<GameSettingsPanel section="audio" />);
+    const slider = screen.getByRole("slider", { name: /^Music volume\s*50%$/ });
+    fireEvent.change(slider, { target: { value: "32" } });
+    expect(audioHook.useAudio).toHaveBeenLastCalledWith(
+      expect.objectContaining({ volume: 0.32 }),
+    );
+    expect(window.localStorage.getItem("musicVolume")).toBe("0.32");
+    expect(screen.getByRole("slider", { name: /^Effects volume\s*80%$/ })).toBeTruthy();
+    view.unmount();
+    renderInAudio(<GameSettingsPanel section="audio" />);
+    expect(screen.getByRole("slider", { name: /^Music volume\s*32%$/ })).toBeTruthy();
   });
 
   it("labels both effects volume sliders when the sound panel and quick controls are open", async () => {

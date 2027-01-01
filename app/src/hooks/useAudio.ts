@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { platform } from "@/libs/native";
 import { addUserInteractionListeners, isSafariOrIOS } from "@/utils/audio";
 
@@ -94,6 +94,12 @@ export const useAudio = (options: UseAudioOptions): UseAudioReturn => {
     audioRef.current.pause();
   }, []);
 
+  // Set the level before the autoplay probe, then adjust the playing track in place.
+  const currentVolume = useEffectEvent(() => volume);
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
+
   // Initialize audio element
   useEffect(() => {
     setIsPlaying(false);
@@ -103,7 +109,7 @@ export const useAudio = (options: UseAudioOptions): UseAudioReturn => {
     const audio = new Audio();
     if (!isSourceDetached.current) audio.src = src;
     audio.loop = loop;
-    audio.volume = volume;
+    audio.volume = currentVolume();
     audio.preload = effectivePreload;
 
     // Handle play/pause events
@@ -172,7 +178,7 @@ export const useAudio = (options: UseAudioOptions): UseAudioReturn => {
       audioRef.current = null;
       retireAudio(audio);
     };
-  }, [src, loop, volume, effectivePreload]);
+  }, [src, loop, effectivePreload]);
 
   // Handle audio playback based on enabled state
   useEffect(() => {

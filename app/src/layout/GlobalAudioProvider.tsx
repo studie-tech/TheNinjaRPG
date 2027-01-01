@@ -27,7 +27,7 @@ import { createSerialQueue } from "@/utils/async";
 import {
   playPreloadedAudio,
   preloadAudioBuffers,
-  savedSfxVolume,
+  savedAudioVolume,
   unlockAudioPlayback,
 } from "@/utils/audio";
 import { useActiveLayout } from "@/utils/LayoutContext";
@@ -44,8 +44,10 @@ interface AudioContextValue {
   setSfxEnabled: (enabled: boolean) => void;
   buttonSfxOn: boolean;
   setButtonSfxOn: Dispatch<SetStateAction<boolean>>;
+  musicVolume: number;
+  setMusicVolume: (volume: number) => void;
   sfxVolume: number;
-  setSfxVolume: Dispatch<SetStateAction<number>>;
+  setSfxVolume: (volume: number) => void;
   requiresInteraction: boolean;
 }
 
@@ -125,7 +127,8 @@ export const GlobalAudioProvider: React.FC<{
   // Post-mount effects load the saved values
   const [sfxOn, setSfxOn] = useState(true);
   const [buttonSfxOn, setButtonSfxOn] = useState<boolean>(true);
-  const [sfxVolume, setSfxVolume] = useState<number>(0.8);
+  const [musicVolume, setMusicVolume] = useDeviceVolume("musicVolume");
+  const [sfxVolume, setSfxVolume] = useDeviceVolume("sfxVolume");
 
   const combatThemeHeld = useAtomValue(combatThemeHeldAtom);
   // Battle, event, bloodline, outlaw or village theme (see getBackgroundMusicSrc)
@@ -149,7 +152,7 @@ export const GlobalAudioProvider: React.FC<{
   } = useAudio({
     src: musicSrc,
     loop: true,
-    volume: 0.5,
+    volume: musicVolume,
     preload: "metadata",
     enabled: isClient ? getInitialMusicState() : false,
     autoPlay: isClient,
@@ -279,7 +282,6 @@ export const GlobalAudioProvider: React.FC<{
 
   useEffect(() => {
     if (!isClient) return;
-    setSfxVolume(savedSfxVolume());
     const urls: string[] = [...BUTTON_CLICK_SFX_URLS];
     if (!world) urls.push(CONFETTI_SFX_URL);
     void preloadAudioBuffers(urls);
@@ -318,6 +320,8 @@ export const GlobalAudioProvider: React.FC<{
     setSfxEnabled: setCombatSfxEnabled,
     buttonSfxOn,
     setButtonSfxOn,
+    musicVolume,
+    setMusicVolume,
     sfxVolume,
     setSfxVolume,
     requiresInteraction,
@@ -341,3 +345,13 @@ export const useGlobalAudio = () => {
   }
   return context;
 };
+
+/** Keep game and combat controls in sync without writing to the profile on each drag. */
+function useDeviceVolume(key: "musicVolume" | "sfxVolume") {
+  const [volume, setVolume] = useState(() => savedAudioVolume(key));
+  const update = (level: number) => {
+    setVolume(level);
+    safeLocalStorageSetItem(key, JSON.stringify(level));
+  };
+  return [volume, update] as const;
+}
