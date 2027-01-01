@@ -229,6 +229,35 @@ it("lists towers open to the player before towers missing entry items", () => {
   expect(names).toEqual(["Test Arena", "Tower of Echoes"]);
 });
 
+it("previews rich text and keeps climb rules and costs outside the full description", () => {
+  const story = "The horde guards the upper floors. ".repeat(5).trim();
+  towers = [
+    tower("horde", "Vanquish the Horde", {
+      description: `<p>Guard the <strong>gate</strong> &amp; climb!</p><p>${story}</p>`,
+      climb: { total: 3, restart: true },
+      entryRequirements: [{ itemId: "shard", name: "shard", quantity: 2, owned: 3 }],
+    }),
+  ];
+  render(<PyramidMode />);
+  const horde = card("Vanquish the Horde");
+  expect(horde.textContent).not.toContain("<p>");
+  const summary = horde.querySelector("summary")!;
+  expect(summary.closest("details")?.open).toBe(false);
+  expect(summary.textContent).toContain("Guard the gate & climb!");
+  expect(summary.textContent).not.toContain(story);
+  expect(within(horde).getByText("3 fights").closest("details")).toBeNull();
+  expect(
+    within(horde)
+      .getByText(/Uses 2× Echo Shard/)
+      .closest("details"),
+  ).toBeNull();
+  expect(climbButton("horde").closest("details")).toBeNull();
+  fireEvent.click(summary);
+  const description = within(horde).getByText(`Guard the gate & climb! ${story}`);
+  expect(description.closest("details")?.open).toBe(true);
+  expect(startQuest).not.toHaveBeenCalled();
+});
+
 it("shows entry items and blocks the climb when short", () => {
   render(<PyramidMode />);
   const echoes = card("Tower of Echoes");

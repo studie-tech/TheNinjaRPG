@@ -24,6 +24,7 @@ import {
 } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { getContentRole } from "@/utils/permissions";
+import { stripHtmlPreview, truncateString } from "@/utils/string";
 import { getTravelHref } from "@/validators/travel";
 
 /**
@@ -195,7 +196,7 @@ export function PyramidMode() {
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <TowerHeading name={tower.name} state={state} />
-                  {tower.description && <p className="text-sm">{tower.description}</p>}
+                  <TowerDescription description={tower.description} />
                   <p className="text-muted-foreground text-xs">
                     Level{" "}
                     <b className="text-foreground">
@@ -376,6 +377,22 @@ export function PyramidMode() {
         </section>
       )}
     </div>
+  );
+}
+
+function TowerDescription({ description }: { description: string | null }) {
+  const text = stripHtmlPreview(description);
+  if (!text) return null;
+  const preview = truncateString(text, 90);
+  if (preview === text) return <p className="text-sm wrap-anywhere">{text}</p>;
+  return (
+    <details className="group/description text-sm wrap-anywhere">
+      <summary className="cursor-pointer">
+        <span className="group-open/description:hidden">{preview}</span>
+        <span className="hidden group-open/description:inline">Show less</span>
+      </summary>
+      <p>{text}</p>
+    </details>
   );
 }
 
