@@ -310,6 +310,9 @@ export const selectKageDefendedChallengesForLoadKageDefense = (
     )
     .orderBy(asc(kageDefendedChallenges.createdAt), asc(kageDefendedChallenges.id));
 
+// PlanetScale returns INT64 predicates as strings, including the truthy string "0".
+const isSqlTrue = (value: unknown) => Number(value) === 1;
+
 /** Keep war boundaries for the publication deadline even after a village stops fighting. */
 export const listWarForLoadKageDefense = (
   client: Pick<DrizzleClient, "select">,
@@ -319,7 +322,7 @@ export const listWarForLoadKageDefense = (
     .select({
       startedAt: war.startedAt,
       endedAt: war.endedAt,
-      paused: sql`${pausesKageDefense()}`.mapWith(Boolean),
+      paused: sql`${pausesKageDefense()}`.mapWith(isSqlTrue),
     })
     .from(war)
     .leftJoin(warParticipant, eq(warParticipant.warId, war.id))
@@ -698,7 +701,7 @@ export const selectVillageForMaintainKageDefenses = (
               inArray(kageDefendedChallenges.status, activeKageMatchStatuses),
             ),
           ),
-      ).mapWith(Boolean),
+      ).mapWith(isSqlTrue),
       hasWar: exists(
         client
           .select({ id: war.id })
@@ -714,7 +717,7 @@ export const selectVillageForMaintainKageDefenses = (
               ),
             ),
           ),
-      ).mapWith(Boolean),
+      ).mapWith(isSqlTrue),
     })
     .from(village)
     .where(eq(village.type, "VILLAGE"));
