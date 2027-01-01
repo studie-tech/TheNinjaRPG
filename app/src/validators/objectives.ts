@@ -117,7 +117,9 @@ import {
   questStartingEffectsSchema,
 } from "@/validators/combat";
 import {
+  dialogueMeeting,
   encounterProblem,
+  isReaderChoice,
   type PostDialogue,
   postDialogue,
   supportingActor,
@@ -1481,6 +1483,18 @@ const questSuperRefine = (
           ? "Remove the separate destination to follow the objective or its map speaker."
           : "Set a destination for this walking route.",
       });
+    else if (objective.journey?.via && isReaderChoice(objective)) {
+      const meeting = dialogueMeeting({ id: "", content: val.content }, objective.id);
+      if (meeting?.reader) {
+        const message = meetingPointProblem(objective.journey.via, meeting);
+        if (message)
+          ctx.addIssue({
+            code: "custom",
+            path: ["content", "objectives", index, "journey", "via"],
+            message,
+          });
+      }
+    }
     if (
       objective.task === "dialog" &&
       objective.liveSpeaker &&

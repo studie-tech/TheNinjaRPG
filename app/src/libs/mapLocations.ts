@@ -377,7 +377,11 @@ export const getGlobeQuestGoals = (
       if (
         sector === undefined ||
         !isValidSectorId(sector) ||
-        (!sector && !placement && !isDestination && goal?.sector === undefined)
+        (!sector &&
+          !placement &&
+          !isDestination &&
+          approach?.sector === undefined &&
+          goal?.sector === undefined)
       )
         return [];
       const col =

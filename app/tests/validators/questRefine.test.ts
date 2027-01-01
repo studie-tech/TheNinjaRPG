@@ -75,6 +75,76 @@ describe("objective walking routes", () => {
     ]);
   });
 
+  const reader = {
+    ...meeting,
+    sector: 1,
+    reader: {
+      side: 0,
+      resident: { ...escort, role: "Scout", attributes: [], greeting: "Welcome." },
+    },
+  };
+  const speaker = { ...reader, ...destination, sector: 2, objectives: ["report"] };
+  const question = (id: string, nextObjectiveId: string, via: object) => ({
+    id,
+    task: "dialog",
+    journey: { ...route, via: { ...meeting, ...via, action: "Meet the scouts" } },
+    nextObjectiveId: [{ text: "Continue", nextObjectiveId }],
+  });
+  const conversation = (start: object, report: object, stop: object) =>
+    quest({
+      questType: "story",
+      consecutiveObjectives: true,
+      content: {
+        postDialogue: { meeting: stop, topics: [] },
+        objectives: [start, report, { id: "win", task: "win_quest" }],
+        reward: {},
+      },
+    });
+
+  it("checks each meeting point against its own dialogue reader", () => {
+    const stop = { ...reader, speakers: [speaker] };
+    const result = QuestValidator.safeParse(
+      conversation(
+        question("start", "report", { ...destination, sector: 2 }),
+        question("report", "win", destination),
+        stop,
+      ),
+    );
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
+      "content.objectives.0.journey.via",
+      "content.objectives.1.journey.via",
+    ]);
+    expect(
+      messages(
+        conversation(
+          question("start", "report", { ...destination, sector: 1 }),
+          question("report", "win", { sector: 2 }),
+          stop,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("ignores the private reader for a live NPC and the saved tile of a public speaker", () => {
+    const start = question("start", "report", meeting);
+    const report = question("report", "win", destination);
+    expect(
+      messages(
+        conversation(
+          { ...start, liveSpeaker: true, overworldPlacementId: "scout" },
+          report,
+          reader,
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      messages({
+        ...conversation(start, report, { ...meeting, sector: 1, placementId: "guide" }),
+        questType: "event",
+      }),
+    ).toEqual([]);
+  });
+
   it("uses explicit stops and ignores placeholders for rolled or moving targets", () => {
     const journey = { ...route, via: { ...meeting, sector: 1 } };
     const marker = {

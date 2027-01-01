@@ -99,6 +99,21 @@ describe("player-led field journeys", () => {
     expect(fieldWalkProximity(route, 2, 2, true)).toBe("handoff");
     expect(fieldWalkProximity(route, 2, 1, true)).toBeNull();
   });
+  it("marks an explicit sector zero destination before the dialogue has a tracker location", () => {
+    const question = {
+      id: "river",
+      task: "dialog",
+      journey: { ...journey, destination: { sector: 0, longitude: 2, latitude: 3 } },
+    };
+    const user = trackerUser(
+      [trackerQuest("bridge", [question], "story")],
+      [{ id: "bridge", goals: [{ id: "river", done: false }] }],
+      { tutorialOn: false },
+    );
+    expect(getGlobeQuestGoals(user)).toMatchObject([
+      { sector: 0, tile: { col: 2, row: 3 } },
+    ]);
+  });
   it("marks the actual dialogue destination instead of a prior inherited tile", () => {
     const question = {
       id: "river",
