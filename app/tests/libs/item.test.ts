@@ -405,6 +405,23 @@ describe("battle pouch in loadouts and auto equip", () => {
     expect(out.invalidItems).toEqual(["Potion 1 requires level 90"]);
   });
 
+  it.each([2, 6])(
+    "drops nothing for a hidden item in place %s, which takes none",
+    (place) => {
+      const owned = potions.map((row, index) =>
+        index + 1 === place ? { ...row, item: { ...row.item, hidden: true } } : row,
+      );
+      const saved = potions.map(({ itemId }, index) => ({
+        itemId,
+        slot: `ITEM_${index + 1}` as ItemSlot,
+      }));
+      const out = computeLoadoutAssignments(saved, owned, USER, NOW);
+      expect(out.overPouch).toEqual([]);
+      expect(out.assignments).toHaveLength(5);
+      expect(out.invalidItems).toEqual([`Potion ${place} is hidden`]);
+    },
+  );
+
   it("keeps a sixth entry whose item is at home until the item is back", () => {
     const stored = { ...potions[5]!, storedAtHome: true };
     const saved = potions.map(({ itemId }, index) => ({

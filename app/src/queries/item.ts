@@ -57,6 +57,7 @@ import {
   craftingRequirement,
   huntingSession,
   type Item,
+  type ItemLoadout,
   type ItemSlot,
   item,
   itemLoadout,
@@ -1793,7 +1794,7 @@ export const insertActionLogForBuyHiddenItem = (
 /** Build the `itemLoadout` update for `toggleEquip`, setting `itemData`, using predicates on `id`. */
 export const updateItemLoadoutForToggleEquip = (
   client: Pick<DrizzleClient, "update">,
-  newItemData: import("@/drizzle/schema").ItemLoadout["itemData"],
+  newItemData: ItemLoadout["itemData"],
   currentLoadout: { id: string },
 ) =>
   client
@@ -1807,8 +1808,8 @@ export const updateItemLoadoutForToggleEquip = (
  */
 export const updateItemLoadoutForPouchLimit = (
   client: Pick<DrizzleClient, "update">,
-  newItemData: import("@/drizzle/schema").ItemLoadout["itemData"],
-  loadout: import("@/drizzle/schema").ItemLoadout,
+  newItemData: ItemLoadout["itemData"],
+  loadout: ItemLoadout,
 ) =>
   client
     .update(itemLoadout)

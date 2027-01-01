@@ -26,7 +26,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
 
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
 
-  const setPouchNotice = useSetAtom(pouchChangedAtom);
+  const addPouchNotice = useSetAtom(pouchChangedAtom);
 
   // How many loadouts?
   const maxLoadouts = availableSlots ?? 0;
@@ -46,7 +46,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
     onSuccess: async (data, _variables, context) => {
       showMutationToast(data, { hideSuccess: !data.message.includes("Warnings:") });
       if (data.success && data.removedFromPouch?.length) {
-        setPouchNotice({ removed: data.removedFromPouch, isOpen: true });
+        addPouchNotice(data.removedFromPouch);
         void utils.item.getItemLoadouts.invalidate();
       }
       if (data.success) {

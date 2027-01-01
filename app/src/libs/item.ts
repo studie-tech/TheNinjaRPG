@@ -856,7 +856,8 @@ export const findOverPouch = (
     .flatMap((entry) => {
       const copies = [...free].filter((ui) => ui.itemId === entry.itemId);
       const userItem = copies.find((ui) => ui.id === entry.userItemId) ?? copies[0];
-      if (!userItem || !isPouchItem(userItem.item)) return [];
+      // A hidden item cannot be worn, so it takes no place from the others.
+      if (!userItem || userItem.item.hidden || !isPouchItem(userItem.item)) return [];
       free.delete(userItem);
       return [{ entry, userItem }];
     })

@@ -18,7 +18,7 @@ export const usePouchLimitNotice = (userItems: UserItemWithRelations[]) => {
     selectedId: user.itemLoadout,
   }));
   const utils = api.useUtils();
-  const setNotice = useSetAtom(pouchChangedAtom);
+  const addNotice = useSetAtom(pouchChangedAtom);
   const { data: loadouts } = api.item.getItemLoadouts.useQuery(undefined, {
     enabled: (selection?.maxLoadouts ?? 0) > 1,
   });
@@ -26,7 +26,7 @@ export const usePouchLimitNotice = (userItems: UserItemWithRelations[]) => {
     meta: { handlesTransportError: true },
     onSuccess: async (data) => {
       if (data.removedFromPouch?.length) {
-        setNotice({ removed: data.removedFromPouch, isOpen: true });
+        addNotice(data.removedFromPouch);
       }
       if (data.success) await utils.item.getItemLoadouts.invalidate();
     },

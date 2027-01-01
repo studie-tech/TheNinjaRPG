@@ -106,6 +106,17 @@ it("opens no window for a loadout that fits and still toasts warnings", async ()
   });
 });
 
+it("names both items when two answers come before the window is closed", async () => {
+  render(<Game />);
+  for (const name of ["Smoke Bomb", "Chakra Pill"])
+    await answer({
+      success: true,
+      message: `Loadout selected. Removed from this loadout: ${name}.`,
+      removedFromPouch: [name],
+    });
+  expect(screen.getByRole("dialog").textContent).toContain("Smoke Bomb, Chakra Pill");
+});
+
 it("still opens the window when the selector closed before the answer", async () => {
   const { rerender } = render(<Game />);
   rerender(<Game hasSelectors={false} />);
