@@ -49,6 +49,13 @@ export function HuntingEditorScreen() {
   const definitions = api.hunting.getAll.useQuery(undefined, { enabled: allowed });
   const ais = api.profile.getAllAiNames.useQuery(undefined, { enabled: allowed });
   const items = api.item.getAllNames.useQuery(undefined, { enabled: allowed });
+  const refresh = () =>
+    Promise.all([
+      definitions.refetch(),
+      utils.hunting.getBoard.invalidate(),
+      utils.hunting.getSession.invalidate(),
+      utils.hunting.getTrails.invalidate(),
+    ]);
   const save = api.hunting.save.useMutation({
     onSuccess: async (r) => {
       setMessage(r.message);
@@ -56,12 +63,7 @@ export function HuntingEditorScreen() {
         setId(r.id);
         setContent(r.content);
         setSavedContent(r.content);
-        await Promise.all([
-          definitions.refetch(),
-          utils.hunting.getBoard.invalidate(),
-          utils.hunting.getSession.invalidate(),
-          utils.hunting.getTrails.invalidate(),
-        ]);
+        await refresh();
       }
     },
     onError: (e) => setMessage(e.message),
@@ -74,12 +76,7 @@ export function HuntingEditorScreen() {
         setId(undefined);
         setContent(fresh);
         setSavedContent(fresh);
-        await Promise.all([
-          definitions.refetch(),
-          utils.hunting.getBoard.invalidate(),
-          utils.hunting.getSession.invalidate(),
-          utils.hunting.getTrails.invalidate(),
-        ]);
+        await refresh();
       }
     },
     onError: (e) => setMessage(e.message),
@@ -444,7 +441,6 @@ export function HuntingEditorScreen() {
   );
 }
 
-/** Associate each visible field caption with its nested control. */
 /** An authored sign belongs to a stable, server-assigned contract ID on a published map. */
 function HuntingTrailEditor({
   contract,

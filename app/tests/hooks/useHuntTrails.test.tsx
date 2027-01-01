@@ -57,7 +57,8 @@ it("allows retry after an empty trail list fails to refresh when cooldown expire
   expect(hook.result.current.retry).toBeUndefined();
 });
 
-it("hides other sectors on acceptance and restores them on finish without remounting travel", async () => {
+const outcomes = ["confirmed", "lost on map", "lost on board"] as const;
+it.each(outcomes)("updates all sectors on accept and finish (%s)", async (outcome) => {
   mockUserContextValue({ timeDiff: 0 });
   vi.spyOn(navigation, "useRouter").mockReturnValue({} as never);
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -92,11 +93,12 @@ it("hides other sectors on acceptance and restores them on finish without remoun
     if (path !== "hunting.accept" && path !== "hunting.sessionAction")
       throw Error(path);
     hunting = path === "hunting.accept";
+    if (outcome !== "confirmed") throw new Error("Response lost");
     return { success: true, message: "OK" };
   });
   const view = renderHook(
     (sector: number) => ({
-      ...useHuntingActions(undefined, sector),
+      ...useHuntingActions(undefined, outcome === "lost on board" ? undefined : sector),
       ...useHuntTrails(sector, true, undefined, vi.fn()),
     }),
     {
@@ -116,14 +118,20 @@ it("hides other sectors on acceptance and restores them on finish without remoun
       ),
     );
   };
+  const settle = async (mutation: Promise<unknown>) => {
+    if (outcome === "confirmed") await mutation;
+    else await expect(mutation).rejects.toThrow("Response lost");
+  };
   await visit(336);
   await visit(337);
   await act(async () => {
-    await view.result.current.accept.mutateAsync({
-      habitatId: "forest",
-      contractId: "ferret",
-      version: null,
-    });
+    await settle(
+      view.result.current.accept.mutateAsync({
+        habitatId: "forest",
+        contractId: "ferret",
+        version: null,
+      }),
+    );
   });
   pending.resolve();
   await late;
@@ -132,11 +140,13 @@ it("hides other sectors on acceptance and restores them on finish without remoun
   await visit(336, false);
   await visit(337);
   await act(async () => {
-    await view.result.current.action.mutateAsync({
-      action: "finish",
-      id: "hunt",
-      version: 1,
-    });
+    await settle(
+      view.result.current.action.mutateAsync({
+        action: "finish",
+        id: "hunt",
+        version: 1,
+      }),
+    );
   });
   expect(reads).toEqual([336, 337, 337, 336, 337]);
   await visit(336);

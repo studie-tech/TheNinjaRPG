@@ -5,6 +5,7 @@ import {
   MAX_TRAVEL_PIN_LABEL_LENGTH,
   MAX_TRAVEL_PINS,
   SECTOR_HEIGHT,
+  SECTOR_MAP_MAX_DIMENSION,
   SECTOR_WIDTH,
 } from "@/drizzle/constants";
 
@@ -13,6 +14,12 @@ export const sectorIdSchema = z.coerce
   .int()
   .min(MAP_SECTOR_ID_MIN)
   .max(MAP_SECTOR_ID_MAX);
+
+/** Authored maps vary in size. The published map determines the actual bounds. */
+export const sectorMapCoordinateSchema = z
+  .int()
+  .nonnegative()
+  .lt(SECTOR_MAP_MAX_DIMENSION);
 
 /** A tile column inside a sector. */
 export const sectorLongitudeSchema = z
@@ -41,7 +48,6 @@ export const travelLocationSchema = z.object({
   longitude: z.coerce.number().int().nonnegative().optional(),
   latitude: z.coerce.number().int().nonnegative().optional(),
 });
-export type TravelLocation = z.infer<typeof travelLocationSchema>;
 /** A trip asked for on the travel page; `confirmed` when the control that asked named it. */
 export const travelRequestSchema = travelLocationSchema.extend({
   readerQuestId: z.string().min(1).max(64).optional(),

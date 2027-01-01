@@ -2,7 +2,6 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { getFieldAttemptUpdate } from "@/deltas/gathering";
-import { SECTOR_MAP_MAX_DIMENSION } from "@/drizzle/constants";
 import { type Quest, questHistory, userData } from "@/drizzle/schema";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import {
@@ -62,7 +61,7 @@ import { canChangeContent } from "@/utils/permissions";
 import { getNextUserSnapshotAt, reduceActivitySeconds } from "@/utils/time";
 import type { BaseServerResponse } from "@/validators/base";
 import { QuestTracker, type QuestTrackerType } from "@/validators/objectives";
-import { sectorIdSchema } from "@/validators/travel";
+import { sectorIdSchema, sectorMapCoordinateSchema } from "@/validators/travel";
 
 type FieldWorkResult =
   | ReturnType<typeof errorResponse>
@@ -151,8 +150,8 @@ export const gatheringRouter = createTRPCRouter({
         questId: z.string().min(1).max(191),
         sector: sectorIdSchema,
         // Authored maps vary in size. The published site and player's tile must both match.
-        x: z.int().nonnegative().lt(SECTOR_MAP_MAX_DIMENSION),
-        y: z.int().nonnegative().lt(SECTOR_MAP_MAX_DIMENSION),
+        x: sectorMapCoordinateSchema,
+        y: sectorMapCoordinateSchema,
         generation: z.int().nonnegative(),
         revision: z.int(),
         mapId: z.string().min(1).max(191),

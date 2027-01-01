@@ -61,11 +61,7 @@ import { getObjectiveSchema } from "@/validators/objectives";
 import type { QuestRewardType } from "@/validators/rewardPackages";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasReward } from "@/validators/rewards";
-import {
-  getTravelHref,
-  sectorLatitudeSchema,
-  sectorLongitudeSchema,
-} from "@/validators/travel";
+import { getTravelHref, sectorMapCoordinateSchema } from "@/validators/travel";
 
 /**
  * Release a covering quest dialog or mobile dock when following an objective link.
@@ -193,8 +189,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     !done &&
     status?.sector !== undefined &&
     status.sector === userData?.searchSector &&
-    sectorLongitudeSchema.safeParse(status.longitude).success &&
-    sectorLatitudeSchema.safeParse(status.latitude).success;
+    sectorMapCoordinateSchema.safeParse(status.longitude).success &&
+    sectorMapCoordinateSchema.safeParse(status.latitude).success;
   const hiddenLocation =
     "hideLocation" in parsed && parsed.hideLocation && !localSearch;
   const located =

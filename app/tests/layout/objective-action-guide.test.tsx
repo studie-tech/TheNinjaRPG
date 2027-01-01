@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
-import { MAP_WAR_TORN_BATTLEGROUND_SECTOR } from "@/drizzle/constants";
+import {
+  MAP_WAR_TORN_BATTLEGROUND_SECTOR,
+  SECTOR_MAP_MAX_DIMENSION,
+} from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as image from "@/layout/Image";
 import * as link from "@/layout/Link";
@@ -204,6 +207,10 @@ describe("objective action guide", () => {
     expect(view.getByRole("link", { name: "Take me there" }).getAttribute("href")).toBe(
       "/travel?sector=5&longitude=0&latitude=14",
     );
+    view.rerender(card({ sector: 5, longitude: 28, latitude: 12 }));
+    expect(view.getByRole("link", { name: "Take me there" }).getAttribute("href")).toBe(
+      "/travel?sector=5&longitude=28&latitude=12",
+    );
     visit({ sector: 7 });
     view.rerender(card(tile));
     hidden();
@@ -219,6 +226,8 @@ describe("objective action guide", () => {
       { ...tile, sector: undefined },
       { ...tile, longitude: undefined },
       { ...tile, latitude: undefined },
+      { ...tile, longitude: SECTOR_MAP_MAX_DIMENSION },
+      { ...tile, latitude: SECTOR_MAP_MAX_DIMENSION },
       { ...tile, longitude: 1337 },
       { ...tile, latitude: 1337 },
     ]) {

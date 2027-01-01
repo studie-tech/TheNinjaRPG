@@ -11,19 +11,30 @@ import type { UserDeltaResponse } from "@/validators/userCache";
 export function useHuntingActions(onStarted?: () => void, sector?: number) {
   const router = useRouter();
   const [message, setMessage] = useState("");
-  const refreshTrails = () =>
-    utils.hunting.getTrails.invalidate(sector === undefined ? undefined : { sector });
-  const handleError = (e: { message: string }) => {
-    setMessage(e.message);
-    if (sector !== undefined) void refreshTrails();
-  };
   const { prepareCombatEntry, loadBattle } = useCombatEntry();
   const utils = api.useUtils();
   const { updateUser, prepareUserUpdate, pusher, timeDiff } = useUserInfo();
+  const refreshTrails = () =>
+    utils.hunting.getTrails.invalidate(sector === undefined ? undefined : { sector });
+  const refreshSession = (input: SessionInput) =>
+    Promise.all([
+      utils.hunting.getBoard.invalidate(),
+      utils.hunting.getSession.invalidate(),
+      // Accepting or finishing a hunt changes eligibility in every sector.
+      // Reset discards in-flight reads and refetches only the observed map.
+      "action" in input && input.action === "prepare"
+        ? refreshTrails()
+        : utils.hunting.getTrails.reset(),
+    ]);
+  const handleError = (e: { message: string }, input: SessionInput) => {
+    setMessage(e.message);
+    // The session change may have committed before the response was lost.
+    return refreshSession(input);
+  };
   /** Keep expected rejections beside the action and refetch authoritative state after success. */
   const refresh = async (
     result: UserDeltaResponse,
-    input: RouterInputs["hunting"]["accept"] | RouterInputs["hunting"]["sessionAction"],
+    input: SessionInput,
     revision: number | undefined,
   ) => {
     showActionReadinessToast(result);
@@ -38,16 +49,7 @@ export function useHuntingActions(onStarted?: () => void, sector?: number) {
         refetch: sector === undefined && !!(result.success || result.userPatch),
       });
     setMessage(sector !== undefined && result.success ? "" : result.message);
-    if (result.success)
-      await Promise.all([
-        utils.hunting.getBoard.invalidate(),
-        utils.hunting.getSession.invalidate(),
-        // Accepting or finishing a hunt changes eligibility in every sector.
-        // Reset discards in-flight reads and refetches only the observed map.
-        "action" in input && input.action === "prepare"
-          ? refreshTrails()
-          : utils.hunting.getTrails.reset(),
-      ]);
+    if (result.success) await refreshSession(input);
     else if (sector !== undefined) await refreshTrails();
   };
   const accept = api.hunting.accept.useMutation({
@@ -94,9 +96,16 @@ export function useHuntingActions(onStarted?: () => void, sector?: number) {
         else await utils.hunting.getBoard.invalidate();
       }
     },
-    onError: handleError,
+    onError: (e) => {
+      setMessage(e.message);
+      if (sector !== undefined) void refreshTrails();
+    },
   });
   const pending = accept.isPending || action.isPending || start.isPending;
 
   return { message, accept, action, start, pending, pusher, timeDiff };
 }
+
+type SessionInput =
+  | RouterInputs["hunting"]["accept"]
+  | RouterInputs["hunting"]["sessionAction"];
