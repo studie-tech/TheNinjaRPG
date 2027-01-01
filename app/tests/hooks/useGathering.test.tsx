@@ -39,6 +39,12 @@ const site: FieldSite = {
     accent: "#eef",
   },
 };
+const contract = {
+  id: "receipt",
+  questId: site.questId,
+  questType: "gathering",
+  startedAt: new Date(100),
+};
 let cache: QueryClient;
 afterEach(() => {
   cleanup();
@@ -77,6 +83,21 @@ const harvest = async (
     if (outcome === "promoted") {
       data.gatheringExperience = GATHERING_REQUIRED_EXP["C RANK"];
       cache.setQueryData(profileKey, { userData: { ...data } });
+    }
+    if (outcome === "timer") {
+      // The receipt stays on the profile even when the timer is cancelled.
+      Object.assign(data, {
+        userQuests: [contract],
+        questData: [
+          {
+            id: site.questId,
+            fieldWork: {
+              historyId: contract.id,
+              startedAt: contract.startedAt.getTime(),
+            },
+          },
+        ],
+      });
     }
     return outcome === "timer" || outcome === "reopen";
   });
@@ -212,6 +233,7 @@ it.each(["start", "finish"] as const)(
 );
 
 it.each([
+  { userQuests: [contract] },
   { level: 3 },
   { rank: "CHUNIN" },
   { occupation: "HUNTER", rank: "CHUNIN" },
@@ -301,6 +323,8 @@ it.each([
     view.rerender(<AutomaticLevelUp />);
     await waitFor(() => expect(field.result.current.fieldSites).toEqual([site]));
     expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
+    // Closing a Jobs contract is reconciled by the reward or abandon mutation.
+    if ("userQuests" in change) Object.assign(data, { userQuests: [] });
     view.rerender(<AutomaticLevelUp />);
     expect(reads).toEqual([301]);
   },

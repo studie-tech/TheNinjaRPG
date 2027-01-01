@@ -344,6 +344,33 @@ describeWithDatabase("personal gathering", () => {
       .where(eq(quest.id, questId));
     expect(await editor.gathering.pinOptions({ sector })).toEqual([]);
   });
+  it("hides a local deposit while its Jobs contract is active", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(appRouter, userId, db);
+    await db
+      .update(userData)
+      .set({ tutorialOn: false })
+      .where(eq(userData.userId, userId));
+    const [site] = await caller.gathering.sources({ sector });
+    if (!site) throw new Error("Missing deposit");
+    const jobs = await caller.quests.specificQuests({
+      questType: "gathering",
+      level: 35,
+    });
+    expect(jobs.find((q) => q.id === questId)).toMatchObject({
+      fieldDestination: sector,
+      fieldResource: undefined,
+    });
+    const result = await caller.quests.startQuest({ questId, userSector: sector });
+    expect(result).toMatchObject({ success: true });
+    expect(await caller.gathering.sources({ sector })).toEqual([]);
+    expect(await caller.gathering.work({ ...site, action: "start" })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("Logbook"),
+    });
+    expect((await caller.quests.abandon({ id: questId })).success).toBe(true);
+    expect(await caller.gathering.sources({ sector })).toEqual([site]);
+  });
   it("holds the meal deadline until work stops and recalculates on restart", async () => {
     const db = await getTestDatabase();
     const now = new Date();

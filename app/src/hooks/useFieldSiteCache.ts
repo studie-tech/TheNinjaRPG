@@ -38,6 +38,17 @@ export const selectFieldSiteEligibility = (user: NonNullable<UserWithRelations>)
             rank: getMasteryRank(user, stat),
           })),
         },
+        // A Jobs contract hides the deposit. A field attempt keeps it even after its timer stops.
+        contracts: (user.userQuests ?? []).flatMap((run) => {
+          if (run.questType !== "gathering" || run.questId === user.petTask?.questId)
+            return [];
+          const work = user.questData?.find((t) => t.id === run.questId)?.fieldWork;
+          return work &&
+            work.historyId === run.id &&
+            work.startedAt === run.startedAt?.getTime()
+            ? []
+            : [run.questId];
+        }),
         completedQuests: user.completedQuests,
       }
     : undefined;
@@ -56,6 +67,8 @@ export const useFieldSiteEligibility = (
       before &&
       (!user ||
         shareUserCache(before.thresholds, user.thresholds) !== before.thresholds ||
+        // Abandonment and reward settlement already refresh released sites.
+        user.contracts.some((id) => !before.contracts.includes(id)) ||
         prerequisitesChanged(before.completedQuests, user.completedQuests))
     )
       void resetFieldSites(utils);
