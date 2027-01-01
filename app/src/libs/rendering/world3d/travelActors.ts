@@ -105,7 +105,7 @@ import {
 } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { npcWalkPose } from "@/libs/storyScene";
+import { companionFooting, npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -232,6 +232,9 @@ export const createWorldTravelActors = (options: {
   ) => { x: number; y: number; z: number; openWater: boolean } | null;
   /** Deck support is evaluated after crowd offsets, so nearby water stays at its own height. */
   surface?: (x: number, z: number, height: number) => number;
+  /** Free-moving party members may be on a different tile from the viewer. */
+  trailHeight?: (sector: number, x: number, z: number) => number | undefined;
+  solid?: (from: Footing, to: Footing) => boolean;
   /** Camera-space sphere membership includes preload/retention padding in physical metres. */
   near: (point: { x: number; y: number; z: number }, radius: number) => boolean;
   map: (duty: boolean) => NormalizedSectorMap | undefined;
@@ -672,6 +675,7 @@ export const createWorldTravelActors = (options: {
       // The short framing wait gives the speaker priority in the shared model queue.
       // It ends on readiness or timeout, including when a download never settles.
       const speaker = snapshot.speaker;
+      const lead = speaker?.company?.length ? records.get(speaker.key) : undefined;
       const framing =
         speaker?.onFramed && !speaker.showDetail && records.has(speaker.key);
       let showTracks = false;
@@ -1021,7 +1025,38 @@ export const createWorldTravelActors = (options: {
         }
         // Scripted story walks use the same server-corrected clock as speech and progression.
         const script = user?.npcWalk;
-        if (script) {
+        if (script?.follow !== undefined && listener) {
+          record.trail ??= [];
+          const target = companionFooting(record.trail, listener, script.follow);
+          // Walk off the centre line so the follower never fills the chase camera.
+          const behindX = target.x - listener.x,
+            behindZ = target.z - listener.z;
+          const gapBehind = Math.hypot(behindX, behindZ);
+          if (gapBehind > 0.5 && record.trail.length > 1) {
+            const side = (script.follow % 2 === 0 ? -1.2 : 1.2) / gapBehind;
+            const beside = {
+              x: target.x + behindZ * side,
+              z: target.z - behindX * side,
+            };
+            if (!options.solid?.(target, beside)) {
+              target.x = beside.x;
+              target.z = beside.z;
+            }
+          }
+          const previous = record.root.position;
+          const dx = target.x - previous.x,
+            dz = target.z - previous.z;
+          const gap = Math.hypot(dx, dz);
+          const snap = !wasPlaced || gap > 10 || reducedMotion;
+          const amount = snap ? 1 : 1 - Math.exp(-delta * 15);
+          x = previous.x + dx * amount;
+          z = previous.z + dz * amount;
+          y = options.trailHeight?.(sector, x, z) ?? listener.y;
+          walking = !snap && gap > 0.035;
+          if (walking) record.yaw = Math.atan2(dx, dz);
+          else if (snap) record.yaw = Math.atan2(listener.x - x, listener.z - z);
+        } else if (script) {
+          record.trail = undefined;
           const pose = npcWalkPose(script, clock);
           const from = pose && options.point(snapshot.sector, pose.from.x, pose.from.y);
           const to = pose && options.point(snapshot.sector, pose.to.x, pose.to.y);
@@ -1046,6 +1081,22 @@ export const createWorldTravelActors = (options: {
               ? Math.atan2(dx, dz)
               : characterModelYaw(script.facing ?? 2);
           }
+        }
+        // Guests share the speaker's footing, clear of the player's approach tile.
+        // The same spacing drives the group camera in both authored and guided scenes.
+        const guest = lead ? (speaker?.company?.indexOf(placement.key) ?? -1) : -1;
+        if (guest >= 0 && lead) {
+          const at = lead.root.position;
+          const heading = listener
+            ? Math.atan2(listener.x - at.x, listener.z - at.z)
+            : lead.yaw;
+          const yaw = options.speakerFacing?.(at.x, at.z, heading) ?? heading;
+          const side = guest === 0 ? 1 : -1;
+          x = at.x + side * Math.cos(yaw);
+          z = at.z - side * Math.sin(yaw);
+          y = at.y;
+          record.yaw = yaw - side * 0.32;
+          walking = false;
         }
         // A look around is local to the pose. Never advance travel, footprints
         // or a scripted facing, and let an arriving move interrupt the step.
@@ -1078,7 +1129,7 @@ export const createWorldTravelActors = (options: {
               post?.closeUp && dx * dx + dz * dz > (3 * WORLD_HEX_RADIUS) ** 2
                 ? post.root.rotation.y
                 : Math.atan2(dx, dz);
-            if (!own && !post && options.speakerFacing)
+            if (!own && (!post || lead) && options.speakerFacing)
               record.yaw = options.speakerFacing(x, z, record.yaw);
           }
         }
@@ -1200,7 +1251,7 @@ export const createWorldTravelActors = (options: {
         const centre = { x, y: pin ? y + PIN_HEIGHT : y + 1, z };
 
         // Keep the speaker loading even when the previous camera cannot see the post.
-        const speaking = speaker?.key === placement.key;
+        const speaking = guest >= 0 || speaker?.key === placement.key;
         const near =
           speaking ||
           (options.near(centre, 4) &&
@@ -1696,6 +1747,7 @@ type Actor = {
   detail?: CharacterModelDetail;
   marker?: Mesh;
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
+  trail?: { x: number; z: number }[];
   moving: boolean;
   gait: number;
   steps: ReturnType<typeof footfallsFor>;

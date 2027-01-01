@@ -58,6 +58,21 @@ const scene = villageEncounter.parse({
   })),
   handIn: { ...conversation, objectiveId: FIRST, label: "Return" },
 });
+it("persists supporting actors per conversation and limits a shot to three figures", () => {
+  const guest = {
+    name: "Scout",
+    gender: "Female",
+    clothing: { top: "blue", trousers: "gray", footwear: "brown" },
+  } as const;
+  const withGuests = (count: number) => ({
+    ...scene,
+    handIn: { ...scene.handIn, supportingCast: Array(count).fill(guest) },
+  });
+  const result = villageEncounter.parse(withGuests(2));
+  expect(result.handIn.supportingCast).toEqual([guest, guest]);
+  expect(result.briefing.supportingCast).toBeUndefined();
+  expect(villageEncounter.safeParse(withGuests(3)).success).toBe(false);
+});
 const gate = { tutorialOn: false, sector: 1, longitude: 22, latitude: 8 };
 const well = { tutorialOn: false, sector: 1, longitude: 12, latitude: 4 };
 const errand = trackerQuest(

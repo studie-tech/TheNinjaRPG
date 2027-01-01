@@ -511,6 +511,52 @@ it("frames dialogue from the listener's side and clears the sightline only durin
   chase.dispose();
 });
 
+it("keeps heads and feet of a speaking pair above the replies without probing every frame", () => {
+  let probes = 0;
+  const chase = createChaseCamera(
+    document.createElement("canvas"),
+    0,
+    vi.fn(),
+    (_, __, framed) => {
+      if (framed) probes++;
+      return 1;
+    },
+  );
+  const listener = new Vector3(0, 0, 9),
+    speaker = new Vector3();
+  const frame = (now: number) =>
+    chase.follow(
+      listener,
+      now,
+      undefined,
+      true,
+      0,
+      0,
+      speaker,
+      undefined,
+      undefined,
+      undefined,
+      1,
+    );
+  for (const aspect of [1.7, 0.5]) {
+    chase.camera.aspect = aspect;
+    chase.camera.updateProjectionMatrix();
+    frame(100);
+    const calls = probes;
+    expect(calls).toBeGreaterThan(0);
+    for (const x of [0, 1]) {
+      const head = new Vector3(x, 1.9, 0).project(chase.camera);
+      const feet = new Vector3(x, 0, 0).project(chase.camera);
+      expect(Math.abs(head.x)).toBeLessThan(0.95);
+      expect(head.y).toBeLessThan(1);
+      expect(feet.y).toBeGreaterThan(-0.55);
+    }
+    frame(200);
+    expect(probes).toBe(calls);
+  }
+  chase.dispose();
+});
+
 it("keeps a distant speaker visible beyond a wall without retesting a still conversation", () => {
   const obstacle = wallObstacles({
     panel: [{ x: 0, z: 1.5, y: 0, angle: 0, span: 16, scaleY: 2 }],

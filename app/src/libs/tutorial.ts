@@ -109,10 +109,7 @@ export const TUTORIAL_ITEM_BUY_STEP_ID = "tools-buy-shuriken";
 /** Step that sends the player across the globe to the pup's sector. */
 export const TUTORIAL_CAPTURE_TRAVEL_STEP_ID = "mission-travel-to-pup";
 
-/**
- * Step that has the player walk up to the pup. The sector opens zoomed in on
- * the marker, since global travel lands a tutorial player a few tiles away.
- */
+/** After arriving in the ridge sector, the player approaches the marked pup. */
 export const TUTORIAL_CAPTURE_STEP_ID = "mission-find-pup";
 
 /** Step that sends the player to Wake Island to return the pup. */

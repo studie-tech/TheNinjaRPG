@@ -20,7 +20,18 @@ import { sectorMapCoordinateSchema } from "@/validators/travel";
 const label = z.string().trim().min(1).max(100);
 const line = z.string().trim().min(1).max(1200);
 const anchor = z.string().trim().min(1).max(191);
+const npcPortrait = z.url({ protocol: /^https$/ }).max(191);
+
+/** Shared appearance of an anchored resident or a guest who only appears in one shot. */
+const supportingActor = z.strictObject({
+  name: label,
+  gender: z.enum(["Male", "Female"]),
+  clothing: starterClothingValidator,
+  npcPortrait: npcPortrait.optional(),
+});
+
 const conversation = z.object({
+  supportingCast: z.array(supportingActor).max(2).optional(),
   line,
   questions: z
     .array(
@@ -98,7 +109,6 @@ export const villageScenery = {
 };
 
 const scenery = z.enum(objectKeys(villageScenery));
-const npcPortrait = z.url({ protocol: /^https$/ }).max(191);
 
 const pyramidConversation = z.strictObject({
   label,
@@ -135,15 +145,11 @@ export const villagePost = z
       .optional(),
     resident: z
       .object({
-        name: label,
+        ...supportingActor.shape,
         role: label,
         isDutyOfficer: z.literal(true).optional(),
         onVisit: z.literal(true).optional(),
-        // Local outfit lookup only. The resident keeps a complete custom fallback.
-        npcPortrait: npcPortrait.optional(),
-        gender: z.enum(["Male", "Female"]),
         attributes: z.array(z.string().trim().min(1).max(60)).max(15),
-        clothing: starterClothingValidator,
         greeting: line,
       })
       .refine((person) => !(person.isDutyOfficer && person.onVisit), {

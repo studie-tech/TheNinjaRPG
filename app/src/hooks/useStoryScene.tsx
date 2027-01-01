@@ -29,6 +29,7 @@ import {
   type StoryRole,
   type StoryScene,
   type StorySceneKind,
+  storyFigure,
   storyRoleKey,
   storySceneActors,
 } from "@/libs/storyScene";
@@ -158,8 +159,9 @@ export const useStoryScene = (info: {
       ? mapScene.cast.join()
       : kind;
   const seenAmbush = useRef<string>(undefined);
+  const companions = info.isWorldCentric ? step?.companions : undefined;
   const { data: art, isPending } = api.travel.getStoryCast.useQuery(undefined, {
-    enabled: !!kind,
+    enabled: !!kind || !!companions?.includes("pup"),
     staleTime: Number.POSITIVE_INFINITY,
   });
   const [staged, setScene] = useState<{
@@ -241,6 +243,11 @@ export const useStoryScene = (info: {
           planStoryMeeting({
             ...ground,
             cast: mapScene.cast,
+            clearApproach:
+              mapScene.cast.length > 1 && infoRef.current.isWorldCentric
+                ? (at) =>
+                    scenery.clearApproach(sector, player, at, mapScene.cast.length - 1)
+                : undefined,
             beside: trials?.examMarker,
           })
         : planStoryScene({
@@ -489,13 +496,11 @@ export const useStoryScene = (info: {
       };
   })();
   const holdShot = !!exchange;
-  // Show the subject of Lemu's warning or inspection without making it speak.
-  const showPup =
-    holdShot &&
-    !!art?.[CAST_AI_IDS.pup] &&
-    (scene?.plan.kind === "ridge" || mapScene?.cast.includes("pup"));
-  const silent = !!showPup || (holdShot && canAttack);
-  const speakerKey = showPup
+  // At the ridge the courier blocks the pup. In a conversation the first actor
+  // speaks and the others share the shot without lip-syncing the speaker's line.
+  const rescue = holdShot && scene?.plan.kind === "ridge" && !!art?.[CAST_AI_IDS.pup];
+  const silent = !!rescue || (holdShot && canAttack);
+  const speakerKey = rescue
     ? storyRoleKey("pup")
     : holdShot && canAttack
       ? storyRoleKey(foe)
@@ -507,11 +512,20 @@ export const useStoryScene = (info: {
             (spoken.includes("meeting") && !walkMarker && !isRematch))
         ? speaking.key
         : undefined;
+  const company = useMemo(() => {
+    if (rescue && art?.[CAST_AI_IDS.courier]) return [storyRoleKey("courier")];
+    if (!holdShot || canAttack || scene?.plan.kind !== "meeting") return;
+    return scene.plan.cast.slice(1).flatMap(({ role }) => {
+      const id = CAST_AI_IDS[role];
+      return !id || art?.[id] ? [storyRoleKey(role)] : [];
+    });
+  }, [holdShot, canAttack, scene, art, rescue]);
   const [refocus, turnToSpeaker] = useState(0);
   const [closeUp, setCloseUp] = useState<{
     key: string;
     since: number;
     silent: boolean;
+    company?: string[];
     holdAt?: number;
   }>();
   useEffect(() => {
@@ -520,7 +534,8 @@ export const useStoryScene = (info: {
       key: speakerKey,
       since: performance.now(),
       silent,
-      holdAt: showPup ? infoRef.current.getNow() : undefined,
+      company,
+      holdAt: rescue ? infoRef.current.getNow() : undefined,
     });
     const timer =
       talkingId || holdShot ? undefined : setTimeout(() => setCloseUp(undefined), 3500);
@@ -528,7 +543,7 @@ export const useStoryScene = (info: {
       clearTimeout(timer);
       setCloseUp(undefined);
     };
-  }, [speakerKey, scene, holdShot, talkingId, refocus, silent, showPup]);
+  }, [speakerKey, scene, holdShot, talkingId, refocus, silent, company, rescue]);
 
   // Only Lemu walks on the player's reply. Hold the final pose for as long
   // as the player wants to look around or approach from another direction.
@@ -558,14 +573,17 @@ export const useStoryScene = (info: {
         : undefined;
     return officer?.actor ? [...(actors ?? []), officer.actor] : actors;
   }, [scene, art, sector, canAttack, foe, speaker, canTalk, walkMarker, officer]);
+  const party = map?.sector === sector ? companions : undefined;
   const merged = useRef<{
+    party: typeof party;
+    sector: number;
     users: SectorUser[];
     key: string | SectorUser[];
     art: typeof art;
     result: SectorUser[];
   }>(undefined);
   const withCast = (users: SectorUser[]): SectorUser[] => {
-    if (!scene && !stationary) {
+    if (!scene && !stationary && !party?.length) {
       if (merged.current) {
         merged.current = undefined;
         infoRef.current.onCastChange();
@@ -582,21 +600,44 @@ export const useStoryScene = (info: {
           art ?? {},
           sector,
           canAttack && foe ? { [foe]: "HOSTILE" } : {},
-        ));
-    if (!cast) return users;
+        )) ??
+      [];
     const key =
       guide ??
       stationary ??
-      `${scene?.key}:${scene?.startAt}:${cast
-        .map(
-          (actor) =>
-            `${actor.userId}@${actor.npcWalk?.startAt}:${actor.npcInteractionType}`,
-        )
-        .join("|")}`;
+      (!scene
+        ? "party"
+        : `${scene?.key}:${scene?.startAt}:${cast
+            .map(
+              (actor) =>
+                `${actor.userId}@${actor.npcWalk?.startAt}:${actor.npcInteractionType}`,
+            )
+            .join("|")}`);
     const previous = merged.current;
-    const castChanged = previous?.key !== key || previous.art !== art;
+    const castChanged =
+      previous?.key !== key ||
+      previous.art !== art ||
+      previous.party !== party ||
+      previous.sector !== sector;
     if (!castChanged && previous.users === users) return previous.result;
-    merged.current = { users, key, art, result: [...users, ...cast] };
+    const result = [...users, ...cast];
+    // Anchor only on cast changes. The renderer follows the live position between snapshots.
+    const at = party?.length && infoRef.current.getPosition();
+    if (at && party) {
+      party.forEach((role, follow) => {
+        if (!scene?.plan.cast.some((entry) => entry.role === role))
+          result.push(
+            ...storyFigure(
+              role,
+              sector,
+              at,
+              { tiles: [at], startAt: 0, stepMs: 1, follow },
+              art ?? {},
+            ),
+          );
+      });
+    }
+    merged.current = { users, key, art, party, sector, result };
     if (castChanged) infoRef.current.onCastChange();
     return merged.current.result;
   };

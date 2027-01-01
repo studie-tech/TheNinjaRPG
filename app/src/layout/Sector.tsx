@@ -211,7 +211,7 @@ import {
   SECTOR_POLL_RETRY_MS,
   SECTOR_SNAPSHOT_FRESH_MS,
 } from "@/libs/travel";
-import type { CompassVillage } from "@/libs/travelCompass";
+import { type CompassVillage, nextTrailSector } from "@/libs/travelCompass";
 import {
   announceTutorialLayout,
   getMapConversationObjectiveIds,
@@ -3207,6 +3207,7 @@ const Sector = (props: SectorProps) => {
             users,
             actorRevisionRef.current,
             missionFrame.current.dialogue?.stops,
+            missionFrame.current.dialogue?.guests,
           );
           const actors = cast?.users ?? users;
           const quarry = hunts.cast.current;
@@ -3460,12 +3461,30 @@ const Sector = (props: SectorProps) => {
   // The same predicate clips steering, filters routes and builds the visible veil.
   // Keep the perimeter stable across lesson changes and tighten it for Lemu's walk.
   const guidedSector = !!props.tutorialBoundary;
+  const trail =
+    guidedSector && currentStep?.trail && typeof currentStep.relatedValue === "number"
+      ? nextTrailSector(sector, currentStep.relatedValue)
+      : undefined;
+  const nextSector = trail?.sector;
+  const walking = trail ? currentStep?.trail : storyScene.walking;
+  // Aim across the border so the marker stays ahead until the actual crossing.
+  const trailMarker = useMemo((): MapAnchor | undefined => {
+    if (!trail || !sectorMap) return;
+    const map = stream.read().find((s) => s.sector === trail.sector)?.map ?? sectorMap;
+    const along = Math.floor(
+      (trail.entry === "south" || trail.entry === "north" ? map.width : map.height) / 2,
+    );
+    const point = sectorMapEdgeCell(map, trail.entry, along);
+    return { kind: "tile", sector: trail.sector, ...point };
+  }, [sectorMap, stream, trail?.sector, trail?.entry]);
+  const waypoint = trailMarker ?? storyScene.waypoint;
   const walkArea = useMemo<TravelSnapshot["walkArea"]>(() => {
     if (!guidedSector) return;
     return (cell) =>
-      cell.sector === sector &&
-      (!follow || oddQHexDistance(cell.col, cell.row, follow.x, follow.y) <= 5);
-  }, [guidedSector, sector, follow]);
+      cell.sector === nextSector ||
+      (cell.sector === sector &&
+        (!follow || oddQHexDistance(cell.col, cell.row, follow.x, follow.y) <= 5));
+  }, [guidedSector, sector, nextSector, follow]);
   const warn = !!walkArea && (areaEdge !== "clear" || rejectedTap);
   const inputs = {
     follow,
@@ -3495,6 +3514,7 @@ const Sector = (props: SectorProps) => {
   // Keep the next map action in view with the player; a speaker leads the camera
   // while a scene has no action to take. This keeps touch targets clear of narrow edges.
   const cameraFocus =
+    trailMarker ??
     storyScene.cameraFocus ??
     (marksObjective(props.isActive ? currentStep : undefined)
       ? (ridge ?? OBJECTIVE_ANCHOR)
@@ -3779,7 +3799,7 @@ const Sector = (props: SectorProps) => {
           id="tutorial-travel-sector"
           data-mission-scene={storyScene.showingChase ? "" : undefined}
           data-guided-walk={
-            storyScene.walking ??
+            walking ??
             (hasMinimap &&
             currentStep?.advanceOn === "sectorWalk" &&
             !travel.isReady &&
@@ -3905,10 +3925,8 @@ const Sector = (props: SectorProps) => {
             </div>
           </aside>
         )}
-        {storyScene.walking && storyScene.waypoint && (
-          <MapWaypoint anchors={mapAnchors} anchor={storyScene.waypoint} />
-        )}
-        {storyScene.walking && (
+        {walking && waypoint && <MapWaypoint anchors={mapAnchors} anchor={waypoint} />}
+        {walking && (
           <button
             type="button"
             data-map-hud="guide"
@@ -3918,24 +3936,26 @@ const Sector = (props: SectorProps) => {
           >
             <LocateFixed size={18} className="text-amber-300" />
             <span aria-live="polite" aria-atomic="true">
-              {storyScene.walking}
+              {walking}
               {warn && (
                 <span className="block text-amber-200 sm:ml-3 sm:inline sm:border-l sm:border-amber-200/40 sm:pl-3">
                   {" "}
-                  {!follow
-                    ? "Stay in this sector"
-                    : rejectedTap
-                      ? "Outside the area"
-                      : areaEdge === "limit"
-                        ? "Too far away"
-                        : "Stay close"}
+                  {trail
+                    ? `Head ${trail.direction}`
+                    : !follow
+                      ? "Stay in this sector"
+                      : rejectedTap
+                        ? "Outside the area"
+                        : areaEdge === "limit"
+                          ? "Too far away"
+                          : "Stay close"}
                 </span>
               )}
             </span>
           </button>
         )}
         {warn &&
-          !storyScene.walking &&
+          !walking &&
           props.isActive &&
           !hasForegroundDialog &&
           !inputs.dialogueActive && (

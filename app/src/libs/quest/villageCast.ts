@@ -44,6 +44,65 @@ export function stagePendingProps(
   };
 }
 
+/** Shared appearance and footing for permanent residents and scene-only guests. */
+function stageResident(
+  sector: number,
+  id: string,
+  at: SectorCoordinate,
+  person: Pick<
+    ReaderVisit["reader"]["resident"],
+    "name" | "gender" | "clothing" | "npcPortrait" | "showNpcPortrait"
+  > & { attributes?: string[] },
+  side?: number,
+) {
+  const outfit = resolveNpcOutfit({ avatar: person.npcPortrait })?.appearance;
+  // Private readers can use their battle art when no fitted character exists.
+  const avatar =
+    !outfit &&
+    person.showNpcPortrait &&
+    person.npcPortrait &&
+    isFirstPartyMediaUrl(person.npcPortrait)
+      ? person.npcPortrait
+      : undefined;
+  return storyActorUser({
+    id,
+    at,
+    name: person.name,
+    sector,
+    interaction: id === "officer" || side === undefined ? "AMBIENT" : "FRIENDLY",
+    walk: {
+      tiles: [at],
+      startAt: 0,
+      stepMs: 1,
+      facing: side === undefined ? undefined : facingApproach[side],
+    },
+    avatar,
+    appearance: avatar
+      ? undefined
+      : (outfit ??
+        resolveSpriteAppearance({
+          gender: person.gender,
+          attributes: person.attributes ?? [],
+          spriteWardrobe: {
+            clothing: person.clothing,
+            accessories: defaultSpriteAccessories,
+          },
+        })),
+  });
+}
+
+/** Supporting characters share a speaker's anchor and never grant interactions. */
+export function dialogueGuests(
+  sector: number,
+  speaker: string,
+  at: SectorCoordinate,
+  cast: VillageEncounter["briefing"]["supportingCast"],
+) {
+  return cast?.map((person, index) =>
+    stageResident(sector, `guest:${speaker}:${index}`, at, person),
+  );
+}
+
 /** Residents stay at the same map post across quests, visits and changes of speaker. */
 export function villageCast(
   map: NormalizedSectorMap,
@@ -53,47 +112,6 @@ export function villageCast(
   const actors: SectorUser[] = [];
   const visitors = new Map<string, SectorUser>();
   const landmarks: StoryLandmark[] = [];
-  function place(
-    id: string,
-    at: SectorCoordinate,
-    person: ReaderVisit["reader"]["resident"],
-    side?: number,
-  ) {
-    const outfit = resolveNpcOutfit({ avatar: person.npcPortrait })?.appearance;
-    // Private readers can use their battle art when no fitted character exists.
-    const avatar =
-      !outfit &&
-      person.showNpcPortrait &&
-      person.npcPortrait &&
-      isFirstPartyMediaUrl(person.npcPortrait)
-        ? person.npcPortrait
-        : undefined;
-    return storyActorUser({
-      id,
-      at,
-      name: person.name,
-      sector: map.sector,
-      interaction: id === "officer" ? "AMBIENT" : "FRIENDLY",
-      walk: {
-        tiles: [at],
-        startAt: 0,
-        stepMs: 1,
-        facing: side === undefined ? undefined : facingApproach[side],
-      },
-      avatar,
-      appearance: avatar
-        ? undefined
-        : (outfit ??
-          resolveSpriteAppearance({
-            gender: person.gender,
-            attributes: person.attributes,
-            spriteWardrobe: {
-              clothing: person.clothing,
-              accessories: defaultSpriteAccessories,
-            },
-          })),
-    });
-  }
   for (const anchor of map.anchors) {
     const post = anchor.post;
     if (!post) continue;
@@ -102,7 +120,7 @@ export function villageCast(
     const role = `post:${anchor.key}`;
     const resident = postResident(post, map.anchors);
     if (resident) {
-      const actor = place(role, at, resident, post.side);
+      const actor = stageResident(map.sector, role, at, resident, post.side);
       if (resident.onVisit) visitors.set(anchor.key, actor);
       else actors.push(actor);
     }
@@ -131,7 +149,7 @@ export function villageCast(
         !reserved.some((a) => a.x === p.x && a.y === p.y) &&
         !covered?.(p),
     );
-    actors.push(place("officer", at ?? spot, dutyOfficer));
+    actors.push(stageResident(map.sector, "officer", at ?? spot, dutyOfficer));
   }
   return { actors, visitors, landmarks };
 }

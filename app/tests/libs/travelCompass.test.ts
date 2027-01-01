@@ -1,6 +1,23 @@
 import { expect, it } from "bun:test";
 import { MAP_SECTOR_ID_MAX, MAP_WORLD_COLUMNS } from "@/drizzle/constants";
-import { getSectorCompassBearing, parseCompassDestination } from "@/libs/travelCompass";
+import {
+  getSectorCompassBearing,
+  nextTrailSector,
+  parseCompassDestination,
+} from "@/libs/travelCompass";
+
+it("leads the player through adjacent sectors, including the longitude seam", () => {
+  expect(nextTrailSector(301, 227)).toEqual({
+    sector: 229,
+    direction: "north",
+    entry: "south",
+  });
+  expect(nextTrailSector(229, 227)?.sector).toBe(228);
+  expect(nextTrailSector(227, 222)?.sector).toBe(226);
+  expect(nextTrailSector(222, 222)).toBeUndefined();
+  expect(nextTrailSector(72, 143)?.sector).toBe(143);
+  expect(nextTrailSector(143, 72)?.sector).toBe(72);
+});
 
 it.each([
   [73, 1, "north", 0],

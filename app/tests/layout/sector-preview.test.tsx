@@ -266,6 +266,7 @@ it("previews live replies from Quest Flow without replacing their targets when a
 
 it("keeps briefing and hand-in separate from stops with matching IDs", () => {
   Object.assign(vi.spyOn(client, "api" as never), {
+    profile: { getAllAiNames: { useQuery: () => ({}) } },
     worldMap: { encounterPosts: { useQuery: () => ({}) } },
   });
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
@@ -295,6 +296,16 @@ it("keeps briefing and hand-in separate from stops with matching IDs", () => {
   }
   const view = render(<Editor />);
   fireEvent.click(view.getByText("Set up live dialogue"));
+  fireEvent.click(view.getByText("Add character"));
+  fireEvent.change(view.getByLabelText("Character name"), {
+    target: { value: "Lookout" },
+  });
+  fireEvent.click(view.getByText("Hand-in"));
+  expect(view.queryByDisplayValue("Lookout")).toBeNull();
+  fireEvent.click(view.getByText("Briefing"));
+  expect(view.getByDisplayValue("Lookout")).toBeTruthy();
+  fireEvent.click(view.getByText("Remove character"));
+  expect(view.queryByDisplayValue("Lookout")).toBeNull();
   const tabs = ["Briefing", "1 · Post", "Hand-in", "2 · Post"];
   const line = () =>
     view.getByLabelText(/^(Narration|Spoken line)$/) as HTMLTextAreaElement;

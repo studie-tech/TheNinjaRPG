@@ -303,9 +303,11 @@ export function useTravelSession(isInteractive = true) {
       : tutorialObjectiveSector !== userData?.sector
         ? tutorialObjectiveSector
         : null;
-  const tutorialFocusSector = tutorialRunning
-    ? (lessonDestination ?? (guidedSector ? (waySector ?? null) : null))
-    : null;
+  const onFoot = guidedSector && !!currentStep?.trail && userData?.status === "AWAKE";
+  const tutorialFocusSector =
+    tutorialRunning && !onFoot
+      ? (lessonDestination ?? (guidedSector ? (waySector ?? null) : null))
+      : null;
 
   // A local lesson has no globe pin. Guard both the initial click and confirmation
   // so quick travel and a pending request cannot bypass the walking perimeter.
@@ -327,14 +329,22 @@ export function useTravelSession(isInteractive = true) {
       showMutationToast({
         success: false,
         id: "tutorial-travel",
-        message:
-          tutorialFocusSector !== null
+        message: onFoot
+          ? "Follow the marker on foot."
+          : tutorialFocusSector !== null
             ? `For now, travel to ${sectorNames.get(tutorialFocusSector) ?? "the marked sector"} first.`
             : `Stay in this sector. ${lessonAction ?? ""}`.trim(),
       });
       return false;
     },
-    [allowedSector, guidedSector, tutorialFocusSector, sectorNames, lessonAction],
+    [
+      allowedSector,
+      guidedSector,
+      tutorialFocusSector,
+      sectorNames,
+      lessonAction,
+      onFoot,
+    ],
   );
 
   const boundaryTitle =
@@ -346,6 +356,14 @@ export function useTravelSession(isInteractive = true) {
 
   const openWorldMap = useCallback(
     (sector?: number) => {
+      if (onFoot) {
+        showMutationToast({
+          success: false,
+          id: "tutorial-travel",
+          message: "Follow the marker on foot.",
+        });
+        return;
+      }
       if (
         sector !== undefined &&
         (tutorialFocusSector === null || sector === tutorialFocusSector)
@@ -356,7 +374,7 @@ export function useTravelSession(isInteractive = true) {
       }
       setActiveTab(globalLink);
     },
-    [tutorialFocusSector, globalLink],
+    [tutorialFocusSector, globalLink, onFoot],
   );
 
   const tutorialSetFocusRef = useRef<number | null>(null);
@@ -639,7 +657,7 @@ export function useTravelSession(isInteractive = true) {
       travelState?.travelFinishAt,
     ],
   );
-  const isGlobal = isTraveling || activeTab === globalLink;
+  const isGlobal = isTraveling || (!onFoot && activeTab === globalLink);
   const showGlobal = villages && globe && isGlobal;
   // Admission supplies the destination coordinates. Prepare its scene during the
   // countdown, after admission settles, and keep that instance for arrival.

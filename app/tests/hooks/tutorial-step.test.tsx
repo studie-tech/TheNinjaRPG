@@ -615,7 +615,11 @@ describe("useTutorialStep on the way to a step's page", () => {
       expect(at(id, "/academy").currentStep).toMatchObject({
         objectiveId: page?.objectiveId,
         advanceOn: "questDialog",
-        mapScene: { cast: ["lemu"], offers: "answer", says: expect.any(String) },
+        mapScene: {
+          cast: ["lemu"],
+          offers: "answer",
+          says: id === "mission-brief" ? { from: "lesson" } : expect.any(String),
+        },
       });
     },
   );
@@ -631,11 +635,28 @@ describe("useTutorialStep on the way to a step's page", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("keeps the rescue on foot only in the world layout", () => {
+    const ids = ["mission-travel-to-pup", "bond-travel-wake"];
+    for (const id of ids)
+      expect(at(id, "/travel").currentStep?.elementIds).toContain("tutorial-Global");
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of ids) {
+      const step = at(id, "/travel").currentStep;
+      expect(step?.advanceOn).toBe("travelArrive");
+      expect(step?.autoTravelLabel).toBeUndefined();
+      expect(step?.companions).toContain("lemu");
+      expect(step?.elementIds).toEqual([]);
+    }
+  });
+
   it("stages the sanctuary conversations around the companion picker only in World Centric", () => {
     place.sector = TUTORIAL_WAKE_SECTOR;
     expect(at("bond-return-pup", "/pets").currentStep?.mapScene).toBeUndefined();
     vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
-    expect(at("bond-return-pup", "/pets").currentStep?.mapScene?.cast).toEqual(["pup"]);
+    expect(at("bond-return-pup", "/pets").currentStep?.mapScene?.cast).toEqual([
+      "elder",
+      "pup",
+    ]);
     expect(at("bond-adopt", "/pets").currentStep?.mapScene).toBeUndefined();
     expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual(["lemu"]);
     expect(at("genin-debrief", "/travel").currentStep?.mapScene).toBeUndefined();

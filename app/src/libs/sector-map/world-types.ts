@@ -59,6 +59,8 @@ export interface GlobalMapData {
 
 /** Tiles walked one after another from `startAt`, on the server-corrected clock. */
 export type NpcWalk = {
+  /** Companion slot in the viewer's trail, while free movement replaces the timed walk. */
+  follow?: number;
   tiles: SectorPoint[];
   startAt: number;
   stepMs: number;

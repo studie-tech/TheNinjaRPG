@@ -12,6 +12,7 @@ import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { getNeighborCoordinates } from "@/libs/sector-map/validation";
 import { isStoryPlacementId } from "@/libs/storyActors";
 import {
+  companionFooting,
   npcWalkPose,
   planStoryMeeting,
   planStoryScene,
@@ -418,4 +419,16 @@ describe("npcWalkPose", () => {
       npcWalkPose({ tiles: [{ x: 4, y: 5 }], startAt: 0, stepMs: 1 }, 99),
     ).toMatchObject({ from: { x: 4, y: 5 }, progress: 0, isMoving: false });
   });
+});
+
+it("companions trail the walked corner, hold still, and rejoin after a discontinuity", () => {
+  const trail: { x: number; z: number }[] = [];
+  for (let x = 0; x <= 4; x++) companionFooting(trail, { x, z: 0 }, 0);
+  const player = { x: 4, z: 1 };
+  const followed = companionFooting(trail, player, 0);
+  expect(followed.x).toBeCloseTo(3.35);
+  expect(followed.z).toBe(0);
+  expect(companionFooting(trail, player, 0)).toEqual(followed);
+  expect(companionFooting(trail, { x: 40, z: 30 }, 0).x).toBeGreaterThan(38);
+  expect(trail).toHaveLength(1);
 });

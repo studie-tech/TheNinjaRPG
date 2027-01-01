@@ -5,11 +5,13 @@ import {
   BLACKSTEEL_PROCTOR_AI_ID,
   type OverworldInteractionType,
 } from "@/drizzle/constants";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import { getNeighborCoordinates, getSectorTileKey } from "@/libs/sector-map/validation";
 import type { NpcWalk, SectorUser } from "@/libs/sector-map/world-types";
 import { type StoryActorArt, storyActorKey, storyActorUser } from "@/libs/storyActors";
+import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
 
 /**
  * The opening, the confrontation on the ridge, and meetings beside the player.
@@ -20,7 +22,14 @@ export type StorySceneKind = "greeting" | "ambush" | "standoff" | "meeting" | "r
 type Tile = { x: number; y: number };
 
 /** The figures of the story's scenes. */
-export type StoryRole = "lemu" | "pup" | "courier" | "double" | "proctor" | "clone";
+export type StoryRole =
+  | "lemu"
+  | "elder"
+  | "pup"
+  | "courier"
+  | "double"
+  | "proctor"
+  | "clone";
 
 /** One figure: when it is on the map, and the walk or tile it keeps there. */
 type CastEntry = { role: StoryRole; from: number; until: number; walk: NpcWalk };
@@ -127,7 +136,12 @@ export const planStoryScene = (info: {
     const marker = info.ridge;
     if (!marker) return;
     const [courier] = getNeighborCoordinates(marker)
-      .filter((tile) => key(tile) !== key(player) && isOpen(tile) && !isCovered(tile))
+      .filter(
+        (tile) =>
+          key(tile) !== key(player) &&
+          isOpen(tile) &&
+          (clearFooting ? clearFooting(tile) : !isCovered(tile)),
+      )
       .sort(
         (a, b) =>
           Number(a.x === marker.x) - Number(b.x === marker.x) ||
@@ -370,6 +384,8 @@ export const planStoryScene = (info: {
 export const planStoryMeeting = (info: {
   cast: readonly StoryRole[];
   player: Tile;
+  /** Prefer a clear sightline for a wide group shot. */
+  clearApproach?: (tile: Tile) => boolean;
   /** Keep a walk destination clear while its greeter stands beside it. */
   beside?: Tile;
   isOpen: (tile: Tile) => boolean;
@@ -398,6 +414,7 @@ export const planStoryMeeting = (info: {
         // one another rather than in front.
         cost:
           (isCovered(entry) ? 100 : 0) +
+          (!speaker && info.clearApproach && !info.clearApproach(entry) ? 160 : 0) +
           Math.abs(oddQHexDistance(entry.x, entry.y, from.x, from.y) - wanted) * 10 +
           Math.abs(entry.y - from.y) * 3 +
           (entry.x === from.x ? 4 : 0),
@@ -507,6 +524,15 @@ export const STORY_LINES = {
 /** The map actor key of a scene's figure, which speech and lessons hold on to. */
 export const storyRoleKey = (role: StoryRole) => storyActorKey(role);
 
+const elder = resolveSpriteAppearance({
+  gender: "Female",
+  attributes: ["Bob Hair", "Gray hair", "Olive skin", "Brown eyes", "Mature features"],
+  spriteWardrobe: {
+    clothing: { top: "green", trousers: "white", footwear: "brown" },
+    accessories: defaultSpriteAccessories,
+  },
+});
+
 /**
  * The scene's figures on the map at `elapsed` milliseconds. Reduced motion shows only how
  * the scene ends. `interactions` gives a figure a control; the rest are scenery.
@@ -520,28 +546,90 @@ export const storySceneActors = (
 ): SectorUser[] =>
   scene.cast.flatMap((entry) => {
     if (elapsed < entry.from || elapsed >= entry.until) return [];
-    const aiId = CAST_AI_IDS[entry.role];
-    const look = aiId ? art[aiId] : undefined;
-    if (aiId && !look) return [];
-    return [
-      storyActorUser({
-        id: entry.role,
-        name: CAST_NAMES[entry.role],
-        sector,
-        // A chase ends out of view, so every figure stays anchored where the scene happens.
-        at: scene.marker,
-        walk: entry.walk,
-        interaction: interactions[entry.role],
-        avatar: look?.avatar,
-        appearance: entry.role === "lemu" ? LEMU_APPEARANCE : look?.spriteAppearance,
-        scale: entry.role === "pup" ? 0.65 : undefined,
-      }),
-    ];
+    return storyFigure(
+      entry.role,
+      sector,
+      scene.marker,
+      entry.walk,
+      art,
+      interactions[entry.role],
+    );
   });
+
+/** Keep the same identity and appearance when a speaker joins the player's party. */
+export function storyFigure(
+  role: StoryRole,
+  sector: number,
+  at: Tile,
+  walk: NpcWalk,
+  art: Partial<Record<string, StoryActorArt>>,
+  interaction?: OverworldInteractionType,
+): SectorUser[] {
+  const aiId = CAST_AI_IDS[role];
+  const look = aiId ? art[aiId] : undefined;
+  if (aiId && !look) return [];
+  return [
+    storyActorUser({
+      id: role,
+      name: CAST_NAMES[role],
+      sector,
+      at,
+      walk,
+      interaction,
+      avatar: look?.avatar,
+      appearance:
+        role === "lemu"
+          ? LEMU_APPEARANCE
+          : role === "elder"
+            ? elder
+            : look?.spriteAppearance,
+      scale: role === "pup" ? 0.65 : undefined,
+    }),
+  ];
+}
+
+/** Trace the last few metres actually walked, including turns around corners.
+ * Each companion samples a different distance back. Discard discontinuities on map changes. */
+export function companionFooting(
+  trail: { x: number; z: number }[],
+  player: { x: number; z: number },
+  slot: number,
+) {
+  const { x, z } = player;
+  const last = trail[0];
+  const distance = last ? Math.hypot(x - last.x, z - last.z) : Infinity;
+  if (distance > 10) trail.length = 0;
+  if (distance >= 0.2) trail.unshift({ x, z });
+  // Stagger each pair so the inside companion can keep up in a tight passage.
+  let remaining = (slot % 2 === 0 ? 1.65 : 0.85) + Math.floor(slot / 2) * 1.5;
+  let from = player;
+  for (let i = 0; i < trail.length; i++) {
+    const to = trail[i];
+    if (!to) break;
+    const dx = to.x - from.x,
+      dz = to.z - from.z;
+    const length = Math.hypot(dx, dz);
+    if (length >= remaining) {
+      trail.length = i + 1;
+      return {
+        x: from.x + (dx * remaining) / length,
+        z: from.z + (dz * remaining) / length,
+      };
+    }
+    remaining -= length;
+    from = to;
+  }
+  // Start beside the player until there's enough of a path to follow.
+  return {
+    x: from.x + (slot % 2 === 0 ? -0.75 : 1.25) * remaining,
+    z: from.z + remaining * 0.5,
+  };
+}
 
 /** AI whose map artwork each figure wears; Lemu is a layered character. */
 export const CAST_AI_IDS = {
   lemu: undefined,
+  elder: undefined,
   pup: ARRIVAL_PUP_AI_ID,
   courier: BLACKSTEEL_COURIER_AI_ID,
   double: BLACKSTEEL_DOUBLE_AI_ID,
@@ -551,6 +639,7 @@ export const CAST_AI_IDS = {
 
 export const CAST_NAMES: Record<StoryRole, string> = {
   lemu: "Lemu",
+  elder: "Bondkeeper elder",
   pup: "Frightened pup",
   courier: "Masked figure",
   double: "Smoke double",

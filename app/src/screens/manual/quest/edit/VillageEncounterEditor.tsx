@@ -53,6 +53,7 @@ import {
   MoveToObjective,
   type ZodQuestFormType,
 } from "@/validators/objectives";
+import { starterClothingPalettes } from "@/validators/spriteWardrobe";
 
 const field =
   "mt-1 mb-2 w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-foreground";
@@ -665,6 +666,7 @@ export function VillageEncounterEditor({
               <PostPreview
                 sector={location.sector}
                 focus={focus ?? "officer"}
+                supportingCast={dialogue.supportingCast}
                 pendingProp={pendingProp}
                 visit={!!step}
                 showDetail={
@@ -684,6 +686,12 @@ export function VillageEncounterEditor({
                 {resident?.name ?? target?.label ?? focus ?? dutyOfficer.name}
               </strong>
               <p>{dialogue.line}</p>
+              {dialogue.supportingCast?.length ? (
+                <p>
+                  With{" "}
+                  {dialogue.supportingCast.map((actor) => actor.name).join(" and ")}
+                </p>
+              ) : null}
               {dialogue.questions.map((q, i) => (
                 <details
                   key={i}
@@ -784,6 +792,7 @@ function ResidentOptions({
 
 /** Mount the shared interactive map only on request. Typing dialogue keeps its camera and assets. */
 function PostPreview({
+  supportingCast,
   sector,
   focus,
   pendingProp,
@@ -792,6 +801,7 @@ function PostPreview({
 }: {
   sector: number;
   focus: string;
+  supportingCast?: VillageEncounter["briefing"]["supportingCast"];
   pendingProp?: VillagePost["prop"];
   visit: boolean;
   showDetail: boolean;
@@ -805,8 +815,8 @@ function PostPreview({
   const center = data?.sectors.find((s) => s.sector === sector);
   const map = useMemo(() => center && unpackSectorMap(center.map), [center]);
   const focusPost = useMemo(
-    () => ({ anchor: focus, pendingProp, visit, showDetail }),
-    [focus, pendingProp, visit, showDetail],
+    () => ({ anchor: focus, pendingProp, visit, showDetail, supportingCast }),
+    [focus, pendingProp, visit, showDetail, supportingCast],
   );
   const decorationAssets = useMemo(() => mergeDecorationAssets(assets ?? []), [assets]);
   const terrainRegistry = useMemo(() => mergeTerrainSpecs(terrains ?? []), [terrains]);
@@ -833,11 +843,18 @@ function ConversationQuestions({
   prop,
   setQuestion,
 }: {
-  dialogue: Pick<VillageEncounter["briefing"], "questions">;
-  update: (patch: typeof dialogue) => void;
+  dialogue: Pick<VillageEncounter["briefing"], "questions" | "supportingCast">;
+  update: (patch: Partial<typeof dialogue>) => void;
   prop?: { closeUp?: boolean; label: string };
   setQuestion?: (index?: number) => void;
 }) {
+  const guests = dialogue.supportingCast ?? [];
+  const editGuest = (index: number, patch: Partial<(typeof guests)[number]>) =>
+    update({
+      supportingCast: guests.map((actor, i) =>
+        i === index ? { ...actor, ...patch } : actor,
+      ),
+    });
   const updateQuestion = (
     index: number,
     patch: Partial<(typeof dialogue.questions)[number]>,
@@ -849,6 +866,115 @@ function ConversationQuestions({
     });
   return (
     <>
+      <details className="mb-2 rounded border p-2" open={guests.length > 0}>
+        <summary className="cursor-pointer font-semibold">
+          Supporting cast ({guests.length}/2)
+        </summary>
+        <p className="text-muted-foreground text-sm">
+          These characters stand beside the speaker during this conversation. The
+          speaker delivers the lines.
+        </p>
+        {guests.map((actor, index) => (
+          <div className="mt-2 grid grid-cols-2 gap-2 border-t pt-2" key={index}>
+            <label className="col-span-2">
+              Character name
+              <input
+                className={field}
+                value={actor.name}
+                onChange={(e) => editGuest(index, { name: e.target.value })}
+              />
+            </label>
+            <label>
+              Appearance
+              <select
+                className={field}
+                value={actor.gender}
+                onChange={(e) =>
+                  editGuest(index, {
+                    gender: e.target.value === "Female" ? "Female" : "Male",
+                  })
+                }
+              >
+                <option>Male</option>
+                <option>Female</option>
+              </select>
+            </label>
+            <label>
+              Clothing
+              <select
+                className={field}
+                value={starterClothingPalettes.findIndex(
+                  ({ clothing: c }) =>
+                    c.top === actor.clothing.top &&
+                    c.trousers === actor.clothing.trousers &&
+                    c.footwear === actor.clothing.footwear,
+                )}
+                onChange={(e) =>
+                  editGuest(index, {
+                    clothing:
+                      starterClothingPalettes[Number(e.target.value)]?.clothing ??
+                      actor.clothing,
+                  })
+                }
+              >
+                <option value="-1" disabled>
+                  Custom
+                </option>
+                {starterClothingPalettes.map(({ name }, i) => (
+                  <option key={name} value={i}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="col-span-2">
+              <ResidentOutfit
+                key={actor.npcPortrait}
+                field={field}
+                portrait={actor.npcPortrait}
+                onChange={(npcPortrait) => editGuest(index, { npcPortrait })}
+              />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                update({
+                  supportingCast:
+                    guests.length === 1
+                      ? undefined
+                      : guests.filter((_, i) => i !== index),
+                })
+              }
+            >
+              Remove character
+            </Button>
+          </div>
+        ))}
+        {guests.length < 2 && (
+          <Button
+            type="button"
+            className="mt-2"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              update({
+                supportingCast: [
+                  ...guests,
+                  {
+                    name: "",
+                    gender: "Female",
+                    clothing: starterClothingPalettes[0].clothing,
+                  },
+                ],
+              })
+            }
+          >
+            Add character
+          </Button>
+        )}
+      </details>
       {dialogue.questions.map((q, i) => (
         <div className="mb-1 rounded border p-2" key={i}>
           <label>
@@ -1030,7 +1156,8 @@ export function PostDialogueEditor({
   };
   const update = (patch: Partial<NonNullable<PostDialogue["ending"]>>) => {
     const hasText = (t: NonNullable<PostDialogue["ending"]>) =>
-      !starter || !!(t.label || t.line || t.questions.length);
+      !starter ||
+      !!(t.label || t.line || t.questions.length || t.supportingCast?.length);
     if (topic)
       change({
         ...scene,
@@ -1229,6 +1356,7 @@ export function PostDialogueEditor({
                   <PostPreview
                     sector={village.sector}
                     focus={anchor}
+                    supportingCast={dialogue?.supportingCast}
                     visit={false}
                     showDetail={false}
                   />

@@ -542,9 +542,12 @@ export const createChaseCamera = (
   let measuredSpeaker: Object3D | undefined;
   let lowSpeaker: { height: number; length: number } | undefined;
   let speakerAspect = 0;
+  let groupSize = 0;
+  let groupYaw = 0;
   let distantShot = false;
   let propTilt = 0;
-  const face = new Vector3(),
+  const pivot = new Vector3(),
+    face = new Vector3(),
     eye = new Vector3(),
     aim = new Vector3();
   const dialogueSightline = new Line3(eye, face);
@@ -657,7 +660,9 @@ export const createChaseCamera = (
     // actor looking just beside the lens in that case, using the settled shot
     // rather than chasing the moving camera during the cut.
     speakerFacing: (x: number, z: number, yaw: number) => {
-      if (speakerYaw === undefined || face.x !== x || face.z !== z) return yaw;
+      if (speakerYaw === undefined) return yaw;
+      if (groupSize && pivot.x === x && pivot.z === z) return groupYaw;
+      if (face.x !== x || face.z !== z) return yaw;
       const view = Math.atan2(eye.x - x, eye.z - z);
       const offset =
         MathUtils.euclideanModulo(yaw - view + Math.PI, 2 * Math.PI) - Math.PI;
@@ -852,6 +857,7 @@ export const createChaseCamera = (
       },
       postYaw?: number,
       heldModel?: Object3D,
+      company = 0,
     ) => {
       if (!site?.runIn) crossingStart = undefined;
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
@@ -1101,11 +1107,12 @@ export const createChaseCamera = (
         const yaw = postYaw ?? Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
         // A low creature may sit entirely below a human portrait. Sample its
         // posed mesh on entry so idle animation never rocks the camera.
-        if (heldModel !== measuredSpeaker) {
+        if (heldModel !== measuredSpeaker || company !== groupSize) {
+          groupSize = company;
           measuredSpeaker = heldModel;
           lowSpeaker = undefined;
           speakerYaw = undefined;
-          if (heldModel) {
+          if (heldModel && !company) {
             heldModel.updateWorldMatrix(true, true);
             const { min, max } = new Box3().setFromObject(heldModel, true);
             if (max.y > min.y && max.y < speaker.y + 1.3) {
@@ -1118,27 +1125,61 @@ export const createChaseCamera = (
         }
         // Stacked replies on a phone need the extra lift beneath a low companion.
         if (lowSpeaker) propTilt = aspect < 1 ? 0.17 : 0.14;
-        probe.set(speaker.x, speaker.y + (lowSpeaker?.height ?? 1.34), speaker.z);
-        if (speakerYaw !== yaw || !face.equals(probe) || speakerAspect !== aspect) {
+        // Frame the space between a pair. A third actor balances the opposite side.
+        const offset = company === 1 ? 0.5 : 0;
+        if (company) propTilt = aspect < 1 ? 0.12 : 0.08;
+        probe.set(
+          speaker.x,
+          speaker.y + (company ? 0.98 : (lowSpeaker?.height ?? 1.34)),
+          speaker.z,
+        );
+        if (speakerYaw !== yaw || !pivot.equals(probe) || speakerAspect !== aspect) {
           speakerAspect = aspect;
-          // A long greeting can cover the bottom 60% even on a square map.
-          const range = lowSpeaker
-            ? Math.max(2.4, (1.8 * lowSpeaker.length) / Math.min(aspect, 0.7))
-            : 2.02;
-          const rise = lowSpeaker ? lowSpeaker.height + range * 0.38 : 1.65;
           speakerYaw = yaw;
-          face.copy(probe);
-          eye
-            .setFromCylindricalCoords(range, yaw + (lowSpeaker ? 0.56 : 0.26), rise)
-            .add(speaker);
-          if (cameraLimit && cameraLimit(face, eye, true) < 1) {
-            for (const turn of [-0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22]) {
-              probe.setFromCylindricalCoords(range, yaw + turn, rise).add(speaker);
-              if (cameraLimit(face, probe, true) === 1) {
-                eye.copy(probe);
-                break;
-              }
-            }
+          pivot.copy(probe);
+          const range = company
+            ? Math.max(4.85, (company === 1 ? 3.2 : 4.8) / aspect)
+            : lowSpeaker
+              ? Math.max(2.4, (1.8 * lowSpeaker.length) / Math.min(aspect, 0.7))
+              : 2.02;
+          const rise = company
+            ? 0.9
+            : lowSpeaker
+              ? lowSpeaker.height + range * 0.38
+              : 1.65;
+          const first = company ? 0 : lowSpeaker ? 0.56 : 0.26;
+          // Test both shoulders of a group so a clear view of the speaker alone
+          // cannot leave a guest inside a wall. Only probe when the shot changes.
+          let best = -1;
+          for (const turn of [first, -0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22]) {
+            const angle = yaw + turn;
+            const right = probe.set(Math.cos(angle), 0, -Math.sin(angle));
+            aim.copy(pivot).addScaledVector(right, offset);
+            chest
+              .setFromCylindricalCoords(range, angle, rise)
+              .add(company ? aim : speaker);
+            const clear = !cameraLimit || cameraLimit(pivot, chest, true) === 1;
+            const fits =
+              !company ||
+              !cameraLimit ||
+              (cameraLimit(
+                pivot,
+                shoulder.copy(pivot).addScaledVector(right, 1.5),
+                true,
+              ) === 1 &&
+                (company === 1 ||
+                  cameraLimit(
+                    pivot,
+                    shoulder.copy(pivot).addScaledVector(right, -1.5),
+                    true,
+                  ) === 1));
+            const score = clear ? (fits ? 2 : 1) : 0;
+            if (score <= best) continue;
+            best = score;
+            groupYaw = angle;
+            face.copy(aim);
+            eye.copy(chest);
+            if (clear && fits) break;
           }
         }
       } else if (landmark && site?.closeUp) {

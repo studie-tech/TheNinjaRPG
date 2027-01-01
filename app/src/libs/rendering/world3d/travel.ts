@@ -507,6 +507,16 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const top = wallTop(a, b) ?? launch;
     if (top !== undefined) return { top, launch, duration: 540 };
   };
+  const tileAt = (model: Sector["model"], x: number, z: number) => {
+    const origin = model.container.position;
+    return model.grid.pointToHex(
+      sectorGroundPoint(
+        { x: x - origin.x, z: z - origin.z },
+        model.grid.hexPrototype.width,
+      ),
+      { allowOutside: false },
+    );
+  };
   const actors = createWorldTravelActors({
     sources: options.sources,
     onMovementSound: options.onMovementSound,
@@ -515,18 +525,20 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       pixelsPerMetre(point, upright) * (marker ? 1 : game.modelPixelRatio),
     modelCeiling: () => game.detail.models,
     footContacts: () => game.detail.contacts === "on",
+    solid: (from, to) => solid(from, to) || wallTop(from, to) !== undefined,
+    trailHeight: (sector, x, z) => {
+      const model = sectors.get(sector)?.model;
+      if (!model) return;
+      const tile = tileAt(model, x, z);
+      return tile && worldGroundHeight(tile) + model.container.position.y;
+    },
     trackSurface: (sector, x, y, z) => {
       // Resolve the planted foot, which can be across the bank from the body.
       const model = sectors.get(sector)?.model;
       if (!model) return;
       const origin = model.container.position;
       const local = { x: x - origin.x, z: z - origin.z };
-      const tile = model.grid.pointToHex(
-        sectorGroundPoint(local, model.grid.hexPrototype.width),
-        {
-          allowOutside: false,
-        },
-      );
+      const tile = tileAt(model, x, z);
       if (
         !tile?.spec ||
         Math.abs(worldGroundHeight(tile) + origin.y - y) > 0.002 ||
@@ -1284,8 +1296,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
                     !driving
                       ? work
                       : undefined)),
-              site?.closeUp ? speaker?.yaw : undefined,
+              site?.closeUp && !snapshot.speaker?.company?.length
+                ? speaker?.yaw
+                : undefined,
               snapshot.speaker?.holdAt !== undefined ? speaker?.model?.root : undefined,
+              snapshot.speaker?.company?.length,
             ) || switchedView;
         // Keep the guided player visible through branches without hiding solid trunks.
         chase.camera.userData.guideDepth =
@@ -2252,10 +2267,25 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       sector: number,
       from: { x: number; y: number },
       to: { x: number; y: number },
+      company = 0,
     ) => {
       const a = point(sector, from.x, from.y);
       const b = point(sector, to.x, to.y);
       if (!a || !b) return false;
+      // Check the whole line of feet, including the space occupied by guests.
+      if (company) {
+        // Leave room to turn the group around the post if the camera switches shoulders.
+        for (let i = 0; i < 4; i++) {
+          const angle = (i * Math.PI) / 2;
+          const at = {
+            x: b.x + 1.65 * Math.cos(angle),
+            z: b.z + 1.65 * Math.sin(angle),
+          };
+          if (solid(b, at) || wallTop(b, at) !== undefined) return false;
+        }
+        // The camera is free to orbit the speaker, even if the player is behind a wall.
+        return true;
+      }
       const subject = new Vector3(b.x, b.y + 1, b.z);
       const eye = new Vector3(a.x, a.y + 2, a.z).lerp(subject, -0.45);
       return cameraLimit(subject, eye, true) === 1;

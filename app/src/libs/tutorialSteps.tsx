@@ -69,6 +69,10 @@ export interface TutorialStepConfig {
   sceneLead?: { description: string; action: string };
   /** Figures the sector map shows while the player is on the step. */
   mapScene?: TutorialMapScene;
+  /** Travel on foot to this lesson's destination in World Centric mode. */
+  trail?: string;
+  /** Companions walk behind the player until the next lesson takes over. */
+  companions?: readonly StoryRole[];
   /** A conversation that takes the place of a hosted page in World Centric. */
   worldVisit?: { page: string; cast: readonly StoryRole[]; says?: string };
   /**
@@ -822,7 +826,6 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     worldVisit: {
       page: "/academy",
       cast: ["lemu"],
-      says: "The scout heard those same two yelps on the eastern ridge. The pup’s cornered, and the masked hunter is closing in. This is your last trial. Get between them.",
     },
     wayLead: "A scout just ran into the <b>academy</b>. Someone has seen the pup!",
     description: "The scout found the pup. Take the mission and we’ll go after him.",
@@ -836,6 +839,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "mission-open-travel",
+    companions: ["lemu"],
     chapter: "mission",
     title: "Beyond the walls",
     description:
@@ -849,8 +853,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "mission-travel-to-pup",
+    companions: ["lemu"],
     chapter: "mission",
     title: "The world map",
+    trail: "Find the courier",
     description:
       "I've marked the ridge on the <b>Global</b> map, which opens turned towards it. Trips take a moment: watch the timer while you travel. I'm right behind you.",
     action: "Open the Global map, tap the marked sector, then confirm with Travel.",
@@ -869,6 +875,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "mission-find-pup",
+    companions: ["lemu"],
     chapter: "mission",
     title: "Find the pup",
     description: (
@@ -911,6 +918,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "mission-level-up",
+    companions: ["lemu", "pup"],
     chapter: "mission",
     title: "Level 4",
     description:
@@ -944,8 +952,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   // Chapter 5: Bondkeepers
   {
     id: "bond-travel-wake",
+    companions: ["lemu", "pup"],
     chapter: "bond",
     title: "Bring it home",
+    trail: "Bring the pup to Wake Island",
     wayLead:
       "Look at its collar tag: it's from the Bondkeeper Sanctuary on <b>Wake Island</b>. Open your map, and let's take it home.",
     description:
@@ -964,6 +974,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "bond-open-village",
+    companions: ["lemu", "pup"],
     chapter: "bond",
     title: "Wake Island",
     description:
@@ -976,6 +987,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "bond-sanctuary-building",
+    companions: ["lemu", "pup"],
     chapter: "bond",
     title: "The Bondkeeper Sanctuary",
     description:
@@ -991,7 +1003,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Home at last",
     worldVisit: {
       page: "/pets",
-      cast: ["pup"],
+      cast: ["elder", "pup"],
       says: `I know that tag. ${BONDKEEPER_SIGNAL.description} You understood him! Come here, little one.`,
     },
     speaker: bondkeeperElder,

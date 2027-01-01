@@ -116,7 +116,14 @@ it.each(["mission", "errand"] as const)(
     const line = { line: "Welcome", questions: [] };
     const speaker = type === "mission" ? "watch" : undefined;
     const encounter = {
-      briefing: { ...line, line: "Pick up the parcel", anchor: speaker },
+      briefing: {
+        ...line,
+        line: "Pick up the parcel",
+        anchor: speaker,
+        supportingCast: [
+          { name: "Scout", gender: dutyOfficer.gender, clothing: dutyOfficer.clothing },
+        ],
+      },
       steps: ["pickup", "delivery"].map((id) => ({
         ...line,
         objectiveId: id,
@@ -164,7 +171,9 @@ it.each(["mission", "errand"] as const)(
     const visibleProps = () =>
       frame.cast?.landmarksFor(frame.dialogue?.visit).map((l) => l.kind);
     const present = () =>
-      frame.cast?.withCast([], 1, frame.dialogue?.stops).users.map((u) => u.username);
+      frame.cast
+        ?.withCast([], 1, frame.dialogue?.stops, frame.dialogue?.guests)
+        .users.map((u) => u.username);
     const map = sectorMap(6, 6);
     map.anchors.push({
       key: "watch",
@@ -251,7 +260,9 @@ it.each(["mission", "errand"] as const)(
     });
     expect(visibleProps()).toEqual(["coldLamp"]);
     const assigned = speaker ? ["Saki", "Runner", "Keeper"] : ["Saki", "Runner"];
-    expect(present()).toEqual(assigned);
+    expect(present()).toEqual([...assigned, "Scout"]);
+    expect(frame.dialogue?.guests?.[0]?.npcInteractionType).toBe("AMBIENT");
+    expect(frame.dialogue?.speaker?.company).toHaveLength(1);
     act(() => getDefaultStore().set(missionEncounterAtom, null));
     expect(present()).toEqual(assigned);
     pickup.done = true;

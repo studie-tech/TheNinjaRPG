@@ -1533,6 +1533,15 @@ const PlayerTutorialAssistant: React.FC<
     );
   }
 
+  // The sector waypoint owns navigation. Keep recovery and in-flight trips accessible.
+  if (
+    isWorldCentric &&
+    currentTutorialStep.trail &&
+    pathname === "/travel" &&
+    userData?.status === "AWAKE" &&
+    !dynamicQuestStep
+  )
+    return null;
   const isQuestOverlay = !!dynamicQuestStep;
   // Reserve the first line for the actor even while the map and its cast load.
   const sceneOwnsVoice =

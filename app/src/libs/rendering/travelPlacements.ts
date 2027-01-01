@@ -304,6 +304,8 @@ export type TravelActorsSnapshot = {
     key: string;
     since: number;
     silent: boolean;
+    /** Silent actors sharing the speaker's close-up, in stage order. */
+    company?: readonly string[];
     /** A local conversation pauses only its own speaker at the validated patrol position. */
     holdAt?: number;
     showDetail?: boolean;

@@ -98,6 +98,63 @@ const doubleId = storyPlacementId("double");
 const castOf = (view: Awaited<ReturnType<typeof stage>>) =>
   view.result.current.withCast([]);
 
+it("keeps the elder speaking alongside the pup", async () => {
+  const handoff = TUTORIAL_STEPS.find((step) => step.id === "bond-return-pup");
+  if (!handoff?.worldVisit) throw new Error("Missing handoff");
+  vi.spyOn(storyOffer, "useStoryOffer").mockReturnValue({
+    questId: "sanctuary",
+    isPending: false,
+    claim: { claim: vi.fn(), label: "Claim" },
+  });
+  const view = await stage(
+    {
+      ...handoff,
+      mapScene: {
+        cast: handoff.worldVisit.cast,
+        offers: "answer",
+        says: handoff.worldVisit.says ?? "",
+      },
+    },
+    true,
+  );
+  expect(view.result.current.closeUp).toMatchObject({
+    key: storyActorKey("elder"),
+    silent: false,
+    company: [storyActorKey("pup")],
+  });
+  expect(castOf(view).map((actor) => actor.username)).toEqual([
+    "Bondkeeper elder",
+    "Frightened pup",
+  ]);
+});
+
+it("walks with Lemu and the rescued pup only in the world, without rebuilding the party each frame", () => {
+  const step = TUTORIAL_STEPS.find((s) => s.id === "bond-travel-wake");
+  const users: SectorUser[] = [];
+  const view = renderHook(
+    (world: boolean) =>
+      useStoryScene({
+        step,
+        isWorldCentric: world,
+        sector: map.sector,
+        map,
+        getPosition: () => ({ x: 12, y: 12 }),
+        scenery,
+        getNow: () => now,
+        onCastChange: vi.fn(),
+      }),
+    { initialProps: true },
+  );
+  const party = view.result.current.withCast(users);
+  expect(party.map((u) => [u.userId, u.npcWalk?.follow])).toEqual([
+    ["story-lemu", 0],
+    ["story-pup", 1],
+  ]);
+  expect(view.result.current.withCast(users)).toBe(party);
+  view.rerender(false);
+  expect(view.result.current.withCast(users)).toBe(users);
+});
+
 it("holds the welcome until the player chooses to walk and releases the camera for the route", async () => {
   const view = await stage(
     TUTORIAL_STEPS.find((step) => step.id === "arrival-welcome"),

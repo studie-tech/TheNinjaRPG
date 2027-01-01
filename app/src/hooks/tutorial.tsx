@@ -331,6 +331,17 @@ export const useTutorialStep = () => {
           elementIds: ["tutorial-return-to-sector"],
           requiresGameMenu: false,
         };
+      if (isWorldCentric && pathname === "/travel" && staticStep.trail)
+        return {
+          ...staticStep,
+          title: staticStep.trail,
+          description: "Follow the marker on foot. Your companions will keep up.",
+          action: "Follow the marker on foot.",
+          elementIds: [],
+          elementActions: undefined,
+          autoTravelLabel: undefined,
+          revealId: undefined,
+        };
       if (way) return getWayStep(staticStep, way);
       if (isWorldCentric && staticStep.worldVisit?.page === pathname)
         return {

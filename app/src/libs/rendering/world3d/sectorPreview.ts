@@ -11,7 +11,15 @@ import {
   Vector3,
 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
+import {
+  dialogueGuests,
+  stagePendingProps,
+  villageCast,
+} from "@/libs/quest/villageCast";
+import {
+  type TravelActorsSnapshot,
+  travelActorKey,
+} from "@/libs/rendering/travelPlacements";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   lightOutdoorScene,
@@ -37,9 +45,14 @@ import { brushCells } from "@/libs/sector-map/editing";
 import type { SectorCoordinate } from "@/libs/sector-map/types";
 import { getSectorTileKey, postCells } from "@/libs/sector-map/validation";
 import { storyActorKey } from "@/libs/storyActors";
-import { postResident, type VillagePost } from "@/validators/encounter";
+import {
+  postResident,
+  type VillageEncounter,
+  type VillagePost,
+} from "@/validators/encounter";
 
 export type PostFocus = {
+  supportingCast?: VillageEncounter["briefing"]["supportingCast"];
   anchor: string;
   visit?: boolean;
   pendingProp?: VillagePost["prop"];
@@ -119,9 +132,31 @@ export const createWorldSectorPreview = async (options: {
     const map = focusedPost ? stagePendingProps(data.map, [focusedPost]) : data.map;
     const { actors, visitors, landmarks } = villageCast(map, hall);
     // The map editor needs every post. A rehearsal needs just the selected visitor.
+    let speaker: TravelActorsSnapshot["speaker"];
     if (focusedPost) {
       const guest = visitors.get(focusedPost.anchor);
       if (guest) actors.push(guest);
+      if (!focusedPost.showDetail && focusedPost.supportingCast?.length) {
+        const id = focusedPost.anchor;
+        const key = storyActorKey(id === "officer" ? id : `post:${id}`);
+        const lead = actors.find((a) => travelActorKey(a) === key);
+        if (lead) {
+          const guests =
+            dialogueGuests(
+              data.sector,
+              key,
+              { x: lead.longitude, y: lead.latitude },
+              focusedPost.supportingCast,
+            ) ?? [];
+          actors.push(...guests);
+          speaker = {
+            key,
+            company: guests.map((g) => travelActorKey(g)),
+            since: performance.now(),
+            silent: true,
+          };
+        }
+      }
     } else actors.push(...visitors.values());
     if (!cast && !actors.length && !landmarks.length) return;
     if (!cast) {
@@ -144,6 +179,7 @@ export const createWorldSectorPreview = async (options: {
       game.scene.add(cast.container);
     }
     cast.sync({
+      speaker,
       users: actors,
       landmarks: focusedPost
         ? landmarks.filter(
@@ -292,7 +328,13 @@ export const createWorldSectorPreview = async (options: {
     const center = subject ?? at;
     const small = site?.closeUp;
     const yaw = Math.atan2(at.x - center.x, at.z - center.z);
-    const size = small ? 1.5 * (site.detailScale ?? 1) : subject ? 3 : 8;
+    const size = small
+      ? 1.5 * (site.detailScale ?? 1)
+      : focusedPost?.supportingCast?.length
+        ? 4
+        : subject
+          ? 3
+          : 8;
     camera.zoom = 1;
     game.fit(
       new Box3().setFromCenterAndSize(

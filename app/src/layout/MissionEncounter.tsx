@@ -52,7 +52,11 @@ import {
   selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import { residentGreeting } from "@/libs/quest/residentStory";
-import { stagePendingProps, villageCast } from "@/libs/quest/villageCast";
+import {
+  dialogueGuests,
+  stagePendingProps,
+  villageCast,
+} from "@/libs/quest/villageCast";
 import { dutyOfficer, officerPost } from "@/libs/quest/villageOfficer";
 import {
   type StoryLandmark,
@@ -112,11 +116,22 @@ export function MissionEncounter(props: Props) {
     let lastRevision = -1;
     let last: SectorUser[] | undefined;
     let lastStops: string[] | undefined;
+    let lastGuests: SectorUser[] | undefined;
     let merged = { users: [] as SectorUser[], residents: actors };
     return {
       landmarksFor: (visit?: string) => (visit && visits.get(visit)) || permanent,
-      withCast: (users: SectorUser[], revision: number, stops?: string[]) => {
-        if (last !== users || lastRevision !== revision || lastStops !== stops) {
+      withCast: (
+        users: SectorUser[],
+        revision: number,
+        stops?: string[],
+        guests?: SectorUser[],
+      ) => {
+        if (
+          last !== users ||
+          lastRevision !== revision ||
+          lastStops !== stops ||
+          lastGuests !== guests
+        ) {
           // Presence updates must not invalidate a walking route around stationary residents.
           let residents = merged.residents;
           if (lastStops !== stops) {
@@ -126,9 +141,10 @@ export function MissionEncounter(props: Props) {
                 : actors;
           }
           lastStops = stops;
+          lastGuests = guests;
           lastRevision = revision;
           last = users;
-          merged = { users: [...users, ...residents], residents };
+          merged = { users: [...users, ...residents, ...(guests ?? [])], residents };
         }
         return merged;
       },
@@ -480,6 +496,7 @@ function ResidentTopics({
 /** Only an active conversation or assignment subscribes to movement and quest mutations. */
 function MissionDialogue({
   sector,
+  hall,
   quest,
   progress,
   map,
@@ -818,6 +835,41 @@ function MissionDialogue({
     user?.expedition,
     letter?.id,
   ]);
+  const dialogue = greeting
+    ? (greeting.topic ??
+      greeting.story?.dialogue ??
+      (commission && user && !user.greeting
+        ? {
+            line:
+              user.expedition === "away"
+                ? commission.searching
+                : user.expedition === "returned"
+                  ? commission.returned
+                  : resident?.greeting,
+            questions: [{ prompt: commission.prompt, answer: commission.assignment }],
+          }
+        : undefined))
+    : offer
+      ? {
+          line: resident?.greeting ?? dutyOfficer.greeting,
+          questions: [
+            {
+              prompt: "How does it work?",
+              answer: "One errand at a time. Take the next slip and see it through.",
+            },
+          ],
+        }
+      : briefing
+        ? scene?.briefing
+        : reward
+          ? scene?.handIn
+          : working
+            ? supplies
+              ? undefined
+              : step
+            : undefined;
+  const supportingCast =
+    dialogue && "supportingCast" in dialogue ? dialogue.supportingCast : undefined;
   useLayoutEffect(() => {
     // A temporary resident can receive a hand-in after the work prop has gone.
     const stop =
@@ -834,7 +886,19 @@ function MissionDialogue({
       if (!stop || source(stop) !== source(speaker)) stops.push(speaker);
       else if (briefing) stops[0] = speaker;
     }
+    const guests =
+      talking && !showDetail && speakerKey && (resident || npc)
+        ? dialogueGuests(
+            sector,
+            speakerKey,
+            npc
+              ? { x: npc.longitude, y: npc.latitude }
+              : (anchor ?? { x: hall?.longitude ?? 0, y: hall?.latitude ?? 0 }),
+            supportingCast,
+          )
+        : undefined;
     const dialogue: MissionFrame["dialogue"] = {
+      guests,
       stops,
       visit: returning && stage !== "followUp" ? undefined : stops[0],
       speaker:
@@ -843,6 +907,7 @@ function MissionDialogue({
               key: speakerKey,
               since: performance.now(),
               silent: (!resident && !npc) || !!timer,
+              company: guests?.map((guest) => travelActorKey(guest)),
               showDetail,
               onFramed: pending ? () => setFramed(pending) : undefined,
             }
@@ -870,6 +935,11 @@ function MissionDialogue({
     selectMission,
     quest?.id,
     speakerKey,
+    supportingCast,
+    sector,
+    anchor,
+    hall?.longitude,
+    hall?.latitude,
     npc,
     map,
     scene,
@@ -940,39 +1010,6 @@ function MissionDialogue({
   }
   if (pending) return <ConversationLoader />;
   const other = offer && quest && !scene;
-  const dialogue = greeting
-    ? (greeting.topic ??
-      greeting.story?.dialogue ??
-      (commission && !user.greeting
-        ? {
-            line:
-              user.expedition === "away"
-                ? commission.searching
-                : user.expedition === "returned"
-                  ? commission.returned
-                  : resident?.greeting,
-            questions: [{ prompt: commission.prompt, answer: commission.assignment }],
-          }
-        : undefined))
-    : offer
-      ? {
-          line: resident?.greeting ?? dutyOfficer.greeting,
-          questions: [
-            {
-              prompt: "How does it work?",
-              answer: "One errand at a time. Take the next slip and see it through.",
-            },
-          ],
-        }
-      : briefing
-        ? scene?.briefing
-        : reward
-          ? scene?.handIn
-          : working
-            ? supplies
-              ? undefined
-              : step
-            : undefined;
   const reply =
     questionIndex === undefined ? undefined : dialogue?.questions[questionIndex];
   const line = other
@@ -1350,11 +1387,13 @@ export type MissionFrame = {
       users: SectorUser[],
       revision: number,
       stops?: string[],
+      guests?: SectorUser[],
     ) => { users: SectorUser[]; residents: SectorUser[] };
   };
   dialogue?: {
     visit?: string;
     stops?: string[];
+    guests?: SectorUser[];
     speaker?: TravelActorsSnapshot["speaker"];
     tap: (id: string) => boolean;
   };
