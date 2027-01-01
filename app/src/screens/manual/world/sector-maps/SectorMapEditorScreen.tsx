@@ -312,10 +312,11 @@ function Workspace({
       } else setError(data.message);
       await Promise.all([refresh(), data.success && input.publish && refreshWorld()]);
     },
-    onError: () => {
+    onError: async (_error, input) => {
       setConfirm(undefined);
       setError("Save could not be confirmed. Check History before trying again.");
-      void refresh();
+      // Publication can commit before archiving or logging fails.
+      await Promise.all([refresh(), input.publish && refreshWorld()]);
     },
   });
   const archive = api.worldMap.archiveSectorMap.useMutation({

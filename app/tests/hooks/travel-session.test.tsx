@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import type { PropsWithChildren } from "react";
 import * as client from "@/app/_trpc/client";
 import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
@@ -161,6 +162,7 @@ const setup = (
       wrapper,
     }),
     read,
+    queryClient,
   };
 };
 
@@ -363,6 +365,50 @@ describe("travel session ownership", () => {
       expect(boots()).toHaveLength(crossing === "offline" ? 2 : 1);
     },
   );
+
+  it("refreshes the live window after publishing in a warmed sector", async () => {
+    let name = "Old map";
+    const windows: number[] = [];
+    const windowLayouts = [1, 2].map((center) => ({
+      center,
+      entries: [1, 2].map((sector) => ({ sector, dx: sector - center, dy: 0 })),
+    }));
+    const test = setup(undefined, (path, input) => {
+      if (path !== "worldMap.getPackedSectorWindow") throw Error(path);
+      const { sector: center } = input as { sector: number };
+      windows.push(center);
+      return {
+        center,
+        windowLayouts,
+        sectors: windowLayouts[center - 1]!.entries.map((cell) => ({
+          ...cell,
+          map: packSectorMap(
+            sectorMap(3, 3, undefined, {
+              sector: cell.sector,
+              name: cell.sector === 2 ? name : "Start",
+            }),
+          ),
+        })),
+      };
+    });
+    await ready(test);
+    user = { ...user!, sector: 2 };
+    test.rerender(false);
+    await ready(test);
+    expect(windows).toEqual([1]);
+    expect(test.result.current.currentSectorMap?.name).toBe("Old map");
+    name = "Published";
+    await act(async () => {
+      await test.queryClient.invalidateQueries({
+        queryKey: getQueryKey(testApi.worldMap.getPackedSectorWindow),
+      });
+    });
+    await waitFor(() => expect(test.result.current.currentSectorMap?.name).toBe(name));
+    expect(windows).toEqual([1, 2]);
+    expect(
+      test.result.current.sectorWindow?.stream.read().find((s) => !s.dx)?.map.name,
+    ).toBe(name);
+  });
 
   it("downloads only the new edge and keeps the confirmed ring across previews", async () => {
     user = { ...user!, sector: 500 };

@@ -16,8 +16,14 @@ export function useTravelWindow(sector: number | undefined) {
   });
   const [bootstrap, setBootstrap] = useState<number>();
   const { data } = api.worldMap.getPackedSectorWindow.useQuery(
-    { sector: bootstrap ?? 0 },
-    { enabled: bootstrap !== undefined, gcTime: 30 * MINUTE_S * 1000 },
+    { sector: sector ?? 0 },
+    {
+      // Observe the confirmed sector even when a warmed crossing needs no download.
+      // Publishing invalidates this key while Travel stays mounted behind the editor.
+      enabled: (query) =>
+        sector !== undefined && (bootstrap === sector || query.state.isInvalidated),
+      gcTime: 30 * MINUTE_S * 1000,
+    },
   );
   const boot = useMemo(
     () =>

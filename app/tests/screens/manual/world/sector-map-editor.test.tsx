@@ -96,39 +96,62 @@ it("cancels a move before leaving full window or dismissing the editor dialog", 
   expect(view.queryByText("Editor")).toBeNull();
 });
 
-it("retires personal claims only for the published sector and retains them on a draft save", async () => {
-  setupEditor();
-  const cache = new QueryClient();
-  const claims = (sector: number) => [
-    getQueryKey(testApi.gathering.sources, { sector }, "query"),
-    getQueryKey(testApi.hunting.getTrails, { sector }, "query"),
-  ];
-  for (const key of [...claims(1), ...claims(2)]) cache.setQueryData(key, "old map");
-  Object.assign(client.api, { useUtils: testApi.useUtils });
-  Object.assign(client.api.worldMap, { saveSectorMap: testApi.worldMap.saveSectorMap });
-  let version = 1;
-  const trpc = fakeTrpcClient((path) => {
-    if (path !== "worldMap.saveSectorMap") throw Error(path);
-    return { success: true, message: "Saved", version: ++version, userDelta: {} };
-  });
-  const view = render(
-    <TrpcTestProviders client={trpc} queryClient={cache}>
-      <SectorMapEditorScreen />
-    </TrpcTestProviders>,
-  );
-  fireEvent.change(await view.findByLabelText("Map name"), {
-    target: { value: "Woods" },
-  });
-  fireEvent.click(view.getByText("Save draft"));
-  await view.findByText("Draft v2");
-  for (const key of claims(1)) expect(cache.getQueryData(key)).toBe("old map");
-  fireEvent.click(view.getByText("Publish"));
-  const dialog = await view.findByRole("dialog");
-  fireEvent.click(within(dialog).getByText("Publish"));
-  await waitFor(() =>
-    expect(cache.getMutationCache().getAll()[1]?.state.status).toBe("success"),
-  );
-  for (const key of claims(1)) expect(cache.getQueryData(key)).toBeUndefined();
-  for (const key of claims(2)) expect(cache.getQueryData(key)).toBe("old map");
-  cache.clear();
-});
+it.each(["confirmed", "uncertain"])(
+  "retires claims for the published sector but preserves them on draft saves (%s)",
+  async (outcome) => {
+    setupEditor();
+    const cache = new QueryClient();
+    const claims = (sector: number) => [
+      getQueryKey(testApi.gathering.sources, { sector }, "query"),
+      getQueryKey(testApi.hunting.getTrails, { sector }, "query"),
+    ];
+    for (const key of [...claims(1), ...claims(2)]) cache.setQueryData(key, "old map");
+    Object.assign(client.api, { useUtils: testApi.useUtils });
+    Object.assign(client.api.worldMap, {
+      saveSectorMap: testApi.worldMap.saveSectorMap,
+    });
+    const history = getQueryKey(
+      testApi.worldMap.listSectorMaps,
+      { sector: 1 },
+      "query",
+    );
+    const windowKey = getQueryKey(
+      testApi.worldMap.getPackedSectorWindow,
+      { sector: 1 },
+      "query",
+    );
+    cache.setQueryData(history, []);
+    cache.setQueryData(windowKey, "old map");
+    let version = 1;
+    const trpc = fakeTrpcClient((path) => {
+      if (path !== "worldMap.saveSectorMap") throw Error(path);
+      if (outcome === "uncertain") throw Error("Lost response");
+      return { success: true, message: "Saved", version: ++version, userDelta: {} };
+    });
+    const view = render(
+      <TrpcTestProviders client={trpc} queryClient={cache}>
+        <SectorMapEditorScreen />
+      </TrpcTestProviders>,
+    );
+    fireEvent.change(await view.findByLabelText("Map name"), {
+      target: { value: "Woods" },
+    });
+    fireEvent.click(view.getByText("Save draft"));
+    if (outcome === "confirmed") await view.findByText("Draft v2");
+    else await view.findByText(/Save could not be confirmed/);
+    expect(cache.getQueryState(history)?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(windowKey)?.isInvalidated).toBe(false);
+    for (const key of claims(1)) expect(cache.getQueryData(key)).toBe("old map");
+    cache.setQueryData(history, []);
+    fireEvent.click(view.getByText("Publish"));
+    const dialog = await view.findByRole("dialog");
+    fireEvent.click(within(dialog).getByText("Publish"));
+    await waitFor(() => {
+      for (const key of claims(1)) expect(cache.getQueryData(key)).toBeUndefined();
+    });
+    expect(cache.getQueryState(history)?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(windowKey)?.isInvalidated).toBe(true);
+    for (const key of claims(2)) expect(cache.getQueryData(key)).toBe("old map");
+    cache.clear();
+  },
+);
