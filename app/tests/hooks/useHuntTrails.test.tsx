@@ -16,14 +16,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("allows retry after an empty trail list fails to refresh when cooldown expires", () => {
+it.each(["empty", "partial"])("retries %s trails on cooldown failure", (state) => {
   vi.useFakeTimers();
   mockUserContextValue({ timeDiff: 0 });
   const refetch = vi.fn();
   const data = {
     serverTime: new Date(),
     cooldowns: [new Date(Date.now() + 2400)],
-    trails: [] as LocalHunt[],
+    trails:
+      state === "empty" ? [] : [{ name: "Rust Ferret", session: null } as LocalHunt],
   };
   const query = { data, isError: false, isFetching: false, refetch };
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -44,6 +45,7 @@ it("allows retry after an empty trail list fails to refresh when cooldown expire
     vi.advanceTimersByTime(5000);
   });
   expect(refetch).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.trails).toEqual(data.trails);
   hook.result.current.retry?.();
   expect(refetch).toHaveBeenCalledTimes(2);
   hook.rerender(false);
@@ -52,9 +54,11 @@ it("allows retry after an empty trail list fails to refresh when cooldown expire
   hook.rerender(true);
   expect(hook.result.current.retry).toBeUndefined();
   query.isFetching = false;
-  data.trails.push({ session: null } as LocalHunt);
+  query.isError = false;
+  data.trails.push({ name: "Thornelure", session: null } as LocalHunt);
   hook.rerender(true);
   expect(hook.result.current.retry).toBeUndefined();
+  expect(hook.result.current.trails?.at(-1)?.name).toBe("Thornelure");
 });
 
 it("catches up each sector's cooldown once when revisiting cached trails", async () => {

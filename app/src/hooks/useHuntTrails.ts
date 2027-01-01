@@ -96,9 +96,9 @@ export function useHuntTrails(
   return {
     trails,
     cast: current,
-    // A failed cooldown refresh can retain a successful empty response.
+    // A failed cooldown refresh can leave other trails visible while the renewed one is missing.
     retry:
-      enabled && query.isError && !query.isFetching && !trails?.length
+      enabled && query.isError && !query.isFetching
         ? () => void query.refetch()
         : undefined,
   };

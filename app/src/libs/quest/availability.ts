@@ -83,6 +83,15 @@ export type QuestAvailabilityUser = Pick<
   keyof typeof questAvailabilityUserColumns
 >;
 
+/** Replaying a Special keeps its follow-ups open after the first completion. */
+export const satisfiesQuestPrerequisite = (entry: {
+  completed?: number;
+  questType?: QuestType;
+  previousCompletes?: number;
+}) =>
+  entry.completed === 1 ||
+  (entry.questType === "special" && (entry.previousCompletes ?? 0) > 0);
+
 export const promotionExam = (id: string | undefined) => {
   if (id === CHUNIN_EXAM_QUEST_ID)
     return {
@@ -331,14 +340,12 @@ export const isAvailableUserQuests = (
       periodStartAt: questAndUserQuestInfo.periodStartAt,
     });
 
-  // Consuming another item reopens a Special, but a replay can't revoke an earned follow-up.
   const prerequisiteCheck =
     !questAndUserQuestInfo.prerequisiteQuestId ||
     user.completedQuests?.some(
       (q) =>
         q.questId === questAndUserQuestInfo.prerequisiteQuestId &&
-        (q.completed === 1 ||
-          (q.questType === "special" && (q.previousCompletes ?? 0) > 0)),
+        satisfiesQuestPrerequisite(q),
     );
 
   // Every failed rule is unavailable and contributes its reason

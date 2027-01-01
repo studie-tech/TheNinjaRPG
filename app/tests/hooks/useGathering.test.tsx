@@ -4,6 +4,7 @@ import { act, cleanup, render, renderHook, waitFor } from "@testing-library/reac
 import { getQueryKey } from "@trpc/react-query";
 import type { PropsWithChildren } from "react";
 import * as appClient from "@/app/_trpc/client";
+import { GATHERING_REQUIRED_EXP } from "@/drizzle/constants";
 import { type FieldSite, useFieldSites, useGathering } from "@/hooks/useGathering";
 import { AutomaticLevelUp } from "@/layout/AutomaticLevelUp";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
@@ -172,12 +173,22 @@ it.each(["start", "finish"] as const)(
   },
 );
 
-it.each([{ level: 3 }, { rank: "CHUNIN" }, { villageId: "home" }])(
+it.each([
+  { level: 3 },
+  { rank: "CHUNIN" },
+  { villageId: "home" },
+  { gatheringExperience: GATHERING_REQUIRED_EXP["C RANK"] },
+  { completedQuests: [{ questId: "intro", questType: "story", completed: 1 }] },
+])(
   "refreshes only the observed field when a gatherer's confirmed eligibility changes (%o)",
   async (change) => {
     const data = {
       userId: "miner",
       occupation: "GATHERING",
+      gatheringExperience: 0,
+      completedQuests: [
+        { questId: "intro", questType: "story", completed: 0, previousCompletes: 1 },
+      ],
       level: 1,
       rank: "GENIN",
       villageId: "outlaws",
@@ -206,6 +217,9 @@ it.each([{ level: 3 }, { rank: "CHUNIN" }, { villageId: "home" }])(
     );
     const field = renderHook(() => useFieldSites(301, true), { wrapper });
     const view = render(<AutomaticLevelUp />, { wrapper });
+    data.gatheringExperience = GATHERING_REQUIRED_EXP["C RANK"] - 1;
+    data.completedQuests = [...data.completedQuests];
+    view.rerender(<AutomaticLevelUp />);
     expect(reads).toEqual([]);
     Object.assign(data, change);
     view.rerender(<AutomaticLevelUp />);

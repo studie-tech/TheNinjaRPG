@@ -4,7 +4,10 @@ import { sendGTMEvent } from "@next/third-parties/google";
 import { GraduationCap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
-import { useFieldSiteEligibility } from "@/hooks/useFieldSiteCache";
+import {
+  selectFieldSiteEligibility,
+  useFieldSiteEligibility,
+} from "@/hooks/useFieldSiteCache";
 import { levelUpBlock } from "@/libs/profile";
 import { showMutationToast, showRetryToast } from "@/libs/toast";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
@@ -14,13 +17,11 @@ export function AutomaticLevelUp() {
   const { data, userId, isSignedIn } = useUserDataSelector((user) => ({
     userId: user.userId,
     level: user.level,
-    rank: user.rank,
-    villageId: user.villageId,
-    gathers: user.occupation === "GATHERING",
+    fieldEligibility: selectFieldSiteEligibility(user),
     eligible: user.status !== "BATTLE" && !levelUpBlock(user),
   }));
   const current = isSignedIn && data && data.userId === userId ? data : undefined;
-  useFieldSiteEligibility(current?.gathers ? current : undefined);
+  useFieldSiteEligibility(current?.fieldEligibility);
   if (!current?.eligible) return null;
   return (
     <ApplyLevels key={`${current.userId}-${current.level}`} userId={current.userId} />
