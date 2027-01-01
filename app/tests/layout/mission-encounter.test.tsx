@@ -527,10 +527,10 @@ it.each(["mission", "errand"] as const)(
     const openPrompt = (button: HTMLElement) => {
       expect(button.id).toBe(`tutorial-mission-route-${quest.id}`);
       const store = getDefaultStore();
-      store.set(missionFocusAtom, "farm");
+      store.set(missionFocusAtom, { questId: "farm" });
       const selections: (string | undefined)[] = [];
       const unsubscribe = store.sub(missionEncounterAtom, () => {
-        selections.push(store.get(missionFocusAtom));
+        selections.push(store.get(missionFocusAtom)?.questId);
       });
       fireEvent.click(button);
       unsubscribe();
@@ -1122,7 +1122,7 @@ it.each([
     });
     mockUserContextValue({ data: user });
     const store = getDefaultStore();
-    store.set(missionFocusAtom, "other");
+    store.set(missionFocusAtom, { questId: "other" });
     const frame: MissionFrame = {};
     const walk = vi.fn();
     const map = sectorMap(6, 6);
@@ -1187,7 +1187,7 @@ it.each([
       errands >= 3 ? "note" : "work",
     );
     expect(store.get(missionEncounterAtom)).toBeNull();
-    expect(store.get(missionFocusAtom)).toBe("other");
+    expect(store.get(missionFocusAtom)?.questId).toBe("other");
     expect(interact).not.toHaveBeenCalled();
     expect(walk).not.toHaveBeenCalled();
   },

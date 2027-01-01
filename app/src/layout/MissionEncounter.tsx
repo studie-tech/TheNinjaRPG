@@ -756,7 +756,7 @@ function MissionDialogue({
       }
       if (
         input.action === "finish" &&
-        store.get(missionFocusAtom) === input.questId &&
+        store.get(missionFocusAtom)?.questId === input.questId &&
         store.get(missionEncounterAtom) === "interact"
       ) {
         const next = input.nextObjectiveId && objectiveAt(input.nextObjectiveId);
@@ -890,7 +890,10 @@ function MissionDialogue({
   }, [stage, arrived, !!step, busy, returning, setStage, moving]);
   useEffect(() => {
     if (!stage || busy || idle) return;
-    if (scene && quest) focus(quest.id);
+    if (scene && quest)
+      focus((current) =>
+        current?.questId === quest.id ? current : { questId: quest.id },
+      );
     if (offer && scene) setStage("briefing");
     else if (
       (!offer && !scene) ||

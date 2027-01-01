@@ -12,7 +12,8 @@ export const isVillageAssignment = (
   !!getVillageEncounter(quest, user);
 
 /** A lesson and a board assignment can be active together. Keep the chosen route across a battle. */
-export const missionFocusAtom = atom<string | undefined>(undefined);
+export type MissionFocus = { questId: string; objectiveId?: string };
+export const missionFocusAtom = atom<MissionFocus | undefined>(undefined);
 
 /** A visit never selects, advances or abandons a route. A daily can reuse a history row. */
 export type ResidentVisit = {
@@ -66,8 +67,9 @@ export const selectMissionAtom = atom(
     set,
     questId: string | undefined,
     stage: "offer" | "briefing" | "resume" | "walking" | null = null,
+    objectiveId?: string,
   ) => {
-    set(missionFocusAtom, questId);
+    set(missionFocusAtom, questId ? { questId, objectiveId } : undefined);
     set(missionEncounterAtom, stage);
   },
 );

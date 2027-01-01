@@ -100,7 +100,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const focus = useSetAtom(selectMissionAtom);
   const world = useActiveLayout() === "sector";
   const onTravel = () => {
-    if (fieldWalk) focus(tracker.id);
+    if (fieldWalk) focus(tracker.id, null, objective.id);
     else if (userData?.liveStop) focus(props.tracker.id, onFoot ? "resume" : null);
     leaveDialog?.();
   };

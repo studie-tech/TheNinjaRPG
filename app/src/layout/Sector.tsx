@@ -291,7 +291,8 @@ const Sector = (props: SectorProps) => {
   const dialogueActive = useAtomValue(mapDialogueActiveAtom);
   const openVisit = useSetAtom(missionEncounterAtom);
   const selectMission = useSetAtom(selectMissionAtom);
-  const focusId = useAtomValue(missionFocusAtom);
+  const focus = useAtomValue(missionFocusAtom);
+  const focusId = focus?.questId;
   const missionFrame = useRef<MissionFrame>({});
   const cameraFocusRef = useRef<TravelSnapshot["cameraFocus"]>(null);
   const storySpeakerRef =
@@ -3539,11 +3540,11 @@ const Sector = (props: SectorProps) => {
             userQuests,
             questData,
             data?.overworldAis,
-            focusId,
+            focus,
             onPendingPickup,
           )
         : undefined,
-    [showFieldRoute, mapObjectives, userQuests, questData, data?.overworldAis, focusId],
+    [showFieldRoute, mapObjectives, userQuests, questData, data?.overworldAis, focus],
   );
   const {
     route,

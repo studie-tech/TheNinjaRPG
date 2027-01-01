@@ -2,6 +2,7 @@ import type { UserQuest } from "@/drizzle/schema";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import type { MapAnchor } from "@/libs/mapAnchors";
 import { activeFieldJourney, fieldDestination } from "@/libs/objectives";
+import type { MissionFocus } from "@/libs/quest/missionEncounter";
 import { stageResident, waitingSpots } from "@/libs/quest/villageCast";
 import { travelActorKey } from "@/libs/rendering/travelPlacements";
 import { sameTravelCell, type TravelCell } from "@/libs/sector-map/footing";
@@ -19,12 +20,17 @@ export function fieldRoute(
   attempts: readonly UserQuest[],
   trackers: readonly QuestTrackerType[],
   npcs: readonly SectorUser[] = [],
-  focus?: string,
+  focus?: MissionFocus,
   onPendingPickup?: (key: string, pickup: TravelCell) => void,
 ) {
-  for (const goal of goals) {
+  // Independent objectives can share a sector. Prefer the selected walk while it is playable.
+  const selected = focus?.objectiveId
+    ? goals.find((g) => g.questId === focus.questId && g.id === focus.objectiveId)
+    : undefined;
+  const ordered = selected ? [selected, ...goals.filter((g) => g !== selected)] : goals;
+  for (const goal of ordered) {
     const { questId } = goal;
-    if (!goal.journey || (focus && questId !== focus)) continue;
+    if (!goal.journey || (focus && questId !== focus.questId)) continue;
     const history = attempts.find(
       (a) => a.questId === questId && !a.endAt && !a.completed,
     );

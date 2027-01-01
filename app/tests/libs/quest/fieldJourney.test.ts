@@ -50,7 +50,7 @@ const routeFor = (
     user.userQuests,
     [tracker],
     [],
-    focus,
+    focus ? { questId: focus } : undefined,
   );
 };
 

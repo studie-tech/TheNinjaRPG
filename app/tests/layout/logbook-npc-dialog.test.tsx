@@ -25,7 +25,13 @@ import * as Modal from "@/layout/Modal";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { getActiveObjectives } from "@/libs/quest";
+import { fieldRoute } from "@/libs/quest/fieldJourney";
+import {
+  missionEncounterAtom,
+  missionFocusAtom,
+  selectMissionAtom,
+} from "@/libs/quest/missionEncounter";
 import {
   STARTER_QUEST_OBJECTIVES,
   TUTORIAL_CAPTURE_SECTOR,
@@ -35,6 +41,7 @@ import * as tutorialSteps from "@/libs/tutorialSteps";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import { DAY_S } from "@/utils/time";
+import { ObjectiveTracker } from "@/validators/objectives";
 import {
   activeDutyUser,
   coldTrailUser,
@@ -44,6 +51,7 @@ import {
   trackerUser,
 } from "../setup/quest";
 import { testRouter } from "../setup/router";
+import { sectorMap } from "../setup/sectorMap";
 import { mockUserContextValue } from "../setup/userContext";
 
 // Assistant suites replace the lesson definitions, and Bun shares module mocks.
@@ -103,7 +111,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  getDefaultStore().set(missionEncounterAtom, null);
+  getDefaultStore().set(selectMissionAtom, undefined);
   vi.restoreAllMocks();
   mock.module("@/libs/tutorialSteps", () => previousSteps);
 });
@@ -1303,6 +1311,46 @@ describe("quest update travel", () => {
     );
     return { entry, quest, user, store: getDefaultStore() };
   };
+
+  it("follows the selected independent walk until completion or a mission switch", () => {
+    const stops = ["bridge", "gate"].map((id, index) => ({
+      id,
+      task: "move_to_location",
+      sector: 1,
+      longitude: 2 + index,
+      latitude: 3,
+      journey: { label: `Reach the ${id}` },
+    }));
+    const { user, entry, store } = letterEntry(
+      "sector",
+      trackerQuest("patrol", stops, "story"),
+    );
+    const tracker = user.questData![0]!;
+    tracker.goals = stops.map(({ id }) => ObjectiveTracker.parse({ id }));
+    const walk = () =>
+      fieldRoute(
+        sectorMap(7, 7),
+        getActiveObjectives(user, "map"),
+        user.userQuests,
+        [tracker],
+        [],
+        store.get(missionFocusAtom),
+      );
+    render(
+      <RouterContext.Provider value={testRouter("walk") as never}>
+        {entry()}
+      </RouterContext.Provider>,
+    );
+    expect(walk()?.objectiveId).toBe("bridge");
+    const links = screen.getAllByRole("link", { name: "Show walking route" });
+    fireEvent.click(links[1]!);
+    expect(walk()?.objectiveId).toBe("gate");
+    tracker.goals[1]!.done = true;
+    expect(walk()?.objectiveId).toBe("bridge");
+    store.set(selectMissionAtom, "another");
+    expect(store.get(missionFocusAtom)?.objectiveId).toBeUndefined();
+    expect(walk()).toBeUndefined();
+  });
 
   it("offers travel to a dialogue pickup even at the matching tile in another sector", () => {
     const quest = trackerQuest(
