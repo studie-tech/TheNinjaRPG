@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
 import { createHash } from "node:crypto";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderView,
+  waitFor,
+} from "@testing-library/react";
+import { getMutationKey } from "@trpc/react-query";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
 import { type ReactNode, useMemo } from "react";
@@ -110,7 +118,6 @@ const state = {
   replace: vi.fn(),
   updateUser: vi.fn(async (_patch: unknown) => {}),
   updateStep: vi.fn(),
-  isSavingStep: false,
   saveStep: vi.fn(async (_input: { step: number }) => ({ success: true })),
   disable: vi.fn(async () => ({ success: true, message: "Saved" })),
   sceneAssets: vi.fn(),
@@ -183,7 +190,6 @@ beforeEach(() => {
     state.setRightSideBarOpen,
   ])
     fn.mockClear();
-  state.isSavingStep = false;
   state.pathname = "/profile";
   state.streaks = undefined;
   spies.push(
@@ -273,6 +279,7 @@ beforeEach(() => {
       },
       updatePreferences: { useMutation: () => ({ mutateAsync: state.disable }) },
       updateTutorialStep: {
+        _def: () => ({ path: ["profile", "updateTutorialStep"] }),
         // The step changes optimistically before the save, as the real mutation does.
         useMutation: (options: {
           onMutate?: (variables: { step: number }) => Promise<unknown>;
@@ -282,7 +289,6 @@ beforeEach(() => {
             await options.onMutate?.(variables);
             return state.saveStep(variables);
           },
-          isPending: state.isSavingStep,
         }),
       },
     },
@@ -334,6 +340,15 @@ afterEach(() => {
   restoreDialogs();
   restoreBrowserGlobals();
 });
+
+const render = (ui: ReactNode) => {
+  const queryClient = new QueryClient();
+  return renderView(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
+};
 
 const assistant = (
   sidebarBreakpoint: number | null = 768,
@@ -793,46 +808,82 @@ describe("step overrides", () => {
     );
   });
 
-  it("continues past a settled level once the assignment skip saves", async () => {
-    const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-assign");
-    const save = deferred<{ success: boolean }>();
-    state.saveStep.mockReturnValueOnce(save.promise);
-    state.profile = makeProfile(index, {
-      level: 3,
-      experience: 0,
-      earnedExperience: 0,
-    });
-    state.pathname = "/profile/experience";
-    const view = render(assistant());
-    await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(1));
-    expect(state.updateUser).toHaveBeenCalledWith({ tutorialStep: index + 1 });
+  it.each(["XP form", "assignment skip"])(
+    "waits for the %s save when the automatic level settles first",
+    async (source) => {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-assign");
+      const save = deferred<{ success: boolean }>();
+      const advance = deferred<{ success: boolean }>();
+      state.saveStep
+        .mockReturnValueOnce(save.promise)
+        .mockReturnValueOnce(advance.promise);
+      Object.assign(client.api.profile.updateTutorialStep, {
+        useMutation: (options: {
+          onMutate?: (input: { step: number }) => Promise<unknown>;
+        }) =>
+          useMutation({
+            ...options,
+            mutationKey: getMutationKey(client.api.profile.updateTutorialStep),
+            mutationFn: async (input: { step: number }) => ({
+              ...(await state.saveStep(input)),
+              userPatch: { tutorialStep: input.step },
+            }),
+          }),
+      });
+      // The form reports its action through a different mutation observer from the dock.
+      const Assignment = () => {
+        const { completeTutorialAction } = tutorial.useTutorialStep();
+        return (
+          <button
+            type="button"
+            onClick={() => void completeTutorialAction("assignStats")}
+          >
+            Assign
+          </button>
+        );
+      };
+      const settled = { level: 3, experience: 0, earnedExperience: 0 };
+      const fromForm = source === "XP form";
+      const form = fromForm ? <Assignment /> : null;
+      const page = () => (
+        <>
+          {form}
+          {assistant()}
+        </>
+      );
+      state.profile = makeProfile(index, fromForm ? {} : settled);
+      state.pathname = "/profile/experience";
+      const view = render(page());
+      if (fromForm) fireEvent.click(view.getByRole("button", { name: "Assign" }));
+      await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(1));
+      expect(state.updateUser).toHaveBeenCalledWith({ tutorialStep: index + 1 });
 
-    // The optimistic profile reaches the level lesson before the server replies.
-    state.isSavingStep = true;
-    state.profile = { ...state.profile, tutorialStep: index + 1 };
-    view.rerender(assistant());
-    await act(async () => {});
-    expect(state.saveStep).toHaveBeenCalledTimes(1);
-    save.resolve({ success: true });
-    await save.promise;
-    state.isSavingStep = false;
-    view.rerender(assistant());
-    await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(2));
-    expect(state.saveStep).toHaveBeenLastCalledWith({
-      step: index + 2,
-      fingerprint: TUTORIAL_STEPS_FINGERPRINT,
-    });
+      // The optimistic profile reaches the level lesson before the server replies.
+      state.profile = makeProfile(index + 1, settled);
+      view.rerender(page());
+      await act(async () => {});
+      expect(state.saveStep).toHaveBeenCalledTimes(1);
+      save.resolve({ success: true });
+      await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(2));
+      expect(state.saveStep).toHaveBeenLastCalledWith({
+        step: index + 2,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
 
-    // A refusal rolls back the optimistic advance without another automatic save.
-    state.isSavingStep = true;
-    state.profile = { ...state.profile, tutorialStep: index + 2 };
-    view.rerender(assistant());
-    state.isSavingStep = false;
-    state.profile = { ...state.profile, tutorialStep: index + 1 };
-    view.rerender(assistant());
-    await act(async () => {});
-    expect(state.saveStep).toHaveBeenCalledTimes(2);
-  });
+      // A refusal rolls back the optimistic advance without another automatic save.
+      state.profile = makeProfile(index + 2, settled);
+      view.rerender(page());
+      await act(async () => {
+        advance.resolve({ success: false });
+        await advance.promise;
+      });
+      expect(state.updateUser).toHaveBeenLastCalledWith({ tutorialStep: index + 1 });
+      state.profile = makeProfile(index + 1, settled);
+      view.rerender(page());
+      await act(async () => {});
+      expect(state.saveStep).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it.each([
     [

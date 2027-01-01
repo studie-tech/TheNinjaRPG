@@ -176,6 +176,7 @@ afterAll(async () => {
 });
 vi.mock("@/hooks/tutorial", () => {
   return {
+    useIsTutorialStepSaving: () => false,
     useTutorialStep: () => ({
       currentStep: testMocks().step,
       stepNumber: testMocks().stepNumber,

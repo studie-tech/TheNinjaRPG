@@ -1,5 +1,7 @@
 "use client";
 
+import { useIsMutating } from "@tanstack/react-query";
+import { getMutationKey } from "@trpc/react-query";
 import { atom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "@/app/_trpc/client";
@@ -594,12 +596,15 @@ export const useTutorialStep = () => {
           }
         : undefined,
     updateTutorialStep,
-    isSavingStep: isPending,
     handleNextStep,
     handleNextStepAsync,
     completeTutorialAction,
   };
 };
+
+/** The XP form and both dock states can publish an optimistic lesson through separate observers. */
+export const useIsTutorialStepSaving = () =>
+  useIsMutating({ mutationKey: getMutationKey(api.profile.updateTutorialStep) }) > 0;
 
 /**
  * Moves the tutorial to the first lesson that still has something to do once the
