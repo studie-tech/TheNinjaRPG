@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
+import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { useMapAssetLibrary } from "@/hooks/useMapAssetLibrary";
 import type { TravelSceneOptions } from "@/libs/rendering/scenes/travel";
@@ -15,23 +17,26 @@ export function useTravelWindow(sector: number | undefined) {
     gcTime: Infinity,
   });
   const [bootstrap, setBootstrap] = useState<number>();
-  const { data } = api.worldMap.getPackedSectorWindow.useQuery(
+  const { data, isStale } = api.worldMap.getPackedSectorWindow.useQuery(
     { sector: sector ?? 0 },
     {
       // Observe the confirmed sector even when a warmed crossing needs no download.
       // Publishing invalidates this key while Travel stays mounted behind the editor.
       enabled: (query) =>
         sector !== undefined && (bootstrap === sector || query.state.isInvalidated),
+      staleTime: Infinity,
       gcTime: 30 * MINUTE_S * 1000,
     },
   );
   const boot = useMemo(
     () =>
-      data && {
-        ...data,
-        sectors: data.sectors.map(unpackSectorEntry),
-      },
-    [data],
+      !isStale && data
+        ? {
+            ...data,
+            sectors: data.sectors.map(unpackSectorEntry),
+          }
+        : undefined,
+    [data, isStale],
   );
   const [stream] = useState(() =>
     createTravelWindow(
@@ -39,10 +44,29 @@ export function useTravelWindow(sector: number | undefined) {
       setBootstrap,
     ),
   );
+  // Publishing outside the visible 3×3 can return a structurally identical
+  // bootstrap. Invalidate the stream's outer maps and cached absences as well.
+  const client = useQueryClient();
+  const [revision, invalidate] = useReducer((current: number) => current + 1, 0);
+  useEffect(() => {
+    if (sector === undefined) return;
+    const cache = client.getQueryCache();
+    const query = cache.find({
+      queryKey: getQueryKey(api.worldMap.getPackedSectorWindow, { sector }, "query"),
+    });
+    return cache.subscribe((event) => {
+      if (
+        event.query === query &&
+        event.type === "updated" &&
+        event.action.type === "invalidate"
+      )
+        invalidate();
+    });
+  }, [client, sector]);
   useEffect(() => stream.disconnect, [stream]);
   useEffect(() => {
-    stream.confirm(sector, boot?.center === sector ? boot : undefined);
-  }, [stream, sector, boot]);
+    stream.confirm(sector, revision, boot?.center === sector ? boot : undefined);
+  }, [stream, sector, revision, boot]);
 
   const currentSectorMap = useSyncExternalStore(
     stream.subscribe,
@@ -67,6 +91,7 @@ function createTravelWindow(
   const layouts = new Map<number, Ring["windowLayouts"][number]["entries"]>();
   const listeners = new Set<() => void>();
   let visible: Boot["sectors"] = [];
+  let revision = 0;
   let confirmed: number | undefined;
   let prediction: { from: number; sector: number } | undefined;
   let center: number | undefined;
@@ -181,7 +206,13 @@ function createTravelWindow(
       };
     },
     onWindowPreview,
-    confirm: (sector: number | undefined, boot?: Boot) => {
+    confirm: (sector: number | undefined, nextRevision: number, boot?: Boot) => {
+      if (revision !== nextRevision) {
+        revision = nextRevision;
+        entries.clear();
+        warming = undefined;
+        center = undefined;
+      }
       if (confirmed !== sector && prediction?.from !== sector) prediction = undefined;
       confirmed = sector;
       if (boot) {

@@ -410,20 +410,21 @@ describe("travel session ownership", () => {
     ).toBe(name);
   });
 
-  it("downloads only the new edge and keeps the confirmed ring across previews", async () => {
+  const setupRing = (
+    onFetch: (center: number, known: number[], needed: number[]) => Promise<void>,
+    mapName = (_sector: number) => "Test Sector",
+  ) => {
     user = { ...user!, sector: 500 };
-    const west = deferred();
-    const requests: [center: number, known: number, needed: number][] = [];
     const entry = (sector: number) => ({
       sector,
-      map: packSectorMap(sectorMap(3, 3, undefined, { sector })),
+      map: packSectorMap(sectorMap(3, 3, undefined, { sector, name: mapName(sector) })),
     });
     const layouts = (center: number) =>
       [center, ...Object.values(getSectorNeighborIds(center))].map((id) => ({
         center: id,
         entries: buildSectorWindowLayout(id),
       }));
-    const test = setup(undefined, async (path, input) => {
+    return setup(undefined, async (path, input) => {
       if (path === "worldMap.getPackedSectorWindow") {
         const { sector: center } = input as { sector: number };
         const windowLayouts = layouts(center);
@@ -439,10 +440,62 @@ describe("travel session ownership", () => {
         windowLayouts.flatMap((w) => w.entries.map((e) => e.sector)),
       );
       const needed = [...ring].filter((id) => !known.includes(id));
+      await onFetch(center, known, needed);
+      return {
+        center,
+        windowLayouts,
+        entries: needed.filter((id) => mapName(id)).map(entry),
+        missingSectors: needed.filter((id) => !mapName(id)),
+      };
+    });
+  };
+
+  it.each(["Old map", ""])(
+    "refreshes an unvisited outer sector after publication (cached: '%s')",
+    async (previous) => {
+      let name: string = previous;
+      const reads: string[] = [];
+      const test = setupRing(
+        async (_center, _known, needed) => {
+          if (needed.includes(502)) reads.push(name);
+        },
+        (sector) => (sector === 502 ? name : "Other"),
+      );
+      await ready(test);
+      await waitFor(() => expect(reads).toEqual([previous]));
+      name = "Published";
+      await act(async () => {
+        await Promise.all([
+          test.queryClient.invalidateQueries({
+            queryKey: getQueryKey(testApi.worldMap.getPackedSectorWindow),
+          }),
+          test.queryClient.resetQueries({
+            queryKey: getQueryKey(testApi.worldMap.getPackedSectorEntries),
+          }),
+        ]);
+      });
+      await waitFor(() => expect(reads).toEqual([previous, "Published"]));
+      for (const sector of [501, 502]) {
+        user = { ...user!, sector };
+        test.rerender();
+        await ready(test);
+        expect(
+          test.result.current.sectorWindow?.stream
+            .read()
+            .find((cell) => cell.sector === 502)?.map.name,
+        ).toBe("Published");
+      }
+      expect(test.result.current.currentSectorMap?.name).toBe("Published");
+    },
+  );
+
+  it("downloads only the new edge and keeps the confirmed ring across previews", async () => {
+    const west = deferred();
+    const requests: [center: number, known: number, needed: number][] = [];
+    const test = setupRing(async (center, known, needed) => {
       requests.push([center, known.length, needed.length]);
       if (center === 499) await west.promise;
       if (center >= 600) throw new Error("offline");
-      return { center, windowLayouts, entries: needed.map(entry), missingSectors: [] };
     });
     await ready(test);
     const stream = test.result.current.sectorWindow!.stream;

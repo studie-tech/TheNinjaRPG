@@ -121,7 +121,13 @@ it.each(["confirmed", "uncertain"])(
       "query",
     );
     cache.setQueryData(history, []);
+    const ringKey = getQueryKey(
+      testApi.worldMap.getPackedSectorEntries,
+      { center: 1, known: [1] },
+      "query",
+    );
     cache.setQueryData(windowKey, "old map");
+    cache.setQueryData(ringKey, "old ring");
     let version = 1;
     const trpc = fakeTrpcClient((path) => {
       if (path !== "worldMap.saveSectorMap") throw Error(path);
@@ -141,6 +147,7 @@ it.each(["confirmed", "uncertain"])(
     else await view.findByText(/Save could not be confirmed/);
     expect(cache.getQueryState(history)?.isInvalidated).toBe(true);
     expect(cache.getQueryState(windowKey)?.isInvalidated).toBe(false);
+    expect(cache.getQueryData(ringKey)).toBe("old ring");
     for (const key of claims(1)) expect(cache.getQueryData(key)).toBe("old map");
     cache.setQueryData(history, []);
     fireEvent.click(view.getByText("Publish"));
@@ -151,6 +158,7 @@ it.each(["confirmed", "uncertain"])(
     });
     expect(cache.getQueryState(history)?.isInvalidated).toBe(true);
     expect(cache.getQueryState(windowKey)?.isInvalidated).toBe(true);
+    expect(cache.getQueryData(ringKey)).toBeUndefined();
     for (const key of claims(2)) expect(cache.getQueryData(key)).toBe("old map");
     cache.clear();
   },

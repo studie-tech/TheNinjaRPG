@@ -292,7 +292,8 @@ function Workspace({
       utils.travel.getSectorVillage.invalidate({ sector }),
       utils.travel.getVillageInSector.invalidate({ sector, isOutlaw: false }),
       utils.worldMap.getPackedSectorWindow.invalidate(),
-      utils.worldMap.getPackedSectorEntries.invalidate(),
+      // Never reuse a warm-up still in flight against the previous publication.
+      utils.worldMap.getPackedSectorEntries.reset(),
       utils.worldMap.encounterPosts.invalidate(),
       // Field claims include the published map ID, even when their tiles stay put.
       utils.gathering.sources.reset({ sector }),
