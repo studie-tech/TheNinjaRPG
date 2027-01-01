@@ -400,6 +400,7 @@ describeWithDatabase("personal gathering", () => {
     expect(await db.query.userItem.findMany()).toEqual([]);
     const again = await caller.gathering.work({ ...site, action: "start" });
     if (!again.success || !again.timer) throw Error(again.message);
+    expect(again.resumedTimerOnly).toBe(true);
     expect(again.timer.deadline - again.timer.start).toBe(12000);
   });
   it.each(["ASLEEP", "HOSPITALIZED"] as const)(
@@ -496,6 +497,12 @@ describeWithDatabase("personal gathering", () => {
     });
     expect((await db.query.userData.findFirst())?.status).toBe("AWAKE");
     expect((await caller.gathering.sources({ sector }))[0]?.timer).toBeUndefined();
+    await update(true);
+    expect(await caller.gathering.work({ ...finish, action: "start" })).toMatchObject({
+      success: true,
+      actionNotice: AUTO_WAKE_MESSAGE,
+      resumedTimerOnly: false,
+    });
   });
 
   it("wakes once on a contested collection and once on the next generation of that receipt", async () => {
@@ -595,6 +602,7 @@ describeWithDatabase("personal gathering", () => {
 
   it("projects confirmed work and cancellations with the same receipt and prior job count", async () => {
     const { db, caller, start, timer, finish } = await setup();
+    expect(start.resumedTimerOnly).toBe(false);
     const [active] = await db.query.questHistory.findMany();
     if (!active) throw new Error("Missing receipt");
     expect(
@@ -613,6 +621,7 @@ describeWithDatabase("personal gathering", () => {
       .where(eq(userData.userId, userId));
     const retry = await caller.gathering.work({ ...site, action: "start" });
     if (!retry.success || !retry.timer) throw new Error(retry.message);
+    expect(retry.resumedTimerOnly).toBe(false);
     expect(retry.reopenedPrerequisite).toBe(false);
     const stopped = await caller.gathering.work({
       ...site,
@@ -950,6 +959,7 @@ describeWithDatabase("personal gathering", () => {
     expect((await caller.gathering.work(finish)).success).toBe(false);
     const retry = await caller.gathering.work({ ...site, action: "start" });
     if (!retry.success || !retry.timer) throw new Error(retry.message);
+    expect(retry.resumedTimerOnly).toBe(true);
     expect(retry.timer.id).not.toBe(timer.id);
     expect((await caller.gathering.work({ ...finish, action: "cancel" })).success).toBe(
       false,

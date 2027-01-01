@@ -54,7 +54,16 @@ afterEach(() => {
 
 const harvest = async (
   action: "start" | "cancel" | "finish",
-  outcome: "paid" | "promoted" | "stale" | "lost" | "early" | "timer" | "reopen",
+  outcome:
+    | "paid"
+    | "promoted"
+    | "stale"
+    | "lost"
+    | "early"
+    | "timer"
+    | "reopen"
+    | "resume"
+    | "staleResume",
   waking = false,
 ) => {
   Object.assign(vi.spyOn(appClient, "api" as never), {
@@ -84,7 +93,7 @@ const harvest = async (
       data.gatheringExperience = GATHERING_REQUIRED_EXP["C RANK"];
       cache.setQueryData(profileKey, { userData: { ...data } });
     }
-    if (outcome === "timer") {
+    if (outcome === "timer" || outcome === "resume") {
       // The receipt stays on the profile even when the timer is cancelled.
       Object.assign(data, {
         userQuests: [contract],
@@ -99,7 +108,7 @@ const harvest = async (
         ],
       });
     }
-    return outcome === "timer" || outcome === "reopen";
+    return outcome === "timer" || outcome === "resume" || outcome === "reopen";
   });
   mockUserContextValue({
     userId: data.userId,
@@ -121,8 +130,15 @@ const harvest = async (
   const late = cache
     .fetchQuery({ queryKey: sitesKey(304), queryFn: () => pending.promise })
     .catch(() => undefined);
+  const starter = { level: data.level, questType: "starter" } as const;
+  cache.setQueryData(getQueryKey(testApi.quests.specificQuests, starter, "query"), []);
+  let listingReads = 0;
   const reads: number[] = [];
   const client = fakeTrpcClient((path, input) => {
+    if (path === "quests.specificQuests") {
+      listingReads++;
+      return [];
+    }
     if (path === "gathering.sources") {
       reads.push((input as { sector: number }).sector);
       return [];
@@ -133,6 +149,7 @@ const harvest = async (
       success: outcome !== "early",
       message: "Ore",
       bonusUnits: 1,
+      resumedTimerOnly: outcome === "resume" || outcome === "staleResume",
       reopenedPrerequisite: outcome === "reopen",
       promotedTo: outcome === "promoted" || outcome === "stale" ? "C RANK" : undefined,
       ...(waking
@@ -153,6 +170,7 @@ const harvest = async (
   const view = render(<AutomaticLevelUp />, { wrapper });
   const { result } = renderHook(
     () => {
+      testApi.quests.specificQuests.useQuery(starter);
       const { data } = testApi.gathering.sources.useQuery({ sector: 301 });
       return useGathering(301, data ?? []);
     },
@@ -188,13 +206,13 @@ const harvest = async (
   }
   // Let the shell observe the reconciled profile after the mutation has settled.
   view.rerender(<AutomaticLevelUp />);
-  return reads;
+  return { reads, listingReads };
 };
 
 it.each(["paid", "lost", "promoted", "stale"] as const)(
   "rechecks the active map once and retires other sectors on a %s harvest receipt",
   async (outcome) => {
-    expect(await harvest("finish", outcome)).toEqual([301]);
+    expect(await harvest("finish", outcome)).toEqual({ reads: [301], listingReads: 1 });
     await waitFor(() => expect(cache.getQueryData(sitesKey(301))).toEqual([]));
     for (const sector of [302, 303, 304])
       expect(cache.getQueryData(sitesKey(sector))).toBeUndefined();
@@ -204,18 +222,32 @@ it.each(["paid", "lost", "promoted", "stale"] as const)(
 it.each(["reopen", "lost"] as const)(
   "refreshes dependent deposits on a repeat start (%s)",
   async (outcome) => {
-    expect(await harvest("start", outcome)).toEqual([301]);
+    expect(await harvest("start", outcome)).toEqual({ reads: [301], listingReads: 1 });
     expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
     expect(cache.getQueryData(sitesKey(304))).toBeUndefined();
+  },
+);
+
+it.each(["resume", "staleResume"] as const)(
+  "keeps the mounted Academy listing only for an applied timer update (%s)",
+  async (outcome) => {
+    expect(await harvest("start", outcome)).toEqual({
+      reads: [],
+      listingReads: outcome === "resume" ? 0 : 1,
+    });
+    expect(cache.getQueryData(sitesKey(301))).toMatchObject([
+      { timer: { id: "timer" } },
+    ]);
   },
 );
 
 it.each(["start", "cancel", "finish"] as const)(
   "retains other sectors after %s without a harvest",
   async (action) => {
-    expect(await harvest(action, action === "finish" ? "early" : "timer")).toEqual(
-      action === "finish" ? [301] : [],
-    );
+    expect(await harvest(action, action === "finish" ? "early" : "timer")).toEqual({
+      reads: action === "finish" ? [301] : [],
+      listingReads: action === "start" ? 1 : 0,
+    });
     expect(cache.getQueryData(sitesKey(302))).toEqual([{ ...site, sector: 302 }]);
     expect(cache.getQueryData(sitesKey(303))).toEqual([]);
     expect(cache.getQueryData(sitesKey(304))).toEqual([site]);
@@ -226,9 +258,10 @@ it.each(["start", "finish"] as const)(
   "shows one wake notice on %s and reconciles the profile only for unknown grants",
   async (action) => {
     const paid = action === "finish";
-    expect(await harvest(action, paid ? "paid" : "timer", true)).toEqual(
-      paid ? [301] : [],
-    );
+    expect(await harvest(action, paid ? "paid" : "timer", true)).toEqual({
+      reads: paid ? [301] : [],
+      listingReads: 1,
+    });
   },
 );
 

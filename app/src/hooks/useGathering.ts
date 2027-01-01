@@ -120,11 +120,18 @@ export const useGathering = (sector: number, sites: Sites) => {
           // A failed or stale profile read cannot confirm the receipt's promotion.
           if (awaitingPromotion && currentGatheringRank() !== promotion)
             await resetFieldSites(utils);
+          return applied;
+        };
+        const profile = reconcileProfile();
+        const reconcileListings = async () => {
+          if (input.action === "cancel") return;
+          if (result?.success && result.resumedTimerOnly && (await profile)) return;
+          await utils.quests.specificQuests.invalidate();
         };
         await Promise.all([
           reconcileSite,
-          reconcileProfile(),
-          input.action !== "cancel" && utils.quests.specificQuests.invalidate(),
+          profile,
+          reconcileListings(),
           ...(paid
             ? [
                 invalidateInventory(),

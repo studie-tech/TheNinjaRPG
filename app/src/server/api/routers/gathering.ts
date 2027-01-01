@@ -75,6 +75,7 @@ type FieldWorkResult =
         prestige?: number;
         promotedTo?: ReturnType<typeof getGatheringRank>;
         reopenedPrerequisite?: boolean;
+        resumedTimerOnly?: boolean;
       });
 
 const changed = "This resource has changed. Check the map and try again.";
@@ -367,6 +368,9 @@ export const gatheringRouter = createTRPCRouter({
           {
             success: true as const,
             message: "Work started",
+            // An open receipt needs no history write. Hydration or waking can still settle training.
+            resumedTimerOnly:
+              !!active && !snapshot.requiresUserRefresh && !readiness.userRecovery,
             // Reopening clears completion for dependent deposits, including in other sectors.
             reopenedPrerequisite:
               history?.completed === 1 &&
