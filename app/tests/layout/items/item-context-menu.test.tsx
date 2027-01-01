@@ -199,17 +199,19 @@ it("equip in a chosen slot calls equip with that slot", () => {
   expect(onEquip).toHaveBeenCalledWith("Healing Salve", "ITEM_2");
 });
 
-it("names the accessory's empty place for a potion whose pouch is full", () => {
+it("offers a potion the five pouch places alone, also while the accessory's is empty", () => {
   const pouch = ([1, 2, 3, 4, 5] as const).map((place) =>
     userItem({ id: `Pill ${place}`, equipped: `ITEM_${place}` }),
   );
   const { onEquip } = renderMenu(salve, { allUserItems: [salve, ...pouch] });
   openMenu("Healing Salve");
-  expect(menuItems()).toContain("Pouch 5 Replaces");
+  expect(menuItems().filter((name) => /Pouch|ccessory/.test(name ?? ""))).toEqual(
+    [1, 2, 3, 4, 5].map((place) => `Pouch ${place} Replaces`),
+  );
   act(() => {
-    fireEvent.click(screen.getByRole("menuitem", { name: "Empty accessory slot" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pouch 5 Replaces" }));
   });
-  expect(onEquip).toHaveBeenCalledWith("Healing Salve", "ITEM_6");
+  expect(onEquip).toHaveBeenCalledWith("Healing Salve", "ITEM_5");
 });
 
 it("offers an accessory its one place, taken or not", () => {

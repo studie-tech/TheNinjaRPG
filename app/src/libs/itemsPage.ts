@@ -210,12 +210,11 @@ export const fittingSlots = (
  * The six ITEM slots as players see them: one is the accessory's, the others are the battle
  * pouch. A worn accessory makes its own slot the accessory place, wherever it lies; without
  * one, keep its place while free, then prefer a free slot with a saved accessory look.
- * Otherwise fill from the back. Six other items leave no accessory place, and all six
- * stay pouch slots while `kept` is null.
+ * Otherwise fill from the back.
  */
 export const itemSlotLayout = (
   carried: SlottedItem[],
-  kept?: ItemSlot | null,
+  kept?: ItemSlot,
   savedAccessories: string[] = [],
 ): ItemSlotLayout => {
   const slots = compatibleEquipSlots("ITEM");
@@ -223,11 +222,9 @@ export const itemSlotLayout = (
   const freeSlots = slots.filter((slot) => !wornIn(slot));
   const accessorySlot =
     slots.find((slot) => wornIn(slot)?.item.itemType === "ACCESSORY") ??
-    (kept === null
-      ? undefined
-      : (freeSlots.find((slot) => slot === kept) ??
-        freeSlots.find((slot) => savedAccessories.includes(slot)) ??
-        freeSlots.at(-1)));
+    freeSlots.find((slot) => slot === kept) ??
+    freeSlots.find((slot) => savedAccessories.includes(slot)) ??
+    freeSlots.at(-1);
   return {
     accessorySlot,
     pouchSlots: slots.filter((slot) => slot !== accessorySlot),
@@ -237,21 +234,16 @@ export const itemSlotLayout = (
 
 /**
  * The slots offered for an item: an accessory goes in the accessory place and other ITEM
- * gear in the pouch. A full pouch can still take the empty accessory place, and an accessory
- * without a place of its own can replace any of the six.
+ * gear in the pouch.
  */
 export const offeredSlots = (
   item: Pick<Item, "slot" | "itemType" | "maxEquips">,
-  { accessorySlot, pouchSlots, freeSlots }: ItemSlotLayout,
+  { accessorySlot, pouchSlots }: ItemSlotLayout,
   equipped: ItemSlot = "NONE",
 ): ItemSlot[] => {
   const fits = fittingSlots(item, equipped);
   if (!isPouchOnly(fits) || !accessorySlot) return fits;
-  if (item.itemType === "ACCESSORY") return [accessorySlot];
-  const isOnlyPlace = freeSlots.length === 1 && freeSlots[0] === accessorySlot;
-  return isOnlyPlace && equipped === "NONE"
-    ? [...pouchSlots, accessorySlot]
-    : pouchSlots;
+  return item.itemType === "ACCESSORY" ? [accessorySlot] : pouchSlots;
 };
 
 /** Whether an item for these slots has to replace something in the pouch, which is picked. */
@@ -263,8 +255,7 @@ export const needsPouchPick = (offered: ItemSlot[], { freeSlots }: ItemSlotLayou
 /**
  * Backpack and worn items that fit `slot`, other than the one already in it: favorites
  * first, then the rest of the backpack rarest and least worn on top, then gear worn in
- * another slot (a move); items the server would refuse come last. The accessory place lists
- * accessories only.
+ * another slot (a move); items the server would refuse come last.
  */
 export const rankSlotCandidates = <T extends UserItemWithRelations>(
   items: T[],
@@ -276,8 +267,7 @@ export const rankSlotCandidates = <T extends UserItemWithRelations>(
     .filter(
       (ui) =>
         ui.equipped !== slot &&
-        offeredSlots(ui.item, itemSlots, ui.equipped).includes(slot) &&
-        (slot !== itemSlots.accessorySlot || ui.item.itemType === "ACCESSORY"),
+        offeredSlots(ui.item, itemSlots, ui.equipped).includes(slot),
     )
     .map((ui) => ({
       userItem: ui,
@@ -400,11 +390,13 @@ export const secondAccessoryReason = <T extends UserItemWithRelations>(
 /**
  * Why the server would refuse another item of this kind beside the gear worn now: one
  * accessory, one item with a bloodline requirement and one armor in the hands. What the
- * item would replace counts too, so that is unequipped first.
+ * item would replace counts too, so that is unequipped first; only a full battle pouch takes
+ * an item in `slot` in trade for the one there.
  */
 export const equipCategoryReason = <T extends UserItemWithRelations>(
   { id, item }: T,
   allItems: T[],
+  slot?: ItemSlot,
 ): string | null =>
   canEquipAdditional(
     item,
@@ -415,6 +407,7 @@ export const equipCategoryReason = <T extends UserItemWithRelations>(
         itemType: ui.item.itemType,
         bloodlineId: ui.item.bloodlineId,
       })),
+    slot,
   );
 
 /** What the layout of the ITEM slots depends on. */
@@ -423,8 +416,8 @@ export type SlottedItem = { equipped: ItemSlot; item: Pick<Item, "itemType"> };
 /** Where the accessory and the battle pouch are among the six ITEM slots. */
 export type ItemSlotLayout = {
   /**
-   * The worn accessory's slot or an empty one for it; none while six other items are worn,
-   * or were when the page last remembered the place.
+   * The worn accessory's slot or an empty one for it; none only if something else is worn
+   * in all six.
    */
   accessorySlot: ItemSlot | undefined;
   /** The other ITEM slots, in the order they are numbered. */

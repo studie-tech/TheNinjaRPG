@@ -1848,34 +1848,26 @@ const sixPills = [1, 2, 3, 4, 5, 6].map(pouchItem);
 const withoutThird = sixPills.map((ui) =>
   ui.id === "Pill 3" ? { ...ui, equipped: "NONE" as const } : ui,
 );
+/** Four potions, whose accessory place is ITEM_4; without the last it would be ITEM_6. */
+const fourPills = [1, 3, 5, 6].map(pouchItem);
 const inThird = (id: string) => (ui: UserItemWithRelations) =>
   ui.id === id ? { ...ui, equipped: "ITEM_3" as const } : ui;
 
-it("keeps the pouch list after unequipping until Auto equip fills it with an accessory", () => {
-  const ring = accessory("Moon Ring");
-  const { rerender } = renderWorkspace({ userItems: [...sixPills, ring] });
+it("turns the place of a sixth pouch item into the accessory's once that comes off", () => {
+  const { rerender } = renderWorkspace({
+    userItems: [...sixPills, accessory("Moon Ring")],
+  });
   openChange("ITEM_3");
   unequipListed();
-  const free = [...withoutThird, ring];
-  rerender({ userItems: free });
-  const list = () => within(slotList("Pouch 3")!);
-  expect(nameOf("ITEM_3")).toBe("Pouch 3 slot, empty");
-  expect(nameOf("ITEM_6")).toBe("Pouch 6: Pill 6");
-  // Both kinds go in the free place, each with the shown slot.
-  for (const name of ["Pill 3", "Moon Ring"]) {
-    act(() => fireEvent.click(list().getByRole("button", { name: `Equip ${name}` })));
-    expect(equipped().at(-1)).toMatchObject({ userItemId: name, slot: "ITEM_3" });
-    answerEquip(false);
-  }
-  rerender({ userItems: free.map(inThird("Pill 3")) });
-  expect(nameOf("ITEM_3")).toBe("Pouch 3: Pill 3");
-  rerender({ userItems: free });
-  expect(slotList("Pouch 3")).not.toBeNull();
-  // Auto equip changes the slot outside the open list.
-  rerender({ userItems: free.map(inThird("Moon Ring")) });
-  expect(nameOf("ITEM_3")).toBe("Accessory: Moon Ring");
-  expect(itemPanel()).toBeNull();
+  rerender({ userItems: [...withoutThird, accessory("Moon Ring")] });
+  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
   expect(nameOf("ITEM_6")).toBe("Pouch 5: Pill 6");
+  // The open list was about the pouch.
+  expect(itemPanel()).toBeNull();
+  openChange("ITEM_3");
+  const list = within(slotList("Accessory")!);
+  expect(list.getByRole("button", { name: "Equip Moon Ring" })).toBeDefined();
+  expect(list.queryByRole("button", { name: "Equip Pill 3" })).toBeNull();
 });
 
 /** The server's answer to the last equip: it goes on, or it refuses. */
@@ -1932,25 +1924,25 @@ it.each(["the plain list", "a list beside a card"])(
   },
 );
 
-it("keeps six pouch places when a potion leaves by its card, for this loadout alone", () => {
+it("keeps the accessory place when a potion leaves by its card, for this loadout alone", () => {
   useRealInspector();
   const { rerender } = renderWorkspace({
-    userItems: sixPills,
+    userItems: fourPills,
     userData: onLoadout("one"),
   });
+  expect(nameOf("ITEM_4")).toBe("Accessory slot, empty");
   rerender({ userData: onLoadout("two") });
-  openChange("ITEM_3");
-  act(() => fireEvent.click(screen.getByRole("button", { name: "Details of Pill 3" })));
-  act(() => prepareCardChange({ userItemId: "Pill 3" })());
-  const left = sixPills.filter((ui) => ui.id !== "Pill 3");
+  openChange("ITEM_6");
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Details of Pill 6" })));
+  act(() => prepareCardChange({ userItemId: "Pill 6" })());
+  const left = fourPills.filter((ui) => ui.id !== "Pill 6");
   rerender({ userItems: left, userData: onLoadout("two") });
-  expect(slotList("Pouch 3")).not.toBeNull();
-  expect(nameOf("ITEM_3")).toBe("Pouch 3 slot, empty");
-  expect(nameOf("ITEM_6")).toBe("Pouch 6: Pill 6");
+  expect(slotList("Pouch 5")).not.toBeNull();
+  expect(nameOf("ITEM_4")).toBe("Accessory slot, empty");
   // Another loadout with the same gear, and this one again.
   for (const loadout of ["one", "two"]) {
     rerender({ userItems: left, userData: onLoadout(loadout) });
-    expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+    expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
   }
 });
 
@@ -1970,25 +1962,25 @@ it("closes the list of an accessory equipped from it once its slot is pouch agai
 
 it("remembers an unequip only for the loadout it was sent in", () => {
   const { rerender } = renderWorkspace({
-    userItems: sixPills,
+    userItems: fourPills,
     userData: onLoadout("one"),
   });
-  openChange("ITEM_3");
+  openChange("ITEM_6");
   act(() => fireEvent.click(screen.getByRole("button", { name: "Unequip" })));
   const accept = prepareGearChange(equip.mock.calls.at(-1)![0]);
   rerender({ userData: onLoadout("two") });
   act(() => accept());
-  rerender({ userItems: withoutThird, userData: onLoadout("two") });
-  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+  rerender({ userItems: fourPills.slice(0, 3), userData: onLoadout("two") });
+  expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
 });
 
-it("remembers nothing when a loose item is sold beside six worn ones", () => {
+it("remembers nothing when a loose item is sold beside worn ones", () => {
   useRealInspector();
-  const { rerender } = renderWorkspace({ userItems: [...sixPills, pill] });
+  const { rerender } = renderWorkspace({ userItems: [...fourPills, pill] });
   act(() => fireEvent.click(card("Chakra Pill")));
   act(() => prepareCardChange({ userItemId: "Chakra Pill" })());
-  rerender({ userItems: withoutThird });
-  expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
+  rerender({ userItems: fourPills.slice(0, 3) });
+  expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
 });
 
 it.each(["shown", "hidden"])(
@@ -2035,20 +2027,17 @@ it.each(["shown", "hidden"])(
   },
 );
 
-it("has an accessory place again once everything is unequipped, down from any number", () => {
-  const { rerender } = renderWorkspace({ userItems: sixPills });
-  for (const left of [5, 4, 3, 2, 1]) {
+it("keeps the accessory place while the pouch is emptied and filled again", () => {
+  const { rerender } = renderWorkspace({ userItems: firstPills(5) });
+  for (const left of [4, 3, 2, 1, 0]) {
     openChange(`ITEM_${left + 1}` as ItemSlot);
     unequipListed();
     rerender({ userItems: firstPills(left) });
     act(() =>
       fireEvent.click(screen.getByRole("button", { name: "Close Change item" })),
     );
+    expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
   }
-  expect(nameOf("ITEM_6")).toBe("Pouch 6 slot, empty");
-  rerender({ userItems: firstPills(0) });
-  expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
-  // And keeps it with the next potion.
   rerender({ userItems: firstPills(1) });
   expect(nameOf("ITEM_6")).toBe("Accessory slot, empty");
 });
@@ -2068,10 +2057,8 @@ it("closes the pouch list on a remote gear change after a refused unequip", () =
 it("keeps the list of a slot an accessory was put in when that comes off again", () => {
   const ring = accessory("Moon Ring");
   const free = [...withoutThird, ring];
-  const { rerender } = renderWorkspace({ userItems: [...sixPills, ring] });
+  const { rerender } = renderWorkspace({ userItems: free });
   openChange("ITEM_3");
-  unequipListed();
-  rerender({ userItems: free });
   act(() => fireEvent.click(screen.getByRole("button", { name: "Equip Moon Ring" })));
   answerEquip();
   rerender({ userItems: free.map(inThird("Moon Ring")) });
@@ -2082,23 +2069,29 @@ it("keeps the list of a slot an accessory was put in when that comes off again",
   expect(nameOf("ITEM_3")).toBe("Accessory slot, empty");
 });
 
-it("keeps a pouch list when its potion is sent to the empty accessory place", () => {
+it("opens the accessory's list for a potion's card instead of sending it there", () => {
   const five = sixPills.filter((ui) => ui.id !== "Pill 3");
   renderWorkspace({ userItems: [...five, pill, accessory("Moon Ring")] });
   openChange("ITEM_2");
   act(() =>
     fireEvent.click(screen.getByRole("button", { name: "Details of Chakra Pill" })),
   );
-  act(() => fireEvent.click(slotOf("ITEM_3")));
-  expect(slotList("Pouch 2")).not.toBeNull();
-  expect(slotOf("ITEM_3").getAttribute("aria-current")).toBe("true");
-  // The listed slot is also a target while the card points elsewhere.
-  act(() => fireEvent.click(slotOf("ITEM_2")));
-  expect(slotList("Pouch 2")).not.toBeNull();
-  expect(slotOf("ITEM_2").getAttribute("aria-current")).toBe("true");
-  // Another pouch place still takes the list along.
+  // Another pouch place takes the list along and is what the potion replaces.
   act(() => fireEvent.click(slotOf("ITEM_4")));
   expect(slotList("Pouch 3")).not.toBeNull();
+  expect(slotOf("ITEM_4").getAttribute("aria-current")).toBe("true");
+  act(() => fireEvent.click(slotOf("ITEM_3")));
+  expect(slotList("Accessory")).not.toBeNull();
+  expect(screen.queryByRole("region", { name: "Inspecting Chakra Pill" })).toBeNull();
+});
+
+it("replaces a potion with E when the pouch is full and never fills the accessory's place", () => {
+  renderWorkspace({ userItems: [...firstPills(5).slice(0, 5), pill] });
+  act(() => card("Chakra Pill").focus());
+  pressKey("e");
+  expect(equipped()).toEqual([
+    { userItemId: "Chakra Pill", expectedEquipped: "NONE", slot: "ITEM_5" },
+  ]);
 });
 
 it("lets the player pick what an accessory replaces among six other items", () => {

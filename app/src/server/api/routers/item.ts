@@ -107,10 +107,10 @@ import {
   calcItemSellingPrice,
   canEquipAdditional,
   canUnlockVariant,
-  compatibleEquipSlots,
   computeAutoEquipAssignments,
   computeLoadoutAssignments,
   countInventoryBucketSlots,
+  defaultEquipSlot,
   findFreeEquipSlot,
   getEffectiveStackSize,
   getHomeStorageBucket,
@@ -4952,6 +4952,7 @@ export const toggleEquipItem = async (
   const previousSlot = useritem.equipped;
   const isHandMove = doEquip && !!slot && isHandSwap(previousSlot, slot);
   const info = useritem.item;
+  const newEquipSlot = slot ?? defaultEquipSlot(info, newUserItems);
 
   // Only check requirements when equipping (not when unequipping)
   if (doEquip && !isHandMove) {
@@ -4989,14 +4990,9 @@ export const toggleEquipItem = async (
         `No more than ${info.maxEquips} instances. Already have ${instancesEquipped} equipped.`,
       );
     }
-    const categoryError = equipCategoryReason(useritem, newUserItems);
+    const categoryError = equipCategoryReason(useritem, newUserItems, newEquipSlot);
     if (categoryError) return errorResponse(categoryError);
   }
-  // Determine equipment slot (first empty slots, then any slot)
-  const newEquipSlot =
-    slot ??
-    findFreeEquipSlot(info.slot, newUserItems) ??
-    compatibleEquipSlots(info.slot).at(-1);
   // We need to have a slot
   if (doEquip && !newEquipSlot) return errorResponse("No slot found");
   // Gated on the gear worn after the swap, so the item it displaces unlocks nothing

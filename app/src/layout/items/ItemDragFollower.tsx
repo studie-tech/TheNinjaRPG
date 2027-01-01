@@ -172,13 +172,10 @@ const dropEffect = (
   if (!place || !dropTargets.includes(place)) return null;
   const worn = userItems.find((ui) => ui.equipped === place);
   if (!worn) {
-    // An accessory makes any ITEM slot its place, and a full pouch takes the empty
-    // accessory place as one more of its own.
+    // An accessory makes any ITEM slot its place.
     if (dragged.item.itemType === "ACCESSORY" && isPouchOnly([place]))
       return "Equip as accessory";
-    return place === itemSlots.accessorySlot
-      ? "Add to pouch"
-      : `Equip ${inSlot(place, itemSlots)}`;
+    return `Equip ${inSlot(place, itemSlots)}`;
   }
   const { name } = applyActiveVariant(worn);
   // A weapon from the other hand trades places instead of sending this one to the bag.

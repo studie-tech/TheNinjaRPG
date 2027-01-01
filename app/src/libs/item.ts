@@ -1,5 +1,6 @@
 import {
   ANBU_ITEMSHOP_DISCOUNT_PERC,
+  BATTLE_POUCH_SIZE,
   CARDS_BASE_SLOTS,
   COOKING_BASE_SLOTS,
   DURABILITY_MAX_DEFAULT,
@@ -626,25 +627,31 @@ export interface EquippedAssignment {
   info: EquipConstraintInfo;
 }
 
-/** Minimal equipped-item shape for category equip limits (bloodline / hand armor / accessory). */
+/** Minimal equipped-item shape for category equip limits (bloodline / hand armor / accessory / pouch). */
 export interface EquippedConstraintState {
   slot: string;
   itemType: string;
   bloodlineId: string | null;
 }
 
+/** Whether an item's own or worn slot is an ITEM slot and it counts toward the battle pouch. */
+const isPouchItem = ({ slot, itemType }: { slot: string; itemType: string }) =>
+  (slot === "ITEM" || slot.startsWith("ITEM_")) && itemType !== "ACCESSORY";
+
 /**
  * Category equip limits shared by loadout application, buyItem auto-equip,
  * autoEquipOptimal planning, and toggleEquipItem: at most one bloodline-gated
- * item, one hand armor, and one accessory. maxEquips is intentionally excluded
- * — callers count that against their own notion of already-equipped instances
- * (assignments built so far vs live equipped rows that may include the
- * candidate when re-slotting). Returns an error message if `candidate` cannot
- * be equipped given `equippedItems`, otherwise null.
+ * item, one hand armor, one accessory and BATTLE_POUCH_SIZE pouch items.
+ * maxEquips is intentionally excluded — callers count that against their own
+ * notion of already-equipped instances (assignments built so far vs live equipped
+ * rows that may include the candidate when re-slotting). A full pouch still takes
+ * an item that replaces the one in `replacedSlot`. Returns an error message if
+ * `candidate` cannot be equipped given `equippedItems`, otherwise null.
  */
 export const canEquipAdditional = (
   candidate: Pick<EquipConstraintInfo, "bloodlineId" | "itemType" | "slot">,
   equippedItems: EquippedConstraintState[],
+  replacedSlot?: ItemSlot,
 ): string | null => {
   if (candidate.itemType === "COSMETIC")
     return "Unlock this appearance with Make Cosmetic, then choose it under Look on the Items page";
@@ -671,6 +678,14 @@ export const canEquipAdditional = (
   if (candidate.itemType === "ACCESSORY") {
     if (equippedItems.some((a) => a.itemType === "ACCESSORY")) {
       return "You can only equip one accessory";
+    }
+  }
+  if (isPouchItem(candidate)) {
+    const pouch = equippedItems.filter(
+      (a) => isPouchItem(a) && a.slot !== replacedSlot,
+    );
+    if (pouch.length >= BATTLE_POUCH_SIZE) {
+      return `Your battle pouch holds ${BATTLE_POUCH_SIZE} items besides an accessory`;
     }
   }
   return null;
@@ -741,6 +756,29 @@ export const findFreeEquipSlot = (
   compatibleEquipSlots(slotType)
     .filter((slot) => !useritems.some((ui) => ui.equipped === slot))
     .at(-1);
+
+/**
+ * The slot an item takes when none is asked for: a free one, else the last compatible one,
+ * whose item it replaces. A full pouch gives up its last item, as the slot still free is the
+ * accessory's.
+ */
+export const defaultEquipSlot = (
+  item: Pick<Item, "slot" | "itemType">,
+  useritems: { equipped: ItemSlot; item: Pick<Item, "itemType"> }[],
+): ItemSlot | undefined => {
+  const pouchSlots = isPouchItem(item)
+    ? compatibleEquipSlots(item.slot).filter((slot) =>
+        useritems.some(
+          (ui) =>
+            ui.equipped === slot && isPouchItem({ slot, itemType: ui.item.itemType }),
+        ),
+      )
+    : [];
+  return pouchSlots.length >= BATTLE_POUCH_SIZE
+    ? pouchSlots.at(-1)
+    : (findFreeEquipSlot(item.slot, useritems) ??
+        compatibleEquipSlots(item.slot).at(-1));
+};
 
 /**
  * Catalog slot and item type for an item-list filter. Equipped positions are

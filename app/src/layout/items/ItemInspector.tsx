@@ -1028,9 +1028,7 @@ export function ItemInspector({
                     ? `${replacing(slot)} ${applyActiveVariant(replaced).name}`
                     : !isPouchItem || isAccessory
                       ? "Empty now"
-                      : slot === itemSlots.accessorySlot
-                        ? "Uses the empty accessory slot"
-                        : `Goes in ${slotName(slot, itemSlots)}`
+                      : `Goes in ${slotName(slot, itemSlots)}`
                 }
                 keyHint={isTarget ? "E" : undefined}
                 isFilled={isTarget && !isUseMain}

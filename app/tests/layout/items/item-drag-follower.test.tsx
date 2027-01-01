@@ -308,7 +308,5 @@ it("says accessory and pouch for a free ITEM slot, whatever its number", () => {
   const ring = itemGear("Ring", "ACCESSORY");
   const bomb = itemGear("Bomb", "CONSUMABLE");
   expect(labelOf(ring, pills, "ITEM_6")).toBe("Equip as accessory");
-  // The pouch is full, so the bomb takes the empty accessory place.
-  expect(labelOf(bomb, pills, "ITEM_6")).toBe("Add to pouch");
   expect(labelOf(bomb, pills.slice(0, 2), "ITEM_3")).toBe("Equip in Pouch 3");
 });

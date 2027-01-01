@@ -1222,7 +1222,7 @@ it("lets an accessory replace one of six other items, as none is free", () => {
   expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "ring", slot: "ITEM_2" });
 });
 
-it("says when a sixth pouch item takes the empty accessory slot", () => {
+it("replaces a pouch item rather than using the empty accessory slot", () => {
   const [potion, ...worn] = bombs([
     "NONE",
     "ITEM_1",
@@ -1231,10 +1231,18 @@ it("says when a sixth pouch item takes the empty accessory slot", () => {
     "ITEM_5",
     "ITEM_6",
   ]);
-  renderInspector({ userItem: potion, allUserItems: [potion!, ...worn] });
-  expect(mainEquip()?.textContent).toMatch(/^Add to pouch.*empty accessory slot/);
+  renderInspector({
+    userItem: potion,
+    allUserItems: [potion!, ...worn],
+    equipSlot: "ITEM_3",
+    onPickSlot: vi.fn(),
+  });
+  expect(screen.getByText(/Your battle pouch is full/).textContent).toContain(
+    "Pick the slot this should replace.",
+  );
+  expect(mainEquip()?.textContent).toMatch(/^Add to pouch.*Replaces/);
   fireEvent.click(mainEquip() as HTMLElement);
-  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "bomb-1", slot: "ITEM_3" });
+  expect(equip.mock.calls[0]?.[0]).toEqual({ userItemId: "bomb-1", slot: "ITEM_6" });
 });
 
 const cardAction = (name: string) =>

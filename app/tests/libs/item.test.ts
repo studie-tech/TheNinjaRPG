@@ -213,6 +213,27 @@ describe("canEquipAdditional", () => {
       ]),
     ).toMatch(/one accessory/);
   });
+  it("holds five pouch items, whatever their type, beside one accessory", () => {
+    const pouch = (
+      ["WEAPON", "ARMOR", "CONSUMABLE", "CONSUMABLE", "WEAPON"] as const
+    ).map((itemType, index) => equipped({ slot: `ITEM_${index + 1}`, itemType }));
+    const ring = equipped({ slot: "ITEM_6", itemType: "ACCESSORY" });
+    const potion = info({ itemType: "CONSUMABLE", slot: "ITEM" });
+    expect(canEquipAdditional(potion, pouch)).toMatch(/holds 5 items/);
+    expect(canEquipAdditional(potion, [...pouch.slice(1), ring])).toBeNull();
+    expect(canEquipAdditional(potion, [...pouch, ring], "ITEM_2")).toBeNull();
+    expect(canEquipAdditional(potion, [...pouch, ring], "ITEM_6")).toMatch(
+      /holds 5 items/,
+    );
+    expect(
+      canEquipAdditional(info({ itemType: "ACCESSORY", slot: "ITEM" }), pouch),
+    ).toBeNull();
+    // Thrown and hand gear have slots of their own.
+    for (const slot of ["THROWN", "HAND"])
+      expect(
+        canEquipAdditional(info({ itemType: "CONSUMABLE", slot }), pouch),
+      ).toBeNull();
+  });
   it("does not enforce maxEquips (callers own that check)", () => {
     // Two already-equipped instances of the same item — still null here.
     expect(
@@ -331,6 +352,59 @@ describe("buildItemLoadoutData", () => {
         { id: "r2", itemId: "i1", equipped: "NONE" },
       ]),
     ).toEqual([{ userItemId: "r1", itemId: "i1", slot: "HEAD" }]);
+  });
+});
+
+describe("battle pouch in loadouts and auto equip", () => {
+  const potions = [1, 2, 3, 4, 5, 6].map((place) =>
+    ui({
+      id: `potion-${place}`,
+      itemId: `p${place}`,
+      name: `Potion ${place}`,
+      itemType: "CONSUMABLE",
+      slotType: "ITEM",
+      cost: 100 - place,
+    }),
+  );
+  const ring = ui({
+    id: "ring",
+    itemId: "ring",
+    itemType: "ACCESSORY",
+    slotType: "ITEM",
+  });
+
+  it("leaves the sixth item of an older loadout out and says so", () => {
+    const out = computeLoadoutAssignments(
+      potions.map(({ itemId }, index) => ({
+        itemId,
+        slot: `ITEM_${index + 1}` as ItemSlot,
+      })),
+      potions,
+      USER,
+      NOW,
+    );
+    expect(out.assignments.map((a) => a.slot)).toEqual([
+      "ITEM_1",
+      "ITEM_2",
+      "ITEM_3",
+      "ITEM_4",
+      "ITEM_5",
+    ]);
+    expect(out.invalidItems).toEqual([
+      "Potion 6: Your battle pouch holds 5 items besides an accessory",
+    ]);
+  });
+
+  it("fills five places and leaves the sixth to a cheaper accessory", () => {
+    const out = computeAutoEquipAssignments([...potions, ring], USER, NOW);
+    expect(out.assignments.map((a) => a.userItemId)).toEqual([
+      "potion-1",
+      "potion-2",
+      "potion-3",
+      "potion-4",
+      "potion-5",
+      "ring",
+    ]);
   });
 });
 
