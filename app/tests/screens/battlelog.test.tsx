@@ -1478,7 +1478,7 @@ it("keeps combat settings inside the expanded stage without changing browser mod
 });
 
 it("expands public fighter cards with recipient-specific next-round effects", async () => {
-  vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
+  const replay = vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
   const entries = makeDuelRecording(true);
   const start = entries[0]!.replay;
   if (start.kind !== "start") throw new Error("Missing recording start");
@@ -1516,9 +1516,8 @@ it("expands public fighter cards with recipient-specific next-round effects", as
   fireEvent.click(view.getByRole("button", { name: "Full window" }));
   const blue = view.getByRole("complementary", { name: "Blue side" });
   const red = view.getByRole("complementary", { name: "Red side" });
+  expect(replay.mock.calls.at(-1)?.[0].dockInset).toBe(184);
   for (const team of [blue, red]) {
-    const bottom = team.parentElement!.style.getPropertyValue("--replay-team-bottom");
-    expect(parseFloat(bottom)).toBeGreaterThanOrEqual(184 + 6 + 28);
     const card = team.querySelector("details")!;
     expect(card.open).toBe(false);
     card.open = true;

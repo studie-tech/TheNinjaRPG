@@ -1128,6 +1128,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     props.action,
     props.userId,
     props.presentationTopInset,
+    props.actionInset,
     bottomInset,
     gameAssets,
     userData,

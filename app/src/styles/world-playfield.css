@@ -809,18 +809,15 @@ body:has([data-world-stage])
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   width: min(21%, 232px);
-  max-height: var(--team-max-height);
+  /* Scroll expanded details before they displace announcements into the controls. */
+  max-height: clamp(
+    44px,
+    100% - var(--team-top) - var(--team-bottom, 0px),
+    var(--team-max-height)
+  );
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-}
-/* Let expanded details scroll before they displace announcements into the replay controls. */
-.replay-window .battle-team {
-  max-height: clamp(
-    44px,
-    100% - var(--team-top) - var(--replay-team-bottom),
-    var(--team-max-height)
-  );
 }
 .battle-allies {
   left: max(env(safe-area-inset-left), 9px);

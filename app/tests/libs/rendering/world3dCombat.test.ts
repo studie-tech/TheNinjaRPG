@@ -1196,6 +1196,8 @@ it("keeps announcements below both team rails as the battlefield layout changes"
   f.advance(250);
   expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(110);
   expect(teams.every((team) => observed.has(team))).toBe(true);
+  for (const team of teams)
+    expect(team.style.getPropertyValue("--team-bottom")).toBe("177px");
   const reads = measure.mock.calls.length;
   f.advance(300);
   expect(measure).toHaveBeenCalledTimes(reads);
@@ -1223,8 +1225,59 @@ it("keeps announcements below both team rails as the battlefield layout changes"
   expect(observed.size).toBe(0);
 });
 
+it("reserves a compact announcement above live actions and optional resource bars", async () => {
+  const f = fixture();
+  const world = document.createElement("div");
+  world.className = "world-battle";
+  const team = document.createElement("aside");
+  team.className = "battle-team";
+  world.append(f.options.mount, team);
+  f.game.canvas.getBoundingClientRect = () => new DOMRect(0, 0, 844, 320);
+  f.state.presentationTopInset = 56;
+  f.state.presentationBottomInset = 121;
+  Object.defineProperty(team, "offsetTop", { value: 6 });
+  // Model the scrollable rail's CSS clamp for an expanded fighter in landscape.
+  const measure = vi.fn(() => {
+    const bottom = parseFloat(team.style.getPropertyValue("--team-bottom")) || 0;
+    return Math.min(176, 320 - 6 - bottom);
+  });
+  Object.defineProperty(team, "offsetHeight", { get: measure });
+  const field = await createWorldCombatScene({ ...f.options, fillViewport: true });
+  f.advance(100);
+  expect(team.offsetHeight).toBe(153);
+  const ribbon = f.options.mount.querySelector<HTMLElement>(
+    "[data-combat-announcement]",
+  )!;
+  Object.defineProperty(ribbon, "offsetHeight", { value: 28 });
+  const next = structuredClone(f.state.battle);
+  next.version++;
+  next.usersState[1]!.curHealth = 0;
+  f.state.battle = next;
+  field.refresh();
+  f.advance(200);
+  expect(ribbon.textContent).toContain("K.O.");
+  expect(parseFloat(ribbon.style.top) + 28).toBeLessThanOrEqual(320 - 121);
+  f.state.presentationBottomInset = 150;
+  field.refresh();
+  f.advance(300);
+  expect(team.offsetHeight).toBe(124);
+  expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(
+    6 + team.offsetHeight + 6,
+  );
+  expect(parseFloat(ribbon.style.top) + 28).toBeLessThanOrEqual(320 - 150);
+  const reads = measure.mock.calls.length;
+  f.advance(400);
+  expect(measure).toHaveBeenCalledTimes(reads);
+  field.dispose();
+});
+
 it("keeps a phone knockout between fighter cards and the guided lesson dock", async () => {
   const f = fixture();
+  const world = document.createElement("div");
+  world.className = "world-battle";
+  const team = document.createElement("aside");
+  team.className = "battle-team";
+  world.append(f.options.mount, team);
   f.game.canvas.getBoundingClientRect = () => new DOMRect(0, 0, 390, 844);
   f.state.presentationTopInset = 66;
   f.state.presentationBottomInset = 137;
@@ -1242,6 +1295,7 @@ it("keeps a phone knockout between fighter cards and the guided lesson dock", as
   });
   try {
     f.advance(100);
+    expect(team.style.getPropertyValue("--team-bottom")).toBe("328.75px");
     // A fighter across the centre collapses the knockout into the edge ribbon.
     const centre = f.game.controls.target;
     f.actor.position.mockReturnValue(centre);

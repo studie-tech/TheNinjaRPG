@@ -438,6 +438,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     // clear the full height of both teams, including expanded fighter details.
     let teams = new Set<HTMLElement>();
     let teamInset = 0,
+      measuredBottom: number | undefined,
       measuredHeader: number | undefined;
     const fitTeams = () => {
       if (!teamObserver) return;
@@ -448,9 +449,16 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           ?.querySelectorAll<HTMLElement>(".battle-team"),
       );
       for (const team of teams) if (!current.has(team)) teamObserver.unobserve(team);
-      teamInset = 0;
+      // Leave one compact announcement and clearance on both sides. Apply both
+      // scroll limits before reading the visible card heights.
+      const bottom = `${(measuredBottom ?? 0) + 40}px`;
       for (const team of current) {
         if (!teams.has(team)) teamObserver.observe(team);
+        if (team.style.getPropertyValue("--team-bottom") !== bottom)
+          team.style.setProperty("--team-bottom", bottom);
+      }
+      teamInset = 0;
+      for (const team of current) {
         const height = team.offsetHeight;
         if (height) teamInset = Math.max(teamInset, team.offsetTop + height + 6);
       }
@@ -970,15 +978,20 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           );
         }
       announcementOccupants.length = occupied;
-      // A taller clock can move the rails without resizing them.
-      if (announcing && measuredHeader !== snapshot.presentationTopInset) {
+      // Both insets start at the canvas bottom. Fit the rails even between
+      // announcements, including when a taller clock moves them without a resize.
+      const bottomInset =
+        Math.max(lessonInset, snapshot.presentationBottomInset ?? 0) || undefined;
+      if (
+        teamObserver &&
+        (measuredHeader !== snapshot.presentationTopInset ||
+          measuredBottom !== bottomInset)
+      ) {
         measuredHeader = snapshot.presentationTopInset;
+        measuredBottom = bottomInset;
         fitTeams();
       }
       const topInset = Math.max(battleTopInset(snapshot), teamInset);
-      // The lesson sits above the action strip. Both insets start at the canvas bottom.
-      const bottomInset =
-        Math.max(lessonInset, snapshot.presentationBottomInset ?? 0) || undefined;
       presentation.animate(
         clock,
         reduced,
