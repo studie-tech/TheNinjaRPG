@@ -15,6 +15,7 @@ export interface ToastOptions {
   description?: React.ReactNode;
   /** Visual intent: "destructive" renders sonner's error style */
   variant?: ToastVariant;
+  icon?: React.ReactNode;
   /** Optional action element or configuration passed straight to sonner */
   action?: React.ReactNode;
   /** Display duration in milliseconds; omitted values use the toaster default. */

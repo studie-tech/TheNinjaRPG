@@ -145,8 +145,9 @@ export const LayoutParticles = () => {
   const pauseWhileScrolling = activeLayout === "pixel";
 
   useEffect(() => {
-    ensureParticleOverlayCanvas(CONFETTI_OVERLAY_ID, CONFETTI_OVERLAY_Z_INDEX);
-  }, []);
+    if (activeLayout !== "sector")
+      ensureParticleOverlayCanvas(CONFETTI_OVERLAY_ID, CONFETTI_OVERLAY_Z_INDEX);
+  }, [activeLayout]);
 
   // Load the engine (once per page, via loadParticles) whenever the overlay becomes
   // eligible; release this component's engine state when it stops being eligible.

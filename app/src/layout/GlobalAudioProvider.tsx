@@ -29,6 +29,7 @@ import {
   savedSfxVolume,
   unlockAudioPlayback,
 } from "@/utils/audio";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { safeLocalStorageSetItem } from "@/utils/storage";
 import { combatThemeHeldAtom } from "@/utils/UserContext";
 
@@ -87,6 +88,7 @@ export const GlobalAudioProvider: React.FC<{
   children: ReactNode;
   userData?: GameSettingsUser | null;
 }> = ({ children, userData }) => {
+  const world = useActiveLayout() === "sector";
   // Mount flag to keep SSR/CSR output in sync
   const [isClient, setIsClient] = useState(false);
   // Bridge calls are asynchronous. Serialising them keeps a music-off deactivation from
@@ -277,8 +279,10 @@ export const GlobalAudioProvider: React.FC<{
   useEffect(() => {
     if (!isClient) return;
     setSfxVolume(savedSfxVolume());
-    void preloadAudioBuffers([...BUTTON_CLICK_SFX_URLS, CONFETTI_SFX_URL]);
-  }, [isClient]);
+    const urls: string[] = [...BUTTON_CLICK_SFX_URLS];
+    if (!world) urls.push(CONFETTI_SFX_URL);
+    void preloadAudioBuffers(urls);
+  }, [isClient, world]);
 
   useEffect(() => {
     if (!isClient || !buttonSfxOn) return;

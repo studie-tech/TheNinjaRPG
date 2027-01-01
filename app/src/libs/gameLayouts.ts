@@ -99,6 +99,11 @@ export const DEFAULT_GAME_LAYOUT: GameLayoutId = "default";
 export const GAME_LAYOUT_ATTRIBUTE = "data-game-layout";
 export const GAME_LAYOUT_FRAME_ATTRIBUTE = "data-game-frame";
 
+/** Read the displayed frame for feedback triggered outside the React layout tree. */
+export const isWorldFrame = () =>
+  typeof document !== "undefined" &&
+  document.documentElement.getAttribute(GAME_LAYOUT_FRAME_ATTRIBUTE) === "sector";
+
 /** Normalize saved preferences to the canonical layout identity. */
 export const toGameLayoutId = (value: unknown): GameLayoutId | undefined =>
   GAME_LAYOUTS.find(

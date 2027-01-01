@@ -13,6 +13,7 @@ import * as lazyParsedHtml from "@/layout/LazyParsedHtml";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import * as audioPreferences from "@/libs/audioPreferences";
 import { BLOODLINE_SWAP_HREF } from "@/libs/bloodline";
+import { GAME_LAYOUT_FRAME_ATTRIBUTE } from "@/libs/gameLayouts";
 import * as particleOverlay from "@/libs/particleOverlay";
 import {
   REWARD_CHOICE_NO_DROPS_MESSAGE,
@@ -412,6 +413,58 @@ describe("showRewardToast", () => {
     expect(markup.match(/Objective complete/g)).toHaveLength(1);
     expect(markup).toContain("You defeated the bandit leader.");
     expect(markup).toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
+  });
+});
+
+describe("World Centric feedback", () => {
+  beforeEach(() => {
+    document.documentElement.setAttribute(GAME_LAYOUT_FRAME_ATTRIBUTE, "sector");
+  });
+  afterEach(() => {
+    document.documentElement.removeAttribute(GAME_LAYOUT_FRAME_ATTRIBUTE);
+  });
+
+  it("uses a compact receipt and leaves out the global dismissal action", () => {
+    actualShowRewardToast(
+      [],
+      PostProcessedRewardSchema.parse({ reward_exp: 500, reward_money: 150 }),
+      "Shrine Steps",
+    );
+    const notice = toastCalls()[0]!;
+    expect(notice.title).toBe("Shrine Steps");
+    expect(notice.action).toBeUndefined();
+    const receipt = renderToStaticMarkup(notice.description as ReactElement);
+    expect(receipt).toContain("+500 XP");
+    expect(receipt).toContain("+150 ryo");
+    expect(particleOverlay.ensureParticleOverlayCanvas).not.toHaveBeenCalled();
+  });
+
+  it("preserves recovery actions, stable ids and explicit reading times", () => {
+    const action = <ToastAction altText="Retry">Retry</ToastAction>;
+    actualShowMutationToast({
+      success: false,
+      message: "Failed to save.",
+      id: "save",
+      duration: 12000,
+      action,
+    });
+    expect(toastCalls()[0]).toMatchObject({
+      variant: "destructive",
+      description: "Failed to save.",
+      id: "save",
+      duration: 12000,
+      action,
+    });
+  });
+
+  it("skips the level-up sound and particle canvas even with effects enabled", async () => {
+    vi.spyOn(audioPreferences, "getAudioPreference").mockReturnValue(true);
+    const play = vi
+      .spyOn(audio, "playPreloadedAudio")
+      .mockResolvedValue(undefined as never);
+    await actualTriggerConfetti({ fanfare: true });
+    expect(play).not.toHaveBeenCalled();
+    expect(particleOverlay.ensureParticleOverlayCanvas).not.toHaveBeenCalled();
   });
 });
 

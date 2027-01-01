@@ -49,6 +49,93 @@ html[data-game-layout="sector"] {
   width: 1.5rem;
   height: 1.5rem;
 }
+/* Keep short receipts at the edge of the HUD. The content alone scrolls so
+   dismiss and recovery actions stay in reach on long quest updates. */
+[data-sonner-toaster].world-notices[data-x-position="right"] {
+  left: auto;
+  right: max(10px, env(safe-area-inset-right));
+  width: min(
+    328px,
+    calc(100vw - 20px - env(safe-area-inset-right) - env(safe-area-inset-left))
+  );
+}
+.world-notices [data-sonner-toast].world-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 12px;
+  width: fit-content;
+  max-width: 100%;
+  left: auto;
+  right: 0;
+  font: 500 1rem/1.4 var(--theme-body-font, sans-serif);
+  touch-action: pan-y;
+  transition-duration: 180ms;
+  &:not([data-mounted="true"]) {
+    transform: translateY(-4px);
+  }
+}
+.world-toast [data-icon] {
+  flex: none;
+  color: #87e5c4;
+}
+.world-toast [data-icon] svg {
+  width: 17px;
+  height: 17px;
+}
+.world-toast[data-type="error"] [data-icon] {
+  color: #ff9f85;
+}
+.world-toast [data-title],
+.world-toast [data-icon] .world-reward-icon {
+  color: #ffda92;
+  font-weight: 700;
+}
+.world-toast [data-content] {
+  min-width: 0;
+  max-height: min(26dvh, 15rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-block: 3px;
+}
+.world-toast [data-title]:empty {
+  display: none;
+}
+.world-toast .reward-values {
+  flex-flow: row wrap;
+  column-gap: 10px;
+}
+.world-toast .reward-values > span {
+  white-space: normal;
+}
+.world-toast [data-content] [data-description] {
+  color: inherit;
+}
+.world-toast > :is(button, a) {
+  min-height: 32px;
+  height: auto;
+  border-radius: 7px;
+  color: #ffda92;
+  border-color: #cfa86f80;
+}
+.world-toast > [data-close-button] {
+  --normal-bg: transparent;
+  --normal-bg-hover: #edc58029;
+  --normal-text: #bfcbdb;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  order: 1;
+  width: 32px;
+  flex: none;
+  color: var(--normal-text);
+}
+.world-toast [data-close-button] svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
 .sector-drawer.world-glass {
   width: min(370px, calc(100vw - 16px));
   max-height: min(84dvh, var(--radix-popover-content-available-height));
