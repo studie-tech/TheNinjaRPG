@@ -4412,7 +4412,10 @@ export const itemRouter = createTRPCRouter({
     .meta({ mcp: { description: "Select an item loadout" } })
     .input(idSchema)
     .output(
-      userDeltaResponseSchema.extend({ equipmentChanges: equipmentChangesSchema }),
+      userDeltaResponseSchema.extend({
+        equipmentChanges: equipmentChangesSchema,
+        removedFromPouch: z.array(z.string()).optional(),
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       // Query
@@ -4755,11 +4758,12 @@ export const selectItemLoadout = async (
       invalidItems.push(`${name} became unavailable`);
     });
 
+  const removedFromPouch = overPouch.map(({ name }) => name);
   const message = [
     "Loadout selected",
-    ...(overPouch.length > 0
+    ...(removedFromPouch.length > 0
       ? [
-          `Removed from this loadout: ${overPouch.map(({ name }) => name).join(", ")}`,
+          `Removed from this loadout: ${removedFromPouch.join(", ")}`,
           `The battle pouch now holds ${BATTLE_POUCH_SIZE} items besides an accessory`,
         ]
       : []),
@@ -4769,6 +4773,8 @@ export const selectItemLoadout = async (
   return {
     success: true,
     message,
+    /** Names of what an older loadout held beyond the battle pouch's size. */
+    removedFromPouch,
     userCacheEligible: pointerUpdate.rowsAffected === 1,
     // Dropped assignments can reflect moved or unavailable rows beyond their equipment slots.
     inventoryCacheEligible: invalidItems.length === 0,

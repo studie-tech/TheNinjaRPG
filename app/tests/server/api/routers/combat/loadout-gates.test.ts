@@ -4,11 +4,13 @@ import type { BattleType } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
+  item,
   itemLoadout,
   jutsu,
   jutsuEquipLimit,
   jutsuLoadout,
   userData,
+  userItem,
   userJutsu,
 } from "@/drizzle/schema";
 import { battleJutsuGateFailure } from "@/libs/jutsuRequirements";
@@ -26,7 +28,9 @@ import {
 import { storedBattle } from "../../../../setup/battles";
 import {
   insertDefaultAiProfile,
+  insertItems,
   insertJutsus,
+  insertUserItems,
   insertUsers,
 } from "../../../../setup/factories";
 import { equipLimitFixture } from "../../../../setup/jutsuEquipLimits";
@@ -117,6 +121,8 @@ describeWithDatabase("combat lobby jutsu gates", () => {
       battle,
       aiProfile,
       itemLoadout,
+      userItem,
+      item,
       userJutsu,
       jutsuLoadout,
       jutsu,
@@ -142,6 +148,42 @@ describeWithDatabase("combat lobby jutsu gates", () => {
     await seedJutsu();
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it("tells the lobby which item an older loadout has no room for", async () => {
+    const db = await getTestDatabase();
+    const potions = ([1, 2, 3, 4, 5, 6] as const).map((place) => ({
+      userItemId: `potion-${place}`,
+      itemId: `potion-${place}`,
+      slot: `ITEM_${place}` as const,
+    }));
+    await insertItems(
+      potions.map(({ itemId }) => ({
+        id: itemId,
+        name: itemId,
+        itemType: "CONSUMABLE",
+      })),
+    );
+    await insertUserItems(
+      potions.map(({ userItemId, itemId }) => ({
+        id: userItemId,
+        itemId,
+        userId: USER,
+      })),
+    );
+    await db
+      .insert(itemLoadout)
+      .values({ id: "six", userId: USER, itemData: potions, hotkeys: {} });
+    await seedLobby();
+    const result = await (await callerFor(combatRouter, USER)).updateCombatLoadout({
+      battleId: BATTLE,
+      itemLoadoutId: "six",
+    });
+    expect(result).toMatchObject({
+      success: true,
+      message:
+        "Loadout selected. Removed from this loadout: potion-6. The battle pouch now holds 5 items besides an accessory",
+    });
+  });
 
   it("skips locked jutsu in the lobby, warns about each and persists the Jutsu page's equipped set", async () => {
     const db = await getTestDatabase();

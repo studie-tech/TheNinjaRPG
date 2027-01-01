@@ -1925,7 +1925,9 @@ export const combatRouter = createTRPCRouter({
           success: true,
           message: [
             ...[itemLoadoutResult, jutsuLoadoutResult]
-              .filter((loadout) => loadout.message.includes("Warnings:"))
+              .filter((loadout) =>
+                /Warnings:|Removed from this loadout:/.test(loadout.message),
+              )
               .map((loadout) => loadout.message),
             ...(invalidatedJutsuIds.length > 0
               ? ["Jutsu with unmet loadout requirements were unequipped"]
