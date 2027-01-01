@@ -32,6 +32,7 @@ export function useHuntTrails(
     timeDiff,
     enabled,
     query.data?.serverTime,
+    sector,
   );
   const trails = enabled ? query.data?.trails : undefined;
   const prepared = trails?.find((h) => h.session?.readyAt);

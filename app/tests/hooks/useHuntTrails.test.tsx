@@ -57,6 +57,62 @@ it("allows retry after an empty trail list fails to refresh when cooldown expire
   expect(hook.result.current.retry).toBeUndefined();
 });
 
+it("catches up each sector's cooldown once when revisiting cached trails", async () => {
+  vi.useFakeTimers();
+  mockUserContextValue({ timeDiff: 0 });
+  Object.assign(vi.spyOn(client, "api" as never), { hunting: testApi.hunting });
+  const cache = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const start = Date.now();
+  const reads: number[] = [];
+  const trpc = fakeTrpcClient((_path, input) => {
+    const { sector } = input as { sector: number };
+    reads.push(sector);
+    const deadline = start + (sector === 330 ? 10_000 : 20_000);
+    const cooling = Date.now() < deadline;
+    return {
+      serverTime: new Date(Date.now()),
+      cooldowns: cooling ? [new Date(deadline)] : [],
+      trails: cooling ? [] : [{ sector }],
+    };
+  });
+  const view = renderHook(
+    (sector: number) => useHuntTrails(sector, true, undefined, vi.fn()),
+    {
+      initialProps: 330,
+      wrapper: ({ children }) => (
+        <TrpcTestProviders client={trpc} queryClient={cache}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    },
+  );
+  const advance = async (ms: number) => {
+    await act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+    // Deliver TanStack's notifications after the transport settles.
+    act(() => vi.advanceTimersByTime(1));
+  };
+  await advance(0);
+  expect(view.result.current.trails).toEqual([]);
+  view.rerender(331);
+  await advance(0);
+  expect(view.result.current.trails).toEqual([]);
+  await advance(21_000);
+  expect(reads).toEqual([330, 331, 331]);
+  expect(view.result.current.trails).toMatchObject([{ sector: 331 }]);
+  view.rerender(330);
+  await advance(1000);
+  expect(view.result.current.trails).toMatchObject([{ sector: 330 }]);
+  view.rerender(331);
+  await advance(60_000);
+  expect(reads).toEqual([330, 331, 331, 330]);
+  view.unmount();
+  cache.clear();
+});
+
 const outcomes = ["confirmed", "lost on map", "lost on board"] as const;
 it.each(outcomes)("updates all sectors on accept and finish (%s)", async (outcome) => {
   mockUserContextValue({ timeDiff: 0 });
