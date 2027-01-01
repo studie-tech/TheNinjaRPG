@@ -157,9 +157,11 @@ export function fieldWalkProximity(
   route: NonNullable<ReturnType<typeof fieldRoute>>,
   x: number,
   y: number,
+  joined: boolean,
 ) {
   const { pickup, destination, journey, logbook } = route;
   if (
+    !joined &&
     pickup &&
     oddQHexDistance(pickup.x, pickup.y, x, y) <= (journey.via?.action ? 1 : 0)
   )

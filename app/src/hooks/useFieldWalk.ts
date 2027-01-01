@@ -17,11 +17,6 @@ export function useFieldWalk(
   openQuest: (id: string) => void,
 ) {
   const userRef = useUserDataRef();
-  const { data: location } = useRequiredUserDataSelector((u) =>
-    route && u.sector === route.sector
-      ? fieldWalkProximity(route, u.longitude, u.latitude)
-      : null,
-  );
   // An optional pickup is local to this attempt. Resume it after opening another screen
   // or reloading, without adding a database write or changing the saved objective graph.
   const key = route?.pickup ? route.key : undefined;
@@ -31,13 +26,17 @@ export function useFieldWalk(
       !!key && (met.has(key) || safeSessionStorageGetItem(`journey:${key}`) === "1"),
     [key, met],
   );
+  const { data: location } = useRequiredUserDataSelector((u) =>
+    route && u.sector === route.sector
+      ? fieldWalkProximity(route, u.longitude, u.latitude, joined)
+      : null,
+  );
   const meet = useCallback(() => {
-    if (!key || joined || location !== "pickup") return;
+    if (!key || location !== "pickup") return;
     safeSessionStorageSetItem(`journey:${key}`, "1");
     setMet((previous) => new Set(previous).add(key));
-  }, [key, location, joined]);
-  const action =
-    !joined && location === "pickup" ? route?.journey.via?.action : undefined;
+  }, [key, location]);
+  const action = location === "pickup" ? route?.journey.via?.action : undefined;
   useEffect(() => {
     if (!action) meet();
   }, [action, meet]);

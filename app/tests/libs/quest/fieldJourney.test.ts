@@ -83,6 +83,22 @@ describe("player-led field journeys", () => {
       routeFor(progress, { ...target, overworldPlacementId: "wanderer" }),
     ).toBeUndefined();
   });
+  it("hands off to the dialogue when the pickup and destination are both in reach", () => {
+    const route = routeFor(progress, {
+      id: "river",
+      task: "dialog",
+      journey: {
+        ...journey,
+        via: { ...journey.via, action: "Meet the scouts" },
+        destination: { sector: 1, longitude: 2, latitude: 3 },
+      },
+    });
+    if (!route) throw new Error("Missing river route");
+    expect(fieldWalkProximity(route, 2, 3, false)).toBe("pickup");
+    expect(fieldWalkProximity(route, 2, 3, true)).toBe("handoff");
+    expect(fieldWalkProximity(route, 2, 2, true)).toBe("handoff");
+    expect(fieldWalkProximity(route, 2, 1, true)).toBeNull();
+  });
   it("marks the actual dialogue destination instead of a prior inherited tile", () => {
     const question = {
       id: "river",
@@ -107,11 +123,11 @@ describe("player-led field journeys", () => {
 it("keeps local actions within reach without widening a movement goal", () => {
   const route = routeFor();
   if (!route) throw new Error("Missing river route");
-  expect(fieldWalkProximity(route, 2, 3)).toBeNull();
+  expect(fieldWalkProximity(route, 2, 3, false)).toBeNull();
   const via = { ...journey.via, action: "Read the tracks" };
-  expect(fieldWalkProximity({ ...route, journey: { ...journey, via } }, 2, 3)).toBe(
-    "pickup",
-  );
-  expect(fieldWalkProximity({ ...route, logbook: true }, 0, 5)).toBe("handoff");
-  expect(fieldWalkProximity(route, 0, 5)).toBeNull();
+  expect(
+    fieldWalkProximity({ ...route, journey: { ...journey, via } }, 2, 3, false),
+  ).toBe("pickup");
+  expect(fieldWalkProximity({ ...route, logbook: true }, 0, 5, false)).toBe("handoff");
+  expect(fieldWalkProximity(route, 0, 5, false)).toBeNull();
 });
