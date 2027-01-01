@@ -583,6 +583,7 @@ describe("training an owned jutsu", () => {
     expect(screen.queryByText(/^Effect 1/)).toBeNull();
     fireEvent.click(toggle());
     expect(screen.getByText(/^Effect 1/)).toBeTruthy();
+    expect(screen.getByText("250 of 1,000 XP")).toBeTruthy();
     expect(screen.queryByText("Needs rank")).toBeNull();
     await waitFor(() => screen.getByText("Evolutions"));
     press("Next jutsu");

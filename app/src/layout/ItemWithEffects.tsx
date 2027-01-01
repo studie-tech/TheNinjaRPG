@@ -441,7 +441,12 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
             <div className="relative block md:hidden md:basis-1/3">{image}</div>
           )}
 
-          <div className="relative flex min-w-0 basis-full flex-col pl-5 md:pl-0">
+          <div
+            className={cn(
+              "relative flex min-w-0 basis-full flex-col",
+              !hideImage && "pl-5 md:pl-0",
+            )}
+          >
             {imageExtra && <div className="flex flex-row">{imageExtra}</div>}
             {showHeader && (
               <div className="flex items-start justify-between gap-2">

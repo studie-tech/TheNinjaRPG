@@ -545,17 +545,6 @@ function AllDetails({
   ) => (names.isPending ? "…" : names.data?.find((row) => row.id === id)?.name);
   const { reached, needed } = getExperience(jutsu, userJutsu, level);
   const rows = [
-    ...(userJutsu
-      ? [
-          {
-            label: "Experience",
-            value:
-              level >= getJutsuMaxLevel(jutsu)
-                ? "Highest level"
-                : `${formatAmount(reached)} of ${formatAmount(needed)} XP`,
-          },
-        ]
-      : []),
     ...getJutsuDetailRows(jutsu, {
       isOutlaw: userData.isOutlaw,
       bloodline: nameOf(bloodlines, jutsu.bloodlineId),
@@ -565,6 +554,16 @@ function AllDetails({
   ];
   if (canChangeContent(getContentRole(userData)))
     rows.push({ label: "Hidden", value: jutsu.hidden ? "Yes" : "No" });
+  const experience = userJutsu && (
+    <DetailRow
+      label="Experience"
+      value={
+        level >= getJutsuMaxLevel(jutsu)
+          ? "Highest level"
+          : `${formatAmount(reached)} of ${formatAmount(needed)} XP`
+      }
+    />
+  );
   const eliteHours =
     (MAX_JUTSU_TRAIN_TIME_MS * ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER) / 3_600_000;
   return (
@@ -576,11 +575,16 @@ function AllDetails({
         <h3 id={headingId} className="mr-auto font-bold">
           All details
         </h3>
-        <div className="text-muted-foreground flex items-center gap-[7px]">
+        <div className="text-muted-foreground -mr-[10px] flex items-center">
           <label htmlFor={switchId} className="cursor-pointer py-[12px]">
             Classic view
           </label>
-          <Switch id={switchId} checked={isClassic} onCheckedChange={setIsClassic} />
+          <Switch
+            id={switchId}
+            touchTarget
+            checked={isClassic}
+            onCheckedChange={setIsClassic}
+          />
         </div>
         <Link
           href={`/manual/jutsu/statistics/${jutsu.id}`}
@@ -600,7 +604,10 @@ function AllDetails({
         </p>
       )}
       {isClassic ? (
-        <ItemWithEffects item={jutsu} evolutions={evolutions} hideImage hideTitle />
+        <>
+          {experience && <dl>{experience}</dl>}
+          <ItemWithEffects item={jutsu} evolutions={evolutions} hideImage />
+        </>
       ) : (
         <>
           <div data-reading-text className="italic">
@@ -627,6 +634,7 @@ function AllDetails({
             )}
           </ul>
           <dl>
+            {experience}
             {rows.map((row) => (
               <DetailRow key={row.label} {...row} />
             ))}
