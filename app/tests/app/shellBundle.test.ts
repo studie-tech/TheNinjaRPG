@@ -65,8 +65,8 @@ const resolveFrom = (file: string, specifier: string) => {
 };
 
 /** Each deferred module the entry reaches through static imports, as an import chain. */
-const findStaticallyReached = (entry: string) => {
-  const deferredFiles = new Set(DEFERRED_FILES.map((path) => join(APP_ROOT, path)));
+const findStaticallyReached = (entry: string, files: string[], packages?: RegExp) => {
+  const deferredFiles = new Set(files.map((path) => join(APP_ROOT, path)));
   const cameFrom = new Map<string, string | null>([[entry, null]]);
   const chain = (file: string) => {
     const steps: string[] = [];
@@ -80,7 +80,7 @@ const findStaticallyReached = (entry: string) => {
   while (queue.length > 0) {
     const file = queue.shift() as string;
     for (const specifier of staticImports(file)) {
-      if (DEFERRED_PACKAGES.test(specifier)) {
+      if (packages?.test(specifier)) {
         offenders.push(`${chain(file)} > ${specifier}`);
         continue;
       }
@@ -105,7 +105,18 @@ const findStaticallyReached = (entry: string) => {
 
 describe("shell layout bundle", () => {
   it("reaches the deferred modules only through dynamic imports", () => {
-    expect(findStaticallyReached(SHELL_LAYOUT)).toEqual([]);
+    expect(
+      findStaticallyReached(SHELL_LAYOUT, DEFERRED_FILES, DEFERRED_PACKAGES),
+    ).toEqual([]);
+  });
+
+  it("keeps the map's NPC outfits out of the signed-in tutorial assistant", () => {
+    const assistant = join(APP_ROOT, "src/layout/TutorialAssistant.tsx");
+    expect(
+      findStaticallyReached(assistant, [
+        "src/libs/rendering/world3d/npcAppearances.ts",
+      ]),
+    ).toEqual([]);
   });
 });
 
