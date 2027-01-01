@@ -7,6 +7,7 @@ import * as lastVisit from "@/hooks/useItemsLastVisit";
 import * as contentBox from "@/layout/ContentBox";
 import * as itemsMenu from "@/layout/items/ItemsMenu";
 import * as workspace from "@/layout/items/ItemsWorkspace";
+import * as pouchNotice from "@/layout/items/PouchLimitNotice";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -55,6 +56,7 @@ beforeEach(() => {
     shown = props;
     return <>{props.renderMenu?.("gear")}</>;
   });
+  vi.spyOn(pouchNotice, "PouchLimitNotice").mockReturnValue(null);
   vi.spyOn(itemsMenu, "ItemsMenu").mockImplementation(({ onBuyItemSlot }) => (
     <button type="button" onClick={onBuyItemSlot}>
       Buy item slot
