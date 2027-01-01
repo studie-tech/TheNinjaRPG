@@ -48,7 +48,7 @@ afterEach(() => {
 
 const harvest = async (
   action: "start" | "cancel" | "finish",
-  outcome: "paid" | "promoted" | "stale" | "lost" | "early" | "timer",
+  outcome: "paid" | "promoted" | "stale" | "lost" | "early" | "timer" | "reopen",
   waking = false,
 ) => {
   Object.assign(vi.spyOn(appClient, "api" as never), {
@@ -78,7 +78,7 @@ const harvest = async (
       data.gatheringExperience = GATHERING_REQUIRED_EXP["C RANK"];
       cache.setQueryData(profileKey, { userData: { ...data } });
     }
-    return outcome === "timer";
+    return outcome === "timer" || outcome === "reopen";
   });
   mockUserContextValue({
     userId: data.userId,
@@ -112,6 +112,7 @@ const harvest = async (
       success: outcome !== "early",
       message: "Ore",
       bonusUnits: 1,
+      reopenedPrerequisite: outcome === "reopen",
       promotedTo: outcome === "promoted" || outcome === "stale" ? "C RANK" : undefined,
       ...(waking
         ? {
@@ -176,6 +177,15 @@ it.each(["paid", "lost", "promoted", "stale"] as const)(
     await waitFor(() => expect(cache.getQueryData(sitesKey(301))).toEqual([]));
     for (const sector of [302, 303, 304])
       expect(cache.getQueryData(sitesKey(sector))).toBeUndefined();
+  },
+);
+
+it.each(["reopen", "lost"] as const)(
+  "refreshes dependent deposits on a repeat start (%s)",
+  async (outcome) => {
+    expect(await harvest("start", outcome)).toEqual([301]);
+    expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
+    expect(cache.getQueryData(sitesKey(304))).toBeUndefined();
   },
 );
 

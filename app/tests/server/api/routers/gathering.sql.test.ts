@@ -586,6 +586,7 @@ describeWithDatabase("personal gathering", () => {
       .where(eq(userData.userId, userId));
     const retry = await caller.gathering.work({ ...site, action: "start" });
     if (!retry.success || !retry.timer) throw new Error(retry.message);
+    expect(retry.reopenedPrerequisite).toBe(false);
     const stopped = await caller.gathering.work({
       ...site,
       action: "cancel",
@@ -603,6 +604,45 @@ describeWithDatabase("personal gathering", () => {
     expect(
       stopped.userPatch?.questData?.find((row) => row.id === questId)?.fieldWork?.timer,
     ).toBeUndefined();
+  });
+  it("closes dependent deposits when a completed collection reopens, even after stopping", async () => {
+    const { db, caller, timer, finish } = await setup();
+    const definition = await db.query.quest.findFirst();
+    if (!definition) throw new Error("Missing definition");
+    const iron = "HPUZcNvaep3HcymPIFbOC";
+    await insertQuests([
+      { ...definition, id: iron, name: "Iron", prerequisiteQuestId: questId },
+    ]);
+    setSystemTime(new Date(timer.deadline));
+    expect((await caller.gathering.work(finish)).success).toBe(true);
+    const sites = await caller.gathering.sources({ sector });
+    const copper = sites.find((site) => site.questId === questId);
+    const dependent = sites.find((site) => site.questId === iron);
+    if (!copper || !dependent) throw new Error("Missing unlocked deposits");
+    await db
+      .update(userData)
+      .set({ longitude: copper.x, latitude: copper.y })
+      .where(eq(userData.userId, userId));
+    const retry = await caller.gathering.work({ ...copper, action: "start" });
+    if (!retry.success || !retry.timer) throw new Error(retry.message);
+    const stopped = await caller.gathering.work({
+      ...copper,
+      action: "cancel",
+      timerId: retry.timer.id,
+    });
+    expect(stopped.success).toBe(true);
+    expect(await caller.gathering.sources({ sector })).toEqual([copper]);
+    await db
+      .update(userData)
+      .set({ longitude: dependent.x, latitude: dependent.y })
+      .where(eq(userData.userId, userId));
+    expect(
+      await caller.gathering.work({ ...dependent, action: "start" }),
+    ).toMatchObject({
+      success: false,
+      message: expect.stringContaining("prerequisite"),
+    });
+    expect(retry.reopenedPrerequisite).toBe(true);
   });
   it("keeps unreleased deposits out of both ordinary and staff play-as-player rotations", async () => {
     const db = await getTestDatabase();

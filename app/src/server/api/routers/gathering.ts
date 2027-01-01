@@ -74,6 +74,7 @@ type FieldWorkResult =
         money?: number;
         prestige?: number;
         promotedTo?: ReturnType<typeof getGatheringRank>;
+        reopenedPrerequisite?: boolean;
       });
 
 const changed = "This resource has changed. Check the map and try again.";
@@ -366,6 +367,12 @@ export const gatheringRouter = createTRPCRouter({
           {
             success: true as const,
             message: "Work started",
+            // Reopening clears completion for dependent deposits, including in other sectors.
+            reopenedPrerequisite:
+              history?.completed === 1 &&
+              catalog.some(
+                (q) => q.prerequisiteQuestId === quest.id && fieldObjective(q),
+              ),
             timer,
             ...projection,
           },

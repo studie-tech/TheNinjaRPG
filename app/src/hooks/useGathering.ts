@@ -90,8 +90,11 @@ export const useGathering = (sector: number, sites: Sites) => {
       const promotion = paid && result?.success ? result.promotedTo : undefined;
       const before = promotion && currentGatheringRank();
       const awaitingPromotion = before && before !== promotion;
+      const mayHaveReopenedPrerequisite = result?.success
+        ? result.reopenedPrerequisite
+        : error && input.action === "start" && input.generation > 0;
       const reconcileSite =
-        paid && mayHaveChanged
+        (paid && mayHaveChanged) || mayHaveReopenedPrerequisite
           ? !awaitingPromotion && resetFieldSites(utils)
           : snapshot &&
             source.updateCache(

@@ -62,8 +62,8 @@ export const useFieldSiteEligibility = (
   }, [user, utils]);
 };
 
-// Gathering receipts already reset the field on settlement. Other quests can
-// open or close a site without changing the player's level or profession rank.
+// Gathering mutations reset sites on payout and when reopening a prerequisite.
+// Other quests can change eligibility without changing the player's rank.
 type History = NonNullable<UserWithRelations>["completedQuests"];
 const prerequisiteIds = (history: History) =>
   new Set(
