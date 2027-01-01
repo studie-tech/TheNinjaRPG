@@ -2,6 +2,7 @@
  * Database access for world map; authorization and transaction scopes stay in callers.
  */
 import { and, eq, inArray, lt, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import {
   POST_DIALOGUE_QUEST_TYPES,
@@ -82,15 +83,17 @@ export const listSectorMapForFetchPublishedSectorMaps = (
     where: and(inArray(sectorMap.sector, sectors), eq(sectorMap.status, "PUBLISHED")),
   });
 
-/**
- * Publication precedes archival. Bind claims to the highest published version
- * in the write itself, even while older rows still have published status.
- */
-export const matchesPublishedSectorMap = (mapId: string, sector: number) =>
+const published = alias(sectorMap, "published");
+
+/** Publication precedes archival. Claims and posts must use the highest published version. */
+export const matchesPublishedSectorMap = (
+  mapId: string | typeof sectorMap.id,
+  sector: number | typeof sectorMap.sector,
+) =>
   sql`${mapId} = (
-    SELECT ${sectorMap.id} FROM ${sectorMap}
-    WHERE ${sectorMap.sector} = ${sector} AND ${sectorMap.status} = 'PUBLISHED'
-    ORDER BY ${sectorMap.version} DESC LIMIT 1
+    SELECT ${published.id} FROM ${sectorMap} AS published
+    WHERE ${published.sector} = ${sector} AND ${published.status} = 'PUBLISHED'
+    ORDER BY ${published.version} DESC LIMIT 1
   )`;
 
 /** Build the `sectorMap` lookup for `fetchUncachedPublishedMaps`, using the configured predicates. */
@@ -357,6 +360,11 @@ type PublishedMapColumns = {
   normalizedJson: true;
 };
 
+const livePostMap = and(
+  eq(sectorMap.status, "PUBLISHED"),
+  matchesPublishedSectorMap(sectorMap.id, sectorMap.sector),
+);
+
 const postAnchors = sql<string>`CAST(JSON_EXTRACT(${sectorMap.normalizedJson}, '$.anchors') AS CHAR)`;
 
 /** Field battles also use published posts on maps outside village bounds. */
@@ -364,7 +372,7 @@ export const listFieldPosts = (client: DrizzleClient, sectors: number[]) =>
   client
     .select({ sector: sectorMap.sector, anchors: postAnchors })
     .from(sectorMap)
-    .where(and(inArray(sectorMap.sector, sectors), eq(sectorMap.status, "PUBLISHED")));
+    .where(and(inArray(sectorMap.sector, sectors), livePostMap));
 
 /** Only the tower listing needs directions. Keep unrelated posts and dialogue on their maps. */
 export const listPyramidContacts = (client: DrizzleClient) =>
@@ -378,10 +386,7 @@ export const listPyramidContacts = (client: DrizzleClient) =>
       latitude: sql<number>`contact.y`.mapWith(Number),
     })
     .from(village)
-    .innerJoin(
-      sectorMap,
-      and(eq(sectorMap.sector, village.sector), eq(sectorMap.status, "PUBLISHED")),
-    )
+    .innerJoin(sectorMap, and(eq(sectorMap.sector, village.sector), livePostMap))
     .innerJoin(
       sql`JSON_TABLE(${sectorMap.normalizedJson}, '$.anchors[*]' COLUMNS(
       x INT PATH '$.x', y INT PATH '$.y',
@@ -404,10 +409,7 @@ export const listVillagePosts = (client: DrizzleClient) =>
       anchors: postAnchors,
     })
     .from(village)
-    .leftJoin(
-      sectorMap,
-      and(eq(sectorMap.sector, village.sector), eq(sectorMap.status, "PUBLISHED")),
-    )
+    .leftJoin(sectorMap, and(eq(sectorMap.sector, village.sector), livePostMap))
     .where(inArray(village.type, ["VILLAGE", "OUTLAW", "SAFEZONE"]));
 
 /** Read the live routes whose posts must survive map publication. */

@@ -2,6 +2,7 @@ import { afterEach, expect, it } from "bun:test";
 import { sectorMap as mapRow, village } from "@/drizzle/schema";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { listPyramidContacts } from "@/queries/worldMap";
+import { publishedVillagePosts } from "@/server/utils/villageEncounters";
 import { sectorMap } from "../setup/sectorMap";
 import {
   describeWithDatabase,
@@ -9,16 +10,17 @@ import {
   resetTables,
 } from "../setup/testDatabase";
 
-describeWithDatabase("Battle Pyramid directions", () => {
+describeWithDatabase("Published map posts", () => {
   afterEach(async () => {
     await resetTables(village, mapRow);
   });
-  it("only lists the resident of a published village map without exposing their story", async () => {
+  it("uses only the latest publication per sector for quest checks and Pyramid directions", async () => {
     await resetTables(village, mapRow);
     const db = await getTestDatabase();
-    await db
-      .insert(village)
-      .values({ id: "home", sector: 5, name: "Valley", kageId: "kage" });
+    await db.insert(village).values([
+      { id: "home", sector: 5, name: "Valley", kageId: "kage" },
+      { id: "unmapped", sector: 6, name: "Hill", kageId: "other" },
+    ]);
     const dialogue = {
       line: "A lead.",
       label: "News",
@@ -30,10 +32,10 @@ describeWithDatabase("Battle Pyramid directions", () => {
       resident: { ...dutyOfficer, name: "Guide" },
       pyramid: { questId: "tower", briefing: dialogue, ending: dialogue },
     };
-    const map = (sector: number) =>
+    const map = (sector: number, x = 4) =>
       sectorMap(8, 8, undefined, {
         sector,
-        anchors: [{ key: "watch", x: 4, y: 3, post }],
+        anchors: [{ key: "watch", x, y: 3, post }],
       });
     const base = {
       name: "Valley map",
@@ -43,8 +45,15 @@ describeWithDatabase("Battle Pyramid directions", () => {
       normalizedJson: map(5),
     };
     await db.insert(mapRow).values([
-      { ...base, id: "active", status: "PUBLISHED", version: 1 },
-      { ...base, id: "draft", status: "DRAFT", version: 2 },
+      {
+        ...base,
+        id: "old",
+        status: "PUBLISHED",
+        version: 1,
+        normalizedJson: map(5, 1),
+      },
+      { ...base, id: "active", status: "PUBLISHED", version: 2 },
+      { ...base, id: "draft", status: "DRAFT", version: 3, normalizedJson: map(5, 7) },
       {
         ...base,
         id: "wild",
@@ -53,6 +62,15 @@ describeWithDatabase("Battle Pyramid directions", () => {
         sector: 15,
         normalizedJson: map(15),
       },
+    ]);
+    const { villages, fields } = await publishedVillagePosts(db, [5, 15]);
+    expect(villages.sort((a, b) => a.sector - b.sector)).toMatchObject([
+      { id: "home", anchors: map(5).anchors },
+      { id: "unmapped", anchors: [] },
+    ]);
+    expect(fields.sort((a, b) => a.sector - b.sector)).toEqual([
+      { sector: 5, anchors: map(5).anchors },
+      { sector: 15, anchors: map(15).anchors },
     ]);
     expect(await listPyramidContacts(db)).toEqual([
       {
