@@ -796,7 +796,10 @@ function PostPreview({
   visit: boolean;
   showDetail: boolean;
 }) {
-  const { data, error } = api.worldMap.getPackedSectorWindow.useQuery({ sector });
+  const { data, error } = api.worldMap.getPackedSectorWindow.useQuery({
+    sector,
+    revalidate: true,
+  });
   const { data: assets } = api.mapAsset.getAll.useQuery();
   const { data: terrains } = api.mapTerrain.getAll.useQuery();
   const center = data?.sectors.find((s) => s.sector === sector);

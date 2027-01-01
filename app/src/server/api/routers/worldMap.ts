@@ -211,12 +211,13 @@ export const worldMapRouter = createTRPCRouter({
    * response carries windowLayouts — the pure topology of the center's and each
    * cardinal neighbor's window — so the client can assemble crossed-into
    * windows locally from per-sector data (getPackedSectorEntries) without
-   * re-downloading maps it already holds.
+   * re-downloading maps it already holds. Editors request revision checks on
+   * both reads so a warm worker cannot pin an older publication in the scene.
    * Throws only when the CENTER sector lacks a published map; missing neighbors
    * and diagonals are silently omitted from the response.
    */
   getPackedSectorWindow: protectedProcedure
-    .input(z.object({ sector: sectorSchema }))
+    .input(z.object({ sector: sectorSchema, revalidate: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
       // Derived: the 3x3 window around the sector (dx/dy grid offsets + seam
       // rotations); see buildSectorWindowLayout for the layout semantics
@@ -226,6 +227,7 @@ export const worldMapRouter = createTRPCRouter({
       const entries = await fetchSectorWindowEntries(
         ctx.drizzle,
         layout.map((entry) => entry.sector),
+        { revalidate: input.revalidate },
       );
       return {
         center: input.sector,
@@ -265,6 +267,7 @@ export const worldMapRouter = createTRPCRouter({
       z.object({
         center: sectorSchema,
         known: z.array(sectorSchema).max(64).default([]),
+        revalidate: z.boolean().optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
@@ -280,7 +283,9 @@ export const worldMapRouter = createTRPCRouter({
       // Query
       const entries =
         wanted.length > 0
-          ? await fetchSectorWindowEntries(ctx.drizzle, wanted)
+          ? await fetchSectorWindowEntries(ctx.drizzle, wanted, {
+              revalidate: input.revalidate,
+            })
           : new Map<number, never>();
       return {
         center: input.center,
@@ -426,13 +431,16 @@ export const worldMapRouter = createTRPCRouter({
             "Village or version changed. Saved as a draft instead. Reopen it from History.",
           );
       }
-      if (publish)
+      if (publish) {
+        // The highest published version is live even if archiving or logging fails.
+        invalidatePublishedMapCache(map.sector);
         await Promise.all([
-          archiveOlderPublishedMaps(ctx.drizzle, now, map, version),
+          archiveOlderPublishedSectorMaps(ctx.drizzle, now, map, version),
           village && moves.length
             ? logVillageLayout(ctx.drizzle, ctx.userId, village.name, moves)
             : undefined,
         ]);
+      }
       return {
         success: true,
         message: publish ? "Map published" : "Draft saved",
@@ -471,23 +479,6 @@ const buildWindowLayoutBundle = (sector: number) => {
   return [sector, cardinals.north, cardinals.east, cardinals.south, cardinals.west]
     .filter((center) => center >= 0)
     .map((center) => ({ center, entries: buildSectorWindowLayout(center) }));
-};
-
-/**
- * Retire a sector's published maps below a version that has just gone live. Publishing
- * writes the new highest version first, so a failed write leaves the existing map live
- * and readers (fetchPublishedSectorMaps) pick the highest version while two overlap.
- * Only strictly-older rows are archived, so concurrent publishes never archive each
- * other: the highest published row survives and the sector always keeps a map.
- */
-const archiveOlderPublishedMaps = async (
-  client: DrizzleClient,
-  now: Date,
-  map: { sector: number },
-  version: number,
-) => {
-  await archiveOlderPublishedSectorMaps(client, now, map, version);
-  invalidatePublishedMapCache(map.sector);
 };
 
 /**

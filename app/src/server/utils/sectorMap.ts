@@ -492,9 +492,10 @@ export const fetchPublishedSectorMap = async (
 export const fetchSectorWindowEntries = async (
   client: DrizzleClient,
   sectors: number[],
+  options?: PublishedMapOptions,
 ) => {
   const [maps, villages] = await Promise.all([
-    fetchPublishedSectorMaps(client, sectors),
+    fetchPublishedSectorMaps(client, sectors, options),
     listVillagesForSectorWindow(client, sectors),
   ]);
   const entries = new Map<
@@ -526,7 +527,7 @@ export const fetchSectorWindowEntries = async (
 type PublishedMapCacheEntry = PublishedMap & { at: number };
 
 type PublishedMapOptions = {
-  /** Probe even fresh held maps, for checks that must see an unpublish at once. */
+  /** Probe even fresh held maps, for reads that must see publication changes at once. */
   revalidate?: boolean;
   /** Reuse a published-row probe from this request, including for fresh held maps. */
   probe?: Awaited<ReturnType<typeof probePublishedSectorMaps>>;

@@ -41,6 +41,7 @@ import {
 } from "@/libs/travel";
 import { getTutorialObjectiveSector } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { canChangeContent } from "@/utils/permissions";
 import {
   selectUserWithoutPosition,
   useRequiredUserDataSelector,
@@ -180,7 +181,10 @@ export function useTravelSession(isInteractive = true) {
   const { data: villageData } = api.village.getAll.useQuery(undefined, {
     enabled: !!userData,
   });
-  const sectorWindow = useTravelWindow(userData?.sector);
+  const sectorWindow = useTravelWindow(
+    userData?.sector,
+    !!userData && canChangeContent(userData.role),
+  );
   const currentSectorMap = sectorWindow?.currentSectorMap;
   // Memoized so the array reference survives a re-render, since it feeds the map scene
   const villages = useMemo(() => {

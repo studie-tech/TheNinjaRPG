@@ -7,8 +7,11 @@ import type { TravelSceneOptions } from "@/libs/rendering/scenes/travel";
 import { unpackSectorEntry, type WithUnpackedMap } from "@/libs/sector-map/packing";
 import { MINUTE_S } from "@/utils/time";
 
+const editorOptions = { revalidate: true };
+
 /** React observes the confirmed map. The scene can stream neighbouring maps independently. */
-export function useTravelWindow(sector: number | undefined) {
+export function useTravelWindow(sector: number | undefined, isEditor: boolean) {
+  const options = isEditor ? editorOptions : undefined;
   const utils = api.useUtils();
   const { data: mapAssets } = useMapAssetLibrary(sector !== undefined);
   const { data: mapTerrains } = api.mapTerrain.getAll.useQuery(undefined, {
@@ -18,7 +21,7 @@ export function useTravelWindow(sector: number | undefined) {
   });
   const [bootstrap, setBootstrap] = useState<number>();
   const { data, isStale } = api.worldMap.getPackedSectorWindow.useQuery(
-    { sector: sector ?? 0 },
+    { sector: sector ?? 0, ...options },
     {
       // Observe the confirmed sector even when a warmed crossing needs no download.
       // Publishing invalidates this key while Travel stays mounted behind the editor.
@@ -38,11 +41,14 @@ export function useTravelWindow(sector: number | undefined) {
         : undefined,
     [data, isStale],
   );
-  const [stream] = useState(() =>
-    createTravelWindow(
-      (center, known) => utils.worldMap.getPackedSectorEntries.fetch({ center, known }),
-      setBootstrap,
-    ),
+  const stream = useMemo(
+    () =>
+      createTravelWindow(
+        (center, known) =>
+          utils.worldMap.getPackedSectorEntries.fetch({ center, known, ...options }),
+        setBootstrap,
+      ),
+    [utils, options],
   );
   // Publishing outside the visible 3×3 can return a structurally identical
   // bootstrap. Invalidate the stream's outer maps and cached absences as well.
@@ -52,7 +58,11 @@ export function useTravelWindow(sector: number | undefined) {
     if (sector === undefined) return;
     const cache = client.getQueryCache();
     const query = cache.find({
-      queryKey: getQueryKey(api.worldMap.getPackedSectorWindow, { sector }, "query"),
+      queryKey: getQueryKey(
+        api.worldMap.getPackedSectorWindow,
+        { sector, ...options },
+        "query",
+      ),
     });
     return cache.subscribe((event) => {
       if (
@@ -62,7 +72,7 @@ export function useTravelWindow(sector: number | undefined) {
       )
         invalidate();
     });
-  }, [client, sector]);
+  }, [client, sector, options]);
   useEffect(() => stream.disconnect, [stream]);
   useEffect(() => {
     stream.confirm(sector, revision, boot?.center === sector ? boot : undefined);

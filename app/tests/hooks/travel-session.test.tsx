@@ -198,7 +198,7 @@ describe("travel session ownership", () => {
       test.read.mock.calls.filter(
         ([path]) => path === "worldMap.getPackedSectorWindow",
       ),
-    ).toHaveLength(1);
+    ).toEqual([["worldMap.getPackedSectorWindow", { sector: 1 }]]);
     expect(navigate).not.toHaveBeenCalled();
     expect(test.read.mock.calls.every(([path]) => !path.endsWith("Move"))).toBe(true);
   });
@@ -453,6 +453,7 @@ describe("travel session ownership", () => {
   it.each(["Old map", ""])(
     "refreshes an unvisited outer sector after publication (cached: '%s')",
     async (previous) => {
+      user = { ...user!, role: "CONTENT" };
       let name: string = previous;
       const reads: string[] = [];
       const test = setupRing(
@@ -475,6 +476,11 @@ describe("travel session ownership", () => {
         ]);
       });
       await waitFor(() => expect(reads).toEqual([previous, "Published"]));
+      const requests = test.read.mock.calls.filter(([path]) =>
+        path.startsWith("worldMap.getPackedSector"),
+      );
+      for (const [, input] of requests)
+        expect(input).toMatchObject({ revalidate: true });
       for (const sector of [501, 502]) {
         user = { ...user!, sector };
         test.rerender();

@@ -24,7 +24,7 @@ export const MapLocationPreview = ({
 }) => {
   const validSector = isValidSectorId(location.sector);
   const { data, isPending, error } = api.worldMap.getPackedSectorWindow.useQuery(
-    { sector: validSector ? location.sector : 0 },
+    { sector: validSector ? location.sector : 0, revalidate: true },
     { enabled: validSector && !isDynamic, retry: false },
   );
   const { data: publicLocations = [] } = api.quests.getPublicLocations.useQuery(

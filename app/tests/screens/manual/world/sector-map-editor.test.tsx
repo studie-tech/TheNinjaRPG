@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import * as navigation from "next/navigation";
@@ -19,6 +19,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../../setup/browserGlobals";
+import { deferred } from "../../../setup/deferred";
 import { sectorMap } from "../../../setup/sectorMap";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../../setup/trpc";
 import { mockUserContextValue } from "../../../setup/userContext";
@@ -128,6 +129,19 @@ it.each(["confirmed", "uncertain"])(
     );
     cache.setQueryData(windowKey, "old map");
     cache.setQueryData(ringKey, "old ring");
+    // A neighbouring window can still be waiting for its first map when we publish.
+    const pending = deferred<string>();
+    const read = vi.fn(async () => "published").mockReturnValueOnce(pending.promise);
+    const active = new QueryObserver(cache, {
+      queryKey: getQueryKey(
+        testApi.worldMap.getPackedSectorWindow,
+        { sector: 2, revalidate: true },
+        "query",
+      ),
+      queryFn: read,
+      staleTime: Infinity,
+    });
+    const unsubscribe = active.subscribe(() => {});
     let version = 1;
     const trpc = fakeTrpcClient((path) => {
       if (path !== "worldMap.saveSectorMap") throw Error(path);
@@ -149,6 +163,7 @@ it.each(["confirmed", "uncertain"])(
     expect(cache.getQueryState(windowKey)?.isInvalidated).toBe(false);
     expect(cache.getQueryData(ringKey)).toBe("old ring");
     for (const key of claims(1)) expect(cache.getQueryData(key)).toBe("old map");
+    expect(read).toHaveBeenCalledTimes(1);
     cache.setQueryData(history, []);
     fireEvent.click(view.getByText("Publish"));
     const dialog = await view.findByRole("dialog");
@@ -160,6 +175,12 @@ it.each(["confirmed", "uncertain"])(
     expect(cache.getQueryState(windowKey)?.isInvalidated).toBe(true);
     expect(cache.getQueryData(ringKey)).toBeUndefined();
     for (const key of claims(2)) expect(cache.getQueryData(key)).toBe("old map");
+    await waitFor(() => expect(active.getCurrentResult().data).toBe("published"));
+    pending.resolve("old map");
+    await pending.promise;
+    expect(active.getCurrentResult().data).toBe("published");
+    expect(read).toHaveBeenCalledTimes(2);
+    unsubscribe();
     cache.clear();
   },
 );

@@ -284,14 +284,16 @@ function Workspace({
 
   const terrain = registry.get(ground);
   const refresh = () => utils.worldMap.listSectorMaps.invalidate({ sector });
-  const refreshWorld = () =>
-    Promise.all([
+  const refreshWorld = () => {
+    const windows = utils.worldMap.getPackedSectorWindow;
+    return Promise.all([
       // Published moves also freeze the starting layout on revisions without a snapshot.
       utils.worldMap.getSectorMapById.invalidate(),
       utils.travel.getSectorData.invalidate(),
       utils.travel.getSectorVillage.invalidate({ sector }),
       utils.travel.getVillageInSector.invalidate({ sector, isOutlaw: false }),
-      utils.worldMap.getPackedSectorWindow.invalidate(),
+      // Invalidation alone reuses a first read that started before publication.
+      windows.cancel().then(() => windows.invalidate()),
       // Never reuse a warm-up still in flight against the previous publication.
       utils.worldMap.getPackedSectorEntries.reset(),
       utils.worldMap.encounterPosts.invalidate(),
@@ -299,6 +301,7 @@ function Workspace({
       utils.gathering.sources.reset({ sector }),
       utils.hunting.getTrails.reset({ sector }),
     ]);
+  };
   const save = api.worldMap.saveSectorMap.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, input, revision) => {

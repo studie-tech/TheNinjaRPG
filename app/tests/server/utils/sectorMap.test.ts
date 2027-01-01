@@ -3,9 +3,11 @@ import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { SECTOR_MAP_VERSION } from "@/drizzle/constants";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { worldMapRouter } from "@/server/api/routers/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import { invalidateRuntimeCaches } from "@/server/utils/caches/runtimeCache";
 import {
+  buildSectorWindowLayout,
   fetchPublishedMapRevision,
   fetchPublishedSectorMap,
   fetchPublishedSectorMaps,
@@ -13,6 +15,7 @@ import {
 } from "@/server/utils/sectorMap";
 import { deferred } from "../../setup/deferred";
 import { planetScaleFixture } from "../../setup/planetscale";
+import { callerForDatabase } from "../../setup/testDatabase";
 
 const makeMap = (sector: number, name = "map"): NormalizedSectorMap => ({
   formatVersion: SECTOR_MAP_VERSION,
@@ -52,6 +55,7 @@ const makeClient = (rows: MapRow[]) => {
   });
   const client = {
     query: {
+      village: { findMany: async () => [] },
       sectorMap: {
         findMany,
         findFirst: async (query: MapQuery) =>
@@ -125,6 +129,37 @@ describe("published sector map cache", () => {
     ]);
     findMany.mockResolvedValueOnce([{ id: "54-1", sector: 54, version: 1 }]);
     expect(await fetchPublishedMapRevision(client, 54)).toEqual({ id: "54-2", map });
+  });
+
+  it("checks packed editor windows and warm-ups against publications on another worker", async () => {
+    const center = 500;
+    const rows = buildSectorWindowLayout(center).map(({ sector }) => ({
+      sector,
+      version: 1,
+      normalizedJson: makeMap(sector),
+    }));
+    const { client, findMany } = makeClient(rows);
+    const api = callerForDatabase(worldMapRouter, "editor", client);
+    const { windowLayouts } = await api.getPackedSectorWindow({ sector: center });
+    rows.push({ sector: center, version: 2, normalizedJson: makeMap(center, "new") });
+    // Ordinary travel still uses the warm local entries without a metadata query.
+    await api.getPackedSectorWindow({ sector: center });
+    expect(findMany).toHaveBeenCalledTimes(2);
+    const window = await api.getPackedSectorWindow({
+      sector: center,
+      revalidate: true,
+    });
+    expect(window.sectors[0]?.map.name).toBe("new");
+    const known = [
+      ...new Set(windowLayouts.flatMap((w) => w.entries.map((e) => e.sector))),
+    ].filter((s) => s !== center);
+    rows.push({
+      sector: center,
+      version: 3,
+      normalizedJson: makeMap(center, "latest"),
+    });
+    const ring = await api.getPackedSectorEntries({ center, known, revalidate: true });
+    expect(ring.entries[0]?.map.name).toBe("latest");
   });
 
   it("revalidates expired maps with metadata only and renews the TTL", async () => {
