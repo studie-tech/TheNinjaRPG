@@ -831,6 +831,65 @@ describeWithDatabase("Cooking production and consumption", () => {
     ).toBe(false);
   });
 
+  it("extends an active legacy meal on retry after a placeholder and deactivates it atomically", async () => {
+    const db = await getTestDatabase();
+    await insertUserItems([{ id: "edible", userId, itemId: "meal", quantity: 1 }]);
+    const legacyExpiresAt = new Date(Date.now() + 60000);
+    const legacy = {
+      id: `meal-${userId}`,
+      userId,
+      itemId: "meal",
+      effects: [IncreaseStatTag.parse({ power: 10 })],
+      expiresAt: legacyExpiresAt,
+      createdAt: past(),
+    };
+    // Simulate a rejected earlier attempt that left an expired, effect-free placeholder at the new slot.
+    const placeholder = {
+      id: mealBuffId(userId, "increasestat"),
+      userId,
+      itemId: null,
+      effects: [],
+      expiresAt: past(),
+      createdAt: past(),
+    };
+    await db.insert(userRaidBuff).values([legacy, placeholder]);
+    // If the guarded write fails, neither the item debit nor legacy deactivation commits.
+    const failedSnapshot = await mealSnapshot();
+    await expect(
+      consumeMeal({ ...failedSnapshot, client: failStatements(db, userData) }),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(
+      await db.query.userRaidBuff.findFirst({
+        where: eq(userRaidBuff.id, legacy.id),
+      }),
+    ).toEqual({ ...legacy, questId: null });
+    expect(
+      (await db.query.userItem.findFirst({ where: eq(userItem.id, "edible") }))
+        ?.quantity,
+    ).toBe(1);
+    // On retry, even if post-commit legacy tombstone deletion fails, the legacy row is already
+    // atomically deactivated and the new slot extends the legacy meal's duration.
+    const retrySnapshot = await mealSnapshot();
+    const cleanupFailure = new Error("Legacy cleanup failed");
+    const client = beforeStatements(db, userRaidBuff, [
+      async () => {},
+      async () => {
+        throw cleanupFailure;
+      },
+    ]);
+    vi.spyOn(Sentry, "captureException").mockReturnValue("warning-event");
+    const result = await consumeMeal({ ...retrySnapshot, client });
+    expect(result.success).toBe(true);
+    const rows = await db.query.userRaidBuff.findMany();
+    const migrated = rows.find((row) => row.id === mealBuffId(userId, "increasestat"))!;
+    expect(migrated.itemId).toBe("meal");
+    expect(migrated.expiresAt.getTime() - legacyExpiresAt.getTime()).toBe(120000);
+    const deactivatedLegacy = rows.find((row) => row.id === legacy.id)!;
+    expect(deactivatedLegacy.itemId).toBeNull();
+    expect(deactivatedLegacy.effects).toEqual([]);
+    expect(deactivatedLegacy.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   it("allows only one competing meal to debit its stack and replace the account effect", async () => {
     const db = await getTestDatabase();
     await insertUserItems([

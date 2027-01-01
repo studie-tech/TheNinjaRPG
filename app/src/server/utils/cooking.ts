@@ -8,7 +8,7 @@ import type {
   UserRaidBuff,
   UserTitle,
 } from "@/drizzle/schema";
-import { mealBuffId, nextMealEffects } from "@/libs/mealBonuses";
+import { findStoredMealBuff, mealBuffId, nextMealEffects } from "@/libs/mealBonuses";
 import { hasEnergyQueue } from "@/libs/queue";
 import { getTimedRegeneration } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
@@ -122,12 +122,12 @@ export const consumeMeal = async ({
     return errorResponse("This meal has an invalid effect or duration");
   }
   const id = mealBuffId(user.userId, mealEffect.type);
-  const legacyId = `meal-${user.userId}`;
-  const stored =
-    user.raidBuffs?.find((buff) => buff.id === id) ??
-    user.raidBuffs?.find(
-      (buff) => buff.id === legacyId && buff.effects[0]?.type === mealEffect.type,
-    );
+  const { stored, legacy } = findStoredMealBuff(
+    user.raidBuffs,
+    user.userId,
+    mealEffect.type,
+    now,
+  );
   const previous = stored && stored.expiresAt > now ? stored : undefined;
   const extendsMeal = previous?.itemId === owned.itemId;
   const effects = nextMealEffects(
@@ -149,7 +149,8 @@ export const consumeMeal = async ({
   // reversible residue costs no item or active effect; an existing buff is untouched.
   await retryOnDeadlock(() => insertUserRaidBuffForConsumeMeal(client, id, user, now));
   // Drizzle cannot express this joined UPDATE. Every guard is checked in the same
-  // statement as both value changes, so a lost account/item race changes neither.
+  // statement as the item debit, meal activation and any legacy-slot deactivation,
+  // so a lost race or write failure leaves every row unchanged.
   const consumed = await retryOnDeadlock(() =>
     executeConsumedForConsumeMeal(
       client,
@@ -161,6 +162,7 @@ export const consumeMeal = async ({
       extendsMeal ? previous.createdAt : now,
       id,
       readiness,
+      legacy?.id,
     ),
   );
   if (consumed.rowsAffected === 0)
@@ -182,10 +184,12 @@ export const consumeMeal = async ({
           },
         )
       : undefined,
-    stored && stored.id !== id
+    legacy
       ? retryOnDeadlock(() =>
-          deleteLegacyMealBuff(client, stored.id, user.userId),
+          deleteLegacyMealBuff(client, legacy.id, user.userId),
         ).catch((error) => {
+          // The legacy row was already deactivated atomically in the consume write;
+          // report success so the player does not retry the committed meal.
           Sentry.captureException(error, {
             level: "warning",
             tags: { source: "consumeMeal" },
@@ -193,7 +197,7 @@ export const consumeMeal = async ({
         })
       : undefined,
   ]);
-  const replacedIds = new Set([id, ...(stored && stored.id !== id ? [stored.id] : [])]);
+  const replacedIds = new Set([id, ...(legacy ? [legacy.id] : [])]);
   const raidBuffs = [
     ...(user.raidBuffs ?? []).filter((buff) => !replacedIds.has(buff.id)),
     {

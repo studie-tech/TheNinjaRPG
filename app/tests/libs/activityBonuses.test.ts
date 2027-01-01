@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import type { MasteryBuffUser, MasteryGear } from "@/libs/mastery";
+import { findStoredMealBuff, mealBuffId } from "@/libs/mealBonuses";
 import {
   DecreaseCookingTime,
   DecreaseCraftingTime,
@@ -9,6 +10,7 @@ import {
   IncreaseGatheringYield,
   IncreaseHuntingYield,
   IncreaseItemExp,
+  IncreaseTrainingGain,
 } from "@/validators/combat";
 
 const bonus = (power = 10) => DecreaseGatheringTime.parse({ power });
@@ -113,6 +115,51 @@ describe("activity passive sources", () => {
     expect(bonuses.itemExpPercent).toBe(25);
     expect(bonuses.cookingReductionPercent).toBe(20);
     expect(bonuses.farmingReductionPercent).toBe(15);
+  });
+
+  it("skips expired effect-free placeholders when falling back to legacy meals, while keeping expired credit-bearing rows", () => {
+    const now = new Date(200);
+    const training = IncreaseTrainingGain.parse({ power: 25 });
+    const placeholder = {
+      id: mealBuffId("u1", "increasetraininggain"),
+      itemId: null,
+      createdAt: new Date(100),
+      expiresAt: new Date(150),
+      effects: [],
+    };
+    const activeLegacy = {
+      id: "meal-u1",
+      itemId: "rice",
+      createdAt: new Date(50),
+      expiresAt: new Date(300),
+      effects: [training],
+    };
+    // Retry after a failed race: placeholder at the per-type slot must not mask the active legacy meal.
+    expect(
+      findStoredMealBuff(
+        [placeholder, activeLegacy],
+        "u1",
+        "increasetraininggain",
+        now,
+      ),
+    ).toEqual({ stored: activeLegacy, legacy: activeLegacy });
+
+    // An expired real training meal at the per-type slot is NOT a placeholder and is preserved for credit.
+    const expiredTraining = {
+      id: mealBuffId("u1", "increasetraininggain"),
+      itemId: "rice",
+      createdAt: new Date(50),
+      expiresAt: new Date(150),
+      effects: [training],
+    };
+    expect(
+      findStoredMealBuff([expiredTraining], "u1", "increasetraininggain", now),
+    ).toEqual({ stored: expiredTraining, legacy: undefined });
+
+    // A legacy meal with a different effect type is ignored.
+    expect(
+      findStoredMealBuff([placeholder, activeLegacy], "u1", "increaseitemexp", now),
+    ).toEqual({ stored: undefined, legacy: undefined });
   });
 
   it("ignores raid rewards and unsupported meal yields", () => {

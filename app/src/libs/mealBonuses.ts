@@ -12,6 +12,34 @@ type TrainingCredit = {
 export const mealBuffId = (userId: string, effectType: string) =>
   `meal-${userId}-${effectType}`;
 
+/** True for an expired, effect-free placeholder row left by a rejected meal claim. */
+export const isMealPlaceholder = (buff: TimedBuff, at = new Date()) =>
+  !buff.itemId && buff.effects.length === 0 && +new Date(buff.expiresAt) <= +at;
+
+/**
+ * Find the stored meal buff for an effect type, skipping expired effect-free
+ * placeholders so a retry still sees an active or credit-bearing legacy row.
+ */
+export const findStoredMealBuff = <T extends TimedBuff & { id: string }>(
+  buffs: readonly T[] | undefined,
+  userId: string,
+  effectType: string,
+  now = new Date(),
+): { stored: T | undefined; legacy: T | undefined } => {
+  const id = mealBuffId(userId, effectType);
+  const legacyId = `meal-${userId}`;
+  const current = buffs?.find(
+    (buff) => buff.id === id && !isMealPlaceholder(buff, now),
+  );
+  const legacy = buffs?.find(
+    (buff) =>
+      buff.id === legacyId &&
+      !isMealPlaceholder(buff, now) &&
+      buff.effects[0]?.type === effectType,
+  );
+  return { stored: current ?? legacy, legacy };
+};
+
 const mealEffectPower = (meal: TimedBuff | undefined) => {
   const effect = meal?.effects.length === 1 ? meal.effects[0] : undefined;
   return effect &&
