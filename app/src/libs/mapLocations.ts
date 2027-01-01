@@ -297,6 +297,23 @@ export const getQuestMapLocations = (
   return [...locations.values()];
 };
 
+/** Landmarks can supply remote stops. Locally, follow the same group leader as fieldRoute,
+ * even when the objective has no structure to publish. Keep actor details out of navigation. */
+export const getQuestNavigationPlacements = (
+  sector: number,
+  landmarks: readonly MapPlacement[],
+  npcs: readonly (MapPlacement & { npcCopy?: number; npcMember?: number })[] = [],
+) => {
+  const placements = new Map(landmarks.map((p) => [p.npcPlacementId, p]));
+  for (const npc of npcs) {
+    const { npcPlacementId, longitude, latitude } = npc;
+    if (npc.sector !== sector || !npcPlacementId || npc.npcCopy || npc.npcMember)
+      continue;
+    placements.set(npcPlacementId, { npcPlacementId, sector, longitude, latitude });
+  }
+  return [...placements.values()];
+};
+
 /**
  * Sectors the globe marks for the player's active quests: objectives still to do on the
  * path the player chose, at the sector their tracker instantiated. A branching quest

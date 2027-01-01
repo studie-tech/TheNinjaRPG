@@ -1381,8 +1381,17 @@ describe("quest update travel", () => {
       );
       user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
       const viewer = { userId: user.userId, sector: user.sector };
+      const guard = {
+        npcPlacementId: "guard",
+        sector: viewer.sector,
+        longitude: 5,
+        latitude: 4,
+        npcCopy: 0,
+        npcMember: 0,
+      };
       const roster = {
         users: [viewer],
+        overworldAis: [{ ...guard, npcCopy: 1 }],
         questPlacements: [
           { npcPlacementId: "guard", sector: 0, longitude: 5, latitude: 4 },
         ],
@@ -1411,12 +1420,18 @@ describe("quest update travel", () => {
       view.rerender(entry());
       expect(link()).toBe("/travel?sector=2");
       roster.users = [viewer];
-      roster.questPlacements[0]!.sector = user.sector;
+      // Without structure artwork the guard appears only in the sector's NPC roster.
+      roster.questPlacements = [];
+      roster.overworldAis = [guard];
       view.rerender(entry());
       expect(
         screen.getByRole("link", { name: "Show walking route" }).getAttribute("href"),
       ).toBe("/travel");
-      roster.questPlacements = [];
+      roster.overworldAis = [
+        { ...guard, npcCopy: 1 },
+        { ...guard, npcMember: 1 },
+        { ...guard, sector: 3 },
+      ];
       view.rerender(entry());
       expect(link()).toBe("/travel?sector=2");
     },

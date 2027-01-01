@@ -120,6 +120,7 @@ import {
   getGlobeQuestGoals,
   getMapContentRefresh,
   getQuestMapLocations,
+  getQuestNavigationPlacements,
   getUnmarkedObjectiveIds,
   groupMapLocations,
   questLocationId,
@@ -880,7 +881,8 @@ const Sector = (props: SectorProps) => {
               villageId: profile?.villageId,
             },
             tutorialTravelDestination(currentStep),
-            questPlacements,
+            questPlacements &&
+              getQuestNavigationPlacements(sector, questPlacements, data?.overworldAis),
           )
         : [],
     [
@@ -890,6 +892,8 @@ const Sector = (props: SectorProps) => {
       questData,
       currentStep,
       questPlacements,
+      sector,
+      data?.overworldAis,
       exploring,
       profile?.isOutlaw,
       profile?.villageId,

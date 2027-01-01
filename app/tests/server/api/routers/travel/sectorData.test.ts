@@ -6,6 +6,8 @@ import { BLACKSTEEL_PROCTOR_AI_ID } from "@/drizzle/constants";
 import { type UserData, village as villageTable } from "@/drizzle/schema";
 import * as npcEquipment from "@/libs/characterSprites/npcEquipment";
 import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
+import { getGlobeQuestGoals, getQuestNavigationPlacements } from "@/libs/mapLocations";
+import { getNewTrackers } from "@/libs/quest";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { travelRouter } from "@/server/api/routers/travel";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
@@ -16,6 +18,7 @@ import {
   QuestTracker,
 } from "@/validators/objectives";
 import { deferred } from "../../../../setup/deferred";
+import { trackerQuest, trackerUser } from "../../../../setup/quest";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import { sectorMap } from "../../../../setup/sectorMap";
 
@@ -469,6 +472,42 @@ describe("travel.getSectorData query scheduling", () => {
     });
     const result = await test.caller.getSectorData({ sector: SECTOR });
     expect(result.overworldAis?.map((p) => p.npcPlacementId)).toEqual([npc.id]);
+  });
+
+  it("locates a walking dialogue without a landmark at the visible local NPC", async () => {
+    const npc = placement(SECTOR);
+    const guard = {
+      id: "guard",
+      task: "dialog",
+      overworldPlacementId: npc.id,
+      nextObjectiveId: [{ text: "Ask about the gate" }],
+      journey: {
+        label: "Find the guard",
+        via: { sector: 2, longitude: 2, latitude: 2, label: "Meet the scouts" },
+      },
+    };
+    const quest = trackerQuest("gate", [guard], "story", {
+      consecutiveObjectives: true,
+    });
+    const user = trackerUser([quest], [], {
+      sector: SECTOR,
+      userId: "viewer",
+      tutorialOn: false,
+    });
+    user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+    const { caller } = makeCaller({
+      placements: [npc],
+      questData: user.questData,
+      activeHistory: user.userQuests,
+    });
+    const { questPlacements, overworldAis } = await caller.getSectorData({
+      sector: SECTOR,
+    });
+    expect(questPlacements).toEqual([]);
+    const stops = getQuestNavigationPlacements(SECTOR, questPlacements, overworldAis);
+    expect(getGlobeQuestGoals(user, null, stops)).toMatchObject([
+      { sector: SECTOR, tile: { col: npc.longitude, row: npc.latitude } },
+    ]);
   });
 
   it("loads history for an AI in the neighboring window while withholding remote NPC actions", async () => {
