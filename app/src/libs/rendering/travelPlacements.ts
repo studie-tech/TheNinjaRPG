@@ -9,6 +9,7 @@ import type { ResourceSite } from "@/libs/fieldResources";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { questLocationId } from "@/libs/mapLocations";
 import { hasDialogHandoff } from "@/libs/objectives";
+import { isSupportedOverworldBindingTask } from "@/libs/overworldAi";
 import { passesBracketFilter } from "@/libs/profile";
 import { getActiveObjectives } from "@/libs/quest";
 import { isMapChallenge } from "@/libs/quest/challenge";
@@ -122,6 +123,13 @@ export const travelActorPlacements = (
   }
   if (snapshot.viewer)
     for (const objective of getActiveObjectives(snapshot.viewer, "map")) {
+      // A bound journey hands off at the live NPC, even if the tracker retains a tile.
+      if (
+        objective.journey &&
+        objective.overworldPlacementId &&
+        isSupportedOverworldBindingTask(objective.task)
+      )
+        continue;
       const prop = isMapChallenge(objective)
         ? objective.task
         : objective.task === "collect_item"

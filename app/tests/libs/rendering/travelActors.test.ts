@@ -9,6 +9,8 @@ import {
 } from "@/libs/rendering/travelPlacements";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
+import { DefeatOpponents } from "@/validators/objectives";
+import { trackerQuest, trackerUser } from "../../setup/quest";
 
 const tiles = new Map<string, object>();
 const getTile = ({ col, row }: { col: number; row: number }) => {
@@ -63,6 +65,33 @@ const recipes = (users: SectorUser[], patch: Partial<TravelActorsSnapshot> = {})
   }).actors;
 
 describe("travel actor snapshots", () => {
+  it("leaves a journey handoff on the guard without marking the saved fight tile", () => {
+    const guard = player({ isNpc: true, npcPlacementId: "guard", sector: 724 });
+    const objective = DefeatOpponents.parse({
+      id: "fight",
+      task: "defeat_opponents",
+      journey: { label: "Find the guard" },
+      overworldPlacementId: "guard",
+      opponentAIs: [{ ids: ["guard"], number: 1, quantity: 1 }],
+      image: "guard.webp",
+    });
+    const goal = { id: "fight", done: false, sector: 724, longitude: 1, latitude: 2 };
+    const viewer = trackerUser(
+      [trackerQuest("patrol", [objective])],
+      [{ id: "patrol", goals: [goal] }],
+      { sector: 724, longitude: 5, latitude: 5, tutorialOn: false },
+    );
+    expect(recipes([guard], { viewer }).map((actor) => actor.key)).toEqual([
+      "npc:guard:0:0",
+    ]);
+    objective.overworldPlacementId = undefined;
+    expect(
+      recipes([guard], { viewer }).find((actor) => actor.objective)?.tile,
+    ).toMatchObject({
+      col: 1,
+      row: 2,
+    });
+  });
   it("shows duty copies across brackets with profile information but no combat or healing actions", () => {
     const protector = player({
       userId: "duty:owner",
