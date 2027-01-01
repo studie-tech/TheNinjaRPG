@@ -40,6 +40,16 @@ const conversation = z.object({
     .max(9),
 });
 
+/** Followers travel on the approach to their own scene. Briefings and standalone
+ * visits have no incoming journey, so their cast stays at the post. */
+const arrival = conversation.extend({
+  onFoot: z.literal(true).optional(),
+  supportingCast: z
+    .array(supportingActor.extend({ follow: z.literal(true).optional() }))
+    .max(2)
+    .optional(),
+});
+
 /** Small pieces face the approach for a close-up. Larger scenery keeps its street orientation. */
 export const villageScenery = {
   blossomBasket: { label: "Blossom basket", closeUp: true },
@@ -188,7 +198,7 @@ export const villageEncounter = z.object({
   }),
   steps: z
     .array(
-      conversation.extend({
+      arrival.extend({
         objectiveId: z.string().min(1).max(191),
         pendingProp: scenery.optional(),
         opponentName: label.optional(),
@@ -202,7 +212,7 @@ export const villageEncounter = z.object({
     )
     .min(1)
     .max(50),
-  handIn: conversation.extend({ objectiveId: z.string().min(1).max(191), label }),
+  handIn: arrival.extend({ objectiveId: z.string().min(1).max(191), label }),
 });
 export type VillageEncounter = z.infer<typeof villageEncounter>;
 

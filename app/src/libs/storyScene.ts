@@ -499,22 +499,6 @@ const crossingLane = (
   }
 };
 
-/** Where an actor on a walk stands at `now`, between two of its tiles. */
-export const npcWalkPose = (walk: NpcWalk, now: number) => {
-  const last = walk.tiles.length - 1;
-  const progress = Math.max(0, Math.min(last, (now - walk.startAt) / walk.stepMs));
-  const index = Math.min(Math.max(0, last - 1), Math.floor(progress));
-  const from = walk.tiles[index];
-  const to = walk.tiles[Math.min(last, index + 1)];
-  if (!from || !to) return null;
-  return {
-    from,
-    to,
-    progress: from === to ? 0 : progress - index,
-    isMoving: progress > 0 && progress < last,
-  };
-};
-
 /** What the figures other than Lemu say. */
 export const STORY_LINES = {
   yelp: "Yip! Yip!",
@@ -586,44 +570,6 @@ export function storyFigure(
       scale: role === "pup" ? 0.65 : undefined,
     }),
   ];
-}
-
-/** Trace the last few metres actually walked, including turns around corners.
- * Each companion samples a different distance back. Discard discontinuities on map changes. */
-export function companionFooting(
-  trail: { x: number; z: number }[],
-  player: { x: number; z: number },
-  slot: number,
-) {
-  const { x, z } = player;
-  const last = trail[0];
-  const distance = last ? Math.hypot(x - last.x, z - last.z) : Infinity;
-  if (distance > 10) trail.length = 0;
-  if (distance >= 0.2) trail.unshift({ x, z });
-  // Stagger each pair so the inside companion can keep up in a tight passage.
-  let remaining = (slot % 2 === 0 ? 1.65 : 0.85) + Math.floor(slot / 2) * 1.5;
-  let from = player;
-  for (let i = 0; i < trail.length; i++) {
-    const to = trail[i];
-    if (!to) break;
-    const dx = to.x - from.x,
-      dz = to.z - from.z;
-    const length = Math.hypot(dx, dz);
-    if (length >= remaining) {
-      trail.length = i + 1;
-      return {
-        x: from.x + (dx * remaining) / length,
-        z: from.z + (dz * remaining) / length,
-      };
-    }
-    remaining -= length;
-    from = to;
-  }
-  // Start beside the player until there's enough of a path to follow.
-  return {
-    x: from.x + (slot % 2 === 0 ? -0.75 : 1.25) * remaining,
-    z: from.z + remaining * 0.5,
-  };
 }
 
 /** AI whose map artwork each figure wears; Lemu is a layered character. */

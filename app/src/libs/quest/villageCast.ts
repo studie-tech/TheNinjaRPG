@@ -13,7 +13,12 @@ import {
   postCells,
 } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { facingApproach, storyActorKey, storyActorUser } from "@/libs/storyActors";
+import {
+  companionWalk,
+  facingApproach,
+  storyActorKey,
+  storyActorUser,
+} from "@/libs/storyActors";
 import { isFirstPartyMediaUrl } from "@/utils/image";
 import {
   postResident,
@@ -54,6 +59,7 @@ function stageResident(
     "name" | "gender" | "clothing" | "npcPortrait" | "showNpcPortrait"
   > & { attributes?: string[] },
   side?: number,
+  follow?: number,
 ) {
   const outfit = resolveNpcOutfit({ avatar: person.npcPortrait })?.appearance;
   // Private readers can use their battle art when no fitted character exists.
@@ -70,12 +76,15 @@ function stageResident(
     name: person.name,
     sector,
     interaction: id === "officer" || side === undefined ? "AMBIENT" : "FRIENDLY",
-    walk: {
-      tiles: [at],
-      startAt: 0,
-      stepMs: 1,
-      facing: side === undefined ? undefined : facingApproach[side],
-    },
+    walk:
+      follow !== undefined
+        ? companionWalk(at, follow)
+        : {
+            tiles: [at],
+            startAt: 0,
+            stepMs: 1,
+            facing: side === undefined ? undefined : facingApproach[side],
+          },
     avatar,
     appearance: avatar
       ? undefined
@@ -91,16 +100,31 @@ function stageResident(
   });
 }
 
-/** Supporting characters share a speaker's anchor and never grant interactions. */
+/** Keep the same guest identities on the walk and in the conversation. Only
+ * followers occupy trail slots. A guest waiting at the post takes none. */
 export function dialogueGuests(
   sector: number,
   speaker: string,
   at: SectorCoordinate,
-  cast: VillageEncounter["briefing"]["supportingCast"],
+  cast: VillageEncounter["handIn"]["supportingCast"],
+  walking = false,
 ) {
-  return cast?.map((person, index) =>
-    stageResident(sector, `guest:${speaker}:${index}`, at, person),
-  );
+  if (!cast?.length) return;
+  const guests: SectorUser[] = [];
+  cast.forEach((person, index) => {
+    if (walking && !person.follow) return;
+    guests.push(
+      stageResident(
+        sector,
+        `guest:${speaker}:${index}`,
+        at,
+        person,
+        undefined,
+        walking ? guests.length : undefined,
+      ),
+    );
+  });
+  return guests;
 }
 
 /** Residents stay at the same map post across quests, visits and changes of speaker. */

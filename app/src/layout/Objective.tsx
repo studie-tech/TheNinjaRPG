@@ -42,7 +42,11 @@ import {
   getRewardClaimLabel,
   isObjectiveComplete,
 } from "@/libs/objectives";
-import { getVillageEncounter, isPostedLesson } from "@/libs/quest/encounter";
+import {
+  encounterJourney,
+  getVillageEncounter,
+  isPostedLesson,
+} from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
 import { buildRewardChoiceCards, formatRewardChoicePreview } from "@/libs/rewardChoice";
@@ -51,6 +55,7 @@ import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { cn } from "@/libs/shadui";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { getCollectDeadline, hasEndDatePassed } from "@/utils/time";
@@ -92,8 +97,9 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const [modalOpen, setModalOpen] = useState(false);
   const leaveDialog = useContext(ObjectiveTravelContext);
   const focus = useSetAtom(selectMissionAtom);
+  const world = useActiveLayout() === "sector";
   const onTravel = () => {
-    if (userData?.liveStop) focus(props.tracker.id);
+    if (userData?.liveStop) focus(props.tracker.id, onFoot ? "resume" : null);
     leaveDialog?.();
   };
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
@@ -150,10 +156,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const lesson = parsed.task === "start_battle" ? parsed.combatLesson : undefined;
   // Event logs may have several goals of the same kind. Keep the resident’s
   // name for each one beside its progress on the card.
-  const event =
-    props.questType === "event"
-      ? userData?.userQuests?.find((q) => q.questId === tracker.id)?.quest
-      : undefined;
+  const assignment = userData?.userQuests?.find((q) => q.questId === tracker.id)?.quest;
+  const event = props.questType === "event" ? assignment : undefined;
   const topic =
     event?.content.postDialogue?.briefing && isParallelRecord(event)
       ? event.content.postDialogue.topics.find((t) => t.objectiveId === objective.id)
@@ -201,7 +205,12 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           latitude: status?.latitude ?? parsed.latitude,
         }
       : null;
-  const travelHref = located ? getTravelHref(located) : "/travel";
+  const journey =
+    world && located && !done && userData?.liveStop && assignment
+      ? encounterJourney(assignment, tracker)
+      : undefined;
+  const onFoot = journey?.onFoot && journey.step.objectiveId === objective.id;
+  const travelHref = located && !onFoot ? getTravelHref(located) : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
   // Offer a retry only when the loss leaves the battle objective open.
   const canRetryHere = userData?.atFight && canRetryQuestBattle(status);
@@ -211,11 +220,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       canRetryHere) &&
     !userData?.liveStop &&
     (canRetryQuestBattle(status) ||
-      (!done &&
-        status?.sector !== undefined &&
-        isPostedLesson(
-          userData?.userQuests?.find((q) => q.questId === tracker.id)?.quest,
-        ))) &&
+      (!done && status?.sector !== undefined && isPostedLesson(assignment))) &&
     !props.grayedOut;
 
   const { retryBattle, isRetrying } = useRetryQuestBattle();
@@ -461,10 +466,12 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                           href={travelHref}
                           onNavigate={onTravel}
                           aria-label={
-                            located.longitude !== undefined &&
-                            located.latitude !== undefined
-                              ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
-                              : `Auto travel to sector ${located.sector}`
+                            onFoot
+                              ? "Follow the route on foot"
+                              : located.longitude !== undefined &&
+                                  located.latitude !== undefined
+                                ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
+                                : `Auto travel to sector ${located.sector}`
                           }
                         >
                           {located.sector}
@@ -481,12 +488,16 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                         <Link
                           href={travelHref}
                           onNavigate={() => {
-                            setConfirmedTravelHref(travelHref);
+                            if (!onFoot) setConfirmedTravelHref(travelHref);
                             onTravel();
                           }}
                         >
                           <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
-                          {fieldPickup ? "Return to site" : "Take me there"}
+                          {onFoot
+                            ? "Show walking route"
+                            : fieldPickup
+                              ? "Return to site"
+                              : "Take me there"}
                         </Link>
                       </Button>
                     )}

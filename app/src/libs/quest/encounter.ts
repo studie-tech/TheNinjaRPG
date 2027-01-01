@@ -91,6 +91,8 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
       );
   if (!step) return;
   const objective = quest.content.objectives.find((o) => o.id === step.objectiveId);
+  // Returning to a post is a separate leg with its own cast and travel choice.
+  const arrival = returning ? scene.handIn : step;
   const pickup = postPickupSeconds(objective);
   const destination = goal(step.objectiveId);
   const hasFieldBattles = quest.content.objectives.some(
@@ -112,7 +114,9 @@ export function encounterJourney(quest: Quest, tracker?: QuestTrackerType) {
     isLesson: objective?.task === "start_battle" && !!objective.combatLesson,
     isFieldBattle:
       objective?.task === "defeat_opponents" && objective.sectorType === "from_list",
-    label: returning ? scene.handIn.label : step.label,
+    label: arrival.label,
+    onFoot: !!arrival.onFoot || !!arrival.supportingCast?.some((actor) => actor.follow),
+    supportingCast: arrival.supportingCast,
   };
 }
 

@@ -540,6 +540,7 @@ export const createChaseCamera = (
   let framingSpeaker = 0;
   let speakerYaw: number | undefined;
   let measuredSpeaker: Object3D | undefined;
+  let measuredProp: Object3D | undefined;
   let lowSpeaker: { height: number; length: number } | undefined;
   let speakerAspect = 0;
   let groupSize = 0;
@@ -858,6 +859,7 @@ export const createChaseCamera = (
       postYaw?: number,
       heldModel?: Object3D,
       company = 0,
+      speakerProp?: Object3D,
     ) => {
       if (!site?.runIn) crossingStart = undefined;
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
@@ -950,6 +952,7 @@ export const createChaseCamera = (
       const subject = speaker ?? landmark;
       if (!speaker) {
         speakerYaw = undefined;
+        measuredProp = undefined;
         measuredSpeaker = undefined;
         lowSpeaker = undefined;
       }
@@ -1105,6 +1108,11 @@ export const createChaseCamera = (
         // A remote listener may be on the other side of a village wall. Find an
         // open shoulder on the listener's side once while both positions hold.
         const yaw = postYaw ?? Math.atan2(foot.x - speaker.x, foot.z - speaker.z);
+        // A post's model may finish loading after the conversation opens.
+        if (measuredProp !== speakerProp?.children[0]) {
+          measuredProp = speakerProp?.children[0];
+          speakerYaw = undefined;
+        }
         // A low creature may sit entirely below a human portrait. Sample its
         // posed mesh on entry so idle animation never rocks the camera.
         if (heldModel !== measuredSpeaker || company !== groupSize) {
@@ -1152,6 +1160,18 @@ export const createChaseCamera = (
           // Try the far side of the group before accepting an obstructed view.
           const turns = [first, -0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22];
           if (company) turns.push(1.6, -1.6, 2, -2, 2.5, -2.5, Math.PI);
+          // Mission scenery lives outside the sector obstacle index. Probe it
+          // only while composing this shot and only as far as the subject.
+          speakerProp?.updateWorldMatrix(true, true);
+          const propBlocks = (from: Vector3, to: Vector3) => {
+            if (!speakerProp) return false;
+            ray.set(to, sight.subVectors(from, to).normalize());
+            ray.far = from.distanceTo(to);
+            return ray.intersectObject(speakerProp).length > 0;
+          };
+          const clearView = (from: Vector3, to: Vector3) =>
+            (!cameraLimit || cameraLimit(from, to, true) === 1) &&
+            !propBlocks(from, to);
           let best = -1;
           for (const turn of turns) {
             const angle = yaw + turn;
@@ -1160,17 +1180,23 @@ export const createChaseCamera = (
             chest
               .setFromCylindricalCoords(range, angle, rise)
               .add(company ? aim : speaker);
-            const clear = !cameraLimit || cameraLimit(pivot, chest, true) === 1;
+            const clear = clearView(pivot, chest);
             // Guests need standing room and an unobstructed line to the lens.
             let score = clear ? 1 : 0;
-            if (clear && cameraLimit) {
+            if (clear) {
               for (let i = 0; i < company; i++) {
                 shoulder.copy(pivot).addScaledVector(right, i === 0 ? 1 : -1);
-                if (
-                  cameraLimit(pivot, shoulder, true) === 1 &&
-                  cameraLimit(shoulder, chest, true) === 1
-                )
-                  score++;
+                if (clearView(pivot, shoulder) && clearView(shoulder, chest)) score++;
+              }
+            }
+            // Prefer a clear span between actors. A narrow gatepost can split
+            // the group without blocking the centre of either face.
+            if (company && speakerProp && score === company + 1) {
+              for (let x = company === 1 ? 0.25 : -0.75; x < 1; x += 0.25) {
+                if (propBlocks(shoulder.copy(pivot).addScaledVector(right, x), chest)) {
+                  score -= 0.5;
+                  break;
+                }
               }
             }
             if (score <= best) continue;
@@ -1178,7 +1204,7 @@ export const createChaseCamera = (
             groupYaw = angle;
             face.copy(aim);
             eye.copy(chest);
-            if (!cameraLimit || score === company + 1) break;
+            if (score === company + 1) break;
           }
         }
       } else if (landmark && site?.closeUp) {

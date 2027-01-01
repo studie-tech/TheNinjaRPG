@@ -125,9 +125,11 @@ export default function MissionHall({ userData }: MissionHallProps) {
       !!briefingAnchor(currentQuest?.quest.content.encounter, userData.villageId));
   const canBrief =
     canMeet && journey?.villageSector === userData.sector && !journey.underway;
+  const onFoot = layout === "sector" && journey?.onFoot && userData.status === "AWAKE";
   const canResume =
-    atDestination &&
-    (canMeet || (journey.isFieldBattle && userData.status === "AWAKE"));
+    onFoot ||
+    (atDestination &&
+      (canMeet || (journey.isFieldBattle && userData.status === "AWAKE")));
 
   const { data: hallData } = api.quests.missionHall.useQuery(
     {
@@ -337,7 +339,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                 }
               }}
             >
-              {canBrief || atDestination
+              {canBrief || atDestination || onFoot
                 ? "Continue"
                 : journey?.hasFieldBattles && journey.destination?.sector !== undefined
                   ? `Travel to sector ${journey.destination.sector} to continue`

@@ -444,6 +444,7 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
     },
     mapAsset: { getAll: empty },
     mapTerrain: { getAll: empty },
+    profile: { getAllAiNames: empty },
   });
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
   vi.spyOn(preview, "default").mockImplementation(({ focusPost }) => (
@@ -495,6 +496,20 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
   ).toBeDefined();
   fireEvent.click(view.getByText("1 · gate"));
   expect(view.getByText("Merchant")).toBeDefined();
+  const route = () =>
+    view.getByLabelText(/Guide the player here on foot/) as HTMLInputElement;
+  expect(route().checked).toBe(false);
+  fireEvent.click(view.getByText("Add character"));
+  fireEvent.click(view.getByLabelText(/Walk with the player/));
+  const required = view.getByLabelText(
+    /Following characters require/,
+  ) as HTMLInputElement;
+  expect(required.checked).toBe(true);
+  expect(required.disabled).toBe(true);
+  fireEvent.click(view.getByText("Remove character"));
+  expect(route().checked).toBe(false);
+  fireEvent.click(route());
+  expect(route().checked).toBe(true);
   const seconds = view.getByRole("spinbutton", { name: "Seconds" });
   fireEvent.input(seconds, { target: { value: "301" } });
   expect(view.getByText(/Enter whole seconds from 0 to 300/)).toBeDefined();

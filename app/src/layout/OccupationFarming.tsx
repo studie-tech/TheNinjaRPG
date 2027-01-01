@@ -28,6 +28,7 @@ import {
 import { encounterJourney } from "@/libs/quest/encounter";
 import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { getScrollBehavior } from "@/utils/dom";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import type { FarmVisualState } from "@/validators/farming";
 import { getTravelHref } from "@/validators/travel";
 
@@ -291,6 +292,7 @@ function FarmLesson({
   const onTravel = useContext(ObjectiveTravelContext);
   const current = getActiveObjective(quest, tracker);
   const trip = encounterJourney(quest, tracker);
+  const world = useActiveLayout() === "sector";
   const questId = quest.id;
   if (trip) {
     if (
@@ -299,7 +301,7 @@ function FarmLesson({
     )
       return null;
     // Let the encounter handle the walk and open the lesson if already at the tutor.
-    const local = trip.destination?.sector === sector;
+    const local = trip.destination?.sector === sector || (world && trip.onFoot);
     return (
       <Button asChild size="sm">
         <Link

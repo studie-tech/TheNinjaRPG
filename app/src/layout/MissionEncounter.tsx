@@ -502,6 +502,7 @@ function MissionDialogue({
   map,
   updateFrame,
   walk,
+  lookAt,
   moving,
   greeting,
   field: linkedField,
@@ -576,8 +577,11 @@ function MissionDialogue({
     hasUnclaimedPredecessorReward(quest, progress, step.objectiveId);
   const target = route?.destination;
   const destination = tileInSector(target, sector);
+  const onFoot = world && route?.onFoot;
   const trip =
-    route?.hasFieldBattles && target?.sector !== undefined && target.sector !== sector
+    (onFoot || route?.hasFieldBattles) &&
+    target?.sector !== undefined &&
+    target.sector !== sector
       ? target
       : undefined;
   // A stale map or a saved ordinary tile cannot stand in for a live field post.
@@ -744,6 +748,11 @@ function MissionDialogue({
       setError(postUnavailable);
       return;
     }
+    if (onFoot && (trip || destination)) {
+      if (stage === "walking") lookAt?.();
+      else selectMission(quest?.id, "walking");
+      return;
+    }
     if (trip) {
       selectMission(quest?.id);
       void router.push(getTravelHref(trip));
@@ -791,7 +800,7 @@ function MissionDialogue({
       (farm && !route && !(stage === "followUp" && farmGuide))
     )
       setStage(null);
-    else if (stage === "resume" && destination) {
+    else if (stage === "resume" && (destination || (onFoot && trip))) {
       // Keep a temporary map open without forcing World back to Sector on every tab change.
       if (missingPost) setStage("walking");
       else go();
@@ -812,6 +821,8 @@ function MissionDialogue({
     farm,
     !!route,
     farmGuide,
+    onFoot,
+    trip?.sector,
     destination?.x,
     destination?.y,
     working,
@@ -869,7 +880,19 @@ function MissionDialogue({
               : step
             : undefined;
   const supportingCast =
-    dialogue && "supportingCast" in dialogue ? dialogue.supportingCast : undefined;
+    stage === "followUp"
+      ? previous?.supportingCast
+      : dialogue && "supportingCast" in dialogue
+        ? dialogue.supportingCast
+        : undefined;
+  // An escort belongs to the selected leg, including intermediate sectors.
+  // Seed the formation once. The scene follows the player's actual foot position.
+  const trail =
+    onFoot && stage === "walking" && !missingPost && (destination || trip)
+      ? target
+      : undefined;
+  const party = route?.supportingCast;
+  const visitKey = step && storyActorKey(`post:${step.anchor}`);
   useLayoutEffect(() => {
     // A temporary resident can receive a hand-in after the work prop has gone.
     const stop =
@@ -887,17 +910,26 @@ function MissionDialogue({
       else if (briefing) stops[0] = speaker;
     }
     const guests =
-      talking && !showDetail && speakerKey && (resident || npc)
+      trail && user && visitKey
         ? dialogueGuests(
             sector,
-            speakerKey,
-            npc
-              ? { x: npc.longitude, y: npc.latitude }
-              : (anchor ?? { x: hall?.longitude ?? 0, y: hall?.latitude ?? 0 }),
-            supportingCast,
+            visitKey,
+            { x: user.longitude, y: user.latitude },
+            party,
+            true,
           )
-        : undefined;
+        : talking && !showDetail && speakerKey && (resident || npc)
+          ? dialogueGuests(
+              sector,
+              speakerKey,
+              npc
+                ? { x: npc.longitude, y: npc.latitude }
+                : (anchor ?? { x: hall?.longitude ?? 0, y: hall?.latitude ?? 0 }),
+              supportingCast,
+            )
+          : undefined;
     const dialogue: MissionFrame["dialogue"] = {
+      trail,
       guests,
       stops,
       visit: returning && stage !== "followUp" ? undefined : stops[0],
@@ -936,6 +968,9 @@ function MissionDialogue({
     quest?.id,
     speakerKey,
     supportingCast,
+    party,
+    trail,
+    visitKey,
     sector,
     anchor,
     hall?.longitude,
@@ -981,7 +1016,7 @@ function MissionDialogue({
     if (world && offer) void router.push("/missionhall");
   };
   const travelLabel = trip
-    ? `Travel to sector ${trip.sector} · ${route?.label}`
+    ? `${onFoot ? "Walk" : "Travel"} to sector ${trip.sector} · ${route?.label}`
     : route?.label;
   if (!talking) {
     if (!route || (!destination && !trip) || (stage === "walking" && arrived))
@@ -994,6 +1029,7 @@ function MissionDialogue({
         type="button"
         data-map-hud=""
         id={quest && !disabled ? missionRouteTargetId(quest.id) : undefined}
+        title={trail ? "Look toward the objective" : undefined}
         disabled={disabled}
         ref={world || stage ? undefined : revealConversation}
         className="mission-prompt absolute bottom-[calc(var(--sector-bottom-nav-space,0px)+1rem)] left-1/2 z-20 flex min-h-[44px] w-max max-w-[90%] -translate-x-1/2 scroll-mb-4 items-center gap-2 rounded-full border border-amber-200/50 bg-slate-950/90 px-4 py-2 font-semibold text-amber-100 shadow-lg hover:bg-slate-800"
@@ -1391,6 +1427,7 @@ export type MissionFrame = {
     ) => { users: SectorUser[]; residents: SectorUser[] };
   };
   dialogue?: {
+    trail?: ObjectiveTrackerType;
     visit?: string;
     stops?: string[];
     guests?: SectorUser[];
@@ -1411,5 +1448,6 @@ type Props = {
   updateFrame: (changes: MissionFrame) => void;
   covered: (point: SectorPoint) => boolean;
   walk: (point: SectorPoint) => void;
+  lookAt?: () => void;
   moving: () => boolean;
 };

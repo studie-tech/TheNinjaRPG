@@ -17,7 +17,7 @@ import type { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { getSectorTile, postCells } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { storyPlacementId } from "@/libs/storyActors";
+import { companionWalk, storyPlacementId } from "@/libs/storyActors";
 import {
   CAST_AI_IDS,
   CAST_NAMES,
@@ -646,13 +646,7 @@ export const useStoryScene = (info: {
       party.forEach((role, follow) => {
         if (!scene?.plan.cast.some((entry) => entry.role === role))
           result.push(
-            ...storyFigure(
-              role,
-              sector,
-              at,
-              { tiles: [at], startAt: 0, stepMs: 1, follow },
-              art ?? {},
-            ),
+            ...storyFigure(role, sector, at, companionWalk(at, follow), art ?? {}),
           );
       });
     }

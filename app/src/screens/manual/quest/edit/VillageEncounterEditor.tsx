@@ -646,6 +646,7 @@ export function VillageEncounterEditor({
             )}
             <ConversationQuestions
               dialogue={dialogue}
+              arrival={step ?? (returning ? scene.handIn : undefined)}
               update={update}
               prop={prop}
               setQuestion={step ? setQuestion : undefined}
@@ -839,16 +840,21 @@ function PostPreview({
 /** Questions are optional follow-ups for both assignments and visits. Only staged work can frame a prop. */
 function ConversationQuestions({
   dialogue,
+  arrival,
   update,
   prop,
   setQuestion,
 }: {
-  dialogue: Pick<VillageEncounter["briefing"], "questions" | "supportingCast">;
-  update: (patch: Partial<typeof dialogue>) => void;
+  dialogue: Pick<VillageEncounter["handIn"], "questions" | "supportingCast">;
+  arrival?: VillageEncounter["handIn"];
+  update: (
+    patch: Partial<typeof dialogue & Pick<VillageEncounter["handIn"], "onFoot">>,
+  ) => void;
   prop?: { closeUp?: boolean; label: string };
   setQuestion?: (index?: number) => void;
 }) {
   const guests = dialogue.supportingCast ?? [];
+  const escorted = guests.some((guest) => guest.follow);
   const editGuest = (index: number, patch: Partial<(typeof guests)[number]>) =>
     update({
       supportingCast: guests.map((actor, i) =>
@@ -866,6 +872,19 @@ function ConversationQuestions({
     });
   return (
     <>
+      {arrival && (
+        <label className="mb-2 flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={!!arrival.onFoot || escorted}
+            disabled={escorted}
+            onChange={(e) => update({ onFoot: e.target.checked || undefined })}
+          />
+          {escorted
+            ? "Following characters require a walking route"
+            : "Guide the player here on foot in World Centric"}
+        </label>
+      )}
       <details className="mb-2 rounded border p-2" open={guests.length > 0}>
         <summary className="cursor-pointer font-semibold">
           Supporting cast ({guests.length}/2)
@@ -884,6 +903,18 @@ function ConversationQuestions({
                 onChange={(e) => editGuest(index, { name: e.target.value })}
               />
             </label>
+            {arrival && (
+              <label className="col-span-2 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={!!actor.follow}
+                  onChange={(e) =>
+                    editGuest(index, { follow: e.target.checked || undefined })
+                  }
+                />
+                Walk with the player to this post
+              </label>
+            )}
             <label>
               Appearance
               <select

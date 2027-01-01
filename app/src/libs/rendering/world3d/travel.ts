@@ -1302,6 +1302,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
                 : undefined,
               snapshot.speaker?.holdAt !== undefined ? speaker?.model?.root : undefined,
               snapshot.speaker?.company?.length,
+              site?.root,
             ) || switchedView;
         // Keep the guided player visible through branches without hiding solid trunks.
         chase.camera.userData.guideDepth =

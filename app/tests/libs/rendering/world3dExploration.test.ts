@@ -1,6 +1,7 @@
 import { expect, it, vi } from "bun:test";
 import {
   BoxGeometry,
+  Group,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
@@ -554,6 +555,37 @@ it("keeps heads and feet of a speaking pair above the replies without probing ev
     frame(200);
     expect(probes).toBe(calls);
   }
+  chase.dispose();
+});
+
+it("reframes a pair when a gatepost loads between them and the lens", () => {
+  const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
+  const prop = new Group();
+  const speaker = new Vector3();
+  const frame = (now: number) =>
+    chase.follow(
+      new Vector3(0, 0, 4),
+      now,
+      undefined,
+      true,
+      0,
+      0,
+      speaker,
+      undefined,
+      undefined,
+      undefined,
+      1,
+      prop,
+    );
+  frame(100);
+  const initial = chase.camera.position.clone();
+  const post = new Mesh(new BoxGeometry(0.35, 4, 0.35), new MeshBasicMaterial());
+  post.position.set(0.5, 1, 1.5);
+  prop.add(post);
+  frame(200);
+  expect(chase.camera.position.distanceTo(initial)).toBeGreaterThan(0.5);
+  post.geometry.dispose();
+  post.material.dispose();
   chase.dispose();
 });
 

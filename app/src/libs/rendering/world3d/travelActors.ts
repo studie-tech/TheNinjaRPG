@@ -105,7 +105,7 @@ import {
 } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { companionFooting, npcWalkPose } from "@/libs/storyScene";
+import { companionFooting, npcWalkPose } from "@/libs/storyActors";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";

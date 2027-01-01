@@ -113,6 +113,7 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
@@ -1719,13 +1720,14 @@ export const EncounterTravelButton: React.FC<{
   fallback: string;
 }> = ({ questId, journey, fallback }) => {
   const focus = useSetAtom(selectMissionAtom);
+  const onFoot = useActiveLayout() === "sector" && journey?.onFoot;
   const onTravel = useContext(ObjectiveTravelContext);
   return (
     <Button asChild className="h-auto min-h-9 w-full text-balance whitespace-normal">
       <Link
-        href={getTravelHref(journey?.destination ?? {})}
+        href={onFoot ? "/travel" : getTravelHref(journey?.destination ?? {})}
         onNavigate={() => {
-          focus(questId);
+          focus(questId, onFoot ? "resume" : null);
           onTravel?.();
         }}
       >

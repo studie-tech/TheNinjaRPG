@@ -330,7 +330,10 @@ const Sector = (props: SectorProps) => {
   const gridRef = useRef<Grid<TerrainHex> | null>(null);
   const usersRef = useRef<SectorUser[]>([]);
   const actorRevisionRef = useRef(0);
+  const [missionTrail, setMissionTrail] =
+    useState<NonNullable<MissionFrame["dialogue"]>["trail"]>();
   const updateMissionFrame = useCallback((changes: MissionFrame) => {
+    if ("dialogue" in changes) setMissionTrail(changes.dialogue?.trail);
     Object.assign(missionFrame.current, changes);
     actorRevisionRef.current++;
   }, []);
@@ -3462,10 +3465,16 @@ const Sector = (props: SectorProps) => {
   // The same predicate clips steering, filters routes and builds the visible veil.
   // Keep the perimeter stable across lesson changes and tighten it for Lemu's walk.
   const guidedSector = !!props.tutorialBoundary;
-  const trail =
+  // Only lessons impose a boundary. Authored walks use the same bearings and
+  // camera, leaving the player free to take a detour.
+  const destinationSector =
     guidedSector && currentStep?.trail && typeof currentStep.relatedValue === "number"
-      ? nextTrailSector(sector, currentStep.relatedValue)
-      : undefined;
+      ? currentStep.relatedValue
+      : missionTrail?.sector;
+  const trail =
+    destinationSector === undefined
+      ? undefined
+      : nextTrailSector(sector, destinationSector);
   const nextSector = trail?.sector;
   // Use the same access checks and coordinates as a normal door. A missing
   // service leaves the lesson's Village shortcut and its recovery controls intact.
@@ -3507,6 +3516,17 @@ const Sector = (props: SectorProps) => {
   // Aim across the border so the marker stays ahead until the actual crossing.
   const trailMarker = useMemo((): MapAnchor | undefined => {
     if (door) return { kind: "tile", sector, x: door.longitude, y: door.latitude };
+    if (
+      missionTrail?.sector === sector &&
+      missionTrail.longitude !== undefined &&
+      missionTrail.latitude !== undefined
+    )
+      return {
+        kind: "tile",
+        sector,
+        x: missionTrail.longitude,
+        y: missionTrail.latitude,
+      };
     if (!trail || !sectorMap) return;
     const map = stream.read().find((s) => s.sector === trail.sector)?.map ?? sectorMap;
     const along = Math.floor(
@@ -3514,7 +3534,7 @@ const Sector = (props: SectorProps) => {
     );
     const point = sectorMapEdgeCell(map, trail.entry, along);
     return { kind: "tile", sector: trail.sector, ...point };
-  }, [sectorMap, stream, trail?.sector, trail?.entry, sector, door]);
+  }, [sectorMap, stream, trail?.sector, trail?.entry, sector, door, missionTrail]);
   const waypoint = trailMarker ?? storyScene.waypoint;
   const walkArea = useMemo<TravelSnapshot["walkArea"]>(() => {
     if (!guidedSector) return;
@@ -3815,7 +3835,7 @@ const Sector = (props: SectorProps) => {
   // A building's card would cover what a story scene or a lesson's target shows on the map.
   const isMapHeldByScene: boolean =
     !!npcDialog?.speaker ||
-    !!cameraFocus ||
+    (!!cameraFocus && !missionTrail) ||
     openSectorZoomedIn ||
     (!!encounter && encounter !== "walking");
   return (
@@ -3875,6 +3895,7 @@ const Sector = (props: SectorProps) => {
               updateFrame={updateMissionFrame}
               covered={isMissionTileCovered}
               moving={() => movePendingRef.current || walkAnimatingRef.current}
+              lookAt={() => travel.scene.current?.recenter(true)}
               walk={setTarget}
             />
           )}
@@ -3964,7 +3985,9 @@ const Sector = (props: SectorProps) => {
             </div>
           </aside>
         )}
-        {walking && waypoint && <MapWaypoint anchors={mapAnchors} anchor={waypoint} />}
+        {(walking || missionTrail) && waypoint && (
+          <MapWaypoint anchors={mapAnchors} anchor={waypoint} />
+        )}
         {walking && (
           <button
             type="button"

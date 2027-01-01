@@ -60,6 +60,7 @@ const scene = villageEncounter.parse({
 });
 it("persists supporting actors per conversation and limits a shot to three figures", () => {
   const guest = {
+    follow: true,
     name: "Scout",
     gender: "Female",
     clothing: { top: "blue", trousers: "gray", footwear: "brown" },
@@ -71,6 +72,12 @@ it("persists supporting actors per conversation and limits a shot to three figur
   const result = villageEncounter.parse(withGuests(2));
   expect(result.handIn.supportingCast).toEqual([guest, guest]);
   expect(result.briefing.supportingCast).toBeUndefined();
+  expect(
+    villageEncounter.safeParse({
+      ...scene,
+      briefing: { ...conversation, supportingCast: [guest] },
+    }).success,
+  ).toBe(false);
   expect(villageEncounter.safeParse(withGuests(3)).success).toBe(false);
 });
 const gate = { tutorialOn: false, sector: 1, longitude: 22, latitude: 8 };
@@ -239,7 +246,7 @@ describe("Village encounters", () => {
     const extended = {
       ...scene,
       steps: scene.steps.map((s) => ({ ...s, pendingProp: "coldLamp" as const })),
-      handIn: { ...scene.handIn, objectiveId: SECOND },
+      handIn: { ...scene.handIn, objectiveId: SECOND, onFoot: true as const },
     };
     Object.assign(quest.content, { encounter: extended });
     // The accepted route ended at the gate and never selected a next objective.
@@ -253,6 +260,7 @@ describe("Village encounters", () => {
     const returned = trackerUser([quest], structuredClone(trackers), well);
     const trip = encounterJourney(returned.userQuests[0]!.quest, tracker);
     expect(trip?.returning).toBe(true);
+    expect(trip?.onFoot).toBe(true);
     expect(
       pendingScenery(returned.userQuests[0]!.quest, tracker!, gate.sector),
     ).toEqual([]);
