@@ -1964,6 +1964,9 @@ function SpeakerFields({
               <span className="capitalize">{key}</span>
               <NumberInput
                 id={`${speakerId}-${key}`}
+                aria-describedby={
+                  Number.isNaN(value) ? `${speakerId}-${key}-error` : undefined
+                }
                 min={0}
                 max={max ?? undefined}
                 className={field}
@@ -1977,7 +1980,9 @@ function SpeakerFields({
                 }
               />
               {Number.isNaN(value) && (
-                <span role="alert">Enter a whole number from 0 to {max}.</span>
+                <span id={`${speakerId}-${key}-error`} role="alert">
+                  Enter a whole number from 0 to {max}.
+                </span>
               )}
             </label>
           );

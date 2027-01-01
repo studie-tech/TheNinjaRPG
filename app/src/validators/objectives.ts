@@ -140,7 +140,7 @@ import {
   MASTERY_PROMOTION_PAIR_MESSAGE,
   questRewardModeFields,
 } from "@/validators/rewards";
-import { sectorMapCoordinateSchema } from "@/validators/travel";
+import { questStop } from "@/validators/travel";
 import { villageMissionContentError } from "@/validators/villageMission";
 
 /** Event counters retain progress before an achievement's first reward claim. */
@@ -690,11 +690,7 @@ export const needsJourneyDestination = (
     (!hasMeeting || (index === 0 && !!objective.liveSpeaker)));
 
 const routeLabel = z.string().trim().min(1).max(75);
-const routeStop = z.strictObject({
-  sector: z.int().refine(isValidSectorId).optional(),
-  longitude: sectorMapCoordinateSchema,
-  latitude: sectorMapCoordinateSchema,
-});
+const routeStop = questStop.partial({ sector: true });
 
 /** A meeting only takes place on a distinct tile in the destination sector. */
 const meetingPointProblem = (

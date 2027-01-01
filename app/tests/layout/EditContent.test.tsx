@@ -511,6 +511,50 @@ describe("objective walking routes", () => {
     },
   );
 
+  it("links invalid walking coordinates to their own ranges and clears them on correction", async () => {
+    const task = "minutes_passed";
+    const objective = getObjectiveSchema(task).parse({
+      id: "walk",
+      task,
+      journey: {
+        label: "Walk home.",
+        via: { label: "Meet the convoy.", longitude: 1, latitude: 2 },
+        destination: { longitude: 3, latitude: 4 },
+      },
+    });
+    const quest = {
+      ...savedObjectiveQuest,
+      content: { ...savedObjectiveQuest.content, objectives: [objective] },
+    };
+    const view = render(<StructureObjectiveForm quest={quest} />);
+    const via = within(view.getByRole("group", { name: "Meeting point" }));
+    const destination = within(view.getByRole("group", { name: "Destination" }));
+    const latitude = destination.getByLabelText("latitude");
+    fireEvent.input(latitude, { target: { value: "-1" } });
+    expect(via.queryByRole("alert")).toBeNull();
+    const longitude = via.getByLabelText("longitude");
+    const sector = via.getByLabelText("Sector");
+    fireEvent.input(longitude, { target: { value: "" } });
+    fireEvent.input(sector, { target: { value: "-1" } });
+    fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+    await waitFor(() =>
+      expect(view.getByText("Please check these fields:")).toBeDefined(),
+    );
+    expect(view.container.textContent).not.toContain("NaN");
+    for (const input of [longitude, sector, latitude]) {
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      const message = document.getElementById(input.getAttribute("aria-describedby")!);
+      expect(message?.textContent).toContain(
+        `from ${input.getAttribute("min")} to ${input.getAttribute("max")}`,
+      );
+    }
+    fireEvent.input(longitude, { target: { value: "5" } });
+    fireEvent.input(sector, { target: { value: "" } });
+    fireEvent.input(latitude, { target: { value: "0" } });
+    expect(via.queryByRole("alert")).toBeNull();
+    expect(destination.queryByRole("alert")).toBeNull();
+  });
+
   it("removes a conflicting destination without losing directions", async () => {
     const quest = {
       ...savedStructureQuest,

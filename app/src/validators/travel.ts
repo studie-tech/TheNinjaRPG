@@ -8,6 +8,7 @@ import {
   SECTOR_MAP_MAX_DIMENSION,
   SECTOR_WIDTH,
 } from "@/drizzle/constants";
+import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 
 export const sectorIdSchema = z.coerce
   .number()
@@ -16,10 +17,21 @@ export const sectorIdSchema = z.coerce
   .max(MAP_SECTOR_ID_MAX);
 
 /** Authored maps vary in size. The published map determines the actual bounds. */
-export const sectorMapCoordinateSchema = z
-  .int()
-  .nonnegative()
-  .lt(SECTOR_MAP_MAX_DIMENSION);
+const sectorMapCoordinate = (error?: string) =>
+  z.int({ error }).nonnegative(error).lt(SECTOR_MAP_MAX_DIMENSION, error);
+export const sectorMapCoordinateSchema = sectorMapCoordinate();
+
+/** Walking routes and speakers use the same tile bounds in the editor and save summary. */
+const sectorError = `Sector must be a whole number from ${MAP_SECTOR_ID_MIN} to ${MAP_SECTOR_ID_MAX}.`;
+export const questStop = z.strictObject({
+  sector: z.int({ error: sectorError }).refine(isValidSectorId, sectorError),
+  longitude: sectorMapCoordinate(
+    `Longitude must be a whole number from 0 to ${SECTOR_MAP_MAX_DIMENSION - 1}.`,
+  ),
+  latitude: sectorMapCoordinate(
+    `Latitude must be a whole number from 0 to ${SECTOR_MAP_MAX_DIMENSION - 1}.`,
+  ),
+});
 
 /** A tile column inside a sector. */
 export const sectorLongitudeSchema = z

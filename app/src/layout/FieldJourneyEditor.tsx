@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { type ComponentProps, useId } from "react";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input, type InputProps } from "@/components/ui/input";
@@ -46,7 +46,10 @@ export function FieldJourneyEditor({
     return issue?.code === "too_small" ? required : issue?.message;
   };
   const problem = issues.find(
-    ({ path }) => !["label", "name"].includes(String(path.at(-1))),
+    ({ path }) =>
+      !["label", "name", "sector", "longitude", "latitude"].includes(
+        String(path.at(-1)),
+      ),
   );
   return (
     <fieldset
@@ -106,6 +109,7 @@ export function FieldJourneyEditor({
           ) : destination ? (
             <WalkStop
               title="Destination"
+              issues={issues.filter(({ path }) => path[1] === "destination")}
               stop={destination}
               change={(patch) => update({ destination: { ...destination, ...patch } })}
             />
@@ -141,6 +145,7 @@ export function FieldJourneyEditor({
               />
               <WalkStop
                 title="Meeting point"
+                issues={issues.filter(({ path }) => path[1] === "via")}
                 stop={via}
                 change={(patch) => update({ via: { ...via, ...patch } })}
               />
@@ -297,13 +302,20 @@ export function FieldJourneyEditor({
 function JourneyInput({
   label,
   error,
+  numeric,
   ...props
-}: InputProps & { label: string; error?: string }) {
+}: { label: string; error?: string } & (
+  | ({ numeric?: false } & InputProps)
+  | ({ numeric: true } & ComponentProps<typeof NumberInput>)
+)) {
   const id = useId();
+  const Control = numeric ? NumberInput : Input;
   return (
     <div>
-      <label htmlFor={id}>{label}</label>
-      <Input
+      <label className={numeric ? "capitalize" : undefined} htmlFor={id}>
+        {label}
+      </label>
+      <Control
         {...props}
         id={id}
         aria-invalid={!!error}
@@ -320,41 +332,43 @@ function JourneyInput({
 
 function WalkStop({
   title,
+  issues,
   stop,
   change,
 }: {
   title: string;
+  issues: z.core.$ZodIssue[];
   stop: NonNullable<FieldJourney["destination"]>;
   change: (patch: Partial<NonNullable<FieldJourney["destination"]>>) => void;
 }) {
-  const id = useId();
+  const errorFor = (key: keyof typeof stop) =>
+    issues.find(({ path }) => path[2] === key)?.message;
   return (
     <fieldset className="min-w-0">
       <legend className="font-medium">{title}</legend>
       <div className="grid grid-cols-3 gap-2">
-        <label htmlFor={`${id}-sector`}>
-          Sector
-          <NumberInput
-            id={`${id}-sector`}
-            optional
-            value={stop.sector}
-            placeholder="Auto"
-            min={MAP_SECTOR_ID_MIN}
-            max={MAP_SECTOR_ID_MAX}
-            onOptionalValueChange={(sector) => change({ sector })}
-          />
-        </label>
+        <JourneyInput
+          numeric
+          label="Sector"
+          error={errorFor("sector")}
+          optional
+          value={stop.sector}
+          placeholder="Auto"
+          min={MAP_SECTOR_ID_MIN}
+          max={MAP_SECTOR_ID_MAX}
+          onOptionalValueChange={(sector) => change({ sector })}
+        />
         {(["longitude", "latitude"] as const).map((key) => (
-          <label className="capitalize" key={key} htmlFor={`${id}-${key}`}>
-            {key}
-            <NumberInput
-              id={`${id}-${key}`}
-              value={stop[key]}
-              min={0}
-              max={SECTOR_MAP_MAX_DIMENSION - 1}
-              onValueChange={(value) => change({ [key]: value })}
-            />
-          </label>
+          <JourneyInput
+            numeric
+            key={key}
+            label={key}
+            error={errorFor(key)}
+            value={stop[key]}
+            min={0}
+            max={SECTOR_MAP_MAX_DIMENSION - 1}
+            onValueChange={(value) => change({ [key]: value })}
+          />
         ))}
       </div>
     </fieldset>

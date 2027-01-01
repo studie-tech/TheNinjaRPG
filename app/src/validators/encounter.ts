@@ -15,7 +15,7 @@ import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { isFirstPartyMediaUrl } from "@/utils/image";
 import { objectKeys } from "@/utils/typeutils";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
-import { sectorMapCoordinateSchema } from "@/validators/travel";
+import { questStop } from "@/validators/travel";
 
 const label = z.string().trim().min(1).max(100);
 const line = z.string().trim().min(1).max(1200);
@@ -130,7 +130,7 @@ const pyramidConversation = z.strictObject({
 /** The anchor is where the player stands. The resident and scenery occupy the adjacent post. */
 export const villagePost = z
   .object({
-    side: z.int().min(0).max(5),
+    side: z.int({ error: "Side must be a whole number from 0 to 5." }).min(0).max(5),
     prop: scenery.optional(),
     visitorFrom: anchor.optional(),
     propOnVisit: z.literal(true).optional(),
@@ -238,10 +238,7 @@ const greetingTopic = z.strictObject({
     .max(50),
 });
 /** The published sector determines whether the meeting tile and its neighbor are usable. */
-const readerVisit = z.strictObject({
-  sector: z.int().refine(isValidSectorId),
-  longitude: sectorMapCoordinateSchema,
-  latitude: sectorMapCoordinateSchema,
+const readerVisit = questStop.extend({
   label,
   reader: z.strictObject({
     side: villagePost.shape.side,
