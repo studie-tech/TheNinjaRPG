@@ -914,9 +914,10 @@ describe("step overrides", () => {
         return;
       }
       expect(notice.duration).toBe(Infinity);
-      const retry = render(notice.action).getByRole("button", {
-        name: "Retry tutorial save",
-      });
+      const retrySave = deferred<{ success: boolean }>();
+      state.saveStep.mockReturnValueOnce(retrySave.promise);
+      const action = render(notice.action);
+      const retry = action.getByRole("button", { name: "Retry tutorial save" });
       if (recovery === "Retry") fireEvent.click(retry);
       else fireEvent(window, new Event("online"));
       await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(3));
@@ -930,6 +931,16 @@ describe("step overrides", () => {
       fireEvent(window, new Event("online"));
       await act(async () => {});
       expect(state.saveStep).toHaveBeenCalledTimes(3);
+
+      // The save can fail again while the previous action is still animating out.
+      retrySave.reject(new Error("still offline"));
+      await waitFor(() => expect(state.notify).toHaveBeenCalledTimes(2));
+      const replacement = state.notify.mock.calls[1]![0];
+      expect(replacement.id).not.toBe(notice.id);
+      action.rerender(replacement.action);
+      fireEvent.click(action.getByRole("button", { name: "Retry tutorial save" }));
+      await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(4));
+      await waitFor(() => expect(dismiss).toHaveBeenCalledWith(replacement.id));
     },
   );
 

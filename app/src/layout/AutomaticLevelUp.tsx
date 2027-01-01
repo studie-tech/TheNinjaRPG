@@ -72,7 +72,6 @@ function ApplyLevels({ userId }: { userId: string }) {
     const delay = [0, 800, 3000][attempt];
     if (delay === undefined) {
       return showRetryToast({
-        id: "level-up-retry",
         message: "XP saved. Your level update is delayed.",
         altText: "Retry level update",
         onRetry: () => setAttempt(0),

@@ -230,18 +230,19 @@ export const showMutationToast = (
 
 /** Offer manual and reconnect retries until the calling effect cleans up. */
 export const showRetryToast = (options: {
-  id: string;
   message: string;
   altText: string;
   onRetry: () => void;
 }) => {
+  // A quick failure must not update a toast already animating out.
+  const id = nanoid();
   // A dismissed toast can still receive a click during its exit animation.
   let active = true;
   const retry = () => {
     if (active) options.onRetry();
   };
   showMutationToast({
-    id: options.id,
+    id,
     duration: Infinity,
     success: false,
     message: options.message,
@@ -255,7 +256,7 @@ export const showRetryToast = (options: {
   return () => {
     active = false;
     window.removeEventListener("online", retry);
-    toast.dismiss(options.id);
+    toast.dismiss(id);
   };
 };
 

@@ -434,7 +434,6 @@ const useLevelLesson = (
     // A refusal offers Reload. A lost response can retry the same completed lesson.
     if (!finishedStep || !hasAutomaticStepError) return;
     return showRetryToast({
-      id: "tutorial-level-retry",
       message: "Your next lesson is delayed. We'll retry when you reconnect.",
       altText: "Retry tutorial save",
       onRetry: () => advance(),
