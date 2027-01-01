@@ -19,10 +19,12 @@ import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import { isAwayFromSanctuary } from "@/libs/tutorialWay";
 import {
   TravelNavigationContext,
   useTravelNavigation,
 } from "@/screens/travel/TravelNavigationContext";
+import { useUserDataSelector } from "@/utils/UserContext";
 import { type GameFrameProps, GameLayout } from "./GameLayout";
 import { SectorDock, SectorMenu } from "./SectorDock";
 import { SectorPlayerStatus } from "./SectorPlayerStatus";
@@ -56,6 +58,15 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   const { swapSides } = useActivityDock();
   const selectLayout = useSelectGameLayout();
   const isGuidedTutorial = isTutorialActive(userData);
+  const lesson =
+    isGuidedTutorial && userData?.status === "AWAKE"
+      ? TUTORIAL_STEPS[userData.tutorialStep]
+      : undefined;
+  const { data: storyPage } = useUserDataSelector((user) =>
+    lesson?.worldVisit && !isAwayFromSanctuary(lesson.page, user.sector)
+      ? lesson.worldVisit.page
+      : undefined,
+  );
   const travelNavigation = useTravelNavigation(!!location, userData);
 
   const closeAlerts = () => onRightSideBarOpenChange(false);
@@ -201,14 +212,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         <QueueNotice className="sector-queue flex-none rounded-none border-x-0" />
 
         <main ref={mainRef} id="game-content" tabIndex={-1} className="sector-map-main">
-          <SectorTravelHost
-            isGuidedTutorial={isGuidedTutorial}
-            storyPage={
-              isGuidedTutorial && userData?.status === "AWAKE"
-                ? TUTORIAL_STEPS[userData.tutorialStep]?.worldVisit?.page
-                : undefined
-            }
-          >
+          <SectorTravelHost isGuidedTutorial={isGuidedTutorial} storyPage={storyPage}>
             {children}
           </SectorTravelHost>
         </main>

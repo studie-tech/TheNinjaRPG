@@ -428,7 +428,7 @@ describe("each tutorial step", () => {
       const target = step.elementIds?.[0];
       // The sanctuary stands on Wake Island's village page.
       const values: Partial<Profile> =
-        step.arrivesAt === "/pets"
+        step.arrivesAt === "/pets" || step.page === "/pets"
           ? { sector: TUTORIAL_WAKE_SECTOR }
           : step.id === TUTORIAL_QUEUE_CHECK_STEP_ID
             ? queuedEnergy
@@ -697,18 +697,19 @@ describe("step overrides", () => {
   it("celebrates a formed bond and moves on with Next alone", async () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.advanceOn === "petAdopt");
     const target = <Target id="tutorial-sanctuary-pup" />;
-    const before = show(index, { petAcquisitions: 1 }, "/pets", target);
+    const sector = TUTORIAL_WAKE_SECTOR;
+    const before = show(index, { sector, petAcquisitions: 1 }, "/pets", target);
     const returning = lesson(before, "A bond is formed").textContent;
     expect(returning).toContain("You and your companion already share a bond");
     expect(returning).toContain("hounds yelp twice");
     expect(returning).not.toContain("first bond is free");
     cleanup();
-    const view = show(index, { petAcquisitions: 0 }, "/pets", target);
+    const view = show(index, { sector, petAcquisitions: 0 }, "/pets", target);
     const first = lesson(view, TUTORIAL_STEPS[index]!.title).textContent;
     expect(first).toContain("hounds yelp twice");
     expect(first).toContain("first bond is free");
     expect(overlay()).toBeTruthy();
-    state.profile = makeProfile(index, { petAcquisitions: 1 });
+    state.profile = makeProfile(index, { sector, petAcquisitions: 1 });
     view.rerender(
       <>
         {target}
@@ -3294,7 +3295,10 @@ describe("quest steps", () => {
     const step = TUTORIAL_STEPS[index]!;
     const view = show(
       index,
-      dialogQuest(String(step.relatedValue), String(step.objectiveId)),
+      {
+        sector: TUTORIAL_WAKE_SECTOR,
+        ...dialogQuest(String(step.relatedValue), String(step.objectiveId)),
+      },
       "/pets",
     );
     const region = lesson(view, step.title);

@@ -33,6 +33,8 @@ import {
   missionEncounterAtom,
   openPlacedConversationsAtom,
 } from "@/libs/quest/missionEncounter";
+import { TUTORIAL_HOME_SECTOR, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import { useScreenNavigation } from "@/screens/ScreenNavigationContext";
 import {
   TravelNavigationContext,
@@ -625,6 +627,27 @@ describe("responsive sector menus", () => {
       expect(view.queryByRole("link", { name: "Show global map" })).toBeNull();
     },
   );
+
+  it("replaces the pets screen for the handoff only on Wake and the debrief anywhere", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/pets");
+    vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(SectorTravelHost);
+    const display = (id: string, sector: number) => {
+      const input = props();
+      const user = {
+        ...input.userData!,
+        tutorialStep: TUTORIAL_STEPS.findIndex((step) => step.id === id),
+        sector,
+      };
+      mockUserContextValue({ data: user });
+      return <SectorGameLayout {...input} userData={user} />;
+    };
+    const view = render(display("bond-return-pup", TUTORIAL_HOME_SECTOR));
+    expect(view.getByText("Route content")).toBeTruthy();
+    view.rerender(display("bond-return-pup", TUTORIAL_WAKE_SECTOR));
+    expect(view.queryByText("Route content")).toBeNull();
+    view.rerender(display("genin-debrief", TUTORIAL_HOME_SECTOR));
+    expect(view.queryByText("Route content")).toBeNull();
+  });
 
   it("closes the world popup for Battle focus and defers keys to the auto combat confirmation", async () => {
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");

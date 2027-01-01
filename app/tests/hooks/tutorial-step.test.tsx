@@ -6,7 +6,7 @@ import * as client from "@/app/_trpc/client";
 import { TUTORIAL_ITEM_ID, TUTORIAL_STEPS_FINGERPRINT } from "@/drizzle/constants";
 import type * as TutorialHooks from "@/hooks/tutorial";
 import { getFightPointer } from "@/hooks/tutorialFightNudge";
-import { getTutorialFightNudge } from "@/libs/tutorial";
+import { getTutorialFightNudge, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
 import * as LayoutContext from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
@@ -576,12 +576,25 @@ describe("useTutorialStep on the way to a step's page", () => {
   };
 
   it("stages the sanctuary conversations around the companion picker only in World Centric", () => {
+    place.sector = TUTORIAL_WAKE_SECTOR;
     expect(at("bond-return-pup", "/pets").currentStep?.mapScene).toBeUndefined();
     vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
     expect(at("bond-return-pup", "/pets").currentStep?.mapScene?.cast).toEqual(["pup"]);
     expect(at("bond-adopt", "/pets").currentStep?.mapScene).toBeUndefined();
     expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual(["lemu"]);
     expect(at("genin-debrief", "/travel").currentStep?.mapScene).toBeUndefined();
+  });
+
+  it("guides a World Centric player on /pets back to Wake for the handoff while preserving debrief", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const handoff = at("bond-return-pup", "/pets").currentStep;
+    expect(handoff?.mapScene).toBeUndefined();
+    expect(handoff?.advanceOn).toBeUndefined();
+    expect(handoff?.elementIds).toEqual(["tutorial-travel"]);
+    expect(at("bond-return-pup", "/travel").currentStep?.wayHref).toBe(
+      `/travel?sector=${TUTORIAL_WAKE_SECTOR}`,
+    );
+    expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual(["lemu"]);
   });
 
   it("guides World Centric players to the dock at home and on Wake Island", () => {

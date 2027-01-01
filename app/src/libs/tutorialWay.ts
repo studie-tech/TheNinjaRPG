@@ -2,6 +2,10 @@ import { getTutorialStepPath, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
 
 export const WORLD_VILLAGE_ACTION = "Tap Village on the bottom bar.";
 
+/** The pets page can open anywhere, but sanctuary lessons take place on Wake. */
+export const isAwayFromSanctuary = (page: string, sector: number | undefined) =>
+  !!BUILDINGS[page]?.isOnWakeIsland && sector !== TUTORIAL_WAKE_SECTOR;
+
 /** The next move towards a lesson's page: the control to press, and what Lemu says of it. */
 export type TutorialWay = {
   elementIds: string[];
@@ -33,7 +37,8 @@ export const getTutorialWay = (info: {
 }): TutorialWay | undefined => {
   const { pathname, sector, village, hasUnassignedExperience } = info;
   const path = getTutorialStepPath(info.page);
-  if (path === pathname && path !== "/village") return undefined;
+  if (path === pathname && path !== "/village" && !isAwayFromSanctuary(path, sector))
+    return undefined;
   if (path === "/travel")
     return menuWay("travel", "Travel", "The map will show us where to go.");
   if (path === "/profile")
