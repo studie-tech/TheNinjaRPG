@@ -41,7 +41,7 @@ export const useRefreshAt = (
     const timeout = window.setTimeout(
       () => {
         if (Date.now() >= nextBoundary) {
-          refreshedThrough.current ??= new Map();
+          if (!refreshedThrough.current) refreshedThrough.current = new Map();
           refreshedThrough.current.set(scope, Date.now());
           refresh.current();
         }
