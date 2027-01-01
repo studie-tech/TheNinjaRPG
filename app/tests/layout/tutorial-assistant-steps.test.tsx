@@ -110,6 +110,7 @@ const state = {
   replace: vi.fn(),
   updateUser: vi.fn(async (_patch: unknown) => {}),
   updateStep: vi.fn(),
+  isSavingStep: false,
   saveStep: vi.fn(async (_input: { step: number }) => ({ success: true })),
   disable: vi.fn(async () => ({ success: true, message: "Saved" })),
   sceneAssets: vi.fn(),
@@ -182,6 +183,7 @@ beforeEach(() => {
     state.setRightSideBarOpen,
   ])
     fn.mockClear();
+  state.isSavingStep = false;
   state.pathname = "/profile";
   state.streaks = undefined;
   spies.push(
@@ -280,7 +282,7 @@ beforeEach(() => {
             await options.onMutate?.(variables);
             return state.saveStep(variables);
           },
-          isPending: false,
+          isPending: state.isSavingStep,
         }),
       },
     },
@@ -789,6 +791,47 @@ describe("step overrides", () => {
         fingerprint: TUTORIAL_STEPS_FINGERPRINT,
       }),
     );
+  });
+
+  it("continues past a settled level once the assignment skip saves", async () => {
+    const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-assign");
+    const save = deferred<{ success: boolean }>();
+    state.saveStep.mockReturnValueOnce(save.promise);
+    state.profile = makeProfile(index, {
+      level: 3,
+      experience: 0,
+      earnedExperience: 0,
+    });
+    state.pathname = "/profile/experience";
+    const view = render(assistant());
+    await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(1));
+    expect(state.updateUser).toHaveBeenCalledWith({ tutorialStep: index + 1 });
+
+    // The optimistic profile reaches the level lesson before the server replies.
+    state.isSavingStep = true;
+    state.profile = { ...state.profile, tutorialStep: index + 1 };
+    view.rerender(assistant());
+    await act(async () => {});
+    expect(state.saveStep).toHaveBeenCalledTimes(1);
+    save.resolve({ success: true });
+    await save.promise;
+    state.isSavingStep = false;
+    view.rerender(assistant());
+    await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(2));
+    expect(state.saveStep).toHaveBeenLastCalledWith({
+      step: index + 2,
+      fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+    });
+
+    // A refusal rolls back the optimistic advance without another automatic save.
+    state.isSavingStep = true;
+    state.profile = { ...state.profile, tutorialStep: index + 2 };
+    view.rerender(assistant());
+    state.isSavingStep = false;
+    state.profile = { ...state.profile, tutorialStep: index + 1 };
+    view.rerender(assistant());
+    await act(async () => {});
+    expect(state.saveStep).toHaveBeenCalledTimes(2);
   });
 
   it.each([

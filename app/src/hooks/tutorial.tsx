@@ -594,6 +594,7 @@ export const useTutorialStep = () => {
           }
         : undefined,
     updateTutorialStep,
+    isSavingStep: isPending,
     handleNextStep,
     handleNextStepAsync,
     completeTutorialAction,
