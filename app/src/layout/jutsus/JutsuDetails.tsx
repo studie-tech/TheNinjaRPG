@@ -50,7 +50,6 @@ import {
 import Link from "@/layout/Link";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import {
-  getJutsuAim,
   getJutsuDetailRows,
   getJutsuEffectFacts,
   getJutsuKind,
@@ -560,7 +559,6 @@ function MoreAboutJutsu({
           },
         ]
       : []),
-    { label: "Aimed at", value: getJutsuAim(jutsu) },
     ...getJutsuDetailRows(jutsu, {
       isOutlaw: userData.isOutlaw,
       bloodline: nameOf(bloodlines, jutsu.bloodlineId),
@@ -581,7 +579,7 @@ function MoreAboutJutsu({
         onClick={() => onOpenChange(!isOpen)}
         className="focus-visible:ring-ring text-scaled-14 flex h-[44px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-inset"
       >
-        More about it
+        More details
         <ChevronDown
           className={cn(
             "h-[18px] w-[18px] transition-transform motion-reduce:transition-none",

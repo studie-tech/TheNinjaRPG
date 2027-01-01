@@ -307,7 +307,7 @@ describe("an opened jutsu", () => {
     for (const text of ["60 AP", "7 rounds"])
       expect(within(panel).getByText(text)).toBeTruthy();
     expect(within(panel).queryByText("Sword")).toBeNull();
-    press("More about it", panel);
+    press("More details", panel);
     expect(within(panel).getByText("Sword")).toBeTruthy();
     expect(within(panel).getByText("−2")).toBeTruthy();
     expect(within(panel).getByText(/\+1 per level/)).toBeTruthy();

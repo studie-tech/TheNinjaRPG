@@ -13,8 +13,9 @@ import {
 } from "lucide-react";
 import type React from "react";
 import type { Jutsu } from "@/drizzle/schema";
+import { JutsuHitIcon } from "@/layout/jutsus/JutsuHitIcon";
 import { JUTSU_MARK_ICONS } from "@/layout/jutsus/jutsuIcons";
-import { getJutsuUse } from "@/libs/jutsuDetails";
+import { getJutsuTarget, getJutsuUse } from "@/libs/jutsuDetails";
 import {
   compareJutsuCosts,
   compareJutsuEffects,
@@ -48,10 +49,11 @@ export function JutsuEffects({ jutsu, from, to, isFresh }: ComparedProps) {
   );
 }
 
-/** Actions, cooldown and range of a jutsu, then the pools it takes from. */
+/** Actions, cooldown and range of a jutsu, the pools it takes from, then whom it is aimed at. */
 export function JutsuUse({ jutsu, from, to, isFresh }: ComparedProps) {
+  const { target, reach } = getJutsuTarget(jutsu);
   return (
-    <section aria-label="Costs and range" className={LINE}>
+    <section aria-label="Costs, range and target" className={LINE}>
       <dl className={cn(FACTS, "py-[12px]")}>
         {getJutsuUse(jutsu).map(({ key, label, value }) => (
           <Fact key={key} look={USE_LOOKS[key]} label={label}>
@@ -64,6 +66,26 @@ export function JutsuUse({ jutsu, from, to, isFresh }: ComparedProps) {
             <Change change={cost} isCost isFresh={isFresh} className="block" />
           </Fact>
         ))}
+        <div className="flex min-w-0 gap-[7px]">
+          <JutsuHitIcon
+            method={jutsu.method}
+            className="h-[34px] w-[34px] shrink-0 bg-rose-600/15 text-rose-700 dark:text-rose-300"
+          />
+          <div className="min-w-0">
+            <dt className="text-muted-foreground text-scaled-13/16">
+              Target
+              {reach && (
+                <>
+                  {" "}
+                  <span className="text-scaled-11/14 inline-block rounded-full bg-rose-600/15 px-[5px] font-bold text-rose-700 dark:text-rose-300">
+                    {reach}
+                  </span>
+                </>
+              )}
+            </dt>
+            <dd className="text-scaled-15/19 font-bold">{target}</dd>
+          </div>
+        </div>
       </dl>
     </section>
   );
@@ -221,9 +243,9 @@ type FactLook = { icon: LucideIcon; className: string };
 /** The line above each part of the details. */
 const LINE = "border-input/60 border-t";
 
-/** Three beside each other; two in the narrowest windows and with large text. */
+/** Three beside each other, the last wide enough for a target; two in the narrowest windows. */
 const FACTS =
-  "grid grid-cols-2 gap-x-[8px] gap-y-[10px] @min-[26rem]:grid-cols-[0.94fr_1.07fr_1fr]";
+  "grid grid-cols-2 gap-x-[8px] gap-y-[10px] @min-[26rem]:grid-cols-[0.8fr_0.82fr_1fr]";
 
 const HEALTH_LOOK: FactLook = {
   icon: Heart,

@@ -374,7 +374,7 @@ describe("the way through the jutsu", () => {
       vi.useRealTimers();
     }
     expect(asked()).toEqual(["mend", "gale"]);
-    press("More about it");
+    press("More details");
     await waitFor(() => screen.getByText("Evolves into"));
     expect(asked()).toEqual(["mend", "gale", "storm"]);
   });
@@ -403,7 +403,7 @@ describe("the way through the jutsu", () => {
     server.rows[1]!.jutsu.description = "<p>A cutting wind.</p>";
     await show();
     await openTile("Mend");
-    press("More about it");
+    press("More details");
     press("Next jutsu");
     expect(screen.getByText("A cutting wind.")).toBeTruthy();
     expect(screen.getByText("250 of 1,000 XP")).toBeTruthy();
@@ -424,10 +424,10 @@ describe("the way through the jutsu", () => {
     try {
       await show();
       await openTile("Mend");
-      press("More about it");
-      expect(seen).toEqual([expect.stringMatching(/^More about it/)]);
+      press("More details");
+      expect(seen).toEqual([expect.stringMatching(/^More details/)]);
       press("Next jutsu");
-      press("More about it");
+      press("More details");
       expect(seen).toHaveLength(1);
     } finally {
       restore();
@@ -614,7 +614,7 @@ describe("training an owned jutsu", () => {
     server.jutsuIds = ["gale"];
     await show();
     fireEvent.click(slots()[0]!);
-    press("More about it");
+    press("More details");
     expect(screen.getByText(/^Elite Jonin jutsu take/).textContent).toEndWith(
       `Training Grounds cap: level ${JUTSU_LEVEL_CAP}.`,
     );
@@ -724,7 +724,7 @@ describe("the dialog", () => {
     const gale = await openTile("Gale");
     expect(within(gale).getByText("An ally joins you in battle")).toBeTruthy();
     expect(facts()).toEqual(["Health1,500", "Power42%", "Stays for4 rounds"]);
-    press("More about it", gale);
+    press("More details", gale);
     // The round of the cast comes on top of the four.
     expect(
       within(gale).getByText(/It has your level and acts on its own/).textContent,

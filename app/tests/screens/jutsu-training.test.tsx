@@ -338,7 +338,7 @@ describe("where training starts", () => {
       within(spark)
         .getAllByRole("button")
         .map((button) => button.ariaLabel ?? button.textContent),
-    ).toEqual(["Favorite", "Close", "More about it"]);
+    ).toEqual(["Favorite", "Close", "More details"]);
   });
 
   it("waits without a reason while the place is being checked", async () => {
