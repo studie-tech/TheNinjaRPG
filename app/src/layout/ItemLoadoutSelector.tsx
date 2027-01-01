@@ -3,13 +3,12 @@
 import React, { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { getEquippedInventory } from "@/deltas/item";
-import { BATTLE_POUCH_SIZE } from "@/drizzle/constants";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
 import LoadoutSelector, {
   type LoadoutSelectorDisplayProps,
 } from "@/layout/LoadoutSelector";
-import { Modal } from "@/layout/Modal";
+import { PouchChangedModal } from "@/layout/PouchChangedModal";
 import { showMutationToast } from "@/libs/toast";
 import { fedItemLoadouts } from "@/utils/paypal";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -17,6 +16,7 @@ import { useUserDataSelector } from "@/utils/UserContext";
 /** Select or rename an item loadout and reconcile its profile, equipment and inventory caches. */
 const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
   // State
+  const utils = api.useUtils();
   const {
     data: availableSlots,
     prepareUserUpdate,
@@ -25,8 +25,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
 
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
 
-  // What the battle pouch had no room for, named in a window of its own: a toast is easily
-  // missed, and the loadout has lost the item for good.
+  // What the battle pouch had no room for.
   const [removed, setRemoved] = useState<string[]>([]);
   const [isNoticeOpen, setIsNoticeOpen] = useState(false);
 
@@ -50,6 +49,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
       if (data.success && data.removedFromPouch?.length) {
         setRemoved(data.removedFromPouch);
         setIsNoticeOpen(true);
+        void utils.item.getItemLoadouts.invalidate();
       }
       if (data.success) {
         const profileApplied = await updateUser(data, { revision: context.revision });
@@ -83,20 +83,11 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
           getSelectedId: (userData) => userData.itemLoadout,
         }}
       />
-      <Modal
-        title="Your battle pouch has changed"
+      <PouchChangedModal
+        removed={removed}
         isOpen={isNoticeOpen}
         setIsOpen={setIsNoticeOpen}
-        proceed_label="Got it"
-        closeButton={false}
-        dismissOnInteractOutside={false}
-      >
-        <p>
-          It now holds {BATTLE_POUCH_SIZE} items besides an accessory, and this loadout
-          had more. Back in your backpack:
-        </p>
-        <p className="font-bold">{removed.join(", ")}</p>
-      </Modal>
+      />
     </>
   );
 };

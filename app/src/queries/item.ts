@@ -1799,6 +1799,26 @@ export const updateItemLoadoutForToggleEquip = (
     .set({ itemData: newItemData })
     .where(eq(itemLoadout.id, currentLoadout.id));
 
+/**
+ * Build the `itemLoadout` update that leaves out what the battle pouch has no room for. It
+ * writes only over the list it was worked out from, so an equip saved since then stays.
+ */
+export const updateItemLoadoutForPouchLimit = (
+  client: Pick<DrizzleClient, "update">,
+  newItemData: import("@/drizzle/schema").ItemLoadout["itemData"],
+  loadout: import("@/drizzle/schema").ItemLoadout,
+) =>
+  client
+    .update(itemLoadout)
+    .set({ itemData: newItemData })
+    .where(
+      and(
+        eq(itemLoadout.id, loadout.id),
+        eq(itemLoadout.userId, loadout.userId),
+        sql`${itemLoadout.itemData} = CAST(${JSON.stringify(loadout.itemData)} AS JSON)`,
+      ),
+    );
+
 /** Build the `itemLoadout` update for `unequipAllItems`, setting `itemData`, using predicates on `id` and `userId`. */
 export const updateItemLoadoutForUnequipAllItems = (
   client: Pick<DrizzleClient, "update">,

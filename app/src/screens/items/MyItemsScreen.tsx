@@ -23,6 +23,7 @@ import { GearActions } from "@/layout/items/GearActions";
 import { ItemShortcutsButton } from "@/layout/items/ItemShortcuts";
 import { ItemsMenu } from "@/layout/items/ItemsMenu";
 import { type ItemsPlace, ItemsWorkspace } from "@/layout/items/ItemsWorkspace";
+import { PouchLimitNotice } from "@/layout/items/PouchLimitNotice";
 import Loader from "@/layout/Loader";
 import {
   countInventoryBucketSlots,
@@ -230,6 +231,7 @@ export function MyItemsScreen() {
 
   return (
     <>
+      <PouchLimitNotice userItems={userItems ?? []} />
       <ContentBox title="Items" defaultBackHref="/profile" padding={false}>
         <div className="bg-muted/40 flex flex-col gap-3 p-3">
           {/* Wait for the updated equipment state before accepting another action. A refresh

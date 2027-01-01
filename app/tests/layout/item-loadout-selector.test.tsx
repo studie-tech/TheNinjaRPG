@@ -21,6 +21,7 @@ const answer = (data: object) =>
 beforeEach(() => {
   installBrowserGlobals({ animationFrame: true });
   Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({ item: { getItemLoadouts: { invalidate: vi.fn() } } }),
     item: {
       getItemLoadouts: { useQuery: () => ({ data: [] }) },
       selectItemLoadout: {

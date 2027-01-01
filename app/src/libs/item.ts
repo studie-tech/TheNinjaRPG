@@ -822,8 +822,30 @@ export interface ComputedLoadout {
   assignments: LoadoutAssignment[];
   invalidItems: string[];
   /** Saved entries beyond the battle pouch's size, from before it was limited. */
-  overPouch: { entry: ItemLoadout["itemData"][number]; name: string }[];
+  overPouch: {
+    entry: ItemLoadout["itemData"][number];
+    userItem: UserItemWithRelations;
+  }[];
 }
+
+/** How many battle pouch items are worn, which is more than fit only from before the limit. */
+export const countWornPouchItems = (
+  useritems: { equipped: ItemSlot; item: { itemType: string } }[],
+) =>
+  useritems.filter((ui) =>
+    isPouchItem({ slot: ui.equipped, itemType: ui.item.itemType }),
+  ).length;
+
+/** Whether a saved loadout lists more pouch items than fit, while no more are worn. */
+export const isLoadoutOverPouch = (
+  itemData: ItemLoadout["itemData"],
+  useritems: Pick<UserItemWithRelations, "itemId" | "equipped" | "item">[],
+) =>
+  countWornPouchItems(useritems) <= BATTLE_POUCH_SIZE &&
+  itemData.filter(({ itemId, slot }) => {
+    const owned = useritems.find((ui) => ui.itemId === itemId);
+    return !!owned && isPouchItem({ slot, itemType: owned.item.itemType });
+  }).length > BATTLE_POUCH_SIZE;
 
 /**
  * Captures the equipped inventory rows for a loadout. `itemId` remains alongside
@@ -943,7 +965,7 @@ export const computeLoadoutAssignments = (
     const info = toEquipConstraintInfo(useritem);
     const worn = current.map((a) => ({ slot: a.slot, itemType: a.info.itemType }));
     if (isPouchFullFor(info, worn)) {
-      overPouch.push({ entry, name: item.name });
+      overPouch.push({ entry, userItem: useritem });
       continue;
     }
     const constraintError = checkEquipConstraints(info, current);

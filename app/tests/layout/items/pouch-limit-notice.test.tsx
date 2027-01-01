@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import * as client from "@/app/_trpc/client";
+import type { UserItemWithRelations } from "@/drizzle/schema";
+import { PouchLimitNotice } from "@/layout/items/PouchLimitNotice";
+import * as userContext from "@/utils/UserContext";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../../setup/browserGlobals";
+
+/** The options the notice gives its mutation. */
+let trim: { onSuccess: (data: unknown) => Promise<unknown> };
+const ask = vi.fn();
+let itemData: { itemId: string; slot: string }[];
+
+const places = [1, 2, 3, 4, 5, 6];
+/** Six potions, of which the first `worn` are equipped. */
+const potions = (worn: number) =>
+  places.map((place) => ({
+    id: `potion-${place}`,
+    itemId: `potion-${place}`,
+    equipped: place <= worn ? `ITEM_${place}` : "NONE",
+    item: { itemType: "CONSUMABLE", slot: "ITEM" },
+  })) as unknown as UserItemWithRelations[];
+
+beforeEach(() => {
+  installBrowserGlobals({ animationFrame: true });
+  ask.mockClear();
+  itemData = places.map((place) => ({
+    itemId: `potion-${place}`,
+    slot: `ITEM_${place}`,
+  }));
+  Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({ item: { getItemLoadouts: { invalidate: vi.fn() } } }),
+    item: {
+      getItemLoadouts: { useQuery: () => ({ data: [{ id: "one", itemData }] }) },
+      trimItemLoadout: {
+        useMutation: (options: typeof trim) => {
+          trim = options;
+          return { mutate: ask };
+        },
+      },
+    },
+  });
+  vi.spyOn(userContext, "useUserDataSelector").mockReturnValue({
+    data: { maxLoadouts: 2, selectedId: "one" },
+  } as never);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  restoreBrowserGlobals();
+});
+
+it("names the item taken off while the player was away, asking the server once", async () => {
+  const { rerender } = render(<PouchLimitNotice userItems={potions(5)} />);
+  rerender(<PouchLimitNotice userItems={potions(5)} />);
+  expect(ask).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await trim.onSuccess({ success: true, removedFromPouch: ["Smoke Bomb"] });
+  });
+  expect(
+    screen.getByRole("dialog", { name: "Your battle pouch has changed" }).textContent,
+  ).toContain("Smoke Bomb");
+});
+
+it("stays closed when the server finds nothing to take out", async () => {
+  render(<PouchLimitNotice userItems={potions(5)} />);
+  await act(async () => {
+    await trim.onSuccess({ success: true });
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("asks nothing while six are still worn or the loadout fits", () => {
+  render(<PouchLimitNotice userItems={potions(6)} />);
+  itemData = itemData.slice(0, 5);
+  render(<PouchLimitNotice userItems={potions(5)} />);
+  expect(ask).not.toHaveBeenCalled();
+});

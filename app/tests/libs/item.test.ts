@@ -389,7 +389,7 @@ describe("battle pouch in loadouts and auto equip", () => {
       "ITEM_5",
     ]);
     expect(out.invalidItems).toEqual([]);
-    expect(out.overPouch).toEqual([{ entry: saved[0]!, name: "Potion 6" }]);
+    expect(out.overPouch).toEqual([{ entry: saved[0]!, userItem: potions[5]! }]);
   });
 
   it("fills five places and leaves the sixth to a cheaper accessory", () => {

@@ -104,6 +104,7 @@ import {
 } from "@/libs/furnitureImage";
 import {
   buildItemLoadoutData,
+  type ComputedLoadout,
   calcItemRepairCost,
   calcItemSellingPrice,
   canEquipAdditional,
@@ -111,6 +112,7 @@ import {
   computeAutoEquipAssignments,
   computeLoadoutAssignments,
   countInventoryBucketSlots,
+  countWornPouchItems,
   defaultEquipSlot,
   findFreeEquipSlot,
   getEffectiveStackSize,
@@ -326,6 +328,7 @@ import {
   summarizeItemOwnersForDelete,
   updateItemForUpdate,
   updateItemLoadoutForEvolveItem,
+  updateItemLoadoutForPouchLimit,
   updateItemLoadoutForRenameLoadout,
   updateItemLoadoutForSetLoadoutHotkeys,
   updateItemLoadoutForToggleEquip,
@@ -4461,6 +4464,48 @@ export const itemRouter = createTRPCRouter({
         : result;
     }),
 
+  // A sixth pouch item taken off outside the game's own equips is still in the active
+  // loadout. It is taken out there as well, and named so the player learns of it.
+  trimItemLoadout: protectedProcedure
+    .meta({
+      mcp: {
+        description:
+          "Take items beyond the battle pouch's size out of the active item loadout",
+      },
+    })
+    .output(
+      baseServerResponse.extend({ removedFromPouch: z.array(z.string()).optional() }),
+    )
+    .mutation(async ({ ctx }) => {
+      const [loadouts, user, useritems] = await Promise.all([
+        fetchItemLoadouts(ctx.drizzle, ctx.userId),
+        fetchUserEquipmentSnapshot(ctx.drizzle, ctx.userId),
+        fetchUserItems(ctx.drizzle, ctx.userId),
+      ]);
+      if (!user) return errorResponse("User not found");
+      const unchanged = { success: true, message: "Loadout fits the battle pouch" };
+      const loadout = loadouts.find(({ id }) => id === user.itemLoadout);
+      // While six are worn the loadout is right: nothing has been taken off yet.
+      if (!loadout || countWornPouchItems(useritems) > BATTLE_POUCH_SIZE)
+        return unchanged;
+      const { overPouch } = computeLoadoutAssignments(
+        loadout.itemData,
+        useritems,
+        user,
+      );
+      if (overPouch.length === 0) return unchanged;
+      const saved = await dropOverPouch(ctx.drizzle, loadout, overPouch);
+      // An equip saved in the meantime already wrote the gear as it is now.
+      if (saved.rowsAffected === 0) return unchanged;
+      return {
+        success: true,
+        message: "Loadout shortened to the battle pouch's size",
+        removedFromPouch: overPouch
+          .filter(({ userItem }) => userItem.equipped === "NONE")
+          .map(({ userItem: { item } }) => item.name),
+      };
+    }),
+
   setLoadoutHotkeys: protectedProcedure
     .meta({ mcp: { description: "Set the battle hotkeys of a item loadout" } })
     .input(setLoadoutHotkeysSchema)
@@ -4650,6 +4695,20 @@ const fetchRewardPetSpecies = (client: DrizzleClient, effects: Item["effects"]) 
  * COMMON QUERIES WHICH ARE REUSED
  */
 
+/** Takes what the battle pouch has no room for out of a saved loadout. */
+const dropOverPouch = (
+  client: DrizzleClient,
+  loadout: ItemLoadout,
+  overPouch: ComputedLoadout["overPouch"],
+) => {
+  const dropped = new Set(overPouch.map(({ entry }) => entry));
+  return updateItemLoadoutForPouchLimit(
+    client,
+    loadout.itemData.filter((entry) => !dropped.has(entry)),
+    loadout,
+  );
+};
+
 /**
  * @param client - The database client
  * @param loadoutId - The ID of the loadout to select
@@ -4714,14 +4773,7 @@ export const selectItemLoadout = async (
   // A loadout saved before the battle pouch was limited drops what no longer fits for good,
   // so the player is told once. It goes before the pointer: until the loadout is active, no
   // equip writes to it.
-  if (overPouch.length > 0) {
-    const dropped = new Set(overPouch.map(({ entry }) => entry));
-    await updateItemLoadoutForToggleEquip(
-      client,
-      loadout.itemData.filter((entry) => !dropped.has(entry)),
-      loadout,
-    );
-  }
+  if (overPouch.length > 0) await dropOverPouch(client, loadout, overPouch);
 
   // The equip above is one atomic statement, so it never half-applies. Advance
   // the active-loadout pointer only AFTER it succeeds (one extra round-trip, not
@@ -4758,7 +4810,7 @@ export const selectItemLoadout = async (
       invalidItems.push(`${name} became unavailable`);
     });
 
-  const removedFromPouch = overPouch.map(({ name }) => name);
+  const removedFromPouch = overPouch.map(({ userItem: { item } }) => item.name);
   const message = [
     "Loadout selected",
     ...(removedFromPouch.length > 0
