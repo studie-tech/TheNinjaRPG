@@ -450,6 +450,48 @@ describe("travel session ownership", () => {
     });
   };
 
+  it("reuses overlapping maps on warm returns, including after publication", async () => {
+    let name = "Original";
+    const test = setupRing(
+      async () => {},
+      () => name,
+    );
+    await ready(test);
+    const stream = test.result.current.sectorWindow!.stream;
+    const cross = async (sector: number) => {
+      const maps = new Map(stream.read().map((entry) => [entry.sector, entry.map]));
+      user = { ...user!, sector };
+      test.rerender();
+      await waitFor(() => expect(stream.read()[0]?.sector).toBe(sector));
+      const overlap = stream.read().filter((entry) => maps.has(entry.sector));
+      expect(overlap).toHaveLength(6);
+      for (const entry of overlap) expect(maps.get(entry.sector)).toBe(entry.map);
+    };
+    const publish = async () => {
+      await act(async () => {
+        await test.queryClient.invalidateQueries({
+          queryKey: getQueryKey(testApi.worldMap.getPackedSectorWindow),
+        });
+      });
+      await waitFor(() =>
+        expect(test.result.current.currentSectorMap?.name).toBe(name),
+      );
+    };
+    await cross(501);
+    await cross(500);
+    await cross(501);
+    name = "Published";
+    await publish();
+    await cross(500);
+    name = "Republished";
+    await publish();
+    expect(
+      test.read.mock.calls.filter(
+        ([path]) => path === "worldMap.getPackedSectorWindow",
+      ),
+    ).toHaveLength(3);
+  });
+
   it.each(["Old map", ""])(
     "refreshes an unvisited outer sector after publication (cached: '%s')",
     async (previous) => {

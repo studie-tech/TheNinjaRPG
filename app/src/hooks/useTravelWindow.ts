@@ -20,27 +20,18 @@ export function useTravelWindow(sector: number | undefined, isEditor: boolean) {
     gcTime: Infinity,
   });
   const [bootstrap, setBootstrap] = useState<number>();
+  const needsBootstrap = sector !== undefined && bootstrap === sector;
   const { data, isStale } = api.worldMap.getPackedSectorWindow.useQuery(
     { sector: sector ?? 0, ...options },
     {
       // Observe the confirmed sector even when a warmed crossing needs no download.
       // Publishing invalidates this key while Travel stays mounted behind the editor.
-      enabled: (query) =>
-        sector !== undefined && (bootstrap === sector || query.state.isInvalidated),
+      enabled: needsBootstrap,
       staleTime: Infinity,
       gcTime: 30 * MINUTE_S * 1000,
     },
   );
-  const boot = useMemo(
-    () =>
-      !isStale && data
-        ? {
-            ...data,
-            sectors: data.sectors.map(unpackSectorEntry),
-          }
-        : undefined,
-    [data, isStale],
-  );
+  const boot = needsBootstrap && !isStale ? data : undefined;
   const stream = useMemo(
     () =>
       createTravelWindow(
@@ -64,6 +55,14 @@ export function useTravelWindow(sector: number | undefined, isEditor: boolean) {
         "query",
       ),
     });
+    // A key invalidated while inactive may now be covered by the fresh ring.
+    // Drop its stale data so the next publication can invalidate it again.
+    if (
+      query?.state.isInvalidated &&
+      query.isDisabled() &&
+      query.state.fetchStatus === "idle"
+    )
+      query.reset();
     return cache.subscribe((event) => {
       if (
         event.query === query &&
@@ -76,6 +75,7 @@ export function useTravelWindow(sector: number | undefined, isEditor: boolean) {
   useEffect(() => stream.disconnect, [stream]);
   useEffect(() => {
     stream.confirm(sector, revision, boot?.center === sector ? boot : undefined);
+    if (boot) setBootstrap(undefined);
   }, [stream, sector, revision, boot]);
 
   const currentSectorMap = useSyncExternalStore(
@@ -100,7 +100,7 @@ function createTravelWindow(
   const entries = new Map<number, WithUnpackedMap<Ring["entries"][number]> | null>();
   const layouts = new Map<number, Ring["windowLayouts"][number]["entries"]>();
   const listeners = new Set<() => void>();
-  let visible: Boot["sectors"] = [];
+  let visible: WithUnpackedMap<PackedBoot["sectors"][number]>[] = [];
   let revision = 0;
   let confirmed: number | undefined;
   let prediction: { from: number; sector: number } | undefined;
@@ -216,7 +216,7 @@ function createTravelWindow(
       };
     },
     onWindowPreview,
-    confirm: (sector: number | undefined, nextRevision: number, boot?: Boot) => {
+    confirm: (sector: number | undefined, nextRevision: number, boot?: PackedBoot) => {
       if (revision !== nextRevision) {
         revision = nextRevision;
         entries.clear();
@@ -225,11 +225,12 @@ function createTravelWindow(
       }
       if (confirmed !== sector && prediction?.from !== sector) prediction = undefined;
       confirmed = sector;
-      if (boot) {
+      if (boot && !ready(boot.center)) {
         for (const layout of boot.windowLayouts)
           layouts.set(layout.center, layout.entries);
         for (const { dx: _dx, dy: _dy, ...entry } of boot.sectors)
-          entries.set(entry.sector, entry);
+          if (!entries.get(entry.sector))
+            entries.set(entry.sector, unpackSectorEntry(entry));
         for (const cell of layouts.get(boot.center) ?? [])
           if (!entries.has(cell.sector)) entries.set(cell.sector, null);
         center = undefined;
@@ -248,7 +249,4 @@ function createTravelWindow(
 
 type Ring = RouterOutputs["worldMap"]["getPackedSectorEntries"];
 type PackedBoot = RouterOutputs["worldMap"]["getPackedSectorWindow"];
-type Boot = Omit<PackedBoot, "sectors"> & {
-  sectors: WithUnpackedMap<PackedBoot["sectors"][number]>[];
-};
 export type SectorWindowData = NonNullable<ReturnType<typeof useTravelWindow>>;
