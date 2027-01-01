@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import { TravelMinimap } from "@/layout/map/TravelMinimap";
+import {
+  missionEncounterAtom,
+  missionFocusAtom,
+  selectMissionAtom,
+} from "@/libs/quest/missionEncounter";
 import type { MinimapView } from "@/libs/rendering/world3d/minimap";
 import {
   flushRadixFocus,
@@ -8,9 +14,13 @@ import {
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
 
-beforeEach(() => installBrowserGlobals({ resizeObserver: true }));
+beforeEach(() => {
+  getDefaultStore().set(selectMissionAtom, undefined);
+  installBrowserGlobals({ resizeObserver: true });
+});
 afterEach(async () => {
   cleanup();
+  getDefaultStore().set(selectMissionAtom, undefined);
   await flushRadixFocus();
   localStorage.removeItem("travelMinimapCollapsed");
   localStorage.removeItem("travelMinimapNorthUp");
@@ -22,6 +32,8 @@ afterEach(async () => {
 
 const nearby = {
   id: "local",
+  questId: "delivery",
+  objectiveId: "cook",
   sector: 301,
   quest: "Delivery",
   goal: "Travel",
@@ -30,6 +42,8 @@ const nearby = {
 };
 const distant = {
   id: "far",
+  questId: "cart",
+  objectiveId: "find",
   sector: 203,
   quest: "Lost cart",
   goal: "Travel",
@@ -62,10 +76,49 @@ it("filters to the chosen objective, opens its sector and drops completed goals"
   click(/Show sector 203/);
   expect(props.onOpenWorldMap).toHaveBeenCalledWith(203);
   view.unmount();
+  const store = getDefaultStore();
+  store.set(selectMissionAtom, undefined);
   const resumed = render(<TravelMinimap {...props} />);
   expect(current()?.goals).toEqual([distant]);
+  expect(store.get(missionFocusAtom)).toEqual({ questId: "cart", objectiveId: "find" });
   resumed.rerender(<TravelMinimap {...props} goals={[nearby]} />);
   expect(current()?.goals).toEqual([nearby]);
+});
+
+it("shares an independent walk with the Logbook and releases it on deselection", () => {
+  const { view, props, current, click } = setup();
+  const store = getDefaultStore();
+  const gate = { ...distant, questId: nearby.questId, objectiveId: "gate" };
+  view.rerender(<TravelMinimap {...props} goals={[nearby, gate]} />);
+  click(/Quest objectives/);
+  click(/Lost cart/);
+  expect(store.get(missionFocusAtom)).toEqual({
+    questId: "delivery",
+    objectiveId: "gate",
+  });
+  act(() => store.set(selectMissionAtom, "delivery", null, "cook"));
+  expect(current()?.goals).toEqual([nearby]);
+  click(/Quest objectives/);
+  click(/^Delivery/);
+  expect(store.get(missionFocusAtom)).toBeUndefined();
+  expect(current()?.goals).toEqual([nearby, gate]);
+});
+
+it("does not restore a saved walk over tutorial guidance", () => {
+  localStorage.setItem("travelMinimapObjective:viewer", JSON.stringify(distant.id));
+  const { current } = setup("Meet the guide");
+  expect(current()?.goals).toEqual([]);
+  expect(getDefaultStore().get(missionFocusAtom)).toBeUndefined();
+});
+
+it("does not restore a saved walk over a resident visit", () => {
+  const store = getDefaultStore();
+  localStorage.setItem("travelMinimapObjective:viewer", JSON.stringify(distant.id));
+  store.set(missionEncounterAtom, { post: "gate" });
+  const { current, props } = setup();
+  expect(current()?.goals).toEqual(props.goals);
+  expect(store.get(missionFocusAtom)).toBeUndefined();
+  expect(store.get(missionEncounterAtom)).toEqual({ post: "gate" });
 });
 
 it("keeps the clock available independently of quests and the collapsed dial", () => {

@@ -92,6 +92,8 @@ export function useFieldWalk(
       ...goals.filter((goal) => goal.id !== id),
       {
         id,
+        questId: route.questId,
+        objectiveId: route.objectiveId,
         sector: route.sector,
         quest: route.name,
         goal: route.journey.label,

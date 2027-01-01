@@ -23,12 +23,11 @@ export function fieldRoute(
   focus?: MissionFocus,
   onPendingPickup?: (key: string, pickup: TravelCell) => void,
 ) {
-  // Independent objectives can share a sector. Prefer the selected walk while it is playable.
+  // Never substitute a different walk while the selected objective is active, even across sectors.
   const selected = focus?.objectiveId
     ? goals.find((g) => g.questId === focus.questId && g.id === focus.objectiveId)
     : undefined;
-  const ordered = selected ? [selected, ...goals.filter((g) => g !== selected)] : goals;
-  for (const goal of ordered) {
+  for (const goal of selected ? [selected] : goals) {
     const { questId } = goal;
     if (!goal.journey || (focus && questId !== focus.questId)) continue;
     const history = attempts.find(

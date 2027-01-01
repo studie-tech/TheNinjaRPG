@@ -80,6 +80,7 @@ export const ObjectiveTravelContext = createContext<(() => void) | undefined>(
 interface ObjectiveProps {
   titlePrefix?: string | number;
   objective: AllObjectivesType;
+  placementSector?: number;
   tracker: QuestTrackerType;
   /** Type of the quest the objective belongs to, which decides where PvP wins count. */
   questType?: Quest["questType"];
@@ -212,14 +213,14 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const approach = fieldWalk
     ? fieldDestination(parsed, tracker, userData?.currentSector)
     : undefined;
-  // A bound walk can name a pickup sector, but only the map knows the NPC's tile.
+  // A live NPC takes precedence over its pickup. Its tile remains a walking target.
   const boundWalk = fieldWalk && !!parsed.overworldPlacementId;
   const located =
     approach ??
-    ("sector" in parsed
+    ("sector" in parsed || boundWalk
       ? {
           sector: boundWalk
-            ? fieldJourneySector(parsed, status)
+            ? (props.placementSector ?? fieldJourneySector(parsed, status))
             : (status?.sector ?? parsed.sector),
           longitude: status?.longitude ?? parsed.longitude,
           latitude: status?.latitude ?? parsed.latitude,

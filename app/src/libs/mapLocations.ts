@@ -337,6 +337,8 @@ export const getGlobeQuestGoals = (
         return [
           {
             id: questLocationId(entry.questId, target.id),
+            questId: entry.questId,
+            objectiveId: target.id,
             sector: target.sector,
             tile: { col: target.longitude, row: target.latitude },
             quest: quest.name,
@@ -424,6 +426,8 @@ export const getGlobeQuestGoals = (
       return [
         {
           id: questLocationId(entry.questId, objective.id),
+          questId: entry.questId,
+          objectiveId: objective.id,
           sector,
           tile: hasTile ? { col, row } : undefined,
           quest: quest.name,
@@ -467,6 +471,8 @@ export type GlobeQuestDestination = {
 /** One quest goal pinned on the globe, with its hover-card text. */
 export type GlobeQuestGoal = {
   id: string;
+  questId: string;
+  objectiveId: string;
   tile?: { col: number; row: number };
   sector: number;
   quest: string;

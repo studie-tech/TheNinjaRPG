@@ -19,6 +19,7 @@ import type { UserQuest } from "@/drizzle/schema";
 import { useCombatPreload } from "@/hooks/combatEntry";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { resetFieldSites } from "@/hooks/useFieldSiteCache";
+import { useQuestPlacements } from "@/hooks/useQuestPlacements";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
 import { useQuestSceneAssets } from "@/hooks/useQuestSceneAssets";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
@@ -711,6 +712,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     refreshUser,
     timeDiff,
   } = useRequiredUserDataSelector((u) => ({
+    userId: u.userId,
     hasDailyQuota: !!questDailyQuota(props.userQuest.quest.questType, u),
     pyramidLevel:
       props.userQuest.quest.questType === "battlepyramid"
@@ -808,6 +810,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const meeting = dialogueMeeting(quest, activeObjective?.id);
   const world = useActiveLayout() === "sector";
   const focusRoute = useSetAtom(selectMissionAtom);
+  const placements = useQuestPlacements(
+    world &&
+      !userData?.tutorialActive &&
+      quest.content.objectives.some((o) => o.overworldPlacementId && o.journey)
+      ? userData
+      : undefined,
+  );
   const dialogWalk =
     world &&
     !userData?.tutorialActive &&
@@ -817,6 +826,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       ? activeObjective
       : undefined;
   const walkSector =
+    placements?.find((p) => p.npcPlacementId === dialogWalk?.overworldPlacementId)
+      ?.sector ??
     meeting?.sector ??
     approach?.sector ??
     (dialogWalk?.overworldPlacementId
@@ -1213,6 +1224,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         <QuestObjectives
           quest={quest}
           tracker={tracker}
+          placements={placements}
           checkRewards={() => checkRewards({ questId: quest.id })}
           locked={!canProgress}
           claimWithQuest={combineWinClaim}
@@ -1803,6 +1815,7 @@ export const OBJECTIVE_GRID =
 
 /** A quest's objective cards, hiding those not yet relevant. Callers own the grid around them. */
 export const QuestObjectives: React.FC<{
+  placements?: ReturnType<typeof useQuestPlacements>;
   quest: UserQuest["quest"];
   tracker: QuestTrackerType;
   checkRewards: () => void;
@@ -1814,7 +1827,16 @@ export const QuestObjectives: React.FC<{
   include?: (index: number) => boolean;
   /** The narrow dock: finished objectives with nothing to claim take one line. */
   compact?: boolean;
-}> = ({ quest, tracker, checkRewards, locked, include, compact, claimWithQuest }) => {
+}> = ({
+  quest,
+  tracker,
+  checkRewards,
+  locked,
+  include,
+  compact,
+  claimWithQuest,
+  placements,
+}) => {
   const allDone = isQuestComplete(quest, tracker);
   const activeObjective = getActiveObjective(quest, tracker);
   return quest.content.objectives.map((objective, i) => {
@@ -1824,6 +1846,10 @@ export const QuestObjectives: React.FC<{
       <Objective
         compact={compact}
         objective={objective}
+        placementSector={
+          placements?.find((p) => p.npcPlacementId === objective.overworldPlacementId)
+            ?.sector
+        }
         tracker={tracker}
         questType={quest.questType}
         acceptsQuickPvp={acceptsQuickPvp(quest)}

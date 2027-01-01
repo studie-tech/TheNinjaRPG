@@ -82,6 +82,7 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => router(),
     gameAsset: router(),
+    travel: router(),
     quests: router(),
     coop: router(),
   });
@@ -1346,12 +1347,80 @@ describe("quest update travel", () => {
     const links = screen.getAllByRole("link", { name: "Show walking route" });
     fireEvent.click(links[1]!);
     expect(walk()?.objectiveId).toBe("gate");
+    tracker.goals[1]!.sector = 2;
+    expect(walk()).toBeUndefined();
     tracker.goals[1]!.done = true;
     expect(walk()?.objectiveId).toBe("bridge");
     store.set(selectMissionAtom, "another");
     expect(store.get(missionFocusAtom)?.objectiveId).toBeUndefined();
     expect(walk()).toBeUndefined();
   });
+
+  it.each(["dialog", "defeat_opponents"])(
+    "uses the current viewer's loaded %s placement until the roster changes",
+    (task) => {
+      const stop = {
+        id: "guard",
+        task,
+        overworldPlacementId: "guard",
+        journey: {
+          label: "Find the guard",
+          via: { sector: 2, longitude: 2, latitude: 2, label: "Meet the scouts" },
+        },
+      };
+      const objective =
+        task === "dialog"
+          ? { ...stop, nextObjectiveId: [{ text: "Ask about the gate" }] }
+          : DefeatOpponents.parse({
+              ...stop,
+              opponentAIs: [{ ids: ["guard"], number: 1 }],
+            });
+      const { user, entry } = letterEntry(
+        "sector",
+        trackerQuest("gate", [objective], "story", { consecutiveObjectives: true }),
+      );
+      user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+      const viewer = { userId: user.userId, sector: user.sector };
+      const roster = {
+        users: [viewer],
+        questPlacements: [
+          { npcPlacementId: "guard", sector: 0, longitude: 5, latitude: 4 },
+        ],
+      };
+      const useQuery = vi.fn(
+        (_input: unknown, options: { select: (data: typeof roster) => unknown }) => ({
+          data: options.select(roster),
+        }),
+      );
+      Object.assign(vi.spyOn(client, "api" as never), {
+        travel: { getSectorData: { useQuery } },
+      });
+      const view = render(entry());
+      expect(useQuery).toHaveBeenCalledWith(
+        { sector: user.sector },
+        expect.objectContaining({ enabled: false }),
+      );
+      const link = () =>
+        screen.getByRole("link", { name: /^Travel to sector/ }).getAttribute("href");
+      expect(link()).toBe("/travel?sector=0");
+      expect(screen.queryByText("Position:")).toBeNull();
+      roster.users = [{ ...viewer, sector: 3 }];
+      view.rerender(entry());
+      expect(link()).toBe("/travel?sector=2");
+      roster.users = [{ ...viewer, userId: "another" }];
+      view.rerender(entry());
+      expect(link()).toBe("/travel?sector=2");
+      roster.users = [viewer];
+      roster.questPlacements[0]!.sector = user.sector;
+      view.rerender(entry());
+      expect(
+        screen.getByRole("link", { name: "Show walking route" }).getAttribute("href"),
+      ).toBe("/travel");
+      roster.questPlacements = [];
+      view.rerender(entry());
+      expect(link()).toBe("/travel?sector=2");
+    },
+  );
 
   it.each([
     { pickup: 2, speaker: undefined, sector: 2 },

@@ -86,6 +86,7 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => router(),
     gameAsset: router(),
+    travel: router(),
     quests: router(),
   });
   vi.spyOn(logbook, "useCheckRewards").mockReturnValue({

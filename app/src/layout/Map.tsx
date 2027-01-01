@@ -14,6 +14,7 @@ import type { Village } from "@/drizzle/schema";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useQuestPlacements } from "@/hooks/useQuestPlacements";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import WebGlError from "@/layout/WebGLError";
 import { type GlobeQuestGoal, getGlobeQuestGoals } from "@/libs/mapLocations";
@@ -79,9 +80,11 @@ const GlobalMap: React.FC<MapProps> = (props) => {
     { enabled: showOwnership },
   );
   const isTravelStep = currentStep?.advanceOn === "travelArrive";
+  const placements = useQuestPlacements(props.userLocation ? userData : undefined);
   const questGoals = useMemo(
-    () => getGlobeQuestGoals(userData, tutorialTravelDestination(currentStep)),
-    [userData, currentStep],
+    () =>
+      getGlobeQuestGoals(userData, tutorialTravelDestination(currentStep), placements),
+    [userData, currentStep, placements],
   );
   const questSectors = useMemo(
     () => questGoals.map((goal) => goal.sector),

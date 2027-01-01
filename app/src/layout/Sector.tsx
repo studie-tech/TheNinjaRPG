@@ -781,7 +781,10 @@ const Sector = (props: SectorProps) => {
     [mapObjectives, sector],
   );
   const fieldFocus =
-    focusId && mapObjectives.some((o) => o.questId === focusId && o.journey);
+    focusId &&
+    mapObjectives.some(
+      (o) => o.questId === focusId && (o.journey || o.id === focus?.objectiveId),
+    );
   // The officer can also draw an ordinary errand and send the player back to the hall.
   const assignments = exploring
     ? userQuests?.filter(
@@ -860,6 +863,10 @@ const Sector = (props: SectorProps) => {
   const hasTouchInput = useMediaQuery("(any-pointer: coarse)");
   // The stick doubles as a compass in layouts without a minimap.
   const showTravelStick = thirdPerson && (hasTouchInput || !hasMinimap);
+  const questPlacements =
+    !isPlaceholderData && data?.viewer?.sector === userSector && sector === userSector
+      ? data?.questPlacements
+      : undefined;
   const minimapGoals = useMemo(
     () =>
       hasMinimap && userQuests
@@ -873,7 +880,7 @@ const Sector = (props: SectorProps) => {
               villageId: profile?.villageId,
             },
             tutorialTravelDestination(currentStep),
-            data?.questPlacements,
+            questPlacements,
           )
         : [],
     [
@@ -882,7 +889,7 @@ const Sector = (props: SectorProps) => {
       userSector,
       questData,
       currentStep,
-      data?.questPlacements,
+      questPlacements,
       exploring,
       profile?.isOutlaw,
       profile?.villageId,
@@ -900,7 +907,7 @@ const Sector = (props: SectorProps) => {
               playsAsPlayer,
             },
             publicLocations,
-            data?.questPlacements ?? [],
+            questPlacements ?? [],
           )
         : []),
       ...(sectorDungeons ?? [])
@@ -924,7 +931,7 @@ const Sector = (props: SectorProps) => {
       playsAsPlayer,
       publicLocations,
       sectorDungeons,
-      data?.questPlacements,
+      questPlacements,
     ],
   );
   const [inspectLocationId, setInspectLocationId] = useState<string | null>(null);

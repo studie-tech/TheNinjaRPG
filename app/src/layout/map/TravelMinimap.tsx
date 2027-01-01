@@ -1,3 +1,4 @@
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   Check,
   Compass,
@@ -13,6 +14,7 @@ import {
   type RefObject,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useRef,
 } from "react";
@@ -35,6 +37,11 @@ import {
   minimapMarkers,
   minimapSymbols,
 } from "@/libs/minimapMarkers";
+import {
+  missionEncounterAtom,
+  missionFocusAtom,
+  selectMissionAtom,
+} from "@/libs/quest/missionEncounter";
 import type { MinimapView } from "@/libs/rendering/world3d/minimap";
 import { cn } from "@/libs/shadui";
 import {
@@ -100,7 +107,47 @@ export function TravelMinimap({
   const target = getCompassTarget(compass, home, villages);
   const destination = target?.sector;
   const showGoals = !guide && (tutorial || layers?.quests !== false);
-  const tracked = showGoals ? goals.find((goal) => goal.id === trackedId) : undefined;
+  const focus = useAtomValue(missionFocusAtom);
+  const encounter = useAtomValue(missionEncounterAtom);
+  const selectMission = useSetAtom(selectMissionAtom);
+  const canRestore = useRef(true);
+  const selected =
+    focus && !tutorial
+      ? goals.find(
+          (goal) =>
+            goal.questId === focus.questId &&
+            (!focus.objectiveId || goal.objectiveId === focus.objectiveId),
+        )
+      : goals.find((goal) => goal.id === trackedId);
+  // A Logbook choice supersedes the saved filter. Restore it only on entry,
+  // never when a mission or a conversation explicitly releases focus.
+  useEffect(() => {
+    if (tutorial || guide) return;
+    if (canRestore.current && !focus && !encounter) {
+      if (!selected) return;
+      canRestore.current = false;
+      selectMission(selected.questId, null, selected.objectiveId);
+      return;
+    }
+    canRestore.current = false;
+    const id = focus ? (selected?.id ?? null) : null;
+    if (id !== trackedId) setTrackedId(id);
+  }, [
+    tutorial,
+    guide,
+    focus,
+    encounter,
+    selected,
+    trackedId,
+    setTrackedId,
+    selectMission,
+  ]);
+  const tracked = showGoals ? selected : undefined;
+  const track = (goal: GlobeQuestGoal) => {
+    const next = tracked === goal ? undefined : goal;
+    setTrackedId(next?.id ?? null);
+    if (!tutorial) selectMission(next?.questId, null, next?.objectiveId);
+  };
   const canvasRef = useCallback(
     (canvas: HTMLCanvasElement | null) => {
       attach(
@@ -288,9 +335,7 @@ export function TravelMinimap({
                         <PopoverClose
                           className="flex min-h-[44px] w-full items-center gap-2 rounded-sm p-2 text-left aria-pressed:bg-amber-500/15"
                           aria-pressed={tracked === goal}
-                          onClick={() =>
-                            setTrackedId(tracked === goal ? null : goal.id)
-                          }
+                          onClick={() => track(goal)}
                         >
                           <Diamond
                             className="size-4 shrink-0 fill-amber-300 text-amber-100"
