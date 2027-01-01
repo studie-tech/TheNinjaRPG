@@ -219,6 +219,44 @@ describeWithDatabase("bulk item equipment", () => {
     expect((await api.trimItemLoadout()).removedFromPouch).toBeUndefined();
   });
 
+  it("keeps an item in the loadout that is still worn", async () => {
+    const db = await getTestDatabase();
+    const saved = await wearSix();
+    // The first was used up and bought again: in the backpack, with the sixth still worn.
+    await db
+      .update(userItem)
+      .set({ equipped: "NONE" })
+      .where(eq(userItem.id, "potion-1"));
+    const api = await callerFor(itemRouter, userId);
+    expect((await api.trimItemLoadout()).removedFromPouch).toBeUndefined();
+    const kept = await db.query.itemLoadout.findFirst({
+      where: eq(itemLoadout.id, loadoutId),
+    });
+    expect(kept?.itemData).toEqual([...saved].reverse());
+  });
+
+  it("names the copy taken off when an older loadout knows only the item", async () => {
+    const db = await getTestDatabase();
+    const saved = await wearSix();
+    // Two copies of one potion; the one taken off is read first.
+    await db
+      .update(userItem)
+      .set({ itemId: "potion-1", equipped: "NONE", id: "a-copy" })
+      .where(eq(userItem.id, "potion-6"));
+    await db.update(item).set({ maxEquips: 2 }).where(eq(item.id, "potion-1"));
+    await db
+      .update(itemLoadout)
+      .set({
+        itemData: saved.map(({ itemId, slot }) => ({
+          itemId: slot === "ITEM_6" ? "potion-1" : itemId,
+          slot,
+        })),
+      })
+      .where(eq(itemLoadout.id, loadoutId));
+    const api = await callerFor(itemRouter, userId);
+    expect((await api.trimItemLoadout()).removedFromPouch).toEqual(["potion-1"]);
+  });
+
   it("keeps a loadout another equip saved after the read", async () => {
     const db = await getTestDatabase();
     const saved = await wearSix();

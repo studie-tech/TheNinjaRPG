@@ -1898,6 +1898,12 @@ export const combatRouter = createTRPCRouter({
       }
 
       const replayRecord = replay.record(userBattle, userBattle.version - 1);
+      // The loadouts are saved already, so these are said even if the battle moved on.
+      const loadoutNotices = [itemLoadoutResult, jutsuLoadoutResult]
+        .filter((loadout) =>
+          /Warnings:|Removed from this loadout:/.test(loadout.message),
+        )
+        .map((loadout) => loadout.message);
       // Mutate
       const result = await updateBattleForUpdateCombatLoadout(
         ctx.drizzle,
@@ -1924,11 +1930,7 @@ export const combatRouter = createTRPCRouter({
         return {
           success: true,
           message: [
-            ...[itemLoadoutResult, jutsuLoadoutResult]
-              .filter((loadout) =>
-                /Warnings:|Removed from this loadout:/.test(loadout.message),
-              )
-              .map((loadout) => loadout.message),
+            ...loadoutNotices,
             ...(invalidatedJutsuIds.length > 0
               ? ["Jutsu with unmet loadout requirements were unequipped"]
               : []),
@@ -1938,7 +1940,9 @@ export const combatRouter = createTRPCRouter({
         };
       } else {
         return {
-          ...errorResponse("Battle state could not be updated"),
+          ...errorResponse(
+            ["Battle state could not be updated", ...loadoutNotices].join(". "),
+          ),
           ...loadoutPatch,
         };
       }

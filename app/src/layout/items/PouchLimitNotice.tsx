@@ -25,6 +25,7 @@ export const PouchLimitNotice: React.FC<PouchLimitNoticeProps> = ({ userItems })
     enabled: (selection?.maxLoadouts ?? 0) > 1,
   });
   const { mutate: trimLoadout } = api.item.trimItemLoadout.useMutation({
+    meta: { handlesTransportError: true },
     onSuccess: async (data) => {
       if (data.removedFromPouch?.length) {
         setRemoved(data.removedFromPouch);

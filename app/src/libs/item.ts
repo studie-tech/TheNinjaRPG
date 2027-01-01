@@ -829,7 +829,7 @@ export interface ComputedLoadout {
 }
 
 /** How many battle pouch items are worn, which is more than fit only from before the limit. */
-export const countWornPouchItems = (
+const countWornPouchItems = (
   useritems: { equipped: ItemSlot; item: { itemType: string } }[],
 ) =>
   useritems.filter((ui) =>

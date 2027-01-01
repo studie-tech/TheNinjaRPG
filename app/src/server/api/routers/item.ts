@@ -112,7 +112,6 @@ import {
   computeAutoEquipAssignments,
   computeLoadoutAssignments,
   countInventoryBucketSlots,
-  countWornPouchItems,
   defaultEquipSlot,
   findFreeEquipSlot,
   getEffectiveStackSize,
@@ -4485,24 +4484,28 @@ export const itemRouter = createTRPCRouter({
       if (!user) return errorResponse("User not found");
       const unchanged = { success: true, message: "Loadout fits the battle pouch" };
       const loadout = loadouts.find(({ id }) => id === user.itemLoadout);
-      // While six are worn the loadout is right: nothing has been taken off yet.
-      if (!loadout || countWornPouchItems(useritems) > BATTLE_POUCH_SIZE)
-        return unchanged;
+      if (!loadout) return unchanged;
+      // Worn rows first, so an older entry naming only the item means the copy still worn.
       const { overPouch } = computeLoadoutAssignments(
         loadout.itemData,
-        useritems,
+        [...useritems].sort(
+          (a, b) => Number(b.equipped !== "NONE") - Number(a.equipped !== "NONE"),
+        ),
         user,
       );
-      if (overPouch.length === 0) return unchanged;
+      // What is still worn stays in the loadout; selecting it again sorts that out.
+      if (
+        overPouch.length === 0 ||
+        overPouch.some(({ userItem }) => userItem.equipped !== "NONE")
+      )
+        return unchanged;
       const saved = await dropOverPouch(ctx.drizzle, loadout, overPouch);
       // An equip saved in the meantime already wrote the gear as it is now.
       if (saved.rowsAffected === 0) return unchanged;
       return {
         success: true,
         message: "Loadout shortened to the battle pouch's size",
-        removedFromPouch: overPouch
-          .filter(({ userItem }) => userItem.equipped === "NONE")
-          .map(({ userItem: { item } }) => item.name),
+        removedFromPouch: overPouch.map(({ userItem: { item } }) => item.name),
       };
     }),
 
