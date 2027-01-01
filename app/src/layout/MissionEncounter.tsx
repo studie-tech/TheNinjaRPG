@@ -593,17 +593,12 @@ function MissionDialogue({
   const choice = useSingleFlight<number>();
   const objectiveAt = (id: string) =>
     quest?.content.objectives.find((o) => o.id === id);
-  // Another tab or a lost response may have claimed a pickup, chosen a reply or started a battle.
+  // Every post finish can advance the quest in another tab or before a response is lost.
   const reconcileInteraction = async (id: string, revision?: number) => {
-    const task = objectiveAt(id)?.task;
-    if (task === "collect_item")
-      await Promise.all([updateUser(undefined, { revision }), invalidateInventory()]);
-    else if (
-      task === "defeat_opponents" ||
-      task === "start_battle" ||
-      task === "dialog"
-    )
-      await updateUser(undefined, { revision });
+    await Promise.all([
+      updateUser(undefined, { revision }),
+      objectiveAt(id)?.task === "collect_item" && invalidateInventory(),
+    ]);
   };
   const interaction = api.quests.interactAtPost.useMutation({
     onMutate: (input) => {

@@ -521,7 +521,9 @@ export const questsRouter = createTRPCRouter({
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchQuestDiscoveryCandidates(ctx.drizzle, ctx.userId, {
           questTypes: [input.questType],
-          level: input.level,
+          // All species reserve ground, including those outside the player's level.
+          // Availability below still checks the player's level for the listing.
+          level: input.questType === "gathering" ? undefined : input.level,
         }),
         listCarriedItemsForQuestEntry(ctx.drizzle, ctx),
         input.questType === "battlepyramid"
@@ -551,6 +553,7 @@ export const questsRouter = createTRPCRouter({
               ctx.drizzle,
               user,
               available.filter((entry) => isQuestRankAllowed(entry, user)),
+              quests,
             )
           : undefined,
       ]);

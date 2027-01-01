@@ -10,6 +10,7 @@ import type { Item, Quest, questHistory, UserData } from "@/drizzle/schema";
 import {
   fieldObjective,
   type ResourceSite,
+  resourcePockets,
   resourceProfile,
 } from "@/libs/fieldResources";
 import { getGatheringRank } from "@/libs/gathering";
@@ -27,7 +28,11 @@ import {
 } from "@/queries/fieldResources";
 import { listManualHuntingHabitats } from "@/queries/hunting";
 import type { DrizzleClient } from "@/server/db";
-import { getSectorTileType, habitatSectorPool } from "@/server/utils/sectorMap";
+import {
+  fetchPublishedSectorMaps,
+  getSectorTileType,
+  habitatSectorPool,
+} from "@/server/utils/sectorMap";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { rewardPayloads } from "@/validators/rewardPackages";
 
@@ -74,12 +79,13 @@ export const resourceSectors = (
   }
 };
 
-/** Give Jobs the nearest open sector per material. The arrival map resolves
- * the exact personal pocket on its current terrain. */
+/** Only replace a Jobs contract with directions when the nearest open map has a site. */
 export const findResourceDestinations = async (
   client: DrizzleClient,
-  user: Parameters<typeof resourceSectors>[1],
+  user: Parameters<typeof resourceSectors>[1] &
+    Pick<UserData, "role" | "playsAsPlayer" | "villageId">,
   quests: readonly (Quest & { previousCompletes?: number | null })[],
+  catalog: Quest[],
 ) => {
   const choices = new Map<string, number[]>();
   const targets = new Set<number>();
@@ -119,6 +125,19 @@ export const findResourceDestinations = async (
         destinations.set(id, sector);
       }
     }
+  }
+  // Check only the distinct nearest maps in one batch. If a map has no usable
+  // ground for this species, keep the contract instead of scanning the whole seam.
+  const nearest = [...new Set(destinations.values())];
+  if (!nearest.length) return destinations;
+  const maps = await fetchPublishedSectorMaps(client, nearest, { revalidate: true });
+  const sites = new Map<number, ReturnType<typeof resourcePockets>>();
+  for (const [sector, map] of maps) {
+    const species = visibleResourceDefinitions(catalog, { ...user, sector });
+    sites.set(sector, resourcePockets(map, species));
+  }
+  for (const [id, sector] of destinations) {
+    if (!sites.get(sector)?.get(id)?.length) destinations.delete(id);
   }
   return destinations;
 };

@@ -68,8 +68,9 @@ function mockEncounter(history: unknown[] = []) {
     loadBattle,
   });
   vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+  const invalidateInventory = vi.fn();
   vi.spyOn(inventory, "useInventoryCacheUpdate").mockReturnValue({
-    invalidateInventory: vi.fn(),
+    invalidateInventory,
   } as never);
   vi.spyOn(random, "useRandomMission").mockReturnValue({ isPending: false } as never);
   vi.spyOn(Logbook, "useCheckRewards").mockReturnValue({
@@ -102,6 +103,7 @@ function mockEncounter(history: unknown[] = []) {
     prepareCombatEntry,
     loadBattle,
     useMutation,
+    invalidateInventory,
     catalogue,
   };
 }
@@ -1486,6 +1488,57 @@ it.each(["default", "sector"] as const)(
     won.rerender(viewport(home.sector));
     fireEvent.click(won.getByRole("button", { name: `Quest patrol · ${report}` }));
     expect(walk).toHaveBeenLastCalledWith({ x: 2, y: 0 });
+  },
+);
+
+it.each(["default", "sector"] as const)(
+  "reconciles post progress after an unconfirmed finish in %s",
+  async (layout) => {
+    const { useMutation, invalidateInventory } = mockEncounter();
+    const updateUser = vi.fn(async () => true);
+    const quest = trackerQuest(
+      "parcel",
+      [
+        { id: "delivery", task: "move_to_location" },
+        { id: "pickup", task: "collect_item" },
+      ],
+      "mission",
+    );
+    const user = trackerUser([quest], [], { tutorialOn: false });
+    mockUserContextValue({ data: user, updateUser, prepareUserUpdate: () => 7 });
+    render(
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <MissionEncounter
+          active
+          sector={1}
+          map={sectorMap(6, 6)}
+          quest={user.userQuests[0]?.quest}
+          covered={() => false}
+          moving={() => false}
+          updateFrame={vi.fn()}
+          walk={vi.fn()}
+        />
+      </LayoutContextProvider>,
+    );
+    const handlers = useMutation.mock.calls.at(-1)![0];
+    const delivery = { questId: quest.id, objectiveId: "delivery", action: "finish" };
+    const revision = handlers.onMutate(delivery);
+    await act(() => handlers.onError(new Error("offline"), delivery, revision));
+    expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 7 });
+    await act(() =>
+      handlers.onSuccess({ success: false, message: "Expired" }, delivery, revision),
+    );
+    expect(updateUser).toHaveBeenCalledTimes(2);
+    expect(invalidateInventory).not.toHaveBeenCalled();
+    await act(() =>
+      handlers.onError(
+        new Error("offline"),
+        { ...delivery, objectiveId: "pickup" },
+        revision,
+      ),
+    );
+    expect(updateUser).toHaveBeenCalledTimes(3);
+    expect(invalidateInventory).toHaveBeenCalledTimes(1);
   },
 );
 
