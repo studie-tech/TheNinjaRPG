@@ -1590,8 +1590,8 @@ it("pauses just the addressed roaming copy and resumes its public route on close
     npcWander: { anchor: { x: 2, y: 2 }, radius: 2, seed: "guide", wildOnly: false },
   }));
   const speaker = { key: "npc:speaker:0:0", since: 50, holdAt: 1000, silent: false };
-  const place = (ms: number, hold = true) => {
-    f.actors.sync({ ...f.snapshot, users, speaker: hold ? speaker : undefined });
+  f.actors.sync({ ...f.snapshot, users, speaker });
+  const place = (ms: number) => {
     f.actors.update(ms, 1 / 60, false, undefined, ms);
     return [...f.actors.records.values()].map(({ roam }) => roam?.cycle);
   };
@@ -1600,7 +1600,13 @@ it("pauses just the addressed roaming copy and resumes its public route on close
   const [same, other] = place(56000);
   expect(same).toBe(start);
   expect(other).not.toBe(start);
-  expect(place(56000, false)).toEqual([other, other]);
+
+  expect(f.actors.update(56000, 0, true, undefined, 56000)).toBe(false);
+  expect(f.actors.patrolChanged(56000)).toBe(false);
+  expect(f.actors.patrolChanged(56100)).toBe(false);
+  f.actors.sync({ ...f.snapshot, users });
+  expect(f.actors.patrolChanged(56100)).toBe(true);
+  expect(place(56100)).toEqual([other, other]);
 });
 
 it("shares reachable tiles across a roaming group and retains each walk through fresh presence packets", () => {

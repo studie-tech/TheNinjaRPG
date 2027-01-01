@@ -277,6 +277,8 @@ export const createWorldTravelActors = (options: {
   let markerMaterial: MeshLambertMaterial | undefined;
   let snapshot: (TravelActorsSnapshot & { thirdPerson?: boolean }) | undefined;
   let disposed = false;
+  const patrolHeldAt = (key: string) =>
+    snapshot?.speaker?.key === key ? snapshot.speaker.holdAt : undefined;
   const cancelLoad = (record: Actor) => {
     record.retry?.cancel();
     record.retry = undefined;
@@ -536,7 +538,8 @@ export const createWorldTravelActors = (options: {
         if (!wander || !roam?.leg) continue;
         const pursuit =
           wander.pursuit && villageDutyPursuitPosition(wander.pursuit, clock);
-        const { cycle, into } = wanderClock(roam.config, clock);
+        const heldAt = patrolHeldAt(placement.key);
+        const { cycle, into } = wanderClock(roam.config, heldAt ?? clock);
         if (!pursuit && cycle !== roam.cycle) return true;
         const progress = pursuit?.progress ?? wanderProgress(roam.leg, into);
         const path = pursuit ?? roam.leg;
@@ -998,7 +1001,7 @@ export const createWorldTravelActors = (options: {
               record.roam = { map, config, cycle: NaN };
             const roam = record.roam;
             group = roam;
-            const heldAt = speaker?.key === placement.key ? speaker.holdAt : undefined;
+            const heldAt = patrolHeldAt(placement.key);
             const { cycle, into } = wanderClock(roam.config, heldAt ?? clock);
             if (roam.cycle !== cycle) {
               roam.cycle = cycle;
