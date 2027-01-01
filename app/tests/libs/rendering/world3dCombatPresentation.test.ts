@@ -52,7 +52,8 @@ it("keeps a phone ribbon clear of fighters and measures text only when its layou
   presentation.animate(250, true, 320, 400, 48, [{ top: 250, bottom: 350 }], 64);
   expect(ribbon.style.top).toBe("48px");
   expect(measure).toHaveBeenCalledTimes(1);
-  presentation.animate(300, true, 390, 400, 48);
+  presentation.animate(300, true, 390, 844, 156, [{ top: 165, bottom: 415 }], 289);
+  expect(ribbon.style.top).toBe("475px");
   expect(measure).toHaveBeenCalledTimes(2);
   presentation.dispose();
 });
@@ -149,6 +150,26 @@ it("fits a live knockout below the feet while damage is floating above the fight
   ]);
   expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(295);
   expect(parseFloat(ribbon.style.top) + 84).toBeLessThan(415);
+  presentation.dispose();
+});
+
+it("collapses a full knockout that reaches the lesson dock or the top controls", () => {
+  const overlay = document.createElement("div");
+  const presentation = createWorldCombatPresentation(overlay);
+  const ribbon = overlay.querySelector<HTMLElement>("[data-combat-announcement]")!;
+  Object.defineProperty(ribbon, "offsetHeight", { value: 59 });
+  presentation.show(
+    [{ kind: "knockout", name: "Fighter", detail: "K.O.", side: "left" }],
+    0,
+  );
+  presentation.animate(200, true, 390, 844, 156, [], 137);
+  expect(ribbon.firstElementChild?.textContent).toBe("Fighter");
+  presentation.animate(250, true, 390, 844, 156, [], 289);
+  expect(ribbon.firstElementChild?.textContent).toBe("K.O. · Fighter");
+  expect(parseFloat(ribbon.style.top) + 59).toBeLessThanOrEqual(844 - 289);
+  presentation.animate(300, true, 390, 550, 210, [], 90);
+  expect(ribbon.firstElementChild?.textContent).toBe("K.O. · Fighter");
+  expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(210);
   presentation.dispose();
 });
 

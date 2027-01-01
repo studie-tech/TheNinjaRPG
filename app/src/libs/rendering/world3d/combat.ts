@@ -941,6 +941,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         }
       announcementOccupants.length = occupied;
       const topInset = battleTopInset(snapshot);
+      // The lesson sits above the action strip. Both insets start at the canvas bottom.
+      const bottomInset =
+        Math.max(lessonInset, snapshot.presentationBottomInset ?? 0) || undefined;
       presentation.animate(
         clock,
         reduced,
@@ -948,14 +951,14 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         viewport.height,
         topInset,
         announcementOccupants,
-        snapshot.presentationBottomInset,
+        bottomInset,
       );
       transformation.animate(
         clock,
         viewport,
         topInset,
         announcementOccupants,
-        snapshot.presentationBottomInset,
+        bottomInset,
       );
       const subjectId = snapshot.replayActorId ?? snapshot.userId;
       const subject = snapshot.replayActorId

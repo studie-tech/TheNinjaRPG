@@ -180,7 +180,7 @@ const fixture = () => {
     active: () => 0,
     missingAssets: 0,
     show: vi.fn(),
-    animate: vi.fn(),
+    animate: vi.fn<ReturnType<typeof feedback.createWorldCombatFeedback>["animate"]>(),
   };
   vi.spyOn(feedback, "createWorldCombatFeedback").mockReturnValue(numbers);
   vi.spyOn(scenery, "instanceWorldScenery").mockImplementation(async () => ({
@@ -1129,28 +1129,51 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
   expect(f.numbers.show).toHaveBeenCalledTimes(1);
 });
 
-it("keeps the compact knockout below the timer and fighter cards on a phone", async () => {
+it("keeps a phone knockout between fighter cards and the guided lesson dock", async () => {
   const f = fixture();
   f.game.canvas.getBoundingClientRect = () => new DOMRect(0, 0, 390, 844);
   f.state.presentationTopInset = 66;
-  const field = await createWorldCombatScene({ ...f.options, fillViewport: true });
+  f.state.presentationBottomInset = 137;
+  f.state.battle.extraState.tutorialGuided = true;
+  const dock = document.createElement("aside");
+  dock.dataset.activityDock = "";
+  const measure = vi.fn(() => new DOMRect(12, 567.25, 366, 155.75));
+  dock.getBoundingClientRect = measure;
+  document.body.append(dock);
+  cleanups.push(() => dock.remove());
+  const field = await createWorldCombatScene({
+    ...f.options,
+    initialZoom: null,
+    fillViewport: true,
+  });
   try {
     f.advance(100);
     // A fighter across the centre collapses the knockout into the edge ribbon.
     const centre = f.game.controls.target;
     f.actor.position.mockReturnValue(centre);
-    f.actor.headPosition = () => centre.clone().add(new Vector3(0, 5, 0));
+    f.actor.headPosition = () => centre.clone().add(new Vector3(0, 1.5, 0));
+    const ribbon = f.options.mount.querySelector<HTMLElement>(
+      "[data-combat-announcement]",
+    )!;
+    Object.defineProperty(ribbon, "offsetHeight", { value: 59 });
     const next = structuredClone(f.state.battle);
     next.version++;
     next.usersState[1]!.curHealth = 0;
     f.state.battle = next;
     field.refresh();
     f.advance(200);
-    const ribbon = f.options.mount.querySelector<HTMLElement>(
-      "[data-combat-announcement]",
-    )!;
     expect(ribbon.textContent).toContain("K.O.");
-    expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(66 + 90);
+    expect(parseFloat(ribbon.style.top)).toBe(66 + 90);
+    // Floating damage blocks the upper edge and sends the ribbon below the fighters.
+    const reads = measure.mock.calls.length;
+    f.numbers.animate.mockImplementation(
+      (_clock, _reduced, _scale, camera, _viewport, reserve) =>
+        reserve?.(new Vector3(0, 0.56, 0).unproject(camera), 25),
+    );
+    f.advance(300);
+    expect(parseFloat(ribbon.style.top)).toBeGreaterThan(422);
+    expect(parseFloat(ribbon.style.top) + 59).toBeLessThan(567.25);
+    expect(measure).toHaveBeenCalledTimes(reads);
   } finally {
     field.dispose();
   }

@@ -120,25 +120,30 @@ export const createWorldCombatPresentation = (overlay: HTMLElement) => {
         measuredHeight = ribbon.offsetHeight;
       }
       const top = Math.max(12 * unit, topInset);
+      const bottom = height - bottomInset - measuredHeight;
       const slot = placeCombatAnnouncement(
         occupied,
         top,
-        Math.max(top, height - bottomInset - measuredHeight),
+        Math.max(top, bottom),
         measuredHeight,
         lowerPlacement,
       );
       lowerPlacement = slot.lower;
-      // Collapse the knockout into the ribbon when the full treatment covers the fight.
+      // Both the central K.O. and its nameplate need room between the controls.
+      const nameplateTop = height * 0.59;
+      const knockoutTop = height * 0.43 - 36 * unit;
       const compact =
         isKnockout &&
         (short ||
-          announcementOverlap(occupied, height * 0.59, measuredHeight) > 0 ||
-          announcementOverlap(occupied, height * 0.43 - 36 * unit, 72 * unit) > 0);
+          knockoutTop < top ||
+          nameplateTop > bottom ||
+          announcementOverlap(occupied, nameplateTop, measuredHeight) > 0 ||
+          announcementOverlap(occupied, knockoutTop, 72 * unit) > 0);
       if (isKnockout) {
         const label = compact ? `K.O. · ${active.event.name}` : active.event.name;
         if (title.textContent !== label) title.textContent = label;
       }
-      ribbon.style.top = `${isKnockout && !compact ? height * 0.59 : slot.y}px`;
+      ribbon.style.top = `${isKnockout && !compact ? nameplateTop : slot.y}px`;
       knockout.style.display = isKnockout && !compact ? "block" : "none";
       knockout.style.fontSize = `${64 * unit}px`;
       knockout.style.opacity = String(fade);
