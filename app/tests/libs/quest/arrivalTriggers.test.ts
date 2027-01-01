@@ -81,6 +81,27 @@ describe("getArrivalQuestTriggers", () => {
     ).toBe(true);
   });
 
+  it("ignores interrupted field work while still checking ordinary pickups", () => {
+    const collect = travel("ore", { task: "collect_item", collect_time_minutes: 1 });
+    const field = trackerQuest(
+      "field",
+      [{ ...collect, hideLocation: true }],
+      "gathering",
+    );
+    const tracker = {
+      id: field.id,
+      fieldWork: { historyId: "uq-field", startedAt: 1, mapId: "mine", revision: 1 },
+      goals: [{ id: collect.id, done: false }],
+    };
+    const user = trackerUser([field], [tracker], playing);
+    expect(getArrivalQuestTriggers(user, here).shouldCheckQuest).toBe(false);
+    expect(getArrivalQuestTriggers(user, elsewhere).shouldCheckQuest).toBe(false);
+
+    const pickup = trackerQuest("pickup", [collect], "gathering");
+    const both = trackerUser([field, pickup], [tracker], playing);
+    expect(getArrivalQuestTriggers(both, here).shouldCheckQuest).toBe(true);
+  });
+
   it("checks a running timed collection away from its tile only", () => {
     const collect = travel("collect", {
       task: "collect_item",

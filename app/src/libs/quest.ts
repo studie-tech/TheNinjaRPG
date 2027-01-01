@@ -482,6 +482,7 @@ export const getArrivalQuestTriggers = (
   const dialogQuestIds: string[] = [];
   userData?.userQuests?.forEach((userquest) => {
     const tracker = userData.questData?.find((q) => q.id === userquest.questId);
+    if (tracker?.fieldWork) return;
     userquest.quest.content.objectives.forEach((objective, i) => {
       const isOnLocation =
         !hasDialogHandoff(objective) && isLocationObjective(data, objective);
