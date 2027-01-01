@@ -829,12 +829,45 @@ export interface ComputedLoadout {
 }
 
 /** How many battle pouch items are worn, which is more than fit only from before the limit. */
-const countWornPouchItems = (
+export const countWornPouchItems = (
   useritems: { equipped: ItemSlot; item: { itemType: string } }[],
 ) =>
   useritems.filter((ui) =>
     isPouchItem({ slot: ui.equipped, itemType: ui.item.itemType }),
   ).length;
+
+/** Saved slots in order; retired ones such as ITEM_7 come after the real ones. */
+const bySlot = (a: { slot: string }, b: { slot: string }) => {
+  const rank = (slot: string) =>
+    (ItemSlots as readonly string[]).indexOf(slot) + 1 || ItemSlots.length + 1;
+  return rank(a.slot) - rank(b.slot);
+};
+
+/**
+ * The pouch items a saved loadout lists beyond the battle pouch's size, from its last slots,
+ * whether or not the others can be worn right now. An entry without a row of its own means
+ * any copy, a worn one first.
+ */
+export const findOverPouch = (
+  itemData: ItemLoadout["itemData"],
+  useritems: UserItemWithRelations[],
+): ComputedLoadout["overPouch"] => {
+  const free = new Set(
+    [...useritems].sort(
+      (a, b) => Number(b.equipped !== "NONE") - Number(a.equipped !== "NONE"),
+    ),
+  );
+  return [...itemData]
+    .sort(bySlot)
+    .flatMap((entry) => {
+      const copies = [...free].filter((ui) => ui.itemId === entry.itemId);
+      const userItem = copies.find((ui) => ui.id === entry.userItemId) ?? copies[0];
+      if (!userItem || !isPouchItem(userItem.item)) return [];
+      free.delete(userItem);
+      return [{ entry, userItem }];
+    })
+    .slice(BATTLE_POUCH_SIZE);
+};
 
 /** Whether a saved loadout lists more pouch items than fit, while no more are worn. */
 export const isLoadoutOverPouch = (
@@ -881,10 +914,7 @@ export const computeLoadoutAssignments = (
   const current: EquippedAssignment[] = [];
   const isFree = (it: UserItemWithRelations) => !consumedRowIds.has(it.id);
 
-  // Retired slots such as ITEM_7 come after the real ones.
-  const slotRank = ({ slot }: { slot: string }) =>
-    (ItemSlots as readonly string[]).indexOf(slot) + 1 || ItemSlots.length + 1;
-  for (const entry of [...itemData].sort((a, b) => slotRank(a) - slotRank(b))) {
+  for (const entry of [...itemData].sort(bySlot)) {
     // Prefer the exact saved inventory row, then fall back to other copies of
     // the same catalog item if it was removed or is currently unavailable.
     // Entries saved before userItemId was introduced use only the catalog-id path.

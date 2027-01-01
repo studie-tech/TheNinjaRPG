@@ -112,8 +112,10 @@ import {
   computeAutoEquipAssignments,
   computeLoadoutAssignments,
   countInventoryBucketSlots,
+  countWornPouchItems,
   defaultEquipSlot,
   findFreeEquipSlot,
+  findOverPouch,
   getEffectiveStackSize,
   getHomeStorageBucket,
   getHomeStorageBucketCapacity,
@@ -122,6 +124,7 @@ import {
   getInventoryBucketCapacity,
   getInventoryBucketFullMessage,
   getItemStackMergeBucketKey,
+  isCarriedUserItem,
   isCompatibleEquipSlot,
   isHandSwap,
   isImbuing,
@@ -4364,7 +4367,18 @@ export const itemRouter = createTRPCRouter({
       }
 
       const { rowsAffected: nEquipped } = await retryOnDeadlock(async () =>
-        updateUserItemForAutoEquipOptimal(ctx.drizzle, assignments, user, now),
+        updateUserItemForAutoEquipOptimal(
+          ctx.drizzle,
+          assignments,
+          user,
+          now,
+          countWornPouchItems(
+            assignments.flatMap(({ userItemId, slot }) => {
+              const row = useritems.find((ui) => ui.id === userItemId);
+              return row ? [{ equipped: slot, item: row.item }] : [];
+            }),
+          ),
+        ),
       );
       if (nEquipped === 0) return errorResponse(HUNTING_INVENTORY_UNAVAILABLE_MESSAGE);
 
@@ -4485,18 +4499,14 @@ export const itemRouter = createTRPCRouter({
       const unchanged = { success: true, message: "Loadout fits the battle pouch" };
       const loadout = loadouts.find(({ id }) => id === user.itemLoadout);
       if (!loadout) return unchanged;
-      // Worn rows first, so an older entry naming only the item means the copy still worn.
-      const { overPouch } = computeLoadoutAssignments(
-        loadout.itemData,
-        [...useritems].sort(
-          (a, b) => Number(b.equipped !== "NONE") - Number(a.equipped !== "NONE"),
-        ),
-        user,
-      );
-      // What is still worn stays in the loadout; selecting it again sorts that out.
+      const overPouch = findOverPouch(loadout.itemData, useritems);
+      // Only what was taken off and is in the backpack; selecting the loadout again sorts
+      // out the rest.
       if (
         overPouch.length === 0 ||
-        overPouch.some(({ userItem }) => userItem.equipped !== "NONE")
+        !overPouch.every(
+          ({ userItem }) => userItem.equipped === "NONE" && isCarriedUserItem(userItem),
+        )
       )
         return unchanged;
       const saved = await dropOverPouch(ctx.drizzle, loadout, overPouch);
@@ -4776,7 +4786,10 @@ export const selectItemLoadout = async (
   // A loadout saved before the battle pouch was limited drops what no longer fits for good,
   // so the player is told once. It goes before the pointer: until the loadout is active, no
   // equip writes to it.
-  if (overPouch.length > 0) await dropOverPouch(client, loadout, overPouch);
+  // When another tab saved the loadout since it was read, that list stays as it is.
+  const isShortened =
+    overPouch.length > 0 &&
+    (await dropOverPouch(client, loadout, overPouch)).rowsAffected > 0;
 
   // The equip above is one atomic statement, so it never half-applies. Advance
   // the active-loadout pointer only AFTER it succeeds (one extra round-trip, not
@@ -4813,7 +4826,9 @@ export const selectItemLoadout = async (
       invalidItems.push(`${name} became unavailable`);
     });
 
-  const removedFromPouch = overPouch.map(({ userItem: { item } }) => item.name);
+  const removedFromPouch = isShortened
+    ? overPouch.map(({ userItem: { item } }) => item.name)
+    : [];
   const message = [
     "Loadout selected",
     ...(removedFromPouch.length > 0
@@ -5118,7 +5133,12 @@ export const toggleEquipItem = async (
     success: true,
     message,
     equipmentChanges,
-    write: updateUserItemForToggleEquipItem(client, writeChanges, user),
+    write: updateUserItemForToggleEquipItem(
+      client,
+      writeChanges,
+      user,
+      previousSlot === "NONE" ? countWornPouchItems([useritem]) : 0,
+    ),
     expectedRowsAffected: writeChanges.length,
     newUserItems,
   };

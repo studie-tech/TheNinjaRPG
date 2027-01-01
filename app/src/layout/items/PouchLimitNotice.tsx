@@ -1,13 +1,20 @@
 "use client";
 
+import { atom, useAtom } from "jotai";
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { PouchChangedModal } from "@/layout/PouchChangedModal";
 import { isLoadoutOverPouch } from "@/libs/item";
 import { fedItemLoadouts } from "@/utils/paypal";
 import { useUserDataSelector } from "@/utils/UserContext";
+
+/** Kept outside the page: the answer can come after the player has left it. */
+const noticeAtom = atom<{ removed: string[]; isOpen: boolean }>({
+  removed: [],
+  isOpen: false,
+});
 
 /**
  * Tells a player whose sixth pouch item was taken off while they were away. Their active
@@ -19,8 +26,7 @@ export const PouchLimitNotice: React.FC<PouchLimitNoticeProps> = ({ userItems })
     selectedId: user.itemLoadout,
   }));
   const utils = api.useUtils();
-  const [removed, setRemoved] = useState<string[]>([]);
-  const [isOpen, setIsOpen] = useState(false);
+  const [notice, setNotice] = useAtom(noticeAtom);
   const { data: loadouts } = api.item.getItemLoadouts.useQuery(undefined, {
     enabled: (selection?.maxLoadouts ?? 0) > 1,
   });
@@ -28,8 +34,7 @@ export const PouchLimitNotice: React.FC<PouchLimitNoticeProps> = ({ userItems })
     meta: { handlesTransportError: true },
     onSuccess: async (data) => {
       if (data.removedFromPouch?.length) {
-        setRemoved(data.removedFromPouch);
-        setIsOpen(true);
+        setNotice({ removed: data.removedFromPouch, isOpen: true });
       }
       if (data.success) await utils.item.getItemLoadouts.invalidate();
     },
@@ -45,7 +50,13 @@ export const PouchLimitNotice: React.FC<PouchLimitNoticeProps> = ({ userItems })
     trimLoadout();
   }, [isOver, trimLoadout]);
 
-  return <PouchChangedModal removed={removed} isOpen={isOpen} setIsOpen={setIsOpen} />;
+  return (
+    <PouchChangedModal
+      removed={notice.removed}
+      isOpen={notice.isOpen}
+      setIsOpen={() => setNotice({ ...notice, isOpen: false })}
+    />
+  );
 };
 
 interface PouchLimitNoticeProps {

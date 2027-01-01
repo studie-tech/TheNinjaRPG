@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 import * as client from "@/app/_trpc/client";
 import type { UserItemWithRelations } from "@/drizzle/schema";
-import { PouchLimitNotice } from "@/layout/items/PouchLimitNotice";
+import { PouchLimitNotice as Notice } from "@/layout/items/PouchLimitNotice";
 import * as userContext from "@/utils/UserContext";
 import {
   installBrowserGlobals,
@@ -24,7 +25,16 @@ const potions = (worn: number) =>
     item: { itemType: "CONSUMABLE", slot: "ITEM" },
   })) as unknown as UserItemWithRelations[];
 
+/** What the page keeps between visits, new for every test. */
+let store: ReturnType<typeof createStore>;
+const PouchLimitNotice = (props: Parameters<typeof Notice>[0]) => (
+  <Provider store={store}>
+    <Notice {...props} />
+  </Provider>
+);
+
 beforeEach(() => {
+  store = createStore();
   installBrowserGlobals({ animationFrame: true });
   ask.mockClear();
   itemData = places.map((place) => ({
@@ -64,6 +74,19 @@ it("names the item taken off while the player was away, asking the server once",
   expect(
     screen.getByRole("dialog", { name: "Your battle pouch has changed" }).textContent,
   ).toContain("Smoke Bomb");
+});
+
+it("still names the item when the answer comes after the player left the page", async () => {
+  render(<PouchLimitNotice userItems={potions(5)} />).unmount();
+  await act(async () => {
+    await trim.onSuccess({ success: true, removedFromPouch: ["Smoke Bomb"] });
+  });
+  render(<PouchLimitNotice userItems={potions(5)} />);
+  expect(screen.getByRole("dialog").textContent).toContain("Smoke Bomb");
+  act(() => void fireEvent.click(screen.getByRole("button", { name: "Got it" })));
+  cleanup();
+  render(<PouchLimitNotice userItems={potions(5)} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("stays closed when the server finds nothing to take out", async () => {

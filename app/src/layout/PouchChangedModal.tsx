@@ -16,7 +16,7 @@ export const PouchChangedModal: React.FC<PouchChangedModalProps> = ({
   <Modal
     title="Your battle pouch has changed"
     isOpen={isOpen}
-    setIsOpen={setIsOpen}
+    setIsOpen={() => setIsOpen(false)}
     proceed_label="Got it"
     closeButton={false}
     dismissOnInteractOutside={false}
@@ -33,5 +33,5 @@ interface PouchChangedModalProps {
   /** Names of the removed items. */
   removed: string[];
   isOpen: boolean;
-  setIsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setIsOpen: (isOpen: boolean) => void;
 }

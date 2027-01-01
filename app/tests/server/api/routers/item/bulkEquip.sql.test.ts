@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import {
   huntingSession,
   item,
@@ -217,6 +217,107 @@ describeWithDatabase("bulk item equipment", () => {
     });
     expect(kept?.itemData).toEqual(saved.slice(0, 5).reverse());
     expect((await api.trimItemLoadout()).removedFromPouch).toBeUndefined();
+  });
+
+  it("names the sixth item even if one of the others can no longer be equipped", async () => {
+    const db = await getTestDatabase();
+    await wearSix();
+    await db
+      .update(userItem)
+      .set({ equipped: "NONE" })
+      .where(eq(userItem.id, "potion-6"));
+    await db.update(item).set({ requiredLevel: 90 }).where(eq(item.id, "potion-1"));
+    const api = await callerFor(itemRouter, userId);
+    expect((await api.trimItemLoadout()).removedFromPouch).toEqual(["potion-6"]);
+  });
+
+  it("names nothing when another tab saved the selected loadout first", async () => {
+    const db = await getTestDatabase();
+    const saved = await wearSix();
+    const savedFirst = beforeStatements(
+      db,
+      itemLoadout,
+      [
+        () =>
+          db
+            .update(itemLoadout)
+            .set({ itemData: saved.slice(1) })
+            .where(eq(itemLoadout.id, loadoutId)),
+      ],
+      { operations: ["update"] },
+    );
+    const result = await callerForDatabase(
+      itemRouter,
+      userId,
+      savedFirst,
+    ).selectItemLoadout({ id: loadoutId });
+    expect(result).toMatchObject({ success: true, message: "Loadout selected" });
+    const kept = await db.query.itemLoadout.findFirst({
+      where: eq(itemLoadout.id, loadoutId),
+    });
+    expect(kept?.itemData).toEqual(saved.slice(1));
+  });
+
+  it("refuses a sixth pouch item equipped from two tabs at once", async () => {
+    const db = await getTestDatabase();
+    await wearSix();
+    await db
+      .update(userItem)
+      .set({ equipped: "NONE" })
+      .where(inArray(userItem.id, ["potion-5", "potion-6"]));
+    const otherTabFirst = beforeStatements(
+      db,
+      userItem,
+      [
+        () =>
+          db
+            .update(userItem)
+            .set({ equipped: "ITEM_5" })
+            .where(eq(userItem.id, "potion-5")),
+      ],
+      { operations: ["update"] },
+    );
+    const api = callerForDatabase(itemRouter, userId, otherTabFirst);
+    const result = await api.toggleEquip({ userItemId: "potion-6", slot: "ITEM_6" });
+    expect(result.success).toBe(false);
+    expect(await slots()).toMatchObject({ "potion-5": "ITEM_5", "potion-6": "NONE" });
+    // Trading one for another and taking one off still work with a full pouch.
+    const calm = await callerFor(itemRouter, userId);
+    expect(
+      await calm.toggleEquip({ userItemId: "potion-6", slot: "ITEM_2" }),
+    ).toMatchObject({ success: true });
+    expect(
+      await calm.toggleEquip({ userItemId: "potion-6", slot: "ITEM_2" }),
+    ).toMatchObject({ success: true });
+    expect(await slots()).toMatchObject({ "potion-2": "NONE", "potion-6": "NONE" });
+  });
+
+  it("auto-equips nothing when another tab filled the pouch first", async () => {
+    const db = await getTestDatabase();
+    await wearSix();
+    await db
+      .update(userItem)
+      .set({ equipped: "NONE" })
+      .where(inArray(userItem.id, ["potion-5", "potion-6"]));
+    const otherTabFirst = beforeStatements(
+      db,
+      userItem,
+      [
+        () =>
+          db
+            .update(userItem)
+            .set({ equipped: "ITEM_6" })
+            .where(eq(userItem.id, "potion-6")),
+      ],
+      { operations: ["update"] },
+    );
+    const result = await callerForDatabase(
+      itemRouter,
+      userId,
+      otherTabFirst,
+    ).autoEquipOptimal();
+    expect(result.success).toBe(false);
+    expect(await slots()).toMatchObject({ "potion-5": "NONE", "potion-6": "ITEM_6" });
   });
 
   it("keeps an item in the loadout that is still worn", async () => {
