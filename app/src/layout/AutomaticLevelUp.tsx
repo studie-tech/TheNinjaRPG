@@ -4,10 +4,8 @@ import { sendGTMEvent } from "@next/third-parties/google";
 import { GraduationCap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
-import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/components/ui/use-toast";
 import { levelUpBlock } from "@/libs/profile";
-import { showMutationToast } from "@/libs/toast";
+import { showMutationToast, showRetryToast } from "@/libs/toast";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
 
 /** Observe confirmed XP from any source, including a rank unlock or a resumed session. */
@@ -73,24 +71,12 @@ function ApplyLevels({ userId }: { userId: string }) {
   useEffect(() => {
     const delay = [0, 800, 3000][attempt];
     if (delay === undefined) {
-      const retry = () => setAttempt(0);
-      const id = "level-up-retry";
-      showMutationToast({
-        id,
-        duration: Infinity,
-        success: false,
+      return showRetryToast({
+        id: "level-up-retry",
         message: "XP saved. Your level update is delayed.",
-        action: (
-          <ToastAction altText="Retry level update" onClick={retry}>
-            Retry
-          </ToastAction>
-        ),
+        altText: "Retry level update",
+        onRetry: () => setAttempt(0),
       });
-      window.addEventListener("online", retry);
-      return () => {
-        window.removeEventListener("online", retry);
-        toast.dismiss(id);
-      };
     }
     const timer = setTimeout(() => {
       if (isGranted) void reconcile();

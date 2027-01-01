@@ -4,14 +4,12 @@ import { useEffect, useRef } from "react";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
 import { remeasureToast, toast } from "@/components/ui/use-toast";
-import { CONFETTI_SFX_URL, CONFETTI_SFX_VOLUME } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { useBloodlineReward } from "@/hooks/useBloodlineReward";
 import Image from "@/layout/Image";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Link from "@/layout/Link";
 import { actionStatusMessage } from "@/libs/actionReadiness";
-import { getAudioPreference } from "@/libs/audioPreferences";
 import { BLOODLINE_SWAP_HREF, describeBloodlineSwap } from "@/libs/bloodline";
 import { isWorldFrame } from "@/libs/gameLayouts";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
@@ -28,7 +26,6 @@ import {
 } from "@/libs/rewardChoice";
 import { getSessionErrorToastId } from "@/libs/trpcSession";
 import { countNames } from "@/utils/array";
-import { playPreloadedAudio, savedSfxVolume } from "@/utils/audio";
 import { formatAmount } from "@/utils/string";
 import type { PostProcessedRewards } from "@/validators/rewards";
 import type { UserDeltaResponse } from "@/validators/userCache";
@@ -80,23 +77,9 @@ const REWARD_CHOICE_NOTICES = new Set<string>([
   REWARD_CHOICE_NO_DROPS_MESSAGE,
 ]);
 
-/**
- * Trigger a confetti animation
- * @param fanfare - also play the celebration fanfare; a level-up is the only moment that does
- * @returns Promise that resolves once the confetti engine has loaded and the bursts are
- * scheduled (immediately when no canvas is available), before the animation finishes
- */
-export const triggerConfetti = async ({ fanfare = false } = {}): Promise<void> => {
+/** Schedule the bursts once the particle engine loads, if a canvas is available. */
+export const triggerConfetti = async (): Promise<void> => {
   if (isWorldFrame()) return;
-  // Start the celebration sound before particle imports can delay playback.
-  // Autoplay restrictions are handled by the shared player without blocking confetti.
-  if (fanfare && CONFETTI_SFX_URL && getAudioPreference("sfxOn")) {
-    void playPreloadedAudio(
-      CONFETTI_SFX_URL,
-      savedSfxVolume() * CONFETTI_SFX_VOLUME,
-    ).catch(() => undefined);
-  }
-
   const fire = await loadConfetti();
   if (!fire) {
     return;
@@ -243,6 +226,37 @@ export const showMutationToast = (
       title: "Notification!",
     });
   });
+};
+
+/** Offer manual and reconnect retries until the calling effect cleans up. */
+export const showRetryToast = (options: {
+  id: string;
+  message: string;
+  altText: string;
+  onRetry: () => void;
+}) => {
+  // A dismissed toast can still receive a click during its exit animation.
+  let active = true;
+  const retry = () => {
+    if (active) options.onRetry();
+  };
+  showMutationToast({
+    id: options.id,
+    duration: Infinity,
+    success: false,
+    message: options.message,
+    action: (
+      <ToastAction altText={options.altText} onClick={retry}>
+        Retry
+      </ToastAction>
+    ),
+  });
+  window.addEventListener("online", retry);
+  return () => {
+    active = false;
+    window.removeEventListener("online", retry);
+    toast.dismiss(options.id);
+  };
 };
 
 /** Management layouts acknowledge the outcome with a colored button. */

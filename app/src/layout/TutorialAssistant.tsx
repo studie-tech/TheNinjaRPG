@@ -25,8 +25,6 @@ import {
 } from "@/components/ui/dialog";
 import type { SortableItem } from "@/components/ui/sortable-list";
 import { SortableList } from "@/components/ui/sortable-list";
-import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/components/ui/use-toast";
 import type { QuestType } from "@/drizzle/constants";
 import {
   IMG_URL_ASSISTANT,
@@ -134,7 +132,7 @@ import {
   storyScenePlayingAtom,
   villageChoiceHiddenAtom,
 } from "@/libs/storySceneState";
-import { showMutationToast } from "@/libs/toast";
+import { showRetryToast } from "@/libs/toast";
 import {
   COLLAPSED_TARGET_ACTIONS,
   canPositionTutorialHighlight,
@@ -435,29 +433,12 @@ const useLevelLesson = (
     }
     // A refusal offers Reload. A lost response can retry the same completed lesson.
     if (!finishedStep || !hasAutomaticStepError) return;
-    const id = "tutorial-level-retry";
-    // A dismissed toast can still receive a click during its exit animation.
-    let active = true;
-    const retry = () => {
-      if (active) advance();
-    };
-    showMutationToast({
-      id,
-      duration: Infinity,
-      success: false,
+    return showRetryToast({
+      id: "tutorial-level-retry",
       message: "Your next lesson is delayed. We'll retry when you reconnect.",
-      action: (
-        <ToastAction altText="Retry tutorial save" onClick={retry}>
-          Retry
-        </ToastAction>
-      ),
+      altText: "Retry tutorial save",
+      onRetry: () => advance(),
     });
-    window.addEventListener("online", retry);
-    return () => {
-      active = false;
-      window.removeEventListener("online", retry);
-      toast.dismiss(id);
-    };
   }, [finishedStep, isSavingStep, hasAutomaticStepError]);
   return awaitingLevel;
 };

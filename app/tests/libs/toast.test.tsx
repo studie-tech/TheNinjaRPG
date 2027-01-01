@@ -8,10 +8,8 @@ import { toast as sonnerToast } from "sonner";
 import * as client from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import * as uiToast from "@/components/ui/use-toast";
-import { CONFETTI_SFX_URL } from "@/drizzle/constants";
 import * as lazyParsedHtml from "@/layout/LazyParsedHtml";
 import { actionStatusMessage } from "@/libs/actionReadiness";
-import * as audioPreferences from "@/libs/audioPreferences";
 import { BLOODLINE_SWAP_HREF } from "@/libs/bloodline";
 import { GAME_LAYOUT_FRAME_ATTRIBUTE } from "@/libs/gameLayouts";
 import * as particleOverlay from "@/libs/particleOverlay";
@@ -20,7 +18,6 @@ import {
   REWARD_CHOICE_READY_MESSAGE,
 } from "@/libs/rewardChoice";
 import { showOverworldInteractionToast } from "@/libs/toast";
-import * as audio from "@/utils/audio";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { deferred } from "../setup/deferred";
 import {
@@ -459,37 +456,13 @@ describe("World Centric feedback", () => {
     });
   });
 
-  it("skips the level-up sound and particle canvas even with effects enabled", async () => {
-    vi.spyOn(audioPreferences, "getAudioPreference").mockReturnValue(true);
-    const play = vi
-      .spyOn(audio, "playPreloadedAudio")
-      .mockResolvedValue(undefined as never);
-    await actualTriggerConfetti({ fanfare: true });
-    expect(play).not.toHaveBeenCalled();
+  it("skips the confetti canvas", async () => {
+    await actualTriggerConfetti();
     expect(particleOverlay.ensureParticleOverlayCanvas).not.toHaveBeenCalled();
   });
 });
 
-describe("triggerConfetti", () => {
-  const spyOnSound = () => {
-    vi.spyOn(audio, "savedSfxVolume").mockReturnValue(0.5);
-    vi.spyOn(audioPreferences, "getAudioPreference").mockReturnValue(true);
-    return vi.spyOn(audio, "playPreloadedAudio").mockResolvedValue(undefined as never);
-  };
-
-  // The sound starts before the particles load; the test page has no canvas for them.
-  it("plays the fanfare at 10% of the player's sound effect volume when asked", async () => {
-    const play = spyOnSound();
-    const pending = actualTriggerConfetti({ fanfare: true });
-    expect(play).toHaveBeenCalledWith(CONFETTI_SFX_URL, expect.closeTo(0.05));
-    await pending;
-    expect(document.getElementById(particleOverlay.CONFETTI_OVERLAY_ID)).toBeNull();
-  });
-
-  it("celebrates silently otherwise", async () => {
-    const play = spyOnSound();
-    await actualTriggerConfetti();
-    expect(play).not.toHaveBeenCalled();
-    expect(document.getElementById(particleOverlay.CONFETTI_OVERLAY_ID)).toBeNull();
-  });
+it("requests a confetti canvas outside the world and tolerates its absence", async () => {
+  await actualTriggerConfetti();
+  expect(particleOverlay.ensureParticleOverlayCanvas).toHaveBeenCalledTimes(1);
 });

@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
-import { MUSIC_HALLOWEEN_THEME, MUSIC_WELCOME_TO_SEICHI } from "@/drizzle/constants";
+import {
+  BUTTON_CLICK_SFX_URLS,
+  MUSIC_HALLOWEEN_THEME,
+  MUSIC_WELCOME_TO_SEICHI,
+} from "@/drizzle/constants";
 import * as audioHook from "@/hooks/useAudio";
 import * as iframeHook from "@/hooks/useIframeMute";
 import { useMinigameSounds } from "@/hooks/useMinigameSounds";
@@ -78,6 +82,12 @@ const setShellPlatform = (platform: string) => {
 };
 
 describe("GlobalAudioProvider", () => {
+  it("preloads only button sounds on mount", () => {
+    render(<GlobalAudioProvider>{null}</GlobalAudioProvider>);
+    expect(audioUtils.preloadAudioBuffers).toHaveBeenCalledTimes(1);
+    expect(audioUtils.preloadAudioBuffers).toHaveBeenCalledWith(BUTTON_CLICK_SFX_URLS);
+  });
+
   it("switches Halloween music only after login and restores welcome music on logout", () => {
     vi.spyOn(timeUtils, "getCurrentSeason").mockReturnValue("halloween");
     const useAudioSpy = vi.spyOn(audioHook, "useAudio");
