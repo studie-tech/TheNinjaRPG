@@ -35,21 +35,19 @@ export const useFieldSites = (sector: number, enabled: boolean) => {
     timerId: string,
     snapshot: ReturnType<typeof source.prepareUpdate>,
   ) =>
-    source.updateCache(
-      (sites) => {
-        const site = sites.find((s) => s.timer?.id === timerId);
-        return site && getFieldTimerUpdate(sites, site, undefined);
-      },
-      snapshot,
-      // The departure effect recovers mismatches and late starts once the profile moves.
-      false,
-    );
+    source.updateCache((sites) => {
+      const site = sites.find((s) => s.timer);
+      // Advance the revision even if the interrupted start is still in flight.
+      // Its late response must reconcile even after a walk back to the deposit.
+      if (!site) return sites;
+      return site.timer?.id === timerId
+        ? getFieldTimerUpdate(sites, site, undefined)
+        : undefined;
+    }, snapshot);
   return {
     fieldSites,
     retryResources,
-    prepareFieldUpdate: fieldSites?.some((s) => s.timer)
-      ? source.prepareUpdate
-      : undefined,
+    prepareFieldUpdate: fieldSites?.length ? source.prepareUpdate : undefined,
     interruptFieldTimer,
   };
 };

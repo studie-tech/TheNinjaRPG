@@ -363,7 +363,14 @@ it.each([
   },
 );
 
-it.each(["matching", "different", "stale", "late"] as const)(
+it.each([
+  "matching",
+  "different",
+  "stale",
+  "unconfirmed",
+  "late",
+  "restarted",
+] as const)(
   "recovers only uncertain gathering timers after a local walk (%s)",
   async (timing) => {
     const data = {
@@ -382,15 +389,27 @@ it.each(["matching", "different", "stale", "late"] as const)(
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     });
     const key = sitesKey(site.sector);
-    const working = { ...site, timer: { id: "work", start: 0, deadline: 12000 } };
-    cache.setQueryData(key, [timing === "late" ? site : working]);
-    const read = vi.fn(() => [site]);
-    const client = fakeTrpcClient(read);
+    const timer = { id: "work", start: 0, deadline: 12000, bonus: 0 };
+    const working = { ...site, timer };
+    const pendingStart = timing === "late" || timing === "restarted";
+    cache.setQueryData(key, [pendingStart ? site : working]);
+    const latest =
+      timing === "restarted" ? { ...site, timer: { ...timer, id: "new" } } : site;
+    const read = vi.fn(() => [latest]);
+    const started = deferred();
+    const response = deferred();
+    const client = fakeTrpcClient(async (path) => {
+      if (path === "gathering.sources") return read();
+      if (path !== "gathering.work") throw Error(path);
+      started.resolve();
+      await response.promise;
+      return { success: true, timer };
+    });
     const view = renderHook(
       () => {
         const field = useFieldSites(site.sector, true);
-        useGathering(site.sector, field.fieldSites ?? []);
-        return field;
+        const { interact } = useGathering(site.sector, field.fieldSites ?? []);
+        return { ...field, interact };
       },
       {
         wrapper: ({ children }) => (
@@ -400,23 +419,36 @@ it.each(["matching", "different", "stale", "late"] as const)(
         ),
       },
     );
+    if (pendingStart) {
+      act(() => view.result.current.interact(site, "start"));
+      await started.promise;
+    }
     const { prepareFieldUpdate, interruptFieldTimer } = view.result.current;
     const snapshot = prepareFieldUpdate?.();
     if (timing === "stale") cache.setQueryData(key, [working]);
-    if (snapshot)
+    if (snapshot && timing !== "unconfirmed")
       await act(async () => {
         const applied = await interruptFieldTimer(
           timing === "different" ? "other" : "work",
           snapshot,
         );
-        expect(applied).toBe(timing === "matching");
+        expect(applied).toBe(timing === "matching" || pendingStart);
       });
     data.longitude++;
     view.rerender();
-    if (timing === "late") cache.setQueryData(key, [working]);
+    if (pendingStart) {
+      // The player is back on the deposit before the interrupted start arrives.
+      data.longitude--;
+      view.rerender();
+      if (timing === "restarted") cache.setQueryData(key, [latest]);
+      response.resolve();
+      await waitFor(() =>
+        expect(cache.getMutationCache().getAll()[0]?.state.status).toBe("success"),
+      );
+    }
     await waitFor(() => {
+      expect(view.result.current.fieldSites).toEqual([latest]);
       expect(read).toHaveBeenCalledTimes(timing === "matching" ? 0 : 1);
-      expect(view.result.current.fieldSites).toEqual([site]);
     });
   },
 );
