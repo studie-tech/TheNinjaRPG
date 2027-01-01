@@ -46,6 +46,7 @@ import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useFieldWalk } from "@/hooks/useFieldWalk";
 import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
+import { useFieldSites } from "@/hooks/useGathering";
 import { useHuntTrails } from "@/hooks/useHuntTrails";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -3453,12 +3454,7 @@ const Sector = (props: SectorProps) => {
     exploring &&
     profile?.sector === sector &&
     profile.occupation === "GATHERING";
-  const resources = api.gathering.sources.useQuery({ sector }, { enabled: gathers });
-  const fieldSites = gathers ? resources.data : undefined;
-  const retryResources =
-    gathers && resources.isError && !resources.isFetching && !fieldSites?.length
-      ? () => void resources.refetch()
-      : undefined;
+  const { fieldSites, retryResources } = useFieldSites(sector, gathers);
   const { exchange, follow, guideArrivesAt } = storyScene;
   // A sprint can beat the guide. Only stage the ambush once both have arrived,
   // and cancel the rendezvous if the player leaves or the scene changes.

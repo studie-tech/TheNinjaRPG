@@ -21,6 +21,21 @@ export type FieldSite = Sites[number];
 export const resetFieldSites = (utils: ReturnType<typeof api.useUtils>) =>
   utils.gathering.sources.reset();
 
+/** Expose personal gathering sites and allow a failed map read to be retried. */
+export const useFieldSites = (sector: number, enabled: boolean) => {
+  // A read that outlives a border crossing can report the abandoned sector as empty.
+  const query = api.gathering.sources.useQuery(
+    { sector },
+    { enabled, trpc: { abortOnUnmount: true } },
+  );
+  const fieldSites = enabled ? query.data : undefined;
+  const retryResources =
+    enabled && query.isError && !query.isFetching && !fieldSites?.length
+      ? () => void query.refetch()
+      : undefined;
+  return { fieldSites, retryResources };
+};
+
 /** Follow a single sector's personal work and reconcile the inventory only when a payout was possible. */
 export const useGathering = (sector: number, sites: Sites) => {
   const utils = api.useUtils();

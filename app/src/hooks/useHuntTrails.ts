@@ -23,7 +23,8 @@ export function useHuntTrails(
   const enabled = active && hasHuntTrails(sector, anchors);
   const query = api.hunting.getTrails.useQuery(
     { sector },
-    { enabled, refetchOnMount: "always" },
+    // A read that outlives a border crossing can report the abandoned sector as empty.
+    { enabled, refetchOnMount: "always", trpc: { abortOnUnmount: true } },
   );
   const { timeDiff } = useUserInfo();
   useRefreshAt(
