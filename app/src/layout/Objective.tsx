@@ -213,19 +213,19 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     ? fieldDestination(parsed, tracker, userData?.currentSector)
     : undefined;
   // A bound walk can name a pickup sector, but only the map knows the NPC's tile.
-  const boundSector =
-    fieldWalk && parsed.overworldPlacementId
-      ? fieldJourneySector(parsed, status)
-      : undefined;
+  const boundWalk = fieldWalk && !!parsed.overworldPlacementId;
   const located =
     approach ??
     ("sector" in parsed
       ? {
-          sector: boundSector ?? status?.sector ?? parsed.sector,
+          sector: boundWalk
+            ? fieldJourneySector(parsed, status)
+            : (status?.sector ?? parsed.sector),
           longitude: status?.longitude ?? parsed.longitude,
           latitude: status?.latitude ?? parsed.latitude,
         }
       : null);
+  const unknownSector = boundWalk && located?.sector === undefined;
   const journey =
     world && located && !done && userData?.liveStop && assignment
       ? encounterJourney(assignment, tracker)
@@ -484,30 +484,32 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                 )}
                 {!resultOnly && !hiddenLocation && (
                   <>
-                    <div>
-                      <b>Sector: </b>{" "}
-                      {offersTravel && !canRetryHere ? (
-                        <Link
-                          className="text-orange-600 underline dark:text-orange-400"
-                          href={travelHref}
-                          onNavigate={onTravel}
-                          aria-label={
-                            onFoot
-                              ? "Follow the route on foot"
-                              : !fieldWalk &&
-                                  located.longitude !== undefined &&
-                                  located.latitude !== undefined
-                                ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
-                                : `Auto travel to sector ${located.sector}`
-                          }
-                        >
-                          {located.sector}
-                        </Link>
-                      ) : (
-                        located.sector
-                      )}
-                    </div>
-                    {boundSector === undefined && (
+                    {!unknownSector && (
+                      <div>
+                        <b>Sector: </b>{" "}
+                        {offersTravel && !canRetryHere ? (
+                          <Link
+                            className="text-orange-600 underline dark:text-orange-400"
+                            href={travelHref}
+                            onNavigate={onTravel}
+                            aria-label={
+                              onFoot
+                                ? "Follow the route on foot"
+                                : !fieldWalk &&
+                                    located.longitude !== undefined &&
+                                    located.latitude !== undefined
+                                  ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
+                                  : `Auto travel to sector ${located.sector}`
+                            }
+                          >
+                            {located.sector}
+                          </Link>
+                        ) : (
+                          located.sector
+                        )}
+                      </div>
+                    )}
+                    {!boundWalk && (
                       <div>
                         <b>Position:</b> [{located.longitude}, {located.latitude}]
                       </div>
@@ -517,18 +519,21 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                         <Link
                           href={travelHref}
                           onNavigate={() => {
-                            if (!onFoot) setConfirmedTravelHref(travelHref);
+                            if (!onFoot && !unknownSector)
+                              setConfirmedTravelHref(travelHref);
                             onTravel();
                           }}
                         >
                           <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
-                          {onFoot
-                            ? "Show walking route"
-                            : fieldWalk
-                              ? "Travel to sector"
-                              : fieldPickup
-                                ? "Return to site"
-                                : "Take me there"}
+                          {unknownSector
+                            ? "Open travel map"
+                            : onFoot
+                              ? "Show walking route"
+                              : fieldWalk
+                                ? "Travel to sector"
+                                : fieldPickup
+                                  ? "Return to site"
+                                  : "Take me there"}
                         </Link>
                       </Button>
                     )}

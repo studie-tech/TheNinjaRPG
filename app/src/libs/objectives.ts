@@ -568,18 +568,25 @@ export const hasDialogHandoff = (objective: AllObjectivesType) =>
   !objective.overworldPlacementId &&
   !!objective.journey?.destination;
 
-/** A speaker may have a known sector before its live placement supplies the tile.
- * A bare objective origin can be a default. */
+/** A bound NPC may have a known sector before its live placement supplies the tile.
+ * The tracker copies fixed coordinate defaults, but a dynamically rolled zero is real. */
 export const fieldJourneySector = (
   objective: AllObjectivesType,
   saved?: ObjectiveTrackerType,
 ) => {
   const defaultOrigin =
     objective.sector === 0 && objective.longitude === 0 && objective.latitude === 0;
+  const copiedOrigin =
+    defaultOrigin &&
+    objective.overworldPlacementId &&
+    (!("sectorType" in objective) || objective.sectorType === "specific") &&
+    saved?.sector === 0 &&
+    saved.longitude === 0 &&
+    saved.latitude === 0;
   return (
     objective.journey?.destination?.sector ??
     objective.journey?.via?.sector ??
-    saved?.sector ??
+    (copiedOrigin ? undefined : saved?.sector) ??
     (defaultOrigin ? undefined : objective.sector)
   );
 };

@@ -378,16 +378,17 @@ export const getGlobeQuestGoals = (
         ? placements?.find((p) => p.npcPlacementId === objective.overworldPlacementId)
         : undefined;
       const ready = objectiveLocationReady(objective, goal);
+      const boundWalk = journey && objective.overworldPlacementId;
       const walkSector =
         approach?.sector ??
-        (journey && objective.overworldPlacementId
-          ? fieldJourneySector(objective, goal)
-          : undefined);
+        (boundWalk ? fieldJourneySector(objective, goal) : undefined);
       const sector = isDestination
         ? destination.sector
         : (placement?.sector ??
           walkSector ??
-          (ready.sector ? (goal?.sector ?? objective.sector) : undefined));
+          (!boundWalk && ready.sector
+            ? (goal?.sector ?? objective.sector)
+            : undefined));
       // Location-free objectives can carry the default 0/0/0 coordinates.
       if (
         sector === undefined ||

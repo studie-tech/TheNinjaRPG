@@ -1411,6 +1411,79 @@ describe("quest update travel", () => {
     },
   );
 
+  it.each(["dialog", "defeat_opponents"])(
+    "opens the map without targeting a bound %s walk's default origin",
+    (task) => {
+      const origin = { sector: 0, longitude: 0, latitude: 0 };
+      const stop = {
+        id: "guard",
+        task,
+        overworldPlacementId: "guard",
+        journey: { label: "Find the guard" },
+      };
+      const objectives =
+        task === "dialog"
+          ? [{ ...stop, ...origin, nextObjectiveId: [{ text: "Ask about the gate" }] }]
+          : [
+              DefeatOpponents.parse({
+                ...stop,
+                opponentAIs: [{ ids: ["guard"], number: 1 }],
+              }),
+            ];
+      const { user, entry, store } = letterEntry(
+        "sector",
+        trackerQuest("gate", objectives, "story", { consecutiveObjectives: true }),
+      );
+      user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+      const goal = user.questData[0]!.goals[0]!;
+      if (task === "dialog") Object.assign(goal, origin);
+      expect(goal).toMatchObject(origin);
+      render(
+        <RouterContext.Provider value={testRouter("walk") as never}>
+          {entry()}
+        </RouterContext.Provider>,
+      );
+      const link = screen.getByRole("link", { name: "Open travel map" });
+      expect(link.getAttribute("href")).toBe("/travel");
+      store.set(confirmedTravelHrefAtom, null);
+      fireEvent.click(link);
+      expect(store.get(confirmedTravelHrefAtom)).toBeNull();
+      expect(store.get(missionFocusAtom)?.objectiveId).toBe("guard");
+      expect(screen.queryByText("Sector:")).toBeNull();
+      expect(screen.queryByText("Position:")).toBeNull();
+      expect(getGlobeQuestGoals(user)).toEqual([]);
+      expect(
+        getGlobeQuestGoals(user, null, [
+          { npcPlacementId: "guard", sector: 3, longitude: 5, latitude: 4 },
+        ]),
+      ).toMatchObject([{ sector: 3, tile: { col: 5, row: 4 } }]);
+    },
+  );
+
+  it.each([
+    { sectorType: "from_list", sectorList: ["0"] },
+    { sector: 0, longitude: 2, latitude: 3 },
+  ])("keeps a bound fight's known sector zero with %j", (location) => {
+    const fight = DefeatOpponents.parse({
+      id: "fight",
+      task: "defeat_opponents",
+      overworldPlacementId: "guard",
+      ...location,
+      opponentAIs: [{ ids: ["guard"], number: 1 }],
+      journey: { label: "Find the guard" },
+    });
+    const { user, entry } = letterEntry(
+      "sector",
+      trackerQuest("gate", [fight], "story"),
+    );
+    user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+    render(entry());
+    expect(
+      screen.getByRole("link", { name: "Travel to sector" }).getAttribute("href"),
+    ).toBe("/travel?sector=0");
+    expect(getGlobeQuestGoals(user)).toMatchObject([{ sector: 0, tile: undefined }]);
+  });
+
   it.each([2, 0, 1])(
     "routes a bound fight to its pickup in sector %i until the NPC loads",
     (sector) => {
