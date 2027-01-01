@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
+import type { ItemSlot } from "@/drizzle/constants";
 import { item, userData, userItem } from "@/drizzle/schema";
 import { insertItems, insertUserItems, insertUsers } from "../setup/factories";
 import {
@@ -62,7 +63,7 @@ describeWithDatabase("five-item battle pouch migration", () => {
   it("takes off the last of six pouch items and nothing else, however often it runs", async () => {
     for (let run = 0; run < 2; run++) {
       await runRawSql(migration);
-      const five = ["ITEM_1", "ITEM_2", "ITEM_3", "ITEM_4", "ITEM_5"];
+      const five: ItemSlot[] = ["ITEM_1", "ITEM_2", "ITEM_3", "ITEM_4", "ITEM_5"];
       expect(await slotsOf("six")).toEqual([...five, "NONE", "HEAD"]);
       expect(await slotsOf("ring-last")).toEqual([...five, "ITEM_6"]);
       expect(await slotsOf("five")).toEqual(five);
