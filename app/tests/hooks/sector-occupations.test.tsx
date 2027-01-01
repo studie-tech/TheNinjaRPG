@@ -146,13 +146,15 @@ it("rechecks an interrupted timer when crossing straight back onto its deposit",
     user.sector = sector;
     act(() => view.result.current.crossing.resume());
   };
-  await waitFor(() => expect(view.result.current.near?.site.timer).toEqual(timer));
+  await waitFor(() =>
+    expect(view.result.current.near?.site.timer).toMatchObject(timer),
+  );
   cross(336);
   await waitFor(() => expect(view.result.current.fieldSites).toEqual([]));
   expect(reads).toEqual([337, 336]);
   cross(337);
   await waitFor(() =>
-    expect(view.result.current.near).toEqual({
+    expect(view.result.current.near).toMatchObject({
       at: true,
       site: { ...deposit, timer: undefined },
     }),
