@@ -19,7 +19,7 @@ import type { UserQuest } from "@/drizzle/schema";
 import { useCombatPreload } from "@/hooks/combatEntry";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { resetFieldSites } from "@/hooks/useFieldSiteCache";
-import { useQuestPlacements } from "@/hooks/useQuestPlacements";
+import { useQuestWalkPlacements } from "@/hooks/useQuestPlacements";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
 import { useQuestSceneAssets } from "@/hooks/useQuestSceneAssets";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
@@ -810,13 +810,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const meeting = dialogueMeeting(quest, activeObjective?.id);
   const world = useActiveLayout() === "sector";
   const focusRoute = useSetAtom(selectMissionAtom);
-  const placements = useQuestPlacements(
-    world &&
-      !userData?.tutorialActive &&
-      quest.content.objectives.some((o) => o.overworldPlacementId && o.journey)
-      ? userData
-      : undefined,
-  );
+  const placements = useQuestWalkPlacements(quest, userData);
   const dialogWalk =
     world &&
     !userData?.tutorialActive &&
@@ -1815,7 +1809,7 @@ export const OBJECTIVE_GRID =
 
 /** A quest's objective cards, hiding those not yet relevant. Callers own the grid around them. */
 export const QuestObjectives: React.FC<{
-  placements?: ReturnType<typeof useQuestPlacements>;
+  placements: ReturnType<typeof useQuestWalkPlacements>;
   quest: UserQuest["quest"];
   tracker: QuestTrackerType;
   checkRewards: () => void;

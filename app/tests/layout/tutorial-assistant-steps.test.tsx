@@ -59,6 +59,7 @@ import * as LayoutContext from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
+import { DefeatOpponents } from "@/validators/objectives";
 import type { UserDeltaResponse } from "@/validators/userCache";
 import {
   installBrowserGlobals,
@@ -302,6 +303,7 @@ beforeEach(() => {
       },
     },
     travel: {
+      getSectorData: { useQuery: () => ({ data: undefined }) },
       getStoryCast: {
         useQuery: () => ({
           data: { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "exam.webp" } },
@@ -3909,6 +3911,63 @@ describe("quest steps", () => {
         expect(state.checkRewards).toHaveBeenCalledWith({ questId: "job" });
       },
     );
+
+    it("offers a local walk to a loaded guard instead of the pickup in another sector", async () => {
+      openLesson();
+      vi.spyOn(logbook, "QuestObjectives").mockRestore();
+      spies.push(
+        vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector"),
+        vi
+          .spyOn(UserContext, "useRequiredUserDataSelector")
+          .mockImplementation(UserContext.useUserDataSelector),
+      );
+      const quest = dialogQuest("gate", "guard", "story");
+      Object.assign(quest.userQuests[0]!.quest.content, {
+        objectives: [
+          DefeatOpponents.parse({
+            id: "guard",
+            task: "defeat_opponents",
+            overworldPlacementId: "guard",
+            opponentAIs: [{ ids: ["guard"], number: 1 }],
+            journey: {
+              label: "Find the guard",
+              via: { sector: 2, longitude: 2, latitude: 2, label: "Meet the scouts" },
+            },
+          }),
+        ],
+      });
+      const roster = {
+        users: [{ userId: "actor", sector: 1 }],
+        questPlacements: [],
+        overworldAis: [
+          { npcPlacementId: "guard", sector: 1, longitude: 5, latitude: 4 },
+        ],
+      };
+      const useQuery = vi.fn(
+        (_input: unknown, options: { select: (data: typeof roster) => unknown }) => ({
+          data: options.select(roster),
+        }),
+      );
+      Object.assign(client.api.travel, { getSectorData: { useQuery } });
+      const view = show(
+        TUTORIAL_STEPS_COUNT,
+        {
+          rank: "GENIN",
+          sector: 1,
+          ...quest,
+          questData: [{ id: "gate", goals: [{ id: "guard" }] }],
+        },
+        "/travel",
+      );
+      await waitFor(() => lesson(view, "Quest gate"));
+      expect(
+        view.getByRole("link", { name: "Show walking route" }).getAttribute("href"),
+      ).toBe("/travel");
+      expect(useQuery).toHaveBeenCalledWith(
+        { sector: 1 },
+        expect.objectContaining({ enabled: false }),
+      );
+    });
 
     it("guides the highest-priority active quest and loads its characters", async () => {
       openLesson();

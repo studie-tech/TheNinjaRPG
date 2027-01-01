@@ -51,6 +51,7 @@ import {
 } from "@/hooks/tutorial";
 import { useTutorialFightNudge } from "@/hooks/tutorialFightNudge";
 import { characterStorageKey } from "@/hooks/useActivityDock";
+import { useQuestWalkPlacements } from "@/hooks/useQuestPlacements";
 import { storyPointedIdAtom, useStoryGuidance } from "@/hooks/useStoryGuidance";
 import { usePreloadedVillageChoices } from "@/hooks/villageChoice";
 import { ActivityDock } from "@/layout/ActivityDock";
@@ -599,6 +600,7 @@ const PlayerTutorialAssistant: React.FC<
   const { data: userData, updateUser } = useUserDataSelector((user) => ({
     userId: user.userId,
     tutorialOn: user.tutorialOn,
+    tutorialActive: isTutorialActive(user),
     tutorialStep: user.tutorialStep,
     status: user.status,
     battleId: user.battleId,
@@ -1557,7 +1559,7 @@ const PlayerTutorialAssistant: React.FC<
   if (
     !isAssistantVisible &&
     !showPostTutorialQuest &&
-    isTutorialActive(userData) &&
+    userData?.tutorialActive &&
     currentTutorialStep &&
     userData?.status !== "HOSPITALIZED"
   ) {
@@ -1589,7 +1591,7 @@ const PlayerTutorialAssistant: React.FC<
     return (
       <div className="text-muted-foreground space-y-2 p-4 text-sm">
         <p>
-          {isTutorialActive(userData)
+          {userData?.tutorialActive
             ? "There is no tutorial guidance on this page."
             : "Tutorial complete. Quest guidance will appear here when available."}
         </p>
@@ -1939,7 +1941,7 @@ const PlayerTutorialAssistant: React.FC<
           document.body,
         )}
       {currentStep?.screen &&
-        isTutorialActive(userData) &&
+        userData?.tutorialActive &&
         createPortal(
           <TutorialScreen
             kind={currentStep.screen}
@@ -2629,36 +2631,42 @@ const CancelTutorialConfirmDialog: React.FC<{
 /** The guided quest's objectives, with its reward once every objective is done. */
 const PostTutorialQuestObjectives: React.FC<{
   postTutorialQuest: PostTutorialQuest;
-  userData: { status: string } | undefined;
+  userData:
+    | { status: string; userId: string; sector: number; tutorialActive: boolean }
+    | undefined;
   checkRewards: ReturnType<typeof useCheckRewards>["checkRewards"];
-}> = ({ postTutorialQuest, userData, checkRewards }) => (
-  <>
-    <div className={OBJECTIVE_GRID}>
-      <QuestObjectives
-        quest={postTutorialQuest.userQuest.quest}
-        tracker={postTutorialQuest.tracker}
-        checkRewards={() =>
-          checkRewards({ questId: postTutorialQuest.userQuest.quest.id })
-        }
-      />
-    </div>
-    {isQuestComplete(postTutorialQuest.userQuest.quest, postTutorialQuest.tracker) &&
-      !postTutorialQuest.userQuest.completed &&
-      userData?.status === "AWAKE" && (
-        <Button
-          onClick={() => {
-            checkRewards({
-              questId: postTutorialQuest.userQuest.quest.id,
-            });
-          }}
-          className="w-full"
-        >
-          <Sparkles className="mr-2 h-5 w-5" />
-          Collect Reward
-        </Button>
-      )}
-  </>
-);
+}> = ({ postTutorialQuest, userData, checkRewards }) => {
+  const { userQuest, tracker } = postTutorialQuest;
+  const { quest } = userQuest;
+  const placements = useQuestWalkPlacements(quest, userData);
+  return (
+    <>
+      <div className={OBJECTIVE_GRID}>
+        <QuestObjectives
+          quest={quest}
+          placements={placements}
+          tracker={tracker}
+          checkRewards={() => checkRewards({ questId: quest.id })}
+        />
+      </div>
+      {isQuestComplete(quest, tracker) &&
+        !userQuest.completed &&
+        userData?.status === "AWAKE" && (
+          <Button
+            onClick={() => {
+              checkRewards({
+                questId: quest.id,
+              });
+            }}
+            className="w-full"
+          >
+            <Sparkles className="mr-2 h-5 w-5" />
+            Collect Reward
+          </Button>
+        )}
+    </>
+  );
+};
 
 /**
  * Turns the tutorial off for the player who asked, and keeps the confirmation open with an

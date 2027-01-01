@@ -129,6 +129,7 @@ function mockApi() {
         },
       },
     },
+    travel: { getSectorData: { useQuery: () => ({ data: undefined }) } },
     gameAsset: { getSceneAssets: { useQuery: () => ({ data: [] }) } },
     activityStreak: { getUserStreaks: { useQuery: () => ({ data: undefined }) } },
     quests: {
