@@ -1,14 +1,17 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import * as client from "@/app/_trpc/client";
+import { toast } from "@/components/ui/use-toast";
 import { AutomaticLevelUp } from "@/layout/AutomaticLevelUp";
 import { calcLevelRequirements } from "@/libs/profile";
+import * as notices from "@/libs/toast";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -55,3 +58,54 @@ it("settles once per eligible level after combat and ignores unrelated profile c
   view.rerender(scene());
   await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
 });
+
+it.each(["Retry", "reconnect"])(
+  "resumes a delayed level grant on %s and clears its recovery action",
+  async (recovery) => {
+    installBrowserGlobals();
+    vi.useFakeTimers();
+    const data = {
+      userId: "ninja",
+      level: 1,
+      rank: "STUDENT",
+      experience: calcLevelRequirements(1),
+      status: "AWAKE",
+    };
+    const refreshUser = vi.fn(async () => true);
+    mockUserContextValue(() => ({
+      data,
+      userId: data.userId,
+      isSignedIn: true,
+      refreshUser,
+    }));
+    const notify = vi.spyOn(notices, "showMutationToast").mockImplementation(() => {});
+    const dismiss = vi.spyOn(toast, "dismiss").mockImplementation(() => "");
+    const mutate = vi.fn();
+    const useMutation = vi.fn((_options: { onError: () => Promise<void> }) => ({
+      mutate,
+    }));
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({}),
+      profile: { levelUp: { useMutation } },
+    });
+    render(<AutomaticLevelUp />);
+    for (const delay of [0, 800, 3000]) {
+      act(() => vi.advanceTimersByTime(delay));
+      await act(() => useMutation.mock.calls.at(-1)![0].onError());
+    }
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(mutate).toHaveBeenCalledTimes(3);
+    expect(refreshUser).toHaveBeenCalledTimes(3);
+    const notice = notify.mock.calls.at(-1)![0];
+    expect(notice.duration).toBe(Infinity);
+    if (recovery === "Retry") {
+      const button = render(notice.action);
+      fireEvent.click(button.getByRole("button", { name: "Retry level update" }));
+    } else {
+      fireEvent(window, new Event("online"));
+    }
+    expect(dismiss).toHaveBeenCalledWith(notice.id);
+    act(() => vi.advanceTimersByTime(0));
+    expect(mutate).toHaveBeenCalledTimes(4);
+  },
+);

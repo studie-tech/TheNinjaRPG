@@ -5,6 +5,7 @@ import { GraduationCap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
+import { toast } from "@/components/ui/use-toast";
 import { levelUpBlock } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
@@ -65,17 +66,24 @@ function ApplyLevels({ userId }: { userId: string }) {
   useEffect(() => {
     const delay = [0, 800, 3000][attempt];
     if (delay === undefined) {
+      const retry = () => setAttempt(0);
+      const id = "level-up-retry";
       showMutationToast({
-        id: "level-up",
+        id,
+        duration: Infinity,
         success: false,
         message: "XP saved. Your level update is delayed.",
         action: (
-          <ToastAction altText="Retry level update" onClick={() => setAttempt(0)}>
+          <ToastAction altText="Retry level update" onClick={retry}>
             Retry
           </ToastAction>
         ),
       });
-      return;
+      window.addEventListener("online", retry);
+      return () => {
+        window.removeEventListener("online", retry);
+        toast.dismiss(id);
+      };
     }
     const timer = setTimeout(() => mutate(), delay);
     return () => clearTimeout(timer);

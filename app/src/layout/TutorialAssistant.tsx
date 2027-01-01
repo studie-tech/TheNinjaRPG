@@ -343,11 +343,21 @@ const TutorialCompletionSync: React.FC = () => {
     tutorialOn: user.tutorialOn,
     tutorialStep: user.tutorialStep,
     rank: user.rank,
+    level: user.level,
+    experience: user.experience,
+    earnedExperience: user.earnedExperience,
+    village: user.village,
     userQuests: user.userQuests,
     questData: user.questData,
   }));
-  const { stepNumber, arrivedStep, currentStep, updateTutorialStep, handleNextStep } =
-    useTutorialStep();
+  const {
+    stepNumber,
+    arrivedStep,
+    lessonStep,
+    currentStep,
+    updateTutorialStep,
+    handleNextStep,
+  } = useTutorialStep();
   // Reaching the page a step led to completes it, also while the lesson is collapsed.
   useEffect(() => {
     if (arrivedStep !== undefined)
@@ -372,7 +382,9 @@ const TutorialCompletionSync: React.FC = () => {
   const isOutgrown =
     hasOutgrownTutorial(userData) && (userData?.tutorialStep ?? 0) < graduationStep;
   // A graduate goes straight to the graduation moments instead.
-  useTutorialCatchUp(isOutgrown ? undefined : userData, stepNumber, updateTutorialStep);
+  const activeUser = isOutgrown ? undefined : userData;
+  useTutorialCatchUp(activeUser, stepNumber, updateTutorialStep);
+  useLevelLesson(lessonStep, activeUser, handleNextStep);
   const requestedRef = React.useRef(false);
   useEffect(() => {
     if (!isOutgrown || requestedRef.current) return;
@@ -384,6 +396,30 @@ const TutorialCompletionSync: React.FC = () => {
     <TutorialScreen kind={currentStep.screen} onContinue={() => handleNextStep()} />,
     document.body,
   );
+};
+
+/** Hide the assignment prompt once XP is spent. Advance only after automatic grants settle. */
+const useLevelLesson = (
+  step: TutorialStepConfig | undefined,
+  user:
+    | Pick<
+        NonNullable<UserWithRelations>,
+        "tutorialOn" | "rank" | "level" | "experience" | "earnedExperience" | "village"
+      >
+    | undefined,
+  handleNextStep: () => void,
+) => {
+  const awaitingLevel =
+    step?.advanceOn === "levelUp" &&
+    user?.tutorialOn === true &&
+    (user.earnedExperience === 0 ||
+      (step.levelGoal !== undefined && user.level >= step.levelGoal));
+  const finishedStep = awaitingLevel && levelUpBlockMessage(user) ? step.id : undefined;
+  const advance = React.useEffectEvent(() => handleNextStep());
+  useEffect(() => {
+    if (finishedStep) advance();
+  }, [finishedStep]);
+  return awaitingLevel;
 };
 
 /**
@@ -714,17 +750,11 @@ const PlayerTutorialAssistant: React.FC<
   // Skip steps that have nothing to do: spending experience the player does
   // not have, adopting a companion when they already formed a bond, shopping
   // for shuriken already in a slot, or travelling somewhere the player already is.
-  const awaitingLevel =
-    lessonStep?.advanceOn === "levelUp" &&
-    !!userData &&
-    (userData.earnedExperience === 0 ||
-      (lessonStep.levelGoal !== undefined && userData.level >= lessonStep.levelGoal));
+  const awaitingLevel = useLevelLesson(lessonStep, userData, handleNextStep);
   useEffect(() => {
     if (userData?.tutorialOn !== true || !lessonStep) return;
     const nothingToAssign =
       lessonStep.needsUnassignedExperience && userData.earnedExperience === 0;
-    // Wait for the confirmed level before showing the next lesson.
-    const nothingToLevel = awaitingLevel && !!levelUpBlockMessage(userData);
     // On the sanctuary page the new companion is being revealed; Next moves on.
     const alreadyBonded =
       lessonStep.advanceOn === "petAdopt" &&
@@ -739,16 +769,10 @@ const PlayerTutorialAssistant: React.FC<
       lessonStep.advanceOn === "travelArrive" &&
       lessonStep.relatedValue === userData.sector &&
       userData.status === "AWAKE";
-    if (
-      nothingToAssign ||
-      nothingToLevel ||
-      alreadyBonded ||
-      alreadyArmed ||
-      alreadyThere
-    ) {
+    if (nothingToAssign || alreadyBonded || alreadyArmed || alreadyThere) {
       void handleNextStepAsync();
     }
-  }, [lessonStep, userData, pathname, awaitingLevel]);
+  }, [lessonStep, userData, pathname]);
 
   // A combat lesson whose fight ended while the player was away has nothing to
   // show anywhere: pick the tutorial up at the win, or back at the arena.

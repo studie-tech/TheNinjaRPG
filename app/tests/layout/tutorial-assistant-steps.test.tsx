@@ -29,6 +29,7 @@ import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { dialogChoiceContentId } from "@/libs/objectives";
+import { calcLevelRequirements } from "@/libs/profile";
 import { sceneCharactersAtom } from "@/libs/questScene";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as scrollGlide from "@/libs/scrollGlide";
@@ -561,6 +562,38 @@ describe("collapsed graduation", () => {
     );
     expect(state.updateStep).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["mission-level-up", "genin-level-up"])(
+    "advances collapsed %s only after the level grant is confirmed",
+    async (id) => {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const goal = TUTORIAL_STEPS[index]!.levelGoal!;
+      collapseOn(index);
+      const view = show(
+        index,
+        {
+          level: goal - 1,
+          experience: calcLevelRequirements(goal - 1),
+          earnedExperience: 0,
+          userQuests: [],
+        },
+        "/profile/experience",
+      );
+      await act(async () => {});
+      expect(state.saveStep).not.toHaveBeenCalled();
+      expect(state.updateStep).not.toHaveBeenCalled();
+      state.profile = { ...state.profile, level: goal };
+      view.rerender(assistant());
+      await waitFor(() =>
+        expect(state.saveStep).toHaveBeenCalledWith({
+          step: index + 1,
+          fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+        }),
+      );
+      expect(state.saveStep).toHaveBeenCalledTimes(1);
+      expect(state.updateStep).not.toHaveBeenCalled();
+    },
+  );
 
   /** A Road to Genin attempt whose tracker holds the given goals. */
   const geninQuest = (goals: { id: string; done: boolean }[]) => ({
