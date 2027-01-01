@@ -638,6 +638,16 @@ export interface EquippedConstraintState {
 const isPouchItem = ({ slot, itemType }: { slot: string; itemType: string }) =>
   (slot === "ITEM" || slot.startsWith("ITEM_")) && itemType !== "ACCESSORY";
 
+/** Whether the battle pouch has no room for `candidate`, unless it replaces `replacedSlot`'s item. */
+const isPouchFullFor = (
+  candidate: { slot: string; itemType: string },
+  equippedItems: { slot: string; itemType: string }[],
+  replacedSlot?: ItemSlot,
+) =>
+  isPouchItem(candidate) &&
+  equippedItems.filter((a) => isPouchItem(a) && a.slot !== replacedSlot).length >=
+    BATTLE_POUCH_SIZE;
+
 /**
  * Category equip limits shared by loadout application, buyItem auto-equip,
  * autoEquipOptimal planning, and toggleEquipItem: at most one bloodline-gated
@@ -680,13 +690,8 @@ export const canEquipAdditional = (
       return "You can only equip one accessory";
     }
   }
-  if (isPouchItem(candidate)) {
-    const pouch = equippedItems.filter(
-      (a) => isPouchItem(a) && a.slot !== replacedSlot,
-    );
-    if (pouch.length >= BATTLE_POUCH_SIZE) {
-      return `Your battle pouch holds ${BATTLE_POUCH_SIZE} items besides an accessory`;
-    }
+  if (isPouchFullFor(candidate, equippedItems, replacedSlot)) {
+    return `Your battle pouch holds ${BATTLE_POUCH_SIZE} items besides an accessory`;
   }
   return null;
 };
@@ -816,6 +821,8 @@ export interface LoadoutAssignment {
 export interface ComputedLoadout {
   assignments: LoadoutAssignment[];
   invalidItems: string[];
+  /** Saved entries beyond the battle pouch's size, from before it was limited. */
+  overPouch: { entry: ItemLoadout["itemData"][number]; name: string }[];
 }
 
 /**
@@ -835,7 +842,8 @@ export const buildItemLoadoutData = (
  * entry against the user's current inventory and equip limits, assigning each
  * to a unique slot and a unique owned row. Mastery gates run last, against the
  * gear this loadout equips rather than the gear worn now. Skipped entries are
- * reported in `invalidItems`. No database access — fully unit-testable.
+ * reported in `invalidItems`, and those the battle pouch has no room for, the last
+ * slots first, in `overPouch`. No database access — fully unit-testable.
  */
 export const computeLoadoutAssignments = (
   itemData: ItemLoadout["itemData"],
@@ -845,12 +853,16 @@ export const computeLoadoutAssignments = (
 ): ComputedLoadout => {
   const assignments: LoadoutAssignment[] = [];
   const invalidItems: string[] = [];
+  const overPouch: ComputedLoadout["overPouch"] = [];
   const usedSlots = new Set<ItemSlot>();
   const consumedRowIds = new Set<string>();
   const current: EquippedAssignment[] = [];
   const isFree = (it: UserItemWithRelations) => !consumedRowIds.has(it.id);
 
-  for (const entry of itemData) {
+  // Retired slots such as ITEM_7 come after the real ones.
+  const slotRank = ({ slot }: { slot: string }) =>
+    (ItemSlots as readonly string[]).indexOf(slot) + 1 || ItemSlots.length + 1;
+  for (const entry of [...itemData].sort((a, b) => slotRank(a) - slotRank(b))) {
     // Prefer the exact saved inventory row, then fall back to other copies of
     // the same catalog item if it was removed or is currently unavailable.
     // Entries saved before userItemId was introduced use only the catalog-id path.
@@ -929,6 +941,11 @@ export const computeLoadoutAssignments = (
     }
     // Equip limits via checkEquipConstraints (maxEquips + canEquipAdditional).
     const info = toEquipConstraintInfo(useritem);
+    const worn = current.map((a) => ({ slot: a.slot, itemType: a.info.itemType }));
+    if (isPouchFullFor(info, worn)) {
+      overPouch.push({ entry, name: item.name });
+      continue;
+    }
     const constraintError = checkEquipConstraints(info, current);
     if (constraintError) {
       invalidItems.push(`${item.name}: ${constraintError}`);
@@ -960,6 +977,7 @@ export const computeLoadoutAssignments = (
   return {
     assignments: assignments.filter((a) => !gatedIds.has(a.userItemId)),
     invalidItems,
+    overPouch,
   };
 };
 

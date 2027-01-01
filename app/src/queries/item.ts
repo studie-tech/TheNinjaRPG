@@ -1791,11 +1791,7 @@ export const insertActionLogForBuyHiddenItem = (
 /** Build the `itemLoadout` update for `toggleEquip`, setting `itemData`, using predicates on `id`. */
 export const updateItemLoadoutForToggleEquip = (
   client: Pick<DrizzleClient, "update">,
-  newItemData: {
-    userItemId: string;
-    itemId: string;
-    slot: import("@/drizzle/schema").ItemSlot;
-  }[],
+  newItemData: import("@/drizzle/schema").ItemLoadout["itemData"],
   currentLoadout: { id: string },
 ) =>
   client

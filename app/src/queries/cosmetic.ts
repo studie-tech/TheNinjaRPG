@@ -18,7 +18,22 @@ export const findPreviewOutfit = (client: DrizzleClient, userId: string) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, userId),
     columns: { gender: true, spriteWardrobe: true },
-    with: spriteUserRelations,
+    with: {
+      ...spriteUserRelations,
+      items: {
+        ...spriteUserRelations.items,
+        with: {
+          ...spriteUserRelations.items.with,
+          // Tells the accessory from the battle pouch, which decides where a try-on goes.
+          item: {
+            columns: {
+              ...spriteUserRelations.items.with.item.columns,
+              itemType: true,
+            },
+          },
+        },
+      },
+    },
   });
 
 /** Load the owned appearances and all variants for wardrobe selection. */

@@ -41,6 +41,7 @@ import {
 } from "@/deltas/item";
 import { getUserProgressionUpdate } from "@/deltas/profile";
 import {
+  BATTLE_POUCH_SIZE,
   CACHE_MAX_GRANTED_ITEMS,
   DURABILITY_MAX_DEFAULT,
   EVOLUTION_MAX_CHILDREN,
@@ -4355,17 +4356,15 @@ export const itemRouter = createTRPCRouter({
       if (!hasAvailableSlots) {
         return errorResponse("No available slots to equip items");
       }
+      // A slot can be free without a use, such as the accessory's beside a full pouch.
+      if (assignments.length === 0) {
+        return errorResponse("Nothing in your backpack can be equipped in a free slot");
+      }
 
-      const nEquipped =
-        assignments.length > 0
-          ? (
-              await retryOnDeadlock(async () =>
-                updateUserItemForAutoEquipOptimal(ctx.drizzle, assignments, user, now),
-              )
-            ).rowsAffected
-          : 0;
-      if (assignments.length > 0 && nEquipped === 0)
-        return errorResponse(HUNTING_INVENTORY_UNAVAILABLE_MESSAGE);
+      const { rowsAffected: nEquipped } = await retryOnDeadlock(async () =>
+        updateUserItemForAutoEquipOptimal(ctx.drizzle, assignments, user, now),
+      );
+      if (nEquipped === 0) return errorResponse(HUNTING_INVENTORY_UNAVAILABLE_MESSAGE);
 
       return {
         success: true,
@@ -4679,7 +4678,7 @@ export const selectItemLoadout = async (
   // for the SQL availability guards below so the snapshot validation and the
   // atomic update reason about the same instant.
   const now = new Date();
-  const { assignments, invalidItems } = computeLoadoutAssignments(
+  const { assignments, invalidItems, overPouch } = computeLoadoutAssignments(
     loadout.itemData,
     useritems,
     user,
@@ -4708,6 +4707,18 @@ export const selectItemLoadout = async (
   );
   if (useritems.length > 0 && equippedRows.rowsAffected === 0)
     return errorResponse(HUNTING_INVENTORY_UNAVAILABLE_MESSAGE);
+
+  // A loadout saved before the battle pouch was limited drops what no longer fits for good,
+  // so the player is told once. It goes before the pointer: until the loadout is active, no
+  // equip writes to it.
+  if (overPouch.length > 0) {
+    const dropped = new Set(overPouch.map(({ entry }) => entry));
+    await updateItemLoadoutForToggleEquip(
+      client,
+      loadout.itemData.filter((entry) => !dropped.has(entry)),
+      loadout,
+    );
+  }
 
   // The equip above is one atomic statement, so it never half-applies. Advance
   // the active-loadout pointer only AFTER it succeeds (one extra round-trip, not
@@ -4744,10 +4755,16 @@ export const selectItemLoadout = async (
       invalidItems.push(`${name} became unavailable`);
     });
 
-  const message =
-    invalidItems.length > 0
-      ? `Loadout selected. Warnings: ${invalidItems.join(", ")}`
-      : "Loadout selected";
+  const message = [
+    "Loadout selected",
+    ...(overPouch.length > 0
+      ? [
+          `Removed from this loadout: ${overPouch.map(({ name }) => name).join(", ")}`,
+          `The battle pouch now holds ${BATTLE_POUCH_SIZE} items besides an accessory`,
+        ]
+      : []),
+    ...(invalidItems.length > 0 ? [`Warnings: ${invalidItems.join(", ")}`] : []),
+  ].join(". ");
 
   return {
     success: true,

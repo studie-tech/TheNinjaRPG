@@ -1427,8 +1427,7 @@ export function ItemsWorkspace({
       hotkeys={hotkeys.byAction}
       onSlotClick={(slot) => {
         if (isLook) return openView({ kind: "look", slot });
-        if (slot === listedSlot && (view.kind !== "item" || view.slot === slot))
-          return closeView();
+        if (slot === listedSlot) return closeView();
         // While a card is open its fitting slots choose where it goes.
         if (
           inspected?.equipped === "NONE" &&

@@ -18,7 +18,7 @@ import { CharacterPreview } from "@/layout/CharacterPreview";
 import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
 import { resolveItemSprite } from "@/libs/characterSprites/appearance";
-import { cosmeticSlotsForItem, findFreeEquipSlot } from "@/libs/item";
+import { cosmeticSlotsForItem, defaultEquipSlot } from "@/libs/item";
 import { characterSlotName, itemPlaceName } from "@/libs/itemsPage";
 
 /** Try on the listed design without a purchase, unlock or change to the saved outfit. */
@@ -74,12 +74,12 @@ function TryOnOutfit({ item }: { item: PreviewItem }) {
       />
     );
 
-  // Cosmetics cover worn gear. Ordinary purchases fill a free slot first.
+  // Cosmetics cover worn gear. Other gear is shown where it would be equipped.
   const slots = cosmeticSlotsForItem(item);
   const preferred =
     item.itemType === "COSMETIC"
       ? slots.find((slot) => user.items.some((entry) => entry.equipped === slot))
-      : findFreeEquipSlot(item.slot, user.items);
+      : defaultEquipSlot(item, user.items);
   const equipped = preferred ?? slots.at(-1);
   if (!equipped) return null;
   const otherGear = user.items.filter((entry) => entry.equipped !== equipped);

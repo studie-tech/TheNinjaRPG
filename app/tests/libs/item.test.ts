@@ -373,16 +373,14 @@ describe("battle pouch in loadouts and auto equip", () => {
     slotType: "ITEM",
   });
 
-  it("leaves the sixth item of an older loadout out and says so", () => {
-    const out = computeLoadoutAssignments(
-      potions.map(({ itemId }, index) => ({
+  it("leaves out what an older loadout has in its last slot, in whatever order saved", () => {
+    const saved = potions
+      .map(({ itemId }, index) => ({
         itemId,
         slot: `ITEM_${index + 1}` as ItemSlot,
-      })),
-      potions,
-      USER,
-      NOW,
-    );
+      }))
+      .reverse();
+    const out = computeLoadoutAssignments(saved, potions, USER, NOW);
     expect(out.assignments.map((a) => a.slot)).toEqual([
       "ITEM_1",
       "ITEM_2",
@@ -390,9 +388,8 @@ describe("battle pouch in loadouts and auto equip", () => {
       "ITEM_4",
       "ITEM_5",
     ]);
-    expect(out.invalidItems).toEqual([
-      "Potion 6: Your battle pouch holds 5 items besides an accessory",
-    ]);
+    expect(out.invalidItems).toEqual([]);
+    expect(out.overPouch).toEqual([{ entry: saved[0]!, name: "Potion 6" }]);
   });
 
   it("fills five places and leaves the sixth to a cheaper accessory", () => {

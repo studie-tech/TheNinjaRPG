@@ -62,7 +62,11 @@ describeWithDatabase("cosmetic ownership and selection", () => {
       .set({ equipped: "HEAD" })
       .where(eq(userItem.id, "hat-stack"));
     expect((await caller.getPreviewOutfit())?.items).toMatchObject([
-      { id: "hat-stack", equipped: "HEAD", item: { id: "cosmetic-hat" } },
+      {
+        id: "hat-stack",
+        equipped: "HEAD",
+        item: { id: "cosmetic-hat", itemType: expect.any(String) },
+      },
     ]);
   });
 

@@ -148,6 +148,49 @@ describeWithDatabase("bulk item equipment", () => {
     });
   });
 
+  it("takes the sixth pouch item out of an older loadout and says so once", async () => {
+    const db = await getTestDatabase();
+    const potions = [1, 2, 3, 4, 5, 6].map((place) => ({
+      id: `potion-${place}`,
+      itemId: `potion-${place}`,
+      slot: `ITEM_${place}` as const,
+    }));
+    await insertItems(
+      potions.map(({ itemId }) => ({
+        id: itemId,
+        name: itemId,
+        itemType: "CONSUMABLE",
+      })),
+    );
+    await insertUserItems(
+      potions.map(({ id, itemId, slot }) => ({ id, itemId, userId, equipped: slot })),
+    );
+    const saved = potions.map(({ id, itemId, slot }) => ({
+      userItemId: id,
+      itemId,
+      slot,
+    }));
+    await db
+      .update(itemLoadout)
+      .set({ itemData: [...saved].reverse() })
+      .where(eq(itemLoadout.id, loadoutId));
+    const api = await callerFor(itemRouter, userId);
+    expect(await api.selectItemLoadout({ id: loadoutId })).toMatchObject({
+      success: true,
+      message:
+        "Loadout selected. Removed from this loadout: potion-6. The battle pouch now holds 5 items besides an accessory",
+    });
+    expect(await slots()).toMatchObject({ "potion-5": "ITEM_5", "potion-6": "NONE" });
+    const kept = await db.query.itemLoadout.findFirst({
+      where: eq(itemLoadout.id, loadoutId),
+    });
+    expect(kept?.itemData).toEqual(saved.slice(0, 5).reverse());
+    expect(await api.selectItemLoadout({ id: loadoutId })).toMatchObject({
+      success: true,
+      message: "Loadout selected",
+    });
+  });
+
   it("auto-equips every assignment in one statement and reports the filled slots", async () => {
     const api = await callerFor(itemRouter, userId);
     const measured = await recordQueries(() => api.autoEquipOptimal());
@@ -164,6 +207,16 @@ describeWithDatabase("bulk item equipment", () => {
       "spare-boots": "FEET",
       "spare-belt": "WAIST",
       "spare-cheap-boots": "NONE",
+    });
+  });
+
+  it("says so when a slot is free but nothing in the backpack can fill one", async () => {
+    const api = await callerFor(itemRouter, userId);
+    await api.autoEquipOptimal();
+    // The second pair of boots is left, with other slots still free.
+    expect(await api.autoEquipOptimal()).toMatchObject({
+      success: false,
+      message: "Nothing in your backpack can be equipped in a free slot",
     });
   });
 
