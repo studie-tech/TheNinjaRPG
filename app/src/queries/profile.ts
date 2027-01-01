@@ -2371,12 +2371,15 @@ const rolledBloodlineIdsSql = (userIdColumn: AnyMySqlColumn) =>
 
 /**
  * The profile's display-only alert counts: the player's planted farm plots that are ready
- * to harvest or still growing and unwatered this day cycle, and, for staff whose role
- * shows them, the open moderation, support, application and content review queues.
+ * to harvest or still growing and unwatered this day cycle, the join requests waiting on a
+ * clan the player leads or co-leads, and, for staff whose role shows them, the open
+ * moderation, support, application and content review queues.
  */
 export type ProfileAlertCounts = {
   readyFarmPlots: number;
   waterableFarmPlots: number;
+  /** Pending join requests to the player's clan, as its Requests tab lists them; 0 unless leader or co-leader. */
+  clanJoinRequests: number;
   userReports: number | null;
   supportTickets: number | null;
   staffApplications: number | null;
@@ -2409,6 +2412,7 @@ const alertCountsSql = (
 ) => {
   const role = outerColumn(table.role);
   const userId = outerColumn(table.userId);
+  const clanId = outerColumn(table.clanId);
   const at = sql.param(now, farmPlot.finishAt);
   const cycleStart = sql.param(currentDayCycleStartedAt, farmPlot.lastWateredAt);
   const plantedPlots = sql`FROM FarmPlot alert_plot WHERE alert_plot.userId = ${userId}
@@ -2421,6 +2425,11 @@ const alertCountsSql = (
     'readyFarmPlots', (SELECT COUNT(*) ${plantedPlots} AND alert_plot.finishAt <= ${at}),
     'waterableFarmPlots', (SELECT COUNT(*) ${plantedPlots} AND alert_plot.finishAt > ${at}
       AND (alert_plot.lastWateredAt IS NULL OR alert_plot.lastWateredAt < ${cycleStart})),
+    'clanJoinRequests', (SELECT COUNT(*) FROM Clan alert_clan
+      INNER JOIN UserRequest alert_request ON alert_request.receiverId = alert_clan.leaderId
+        AND alert_request.type = 'CLAN' AND alert_request.status = 'PENDING'
+      WHERE alert_clan.id = ${clanId} AND ${userId} IN (alert_clan.leaderId,
+        alert_clan.coLeader1, alert_clan.coLeader2, alert_clan.coLeader3)),
     'userReports', CASE WHEN ${role} IN (${sqlList(MODERATOR_ROLES)}) THEN (
       SELECT COUNT(*) FROM UserReport alert_report
       INNER JOIN UserData alert_reported ON alert_reported.userId = alert_report.reportedUserId

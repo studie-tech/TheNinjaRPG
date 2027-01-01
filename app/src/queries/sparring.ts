@@ -14,6 +14,7 @@ import { secondsFromNow } from "@/utils/time";
  * @param [secondsBack] - Optional. The number of seconds in the past to consider when fetching requests.
  * @param [id] - Optional. User ID(s) that must be the sender or receiver.
  * @param [relatedId] - Optional. The related entity ID the requests must carry.
+ * @param [keepPending] - Optional. Return pending requests of any age; `secondsBack` then limits only answered ones.
  * @returns - A Promise that resolves to an array of user requests matching the specified criteria.
  */
 export const fetchRequests = async (
@@ -22,7 +23,11 @@ export const fetchRequests = async (
   secondsBack?: number,
   id?: string | string[],
   relatedId?: string,
+  keepPending?: boolean,
 ) => {
+  const recent = secondsBack
+    ? gt(userRequest.createdAt, secondsFromNow(-secondsBack))
+    : undefined;
   return await client.query.userRequest.findMany({
     where: and(
       ...(id
@@ -34,7 +39,9 @@ export const fetchRequests = async (
           ]
         : []),
       ...(relatedId ? [eq(userRequest.relatedId, relatedId)] : []),
-      ...(secondsBack ? [gt(userRequest.createdAt, secondsFromNow(-secondsBack))] : []),
+      ...(recent
+        ? [keepPending ? or(recent, eq(userRequest.status, "PENDING")) : recent]
+        : []),
       inArray(userRequest.type, types),
     ),
     with: {

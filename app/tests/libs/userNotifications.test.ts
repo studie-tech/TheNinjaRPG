@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
 import {
+  CLAN_REQUESTS_HREF,
+  getClanJoinRequestNotifications,
   getNoJutsuEquippedNotifications,
   getUserFactionNotifications,
   NO_JUTSU_EQUIPPED_NOTIFICATION,
@@ -313,5 +315,23 @@ describe("getNoJutsuEquippedNotifications", () => {
       [],
     );
     expect(getNoJutsuEquippedNotifications(undefined)).toEqual([]);
+  });
+});
+
+describe("getClanJoinRequestNotifications", () => {
+  it("links leaders to the Requests tab with the pending count", () => {
+    expect(getClanJoinRequestNotifications(0, false)).toEqual([]);
+    expect(getClanJoinRequestNotifications(1, false)).toEqual([
+      {
+        href: CLAN_REQUESTS_HREF,
+        name: "Clan join request",
+        color: "green",
+        notificationCount: 1,
+      },
+    ]);
+    expect(getClanJoinRequestNotifications(3, true)[0]).toMatchObject({
+      name: "Faction join requests",
+      notificationCount: 3,
+    });
   });
 });
