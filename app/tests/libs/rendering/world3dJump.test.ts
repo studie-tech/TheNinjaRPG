@@ -31,8 +31,10 @@ it("allows one extra impulse, lands on a roof and falls when its support ends", 
     jump.advance(0.1, 0, 8);
   }
   expect(jump.feet()).toBeCloseTo(12.16, 1);
+  expect(jump.supportHeight()).toBe(0);
   for (let i = 0; i < 6; i++) jump.advance(0.1, 0, 8);
   expect(jump.advance(0.1, 0, 8)).toEqual({ y: 8, pose: undefined });
+  expect(jump.supportHeight()).toBe(8);
   const drop = jump.advance(0.1, 0, 5);
   expect(drop.y).toBeLessThan(8);
   expect(drop.y).toBeGreaterThan(5);

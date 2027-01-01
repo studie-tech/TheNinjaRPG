@@ -583,9 +583,9 @@ describe("useTutorialStep on the way to a step's page", () => {
     tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
     pathname = path;
     const { result, unmount } = renderHook(() => useTutorialStep());
-    const { currentStep, stepNumber, arrivedStep } = result.current;
+    const { currentStep, stepNumber, arrivedStep, waySector } = result.current;
     unmount();
-    return { currentStep, stepNumber, arrivedStep };
+    return { currentStep, stepNumber, arrivedStep, waySector };
   };
 
   it("stages the sanctuary conversations around the companion picker only in World Centric", () => {
@@ -604,9 +604,9 @@ describe("useTutorialStep on the way to a step's page", () => {
     expect(handoff?.mapScene).toBeUndefined();
     expect(handoff?.advanceOn).toBeUndefined();
     expect(handoff?.elementIds).toEqual(["tutorial-travel"]);
-    expect(at("bond-return-pup", "/travel").currentStep?.wayHref).toBe(
-      `/travel?sector=${TUTORIAL_WAKE_SECTOR}`,
-    );
+    const trip = at("bond-return-pup", "/travel");
+    expect(trip.waySector).toBe(TUTORIAL_WAKE_SECTOR);
+    expect(trip.currentStep?.wayHref).toBe(`/travel?sector=${TUTORIAL_WAKE_SECTOR}`);
     expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual(["lemu"]);
   });
 

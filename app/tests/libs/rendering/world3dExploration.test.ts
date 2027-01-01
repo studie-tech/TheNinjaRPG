@@ -71,7 +71,7 @@ it("warns before a walk limit, pulses once and clears on retreat or scene change
     return { x: p.x + position.x, y: 0, z: p.z + position.z };
   }, changes);
   const area = ({ col }: { col: number }) => col <= 4;
-  const move = (x: number, now: number, reduced = false) =>
+  const move = (x: number, now: number, reduced = false, supportY?: number) =>
     veil.update(
       { sector: 301, col: 4, row: 4, x, z: 0 },
       8,
@@ -80,12 +80,14 @@ it("warns before a walk limit, pulses once and clears on retreat or scene change
       reduced,
       area,
       { grid, container: { position } },
+      supportY,
     );
   move(0, 100);
   expect(veil.mesh.visible).toBe(true);
   const geometry = veil.mesh.geometry;
   expect(move(1.95, 200)).toBe(true);
-  expect(move(1.95, 1050)).toBe(false);
+  expect(move(1.95, 1050, false, 5)).toBe(false);
+  expect(veil.mesh.position.y).toBe(5);
   expect(veil.mesh.geometry).toBe(geometry);
   veil.update(
     { sector: 301, col: 2, row: 4, x: 0, z: 0 },
@@ -97,6 +99,7 @@ it("warns before a walk limit, pulses once and clears on retreat or scene change
     { grid, container: { position } },
   );
   expect(move(1.95, 1300, true)).toBe(false);
+  expect(veil.mesh.position.y).toBe(0);
   veil.update({ sector: 16, col: 4, row: 7, x: 0, z: 0 }, 8, 1400, 1400, false);
   expect(changes.mock.calls.flat()).toEqual([
     "near",
@@ -124,6 +127,24 @@ it("clips steering at a lesson boundary without predicting or sending the step",
   walker.release({ key: "w" } as KeyboardEvent);
   walker.key("s");
   for (let n = 20; n < 40; n++) walker.update(lesson, n * 100, 0.1, 0);
+  expect(onStep).toHaveBeenCalled();
+});
+
+it("stops a sprint into a loaded neighbour and releases the edge when the lesson ends", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep, canBatchStep: () => true }, vi.fn());
+  const edge = { ...snapshot, col: 7 };
+  const lesson = {
+    ...edge,
+    walkArea: ({ sector }: { sector: number }) => sector === edge.sector,
+  };
+  walker.key("shift");
+  walker.key("d");
+  for (let n = 1; n <= 10; n++) walker.update(lesson, n * 100, 0.1, 0);
+  expect(walker.point()?.sector).toBe(1);
+  expect(onStep).not.toHaveBeenCalled();
+  walker.update(edge, 1100, 0.1, 0);
+  expect(walker.point()?.sector).toBe(2);
   expect(onStep).toHaveBeenCalled();
 });
 

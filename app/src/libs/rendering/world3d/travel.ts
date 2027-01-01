@@ -1330,6 +1330,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         reduced,
         snapshot.walkArea,
         entry?.model,
+        leap.supportHeight(),
       );
       lines.update(now, chase?.sprintIntensity() ?? 0);
       if (viewer && chase)

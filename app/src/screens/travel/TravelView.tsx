@@ -144,6 +144,7 @@ export function TravelView({
     pins,
     savePins,
     tutorialRunning,
+    tutorialBoundary,
     showOtherUsers,
     villageData,
     sectorWindow,
@@ -310,6 +311,7 @@ export function TravelView({
         <Sector
           tile={currentTile}
           sector={currentSector}
+          tutorialBoundary={tutorialBoundary}
           sectorWindow={sectorWindow}
           target={targetPosition}
           showSorrounding={showSorrounding}
@@ -332,6 +334,7 @@ export function TravelView({
   }, [
     currentTile,
     currentSector,
+    tutorialBoundary,
     currentSectorMap,
     sectorWindow,
     hasCurrentSector,

@@ -523,6 +523,7 @@ export const useTutorialStep = () => {
     arrivedStep: hasArrived ? stepNumber : undefined,
     /** The step itself, without the words a fight or the way to it puts in its place. */
     lessonStep: staticStep,
+    waySector: way?.sector,
     currentStep,
     /** What a guided turn asks the player to tap on the battlefield, once they hold the action. */
     combatTarget:

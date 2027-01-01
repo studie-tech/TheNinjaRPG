@@ -3443,16 +3443,16 @@ const Sector = (props: SectorProps) => {
       ? () => void resources.refetch()
       : undefined;
   const { exchange, follow } = storyScene;
-  // Anchor the lesson to the meeting spot so its edge stays still as Lemu walks.
-  const walkArea = useMemo<TravelSnapshot["walkArea"]>(
-    () =>
-      follow &&
-      ((cell) =>
-        cell.sector === sector &&
-        oddQHexDistance(cell.col, cell.row, follow.x, follow.y) <= 5),
-    [follow, sector],
-  );
-  const warn = !!follow && (areaEdge !== "clear" || rejectedTap);
+  // The same predicate clips steering, filters routes and builds the visible veil.
+  // Keep the perimeter stable across lesson changes and tighten it for Lemu's walk.
+  const guidedSector = !!props.tutorialBoundary;
+  const walkArea = useMemo<TravelSnapshot["walkArea"]>(() => {
+    if (!guidedSector) return;
+    return (cell) =>
+      cell.sector === sector &&
+      (!follow || oddQHexDistance(cell.col, cell.row, follow.x, follow.y) <= 5);
+  }, [guidedSector, sector, follow]);
+  const warn = !!walkArea && (areaEdge !== "clear" || rejectedTap);
   const inputs = {
     follow,
     walkArea,
@@ -3897,7 +3897,7 @@ const Sector = (props: SectorProps) => {
           <button
             type="button"
             data-map-hud="guide"
-            className="world-glass absolute top-5 left-1/2 z-10 flex min-h-12 -translate-x-1/2 items-center gap-2 rounded-full px-4 font-bold whitespace-nowrap text-white"
+            className="world-glass absolute top-5 left-1/2 z-10 flex min-h-12 w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1 font-bold text-white"
             title="Look toward the objective"
             onClick={() => travel.scene.current?.recenter(true)}
           >
@@ -3905,18 +3905,39 @@ const Sector = (props: SectorProps) => {
             <span aria-live="polite" aria-atomic="true">
               {storyScene.walking}
               {warn && (
-                <span className="ml-3 border-l border-amber-200/40 pl-3 text-amber-200">
+                <span className="block text-amber-200 sm:ml-3 sm:inline sm:border-l sm:border-amber-200/40 sm:pl-3">
                   {" "}
-                  {rejectedTap
-                    ? "Outside the area"
-                    : areaEdge === "limit"
-                      ? "Too far away"
-                      : "Stay close"}
+                  {!follow
+                    ? "Stay in this sector"
+                    : rejectedTap
+                      ? "Outside the area"
+                      : areaEdge === "limit"
+                        ? "Too far away"
+                        : "Stay close"}
                 </span>
               )}
             </span>
           </button>
         )}
+        {warn &&
+          !storyScene.walking &&
+          props.isActive &&
+          !hasForegroundDialog &&
+          !inputs.dialogueActive && (
+            <div
+              role="status"
+              data-map-hud="guide"
+              className="world-glass pointer-events-none absolute top-[var(--sector-header-height)] left-1/2 z-10 flex w-max max-w-[min(28rem,92%)] -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-2 text-white"
+            >
+              <LocateFixed size={18} className="shrink-0 text-amber-300" />
+              <div>
+                <div className="font-bold text-amber-200">
+                  {props.tutorialBoundary?.title}
+                </div>
+                {props.tutorialBoundary?.action}
+              </div>
+            </div>
+          )}
         {clock && !hasMinimap && (
           <div data-map-hud="navigation" className="absolute top-3 right-3 z-10">
             {clock}
@@ -4543,6 +4564,8 @@ type NpcDialog = NonNullable<
 interface SectorProps {
   /** World Centric opens the globe directly from the local map. */
   onOpenWorldMap?: (sector?: number) => void;
+  /** Current lesson instruction at the perimeter, shared with the globe guard. */
+  tutorialBoundary?: { title: string; action?: string };
   compassVillages?: readonly CompassVillage[];
   sector: number;
   tile: GlobalTile;

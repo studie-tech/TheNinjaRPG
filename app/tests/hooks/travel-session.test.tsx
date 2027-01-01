@@ -19,6 +19,7 @@ import {
   buildSectorWindowLayout,
   getSectorNeighborIds,
 } from "@/server/utils/sectorMap";
+import * as layout from "@/utils/LayoutContext";
 import * as userContext from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
@@ -779,6 +780,65 @@ describe("travel session ownership", () => {
       expect(test.result.current.targetPosition).toEqual({ x: 1, y: 2 }),
     );
     expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps local world lessons in the sector until the lesson authorizes a trip", async () => {
+    vi.spyOn(layout, "useActiveLayout").mockReturnValue("sector");
+    user = { ...user!, tutorialOn: true };
+    currentStep = { requiresGameMenu: true, action: "Tap Assign XP." } as never;
+    const test = setup();
+    await ready(test);
+    const open = test.result.current.initiateTravelToSector;
+    act(() => open(2));
+    expect(test.result.current.showModal).toBe(false);
+    expect(test.result.current.tutorialBoundary).toEqual({
+      title: "Stay in this sector",
+      action: "Open Alerts. Tap Assign XP.",
+    });
+    act(() => test.result.current.handleGlobalMove(2));
+    expect(announce).toHaveBeenCalledTimes(2);
+    expect(
+      test.read.mock.calls.some(([path]) => path === "travel.startGlobalMove"),
+    ).toBeFalse();
+    currentStep = { advanceOn: "travelArrive", relatedValue: 2 } as never;
+    test.rerender();
+    expect(test.result.current.tutorialBoundary?.title).toBe("Use the Global map");
+    act(() => open(3));
+    expect(test.result.current.showModal).toBe(false);
+    act(() => open(2));
+    expect(test.result.current.targetSector).toBe(2);
+    expect(test.result.current.showModal).toBe(true);
+  });
+
+  it("allows a lesson's recovery trip and restores free travel on tutorial exit", async () => {
+    vi.spyOn(layout, "useActiveLayout").mockReturnValue("sector");
+    user = { ...user!, tutorialOn: true };
+    vi.spyOn(tutorial, "useTutorialStep").mockImplementation(
+      () =>
+        ({
+          waySector: user?.tutorialOn ? 2 : undefined,
+          completeTutorialAction,
+        }) as never,
+    );
+    const test = setup();
+    await ready(test);
+    act(() => test.result.current.initiateTravelToSector(3));
+    expect(test.result.current.showModal).toBe(false);
+    act(() => test.result.current.initiateTravelToSector(2));
+    expect(test.result.current.targetSector).toBe(2);
+    user = { ...user!, tutorialOn: false };
+    test.rerender();
+    expect(test.result.current.tutorialBoundary).toBeUndefined();
+    act(() => test.result.current.initiateTravelToSector(3));
+    expect(test.result.current.targetSector).toBe(3);
+  });
+
+  it("leaves local lessons unrestricted on the management globe", async () => {
+    user = { ...user!, tutorialOn: true };
+    const test = setup();
+    await ready(test);
+    act(() => test.result.current.initiateTravelToSector(2));
+    expect(test.result.current.showModal).toBe(true);
   });
 
   it("only completes tutorial arrival after a successful settlement at its target", async () => {

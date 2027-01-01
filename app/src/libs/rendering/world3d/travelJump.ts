@@ -60,6 +60,7 @@ export const createTravelJump = () => {
     },
     grounded: () => !requested && !airborne && !raised,
     feet: () => (airborne || raised ? y : undefined),
+    supportHeight: () => (airborne ? Math.min(y, takeoff) : raised ? y : undefined),
     // Camera damping applies to the jump arc, never to the height of its roof.
     lift: () => (airborne ? Math.max(0, y - takeoff) : undefined),
     advance: (delta: number, ground: number, support?: number): TravelFlight => {

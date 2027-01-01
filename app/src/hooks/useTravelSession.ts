@@ -41,6 +41,7 @@ import {
 } from "@/libs/travel";
 import { getTutorialObjectiveSector } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { canChangeContent } from "@/utils/permissions";
 import {
   selectUserWithoutPosition,
@@ -283,7 +284,8 @@ export function useTravelSession(isInteractive = true) {
   }, [sectorLink, activeTab]);
 
   // Tutorial step
-  const { currentStep, completeTutorialAction } = useTutorialStep();
+  const { currentStep, waySector, completeTutorialAction } = useTutorialStep();
+  const guidedSector = useActiveLayout() === "sector" && tutorialRunning;
 
   // While the tutorial is sending the player to one specific sector, open the
   // globe already centred on it and carrying the Target label. The camera
@@ -294,14 +296,53 @@ export function useTravelSession(isInteractive = true) {
   // sector focuses that objective's sector, on the branch the player chose, until
   // the trip there starts.
   const tutorialObjectiveSector = getTutorialObjectiveSector(currentStep, userData);
-  const tutorialFocusSector = !userData?.tutorialOn
-    ? null
-    : currentStep?.advanceOn === "travelArrive" &&
-        typeof currentStep?.relatedValue === "number"
+  const lessonDestination =
+    currentStep?.advanceOn === "travelArrive" &&
+    typeof currentStep.relatedValue === "number"
       ? currentStep.relatedValue
-      : tutorialObjectiveSector !== null && tutorialObjectiveSector !== userData.sector
+      : tutorialObjectiveSector !== userData?.sector
         ? tutorialObjectiveSector
         : null;
+  const tutorialFocusSector = tutorialRunning
+    ? (lessonDestination ?? (guidedSector ? (waySector ?? null) : null))
+    : null;
+
+  // A local lesson has no globe pin. Guard both the initial click and confirmation
+  // so quick travel and a pending request cannot bypass the walking perimeter.
+  const allowedSector =
+    tutorialFocusSector ?? (guidedSector ? (userData?.sector ?? null) : null);
+  const lessonAction =
+    currentStep?.onArrival && tutorialObjectiveSector === userData?.sector
+      ? currentStep.onArrival.action
+      : currentStep?.requiresGameMenu
+        ? `Open Alerts. ${currentStep.action ?? currentStep.title}`
+        : (currentStep?.action ?? currentStep?.title);
+  const checkLessonTrip = useCallback(
+    (sector: number) => {
+      if (allowedSector === null || sector === allowedSector) return true;
+      if (guidedSector) {
+        setQuickTravelOpen(false);
+        setShowModal(false);
+      }
+      showMutationToast({
+        success: false,
+        id: "tutorial-travel",
+        message:
+          tutorialFocusSector !== null
+            ? `For now, travel to ${sectorNames.get(tutorialFocusSector) ?? "the marked sector"} first.`
+            : `Stay in this sector. ${lessonAction ?? ""}`.trim(),
+      });
+      return false;
+    },
+    [allowedSector, guidedSector, tutorialFocusSector, sectorNames, lessonAction],
+  );
+
+  const boundaryTitle =
+    tutorialFocusSector === null ? "Stay in this sector" : "Use the Global map";
+  const tutorialBoundary = useMemo(
+    () => (guidedSector ? { title: boundaryTitle, action: lessonAction } : undefined),
+    [guidedSector, boundaryTitle, lessonAction],
+  );
 
   const openWorldMap = useCallback(
     (sector?: number) => {
@@ -526,9 +567,7 @@ export function useTravelSession(isInteractive = true) {
   const handleGlobalMove = useCallback(
     (sector: number) => {
       if (admissionRecovery) return;
-      // Guards against global movement
-      if (tutorialFocusSector !== null && sector !== tutorialFocusSector) {
-        showTutorialDestinationToast(sectorNames.get(tutorialFocusSector));
+      if (!checkLessonTrip(sector)) {
         setAutoDestination(null);
         return;
       }
@@ -536,7 +575,7 @@ export function useTravelSession(isInteractive = true) {
       setTargetPosition(null);
       startGlobalMove({ sector });
     },
-    [admissionRecovery, tutorialFocusSector, sectorNames, startGlobalMove],
+    [admissionRecovery, checkLessonTrip, startGlobalMove],
   );
 
   // Whether world-travel can be started toward a given sector
@@ -559,42 +598,24 @@ export function useTravelSession(isInteractive = true) {
   // Stable identity for the globe click path: MapComponent is memoized to avoid
   // re-renders during countdown updates, so this callback must not change when
   // sector / isStartingTravel change. The guard is read from a ref instead.
-  const travelGuardRef = useRef<{
-    sector: number | undefined;
-    canTravel: boolean;
-    focusSector: number | null;
-    focusName: string | undefined;
-  }>({
-    sector: undefined,
-    canTravel: false,
-    focusSector: null,
-    focusName: undefined,
-  });
   const canStartGlobalTravel =
     !admissionRecovery && canAttemptAwakeAction(userData) && !isStartingTravel;
+  const travelGuardRef = useRef({
+    sector: userData?.sector,
+    canTravel: canStartGlobalTravel,
+    checkLessonTrip,
+  });
   useLayoutEffect(() => {
     travelGuardRef.current = {
       sector: userData?.sector,
       canTravel: canStartGlobalTravel,
-      focusSector: tutorialFocusSector,
-      focusName:
-        tutorialFocusSector === null ? undefined : sectorNames.get(tutorialFocusSector),
+      checkLessonTrip,
     };
-  }, [userData?.sector, canStartGlobalTravel, tutorialFocusSector, sectorNames]);
+  }, [userData?.sector, canStartGlobalTravel, checkLessonTrip]);
 
   const initiateTravelToSector = useCallback((sector: number) => {
-    const {
-      sector: current,
-      canTravel,
-      focusSector,
-      focusName,
-    } = travelGuardRef.current;
-    if (!canTravel) return;
-    // A lesson's trip asks for its confirmation only for the lesson's destination.
-    if (focusSector !== null && sector !== focusSector && sector !== current) {
-      showTutorialDestinationToast(focusName);
-      return;
-    }
+    const { sector: current, canTravel, checkLessonTrip } = travelGuardRef.current;
+    if (!canTravel || (sector !== current && !checkLessonTrip(sector))) return;
     if (sector === current) {
       showMutationToast({
         success: false,
@@ -773,6 +794,7 @@ export function useTravelSession(isInteractive = true) {
     pins,
     savePins,
     tutorialRunning,
+    tutorialBoundary,
     showOtherUsers,
     villageData,
     sectorWindow,
@@ -820,13 +842,6 @@ export function useTravelSession(isInteractive = true) {
     showSector,
   };
 }
-
-/** Tells a player on a lesson's trip where the lesson sends them first. */
-const showTutorialDestinationToast = (destination: string | undefined) =>
-  showMutationToast({
-    success: false,
-    message: `For now, travel to ${destination ?? "the marked sector"} first.`,
-  });
 
 type ConfirmedTravelAdmission = NonNullable<
   RouterOutputs["travel"]["startGlobalMove"]["data"]

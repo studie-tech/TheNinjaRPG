@@ -16,6 +16,8 @@ export type TutorialWay = {
   isInGameMenu: boolean;
   /** Where the control leads, for a player who cannot find it. */
   href: string;
+  /** A trip back to the lesson's building when the player is away. */
+  sector?: number;
 };
 
 /**
@@ -81,6 +83,7 @@ export const getTutorialWay = (info: {
           action: `Travel to ${place.name} on the Global map.`,
           lead: `We are far from <b>${place.name}</b>. The <b>Global</b> map takes us there.`,
           isInGameMenu: false,
+          sector: place.sector,
           href: `/travel?sector=${place.sector}`,
         }
       : menuWay(

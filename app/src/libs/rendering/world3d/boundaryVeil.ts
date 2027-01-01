@@ -127,6 +127,7 @@ export const createBoundaryVeil = (
       reduced: boolean,
       area?: TravelSnapshot["walkArea"],
       model?: { grid: Grid<TerrainHex>; container: { position: Vector3 } },
+      supportY?: number,
     ): boolean {
       mesh.visible = false;
       if (
@@ -168,6 +169,8 @@ export const createBoundaryVeil = (
         local.value = true;
         mesh.geometry = border.geometry;
         mesh.position.copy(origin);
+        // Keep the band above a climbed wall or roof, independent of the jump arc.
+        if (supportY !== undefined) mesh.position.y += Math.max(0, supportY - tile.y);
         mesh.rotation.y = 0;
         return show(now, contact, reduced, 1);
       }
