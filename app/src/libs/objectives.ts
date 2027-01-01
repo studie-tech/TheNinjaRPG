@@ -562,11 +562,9 @@ export const activeFieldJourney = (
   return objective.journey;
 };
 
-/** An unplaced walking dialog uses Continue at the handoff, even if its tracker still holds the previous tile. */
+/** An unbound walking dialog hands off at its own destination or meeting, never at an inherited tracker tile. */
 export const hasDialogHandoff = (objective: AllObjectivesType) =>
-  objective.task === "dialog" &&
-  !objective.overworldPlacementId &&
-  !!objective.journey?.destination;
+  objective.task === "dialog" && !objective.overworldPlacementId && !!objective.journey;
 
 /** A bound NPC may have a known sector before its live placement supplies the tile.
  * The tracker copies fixed coordinate defaults, but a dynamically rolled zero is real. */

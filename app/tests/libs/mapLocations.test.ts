@@ -13,7 +13,11 @@ import {
   findActionableBoundObjective,
   validateFriendlyPlacementBindings,
 } from "@/libs/overworldAi";
-import { getBoundObjectiveCandidates, getNewTrackers } from "@/libs/quest";
+import {
+  getArrivalQuestTriggers,
+  getBoundObjectiveCandidates,
+  getNewTrackers,
+} from "@/libs/quest";
 import { getPublicQuestUser } from "@/libs/quest/projection";
 import { verifyQuestContentForSave } from "@/libs/quest/validation";
 import {
@@ -536,6 +540,41 @@ describe("personal structure lifecycle", () => {
     const scenery = publicQuestLocations([mission]);
     expect(scenery).toHaveLength(1);
     expect(getQuestMapLocations(actor, scenery)).toEqual(scenery);
+  });
+  it("leaves the previous tile when walking to a dialogue meeting", async () => {
+    const meeting = {
+      placementId: "guide",
+      sector: arrival.sector,
+      longitude: 8,
+      latitude: 6,
+      label: "Ask the guide",
+    };
+    const player = structuredClone(
+      user(
+        [
+          {
+            ...arrival,
+            done: true,
+            collected: true,
+            selectedNextObjectiveId: "dialog",
+          },
+          { ...arrival, id: "dialog" },
+        ],
+        { tutorialOn: false },
+      ),
+    );
+    const mission = player.userQuests[0]!.quest;
+    mission.questType = "event";
+    mission.content.postDialogue = { meeting, topics: [] };
+    mission.content.objectives[1] = {
+      ...dialog,
+      image: "guide.webp",
+      journey: { label: "Visit the guide" },
+    };
+    const actor = getPublicQuestUser(player);
+    expect(getGlobeQuestGoals(actor)[0]?.tile).toEqual({ col: 8, row: 6 });
+    expect(getArrivalQuestTriggers(actor, arrival).dialogQuestIds).toEqual([]);
+    expect(await renderThenMove(actor)).toEqual([]);
   });
   it("removes private scenery on departure to another objective location", () => {
     expect(

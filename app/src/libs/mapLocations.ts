@@ -188,7 +188,7 @@ const objectiveMapLocation = (
  */
 const resolveObjectiveCoordinates = (
   objective: AllObjectivesType,
-  objectives: AllObjectivesType[],
+  quest: Quest,
   tracker: QuestTrackerType,
   placements: MapPlacement[],
   viewer: Pick<UserData, "sector" | "role" | "playsAsPlayer">,
@@ -206,7 +206,8 @@ const resolveObjectiveCoordinates = (
     if (current.overworldPlacementId && !placement) return null;
     hasConcealedLocation ||= "hideLocation" in current && current.hideLocation;
     const stop = hasDialogHandoff(current)
-      ? fieldDestination(current, tracker, viewer.sector)
+      ? (dialogueMeeting(quest, current.id) ??
+        fieldDestination(current, tracker, viewer.sector))
       : placement;
     coordinates.sector ??= stop?.sector ?? goal?.sector ?? current.sector;
     coordinates.longitude ??= stop?.longitude ?? goal?.longitude ?? current.longitude;
@@ -218,7 +219,11 @@ const resolveObjectiveCoordinates = (
         coordinates.latitude !== undefined)
     )
       break;
-    const previous = findCompletedPredecessor(objectives, current.id, tracker);
+    const previous = findCompletedPredecessor(
+      quest.content.objectives,
+      current.id,
+      tracker,
+    );
     if (!previous) break;
     current = previous;
   }
@@ -252,7 +257,7 @@ export const getQuestMapLocations = (
         return;
       const coordinates = resolveObjectiveCoordinates(
         objective,
-        quest.content.objectives,
+        quest,
         tracker,
         placements,
         user,
@@ -271,7 +276,7 @@ export const getQuestMapLocations = (
         if (!previous) break;
         const previousLocation = resolveObjectiveCoordinates(
           previous,
-          quest.content.objectives,
+          quest,
           tracker,
           placements,
           user,
