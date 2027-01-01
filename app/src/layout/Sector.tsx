@@ -212,6 +212,7 @@ import {
   reportableQuestNotifications,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
+  SECTOR_DATA_STALE_MS,
   SECTOR_POLL_MS,
   SECTOR_POLL_RETRY_MS,
   SECTOR_SNAPSHOT_FRESH_MS,
@@ -605,8 +606,7 @@ const Sector = (props: SectorProps) => {
             ? SECTOR_POLL_RETRY_MS
             : SECTOR_POLL_MS
           : false,
-      // A confirmed movement patch stays fresh across a refocus or remount this soon after it.
-      staleTime: 10_000,
+      staleTime: SECTOR_DATA_STALE_MS,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: props.isActive,
       refetchOnReconnect: props.isActive,

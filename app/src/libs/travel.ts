@@ -251,6 +251,9 @@ export const SECTOR_POLL_MS = 30_000;
 /** The sector safety poll after a failed read, so a transient error does not hold stale markers. */
 export const SECTOR_POLL_RETRY_MS = 10_000;
 
+/** Reuse recent sector reads and confirmed movement patches across scene mounts and refocus. */
+export const SECTOR_DATA_STALE_MS = 10_000;
+
 /** A sector snapshot read this recently already holds what a reconnected subscription missed. */
 export const SECTOR_SNAPSHOT_FRESH_MS = 5_000;
 

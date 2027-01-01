@@ -38,6 +38,7 @@ import {
   globalTravelFinishPatch,
   optimisticGlobalTravelStart,
   resolveGlobeJourney,
+  SECTOR_DATA_STALE_MS,
 } from "@/libs/travel";
 import { getTutorialObjectiveSector } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -672,6 +673,23 @@ export function useTravelSession(isInteractive = true) {
     currentSectorMap &&
     userData?.status !== "TRAVEL" &&
     !isGlobal;
+  // Overlap presence with the map libraries. The server reads the player's actual
+  // sector, so wait for confirmed coordinates before preparing a destination.
+  const shouldPrefetchSector =
+    isInteractive &&
+    !isStartingTravel &&
+    !admissionRecovery &&
+    (isPreparingSector ||
+      (!showSector &&
+        activeTab === sectorLink &&
+        (userData?.status === "AWAKE" || userData?.status === "QUEUED")));
+  useEffect(() => {
+    if (!shouldPrefetchSector || currentSector === undefined) return;
+    void utils.travel.getSectorData.prefetch(
+      { sector: currentSector },
+      { staleTime: SECTOR_DATA_STALE_MS },
+    );
+  }, [utils, currentSector, shouldPrefetchSector]);
   useEffect(() => {
     if (showGlobal) setHasOpenedGlobal(true);
   }, [showGlobal]);

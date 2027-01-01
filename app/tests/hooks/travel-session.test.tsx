@@ -204,6 +204,30 @@ describe("travel session ownership", () => {
     expect(test.read.mock.calls.every(([path]) => !path.endsWith("Move"))).toBe(true);
   });
 
+  it("warms presence during map loading only for the interactive sector", async () => {
+    const map = deferred();
+    const test = setup(undefined, () => map.promise);
+    const reads = () =>
+      test.read.mock.calls.filter(([path]) => path === "travel.getSectorData");
+    await waitFor(() =>
+      expect(reads()).toEqual([["travel.getSectorData", { sector: 1 }]]),
+    );
+    expect(test.result.current.sectorWindow).toBeUndefined();
+    const { setActiveTab, globalLink, sectorLink } = test.result.current;
+    act(() => setActiveTab(globalLink));
+    user = { ...user!, sector: 2 };
+    test.rerender();
+    test.rerender(false);
+    act(() => setActiveTab(sectorLink));
+    expect(reads()).toHaveLength(1);
+    test.rerender(true);
+    await waitFor(() => expect(reads()).toHaveLength(2));
+    expect(reads()[1]).toEqual(["travel.getSectorData", { sector: 2 }]);
+    test.rerender(false);
+    test.rerender(true);
+    expect(reads()).toHaveLength(2);
+  });
+
   it("re-aims the globe only when the minimap names a destination", async () => {
     const test = setup();
     await ready(test);
@@ -258,6 +282,7 @@ describe("travel session ownership", () => {
       latitude: 0,
       status: "TRAVEL",
     });
+    expect(test.read).not.toHaveBeenCalledWith("travel.getSectorData", { sector: 2 });
     expect(updateUser.mock.calls[0]?.[0]).not.toHaveProperty("sector");
     expect(user?.warMission?.id).toBe("mission");
     await act(async () => pending.resolve(admission()));
@@ -270,6 +295,7 @@ describe("travel session ownership", () => {
       warMission: null,
     });
     expect(test.result.current.isGlobal).toBe(true);
+    expect(test.read).toHaveBeenCalledWith("travel.getSectorData", { sector: 2 });
     expect(navigate).not.toHaveBeenCalled();
   });
 

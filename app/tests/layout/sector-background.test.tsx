@@ -34,6 +34,7 @@ import {
   keepEarlyFooting,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
+  SECTOR_DATA_STALE_MS,
   SECTOR_POLL_MS,
   SECTOR_POLL_RETRY_MS,
   SECTOR_SNAPSHOT_FRESH_MS,
@@ -235,6 +236,7 @@ const setup = (
         useVillageDutyPursuit,
         hasLiveMinigameProtection,
         useDungeonAvailability,
+        SECTOR_DATA_STALE_MS,
         SECTOR_POLL_MS,
         SECTOR_POLL_RETRY_MS,
       }) as {
