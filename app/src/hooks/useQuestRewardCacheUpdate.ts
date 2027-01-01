@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getMutationKey, getQueryKey } from "@trpc/react-query";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import { getQuestRewardDashboardUpdate } from "@/deltas/quests";
-import { resetFieldSites } from "@/hooks/useGathering";
+import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { isFarmLesson } from "@/validators/encounter";

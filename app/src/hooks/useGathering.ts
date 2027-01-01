@@ -2,6 +2,7 @@ import { getQueryKey } from "@trpc/react-query";
 import { useEffect } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getFieldTimerUpdate } from "@/deltas/gathering";
+import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
@@ -13,13 +14,6 @@ import { useUserDataSelector } from "@/utils/UserContext";
 
 type Sites = RouterOutputs["gathering"]["sources"];
 export type FieldSite = Sites[number];
-
-/**
- * Contracts and harvests can remove deposits or open previously empty sectors.
- * Discard unfinished reads too. Only an observed map will fetch immediately.
- */
-export const resetFieldSites = (utils: ReturnType<typeof api.useUtils>) =>
-  utils.gathering.sources.reset();
 
 /** Expose personal gathering sites and allow a failed map read to be retried. */
 export const useFieldSites = (sector: number, enabled: boolean) => {

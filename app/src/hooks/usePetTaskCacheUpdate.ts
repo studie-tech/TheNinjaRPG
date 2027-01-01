@@ -1,5 +1,5 @@
 import { api } from "@/app/_trpc/client";
-import { resetFieldSites } from "@/hooks/useGathering";
+import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 
 /** Reconcile affected views after dispatch, collection or return, including uncertain responses. */
 export const usePetTaskCacheUpdate = () => {

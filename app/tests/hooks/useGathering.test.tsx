@@ -3,7 +3,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import * as appClient from "@/app/_trpc/client";
-import { type FieldSite, useGathering } from "@/hooks/useGathering";
+import { useFieldSiteLevel } from "@/hooks/useFieldSiteCache";
+import { type FieldSite, useFieldSites, useGathering } from "@/hooks/useGathering";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
 import * as toast from "@/libs/toast";
 import { deferred } from "../setup/deferred";
@@ -169,3 +170,41 @@ it.each(["start", "finish"] as const)(
     );
   },
 );
+
+it("refreshes only the observed field when a gatherer's confirmed level changes", async () => {
+  Object.assign(vi.spyOn(appClient, "api" as never), {
+    gathering: testApi.gathering,
+    useUtils: testApi.useUtils,
+  });
+  cache = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  cache.setQueryData(sitesKey(301), []);
+  cache.setQueryData(sitesKey(302), [site]);
+  const reads: number[] = [];
+  const client = fakeTrpcClient((_path, input) => {
+    reads.push((input as { sector: number }).sector);
+    return [site];
+  });
+  const view = renderHook(
+    (level: number) => {
+      useFieldSiteLevel(level);
+      return useFieldSites(301, true);
+    },
+    {
+      initialProps: 1,
+      wrapper: ({ children }) => (
+        <TrpcTestProviders client={client} queryClient={cache}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    },
+  );
+  view.rerender(1);
+  expect(reads).toEqual([]);
+  view.rerender(3);
+  await waitFor(() => expect(view.result.current.fieldSites).toEqual([site]));
+  expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
+  view.rerender(3);
+  expect(reads).toEqual([301]);
+});

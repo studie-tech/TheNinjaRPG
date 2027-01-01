@@ -131,6 +131,7 @@ it("retries only the profile read when a confirmed grant leaves the cached level
     userId: "ninja",
     level: 1,
     rank: "STUDENT",
+    occupation: "GATHERING",
     experience: calcLevelRequirements(1),
     status: "AWAKE",
   };
@@ -150,8 +151,12 @@ it("retries only the profile read when a confirmed grant leaves the cached level
     }),
   );
   const invalidate = vi.fn(async () => {});
+  const reset = vi.fn(async () => {});
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ profile: { getDashboard: { invalidate } } }),
+    useUtils: () => ({
+      profile: { getDashboard: { invalidate } },
+      gathering: { sources: { reset } },
+    }),
     profile: { levelUp: { useMutation } },
   });
   const view = render(<AutomaticLevelUp />);
@@ -161,8 +166,10 @@ it("retries only the profile read when a confirmed grant leaves the cached level
   expect(invalidate).toHaveBeenCalledTimes(1);
   await act(async () => vi.advanceTimersByTime(800));
   expect(refreshUser).toHaveBeenCalledTimes(1);
+  expect(reset).not.toHaveBeenCalled();
   data.level = 2;
   view.rerender(<AutomaticLevelUp />);
+  expect(reset).toHaveBeenCalledTimes(1);
   act(() => vi.advanceTimersByTime(60_000));
   expect(refreshUser).toHaveBeenCalledTimes(1);
   expect(mutate).toHaveBeenCalledTimes(1);

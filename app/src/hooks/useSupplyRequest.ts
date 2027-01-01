@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { getInventoryQuantities } from "@/deltas/item";
 import { useAdministrationBuildingCacheUpdate } from "@/hooks/useAdministrationBuildingCacheUpdate";
-import { resetFieldSites } from "@/hooks/useGathering";
+import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { getGatheringRank } from "@/libs/gathering";
 import { getHuntingRank } from "@/libs/hunting";
