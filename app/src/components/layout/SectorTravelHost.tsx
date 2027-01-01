@@ -189,7 +189,11 @@ export function SectorTravelHost({
                 </ScreenNavigationProvider>
               </div>
               {!staged && (
-                <DialogClose className="sector-screen-close" aria-label="Close">
+                <DialogClose
+                  id="tutorial-return-to-sector"
+                  className="sector-screen-close"
+                  aria-label="Close"
+                >
                   <X aria-hidden="true" />
                 </DialogClose>
               )}

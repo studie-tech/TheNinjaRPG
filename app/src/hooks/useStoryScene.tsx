@@ -610,7 +610,12 @@ export const useStoryScene = (info: {
     ? { kind: "tile", ...scene.plan.marker, sector: info.sector }
     : null;
   const follow = departed && lead ? lead.at(-1) : undefined;
-  const destination = follow ?? walkMarker;
+  // Reporting for duty starts on arrival in the village, without a dialogue to dismiss.
+  const hall =
+    guided && isWorldCentric && stepId === "exam-report" && !info.atReport
+      ? report?.marker
+      : undefined;
+  const destination = follow ?? walkMarker ?? hall;
   const target =
     guided && canAttack && foe && !fight.isPending
       ? actorAnchor(foe)
@@ -636,13 +641,14 @@ export const useStoryScene = (info: {
         : undefined,
     waypoint: lead
       ? actorAnchor("lemu")
-      : walkMarker
-        ? { kind: "tile" as const, sector, ...walkMarker }
+      : destination
+        ? { kind: "tile" as const, sector, ...destination }
         : art?.[CAST_AI_IDS.pup]
           ? { kind: "actor" as const, key: storyRoleKey("pup"), height: 0.65 }
           : marker,
-    walking:
-      guided && isWorldCentric && departed && !dismissed
+    walking: hall
+      ? "Report to the Mission Hall"
+      : guided && isWorldCentric && departed && !dismissed
         ? lead
           ? "Follow Lemu"
           : walkMarker
@@ -722,7 +728,7 @@ export const useStoryScene = (info: {
     target,
     // Holding the camera also disables building doors. Unguided speech gets only the close-up.
     cameraFocus:
-      departed && destination
+      (departed || hall) && destination
         ? { kind: "tile" as const, sector, ...destination }
         : guided && !dismissed && !walkMarker && !canPrepare
           ? isWorldCentric && scene?.plan.kind === "ambush"

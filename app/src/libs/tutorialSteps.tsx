@@ -70,7 +70,7 @@ export interface TutorialStepConfig {
   /** Figures the sector map shows while the player is on the step. */
   mapScene?: TutorialMapScene;
   /** A conversation that takes the place of a hosted page in World Centric. */
-  worldVisit?: { page: string; cast: readonly StoryRole[] };
+  worldVisit?: { page: string; cast: readonly StoryRole[]; says?: string };
   /**
    * The page whose scene takes the step's answer or reward, when its own controls do. The
    * lesson's button waits for a stuck player there, and shows at once on any other page.
@@ -548,6 +548,11 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "academy-accept-trials",
     chapter: "academy",
     title: "Your training continues",
+    worldVisit: {
+      page: "/academy",
+      cast: ["lemu"],
+      says: "Two short yelps… Why did he stop at two? While the scout follows his tracks, you have three trials. Learn a jutsu, win an arena bout, then take a field mission. Let’s start at the Training Grounds.",
+    },
     description:
       "You’ve earned your first reward. Your logbook tracks the <b>Academy Trials</b> from here.",
     action: "Answer Lemu to start training.",
@@ -814,6 +819,11 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "mission-brief",
     chapter: "mission",
     title: "A real mission",
+    worldVisit: {
+      page: "/academy",
+      cast: ["lemu"],
+      says: "The scout heard those same two yelps on the eastern ridge. The pup’s cornered, and the masked hunter is closing in. This is your last trial. Get between them.",
+    },
     wayLead: "A scout just ran into the <b>academy</b>. Someone has seen the pup!",
     description: "The scout found the pup. Take the mission and we’ll go after him.",
     action: "Accept the mission in the Academy Trials.",
@@ -979,7 +989,11 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "bond-return-pup",
     chapter: "bond",
     title: "Home at last",
-    worldVisit: { page: "/pets", cast: ["pup"] },
+    worldVisit: {
+      page: "/pets",
+      cast: ["pup"],
+      says: `I know that tag. ${BONDKEEPER_SIGNAL.description} You understood him! Come here, little one.`,
+    },
     speaker: bondkeeperElder,
     description:
       "I know that tag. Come here, little one. Let’s see whether you remember my whistle.",

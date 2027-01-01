@@ -240,6 +240,28 @@ describe("coach card skip control", () => {
   });
 });
 
+it("offers the marked action on demand and surfaces a missed input immediately", () => {
+  const props = {
+    compact: "combat" as const,
+    title: "Pick your target",
+    action: "Tap your opponent.",
+    lead: "Aim at the highlighted hex.",
+    worldCue: "marker" as const,
+  };
+  const view = render(<CoachCard {...props} />);
+  const button = () => view.getByRole("button", { name: /Tutorial help and options/ });
+  expect(view.queryByText(props.title)).toBeNull();
+  expect(button().querySelector(".sr-only")?.textContent).toBe(props.action);
+  fireEvent.click(button());
+  expect(view.getByText(props.lead)).toBeTruthy();
+  fireEvent.click(button());
+  view.rerender(<CoachCard {...props} nudge={{ key: 1, text: "Too far away." }} />);
+  expect(button().textContent).toContain("Too far away.");
+  view.rerender(<CoachCard {...props} worldCue="hint" />);
+  expect(button().querySelector(".sr-only")).toBeNull();
+  expect(button().textContent).toContain(props.action);
+});
+
 it("keeps the active move in view while help reveals costs and tutorial options", () => {
   const onDismiss = vi.fn();
   const view = render(

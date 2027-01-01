@@ -18,6 +18,7 @@ import { cn } from "@/libs/shadui";
 export const CoachCard = ({
   title,
   compact,
+  worldCue,
   eyebrow,
   progress,
   action,
@@ -37,6 +38,7 @@ export const CoachCard = ({
   title: string;
   /** Keep chapter details and exit controls in reach without covering the world. */
   compact?: "world" | "combat";
+  worldCue?: "marker" | "hint";
   eyebrow?: string;
   progress?: { position: number; total: number };
   /** The call to action, in the amber callout. */
@@ -71,7 +73,7 @@ export const CoachCard = ({
   startFolded?: boolean;
 }) => {
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const condensed = compact && !!progress && !!action;
+  const condensed = compact && (!!worldCue || (!!progress && !!action));
   const showDetails = !condensed || detailsOpen;
   // A highlighted combat action needs only its prompt. Help reveals the
   // explanation, and a missed input immediately brings the guidance back.
@@ -80,7 +82,8 @@ export const CoachCard = ({
   const leadRef = useRef<HTMLDivElement>(null);
   const [foldedKey, setFoldedKey] = useState<string | null>(null);
   // Only a card whose callout keeps the instruction in view may fold its text.
-  const canFold = foldKey !== undefined && !!action && !!lead;
+  const canFold =
+    (!worldCue || detailsOpen) && foldKey !== undefined && !!action && !!lead;
   // The lesson whose lead the player unfolded again.
   const [openedKey, setOpenedKey] = useState<string | null>(null);
   const isFolded =
@@ -97,6 +100,26 @@ export const CoachCard = ({
     document.addEventListener("pointerdown", fold, true);
     return () => document.removeEventListener("pointerdown", fold, true);
   }, [canFold, foldKey, isFolded]);
+  if (worldCue && !detailsOpen && !isBusy && !errorMessage) {
+    const hint = nudge?.text ?? (worldCue === "hint" ? action : undefined);
+    return (
+      <button
+        type="button"
+        data-world-lesson
+        aria-label={`Tutorial help and options: ${hint || action || title}`}
+        aria-expanded={false}
+        onClick={() => setDetailsOpen(true)}
+        className={cn(
+          "world-glass flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full hover:brightness-125 focus-visible:outline-2 focus-visible:outline-amber-300",
+          hint &&
+            "max-w-[min(24rem,75vw)] rounded-xl px-3 py-2 text-left text-sm font-medium",
+        )}
+      >
+        <CircleHelp className="size-6 shrink-0" aria-hidden="true" />
+        <span className={hint ? undefined : "sr-only"}>{hint || action || title}</span>
+      </button>
+    );
+  }
   // Named in words rather than a close cross, which under the dock's own collapse control
   // would read as "hide this card" and end the guidance by mistake. It sits at the end of
   // the progress bar, away from the step's own controls, and in the header without one.
@@ -155,7 +178,7 @@ export const CoachCard = ({
               aria-label="Tutorial help and options"
               aria-expanded={detailsOpen}
               onClick={() => setDetailsOpen(!detailsOpen)}
-              className="-my-2 flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-medium text-amber-100 hover:bg-white/10"
+              className="text-primary hover:bg-muted -my-2 flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-medium dark:text-amber-100 dark:hover:bg-white/10"
             >
               <CircleHelp className="size-5" aria-hidden="true" />
               {detailsOpen ? "Less" : "Help"}

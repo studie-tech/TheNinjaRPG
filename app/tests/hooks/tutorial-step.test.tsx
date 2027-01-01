@@ -604,6 +604,33 @@ describe("useTutorialStep on the way to a step's page", () => {
     return { currentStep, stepNumber, arrivedStep, waySector };
   };
 
+  it.each(["academy-accept-trials", "mission-brief"])(
+    "stages %s with Lemu only in the live Academy visit",
+    (id) => {
+      const page = at(id, "/academy").currentStep;
+      expect(page?.mapScene).toBeUndefined();
+      expect(page?.elementIds).toContain("tutorial-dialog-options");
+      vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+      expect(at(id, "/village").currentStep?.mapScene).toBeUndefined();
+      expect(at(id, "/academy").currentStep).toMatchObject({
+        objectiveId: page?.objectiveId,
+        advanceOn: "questDialog",
+        mapScene: { cast: ["lemu"], offers: "answer", says: expect.any(String) },
+      });
+    },
+  );
+
+  it("teaches closing the hosted page to reach the sector", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of ["mission-open-travel", "exam-walk"]) {
+      expect(at(id, "/academy").currentStep).toMatchObject({
+        elementIds: ["tutorial-return-to-sector"],
+        requiresGameMenu: false,
+      });
+    }
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("stages the sanctuary conversations around the companion picker only in World Centric", () => {
     place.sector = TUTORIAL_WAKE_SECTOR;
     expect(at("bond-return-pup", "/pets").currentStep?.mapScene).toBeUndefined();
@@ -619,7 +646,7 @@ describe("useTutorialStep on the way to a step's page", () => {
     const handoff = at("bond-return-pup", "/pets").currentStep;
     expect(handoff?.mapScene).toBeUndefined();
     expect(handoff?.advanceOn).toBeUndefined();
-    expect(handoff?.elementIds).toEqual(["tutorial-travel"]);
+    expect(handoff?.elementIds).toEqual(["tutorial-return-to-sector"]);
     const trip = at("bond-return-pup", "/travel");
     expect(trip.waySector).toBe(TUTORIAL_WAKE_SECTOR);
     expect(trip.currentStep?.wayHref).toBe(`/travel?sector=${TUTORIAL_WAKE_SECTOR}`);

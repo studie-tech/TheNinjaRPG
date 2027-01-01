@@ -319,6 +319,18 @@ export const useTutorialStep = () => {
           ...(way && getWayStep(staticStep, way)),
           mapScene: onMap,
         };
+      // Every hosted page has a direct route back to the map, even with custom dock pins.
+      if (
+        isWorldCentric &&
+        pathname !== "/travel" &&
+        (way?.href === "/travel" || staticStep.arrivesAt === "/travel")
+      )
+        return {
+          ...(way ? getWayStep(staticStep, way) : staticStep),
+          action: "Close this page to return to the map.",
+          elementIds: ["tutorial-return-to-sector"],
+          requiresGameMenu: false,
+        };
       if (way) return getWayStep(staticStep, way);
       if (isWorldCentric && staticStep.worldVisit?.page === pathname)
         return {
@@ -326,7 +338,7 @@ export const useTutorialStep = () => {
           mapScene: {
             cast: staticStep.worldVisit.cast,
             offers: "answer",
-            says: { from: "lesson" },
+            says: staticStep.worldVisit.says ?? { from: "lesson" },
           },
         } satisfies TutorialStepConfig;
       if (isWorldCentric && staticStep.elementIds?.includes("tutorial-village"))

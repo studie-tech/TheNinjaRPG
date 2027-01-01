@@ -46,6 +46,7 @@ import {
   TUTORIAL_WAKE_SECTOR,
 } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import * as LayoutContext from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
@@ -1188,6 +1189,8 @@ describe("fight placement", () => {
       );
       view.unmount();
     };
+    // A compact rail fits even when the full lesson would cover the last action.
+    await expectWidth(new DOMRect(100, 92, 350, 250), "287px");
     // Only 179px stand beside the field; the screen's foot has room for the strip...
     await expectWidth(new DOMRect(210, 92, 348, 250), "737px");
     // ...which a taller fight does not leave, so the dock keeps its own width.
@@ -3552,6 +3555,26 @@ describe("quest steps", () => {
     expect(folded()).toBe(false);
     await act(async () => dialog.remove());
     expect(folded()).toBe(true);
+  });
+
+  it("leaves the walk to the captain to the player in World Centric", () => {
+    const layout = vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    try {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-report");
+      const view = show(index, {
+        ...stepQuest(index, {
+          task: "move_to_location",
+          sector: 1335,
+          longitude: 5,
+          latitude: 6,
+        }),
+        sector: TUTORIAL_WAKE_SECTOR,
+      });
+      fireEvent.click(view.getByRole("button", { name: "Travel home" }));
+      expect(state.push).toHaveBeenCalledWith("/travel?sector=1335");
+    } finally {
+      layout.mockRestore();
+    }
   });
 
   it("offers the trip home at once as the lesson's marked action", () => {

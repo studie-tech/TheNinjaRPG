@@ -464,6 +464,34 @@ it("keeps the proctor through a free choice and cancels taps when the conversati
   expect(getDefaultStore().get(spokenStepAtom)).toBeNull();
 });
 
+it("guides the last walk to the village hall and clears the marker on arrival", () => {
+  const marker = { x: 16, y: 12 };
+  const id = "exam-report";
+  const { result, rerender } = renderHook(
+    (atReport: boolean) =>
+      useStoryScene({
+        ...atWake,
+        step: TUTORIAL_STEPS.find((step) => step.id === id),
+        trials: {
+          key: "home",
+          id,
+          report: { id: GENIN_QUEST_OBJECTIVES.report[0], marker },
+        },
+        isWorldCentric: true,
+        atReport,
+      }),
+    { initialProps: false },
+  );
+  expect(result.current.waypoint).toEqual({
+    kind: "tile",
+    sector: wake.sector,
+    ...marker,
+  });
+  expect(result.current.walking).toBe("Report to the Mission Hall");
+  rerender(true);
+  expect(result.current.walking).toBeUndefined();
+});
+
 it("projects only the guided officer, then reuses the village resident for the same claim", async () => {
   const report = { id: GENIN_QUEST_OBJECTIVES.report[0], marker: { x: 16, y: 12 } };
   const home = sectorMap(26, 26, undefined, {

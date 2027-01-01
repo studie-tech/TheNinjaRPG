@@ -1251,7 +1251,8 @@ const PlayerTutorialAssistant: React.FC<
     if (sector === undefined || longitude === undefined || latitude === undefined)
       return;
     // Approaching a local objective is a playable part of the lesson.
-    if (isWorldCentric && sector === userData?.sector) return;
+    if (isWorldCentric)
+      return sector === userData?.sector ? undefined : getTravelHref({ sector });
     return getTravelHref({ sector, longitude, latitude });
   })();
   const autoTravelHref = currentTutorialStep?.autoTravelLabel
@@ -1334,6 +1335,7 @@ const PlayerTutorialAssistant: React.FC<
             eyebrow={chapterEyebrow}
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
+            worldCue={isWorldCentric ? "hint" : undefined}
             action={getGameMenuAction(sidebarBreakpoint)}
             onAction={() => showTarget(getUsableHighlightElement(GAME_MENU_BUTTON_ID))}
             isBusy={isDisablingTutorial}
@@ -1796,6 +1798,27 @@ const PlayerTutorialAssistant: React.FC<
 
   const hasFooter = (isShortcutShown && hasShortcut) || isHighlightNext || isSkipShown;
 
+  // Keep the live spotlight mounted. Never fold away a required choice or recovery action.
+  const pointed =
+    highlight?.stepId === currentTutorialStep.id &&
+    !highlight.isRevealed &&
+    !getHighlightScrollDirection(highlight, window.innerHeight);
+  const worldCue =
+    isWorldCentric &&
+    !isQuestOverlay &&
+    !isHospitalized &&
+    !hasFooter &&
+    !currentTutorialStep.questsTab &&
+    !currentTutorialStep.showNextButton &&
+    !currentTutorialStep.screen &&
+    !reopensVillageChooser
+      ? worldLessonCue(
+          currentTutorialStep,
+          pointed ? highlight.elementId : undefined,
+          isModalDialogOpen,
+        )
+      : undefined;
+
   const handIn =
     postTutorialQuest &&
     isQuestComplete(postTutorialQuest.userQuest.quest, postTutorialQuest.tracker)
@@ -1882,6 +1905,7 @@ const PlayerTutorialAssistant: React.FC<
           eyebrow={isQuestOverlay ? "Active quest" : chapterEyebrow}
           progress={isQuestOverlay ? undefined : chapterProgress}
           stepId={currentTutorialStep.id}
+          worldCue={worldCue}
           isCombat={
             pathname === "/combat" &&
             !!currentTutorialStep.elementIds?.some((id) =>
@@ -2164,12 +2188,45 @@ const AssistantPortrait: React.FC<{ image: string }> = ({ image }) => (
   </div>
 );
 
+/** A single marked control speaks for itself. Keep quantities, choices and
+ * unaided combat advice readable without opening the whole lesson. */
+const worldLessonCue = (
+  step: TutorialStepConfig,
+  target: string | undefined,
+  inDialog: boolean,
+) => {
+  if (!target) {
+    if (inDialog) return "marker";
+    if (step.page === "/combat") return step.action ? "hint" : "marker";
+    if ((step.fadedPointers || step.autoTravelLabel) && step.action) return "hint";
+    return;
+  }
+  if (target === "tutorial-travel-sector") return;
+  if (
+    target === "tutorial-return-to-sector" ||
+    target === "tutorial-specialization-options" ||
+    target === "tutorial-stats-distribution" ||
+    target === "battle-ai-control"
+  )
+    return "hint";
+  if (step.wayHref || step.page === "/combat") return "marker";
+  if (
+    step.advanceOn === "petAdopt" ||
+    target === "tutorial-itemshop-confirmPurchase-proceed" ||
+    target === "tutorial-globe-target" ||
+    target === "tutorial-Global"
+  )
+    return "hint";
+  return "marker";
+};
+
 /**
  * The tutorial lesson inside the Activity dock: a header naming the chapter and
  * a progress bar, so a player always knows where they are in the trials, then
  * scrolling text above the call to action and the controls that answer it.
  */
 const AssistantDialog: React.FC<{
+  worldCue?: "marker" | "hint";
   title: string;
   eyebrow?: string;
   progress?: { position: number; total: number };
@@ -2209,6 +2266,7 @@ const AssistantDialog: React.FC<{
   eyebrow,
   progress,
   stepId,
+  worldCue,
   isCombat,
   action,
   onAction,
@@ -2270,6 +2328,8 @@ const AssistantDialog: React.FC<{
       className="pointer-events-auto"
     >
       <CoachCard
+        key={stepId}
+        worldCue={worldCue}
         compact={world ? (isCombat ? "combat" : "world") : undefined}
         title={title}
         eyebrow={eyebrow}
@@ -3702,7 +3762,7 @@ const getAssistantPanelRect = (): DOMRect | null => {
 
 /**
  * Sizes the dock for a fight so it covers neither the field nor the action tiles under it.
- * An inline timeline can narrow the dock to a side rail. Otherwise it can become a
+ * Where the full dock would cover the last action, use a side rail. Otherwise it can become a
  * strip along the foot, which the placement scrolls the fight clear of. A screen too short
  * for the strip keeps its own width, on the side the action tiles leave free.
  * Measured from the dock's fixed edge, so resizing it never changes the answer.
@@ -3731,9 +3791,7 @@ const fitActivityDockBesideField = (includeTimeline: boolean) => {
   const fitsStrip =
     fightHeight + ACTIVITY_DOCK_STRIP_HEIGHT_PX + 2 * ACTIVITY_DOCK_FIELD_GAP_PX <=
     window.innerHeight;
-  const isBeside =
-    room >=
-    (includeTimeline ? ACTIVITY_DOCK_RAIL_WIDTH_PX : ACTIVITY_DOCK_FULL_WIDTH_PX);
+  const isBeside = room >= ACTIVITY_DOCK_RAIL_WIDTH_PX;
   const width = isBeside
     ? Math.min(room, ACTIVITY_DOCK_FULL_WIDTH_PX)
     : Math.min(
