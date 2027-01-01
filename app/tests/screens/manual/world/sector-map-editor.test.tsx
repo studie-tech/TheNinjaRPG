@@ -97,6 +97,46 @@ it("cancels a move before leaving full window or dismissing the editor dialog", 
   expect(view.queryByText("Editor")).toBeNull();
 });
 
+it("can restore an older publication when archival is incomplete", async () => {
+  setupEditor();
+  const versions = ["DRAFT", "PUBLISHED", "PUBLISHED"].map((status, index) => ({
+    id: String(3 - index),
+    version: 3 - index,
+    status,
+    createdAt: new Date(),
+    normalizedJson: { ...sectorMap(3, 3), name: `Map ${3 - index}` },
+  }));
+  const mutate = vi.fn();
+  Object.assign(client.api.worldMap, {
+    listSectorMaps: { useQuery: () => ({ data: versions }) },
+    getSectorMapById: {
+      useQuery: ({ id }: { id: string }) => ({
+        data: versions.find((row) => row.id === id),
+      }),
+    },
+    saveSectorMap: { useMutation: () => ({ isPending: false, mutate }) },
+  });
+  const view = render(<SectorMapEditorScreen />);
+  await view.findByText("Live v2");
+  expect(view.getByText("Publish").hasAttribute("disabled")).toBe(true);
+  expect(view.getByText("Save draft").hasAttribute("disabled")).toBe(true);
+  fireEvent.click(view.getByText("History"));
+  expect(view.getAllByText("Live")).toHaveLength(1);
+  fireEvent.click(view.getByRole("button", { name: /^v1 Archived/ }));
+  await view.findByText("Archived v1");
+  expect(view.getByText("Save draft").hasAttribute("disabled")).toBe(false);
+  fireEvent.click(view.getByText("Publish"));
+  const dialog = await view.findByRole("dialog");
+  fireEvent.click(within(dialog).getByText("Publish"));
+  expect(mutate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      map: expect.objectContaining({ name: "Map 1" }),
+      latestVersion: 3,
+      publish: true,
+    }),
+  );
+});
+
 it.each(["confirmed", "uncertain"])(
   "retires claims for the published sector but preserves them on draft saves (%s)",
   async (outcome) => {

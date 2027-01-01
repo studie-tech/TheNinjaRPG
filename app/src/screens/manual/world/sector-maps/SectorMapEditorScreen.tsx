@@ -212,7 +212,7 @@ const pretty = (s: string) => s.replace(/[._-]/g, " ");
 function Workspace({
   sector,
   changeSector,
-  versions,
+  versions: revisions,
   open,
   initial,
   version,
@@ -273,8 +273,18 @@ function Workspace({
   const [moving, move] = useState<MoveTarget>();
   const [confirm, setConfirm] = useState<Confirmation>();
   const [error, setError] = useState("");
+  // History is newest first. Publication can commit before older rows are archived.
+  const live = revisions.find((row) => row.status === "PUBLISHED");
+  const versions = useMemo(
+    () =>
+      revisions.map((row) =>
+        row.status === "PUBLISHED" && row.version !== live?.version
+          ? { ...row, status: "ARCHIVED" as const }
+          : row,
+      ),
+    [revisions, live],
+  );
   const current = versions.find((row) => row.version === base.version);
-  const live = versions.find((row) => row.status === "PUBLISHED");
   const validation = useMemo(() => {
     const result = validateNormalizedSectorMap(map, registry);
     const problem =
