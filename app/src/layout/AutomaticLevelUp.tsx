@@ -2,7 +2,7 @@
 
 import { sendGTMEvent } from "@next/third-parties/google";
 import { GraduationCap } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
@@ -27,10 +27,11 @@ function ApplyLevels({ userId }: { userId: string }) {
   const { prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
   const utils = api.useUtils();
   const [attempt, setAttempt] = useState(0);
-  const reconcile = async () => {
+  const [isGranted, setIsGranted] = useState(false);
+  const reconcile = useCallback(async () => {
     await refreshUser();
     setAttempt((value) => value + 1);
-  };
+  }, [refreshUser]);
   const { mutate } = api.profile.levelUp.useMutation({
     meta: { handlesTransportError: true },
     onMutate: () => ({ userRevision: prepareUserUpdate() }),
@@ -54,13 +55,19 @@ function ApplyLevels({ userId }: { userId: string }) {
           sendGTMEvent({ event: "level_up", level, character: userId });
         }
       }
-      await Promise.all([
+      const [applied] = await Promise.all([
         updateUser(data.userPatch, {
           revision: context?.userRevision,
           achievementProgress: data.achievementProgress,
         }),
         utils.profile.getDashboard.invalidate(),
       ]);
+      // A refetch can fail with the old level still cached. Retry only the read
+      // while this level stays mounted, since the server confirmed the grant.
+      if (!applied) {
+        setIsGranted(true);
+        setAttempt((value) => value + 1);
+      }
     },
   });
   useEffect(() => {
@@ -85,9 +92,12 @@ function ApplyLevels({ userId }: { userId: string }) {
         toast.dismiss(id);
       };
     }
-    const timer = setTimeout(() => mutate(), delay);
+    const timer = setTimeout(() => {
+      if (isGranted) void reconcile();
+      else mutate();
+    }, delay);
     return () => clearTimeout(timer);
-  }, [mutate, attempt]);
+  }, [mutate, attempt, isGranted, reconcile]);
   return null;
 }
 

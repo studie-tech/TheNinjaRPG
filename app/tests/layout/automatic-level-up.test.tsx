@@ -109,3 +109,45 @@ it.each(["Retry", "reconnect"])(
     expect(mutate).toHaveBeenCalledTimes(4);
   },
 );
+
+it("retries only the profile read when a confirmed grant leaves the cached level unchanged", async () => {
+  installBrowserGlobals();
+  vi.useFakeTimers();
+  const data = {
+    userId: "ninja",
+    level: 1,
+    rank: "STUDENT",
+    experience: calcLevelRequirements(1),
+    status: "AWAKE",
+  };
+  const refreshUser = vi.fn(async () => false);
+  const updateUser = vi.fn(async () => false);
+  mockUserContextValue(() => ({
+    data,
+    userId: data.userId,
+    isSignedIn: true,
+    refreshUser,
+    updateUser,
+  }));
+  const mutate = vi.fn();
+  const useMutation = vi.fn(
+    (_options: { onSuccess: (result: { success: boolean }) => Promise<void> }) => ({
+      mutate,
+    }),
+  );
+  Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({ profile: { getDashboard: { invalidate: async () => {} } } }),
+    profile: { levelUp: { useMutation } },
+  });
+  const view = render(<AutomaticLevelUp />);
+  act(() => vi.advanceTimersByTime(0));
+  await act(() => useMutation.mock.calls.at(-1)![0].onSuccess({ success: true }));
+  expect(updateUser).toHaveBeenCalledWith(undefined, expect.anything());
+  await act(async () => vi.advanceTimersByTime(800));
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  data.level = 2;
+  view.rerender(<AutomaticLevelUp />);
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  expect(mutate).toHaveBeenCalledTimes(1);
+});
