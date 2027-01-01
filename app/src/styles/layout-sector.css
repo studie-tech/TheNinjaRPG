@@ -501,10 +501,6 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
     --corner-room: calc(var(--sector-chat-space) + 0.5rem);
   }
 }
-/* An open lesson stands over the foot of the page; its end scrolls clear of it. */
-.sector-screen-frame[data-guided-tutorial] .sector-screen-dialog {
-  padding-bottom: calc(1rem + var(--activity-dock-space, 0px));
-}
 @media (max-width: 480px) {
   .sector-header {
     gap: 4px;
