@@ -1083,7 +1083,7 @@ describeWithDatabase("CAS combat settlement", () => {
       const db = await getTestDatabase();
       await db
         .update(userData)
-        .set({ regenAt: new Date(Date.now() - 120_000), regeneration: 3 })
+        .set({ regenAt: sql`NOW(3) - INTERVAL 120 SECOND`, regeneration: 3 })
         .where(eq(userData.userId, "loser"));
       await resetTables(raidParticipation, quest);
       await insertQuests([
@@ -1286,7 +1286,7 @@ describeWithDatabase("CAS combat settlement", () => {
       .update(userData)
       .set({
         regeneration: 3,
-        regenAt: new Date(Date.now() - 120_000),
+        regenAt: sql`NOW(3) - INTERVAL 120 SECOND`,
         curHealth: 5,
         curChakra: 6,
         curStamina: 7,
