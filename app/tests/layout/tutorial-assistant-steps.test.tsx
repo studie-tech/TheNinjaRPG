@@ -1529,6 +1529,32 @@ describe("dashboard farewell", () => {
 
 describe("mobile game menu", () => {
   const index = TUTORIAL_STEPS.findIndex((step) => step.requiresGameMenu);
+  it("points at a visible profile pin before asking a graduate to open Alerts", async () => {
+    const layout = vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    try {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-dashboard");
+      const view = show(
+        index,
+        { rank: "GENIN" },
+        "/travel",
+        <>
+          <Target id="tutorial-pin-/profile" />
+          <Target id="tutorial-gameBtn" box={new DOMRect(1000, 10, 44, 44)} />
+        </>,
+        null,
+      );
+      await waitFor(() =>
+        expect(
+          overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg")?.style
+            .transform,
+        ).toBe("translate(32px, 292px)"),
+      );
+      expect(view.queryByText("Open Alerts for shortcuts.")).toBeNull();
+    } finally {
+      layout.mockRestore();
+    }
+  });
+
   it("guides World Centric players through the Alerts bell", async () => {
     const view = show(
       index,
@@ -1538,7 +1564,7 @@ describe("mobile game menu", () => {
       null,
     );
     const region = await waitFor(() => lesson(view, TUTORIAL_STEPS[index]!.title));
-    expect(region.textContent).toContain("Tap the Alerts bell to open the game menu.");
+    expect(region.textContent).toContain("Open Alerts to assign XP.");
     // The lesson teaches the game's own menu button rather than offering one of its own.
     expect(view.queryByRole("button", { name: "Open menu" })).toBeNull();
     expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();

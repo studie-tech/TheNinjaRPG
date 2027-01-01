@@ -1148,10 +1148,12 @@ export const createChaseCamera = (
               ? lowSpeaker.height + range * 0.38
               : 1.65;
           const first = company ? 0 : lowSpeaker ? 0.56 : 0.26;
-          // Test both shoulders of a group so a clear view of the speaker alone
-          // cannot leave a guest inside a wall. Only probe when the shot changes.
+          // A portrait shot may have to back through a doorway to fit the cast.
+          // Try the far side of the group before accepting an obstructed view.
+          const turns = [first, -0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22];
+          if (company) turns.push(1.6, -1.6, 2, -2, 2.5, -2.5, Math.PI);
           let best = -1;
-          for (const turn of [first, -0.26, 0.6, -0.6, 0.92, -0.92, 1.22, -1.22]) {
+          for (const turn of turns) {
             const angle = yaw + turn;
             const right = probe.set(Math.cos(angle), 0, -Math.sin(angle));
             aim.copy(pivot).addScaledVector(right, offset);
@@ -1159,27 +1161,24 @@ export const createChaseCamera = (
               .setFromCylindricalCoords(range, angle, rise)
               .add(company ? aim : speaker);
             const clear = !cameraLimit || cameraLimit(pivot, chest, true) === 1;
-            const fits =
-              !company ||
-              !cameraLimit ||
-              (cameraLimit(
-                pivot,
-                shoulder.copy(pivot).addScaledVector(right, 1.5),
-                true,
-              ) === 1 &&
-                (company === 1 ||
-                  cameraLimit(
-                    pivot,
-                    shoulder.copy(pivot).addScaledVector(right, -1.5),
-                    true,
-                  ) === 1));
-            const score = clear ? (fits ? 2 : 1) : 0;
+            // Guests need standing room and an unobstructed line to the lens.
+            let score = clear ? 1 : 0;
+            if (clear && cameraLimit) {
+              for (let i = 0; i < company; i++) {
+                shoulder.copy(pivot).addScaledVector(right, i === 0 ? 1 : -1);
+                if (
+                  cameraLimit(pivot, shoulder, true) === 1 &&
+                  cameraLimit(shoulder, chest, true) === 1
+                )
+                  score++;
+              }
+            }
             if (score <= best) continue;
             best = score;
             groupYaw = angle;
             face.copy(aim);
             eye.copy(chest);
-            if (clear && fits) break;
+            if (!cameraLimit || score === company + 1) break;
           }
         }
       } else if (landmark && site?.closeUp) {

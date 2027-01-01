@@ -994,6 +994,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           fraction,
           entry.model.structures.cameraLimit(target, eye),
           entry.model.scenery.trunks.cameraLimit(target, eye, framingProp),
+          framingProp ? entry.model.scenery.sightLine(target, eye) : 1,
         );
     }
     return fraction;
@@ -1192,7 +1193,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             own,
             focus.foot,
             actors.records.values(),
-            entry?.model.scenery.sightLine(),
+            entry?.model.scenery.sightLine,
           );
         else if (lesson.kind === "actor")
           clearMapSightLine(game.controls, own, focus.foot, cameraLimit);
@@ -1228,7 +1229,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               own,
               position,
               actors.records.values(),
-              entry?.model.scenery.sightLine(),
+              entry?.model.scenery.sightLine,
             );
         }
         framedSign = undefined;

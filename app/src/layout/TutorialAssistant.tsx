@@ -178,10 +178,15 @@ const TUTORIAL_ASSISTANT_PANEL_ID = "tutorial-assistant-panel";
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
 const GAME_MENU_BUTTON_ID = "tutorial-gameBtn";
 /** What a lesson pointing into the closed game menu asks first. */
-const getGameMenuAction = (sidebarBreakpoint: number | null) =>
-  sidebarBreakpoint === null
-    ? "Tap the Alerts bell to open the game menu."
-    : "Tap the highlighted menu button.";
+const getGameMenuAction = (
+  sidebarBreakpoint: number | null,
+  step?: TutorialStepConfig,
+) => {
+  if (sidebarBreakpoint !== null) return "Tap the highlighted menu button.";
+  return step?.elementIds?.includes("tutorial-unassigned-stats")
+    ? "Open Alerts to assign XP."
+    : "Open Alerts for shortcuts.";
+};
 /** How far the hand reaches above or below the control it points at. */
 const POINTER_REACH_PX = 72;
 
@@ -465,7 +470,7 @@ const CollapsedLesson: React.FC<
     };
   }, [targetIds, requiresGameMenu, rightSideBarRef, rightSideBarOpen]);
   const action = isInGameMenu
-    ? getGameMenuAction(sidebarBreakpoint)
+    ? getGameMenuAction(sidebarBreakpoint, pointsAt)
     : ((isScenePlaying ? pointsAt?.sceneLead?.action : undefined) ??
       (target
         ? (pointsAt?.elementActions?.[target.id] ?? COLLAPSED_TARGET_ACTIONS[target.id])
@@ -1338,7 +1343,7 @@ const PlayerTutorialAssistant: React.FC<
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
             worldCue={isWorldCentric ? "hint" : undefined}
-            action={getGameMenuAction(sidebarBreakpoint)}
+            action={getGameMenuAction(sidebarBreakpoint, currentStep)}
             onAction={() => showTarget(getUsableHighlightElement(GAME_MENU_BUTTON_ID))}
             isBusy={isDisablingTutorial}
             errorMessage={disableTutorialError}
@@ -3437,8 +3442,39 @@ const usePlacedLesson = (
       level,
     ],
   );
+  // A visible dock shortcut is already the destination. Fall back to the menu
+  // when the player customizes their pins or the phone hides the slot.
+  const world = useActiveLayout() === "sector";
+  const pin =
+    world &&
+    pathname === "/travel" &&
+    currentStep?.requiresGameMenu &&
+    currentStep.wayHref
+      ? `tutorial-pin-${currentStep.wayHref}`
+      : undefined;
+  const [visiblePin, setVisiblePin] = useState<string>();
+  useEffect(() => {
+    if (!pin) return;
+    return trackLayout(() => {
+      const control = getUsableHighlightElement(pin);
+      setVisiblePin(control ? pin : undefined);
+      return control;
+    });
+  }, [pin]);
+  const placed = React.useMemo(
+    () =>
+      currentStep && pin && visiblePin === pin
+        ? {
+            ...currentStep,
+            requiresGameMenu: false,
+            elementIds: [pin],
+            action: "Tap the highlighted shortcut.",
+          }
+        : currentStep,
+    [currentStep, pin, visiblePin],
+  );
   return {
-    currentStep,
+    currentStep: placed,
     tripPhase,
     canBringBackPointers:
       !!savedStep?.fadedPointers && !needsPointers && pathname !== "/combat",

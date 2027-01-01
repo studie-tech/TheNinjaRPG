@@ -3,7 +3,7 @@
 import { getMutationKey } from "@trpc/react-query";
 import type { Grid } from "honeycomb-grid";
 import { useAtomValue, useSetAtom } from "jotai";
-import { LocateFixed, Swords, UserRound } from "lucide-react";
+import { DoorOpen, LocateFixed, Swords, UserRound } from "lucide-react";
 import type React from "react";
 import {
   useCallback,
@@ -14,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import { api } from "@/app/_trpc/client";
@@ -3466,9 +3467,46 @@ const Sector = (props: SectorProps) => {
       ? nextTrailSector(sector, currentStep.relatedValue)
       : undefined;
   const nextSector = trail?.sector;
-  const walking = trail ? currentStep?.trail : storyScene.walking;
+  // Use the same access checks and coordinates as a normal door. A missing
+  // service leaves the lesson's Village shortcut and its recovery controls intact.
+  const door: VillageStructure | undefined =
+    guidedSector &&
+    props.isActive &&
+    !hasForegroundDialog &&
+    travel.isReady &&
+    currentStep?.buildingRoute &&
+    userData?.status === "AWAKE" &&
+    userData.sector === sector
+      ? entrances.find((s) => s.hasPage && s.route === currentStep.buildingRoute)
+      : undefined;
+  // Position changes bypass React. Subscribe only to entering and leaving the
+  // marked doorway, including services sharing the same entrance.
+  const atDoor = useSyncExternalStore(
+    buildingSelection.subscribe,
+    () => {
+      if (!door) return false;
+      const nearby = buildingSelection.get().nearby;
+      return (
+        !!nearby &&
+        entrances.some(
+          (entry) =>
+            entry.id === nearby &&
+            entry.longitude === door.longitude &&
+            entry.latitude === door.latitude,
+        )
+      );
+    },
+    () => false,
+  );
+  const nearbyDoor = atDoor ? door : undefined;
+  const walking = door
+    ? `${nearbyDoor ? "Enter" : "Find"} ${door.name}`
+    : trail
+      ? currentStep?.trail
+      : storyScene.walking;
   // Aim across the border so the marker stays ahead until the actual crossing.
   const trailMarker = useMemo((): MapAnchor | undefined => {
+    if (door) return { kind: "tile", sector, x: door.longitude, y: door.latitude };
     if (!trail || !sectorMap) return;
     const map = stream.read().find((s) => s.sector === trail.sector)?.map ?? sectorMap;
     const along = Math.floor(
@@ -3476,7 +3514,7 @@ const Sector = (props: SectorProps) => {
     );
     const point = sectorMapEdgeCell(map, trail.entry, along);
     return { kind: "tile", sector: trail.sector, ...point };
-  }, [sectorMap, stream, trail?.sector, trail?.entry]);
+  }, [sectorMap, stream, trail?.sector, trail?.entry, sector, door]);
   const waypoint = trailMarker ?? storyScene.waypoint;
   const walkArea = useMemo<TravelSnapshot["walkArea"]>(() => {
     if (!guidedSector) return;
@@ -3775,7 +3813,7 @@ const Sector = (props: SectorProps) => {
     (user) => travelActorKey(user) === actionActorKey,
   );
   // A building's card would cover what a story scene or a lesson's target shows on the map.
-  const isMapHeldByScene =
+  const isMapHeldByScene: boolean =
     !!npcDialog?.speaker ||
     !!cameraFocus ||
     openSectorZoomedIn ||
@@ -3798,8 +3836,9 @@ const Sector = (props: SectorProps) => {
           hidden={travel.error}
           id="tutorial-travel-sector"
           data-mission-scene={storyScene.showingChase ? "" : undefined}
+          data-guided-door={door?.route}
           data-guided-walk={
-            walking ??
+            (door ? undefined : walking) ??
             (hasMinimap &&
             currentStep?.advanceOn === "sectorWalk" &&
             !travel.isReady &&
@@ -3931,10 +3970,19 @@ const Sector = (props: SectorProps) => {
             type="button"
             data-map-hud="guide"
             className="world-glass absolute top-5 left-1/2 z-10 flex min-h-12 w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1 font-bold text-white"
-            title="Look toward the objective"
-            onClick={() => travel.scene.current?.recenter(true)}
+            title={nearbyDoor ? walking : "Look toward the objective"}
+            disabled={!!nearbyDoor && !!openingServiceId}
+            onClick={() =>
+              nearbyDoor
+                ? enterBuilding(nearbyDoor)
+                : travel.scene.current?.recenter(true)
+            }
           >
-            <LocateFixed size={18} className="text-amber-300" />
+            {nearbyDoor ? (
+              <DoorOpen size={18} className="text-amber-300" />
+            ) : (
+              <LocateFixed size={18} className="text-amber-300" />
+            )}
             <span aria-live="polite" aria-atomic="true">
               {walking}
               {warn && (

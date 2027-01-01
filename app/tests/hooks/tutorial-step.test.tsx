@@ -656,9 +656,13 @@ describe("useTutorialStep on the way to a step's page", () => {
     expect(at("bond-return-pup", "/pets").currentStep?.mapScene?.cast).toEqual([
       "elder",
       "pup",
+      "lemu",
     ]);
     expect(at("bond-adopt", "/pets").currentStep?.mapScene).toBeUndefined();
-    expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual(["lemu"]);
+    expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual([
+      "lemu",
+      "elder",
+    ]);
     expect(at("genin-debrief", "/travel").currentStep?.mapScene).toBeUndefined();
   });
 
@@ -674,15 +678,47 @@ describe("useTutorialStep on the way to a step's page", () => {
     expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual(["lemu"]);
   });
 
-  it("guides World Centric players to the dock at home and on Wake Island", () => {
+  it("marks local doors in the world and keeps a directory fallback without opening them", () => {
+    expect(
+      at("academy-building", "/travel").currentStep?.buildingRoute,
+    ).toBeUndefined();
     vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
-    for (const id of ["academy-building", "bond-open-village"]) {
+    for (const [id, route] of [
+      ["academy-building", "/academy"],
+      ["tools-training-building", "/traininggrounds"],
+      ["tools-itemshop-building", "/itemshop"],
+      ["arena-building", "/battlearena"],
+      ["tools-ramen", "/ramenshop"],
+      ["mission-brief", "/academy"],
+    ] as const) {
+      expect(at(id, "/profile").currentStep?.elementIds).toEqual([
+        "tutorial-return-to-sector",
+      ]);
       expect(at(id, "/travel").currentStep).toMatchObject({
-        action: "Tap Village on the bottom bar.",
+        buildingRoute: route,
         requiresGameMenu: false,
         elementIds: ["tutorial-village"],
+        wayHref: "/village",
       });
+      expect(at(id, "/village").currentStep?.elementIds).toContain(
+        `tutorial-${route.slice(1)}`,
+      );
     }
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps the rescue party from shore to the sanctuary, even on a saved village step", () => {
+    place.sector = TUTORIAL_WAKE_SECTOR;
+    expect(at("bond-open-village", "/travel").currentStep?.arrivesAt).toBe("/village");
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const shore = at("bond-open-village", "/travel");
+    expect(shore.currentStep).toMatchObject({
+      companions: ["lemu", "pup"],
+      buildingRoute: "/pets",
+    });
+    const visit = at("bond-open-village", "/pets");
+    expect(visit.arrivedStep).toBe(shore.stepNumber + 1);
+    expect(visit.currentStep?.mapScene?.cast[0]).toBe("elder");
   });
 
   it("points at the next control and keeps the lesson's own words for its page", () => {

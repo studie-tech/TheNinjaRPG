@@ -40,6 +40,7 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
 import {
   getTutorialWay,
+  isAwayFromSanctuary,
   type TutorialWay,
   WORLD_VILLAGE_ACTION,
 } from "@/libs/tutorialWay";
@@ -98,15 +99,16 @@ export const useTutorialStep = () => {
   const savedStepNumber = userData?.tutorialStep || 0;
   // A step that ends where its control leads is behind the player as soon as they are
   // there, whichever way they came; saving that follows.
+  const playable = (index: number) =>
+    isWorldCentric && isTutorialActive(userData)
+      ? playableLesson(TUTORIAL_STEPS, index)
+      : index;
+  const active = playable(savedStepNumber);
   const hasArrived =
     isTutorialActive(userData) &&
-    !!TUTORIAL_STEPS[savedStepNumber]?.arrivesAt &&
-    TUTORIAL_STEPS[savedStepNumber]?.arrivesAt === pathname;
-  const reached = hasArrived ? savedStepNumber + 1 : savedStepNumber;
-  const stepNumber =
-    isWorldCentric && isTutorialActive(userData)
-      ? playableLesson(TUTORIAL_STEPS, reached)
-      : reached;
+    !!TUTORIAL_STEPS[active]?.arrivesAt &&
+    TUTORIAL_STEPS[active]?.arrivesAt === pathname;
+  const stepNumber = hasArrived ? playable(active + 1) : active;
   // A switched-off tutorial has no current step. Callers use `currentStep` to
   // pin UI (hide training sections, pin shop rows, force quest tabs), so a
   // player who stopped the tutorial mid-way must not keep that UI forever.
@@ -319,15 +321,24 @@ export const useTutorialStep = () => {
           ...(way && getWayStep(staticStep, way)),
           mapScene: onMap,
         };
+      // Only a local village route can point to a physical entrance. Keep the
+      // directory link usable on maps without a published, accessible door.
+      const buildingRoute =
+        isWorldCentric && way?.href === "/village"
+          ? (staticStep.arrivesAt ?? getTutorialStepPath(staticStep.page))
+          : undefined;
+      if (buildingRoute && way && pathname === "/travel")
+        return { ...getWayStep(staticStep, way), buildingRoute };
       // Every hosted page has a direct route back to the map, even with custom dock pins.
       if (
         isWorldCentric &&
         pathname !== "/travel" &&
-        (way?.href === "/travel" || staticStep.arrivesAt === "/travel")
+        (buildingRoute || way?.href === "/travel" || staticStep.arrivesAt === "/travel")
       )
         return {
           ...(way ? getWayStep(staticStep, way) : staticStep),
           action: "Close this page to return to the map.",
+          wayHref: "/travel",
           elementIds: ["tutorial-return-to-sector"],
           requiresGameMenu: false,
         };
@@ -347,7 +358,11 @@ export const useTutorialStep = () => {
         return {
           ...staticStep,
           mapScene: {
-            cast: staticStep.worldVisit.cast,
+            // The instructor can debrief a returning player away from Wake.
+            // Supporting residents stay at their own building.
+            cast: isAwayFromSanctuary(staticStep.worldVisit.page, sector)
+              ? staticStep.worldVisit.cast.slice(0, 1)
+              : staticStep.worldVisit.cast,
             offers: "answer",
             says: staticStep.worldVisit.says ?? { from: "lesson" },
           },
@@ -441,6 +456,7 @@ export const useTutorialStep = () => {
   }, [
     staticStep,
     isWorldCentric,
+    sector,
     way,
     pathname,
     inBattle,
@@ -645,6 +661,7 @@ const getWayStep = (
   id: step.id,
   chapter: step.chapter,
   title: step.title,
+  companions: step.companions,
   description: step.wayLead ?? way.lead,
   action: way.action,
   elementIds: way.elementIds,

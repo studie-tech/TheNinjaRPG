@@ -217,7 +217,7 @@ export const instanceWorldScenery = async (
     return {
       container,
       lanterns: lights.lamps,
-      sightLine: () => modelSightLine(instances),
+      sightLine: modelSightLine(instances),
       trunks,
       dispose,
       /** Prepare separate colour and shadow instance buffers before either pass uploads them. */

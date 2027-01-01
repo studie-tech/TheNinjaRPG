@@ -557,6 +557,40 @@ it("keeps heads and feet of a speaking pair above the replies without probing ev
   chase.dispose();
 });
 
+it("frames the whole party from across a narrow entrance when a post hides a guest", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 390 },
+    clientHeight: { value: 844 },
+  });
+  const chase = createChaseCamera(canvas, 0, vi.fn(), (from, eye, framed) => {
+    // The central subject is clear. A guest is hidden on the listener's side.
+    return framed && from.x !== 0 && eye.z > 0 ? 0 : 1;
+  });
+  const speaker = new Vector3();
+  chase.follow(
+    new Vector3(0, 0, 4),
+    100,
+    undefined,
+    true,
+    0,
+    0,
+    speaker,
+    undefined,
+    undefined,
+    undefined,
+    2,
+  );
+  expect(chase.camera.position.z).toBeLessThan(0);
+  const yaw = chase.speakerFacing(0, 0, 0);
+  for (const side of [-1, 0, 1]) {
+    const foot = new Vector3(side * Math.cos(yaw), 0, -side * Math.sin(yaw));
+    expect(Math.abs(foot.clone().project(chase.camera).x)).toBeLessThan(0.95);
+    expect(foot.project(chase.camera).y).toBeGreaterThan(-0.55);
+  }
+  chase.dispose();
+});
+
 it("keeps a distant speaker visible beyond a wall without retesting a still conversation", () => {
   const obstacle = wallObstacles({
     panel: [{ x: 0, z: 1.5, y: 0, angle: 0, span: 16, scaleY: 2 }],

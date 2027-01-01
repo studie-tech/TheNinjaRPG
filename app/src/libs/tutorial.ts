@@ -69,10 +69,18 @@ export const tutorialTravelDestination = (
 /** In the live world, teach at the next playable action. Keep the saved indices
  * stable for returning players and for the Management layout's guided tour. */
 export const playableLesson = (
-  steps: readonly { showNextButton?: boolean; advanceOn?: TutorialTrigger }[],
+  steps: readonly {
+    showNextButton?: boolean;
+    advanceOn?: TutorialTrigger;
+    managementOnly?: boolean;
+  }[],
   index: number,
 ) => {
-  while (steps[index]?.showNextButton && !steps[index]?.advanceOn && steps[index + 1])
+  while (
+    steps[index + 1] &&
+    (steps[index]?.managementOnly ||
+      (steps[index]?.showNextButton && !steps[index]?.advanceOn))
+  )
     index++;
   return index;
 };

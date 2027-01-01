@@ -145,7 +145,7 @@ describe("Silent Blade physical camp", () => {
       .mockImplementation(async () => ({
         container: new Group(),
         lanterns: [],
-        sightLine: () => () => 1,
+        sightLine: () => 1,
         trunks: createTreeTrunks(new Vector3()),
         updateCulling: vi.fn(),
         dispose: vi.fn(),
@@ -188,7 +188,7 @@ describe("Silent Blade physical camp", () => {
     const sceneryLoads = vi.spyOn(scenery, "createWorldScenery").mockResolvedValue({
       container: new Group(),
       lanterns: [],
-      sightLine: () => () => 1,
+      sightLine: () => 1,
       trunks: createTreeTrunks(new Vector3()),
       updateCulling: vi.fn(),
       dispose: clearScenery,

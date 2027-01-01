@@ -192,7 +192,7 @@ const fixture = () => {
   vi.spyOn(scenery, "instanceWorldScenery").mockImplementation(async () => ({
     container: new Group(),
     lanterns: [],
-    sightLine: () => () => 1,
+    sightLine: () => 1,
     trunks: createTreeTrunks(new Vector3()),
     updateCulling() {},
     dispose() {},

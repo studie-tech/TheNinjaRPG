@@ -159,7 +159,13 @@ export const useStoryScene = (info: {
       ? mapScene.cast.join()
       : kind;
   const seenAmbush = useRef<string>(undefined);
-  const companions = info.isWorldCentric ? step?.companions : undefined;
+  const companions =
+    info.isWorldCentric && guided
+      ? (step?.companions ??
+        (step?.chapter === "academy" || step?.chapter === "tools"
+          ? INSTRUCTOR
+          : undefined))
+      : undefined;
   const { data: art, isPending } = api.travel.getStoryCast.useQuery(undefined, {
     enabled: !!kind || !!companions?.includes("pup"),
     staleTime: Number.POSITIVE_INFINITY,
@@ -563,7 +569,7 @@ export const useStoryScene = (info: {
   }, [scene, lead, departed, sector]);
   const stationary = useMemo(() => {
     const actors =
-      scene?.plan.kind === "meeting"
+      scene?.plan.kind === "meeting" && !captain
         ? storySceneActors(scene.plan, 0, art ?? {}, sector, {
             ...(canAttack && foe ? { [foe]: "HOSTILE" as const } : {}),
             ...(speaker && (canTalk || walkMarker)
@@ -571,8 +577,21 @@ export const useStoryScene = (info: {
               : {}),
           })
         : undefined;
-    return officer?.actor ? [...(actors ?? []), officer.actor] : actors;
-  }, [scene, art, sector, canAttack, foe, speaker, canTalk, walkMarker, officer]);
+    // At a staffed hall the resident delivers the line. Never add a second
+    // instructor from the fallback meeting when the captain is already here.
+    return officer?.actor ? [...(actors ?? []), officer.actor] : captain ? [] : actors;
+  }, [
+    scene,
+    art,
+    sector,
+    canAttack,
+    foe,
+    speaker,
+    canTalk,
+    walkMarker,
+    officer,
+    captain,
+  ]);
   const party = map?.sector === sector ? companions : undefined;
   const merged = useRef<{
     party: typeof party;
@@ -637,6 +656,9 @@ export const useStoryScene = (info: {
           );
       });
     }
+    // A snapshot can arrive before the first player position. Retry the party
+    // on the next frame instead of caching an empty formation.
+    if (party?.length && !at) return result;
     merged.current = { users, key, art, party, sector, result };
     if (castChanged) infoRef.current.onCastChange();
     return merged.current.result;
@@ -781,6 +803,9 @@ export const useStoryScene = (info: {
     smoke: scene?.plan.kind === "ambush" && !scene.missedChase ? smoke : 0,
   };
 };
+
+/** Lemu stays with the student between the Academy and the field assignment. */
+const INSTRUCTOR = ["lemu"] as const;
 
 /** What the scene asks of the rendered map. */
 type StoryScenery = Pick<

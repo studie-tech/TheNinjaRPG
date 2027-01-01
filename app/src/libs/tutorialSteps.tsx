@@ -71,6 +71,10 @@ export interface TutorialStepConfig {
   mapScene?: TutorialMapScene;
   /** Travel on foot to this lesson's destination in World Centric mode. */
   trail?: string;
+  /** A menu-only lesson with a direct route through the live world. */
+  managementOnly?: boolean;
+  /** Local service to mark on the live map, with the directory as a fallback. */
+  buildingRoute?: string;
   /** Companions walk behind the player until the next lesson takes over. */
   companions?: readonly StoryRole[];
   /** A conversation that takes the place of a hosted page in World Centric. */
@@ -821,6 +825,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   // Chapter 4: The Missing Pup
   {
     id: "mission-brief",
+    companions: ["lemu"],
     chapter: "mission",
     title: "A real mission",
     worldVisit: {
@@ -974,6 +979,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "bond-open-village",
+    managementOnly: true,
     companions: ["lemu", "pup"],
     chapter: "bond",
     title: "Wake Island",
@@ -999,11 +1005,12 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "bond-return-pup",
+    companions: ["lemu", "pup"],
     chapter: "bond",
     title: "Home at last",
     worldVisit: {
       page: "/pets",
-      cast: ["elder", "pup"],
+      cast: ["elder", "pup", "lemu"],
       says: `I know that tag. ${BONDKEEPER_SIGNAL.description} You understood him! Come here, little one.`,
     },
     speaker: bondkeeperElder,
@@ -1017,6 +1024,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "bond-adopt",
+    companions: ["lemu"],
     chapter: "bond",
     teaches: ["companions"],
     title: "Your first companion",
@@ -1064,9 +1072,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   // Chapter 6: Graduation
   {
     id: "genin-debrief",
+    companions: ["lemu"],
     chapter: "genin",
     title: "Graduation",
-    worldVisit: { page: "/pets", cast: ["lemu"] },
+    worldVisit: { page: "/pets", cast: ["lemu", "elder"] },
     description:
       "I asked you to get between them. You stayed until he was home. You’ve passed all three trials. Keep quiet about this sliver. I’ll take it to the archives myself.",
     action: "Answer me to complete the Academy Trials.",

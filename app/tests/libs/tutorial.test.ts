@@ -462,6 +462,7 @@ describe("TUTORIAL_STEPS", () => {
       ["tools-energy", "tools-train-stat"],
       ["tools-queue-check", "tools-train-jutsu"],
       ["tools-jutsu-check", "tools-claim-jutsu"],
+      ["bond-open-village", "bond-sanctuary-building"],
     ] as const) {
       expect(playableLesson(TUTORIAL_STEPS, index(from))).toBe(index(to));
       expect(playableLesson(TUTORIAL_STEPS, index(to))).toBe(index(to));

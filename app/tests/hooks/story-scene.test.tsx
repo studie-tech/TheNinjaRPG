@@ -120,11 +120,12 @@ it("keeps the elder speaking alongside the pup", async () => {
   expect(view.result.current.closeUp).toMatchObject({
     key: storyActorKey("elder"),
     silent: false,
-    company: [storyActorKey("pup")],
+    company: [storyActorKey("pup"), storyActorKey("lemu")],
   });
   expect(castOf(view).map((actor) => actor.username)).toEqual([
     "Bondkeeper elder",
     "Frightened pup",
+    "Lemu",
   ]);
 });
 
@@ -597,19 +598,14 @@ it("projects only the guided officer, then reuses the village resident for the s
     anchor: { kind: "actor", key: storyActorKey(role) },
   });
   expect(visit.result.current.lines[0]?.footer).toBeTruthy();
-  expect(castOf(visit).map((actor) => actor.userId)).toEqual([
-    storyPlacementId("lemu"),
-    placement,
-  ]);
+  expect(castOf(visit).map((actor) => actor.userId)).toEqual([placement]);
   expect(getDefaultStore().get(spokenStepAtom)).toEqual({
     stepId: id,
     words: "lesson",
   });
   guided = false;
   visit.rerender();
-  expect(castOf(visit).map((actor) => actor.userId)).toEqual([
-    storyPlacementId("lemu"),
-  ]);
+  expect(castOf(visit)).toEqual([]);
   expect(getDefaultStore().get(spokenStepAtom)).toBeNull();
   pass(4000);
   expect(visit.result.current.closeUp).toBeUndefined();

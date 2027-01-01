@@ -131,6 +131,7 @@ export function SectorDock({
         {option ? (
           <Link
             {...buildingLink(system?.href ?? option.href)}
+            id={isWheel ? undefined : `tutorial-pin-${system?.href ?? option.href}`}
             title={`${option.name} (${index + 1})`}
             aria-label={option.name}
             onClick={closeForSelection}
