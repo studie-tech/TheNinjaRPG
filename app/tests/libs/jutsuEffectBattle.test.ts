@@ -217,6 +217,7 @@ const promiseOf = (effect: ZodAllTags, target: AttackTarget) => {
   const isBare = !/round|battle|nothing|only/i.test(notes);
   return {
     notes,
+    isInstant: !!row?.flags.find(({ label }) => label === "Instant")?.isOn,
     now: isBare || isForever || /this round|at once/i.test(notes),
     later: isForever ? 9 : rounds ? Number(rounds) : /next/.test(notes) ? 1 : 0,
   };
@@ -344,12 +345,19 @@ describe("when an effect acts, as its notes say and as battles do it", () => {
         acted.push(reactionOf(battle) !== quietReaction(type, round));
         battle = passTurns(battle);
       }
-      const { notes, now, later } = promiseOf(tag, target);
+      const { notes, isInstant, now, later } = promiseOf(tag, target);
       const promised = [now, ...looks.map((round) => round <= later)];
       expect(
         { place, rounds, instant, notes, acts: acted },
         `${type}: ${notes}`,
       ).toEqual({ place, rounds, instant, notes, acts: promised });
+      expect({ place, rounds, instant, isInstant }).toEqual({
+        place,
+        rounds,
+        instant,
+        // This one acts within the cast, for hits that it does not have here.
+        isInstant: !!acted[0] || (type === "consume" && rounds === 0),
+      });
     }
   });
 });
@@ -603,6 +611,56 @@ const hitOf = (type: "damage" | "pierce", fields: Record<string, unknown> = {}) 
     rounds: 0,
     ...fields,
   } as never) as ZodAllTags;
+
+describe("what a bloodline does to a hit, as its settings say", () => {
+  const SIDES = {
+    "Bloodline boosted": ["increasedamagegiven", "attacker"],
+    "Bloodline resistance": ["decreasedamagetaken", "defender"],
+  } as const;
+  const damageOf = (hit: ZodAllTags, side?: keyof typeof SIDES) => {
+    const battle = makeBattle();
+    if (side) {
+      const [type, userId] = SIDES[side];
+      battle.usersEffects.push(
+        makeEffect(
+          type,
+          { power: 50, powerPerLevel: 0, calculation: "percentage", rounds: undefined },
+          {
+            creatorId: userId,
+            targetId: userId,
+            fromType: "bloodline",
+            castThisRound: false,
+            isNew: false,
+          },
+        ),
+      );
+    }
+    const before = structuredClone(battle);
+    return lossOf(before, cast(battle, [hit]).newBattle);
+  };
+
+  it.each([
+    ["damage", true],
+    ["damage", false],
+    ["pierce", true],
+    ["pierce", false],
+  ] as const)("%s, allowed: %s", (type, isAllowed) => {
+    const hit = hitOf(type, {
+      allowBloodlineDamageIncrease: isAllowed,
+      allowBloodlineDamageDecrease: isAllowed,
+    });
+    const plain = damageOf(hit);
+    expect(plain).toBeGreaterThan(0);
+    for (const { label, isOn } of rowOf(hit).flags) {
+      if (!(label in SIDES)) continue;
+      const change = damageOf(hit, label as keyof typeof SIDES) / plain;
+      expect({ label, isChanged: Math.abs(change - 1) > 0.01 }).toEqual({
+        label,
+        isChanged: isOn,
+      });
+    }
+  });
+});
 
 const rested = (battle: CompleteBattle) => {
   for (const user of battle.usersState) user.actionPoints = 100;

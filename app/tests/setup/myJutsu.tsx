@@ -203,6 +203,8 @@ export const openMyJutsu = () => {
       server.catalogue.flat().find((jutsu) => jutsu.id === id) ?? null,
     "sensei.getStudents": () => [],
     "bloodline.getAllNames": () => [],
+    "sageMode.getAllNames": () => [],
+    "item.getAllNames": () => [],
     "village.getAllNames": () => [],
     "jutsu.arrangeLoadout": (input: client.RouterInputs["jutsu"]["arrangeLoadout"]) => {
       const { jutsuIds, equippedJutsuIds } = arrangeJutsuLoadout(
@@ -251,6 +253,7 @@ export const openMyJutsu = () => {
     blackmarket: testApi.blackmarket,
     bloodline: testApi.bloodline,
     village: testApi.village,
+    sageMode: testApi.sageMode,
     skillTree: testApi.skillTree,
     misc: testApi.misc,
     data: testApi.data,

@@ -1,4 +1,4 @@
-import type { AttackMethod, AttackTarget } from "@/drizzle/constants";
+import type { AttackTarget } from "@/drizzle/constants";
 import { JUTSU_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import { EVOLUTION_STAT_FIELDS, isEvolution } from "@/libs/evolution";
@@ -9,11 +9,16 @@ import {
   compareJutsuCosts,
   compareJutsuEffects,
   fillJutsuSentence,
+  type JutsuEffectFlag,
 } from "@/libs/jutsuDisplay";
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import { getNeededRank } from "@/libs/jutsuRequirements";
 import { showUserRank } from "@/libs/profile";
-import { formatBattleUsageType, formatEnumLabel } from "@/utils/string";
+import {
+  formatAttackMethod,
+  formatBattleUsageType,
+  formatEnumLabel,
+} from "@/utils/string";
 
 /** A jutsu's elements and class in a few words: "Lightning Ninjutsu", "Bloodline jutsu". */
 export const getJutsuKind = (
@@ -79,19 +84,6 @@ const TARGET_LABELS: Record<AttackTarget, string> = {
   EMPTY_GROUND: "Empty tile",
 };
 
-/** The tiles an attack reaches beyond its one target, as battles lay them out. */
-const HIT_TILES: Record<AttackMethod, string | null> = {
-  SINGLE: null,
-  ALL: "The whole battlefield",
-  AOE_CIRCLE_SPAWN: "The target and the tiles around it",
-  AOE_LINE_SHOOT: "All tiles in a line to the target",
-  AOE_WALL_SHOOT: "A wall of tiles across the target",
-  AOE_LARGE_WALL_SHOOT: "A long wall of tiles across the target",
-  AOE_CIRCLE_SHOOT: "A ring of tiles around you",
-  AOE_SPIRAL_SHOOT: "All tiles around you within range",
-  COORDINATES: "A set pattern of tiles",
-};
-
 /**
  * Everything else about a jutsu in plain words: how it is classed, where and with what it
  * works, what it asks for and how its costs fall. Rows without anything to say are left out.
@@ -112,7 +104,7 @@ export const getJutsuDetailRows = (
     value: amount > 0 ? `\u2212${amount.toLocaleString("en-US")}` : null,
   });
   const rows: { label: string; value: string | null | undefined }[] = [
-    { label: "Hits", value: HIT_TILES[jutsu.method] },
+    { label: "Method", value: formatAttackMethod(jutsu.method) },
     { label: "Jutsu type", value: formatEnumLabel(jutsu.jutsuType) },
     { label: "Jutsu rank", value: jutsu.jutsuRank },
     {
@@ -158,22 +150,23 @@ export const getJutsuDetailRows = (
 };
 
 /**
- * What the sentences and notes of a jutsu's effects leave out: how each grows and what else
- * sets it apart. Effects without more to say are left out.
+ * What the sentences and notes of a jutsu's effects leave out: how each grows, what else sets
+ * it apart and its settings. Effects without more to say are left out.
  * @param element - the viewer's own element, which elemental damage takes
  */
 export const getJutsuEffectFacts = (
   jutsu: Jutsu,
   level: number,
   element?: string,
-): { key: string; title: string; text: string }[] =>
+): { key: string; title: string; text: string; flags: JutsuEffectFlag[] }[] =>
   compareJutsuEffects(jutsu, level, null).flatMap((row) => {
     const facts = [
       row.type === "elementaldamage" && element && `Yours is ${element}`,
       ...row.facts,
     ].filter(Boolean);
-    return facts.length > 0
-      ? [{ key: row.key, title: fillJutsuSentence(row), text: facts.join(". ") }]
+    const { key, flags } = row;
+    return facts.length > 0 || flags.length > 0
+      ? [{ key, title: fillJutsuSentence(row), text: facts.join(". "), flags }]
       : [];
   });
 

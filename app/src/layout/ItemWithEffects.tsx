@@ -110,6 +110,8 @@ export interface ItemWithEffectsProps {
     | GameAsset
     | GenericObject;
   hideDetails?: boolean;
+  /** Names of what the entry can evolve into. */
+  evolutions?: string[];
   imageExtra?: React.ReactNode;
   /** Status message shown inside the card, under the entry's title. */
   notice?: React.ReactNode;
@@ -293,6 +295,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
     hideTitle,
     detailHref,
     hideDetails,
+    evolutions = [],
     hideImage,
     hideEffects,
     hideDates,
@@ -1042,6 +1045,11 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
               {"traits" in item && item.traits && (
                 <p className="col-span-2">
                   <b>Traits</b>: {item.traits}
+                </p>
+              )}
+              {evolutions.length > 0 && (
+                <p className="col-span-2">
+                  <b>Evolutions</b>: {evolutions.join(", ")}
                 </p>
               )}
             </div>

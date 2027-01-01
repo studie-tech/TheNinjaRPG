@@ -108,12 +108,12 @@ export const formatAttackTarget = (target: AttackTarget): string =>
 const ATTACK_METHOD_LABELS: Record<AttackMethod, string> = {
   SINGLE: "Single target",
   ALL: "All targets",
-  AOE_CIRCLE_SPAWN: "Area: circle around target",
-  AOE_LINE_SHOOT: "Area: line",
-  AOE_WALL_SHOOT: "Area: wall",
-  AOE_LARGE_WALL_SHOOT: "Area: large wall",
-  AOE_CIRCLE_SHOOT: "Area: circle shot",
-  AOE_SPIRAL_SHOOT: "Area: spiral",
+  AOE_CIRCLE_SPAWN: "AoE Circle Spawn",
+  AOE_LINE_SHOOT: "AoE Line Shoot",
+  AOE_WALL_SHOOT: "AoE Wall Shoot",
+  AOE_LARGE_WALL_SHOOT: "AoE Large Wall Shoot",
+  AOE_CIRCLE_SHOOT: "AoE Circle Shoot",
+  AOE_SPIRAL_SHOOT: "AoE Spiral Shoot",
   COORDINATES: "Chosen tiles",
 };
 

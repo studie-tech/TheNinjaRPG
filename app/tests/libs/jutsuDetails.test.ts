@@ -72,11 +72,11 @@ describe("everything else about a jutsu", () => {
     expect(needs({ jutsuRank: "D", requiredRank: "JONIN" })).toBe("Jonin");
   });
 
-  it("says which tiles it hits where that is more than the target", () => {
-    const hits = (method: "SINGLE" | "AOE_CIRCLE_SPAWN") =>
-      rowsOf(makeJutsu({ method }), NAMES).Hits;
-    expect(hits("SINGLE")).toBeUndefined();
-    expect(hits("AOE_CIRCLE_SPAWN")).toBe("The target and the tiles around it");
+  it("names how it reaches its targets as players and the guide do", () => {
+    const method = (method: "SINGLE" | "AOE_CIRCLE_SPAWN") =>
+      rowsOf(makeJutsu({ method }), NAMES).Method;
+    expect(method("SINGLE")).toBe("Single target");
+    expect(method("AOE_CIRCLE_SPAWN")).toBe("AoE Circle Spawn");
   });
 
   it("leaves out what does not apply", () => {
@@ -141,8 +141,8 @@ describe("everything else about a jutsu", () => {
         makeTag("elementaldamage", { power: 10, powerPerLevel: 1 }),
         makeTag("recoil", { power: 100, rounds: 1 }),
         makeTag("visual", {}),
-        // Its sentence says everything.
-        makeTag("move", {}),
+        // Without a duration it does nothing, so it has no settings either.
+        makeTag("increasestat", { rounds: 0 }),
       ],
     });
     const [damage, recoil, ...others] = getJutsuEffectFacts(jutsu, 5, "Water");
@@ -150,6 +150,11 @@ describe("everything else about a jutsu", () => {
     expect(damage?.title).toBe("Deals elemental damage with 15 power");
     expect(damage?.text).toContain("Yours is Water");
     expect(damage?.text).toContain("+1 per level");
+    expect(damage?.flags.map(({ label }) => label)).toEqual([
+      "Instant",
+      "Bloodline boosted",
+      "Bloodline resistance",
+    ]);
     expect(recoil?.text).toBe(
       "Damage over time does not count, unless it comes from the ground. Piercing damage does not count",
     );

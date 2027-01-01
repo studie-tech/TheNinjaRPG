@@ -575,6 +575,25 @@ describe("training an owned jutsu", () => {
     expect(isTold()).toBe(false);
   });
 
+  it("shows the classic view once asked for, also for the next jutsu and next time", async () => {
+    server.evolutions = [owned("typhoon", { parentJutsuId: "mend" }).jutsu];
+    await show();
+    await openTile("Mend");
+    const toggle = () => screen.getByRole("switch", { name: "Classic view" });
+    expect(screen.queryByText(/^Effect 1/)).toBeNull();
+    fireEvent.click(toggle());
+    expect(screen.getByText(/^Effect 1/)).toBeTruthy();
+    expect(screen.queryByText("Needs rank")).toBeNull();
+    await waitFor(() => screen.getByText("Evolutions"));
+    press("Next jutsu");
+    expect(screen.getByText(/^Effect 1/)).toBeTruthy();
+    press("Close");
+    await openTile("Mend");
+    expect(toggle().ariaChecked).toBe("true");
+    fireEvent.click(toggle());
+    expect(screen.getByText("Needs rank")).toBeTruthy();
+  });
+
   it("does not call a bloodline unknown while its name is being read", async () => {
     server.rows = [owned("gale", { bloodlineId: "storm" })];
     server.jutsuIds = [];

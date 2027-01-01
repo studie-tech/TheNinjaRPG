@@ -666,6 +666,23 @@ describe("the sentences of the effects", () => {
     expect(hit?.from).toBe("112");
   });
 
+  it.each([
+    ["damage", {}, [true, true]],
+    ["damage", { allowBloodlineDamageIncrease: false }, [false, true]],
+    ["damage", { allowBloodlineDamageDecrease: false }, [true, false]],
+    // Battles add piercing damage after all that bloodlines change.
+    ["pierce", {}, [false, false]],
+    ["heal", {}, []],
+  ] as const)("tells what bloodlines do to %s with %j", (type, fields, allowed) => {
+    const [row] = compareJutsuEffects(
+      jutsuWith([makeTag(type, fields as never)]),
+      1,
+      null,
+    );
+    const bloodline = row?.flags.filter(({ label }) => label.startsWith("Bloodline"));
+    expect(bloodline?.map(({ isOn }) => isOn)).toEqual([...allowed]);
+  });
+
   it("names the element of damage only where the jutsu has more than that one", () => {
     const water = makeTag("damage", {
       elements: ["Water"],

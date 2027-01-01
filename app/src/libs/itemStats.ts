@@ -387,7 +387,8 @@ const effectFacts = (
   // Battles take 0 as not set.
   const residual = tag.residualModifier || 1;
   const isUsed = !use?.itemType || USED_ITEM_TYPES.includes(use.itemType);
-  // A jutsu's sentence names whom and which way, and its notes when each hit deals what.
+  // A jutsu's sentence names whom and which way, and its notes when each hit deals what,
+  // and its flags what bloodlines do to it.
   const isJutsu = use?.itemType === "JUTSU";
   const facts = [
     isUsed &&
@@ -407,9 +408,11 @@ const effectFacts = (
       residual !== 1 &&
       `Later rounds deal ${roundStat(residual * 100)}%`,
     isDamage &&
+      !isJutsu &&
       tag.allowBloodlineDamageIncrease === false &&
       "Bloodlines do not raise it",
     isDamage &&
+      !isJutsu &&
       tag.allowBloodlineDamageDecrease === false &&
       "Bloodlines do not lower it",
     tag.type === "redirection" &&

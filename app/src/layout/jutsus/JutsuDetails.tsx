@@ -15,17 +15,20 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import {
   ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER,
   JUTSU_LEVEL_CAP,
   MAX_JUTSU_TRAIN_TIME_MS,
 } from "@/drizzle/constants";
 import type { Jutsu, UserJutsuWithRelations } from "@/drizzle/schema";
+import { useLocalStorage } from "@/hooks/localstorage";
 import type { JutsuActions } from "@/hooks/useJutsuActions";
 import type { JutsuLoadoutControl } from "@/hooks/useJutsuLoadoutControl";
 import type { JutsuTraining } from "@/hooks/useJutsuTraining";
 import type { JutsuTrainingOffer } from "@/hooks/useJutsuTrainingOffer";
 import Image from "@/layout/Image";
+import ItemWithEffects from "@/layout/ItemWithEffects";
 import { CardActionButton } from "@/layout/items/CardAction";
 import { SHEET_END, THIN_SCROLL } from "@/layout/items/controls";
 import type { JutsuDetailsAction } from "@/layout/jutsus/JutsuContextMenu";
@@ -528,6 +531,8 @@ function AllDetails({
   hasStayed: boolean;
 }) {
   const headingId = useId();
+  const switchId = useId();
+  const [isClassic, setIsClassic] = useLocalStorage("jutsuClassicDetails", false);
   const bloodlines = api.bloodline.getAllNames.useQuery(undefined, {
     enabled: hasStayed && !!jutsu.bloodlineId,
   });
@@ -567,10 +572,16 @@ function AllDetails({
       aria-labelledby={headingId}
       className="border-input/60 text-scaled-14/19 flex flex-col gap-[10px] border-t pb-[16px] md:border-t-0"
     >
-      <div className="-mb-[6px] flex min-h-[44px] items-center justify-between gap-[8px]">
-        <h3 id={headingId} className="font-bold">
+      <div className="-mb-[6px] flex flex-wrap items-center gap-x-[16px]">
+        <h3 id={headingId} className="mr-auto font-bold">
           All details
         </h3>
+        <div className="text-muted-foreground flex items-center gap-[7px]">
+          <label htmlFor={switchId} className="cursor-pointer py-[12px]">
+            Classic view
+          </label>
+          <Switch id={switchId} checked={isClassic} onCheckedChange={setIsClassic} />
+        </div>
         <Link
           href={`/manual/jutsu/statistics/${jutsu.id}`}
           className="text-link py-[12px] font-semibold underline underline-offset-2"
@@ -578,22 +589,9 @@ function AllDetails({
           Statistics <span className="sr-only">of this jutsu</span>
         </Link>
       </div>
-      <div data-reading-text className="italic">
-        {parseHtml(jutsu.description)}
-      </div>
       {canReskinAgain && (
         <p>You have made a reskin for it before. You can create a new one for free.</p>
       )}
-      <ul className="flex flex-col gap-[8px] empty:hidden">
-        {getJutsuEffectFacts(jutsu, level, getPreferredDamageElement(userData)).map(
-          ({ key, title, text }) => (
-            <li key={key}>
-              <b className="block">{title}</b>
-              <span className="text-muted-foreground">{text}</span>
-            </li>
-          ),
-        )}
-      </ul>
       {jutsu.requiredRank === "ELITE JONIN" && (
         <p className="text-muted-foreground">
           Elite Jonin jutsu take {ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER}× as long to
@@ -601,11 +599,40 @@ function AllDetails({
           {JUTSU_LEVEL_CAP}.
         </p>
       )}
-      <dl>
-        {rows.map((row) => (
-          <DetailRow key={row.label} {...row} />
-        ))}
-      </dl>
+      {isClassic ? (
+        <ItemWithEffects item={jutsu} evolutions={evolutions} hideImage hideTitle />
+      ) : (
+        <>
+          <div data-reading-text className="italic">
+            {parseHtml(jutsu.description)}
+          </div>
+          <ul className="flex flex-col gap-[8px] empty:hidden">
+            {getJutsuEffectFacts(jutsu, level, getPreferredDamageElement(userData)).map(
+              ({ key, title, text, flags }) => (
+                <li key={key}>
+                  <b className="block">{title}</b>
+                  <span className="text-muted-foreground block empty:hidden">
+                    {text}
+                  </span>
+                  <span className="text-muted-foreground flex flex-wrap gap-x-[12px]">
+                    {flags.map(({ label, isOn }) => (
+                      <span key={label}>
+                        {label}:{" "}
+                        <b className="text-foreground">{isOn ? "Yes" : "No"}</b>
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              ),
+            )}
+          </ul>
+          <dl>
+            {rows.map((row) => (
+              <DetailRow key={row.label} {...row} />
+            ))}
+          </dl>
+        </>
+      )}
     </section>
   );
 }

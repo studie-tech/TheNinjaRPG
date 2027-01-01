@@ -103,6 +103,7 @@ export const compareJutsuEffects = (
         sentence: sentence || "Does nothing in battle",
         notes,
         facts,
+        flags: works ? flagsOf(effect, jutsu) : [],
         ally: works ? allyOf(effect) : undefined,
         type: effect.type,
       },
@@ -259,11 +260,7 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
   const isGround = isOnGround(effect, jutsu);
   const place =
     isGround && !CREATURE_TYPES.includes(type) ? ", on the tiles it hits" : "";
-  const isAtOnce =
-    acts === "now" ||
-    acts === "pulses" ||
-    isInstant(effect, jutsu) ||
-    (isGround && acts !== "ticks" && type !== "stun");
+  const isAtOnce = actsWithCast(effect, jutsu);
   // Where the sentence says that it comes each round, this only says for how long.
   if (acts === "now" || acts === "next" || isEvenEachRound(effect, jutsu)) {
     if (rounds === undefined) return `For the whole battle${place}`;
@@ -283,9 +280,46 @@ const timingNote = (effect: ZodAllTags, jutsu: EffectSource) => {
           ? "each round for the whole battle"
           : `with each of ${owner} actions for the whole battle`;
   if (acts === "tries") return `Tried at once and ${later}${place}, until it works`;
-  // Without rounds nothing marks the cast, so damage does not wait for the next round.
-  const startsNow = isAtOnce || (rounds === undefined && acts === "strikes");
-  return `${startsNow ? `At once and ${later}` : upperFirst(later)}${place}`;
+  return `${isAtOnce ? `At once and ${later}` : upperFirst(later)}${place}`;
+};
+
+/** Whether an effect acts in the round of the cast already. */
+const actsWithCast = (effect: ZodAllTags, jutsu: EffectSource) => {
+  const acts = actsOf(effect);
+  const { rounds } = effect as StoredFields;
+  return (
+    rounds === 0 ||
+    acts === "once" ||
+    acts === "now" ||
+    acts === "pulses" ||
+    acts === "tries" ||
+    isInstant(effect, jutsu) ||
+    (isOnGround(effect, jutsu) && acts !== "ticks" && effect.type !== "stun") ||
+    // Without rounds nothing marks the cast, so nothing waits for the next round.
+    (rounds === undefined && acts !== "ticks")
+  );
+};
+
+/** The settings of an effect that players compare jutsu by. */
+const flagsOf = (effect: ZodAllTags, jutsu: EffectSource): JutsuEffectFlag[] => {
+  const flags = [{ label: "Instant", isOn: actsWithCast(effect, jutsu) }];
+  const display = displayOf(effect);
+  if (display?.group !== "Damage" || display.acts !== "strikes") return flags;
+  // Bloodlines change damage before piercing hits are added. Battles take unset as allowed.
+  const isOpen = effect.type !== "pierce";
+  const { allowBloodlineDamageIncrease, allowBloodlineDamageDecrease } =
+    effect as StoredFields;
+  return [
+    ...flags,
+    {
+      label: "Bloodline boosted",
+      isOn: isOpen && allowBloodlineDamageIncrease !== false,
+    },
+    {
+      label: "Bloodline resistance",
+      isOn: isOpen && allowBloodlineDamageDecrease !== false,
+    },
+  ];
 };
 
 /** What a barrier withstands and holds back. Its caster's own hits go through it. */
@@ -1132,10 +1166,15 @@ export type JutsuEffectRow = JutsuLevelChange & {
   notes: string[];
   /** What else there is to say, one sentence each: "+0.4 per level". */
   facts: string[];
+  /** Its settings; none for an effect that does nothing. */
+  flags: JutsuEffectFlag[];
   /** Set for an effect that calls a fighter, whose power is the strength. */
   ally?: JutsuAlly;
   type: ZodAllTags["type"];
 };
+
+/** "Instant: Yes". */
+export type JutsuEffectFlag = { label: string; isOn: boolean };
 
 /** A creature or copy of the player that fights beside them. */
 export type JutsuAlly = {
@@ -1202,6 +1241,8 @@ type StoredFields = {
   aggroMode?: string;
   dmgModifier?: number;
   residualModifier?: number;
+  allowBloodlineDamageIncrease?: boolean;
+  allowBloodlineDamageDecrease?: boolean;
   apReduction?: number;
   robPercentage?: number;
   aiHp?: number;
