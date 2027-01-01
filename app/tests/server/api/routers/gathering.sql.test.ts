@@ -44,7 +44,7 @@ import {
 } from "../../../setup/factories";
 import { queueEnergy } from "../../../setup/queues";
 import { sectorMap as makeMap } from "../../../setup/sectorMap";
-import { beforeStatements } from "../../../setup/statements";
+import { beforeStatements, inTransactions } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -1030,6 +1030,40 @@ describeWithDatabase("personal gathering", () => {
     if (!objective) throw new Error("Missing collection");
     objective.reward_hunter_items = true;
     expect(fieldObjective(definition)).toBeUndefined();
+  });
+  it("withholds the harvest when a newer map goes live before the receipt closes", async () => {
+    const { db, timer, finish } = await setup();
+    setSystemTime(new Date(timer.deadline));
+    const publish = () =>
+      db.insert(sectorMap).values({
+        id: "map-b",
+        version: 2,
+        name: "Mine",
+        sector,
+        width: map.width,
+        height: map.height,
+        normalizedJson: {
+          ...map,
+          anchors: map.anchors.map((a) => (a.x === finish.x ? { ...a, x: 5 } : a)),
+        },
+        status: "PUBLISHED",
+      });
+    const raced = inTransactions(db, (tx) =>
+      beforeStatements(tx, questHistory, [publish]),
+    );
+    const caller = callerForDatabase(appRouter, userId, raced);
+    expect((await caller.gathering.work(finish)).success).toBe(false);
+    expect(await db.query.sectorMap.findMany()).toHaveLength(2);
+    expect(await db.query.questHistory.findFirst()).toMatchObject({
+      completed: 0,
+      previousCompletes: 0,
+      endAt: null,
+    });
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      money: 0,
+      gatheringExperience: 0,
+    });
+    expect(await db.query.userItem.findMany()).toHaveLength(0);
   });
   it("fails closed after a map publication or an inventory failure", async () => {
     const { db, caller, timer, finish } = await setup();

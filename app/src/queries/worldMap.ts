@@ -82,6 +82,17 @@ export const listSectorMapForFetchPublishedSectorMaps = (
     where: and(inArray(sectorMap.sector, sectors), eq(sectorMap.status, "PUBLISHED")),
   });
 
+/**
+ * Publication precedes archival. Bind claims to the highest published version
+ * in the write itself, even while older rows still have published status.
+ */
+export const matchesPublishedSectorMap = (mapId: string, sector: number) =>
+  sql`${mapId} = (
+    SELECT ${sectorMap.id} FROM ${sectorMap}
+    WHERE ${sectorMap.sector} = ${sector} AND ${sectorMap.status} = 'PUBLISHED'
+    ORDER BY ${sectorMap.version} DESC LIMIT 1
+  )`;
+
 /** Build the `sectorMap` lookup for `fetchUncachedPublishedMaps`, using the configured predicates. */
 export const findSectorMapForFetchUncachedPublishedMaps = (
   client: Pick<DrizzleClient, "query">,

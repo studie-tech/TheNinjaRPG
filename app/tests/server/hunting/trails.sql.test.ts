@@ -37,6 +37,14 @@ import {
 describeWithDatabase("Personal hunting trails", () => {
   const { map, contract } = huntingRange();
   const sector = map.sector;
+  const range = {
+    sector,
+    name: map.name,
+    width: map.width,
+    height: map.height,
+    status: "PUBLISHED" as const,
+    normalizedJson: map,
+  };
   const terms = {
     ...huntingHabitatContent(),
     sectors: [sector],
@@ -90,15 +98,7 @@ describeWithDatabase("Personal hunting trails", () => {
     await db
       .insert(huntingHabitat)
       .values({ id: "forest", content: terms, updatedAt: new Date() });
-    await db.insert(sectorMap).values({
-      id: "range",
-      sector,
-      name: map.name,
-      width: map.width,
-      height: map.height,
-      status: "PUBLISHED",
-      normalizedJson: map,
-    });
+    await db.insert(sectorMap).values({ ...range, id: "range" });
   });
   afterEach(() => {
     invalidatePublishedMapCache(sector);
@@ -231,6 +231,43 @@ describeWithDatabase("Personal hunting trails", () => {
     });
     expect((await hunter.start(fight)).success).toBe(false);
     expect(await db.query.battle.findMany()).toHaveLength(1);
+  });
+
+  it("rejects superseded tracks and approaches while older maps are still published", async () => {
+    const db = await getTestDatabase();
+    const publish = (version: number) =>
+      db.insert(sectorMap).values({ ...range, id: `range-${version}`, version });
+    const hunter = await callerFor(huntingRouter, "hunter");
+    const [site] = (await hunter.getTrails({ sector })).trails;
+    await walk(site!.track);
+    const stale = beforeStatements(db, huntingSession, [() => publish(2)]);
+    const raced = callerForDatabase(huntingRouter, "hunter", stale);
+    expect((await raced.accept({ ...accept, trail: site!.claim })).success).toBe(false);
+    expect(await hunter.getSession()).toBeNull();
+
+    const [latest] = (await hunter.getTrails({ sector })).trails;
+    expect(latest!.claim.mapId).toBe("range-2");
+    expect((await hunter.accept({ ...accept, trail: latest!.claim })).success).toBe(
+      true,
+    );
+    const { id, version } = (await hunter.getSession())!.session;
+    await db.update(huntingSession).set({ readyAt: new Date(0) });
+    await walk(latest!.approach);
+    const changed = inTransactions(db, (tx) =>
+      beforeStatements(tx, userData, [() => publish(3)], {
+        when: (values) => "battleId" in values,
+      }),
+    );
+    const fighter = callerForDatabase(huntingRouter, "hunter", changed);
+    expect(
+      (await fighter.start({ id, trail: { ...latest!.claim, version } })).success,
+    ).toBe(false);
+    expect(await db.query.battle.findMany()).toHaveLength(0);
+    expect(await db.query.huntingSession.findFirst()).toMatchObject({
+      version,
+      battleId: null,
+    });
+    expect(await db.query.sectorMap.findMany()).toHaveLength(3);
   });
 
   it("directs a hunter outside the habitat to the assigned sector", async () => {

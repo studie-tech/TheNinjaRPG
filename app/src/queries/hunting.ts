@@ -25,11 +25,11 @@ import {
   huntingSession,
   item,
   quest,
-  sectorMap,
   type UserData,
   userData,
 } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
+import { matchesPublishedSectorMap } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import type { HuntingHabitatContent } from "@/validators/hunting";
 
@@ -350,7 +350,7 @@ export const huntingTrailGuard = (
           ),
         ),
     ),
-    publishedHuntMap(client, mapId, user.sector),
+    matchesPublishedSectorMap(mapId, user.sector),
     exists(
       client
         .select({ one: sql`1` })
@@ -363,25 +363,6 @@ export const huntingTrailGuard = (
           ),
         ),
     ),
-  );
-
-/** Keep the displayed approach tied to the same immutable terrain until the claim commits. */
-export const publishedHuntMap = (
-  client: Pick<DrizzleClient, "select">,
-  mapId: string,
-  sector: number,
-) =>
-  exists(
-    client
-      .select({ one: sql`1` })
-      .from(sectorMap)
-      .where(
-        and(
-          eq(sectorMap.id, mapId),
-          eq(sectorMap.sector, sector),
-          eq(sectorMap.status, "PUBLISHED"),
-        ),
-      ),
   );
 
 /** Execute the database statement for `accept`. */

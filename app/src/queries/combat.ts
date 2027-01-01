@@ -1,7 +1,7 @@
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
-import { publishedHuntMap } from "@/queries/hunting";
 import { hasMinigameProtection } from "@/queries/minigame";
 import { resourceSiloProgressUpdate } from "@/queries/resourceSilos";
+import { matchesPublishedSectorMap } from "@/queries/worldMap";
 import type { CombatLesson, QuestTrackerType } from "@/validators/objectives";
 /**
  * Database access for combat; authorization and transaction scopes stay in callers.
@@ -1486,7 +1486,7 @@ export const updateUserDataForCreateBattle = (
                 ? [
                     eq(userData.longitude, longitude ?? -1),
                     eq(userData.latitude, latitude ?? -1),
-                    publishedHuntMap(client, info.hunting.mapId, sector ?? -1),
+                    matchesPublishedSectorMap(info.hunting.mapId, sector ?? -1),
                   ]
                 : []),
               gte(

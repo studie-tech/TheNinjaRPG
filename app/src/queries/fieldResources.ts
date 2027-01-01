@@ -22,6 +22,7 @@ import {
 import type { ResourceSite } from "@/libs/fieldResources";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import { matchesPublishedSectorMap } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import { completedQuestHistoryRelation } from "@/server/utils/achievementObjectives";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
@@ -74,7 +75,7 @@ export const fieldWorkConditions = (user: UserData, site: ResourceSite) => [
   eq(userData.playsAsPlayer, user.playsAsPlayer),
   sql`${userData.villageId} <=> ${user.villageId}`,
   sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userData.petTask}, '$.questId')), '') <> ${site.questId}`,
-  sql`EXISTS (SELECT 1 FROM ${sectorMap} WHERE ${sectorMap.id} = ${site.mapId} AND ${sectorMap.sector} = ${site.sector} AND ${sectorMap.status} = 'PUBLISHED')`,
+  matchesPublishedSectorMap(site.mapId, site.sector),
   sql`EXISTS (SELECT 1 FROM ${quest} WHERE ${quest.id} = ${site.questId} AND ${quest.updatedAt} = ${new Date(site.revision)})`,
 ];
 
