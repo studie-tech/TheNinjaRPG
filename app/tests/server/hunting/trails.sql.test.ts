@@ -400,6 +400,34 @@ describeWithDatabase("Personal hunting trails", () => {
     );
   });
 
+  it("ignores cooldowns for another sector in the same habitat", async () => {
+    const db = await getTestDatabase();
+    const hunter = await callerFor(huntingRouter, "hunter");
+    const remote = {
+      ...contract,
+      id: "remote",
+      sectors: [sector + 1],
+      tracking: { sign: "Torn bark", behavior: "guard" as const },
+    };
+    await db.update(huntingHabitat).set({
+      content: {
+        ...terms,
+        sectors: [sector, sector + 1],
+        contracts: [contract, remote],
+      },
+    });
+    await db.insert(huntingProgress).values({
+      userId: "hunter",
+      contractId: remote.id,
+      used: remote.hunts,
+      cooldownUntil: new Date(Date.now() + 60000),
+    });
+    expect(await hunter.getTrails({ sector })).toMatchObject({
+      trails: [{ contractId: contract.id }],
+      cooldowns: [],
+    });
+  });
+
   it("reports the next personal return time and reopens the sign with a new allowance", async () => {
     const db = await getTestDatabase();
     const hunter = await callerFor(huntingRouter, "hunter");

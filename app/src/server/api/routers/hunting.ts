@@ -171,9 +171,13 @@ export const huntingRouter = createTRPCRouter({
             return [];
           const state = progress.find((p) => p.contractId === contract.id);
           const allowance = huntingAllowance(contract, state, serverTime.getTime());
-          if (allowance.cooling && state?.cooldownUntil)
-            cooldowns.push(state.cooldownUntil);
-          if (allowance.cooling || !allowance.remaining) return [];
+          if (allowance.cooling) {
+            // A renewed allowance opens the first trail in the rotation.
+            if (state?.cooldownUntil && huntTrail(world.map, contract, 0))
+              cooldowns.push(state.cooldownUntil);
+            return [];
+          }
+          if (!allowance.remaining) return [];
           const trail = huntTrail(world.map, contract, allowance.used);
           if (!trail) return [];
           return [

@@ -29,9 +29,17 @@ it("settles once per eligible level after combat and ignores unrelated profile c
   const session = { data, userId: "ninja", isSignedIn: true };
   mockUserContextValue(() => session);
   const mutate = vi.fn();
-  const useMutation = vi.fn(() => ({ mutate }));
+  const invalidate = vi.fn(async () => {});
+  const useMutation = vi.fn(
+    (_options: {
+      onSuccess: (result: {
+        success: boolean;
+        userPatch: { level: number };
+      }) => Promise<void>;
+    }) => ({ mutate }),
+  );
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({}),
+    useUtils: () => ({ profile: { getDashboard: { invalidate } } }),
     profile: { levelUp: { useMutation } },
   });
   const scene = () => (
@@ -52,6 +60,12 @@ it("settles once per eligible level after combat and ignores unrelated profile c
   await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
   data.longitude++;
   view.rerender(scene());
+  await act(() =>
+    useMutation.mock.calls
+      .at(-1)![0]
+      .onSuccess({ success: true, userPatch: { level: 2 } }),
+  );
+  expect(invalidate).not.toHaveBeenCalled();
   data.level = 2;
   view.rerender(scene());
   data.experience = calcLevelRequirements(2);
@@ -135,14 +149,16 @@ it("retries only the profile read when a confirmed grant leaves the cached level
       mutate,
     }),
   );
+  const invalidate = vi.fn(async () => {});
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ profile: { getDashboard: { invalidate: async () => {} } } }),
+    useUtils: () => ({ profile: { getDashboard: { invalidate } } }),
     profile: { levelUp: { useMutation } },
   });
   const view = render(<AutomaticLevelUp />);
   act(() => vi.advanceTimersByTime(0));
   await act(() => useMutation.mock.calls.at(-1)![0].onSuccess({ success: true }));
   expect(updateUser).toHaveBeenCalledWith(undefined, expect.anything());
+  expect(invalidate).toHaveBeenCalledTimes(1);
   await act(async () => vi.advanceTimersByTime(800));
   expect(refreshUser).toHaveBeenCalledTimes(1);
   data.level = 2;

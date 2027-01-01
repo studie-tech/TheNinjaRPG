@@ -56,16 +56,15 @@ function ApplyLevels({ userId }: { userId: string }) {
           sendGTMEvent({ event: "level_up", level, character: userId });
         }
       }
-      const [applied] = await Promise.all([
-        updateUser(data.userPatch, {
-          revision: context?.userRevision,
-          achievementProgress: data.achievementProgress,
-        }),
-        utils.profile.getDashboard.invalidate(),
-      ]);
+      const applied = await updateUser(data.userPatch, {
+        revision: context?.userRevision,
+        achievementProgress: data.achievementProgress,
+      });
       // A refetch can fail with the old level still cached. Retry only the read
       // while this level stays mounted, since the server confirmed the grant.
       if (!applied) {
+        // The dashboard derives level eligibility locally. Recovery can also settle quest history.
+        await utils.profile.getDashboard.invalidate();
         setIsGranted(true);
         setAttempt((value) => value + 1);
       }
