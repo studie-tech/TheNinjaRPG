@@ -87,6 +87,7 @@ import {
   travelActorAnchor,
 } from "@/libs/rendering/world3d/travelActors";
 import { createTravelJump, stepRise } from "@/libs/rendering/world3d/travelJump";
+import { footfallSurface } from "@/libs/rendering/world3d/travelSounds";
 import {
   arcPastTrunk,
   type SprintTrunk,
@@ -531,12 +532,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         model.roads.heightAt(local.x, local.z) !== undefined
       )
         return;
-      if (tile.spec.isWater) return tile.frozen ? "ice" : "ocean";
-      if (tile.battleBiome === "ocean" && model.structures.climate === "winter")
-        return "snow";
-      const key = tile.spec.key;
-      if (key === "ground" || key === "snow" || key === "dessert" || key === "ice")
-        return key;
+      return footfallSurface(tile, model.structures.climate === "winter");
     },
     zoomingOut: () => chase?.zoomingOut() ?? false,
     approachPixelsPerMetre: (point) =>

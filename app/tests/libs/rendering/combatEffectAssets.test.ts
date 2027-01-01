@@ -16,17 +16,16 @@ it("loads every built-in field cue even when the replay has no sound catalog", (
     { usersEffects: [], groundEffects: [], extraState: {} },
   ]);
   expect(ids.sort()).toEqual(
-    [
-      ID_SFX_MOVE,
-      ID_SFX_TRANSFORMATION_SURGE,
-      ID_SFX_TRANSFORMATION_BURST,
-      ID_SFX_HIT,
-    ].sort(),
+    [ID_SFX_TRANSFORMATION_SURGE, ID_SFX_TRANSFORMATION_BURST, ID_SFX_HIT].sort(),
   );
 });
 
 it("collects unique artwork and audio across recorded users and tiles", () => {
-  const flare = makeEffect("visual", { appearAnimation: "fire", appearSfx: "ignite" });
+  const flare = makeEffect("visual", {
+    appearAnimation: "fire",
+    appearSfx: "ignite",
+    disappearSfx: ID_SFX_MOVE,
+  });
   const smoke = makeEffect("visual", {
     disappearAnimation: "ash",
     disappearSfx: "hiss",
@@ -36,12 +35,13 @@ it("collects unique artwork and audio across recorded users and tiles", () => {
     {
       usersEffects: [flare],
       groundEffects: [smoke],
-      extraState: { sfxAssets: ["ignite", "cast", ID_SFX_HIT] },
+      extraState: { sfxAssets: ["ignite", "cast", ID_SFX_HIT, ID_SFX_MOVE] },
     },
   ]);
   expect(ids).toEqual(
     expect.arrayContaining(["fire", "ash", "ignite", "hiss", "cast"]),
   );
+  expect(ids).not.toContain(ID_SFX_MOVE);
   expect(ids).toHaveLength(new Set(ids).size);
 });
 

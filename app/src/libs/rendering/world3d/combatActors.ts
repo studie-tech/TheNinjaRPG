@@ -125,6 +125,11 @@ import {
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
+import {
+  footfallSound,
+  footfallSurface,
+  type TravelSound,
+} from "@/libs/rendering/world3d/travelSounds";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterBody, SpriteAction } from "@/validators/characterSprites";
@@ -1089,7 +1094,7 @@ export const createWorldCombatActors = (options: {
   modelPixelRatio?: () => number;
   signal: AbortSignal;
   invalidate: () => void;
-  onStep: () => void;
+  onStep: (sound: TravelSound) => void;
   /** Optional media errors retain usable actors/targets and contribute to missingAssets. */
   onError: (error: unknown) => void;
 }) => {
@@ -2264,6 +2269,7 @@ export const createWorldCombatActors = (options: {
             walk.exchangeAfter === undefined || !walk.total
               ? 0
               : EXCHANGE_BEND * (1 - (travelled + walk.travelled) / walk.total);
+          const previousPlant = Math.floor(walk.cycles * 2);
           walk.cycles += characterWalkCycles(
             tangent ? step * Math.hypot(1, tangent) : step,
             scale,
@@ -2274,23 +2280,22 @@ export const createWorldCombatActors = (options: {
             walk.strideLengths,
           );
           walk.travelled = travelled;
-          let stepped = false;
           while (
             walk.reached < walk.tiles.length &&
             travelled >= (walk.lengths[walk.reached] ?? 0)
           ) {
             const tile = walk.tiles[walk.reached++];
-            if (tile) {
-              record.tile = tile;
-              stepped = true;
-            }
+            if (tile) record.tile = tile;
           }
           const from = walk.points[walk.reached],
             to = walk.points[walk.reached + 1];
+          let contact = record.target;
           if (from && to) {
             const start = walk.lengths[walk.reached - 1] ?? 0,
               end = walk.lengths[walk.reached] ?? walk.total,
               share = end > start ? (travelled - start) / (end - start) : 1;
+            contact =
+              share < 0.5 ? record.tile : (walk.tiles[walk.reached] ?? record.target);
             root.position.lerpVectors(from, to, share);
             if (!knockback) record.yaw = Math.atan2(to.x - from.x, to.z - from.z);
             if (walk.exchangeAfter !== undefined) {
@@ -2304,7 +2309,25 @@ export const createWorldCombatActors = (options: {
             record.tile = record.target;
             record.walk = undefined;
           }
-          if (stepped && root.visible) options.onStep();
+          // A path can come from Move, a jutsu or a swap. Sample the nearest tile
+          // at each foot plant and never replay missed contacts after a slow frame.
+          const plant = Math.floor(walk.cycles * 2);
+          if (
+            plant !== previousPlant &&
+            root.visible &&
+            !knockback &&
+            !frame.reducedMotion
+          ) {
+            record.footfall = (record.footfall ?? 0) + 1;
+            options.onStep(
+              footfallSound(
+                footfallSurface(contact),
+                record.footfall,
+                (1000 * walk.total) / (walk.duration * scale),
+                false,
+              ),
+            );
+          }
         }
         moving ||= !!record.walk;
         if (frame.reducedMotion) settleAction(record);
@@ -3527,6 +3550,8 @@ const makeWalk = (
 type PunchRecoil = "direct" | "blended" | "guard";
 
 type Fighter = {
+  /** Keep alternating feet across consecutive short moves. */
+  footfall?: number;
   occlusion?: ReturnType<typeof createCharacterOcclusion>;
   root: Group;
   art: Group;

@@ -6,6 +6,7 @@ import type { MapAnchors } from "@/libs/mapAnchors";
 import type { CombatPresentationAction } from "@/libs/rendering/combatPresentation";
 import type { ReplayFighters } from "@/libs/rendering/world3d/fittedFighters";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import type { TravelSound } from "@/libs/rendering/world3d/travelSounds";
 import type { WorldSky, WorldWeather } from "@/libs/rendering/worldWeatherState";
 
 export type CombatSceneOptions = {
@@ -25,7 +26,7 @@ export type CombatSceneOptions = {
   onInvalidateReady?: (invalidate: () => void) => void;
   /** The field reached another step of a replay, or caught up with the live battle. */
   onPresent?: (presented: CombatPresented) => void;
-  play: (url: string, volume: number) => void;
+  play: (url: string, volume: number, clip?: TravelSound) => void;
   /** A null preference frames the live formation until the player takes control. */
   initialZoom: number | null;
   interactive?: boolean;

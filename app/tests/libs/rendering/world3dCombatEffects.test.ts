@@ -11,6 +11,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
+import { ID_SFX_MOVE } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
 import { insertAction } from "@/libs/combat/actions";
 import { maskBattle } from "@/libs/combat/masking";
@@ -154,6 +155,24 @@ const fixture = () => {
     projectileOrigin,
   };
 };
+
+it("ignores a recorded movement cue without silencing other cast sounds", async () => {
+  const f = fixture();
+  f.snapshot.assets.push({ id: ID_SFX_MOVE, url: "move.wav" } as GameAsset);
+  f.snapshot.battle.groundEffects.push({
+    ...f.effect,
+    id: "old-move",
+    appearSfx: ID_SFX_MOVE,
+    appearSfxPrimary: true,
+    disappearSfx: ID_SFX_MOVE,
+  });
+  await f.effects.sync(f.snapshot);
+  f.animate(0, true);
+  f.animate(50);
+  f.animate(100);
+  expect(f.play).toHaveBeenCalledTimes(1);
+  expect(f.play).toHaveBeenCalledWith("appear.wav", 0.4);
+});
 
 it("keeps retained effect identities and queues cast audio until 50ms after movement stops", async () => {
   const f = fixture();

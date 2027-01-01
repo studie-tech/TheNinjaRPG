@@ -1,5 +1,6 @@
 import type { Grid } from "honeycomb-grid";
 import type { GameAsset } from "@/drizzle/schema";
+import { isCombatSfx } from "@/libs/combat/constants";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import type { GroundEffect, ReturnedBattle, UserEffect } from "@/libs/combat/types";
 import type { TerrainHex } from "@/libs/hexgrid";
@@ -30,7 +31,7 @@ export const createCombatEffectSync = <T>(
     const known = [
       ...combatEffectAssetIds([...battle.groundEffects, ...battle.usersEffects]),
       ...(battle.extraState.textureAssets ?? []),
-      ...(battle.extraState.sfxAssets ?? []),
+      ...(battle.extraState.sfxAssets ?? []).filter(isCombatSfx),
     ].every((id) => knownIds.has(id));
     if (!known) {
       if (seek) {
@@ -79,7 +80,7 @@ export const planCombatEffects = (
     id: string | undefined,
     primary: boolean | undefined,
   ) => {
-    if (!primary || !id) return;
+    if (!primary || !isCombatSfx(id)) return;
     const key = castPhaseKey(effect, phase),
       selected = primarySounds.get(key);
     // Resolve inconsistent authored primaries before asynchronous texture loading.

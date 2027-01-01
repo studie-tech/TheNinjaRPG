@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { api } from "@/app/_trpc/client";
 import { getCombatStateUpdate } from "@/deltas/combat";
+import { TRAVEL_SFX_URL } from "@/drizzle/constants";
 import { fetchCharacterModelSources } from "@/hooks/characterModelSources";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
@@ -81,7 +82,10 @@ export const useCombatEntry = () => {
                 const assets = await utils.client.misc.getAllGameAssetNames.query({
                   ids: [...BATTLE_SFX_ASSET_IDS],
                 });
-                await preloadAudioBuffers(assets.map((asset) => asset.url));
+                await preloadAudioBuffers([
+                  TRAVEL_SFX_URL,
+                  ...assets.map((asset) => asset.url),
+                ]);
               });
             })
             .catch(() => undefined);

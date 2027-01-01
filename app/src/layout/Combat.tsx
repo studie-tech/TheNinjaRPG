@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { combatProfilePatch, getCombatInventoryUpdate } from "@/deltas/combat";
 import {
   AutoBattleTypes,
+  TRAVEL_SFX_URL,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
@@ -55,7 +56,11 @@ import {
 import { getAggroDisplay } from "@/libs/combat/aggroDisplay";
 import { findAwayDefender } from "@/libs/combat/awayTakeover";
 import { shouldInvalidateEndedBattleCaches } from "@/libs/combat/battleMaps";
-import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
+import {
+  COMBAT_LOBBY_SECONDS,
+  COMBAT_SECONDS,
+  isCombatSfx,
+} from "@/libs/combat/constants";
 import { isLiveDisplayEffect } from "@/libs/combat/fighterEffects";
 import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { stillInBattle } from "@/libs/combat/inBattle";
@@ -359,7 +364,10 @@ const Combat: React.FC<CombatProps> = (props) => {
 
   // Asset IDs to fetch
   const textureAssets = battleState.battle?.extraState.textureAssets || [];
-  const sfxAssets = battleState.battle?.extraState.sfxAssets || [];
+  const sfxAssets = useMemo(
+    () => battleState.battle?.extraState.sfxAssets?.filter(isCombatSfx) ?? [],
+    [battleState.battle?.extraState.sfxAssets],
+  );
   const allAssets = [...textureAssets, ...sfxAssets];
 
   // Query data
@@ -385,17 +393,14 @@ const Combat: React.FC<CombatProps> = (props) => {
     }
   }, [gameAssets, hasPreviousGameAssets, allAssets]);
 
-  // Preload combat-related SFX (AudioBuffers via Web Audio API) once assets list is ready
+  // Footsteps are shared with travel and available independently of the battle catalogue.
   useEffect(() => {
-    if (!gameAssets || gameAssets.length === 0) return;
-    const sfxIds = battleRef.current?.extraState.sfxAssets || [];
-    if (!sfxIds || sfxIds.length === 0) return;
-    const urls = gameAssets
-      .filter((a) => sfxIds.includes(a.id))
+    const urls = (gameAssets ?? [])
+      .filter((a) => sfxAssets.includes(a.id))
       .map((a) => a.url)
       .filter(Boolean);
-    void preloadAudioBuffers(urls);
-  }, [battleState.battle?.id, battleState.battle?.version, gameAssets]);
+    void preloadAudioBuffers([TRAVEL_SFX_URL, ...urls]);
+  }, [gameAssets, sfxAssets]);
 
   // Settlement marks the player as having left before the final strike lands.
   // Only the field replays that strike with the participants still in place.
@@ -440,9 +445,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         },
         onTap: (tile, character) => combatCallbacks.current.onTap(tile, character),
         onPresent: (presented) => combatCallbacks.current.onPresent(presented),
-        play: (url, volume) => {
-          void playPreloadedAudio(url, volume);
-        },
+        play: playPreloadedAudio,
         onHover: (hover) => {
           const key = hover ? `${hover.tileKey}-${hover.userId ?? ""}` : null;
           if (key !== lastHoverKeyRef.current) {

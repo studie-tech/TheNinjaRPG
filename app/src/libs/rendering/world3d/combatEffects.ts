@@ -1,6 +1,7 @@
 import type { Grid } from "honeycomb-grid";
 import type { Camera, Ray } from "three";
 import { Group, Vector3 } from "three";
+import { isCombatSfx } from "@/libs/combat/constants";
 import { projectileTravelMs } from "@/libs/combat/projectiles";
 import type { GroundEffect, UserEffect } from "@/libs/combat/types";
 import type { TerrainHex } from "@/libs/hexgrid";
@@ -91,6 +92,7 @@ export const createWorldCombatEffects = (options: {
   };
   options.signal.addEventListener("abort", dispose, { once: true });
   const sound = (id: string, moving: boolean) => {
+    if (!isCombatSfx(id)) return;
     const asset = assets.get(id);
     if (!asset?.url || !snapshot?.sound) return;
     if (moving) queued.push({ url: asset.url, volume: snapshot.volume });

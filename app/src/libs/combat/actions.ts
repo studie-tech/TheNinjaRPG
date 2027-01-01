@@ -10,7 +10,6 @@ import {
   ID_SFX_CLEAR,
   ID_SFX_HEAL,
   ID_SFX_HIT,
-  ID_SFX_MOVE,
   IMG_BASIC_ATTACK,
   IMG_BASIC_CLEANSE,
   IMG_BASIC_CLEAR,
@@ -742,7 +741,7 @@ export const getDefaultBasicActions = (
       chakraCost: 0,
       staminaCost: 0,
       actionCostPerc: BASIC_MOVE_AP_COST,
-      effects: [MoveTag.parse({ power: 100, appearSfx: ID_SFX_MOVE })],
+      effects: [MoveTag.parse({ power: 100 })],
     },
     basicReplacementTechnique: {
       id: "replacementTechnique",
@@ -762,7 +761,7 @@ export const getDefaultBasicActions = (
       chakraCost: 0,
       staminaCost: 0,
       actionCostPerc: 20,
-      effects: [MoveTag.parse({ power: 100, appearSfx: ID_SFX_MOVE })],
+      effects: [MoveTag.parse({ power: 100 })],
     },
     basicCleanse: {
       id: "cleanse",

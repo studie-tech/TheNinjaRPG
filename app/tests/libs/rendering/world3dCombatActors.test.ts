@@ -39,6 +39,7 @@ import {
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
+import { footfallSound } from "@/libs/rendering/world3d/travelSounds";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
@@ -645,6 +646,59 @@ it("settles a recorded walk when the route ends without replaying it in place", 
   expect(actor.timing).toBeUndefined();
 });
 
+it("alternates contacts across consecutive one-tile moves", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  let now = 0;
+  for (const longitude of [2, 1]) {
+    f.snapshot.battle.usersState[0] = f.user("a", { longitude });
+    f.actors.sync(f.snapshot);
+    for (let t = 0; t < 1000; t += 20) {
+      now += 20;
+      f.update(now, 0.02);
+    }
+  }
+  expect(f.options.onStep).toHaveBeenCalledTimes(2);
+  for (const step of [1, 2]) {
+    expect(f.options.onStep).toHaveBeenNthCalledWith(
+      step,
+      expect.objectContaining({
+        offset: footfallSound("ground", step, 0, false).offset,
+      }),
+    );
+  }
+});
+
+it("alternates snow contacts along a jutsu path and falls silent at its destination", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  Object.assign(f.loaded[0]!, { strideLengths: { walk: 1.3, jog: 2.4, sprint: 3.1 } });
+  for (const tile of f.grid) tile.spec = BUILTIN_TERRAINS_BY_KEY.get("snow");
+  const actor = f.actors.records.get("a")!;
+  f.update(0);
+  f.snapshot.battle.usersState[0] = f.user("a", {
+    longitude: 4,
+    spriteAction: { id: "dash", animation: "spellcast", longitude: 5, latitude: 2 },
+  });
+  f.actors.sync(f.snapshot);
+  const walk = actor.walk!;
+  for (let t = 20; t < walk.duration; t += 20) f.update(t, 0.02);
+  expect(f.options.onStep).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ offset: footfallSound("snow", 1, 0, false).offset }),
+  );
+  expect(f.options.onStep).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ offset: footfallSound("snow", 2, 0, false).offset }),
+  );
+  f.update(2000, 0.1);
+  expect(actor.walk).toBeUndefined();
+  f.options.onStep.mockClear();
+  f.update(2050, 0.05);
+  expect(f.options.onStep).not.toHaveBeenCalled();
+});
+
 it("plays a distance-matched sprint through a fast combat path and its redirects", async () => {
   const f = fixture();
   await f.actors.ready();
@@ -688,8 +742,10 @@ it("plays a distance-matched sprint through a fast combat path and its redirects
   f.update(now + 1, 0.001);
   expect(actor.walk).toBeUndefined();
   expect(actor.tile.col).toBe(6);
+  f.options.onStep.mockClear();
   move(3);
   f.update(now + 17, 0.016, true);
+  expect(f.options.onStep).not.toHaveBeenCalled();
   expect(actor.walk).toBeUndefined();
   expect(actor.tile.col).toBe(3);
   expect(motion.render).toHaveBeenLastCalledWith("combat", 0, true);

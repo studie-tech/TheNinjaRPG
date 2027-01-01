@@ -1,4 +1,5 @@
 import { MathUtils } from "three";
+import type { TerrainHex } from "@/libs/hexgrid";
 import type { TrackSurface } from "@/libs/rendering/world3d/travelTracks";
 
 // The sprite stores a pair per surface followed by two takeoffs. Leave 40 ms
@@ -16,6 +17,18 @@ export type TravelSound = ReturnType<typeof cue>;
 /** A short cloth snap on push-off and a brighter air burst on the second jump. */
 export const jumpSound = (midair: boolean) =>
   midair ? cue(13, 1, 0.34) : cue(12, 1, 0.36);
+
+/** Use the ground under a foot for both its track and its sound. Hard surfaces use stone. */
+export const footfallSurface = (
+  tile: TerrainHex,
+  winter = false,
+): ReturnType<TrackSurface> => {
+  if (tile.spec?.isWater) return tile.frozen ? "ice" : "ocean";
+  if (winter && tile.battleBiome === "ocean") return "snow";
+  const key = tile.spec?.key;
+  if (key === "ground" || key === "snow" || key === "dessert" || key === "ice")
+    return key;
+};
 
 /** Harden the contact on roofs and paths, and accent the first plant after a jump. */
 export const footfallSound = (

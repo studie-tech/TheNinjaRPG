@@ -1,6 +1,6 @@
 import alea from "alea";
 import { Box3, Color, FogExp2, MathUtils, Mesh, MOUSE, TOUCH, Vector3 } from "three";
-import { ID_SFX_MOVE } from "@/drizzle/constants";
+import { TRAVEL_SFX_URL } from "@/drizzle/constants";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { stillInBattle } from "@/libs/combat/inBattle";
@@ -222,7 +222,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       grid: data.grid,
       signal: owner.signal,
       invalidate: wake,
-      onStep: () => playSound(ID_SFX_MOVE),
+      onStep: (clip) => {
+        const { active, sound, volume } = options.getSnapshot();
+        if (active && sound && volume > 0 && !document.hidden)
+          options.play(TRAVEL_SFX_URL, volume * clip.volume, clip);
+      },
       onError: optionalFailure,
     });
     const effects = createWorldCombatEffects({

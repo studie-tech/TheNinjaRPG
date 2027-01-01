@@ -4,6 +4,7 @@ import { Maximize, Music2, Volume2, VolumeX, ZoomIn, ZoomOut } from "lucide-reac
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { TRAVEL_SFX_URL } from "@/drizzle/constants";
 import type { BattleAction } from "@/drizzle/schema";
 import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatPreferences } from "@/hooks/combat";
@@ -107,7 +108,7 @@ export default function BattleReplayField({
     const urls = loadedAssets
       ?.filter((asset) => asset.type === "SFX")
       .map((asset) => asset.url);
-    if (urls?.length) void preloadAudioBuffers(urls);
+    void preloadAudioBuffers([TRAVEL_SFX_URL, ...(urls ?? [])]);
   }, [loadedAssets]);
   useLayoutEffect(() => {
     presented.current = onPresent;
@@ -186,9 +187,7 @@ export default function BattleReplayField({
         onTap: () => {},
         onHover: () => {},
         onCameraChange: setCamera,
-        play: (url, volume) => {
-          void playPreloadedAudio(url, volume);
-        },
+        play: playPreloadedAudio,
         initialZoom: null,
         fillViewport: true,
         lightLayout,

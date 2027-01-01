@@ -12,6 +12,7 @@ import {
   allState,
   BATTLE_SFX_ASSET_IDS,
   BATTLE_TEXTURE_ASSET_IDS,
+  isCombatSfx,
   publicState,
   puppetActionState,
 } from "./constants";
@@ -281,9 +282,7 @@ const maskBattleExtraState = (
         ...(battle.usersState.some((u) => u.risesAgain || u.transformation)
           ? [ID_SFX_TRANSFORMATION_SURGE, ID_SFX_TRANSFORMATION_BURST]
           : []),
-        ...effects
-          .flatMap((e) => [e.appearSfx, e.disappearSfx])
-          .filter((id): id is string => !!id),
+        ...effects.flatMap((e) => [e.appearSfx, e.disappearSfx]).filter(isCombatSfx),
       ]),
     ],
   };

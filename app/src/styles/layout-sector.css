@@ -519,30 +519,6 @@ body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
   max-width: 100%;
 }
 
-/* A wide screen gives the open lesson a column of its own beside the page. */
-@media (min-width: 1200px) {
-  /* Leave the coach clear of the hand while the table art spans the screen. */
-  body:has([data-dock-side="left"] #tutorial-assistant-panel) .world-scene .km-main {
-    padding-left:calc(420px + 3rem);
-  }
-  body:has([data-dock-side="right"] #tutorial-assistant-panel) .world-scene .km-main {
-    padding-right:calc(420px + 3rem);
-  }
-  .sector-screen-frame[data-guided-tutorial] .sector-screen-dialog {
-    padding-bottom: 1rem;
-  }
-  body:has([data-dock-side="left"] #tutorial-assistant-panel)
-    .sector-game
-    .sector-screen-layer:not([data-world-stage]) .sector-screen-viewport {
-    left: calc(420px + 3rem);
-  }
-  body:has([data-dock-side="right"] #tutorial-assistant-panel)
-    .sector-game
-    .sector-screen-layer:not([data-world-stage]) .sector-screen-viewport {
-    right: calc(420px + 3rem);
-  }
-}
-
 /* A collapsed lesson or its Quests tab still needs to open above a screen.
    Nested confirmations keep the shared dialog layer above that dock. */
 .sector-screen-frame[data-guided-tutorial] {

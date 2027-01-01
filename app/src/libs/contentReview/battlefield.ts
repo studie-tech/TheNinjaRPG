@@ -4,6 +4,7 @@ import {
   ItemSlotTypes,
 } from "@/drizzle/constants";
 import { resolveSpriteEquipment } from "@/libs/characterSprites/appearance";
+import { isCombatSfx } from "@/libs/combat/constants";
 import type { CombatAction } from "@/libs/combat/types";
 import { findFreeEquipSlot } from "@/libs/item";
 import { characterItemFields, type SpriteLayer } from "@/validators/characterSprites";
@@ -131,7 +132,7 @@ const previewEquipment = (fields: Record<string, unknown>) => {
 export const sceneSoundIds = (scene: BattlefieldScene | null) => [
   ...new Set(
     (scene?.effects ?? []).flatMap((effect) =>
-      [effect.appearSfx, effect.disappearSfx].filter((id): id is string => !!id),
+      [effect.appearSfx, effect.disappearSfx].filter(isCombatSfx),
     ),
   ),
 ];

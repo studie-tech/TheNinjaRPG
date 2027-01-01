@@ -1,10 +1,10 @@
 import {
   ID_SFX_HIT,
-  ID_SFX_MOVE,
   ID_SFX_TRANSFORMATION_BURST,
   ID_SFX_TRANSFORMATION_SURGE,
 } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
+import { isCombatSfx } from "@/libs/combat/constants";
 import type { GroundEffect, ReturnedBattle } from "@/libs/combat/types";
 
 import { resolveCombatArt } from "./world3d/combatArt";
@@ -36,17 +36,16 @@ export const combatReplayAssetIds = (
     ...frame.groundEffects,
   ]);
   const ids = new Set([
-    ID_SFX_MOVE,
     ID_SFX_TRANSFORMATION_BURST,
     ID_SFX_TRANSFORMATION_SURGE,
     ID_SFX_HIT,
     ...combatEffectAssetIds(effects),
   ]);
   for (const frame of frames)
-    for (const id of frame.extraState.sfxAssets ?? []) if (id) ids.add(id);
+    for (const id of frame.extraState.sfxAssets ?? []) if (isCombatSfx(id)) ids.add(id);
   for (const effect of effects) {
-    if (effect.appearSfx) ids.add(effect.appearSfx);
-    if (effect.disappearSfx) ids.add(effect.disappearSfx);
+    if (isCombatSfx(effect.appearSfx)) ids.add(effect.appearSfx);
+    if (isCombatSfx(effect.disappearSfx)) ids.add(effect.disappearSfx);
   }
   return [...ids];
 };
