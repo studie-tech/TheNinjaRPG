@@ -17,6 +17,7 @@ export function ItemArt({
   rarity,
   isShaded = true,
   edgeClass = rarity ? rarityFrameClass[rarity] : "border-border",
+  renditionWidth,
   className,
   children,
 }: {
@@ -27,6 +28,8 @@ export function ItemArt({
   isShaded?: boolean;
   /** The edge's colour, where it marks something other than the rarity. */
   edgeClass?: string;
+  /** Pixel width of the picture file, where the art is larger than the usual icon. */
+  renditionWidth?: number;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -47,6 +50,7 @@ export function ItemArt({
             image={image}
             alt={alt}
             rarity={rarity}
+            renditionWidth={renditionWidth}
             className="h-full max-h-none w-full max-w-none"
             hideBorder
           />

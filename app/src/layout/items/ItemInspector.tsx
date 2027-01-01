@@ -45,18 +45,15 @@ import type { MutationFeedback } from "@/layout/FeedbackAlert";
 import { CardActionButton } from "@/layout/items/CardAction";
 import { itemCardDisplay } from "@/layout/items/cardDisplay";
 import { SHEET_HEAD } from "@/layout/items/controls";
-import {
-  CardDetails,
-  DetailRows,
-  GoodDetails,
-  PackDetails,
-} from "@/layout/items/GoodDetails";
+import { DetailRows } from "@/layout/items/DetailRows";
+import { CardDetails, GoodDetails, PackDetails } from "@/layout/items/GoodDetails";
 import {
   ItemArt,
   kindLabel,
   rarityLabel,
   rarityTextClass,
 } from "@/layout/items/ItemCard";
+import { Comparison, Durability, EffectExplanations } from "@/layout/items/ItemDetails";
 import { ItemFortify } from "@/layout/items/ItemFortify";
 import {
   isRepairable,
@@ -71,7 +68,6 @@ import {
   MakeCosmetic,
 } from "@/layout/items/MakeCosmetic";
 import { RyoAmount } from "@/layout/items/RyoAmount";
-import { StatTone } from "@/layout/items/StatTone";
 import Loader from "@/layout/Loader";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
@@ -92,10 +88,8 @@ import {
   showsItemLevelBadge,
 } from "@/libs/item";
 import { getItemConsumeInput } from "@/libs/itemConsumption";
-import type { ComparedStat, EffectRow } from "@/libs/itemStats";
 import {
   effectRows,
-  effectText,
   fortificationRows,
   isGoodsItem,
   isNonCombatItem,
@@ -107,7 +101,6 @@ import {
 import {
   canSetItemHotkey,
   cardTargetSlot,
-  characterSlotName,
   fittingSlots,
   inSlot,
   isPouchOnly,
@@ -388,9 +381,7 @@ export function ItemInspector({
   const canConsume = !isStored && !isMeal && nonCombatConsume(useritem.item, userData);
   const hasVariants =
     ((useritem as UserItemWithVariants).item.variants?.length ?? 0) > 0;
-  const durabilityPercent = showsDurability(useritem)
-    ? Math.round((useritem.durability / useritem.item.maxDurability) * 100)
-    : null;
+  const isWearShown = showsDurability(useritem);
   const canMerge = canMergeStacks(useritem, allUserItems ?? []);
   // Card stacks split only to separate their surplus, offered with the sale below.
   const canSplit =
@@ -1184,7 +1175,7 @@ export function ItemInspector({
           )}
         </section>
       ))}
-      {(details.length > 0 || hasOwnDetails || durabilityPercent !== null) && (
+      {(details.length > 0 || hasOwnDetails || isWearShown) && (
         <section aria-label="Details" className="flex flex-col gap-[6px] empty:hidden">
           <DetailRows rows={details} />
           {isCard && <CardDetails item={useritem.item} />}
@@ -1195,26 +1186,11 @@ export function ItemInspector({
               evolutions={availableEvolutions?.map(({ name }) => name) ?? []}
             />
           )}
-          {durabilityPercent !== null && (
-            <div className="text-muted-foreground text-scaled-12.5/17 flex items-center gap-[12px]">
-              <span>Durability</span>
-              <span className="bg-muted h-[6px] flex-1 overflow-hidden rounded-full">
-                <span
-                  className={cn(
-                    "block h-full rounded-full",
-                    durabilityPercent < 25
-                      ? "bg-red-600"
-                      : durabilityPercent < 50
-                        ? "bg-orange-500"
-                        : "bg-green-600",
-                  )}
-                  style={{ width: `${durabilityPercent}%` }}
-                />
-              </span>
-              <span className="text-foreground font-bold tabular-nums">
-                {useritem.durability} / {useritem.item.maxDurability}
-              </span>
-            </div>
+          {isWearShown && (
+            <Durability
+              current={useritem.durability}
+              max={useritem.item.maxDurability}
+            />
           )}
         </section>
       )}
@@ -1368,127 +1344,6 @@ function MainButton({
         </>
       )}
     </Button>
-  );
-}
-
-/**
- * This item's stats beside the worn one's, coloured where they help or harm. An item for the
- * hands compares with one hand at a time, chosen above the table.
- */
-function Comparison({
-  wornName,
-  slot,
-  stats,
-  slots,
-  onPick,
-}: {
-  /** The worn item, unless the hand is empty. */
-  wornName: string | undefined;
-  slot: ItemSlot;
-  stats: ComparedStat[];
-  slots: ItemSlot[];
-  onPick: (slot: ItemSlot) => void;
-}) {
-  return (
-    <section
-      aria-label={`Compared with ${wornName ?? `an empty ${characterSlotName(slot)}`}`}
-      className="flex flex-col gap-[8px]"
-    >
-      {slots.length > 1 && (
-        <fieldset
-          aria-label="Compared with"
-          className="flex items-center justify-between gap-[8px]"
-        >
-          <span className="text-muted-foreground text-scaled-13" aria-hidden>
-            Compared with
-          </span>
-          <span className="bg-muted flex h-[36px] rounded-[12px] p-[2px] pointer-coarse:h-[48px]">
-            {slots.map((entry) => (
-              <button
-                key={entry}
-                type="button"
-                aria-pressed={entry === slot}
-                onClick={() => onPick(entry)}
-                className={cn(
-                  "focus-visible:ring-ring text-scaled-13 cursor-pointer rounded-[10px] px-[14px] whitespace-nowrap outline-none focus-visible:ring-2",
-                  entry === slot
-                    ? "bg-card text-foreground font-bold shadow-sm"
-                    : "text-muted-foreground hover:text-foreground font-medium",
-                )}
-              >
-                {characterSlotName(entry)}
-              </button>
-            ))}
-          </span>
-        </fieldset>
-      )}
-      {stats.length > 0 ? (
-        <table className="text-scaled-13/17 w-full border-collapse">
-          <thead>
-            <tr className="text-scaled-12/15 [&>*]:pb-[6px] [&>*]:align-bottom">
-              <td />
-              <th scope="col" className="pl-[8px] text-right font-bold">
-                This item
-              </th>
-              <th scope="col" className="pl-[12px] text-right font-bold">
-                {wornName ?? "Empty"}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {stats.map((stat) => (
-              <tr
-                key={stat.key}
-                className="border-input border-t [&>*]:py-[7px] [&>*]:align-top"
-              >
-                <th scope="row" className="text-muted-foreground text-left font-normal">
-                  {stat.label}
-                </th>
-                <td className="pl-[8px] text-right font-bold tabular-nums">
-                  <StatTone tone={stat.tone}>{stat.value ?? "None"}</StatTone>
-                </td>
-                <td className="text-muted-foreground pl-[12px] text-right tabular-nums">
-                  {stat.worn ?? "None"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="text-muted-foreground text-scaled-13/18">The same stats</p>
-      )}
-    </section>
-  );
-}
-
-/** What each effect does, in a sentence; with its amount where no comparison shows it. */
-function EffectExplanations({
-  label = "Effects",
-  rows,
-  hasValues,
-  element,
-}: {
-  label?: string;
-  rows: EffectRow[];
-  hasValues: boolean;
-  /** The player's own, which elemental damage takes. */
-  element: string;
-}) {
-  return (
-    <ul
-      aria-label={label}
-      className="text-muted-foreground text-scaled-12.5/17 flex flex-col gap-[4px]"
-    >
-      {rows.map((row) => {
-        const { title, text } = effectText(row, element);
-        return (
-          <li key={row.key}>
-            <b className="text-foreground">{hasValues ? title : row.stat}</b>
-            {text && `: ${text}`}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

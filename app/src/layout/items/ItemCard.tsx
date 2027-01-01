@@ -422,14 +422,14 @@ const rarityTileClass: Record<ItemRarity, string> = {
 };
 
 /**
- * A backpack or cosmetic tile's button. A chosen tile gets a strong outline drawn over its
- * edge, so it keeps the size of its neighbours.
+ * An item tile's button, neutral without a rarity. A chosen tile gets a strong outline drawn
+ * over its edge, so it keeps the size of its neighbours.
  */
-export const tileClass = (rarity: ItemRarity, isChosen = false) =>
+export const tileClass = (rarity: ItemRarity | undefined, isChosen = false) =>
   cn(
     "relative flex h-full w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-[12px] pb-[6px] text-left outline-none hover:brightness-95 dark:hover:brightness-110",
     "focus-visible:after:ring-ring after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:ring-inset focus-visible:after:ring-2",
-    rarityTileClass[rarity],
+    rarity ? rarityTileClass[rarity] : "bg-muted",
     isChosen && "after:ring-ring after:ring-[3px] focus-visible:after:ring-[3px]",
   );
 

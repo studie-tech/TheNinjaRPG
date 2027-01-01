@@ -3,6 +3,7 @@
 import { api } from "@/app/_trpc/client";
 import type { Item } from "@/drizzle/schema";
 import { KessenPackRules } from "@/layout/ItemWithEffects";
+import { DetailRows } from "@/layout/items/DetailRows";
 import { cardDetailRows, goodDetailRows, goodUse } from "@/libs/itemStats";
 import { cardTextPlain } from "@/libs/kessen/text";
 import { cardDataSchema } from "@/validators/itemCard";
@@ -72,25 +73,6 @@ export function PackDetails({ item }: { item: Item }) {
       effects={item.effects}
       className="text-scaled-12.5/17 md:text-scaled-12.5/17 my-0 space-y-[6px] rounded-none bg-transparent p-0"
     />
-  );
-}
-
-/** Labels with their values in two columns. */
-export function DetailRows({ rows }: { rows: { label: string; value: string }[] }) {
-  if (rows.length === 0) return null;
-  return (
-    <dl className="grid grid-cols-2 gap-x-[16px] gap-y-[6px]">
-      {rows.map((row) => (
-        // An item can have a shop price in more than one currency.
-        <div
-          key={`${row.label}-${row.value}`}
-          className="text-scaled-12.5/17 flex min-w-0 justify-between gap-[6px]"
-        >
-          <dt className="text-muted-foreground">{row.label}</dt>
-          <dd className="text-right font-bold">{row.value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 

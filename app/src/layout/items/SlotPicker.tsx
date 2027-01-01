@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { ItemSlot } from "@/drizzle/constants";
@@ -9,19 +9,17 @@ import { useItemSlots } from "@/hooks/useItemSlots";
 import DurabilityBar from "@/layout/DurabilityBar";
 import { CHOSEN, SHEET_HEAD } from "@/layout/items/controls";
 import { ART_LABEL, FavoriteMark, ItemArt, NEW_TAG } from "@/layout/items/ItemCard";
-import { StatTone } from "@/layout/items/StatTone";
+import { ItemChanges, ItemEffects } from "@/layout/items/ItemRow";
 import {
   applyActiveVariant,
   finishedImbuementItems,
   isHandSwap,
   showsItemLevelBadge,
 } from "@/libs/item";
-import type { ComparedStat } from "@/libs/itemStats";
 import {
   compareUserItems,
   isEquipment,
   itemKindWord,
-  shortDifferences,
   shownEffectRows,
 } from "@/libs/itemStats";
 import { inSlot, offeredSlots, rankSlotCandidates, slotName } from "@/libs/itemsPage";
@@ -110,7 +108,7 @@ export function SlotPicker({
             <span className="text-muted-foreground">
               Wearing now, {itemKindWord(current.item).toLowerCase()}
             </span>
-            <OwnEffects userItem={current} />
+            <ItemEffects rows={shownEffectRows(current)} />
             <Imbuements userItem={current} />
           </PickerRow>
         </section>
@@ -157,9 +155,9 @@ export function SlotPicker({
                   {isSwap ? (
                     <span>{current ? "Swaps the two hands" : `Moves to ${label}`}</span>
                   ) : isCompared ? (
-                    <Differences stats={compareUserItems(userItem, current)} />
+                    <ItemChanges stats={compareUserItems(userItem, current)} />
                   ) : (
-                    <OwnEffects userItem={userItem} />
+                    <ItemEffects rows={shownEffectRows(userItem)} />
                   )}
                   {!isSwap && <Imbuements userItem={userItem} />}
                   {blockedReason && (
@@ -244,57 +242,6 @@ function PickerRow({
   );
 }
 
-/** What an item changes about the worn one, up to three lines and how many are left. */
-function Differences({ stats }: { stats: ComparedStat[] }) {
-  const { shown, more } = shortDifferences(stats);
-  if (shown.length === 0)
-    return <span className="text-muted-foreground">The same stats</span>;
-  return (
-    <>
-      {shown.map((stat) => (
-        <span key={stat.key}>
-          {stat.change === "changed" ? (
-            <>
-              {stat.label} <span className="text-muted-foreground">{stat.worn}</span>
-              <ArrowRight
-                className="mx-[3px] inline h-[11px] w-[11px] align-[-1px]"
-                aria-hidden
-              />
-              <span className="sr-only"> to </span>
-              <StatTone tone={stat.tone}>{stat.value}</StatTone>
-            </>
-          ) : (
-            <StatTone tone={stat.tone}>{changeText(stat)}</StatTone>
-          )}
-        </span>
-      ))}
-      {more > 0 && (
-        <span className="text-muted-foreground">
-          {more === 1 ? "1 more change" : `${more} more changes`}
-        </span>
-      )}
-    </>
-  );
-}
-
-/** What an item does by itself, up to three lines and how many are left. */
-function OwnEffects({ userItem }: { userItem: UserItemWithRelations }) {
-  const rows = shownEffectRows(userItem);
-  const more = rows.length - MAX_EFFECT_LINES;
-  return (
-    <>
-      {rows.slice(0, MAX_EFFECT_LINES).map((row) => (
-        <span key={row.key}>{statText(row.stat, row.value)}</span>
-      ))}
-      {more > 0 && (
-        <span className="text-muted-foreground">
-          {more === 1 ? "1 more effect" : `${more} more effects`}
-        </span>
-      )}
-    </>
-  );
-}
-
 /** The crystals in an item; battles skip those of one that no longer allows them. */
 function Imbuements({ userItem }: { userItem: UserItemWithRelations }) {
   if (!userItem.item.canBeImbued) return null;
@@ -341,25 +288,8 @@ function PickerArt({ userItem }: { userItem: UserItemWithRelations }) {
   );
 }
 
-const MAX_EFFECT_LINES = 3;
-
 const ROW_BUTTON =
   "h-[40px] shrink-0 rounded-[12px] border-input bg-card px-[14px] font-bold text-scaled-13 pointer-coarse:h-[44px]";
-
-/** "Damage 27 Fire"; an effect without an amount is only named. */
-const statText = (label: string, value: string | null) =>
-  !value || value === "Yes" ? label : `${label} ${value}`;
-
-/**
- * An effect only one of the two items has: "Loses pool cost +60%", "Adds afterburn 15%". A
- * gained one whose amount is itself a change says enough alone: "Damage taken −5%".
- */
-const changeText = ({ change, label, value, worn }: ComparedStat) => {
-  if (change === "gained" && /^[+−-]/.test(value ?? "")) return statText(label, value);
-  return `${change === "gained" ? "Adds" : "Loses"} ${statText(lowerFirst(label), value ?? worn)}`;
-};
-
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 interface SlotPickerProps {
   slot: ItemSlot;
