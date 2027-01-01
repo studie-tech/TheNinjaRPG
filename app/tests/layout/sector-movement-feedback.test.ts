@@ -1124,6 +1124,7 @@ ${block("const gathers =", "const { exchange,")}return retryResources;`,
         props: { isActive: true },
         sector: 42,
         exploring,
+        occupationReads: { departing: undefined },
         profile: { occupation: "GATHERING", sector: 42 },
         api: {
           gathering: {

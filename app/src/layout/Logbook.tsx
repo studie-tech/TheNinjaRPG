@@ -56,6 +56,7 @@ import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   dialogChoiceContentId,
   fieldDestination,
+  fieldJourneySector,
   getActiveObjective,
   getPyramidClimb,
   getRewardArray,
@@ -812,9 +813,19 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     !userData?.tutorialActive &&
     !userData?.atApproach &&
     activeObjective?.task === "dialog" &&
-    activeObjective.journey;
-  const walkSector = dialogWalk ? (meeting?.sector ?? approach?.sector) : undefined;
-  const localWalk = walkSector === undefined || walkSector === userData?.sector;
+    activeObjective.journey
+      ? activeObjective
+      : undefined;
+  const walkSector =
+    meeting?.sector ??
+    approach?.sector ??
+    (dialogWalk?.overworldPlacementId
+      ? fieldJourneySector(
+          dialogWalk,
+          tracker.goals.find((g) => g.id === dialogWalk.id),
+        )
+      : userData?.sector);
+  const localWalk = walkSector === userData?.sector;
   const fieldNotes = hasFieldNotes(quest) || briefingNotes;
   // The final fight may close before the quest update opens. Keep the earned
   // illustration with its claim when the player returns via the Logbook.
@@ -1613,14 +1624,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                     : getTravelHref(meeting ?? {})
                 }
                 onNavigate={() => {
-                  if (dialogWalk) focusRoute(quest.id, null, activeObjective?.id);
+                  if (dialogWalk) focusRoute(quest.id, null, dialogWalk.id);
                   onTravel?.();
                 }}
               >
                 {dialogWalk
-                  ? localWalk
-                    ? "Show walking route"
-                    : `Travel to sector ${walkSector}`
+                  ? walkSector === undefined
+                    ? "Open travel map"
+                    : localWalk
+                      ? "Show walking route"
+                      : `Travel to sector ${walkSector}`
                   : `${meeting?.label} · Sector ${meeting?.sector}`}
               </Link>
             </Button>

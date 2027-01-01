@@ -53,6 +53,7 @@ const setup = (follow?: { x: number; y: number }) => {
     walkAnimatingRef: { current: false },
     routeTargetRef: { current: requested as Destination | null },
     crossingSectorRef: { current: null as number | null },
+    occupationReads: { pause: vi.fn(), resume: vi.fn() },
     pendingCrossRef: { current: null as string | null },
     pendingWorldTargetRef: { current: null as Destination | null },
     sector: 1,
@@ -531,6 +532,9 @@ it.each(["original", "replacement"])(
       walk.promise,
       {},
       requested,
+    );
+    expect(scope.occupationReads.pause.mock.invocationCallOrder[0]).toBeLessThan(
+      scope.moveStepAsync.mock.invocationCallOrder[0] ?? 0,
     );
     expect(scope.moveStepAsync).toHaveBeenCalledTimes(1);
     if (selection === "replacement") scope.setTarget({ x: 8, y: 7 });

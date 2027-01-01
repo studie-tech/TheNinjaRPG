@@ -54,6 +54,7 @@ import { useMovementSound } from "@/hooks/useMovementSound";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
+import { useSectorOccupationCrossing } from "@/hooks/useSectorOccupationCrossing";
 import { useSectorRoute } from "@/hooks/useSectorRoute";
 import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { useSectorVillage } from "@/hooks/useSectorVillage";
@@ -531,6 +532,7 @@ const Sector = (props: SectorProps) => {
     meta: { handlesTransportError: true },
     retry: false,
   });
+  const occupationReads = useSectorOccupationCrossing();
   const { prepareSectorUpdate, updateSector, isSectorFetching, addArrivals } =
     useSectorCacheUpdate(props.sector);
   // Slow frames can outlast the debounce between sprint steps. Reconcile
@@ -1695,6 +1697,7 @@ const Sector = (props: SectorProps) => {
    * request so the server can commit the rest of the walk in one move.
    */
   const beginCrossing = (direction: SectorMapEdge) => {
+    occupationReads.pause(sectorRef.current, userRef.current?.occupation);
     const pending = pendingWorldTargetRef.current;
     if (!pending) return null;
     const sectors = stream.read();
@@ -2133,6 +2136,7 @@ const Sector = (props: SectorProps) => {
       moveSupersededRef.current = false;
       crossingSectorRef.current = null;
       if (mountedRef.current) {
+        occupationReads.resume();
         const entry = buildingEntryRef.current;
         const isEntryAtDestination =
           !!entry &&
@@ -3407,6 +3411,7 @@ const Sector = (props: SectorProps) => {
     sector,
     props.isActive &&
       exploring &&
+      occupationReads.departing !== sector &&
       profile?.occupation === "HUNTER" &&
       profile.sector === sector,
     sectorMap?.anchors,
@@ -3452,6 +3457,7 @@ const Sector = (props: SectorProps) => {
   };
   const gathers =
     props.isActive &&
+    occupationReads.departing !== sector &&
     exploring &&
     profile?.sector === sector &&
     profile.occupation === "GATHERING";
