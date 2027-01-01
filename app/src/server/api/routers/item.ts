@@ -349,6 +349,7 @@ import {
   updateUserItemForEvolveItem,
   updateUserItemForExecuteMergeStacksForItemBucket,
   updateUserItemForExecuteMergeStacksForItemBucket2,
+  updateUserItemForFullPouch,
   updateUserItemForRestoreOriginalQuantities,
   updateUserItemForSelectItemLoadout,
   updateUserItemForSelectVariant,
@@ -4263,7 +4264,12 @@ export const itemRouter = createTRPCRouter({
             // Throw to roll back the payment when the carried stacks lack room.
             if (topUpOnly && unstacked.length > 0) throw fullBackpack;
           } else {
+            purchasedItem.equipped = equipped;
             await insertUserItems(tx, [purchasedItem]);
+            if (countWornPouchItems([{ equipped, item: info }]) > 0) {
+              const moved = await updateUserItemForFullPouch(tx, uid, purchasedItem.id);
+              if (moved.rowsAffected > 0) purchasedItem.equipped = "NONE";
+            }
           }
           // Only content staff reach this with an unreleased item; keep it auditable.
           if (info.hidden)
@@ -4327,7 +4333,7 @@ export const itemRouter = createTRPCRouter({
           ryoCost,
           repsCost,
           seichiSilverCost,
-          equipped,
+          equipped: purchasedItem.equipped,
           purchasedItem,
           info,
         }),

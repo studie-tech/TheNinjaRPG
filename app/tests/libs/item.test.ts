@@ -392,6 +392,19 @@ describe("battle pouch in loadouts and auto equip", () => {
     expect(out.overPouch).toEqual([{ entry: saved[0]!, userItem: potions[5]! }]);
   });
 
+  it("drops the last slot even if an earlier item cannot be worn right now", () => {
+    const [first, ...rest] = potions;
+    const locked = { ...first!, item: { ...first!.item, requiredLevel: 90 } };
+    const saved = potions.map(({ itemId }, index) => ({
+      itemId,
+      slot: `ITEM_${index + 1}` as ItemSlot,
+    }));
+    const out = computeLoadoutAssignments(saved, [locked, ...rest], USER, NOW);
+    expect(out.overPouch.map(({ entry }) => entry.slot)).toEqual(["ITEM_6"]);
+    expect(out.assignments).toHaveLength(4);
+    expect(out.invalidItems).toEqual(["Potion 1 requires level 90"]);
+  });
+
   it("fills five places and leaves the sixth to a cheaper accessory", () => {
     const out = computeAutoEquipAssignments([...potions, ring], USER, NOW);
     expect(out.assignments.map((a) => a.userItemId)).toEqual([

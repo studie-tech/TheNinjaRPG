@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import type { ItemSlot } from "@/drizzle/constants";
-import { item, userData, userItem } from "@/drizzle/schema";
+import { item, itemLoadout, userData, userItem } from "@/drizzle/schema";
 import { insertItems, insertUserItems, insertUsers } from "../setup/factories";
 import {
   describeWithDatabase,
@@ -39,11 +39,11 @@ const slotsOf = async (userId: string) =>
 
 describeWithDatabase("five-item battle pouch migration", () => {
   beforeEach(async () => {
-    await resetTables(userItem, item, userData);
+    await resetTables(itemLoadout, userItem, item, userData);
     await insertUsers([
-      { userId: "six", username: "six" },
+      { userId: "six", username: "six", itemLoadout: "six-active" },
       { userId: "ring-last", username: "ring-last" },
-      { userId: "five", username: "five" },
+      { userId: "five", username: "five", itemLoadout: "five-active" },
       { userId: "ai", username: "ai", isAi: true },
     ]);
     await insertItems([
@@ -69,5 +69,34 @@ describeWithDatabase("five-item battle pouch migration", () => {
       expect(await slotsOf("five")).toEqual(five);
       expect(await slotsOf("ai")).toEqual([...five, "ITEM_6"]);
     }
+  });
+
+  it("leaves the gear as it was worn in the active loadout, for the Items page to name", async () => {
+    const db = await getTestDatabase();
+    const loadout = (id: string, userId: string) => ({
+      id,
+      userId,
+      itemData: [],
+      hotkeys: {},
+    });
+    await db
+      .insert(itemLoadout)
+      .values([
+        loadout("six-active", "six"),
+        loadout("six-other", "six"),
+        loadout("five-active", "five"),
+      ]);
+    for (let run = 0; run < 2; run++) await runRawSql(migration);
+    const saved = Object.fromEntries(
+      (await db.query.itemLoadout.findMany()).map((row) => [row.id, row.itemData]),
+    );
+    expect(saved["six-active"]).toHaveLength(7);
+    expect(saved["six-active"]).toContainEqual({
+      userItemId: "six-6",
+      itemId: "potion",
+      slot: "ITEM_6",
+    });
+    expect(saved["six-other"]).toEqual([]);
+    expect(saved["five-active"]).toEqual([]);
   });
 });

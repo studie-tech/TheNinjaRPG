@@ -638,16 +638,6 @@ export interface EquippedConstraintState {
 const isPouchItem = ({ slot, itemType }: { slot: string; itemType: string }) =>
   (slot === "ITEM" || slot.startsWith("ITEM_")) && itemType !== "ACCESSORY";
 
-/** Whether the battle pouch has no room for `candidate`, unless it replaces `replacedSlot`'s item. */
-const isPouchFullFor = (
-  candidate: { slot: string; itemType: string },
-  equippedItems: { slot: string; itemType: string }[],
-  replacedSlot?: ItemSlot,
-) =>
-  isPouchItem(candidate) &&
-  equippedItems.filter((a) => isPouchItem(a) && a.slot !== replacedSlot).length >=
-    BATTLE_POUCH_SIZE;
-
 /**
  * Category equip limits shared by loadout application, buyItem auto-equip,
  * autoEquipOptimal planning, and toggleEquipItem: at most one bloodline-gated
@@ -690,7 +680,11 @@ export const canEquipAdditional = (
       return "You can only equip one accessory";
     }
   }
-  if (isPouchFullFor(candidate, equippedItems, replacedSlot)) {
+  if (
+    isPouchItem(candidate) &&
+    equippedItems.filter((a) => isPouchItem(a) && a.slot !== replacedSlot).length >=
+      BATTLE_POUCH_SIZE
+  ) {
     return `Your battle pouch holds ${BATTLE_POUCH_SIZE} items besides an accessory`;
   }
   return null;
@@ -908,13 +902,17 @@ export const computeLoadoutAssignments = (
 ): ComputedLoadout => {
   const assignments: LoadoutAssignment[] = [];
   const invalidItems: string[] = [];
-  const overPouch: ComputedLoadout["overPouch"] = [];
+  // Left out before anything else, so a sixth item does not step in for one that cannot be
+  // worn right now.
+  const overPouch = findOverPouch(itemData, useritems);
+  const dropped = new Set(overPouch.map(({ entry }) => entry));
   const usedSlots = new Set<ItemSlot>();
   const consumedRowIds = new Set<string>();
   const current: EquippedAssignment[] = [];
   const isFree = (it: UserItemWithRelations) => !consumedRowIds.has(it.id);
 
   for (const entry of [...itemData].sort(bySlot)) {
+    if (dropped.has(entry)) continue;
     // Prefer the exact saved inventory row, then fall back to other copies of
     // the same catalog item if it was removed or is currently unavailable.
     // Entries saved before userItemId was introduced use only the catalog-id path.
@@ -993,11 +991,6 @@ export const computeLoadoutAssignments = (
     }
     // Equip limits via checkEquipConstraints (maxEquips + canEquipAdditional).
     const info = toEquipConstraintInfo(useritem);
-    const worn = current.map((a) => ({ slot: a.slot, itemType: a.info.itemType }));
-    if (isPouchFullFor(info, worn)) {
-      overPouch.push({ entry, userItem: useritem });
-      continue;
-    }
     const constraintError = checkEquipConstraints(info, current);
     if (constraintError) {
       invalidItems.push(`${item.name}: ${constraintError}`);

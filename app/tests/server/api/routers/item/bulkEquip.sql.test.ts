@@ -292,6 +292,48 @@ describeWithDatabase("bulk item equipment", () => {
     expect(await slots()).toMatchObject({ "potion-2": "NONE", "potion-6": "NONE" });
   });
 
+  it("puts a purchase in the backpack when another tab filled the pouch first", async () => {
+    const db = await getTestDatabase();
+    await wearSix();
+    await db
+      .update(userItem)
+      .set({ equipped: "NONE" })
+      .where(inArray(userItem.id, ["potion-5", "potion-6"]));
+    await insertItems([
+      { id: "flask", name: "flask", itemType: "CONSUMABLE", cost: 1, inShop: true },
+    ]);
+    await db.update(userData).set({ money: 1000 }).where(eq(userData.userId, userId));
+    const otherTabFirst = beforeStatements(
+      db,
+      userItem,
+      [
+        () =>
+          db
+            .update(userItem)
+            .set({ equipped: "ITEM_5" })
+            .where(eq(userItem.id, "potion-5")),
+      ],
+      { operations: ["insert"] },
+    );
+    const buy = { itemId: "flask", stack: 1, villageId: null };
+    const api = callerForDatabase(itemRouter, userId, otherTabFirst);
+    expect(await api.buy(buy)).toMatchObject({ success: true });
+    const flask = async () =>
+      (await db.query.userItem.findMany({ where: eq(userItem.itemId, "flask") })).map(
+        (row) => row.equipped,
+      );
+    expect(await flask()).toEqual(["NONE"]);
+    // With room again the next one is worn at once.
+    await db
+      .update(userItem)
+      .set({ equipped: "NONE" })
+      .where(eq(userItem.id, "potion-5"));
+    expect(await (await callerFor(itemRouter, userId)).buy(buy)).toMatchObject({
+      success: true,
+    });
+    expect((await flask()).filter((slot) => slot !== "NONE")).toHaveLength(1);
+  });
+
   it("auto-equips nothing when another tab filled the pouch first", async () => {
     const db = await getTestDatabase();
     await wearSix();

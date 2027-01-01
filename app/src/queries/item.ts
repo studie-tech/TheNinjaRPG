@@ -2208,6 +2208,26 @@ const pouchHasRoom = (userId: string, changed: string[], added: number) =>
       )`;
 
 /**
+ * Build the `userItem` update that puts a pouch item just bought in the backpack when an
+ * equip committed since the purchase was read has filled the battle pouch.
+ */
+export const updateUserItemForFullPouch = (
+  client: Pick<DrizzleClient, "update">,
+  userId: string,
+  userItemId: string,
+) =>
+  client
+    .update(userItem)
+    .set({ equipped: "NONE" })
+    .where(
+      and(
+        eq(userItem.id, userItemId),
+        eq(userItem.userId, userId),
+        sql`NOT ${pouchHasRoom(userId, [userItemId], 1)}`,
+      ),
+    );
+
+/**
  * Build the `userItem` update for `autoEquipOptimal`, setting each assigned row's
  * `equipped` slot in one statement. A row is written only while it is still unequipped,
  * available at `now`, its slot is still empty and no hunting battle owns the inventory, so
