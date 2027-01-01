@@ -31,7 +31,11 @@ import * as scenery from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
-import { installMatchMedia } from "../../setup/browserGlobals";
+import {
+  installBrowserGlobals,
+  installMatchMedia,
+  restoreBrowserGlobals,
+} from "../../setup/browserGlobals";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 
@@ -1127,6 +1131,71 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
   expect(f.actor.snap).toHaveBeenCalledWith(true);
   expect(f.numbers.reset).toHaveBeenCalled();
   expect(f.numbers.show).toHaveBeenCalledTimes(1);
+});
+
+it("keeps announcements below both team rails as the battlefield layout changes", async () => {
+  const f = fixture();
+  const world = document.createElement("div");
+  world.className = "world-battle";
+  const teams = [document.createElement("aside"), document.createElement("aside")];
+  for (const team of teams) team.className = "battle-team";
+  world.append(f.options.mount, ...teams);
+  let width = 800,
+    height = 600,
+    top = 66,
+    rows = 1;
+  f.game.canvas.getBoundingClientRect = () => new DOMRect(0, 0, width, height);
+  f.state.presentationTopInset = 66;
+  f.state.presentationBottomInset = 137;
+  const measure = vi.fn(() => 44 * rows);
+  for (const [i, team] of teams.entries()) {
+    Object.defineProperty(team, "offsetTop", { get: () => top });
+    Object.defineProperty(team, "offsetHeight", { get: i ? measure : () => 44 });
+  }
+  let resize = () => {};
+  installBrowserGlobals({
+    resizeObserver: class {
+      constructor(measure: () => void) {
+        resize = measure;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  });
+  cleanups.push(restoreBrowserGlobals);
+  const field = await createWorldCombatScene({ ...f.options, fillViewport: true });
+  f.advance(100);
+  const ribbon = f.options.mount.querySelector<HTMLElement>(
+    "[data-combat-announcement]",
+  )!;
+  Object.defineProperty(ribbon, "offsetHeight", { value: 80 });
+  const next = structuredClone(f.state.battle);
+  next.version++;
+  next.usersState[1]!.curHealth = 0;
+  f.state.battle = next;
+  field.refresh();
+  f.numbers.animate.mockImplementation(
+    (_clock, _reduced, _scale, camera, _viewport, reserve) =>
+      reserve?.(new Vector3(0, 0, 0).unproject(camera), 40),
+  );
+  f.advance(200);
+  expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(110);
+  const reads = measure.mock.calls.length;
+  f.advance(300);
+  expect(measure).toHaveBeenCalledTimes(reads);
+  width = height = 820;
+  rows = 3;
+  resize();
+  f.advance(400);
+  expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(198);
+  expect(parseFloat(ribbon.style.top) + 80).toBeLessThanOrEqual(height - 137);
+  height = 460;
+  rows = 1;
+  top = 6;
+  resize();
+  f.advance(500);
+  expect(parseFloat(ribbon.style.top)).toBe(66);
+  field.dispose();
 });
 
 it("keeps a phone knockout between fighter cards and the guided lesson dock", async () => {

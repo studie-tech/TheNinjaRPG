@@ -428,13 +428,36 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         depth: p.z,
       };
     };
-    // Portrait battles stack fighter cards under the timer. Keep both the
-    // formation and announcements below the same controls.
+    // Keep portrait framing stable as roster cards expand and collapse.
     const battleTopInset = (snapshot: CombatSceneSnapshot) =>
       (snapshot.presentationTopInset ?? 0) +
       (options.fillViewport && snapshot.userId && viewport.width < viewport.height
         ? 90
         : 0);
+    // Cards can sit beside or below the clock. Only announcements need to
+    // clear the full height of both teams, including expanded fighter details.
+    const teams = options.fillViewport
+      ? options.mount
+          .closest(".world-battle")
+          ?.querySelectorAll<HTMLElement>(".battle-team")
+      : undefined;
+    let teamInset = 0,
+      measuredHeader: number | undefined;
+    const fitTeams = () => {
+      teamInset = 0;
+      for (const team of teams ?? []) {
+        const height = team.offsetHeight;
+        if (height) teamInset = Math.max(teamInset, team.offsetTop + height + 6);
+      }
+    };
+    if (teams?.length) {
+      const observer = new ResizeObserver(fitTeams);
+      for (const team of teams) observer.observe(team);
+      observer.observe(options.mount);
+      owner.signal.addEventListener("abort", () => observer.disconnect(), {
+        once: true,
+      });
+    }
     // Use the standing positions so lunges, recoil and camera shake never steer the view.
     const frameFormation = (
       destination: Vector3,
@@ -940,7 +963,12 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           );
         }
       announcementOccupants.length = occupied;
-      const topInset = battleTopInset(snapshot);
+      // A taller clock can move the rails without resizing them.
+      if (announcing && measuredHeader !== snapshot.presentationTopInset) {
+        measuredHeader = snapshot.presentationTopInset;
+        fitTeams();
+      }
+      const topInset = Math.max(battleTopInset(snapshot), teamInset);
       // The lesson sits above the action strip. Both insets start at the canvas bottom.
       const bottomInset =
         Math.max(lessonInset, snapshot.presentationBottomInset ?? 0) || undefined;
