@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
-import { useFieldSites } from "@/hooks/useGathering";
+import { useFieldSites, useGathering } from "@/hooks/useGathering";
 import { useHuntTrails } from "@/hooks/useHuntTrails";
 import { useSectorOccupationCrossing } from "@/hooks/useSectorOccupationCrossing";
 import { deferred } from "../setup/deferred";
@@ -101,3 +101,65 @@ for (const procedure of ["hunting.getTrails", "gathering.sources"] as const) {
     },
   );
 }
+
+it("rechecks an interrupted timer when crossing straight back onto its deposit", async () => {
+  const deposit = { sector: 337, questId: "ore", x: 2, y: 1 };
+  const timer = { id: "timer", start: 0, deadline: 12000 };
+  const user = { sector: 337, longitude: 2, latitude: 1, status: "AWAKE" };
+  mockUserContextValue({ data: user });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    gathering: testApi.gathering,
+    item: testApi.item,
+    useUtils: testApi.useUtils,
+  });
+  const cache = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const reads: number[] = [];
+  const trpc = fakeTrpcClient((path, input) => {
+    if (path !== "gathering.sources") throw Error(path);
+    const { sector } = input as { sector: number };
+    reads.push(sector);
+    if (sector !== deposit.sector) return [];
+    return [{ ...deposit, timer: reads.length === 1 ? timer : undefined }];
+  });
+  const view = renderHook(
+    () => {
+      const crossing = useSectorOccupationCrossing();
+      const { fieldSites } = useFieldSites(
+        user.sector,
+        crossing.departing !== user.sector,
+      );
+      const { near } = useGathering(user.sector, fieldSites ?? []);
+      return { crossing, near, fieldSites };
+    },
+    {
+      wrapper: ({ children }) => (
+        <TrpcTestProviders client={trpc} queryClient={cache}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    },
+  );
+  const cross = (sector: number) => {
+    act(() => view.result.current.crossing.pause(user.sector, "GATHERING"));
+    user.sector = sector;
+    act(() => view.result.current.crossing.resume());
+  };
+  await waitFor(() => expect(view.result.current.near?.site.timer).toEqual(timer));
+  cross(336);
+  await waitFor(() => expect(view.result.current.fieldSites).toEqual([]));
+  expect(reads).toEqual([337, 336]);
+  cross(337);
+  await waitFor(() =>
+    expect(view.result.current.near).toEqual({
+      at: true,
+      site: { ...deposit, timer: undefined },
+    }),
+  );
+  cross(336);
+  expect(view.result.current.fieldSites).toEqual([]);
+  expect(reads).toEqual([337, 336, 337]);
+  view.unmount();
+  cache.clear();
+});
