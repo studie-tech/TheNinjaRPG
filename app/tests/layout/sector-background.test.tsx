@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import {
   type PropsWithChildren,
   useEffect,
@@ -16,6 +17,7 @@ import { getSectorPresenceUpdate } from "@/deltas/travel";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useSectorRoute } from "@/hooks/useSectorRoute";
+import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import { useTravelCharacterSelection } from "@/layout/TravelCharacterActions";
 import { TravelSectorLabel } from "@/layout/TravelPositionLabel";
@@ -53,12 +55,13 @@ const start = source.indexOf(
   "  const { data, isPlaceholderData, isError } = api.travel.getSectorData.useQuery(",
 );
 const end = source.indexOf("  const villageStructures = useSectorStructures(", start);
+const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
 const dungeonStart = source.indexOf("  const {\n    mapEntrances,", end);
 const dungeonEnd = source.indexOf("  const dungeonStructures =", dungeonStart);
 if (start < 0 || end < 0 || dungeonStart < 0 || dungeonEnd < 0)
   throw new Error("Missing sector query bindings");
 const readSector = compileInScope(
-  `${source.slice(start, end)}${source.slice(dungeonStart, dungeonEnd)}\nreturn { data, isPlaceholderData, sectorDungeons };`,
+  `${source.slice(start, fetchedStart)}${source.slice(dungeonStart, dungeonEnd)}\nreturn { data, isPlaceholderData, sectorDungeons };`,
 );
 const updateStart = source.indexOf("  const updateUsersList = async (");
 const updateEnd = source.indexOf("  /** Stand the own marker", updateStart);
@@ -80,7 +83,6 @@ const bindSectorVisit = compileInScope(
 );
 const channelEffect = sliceCall(source, /useEffect\(\(\)\s*=>\s*\{\s*if \(pusher\)/);
 const bindSectorChannel = compileInScope(channelEffect);
-const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
 const buildingsStart = source.indexOf(
   "  const navigation = useContext(TravelNavigationContext);",
 );
@@ -149,6 +151,7 @@ const setup = (
   arrivalRead?: (userIds: string[]) => Promise<unknown[]>,
   snapshotUsers: unknown[] = [],
   overworldAis: unknown[] = [],
+  storyStatus?: "AWAKE" | "ASLEEP",
 ) => {
   let generation = 0,
     isFailing = false;
@@ -168,6 +171,7 @@ const setup = (
         patrolThreat: true,
         patrolRevision: generation,
       };
+    if (path === "travel.getSectorVillage") return null;
     if (path === "travel.getSectorUsers") {
       const { userIds } = input as { userIds: string[] };
       return arrivalRead
@@ -195,7 +199,11 @@ const setup = (
       {children}
     </TrpcTestProviders>
   );
-  let profile = { userId: "actor", status: "AWAKE", questData: { progress: 0 } };
+  let profile = {
+    userId: "actor",
+    status: storyStatus ?? "AWAKE",
+    questData: { progress: 0 },
+  };
   const view = renderHook(
     (props: { isActive: boolean; sector: number }) => {
       const utils = testApi.useUtils();
@@ -233,7 +241,8 @@ const setup = (
       const { data, isPlaceholderData, sectorDungeons } = readSector({
         api: testApi,
         props,
-        storyVisit: undefined,
+        storyVisit: storyStatus,
+        useSectorStructures,
         sector: props.sector,
         profile,
         userData: { sector: props.sector },
@@ -289,6 +298,7 @@ const setup = (
         removeRemoteUser: (userId: string) => void;
       };
       bindRoster({
+        storyVisit: storyStatus,
         useEffect,
         userData: { userId: "actor" },
         usersRef,
@@ -324,7 +334,7 @@ const setup = (
         publishSurroundings: () => {},
         remoteWalksRef,
         pusher: {},
-        props,
+        props: { ...props, storyVisit: storyStatus },
         utils,
         isActiveRef: { current: props.isActive },
         userRef: { current: { userId: "actor" } },
@@ -523,6 +533,7 @@ it("withdraws building walks in transit and republishes cached services on arriv
   const view = renderHook(
     ({ isTraveling, sector, arrivalRevision = 0, error = false, visit = false }) =>
       bindBuildings({
+        storyVisit: undefined,
         props: { isActive: visit, isTraveling },
         sector,
         sectorRef,
@@ -676,6 +687,34 @@ it.each(["pending", "cached"])("lands with a %s roster", async (timing) => {
   expect(test.calls("travel.getSectorUsers")).toBe(1);
   expect(test.calls("travel.getSectorData")).toBe(2);
 });
+
+it.each(["AWAKE", "ASLEEP"] as const)(
+  "stages an %s story visit from the profile without live sector reads",
+  async (status) => {
+    const test = setup(true, false, undefined, [], [], status);
+    await settle();
+    expect(test.result.current.usersRef.current.map((u) => u.userId)).toEqual(
+      status === "AWAKE" ? ["actor"] : [],
+    );
+    // A shared cache update must not populate a visit or start patrol checks.
+    test.queryClient.setQueryData(
+      getQueryKey(testApi.travel.getSectorData, { sector: 3 }, "query"),
+      { users: [{ userId: "visitor", sector: 3 }], patrolThreat: true },
+    );
+    await settle();
+    expect(test.result.current.data).toBeUndefined();
+    await advance(SECTOR_POLL_MS);
+    await act(async () => {
+      await test.queryClient.invalidateQueries();
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+    await settle();
+    expect(test.read).not.toHaveBeenCalled();
+  },
+);
 
 it("prepares hidden destinations once and sleeps through intervals, invalidations, focus and reconnect", async () => {
   const test = setup(false);

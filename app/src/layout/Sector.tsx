@@ -617,11 +617,14 @@ const Sector = (props: SectorProps) => {
     { sector: sector },
     {
       // Prepare an uncached destination offscreen, then sleep until its scene is visible.
-      enabled: (query) => props.isActive || query.state.data === undefined,
+      enabled: (query) =>
+        !storyVisit && (props.isActive || query.state.data === undefined),
       placeholderData: (previous) => previous,
       notifyOnChangeProps: ["data", "isPlaceholderData", "isError"],
       // Keep own vitals/appearance and all other presence reactive; own coordinates come from the scene.
       select: (data) => {
+        // A disabled observer can still see Travel's cached roster and patrol threat.
+        if (storyVisit) return undefined;
         const own = data.users?.find((user) => user.userId === profile?.userId);
         const viewer = own
           ? (({ longitude, latitude, location, updatedAt, ...info }) => info)(own)
@@ -660,16 +663,19 @@ const Sector = (props: SectorProps) => {
     startedAt: data?.patrolShiftAt,
     revision: data?.patrolRevision,
   });
+  // A stationary visit draws buildings from the packed window and offers no services.
   const villageStructures = useSectorStructures(
     sector,
-    data?.villageRevision,
+    storyVisit ? null : data?.villageRevision,
     props.isActive,
   );
 
   /** Combines player records and overworld AIs for the shared sector-user rendering path. */
   const fetchedUsers = useMemo(() => {
-    if (data?.users === undefined) return undefined;
     const own = userRef.current;
+    if (storyVisit)
+      return own?.sector === sector && own.status === "AWAKE" && !own.isAi ? [own] : [];
+    if (data?.users === undefined) return undefined;
     const viewer =
       data.viewer && own && own.sector === sector
         ? [
@@ -689,6 +695,8 @@ const Sector = (props: SectorProps) => {
       ...viewer,
     ];
   }, [
+    storyVisit,
+    storyVisit && profile?.status,
     data?.users,
     data?.viewer,
     data?.overworldAis,
