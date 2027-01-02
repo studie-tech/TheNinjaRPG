@@ -271,6 +271,8 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
     // Undo runs from the removal render. Prefer later edits and recover only the missing node.
     const latest = form.getValues("content") as ZodQuestFormType["content"];
     const { encounter, postDialogue } = latest;
+    const currentIds = new Set(latest.objectives.map((o) => o.id));
+    const removedContent = (id: string) => (currentIds.has(id) ? undefined : content);
     const newContent = {
       ...latest,
       objectives: values,
@@ -279,7 +281,9 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
         topics: values.flatMap(
           ({ id }) =>
             postDialogue.topics.find((t) => t.objectiveId === id) ??
-            content.postDialogue?.topics.find((t) => t.objectiveId === id) ??
+            removedContent(id)?.postDialogue?.topics.find(
+              (t) => t.objectiveId === id,
+            ) ??
             [],
         ),
       },
@@ -290,7 +294,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
           .flatMap(
             ({ id }) =>
               encounter.steps.find((s) => s.objectiveId === id) ??
-              content.encounter?.steps.find((s) => s.objectiveId === id) ??
+              removedContent(id)?.encounter?.steps.find((s) => s.objectiveId === id) ??
               [],
           ),
       },
@@ -299,7 +303,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
           ? Object.fromEntries(
               values.flatMap(({ id }) => {
                 const position =
-                  latest.nodePositions?.[id] ?? content.nodePositions?.[id];
+                  latest.nodePositions?.[id] ?? removedContent(id)?.nodePositions?.[id];
                 return position ? [[id, position]] : [];
               }),
             )
