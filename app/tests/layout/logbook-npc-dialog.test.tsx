@@ -1238,6 +1238,30 @@ describe("quest update travel", () => {
     return { entry, quest, user, store: getDefaultStore() };
   };
 
+  it("offers abandonment for an edited Pyramid without a playable tracker", () => {
+    const quest = trackerQuest(
+      "tower",
+      [{ id: "end", task: "win_quest" }],
+      "battlepyramid",
+      {
+        updatedAt: new Date(2),
+      },
+    );
+    const { user } = letterEntry("sector", quest);
+    Object.assign(user.userQuests[0]!, {
+      questType: quest.questType,
+      questVersion: new Date(1),
+      startedAt: new Date(1),
+      endAt: null,
+      isolated: false,
+    });
+    user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+    expect(user.questData).toEqual([]);
+    render(<logbook.QuestUpdateModal questId={quest.id} onClose={vi.fn()} />);
+    expect(screen.getByText(/This Pyramid was edited/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Abandon Quest tower" })).toBeTruthy();
+  });
+
   it("follows the selected independent walk until completion or a mission switch", () => {
     const stops = ["bridge", "gate"].map((id, index) => ({
       id,
@@ -1270,6 +1294,7 @@ describe("quest update travel", () => {
     expect(walk()?.objectiveId).toBe("bridge");
     const links = screen.getAllByRole("link", { name: "Show walking route" });
     fireEvent.click(links[1]!);
+    expect(store.get(missionFocusAtom)?.revealWalk).toBe(true);
     expect(walk()?.objectiveId).toBe("gate");
     tracker.goals[1]!.sector = 2;
     expect(walk()).toBeUndefined();
@@ -1299,7 +1324,7 @@ describe("quest update travel", () => {
               ...stop,
               opponentAIs: [{ ids: ["guard"], number: 1 }],
             });
-      const { user, entry } = letterEntry(
+      const { user, entry, store } = letterEntry(
         "sector",
         trackerQuest("gate", [objective], "story", { consecutiveObjectives: true }),
       );
@@ -1328,7 +1353,13 @@ describe("quest update travel", () => {
       Object.assign(vi.spyOn(client, "api" as never), {
         travel: { getSectorData: { useQuery } },
       });
-      const view = render(entry());
+      const view = render(entry(), {
+        wrapper: ({ children }) => (
+          <RouterContext.Provider value={testRouter("walk") as never}>
+            {children}
+          </RouterContext.Provider>
+        ),
+      });
       expect(useQuery).toHaveBeenCalledWith(
         { sector: user.sector },
         expect.objectContaining({ enabled: false }),
@@ -1348,9 +1379,10 @@ describe("quest update travel", () => {
       roster.questPlacements = [];
       roster.overworldAis = [guard];
       view.rerender(entry());
-      expect(
-        screen.getByRole("link", { name: "Show walking route" }).getAttribute("href"),
-      ).toBe("/travel");
+      const local = screen.getByRole("link", { name: "Show walking route" });
+      expect(local.getAttribute("href")).toBe("/travel");
+      fireEvent.click(local);
+      expect(store.get(missionFocusAtom)?.revealWalk).toBe(true);
       roster.overworldAis = [
         { ...guard, npcCopy: 1 },
         { ...guard, npcMember: 1 },
@@ -1457,6 +1489,7 @@ describe("quest update travel", () => {
       fireEvent.click(link);
       expect(store.get(confirmedTravelHrefAtom)).toBeNull();
       expect(store.get(missionFocusAtom)?.objectiveId).toBe("guard");
+      expect(store.get(missionFocusAtom)?.revealWalk).toBeUndefined();
       expect(screen.queryByText("Sector:")).toBeNull();
       expect(screen.queryByText("Position:")).toBeNull();
       expect(getGlobeQuestGoals(user)).toEqual([]);

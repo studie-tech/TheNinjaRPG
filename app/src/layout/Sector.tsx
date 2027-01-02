@@ -165,7 +165,7 @@ import {
   missionFocusAtom,
   selectMapMissionAtom,
 } from "@/libs/quest/missionEncounter";
-import { findConsecutiveQuestId } from "@/libs/questRun";
+import { findConsecutiveQuestId, isOpenPyramidRun } from "@/libs/questRun";
 import {
   type AreaEdge,
   TRAVEL_GUIDED_ZOOM,
@@ -526,10 +526,15 @@ const Sector = (props: SectorProps) => {
   const hasMinimap = !!props.onOpenWorldMap;
   const thirdPerson = exploring || hasMinimap || !!storyVisit;
   // A final answer can claim a quest and remove its tracker without a close click.
+  // An edited Pyramid still needs the abandonment controls on its history row.
   const logbookModalQuestId =
     requestedQuestId &&
-    userData?.userQuests.some((q) => q.questId === requestedQuestId) &&
-    userData.questData?.some((t) => t.id === requestedQuestId)
+    userData?.userQuests.some(
+      (q) =>
+        q.questId === requestedQuestId &&
+        (isOpenPyramidRun(q) ||
+          userData.questData?.some((t) => t.id === requestedQuestId)),
+    )
       ? requestedQuestId
       : null;
   const hasForegroundDialog = !!(

@@ -34,7 +34,7 @@ import type * as StoryDock from "@/layout/StoryDock";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import { missionEncounterAtom, selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { packSectorMap } from "@/libs/sector-map/packing";
 import { getStoryDockItem } from "@/libs/storyGuidance";
 import { getStoryGuides } from "@/libs/storyObjectiveGuide";
@@ -233,7 +233,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   cache.clear();
-  getDefaultStore().set(missionEncounterAtom, null);
+  getDefaultStore().set(selectMissionAtom, undefined);
   await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -559,6 +559,29 @@ it("reveals a resident walk once and returns to the sector for the conversation"
   expect(store.get(missionEncounterAtom)).toBe(walk);
   act(() => store.set(missionEncounterAtom, visit));
   expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+});
+
+it("reveals each local field walk once when the logbook closes", () => {
+  const screen = (isInteractive: boolean) => (
+    <TravelNavigationHarness>
+      <TravelScreen immersive isInteractive={isInteractive} />
+    </TravelNavigationHarness>
+  );
+  const view = render(screen(true));
+  const store = getDefaultStore();
+  const globe = view.getByRole("button", { name: "Show global map" });
+  fireEvent.click(globe);
+  act(() => store.set(selectMissionAtom, "quest", null, "guard"));
+  expect(view.getByRole("button", { name: "Show sector map" })).toBe(globe);
+  for (let request = 0; request < 2; request++) {
+    view.rerender(screen(false));
+    act(() => store.set(selectMissionAtom, "quest", "fieldWalk", "guard"));
+    view.rerender(screen(true));
+    expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+    expect(store.get(missionEncounterAtom)).toBeNull();
+    fireEvent.click(globe);
+    expect(view.getByRole("button", { name: "Show sector map" })).toBe(globe);
+  }
 });
 
 it("keeps the global view during an active journey", () => {

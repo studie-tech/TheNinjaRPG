@@ -1,6 +1,7 @@
 import { expect, it, vi } from "bun:test";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { isMissionDialogue } from "@/libs/quest/missionEncounter";
+import { isOpenPyramidRun } from "@/libs/questRun";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { canScanForEnemies } from "@/libs/travel";
@@ -237,16 +238,21 @@ it("allows recovery when answering a building visit and keeps map lessons awake-
   expect(available(false, "AWAKE")).toBe(true);
 });
 
-it("releases a claimed journal when the last answer removes its tracker", () => {
-  const page = (questData: { id: string }[]) =>
+it("releases a claimed journal but keeps recovery available for a trackerless open Pyramid", () => {
+  const page = (questData: { id: string }[], run = {}) =>
     runInScope(
       block("  const logbookModalQuestId =", "  const hasForegroundDialog =") +
         "\nreturn logbookModalQuestId;",
       {
+        isOpenPyramidRun,
         requestedQuestId: "journal",
-        userData: { userQuests: [{ questId: "journal" }], questData },
+        userData: { userQuests: [{ questId: "journal", ...run }], questData },
       },
     );
   expect(page([{ id: "journal" }])).toBe("journal");
   expect(page([{ id: "other" }])).toBeNull();
+  const pyramid = { questType: "battlepyramid", endAt: null, completed: 0 };
+  expect(page([], pyramid)).toBe("journal");
+  expect(page([], { ...pyramid, endAt: new Date() })).toBeNull();
+  expect(page([], { ...pyramid, completed: 1 })).toBeNull();
 });

@@ -12,7 +12,12 @@ export const isVillageAssignment = (
   !!getVillageEncounter(quest, user);
 
 /** A lesson and a board assignment can be active together. Keep the chosen route across a battle. */
-export type MissionFocus = { questId: string; objectiveId?: string };
+export type MissionFocus = {
+  questId: string;
+  objectiveId?: string;
+  /** Only a local walk explicitly requested by the player should leave the globe. */
+  revealWalk?: true;
+};
 export const missionFocusAtom = atom<MissionFocus | undefined>(undefined);
 
 /** A visit never selects, advances or abandons a route. A daily can reuse a history row. */
@@ -84,12 +89,16 @@ export const selectMissionAtom = atom(
     _get,
     set,
     questId: string | undefined,
-    stage: "offer" | "briefing" | "resume" | "walking" | null = null,
+    stage: "offer" | "briefing" | "resume" | "walking" | "fieldWalk" | null = null,
     objectiveId?: string,
     panel: symbol | null = null,
   ) => {
-    set(missionFocusAtom, questId ? { questId, objectiveId } : undefined);
-    set(missionEncounterAtom, stage, panel);
+    const revealWalk = stage === "fieldWalk";
+    set(
+      missionFocusAtom,
+      questId ? { questId, objectiveId, ...(revealWalk && { revealWalk }) } : undefined,
+    );
+    set(missionEncounterAtom, revealWalk ? null : stage, panel);
   },
 );
 

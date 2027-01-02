@@ -73,6 +73,7 @@ import { nonCombatConsume } from "@/libs/item";
 import { getItemConsumeInput } from "@/libs/itemConsumption";
 import {
   missionEncounterAtom,
+  missionFocusAtom,
   type ResidentVisit,
 } from "@/libs/quest/missionEncounter";
 import { hasRequiredRank } from "@/libs/rank";
@@ -219,19 +220,23 @@ export function TravelView({
   }, [setVisiting, visiting]);
 
   const encounter = useAtomValue(missionEncounterAtom);
+  const focus = useAtomValue(missionFocusAtom);
+  const revealedFieldWalk = useRef<typeof focus>(undefined);
   const destination = navigation?.destination;
   const setDestination = navigation?.setDestination;
   const revealedWalk = useRef<ResidentVisit | null>(null);
   useEffect(() => {
-    // A resident visit can start directly in walking mode. Reveal its trail once,
-    // then let the player consult the globe until the conversation starts.
+    // Reveal each requested trail once, then let the player consult the globe.
+    const showFieldWalk = focus?.revealWalk && focus !== revealedFieldWalk.current;
     if (encounter !== revealedWalk.current) revealedWalk.current = null;
     const needsSector =
       destination ||
+      showFieldWalk ||
       (encounter && encounter !== "walking" && encounter !== revealedWalk.current);
     if (!needsSector || !isInteractive) return;
     if (isTraveling || !sectorLink) setDestination?.(null);
     else {
+      if (showFieldWalk) revealedFieldWalk.current = focus;
       if (typeof encounter === "object" && encounter?.walking)
         revealedWalk.current = encounter;
       if (isGlobal) setActiveTab(sectorLink);
@@ -239,6 +244,7 @@ export function TravelView({
   }, [
     destination,
     encounter,
+    focus,
     isInteractive,
     isTraveling,
     isGlobal,

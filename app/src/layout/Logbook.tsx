@@ -1516,7 +1516,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                     : getTravelHref(meeting ?? {})
                 }
                 onNavigate={() => {
-                  if (dialogWalk) focusRoute(quest.id, null, dialogWalk.id);
+                  if (dialogWalk)
+                    focusRoute(quest.id, localWalk ? "fieldWalk" : null, dialogWalk.id);
                   onTravel?.();
                 }}
               >
