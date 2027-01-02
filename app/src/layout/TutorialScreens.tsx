@@ -160,7 +160,8 @@ const RankUpContent: React.FC<{ onContinue: () => void }> = ({ onContinue }) => 
               : "Your AI profile now fights your non-PvP battles. Tap Auto combat on the battlefield to take over."}
           </ScreenFact>
           <ScreenFact icon={<Landmark className="h-6 w-6" />} title="The case file">
-            Your Academy instructor has a letter from Lemu about the courier’s shard.
+            Lemu left a letter about the courier’s shard at the Academy. Look for
+            Chapter 8 on your Dashboard.
           </ScreenFact>
         </ul>
         <ContinueButton onContinue={onContinue} />
@@ -195,8 +196,7 @@ const TomorrowContent: React.FC<{ onContinue: () => void }> = ({ onContinue }) =
           Tomorrow
         </WideDialogTitle>
         <p className="text-lg">
-          A shinobi&apos;s day starts with a few small habits. Here is what will be
-          waiting for you.
+          Check your Dashboard each day for rewards, quests and training progress.
         </p>
       </div>
       <ul className="grid w-full grid-cols-1 gap-4 text-left @lg:grid-cols-2">
@@ -214,13 +214,13 @@ const TomorrowContent: React.FC<{ onContinue: () => void }> = ({ onContinue }) =
         </ScreenFact>
         <ScreenFact icon={<Dumbbell className="h-6 w-6" />} title="Training">
           {queuedEnergy > 0
-            ? `Your queue trains ${queuedEnergy.toLocaleString()} Energy as it refills, even while you're offline.`
-            : "Your Energy refills overnight. Queue it at the training grounds to train while you're away."}
+            ? `Your queued training will use ${queuedEnergy.toLocaleString()} Energy as it refills, even while you’re offline.`
+            : "Queue a stat at the Training Grounds to keep training while you’re away."}
         </ScreenFact>
         <ScreenFact icon={<Coins className="h-6 w-6" />} title="Bank">
           {user && user.bank > 0
-            ? `You start with ${user.bank.toLocaleString()} ryo in the bank. It earns interest once a day; when it has, press Collect on your Dashboard to take it.`
-            : "Ryo in the bank earn interest once a day; when they have, press Collect on your Dashboard to take it."}
+            ? `You have ${user.bank.toLocaleString()} ryo in the bank. Collect daily interest on your Dashboard.`
+            : "Deposit ryo at the bank to earn interest. Collect it daily on your Dashboard."}
         </ScreenFact>
       </ul>
       <ContinueButton onContinue={onContinue} className="@2xl:max-w-sm" />

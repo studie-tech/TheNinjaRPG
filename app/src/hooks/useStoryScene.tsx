@@ -372,7 +372,7 @@ export const useStoryScene = (info: {
         (line.id === "meeting"
           ? (captain?.line ?? (says && spokenTextOf(says, step, offer)))
           : line.id === "challenge" && missedChase
-            ? "A pup just ran past with a masked courier on its heels. Break his smoke double so we can follow!"
+            ? "A masked courier just chased a pup past the gate. That’s a smoke double blocking our way. Take it down!"
             : lineText(line.id, step));
       return text
         ? [
@@ -441,7 +441,7 @@ export const useStoryScene = (info: {
               : "Horizon · Village gate",
         name: rescue ? "Cornered on the ridge" : lastLine?.speaker,
         line: rescue
-          ? "The courier blocks your path. Get between them and the pup."
+          ? "The courier stands between you and the pup. You’ll have to fight to get past."
           : lastLine?.text,
         replies: (
           <button

@@ -288,22 +288,22 @@ export function examOfficer(
 const EXAM_GREETING: Record<string, { speaker: string; line: string }> = {
   pBq1F: {
     speaker: "Captain Kaede",
-    line: "You held on to your slip all the way here? I lost mine twice between the gate and this desk.",
+    line: "Your slip’s still in one piece! I lost mine twice between the gate and this desk. Here’s your headband. Tie it tight.",
   },
   k3Joa: {
     speaker: "Captain Fuyu",
-    line: "Just a moment. I’m warming the plate between my hands. I still remember the jolt I got from mine.",
+    line: "Give me a moment to warm your headband. That metal gets cold here in Hyorin. There. Try it on.",
   },
   lhFP_: {
     speaker: "Captain Daigo",
-    line: "I can read every stroke. Must be my oilcloth. Here’s what I wrapped in the other half.",
+    line: "I can read every stroke on your slip. That oilcloth did its job! Here’s your headband, wrapped in the other half.",
   },
   dHuAY: {
     speaker: "Captain Saburo",
-    line: "You left the sand outside, did you? Good. Now tell me how it got in here.",
+    line: "I just swept this floor, and there’s sand on it again. Ah, it’s in your headband! Here, let me brush it off.",
   },
   IhGF0: {
     speaker: "Captain Shino",
-    line: "I promised the night patrol I’d keep it down. Come closer. I only get to say this once.",
+    line: "Keep your voice down. The night patrol’s asleep upstairs. Here’s your headband. Welcome to Tsukimori, shinobi.",
   },
 };

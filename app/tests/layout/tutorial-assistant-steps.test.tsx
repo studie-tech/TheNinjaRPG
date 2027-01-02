@@ -1749,7 +1749,9 @@ describe("mobile game menu", () => {
             .transform,
         ).toBe("translate(32px, 292px)"),
       );
-      expect(view.getByText(/One last stop/).textContent).toContain("Dashboard");
+      expect(view.getByText(/Open your profile and choose/).textContent).toContain(
+        "Dashboard",
+      );
       expect(view.queryByText("Open Alerts for shortcuts.")).toBeNull();
     } finally {
       layout.mockRestore();
@@ -1810,7 +1812,7 @@ describe("mobile game menu", () => {
     );
     expect(region.textContent).toContain("Tap the highlighted menu button.");
     expect(region.textContent).toContain(
-      "Your new experience waits under Assign XP in the game menu.",
+      "Open the game menu and choose Assign XP to spend your experience.",
     );
     fireEvent.keyDown(window, { key: "Enter" });
     expect(state.setRightSideBarOpen).toHaveBeenCalledWith(true);
@@ -1882,7 +1884,7 @@ describe("mobile game menu", () => {
     const prompt = await waitFor(() => lesson(menu, step.title));
     expect(prompt.getAttribute("data-tutorial-step")).toBe("menu-tools-assign");
     expect(prompt.textContent).toContain(
-      "Your new experience waits under Assign XP in the game menu.",
+      "Open the game menu and choose Assign XP to spend your experience.",
     );
     expect(prompt.textContent).not.toContain("location and main menus");
     cleanup();
@@ -2115,7 +2117,9 @@ describe("mobile game menu", () => {
       expect(prompt.textContent).toContain(
         `Level 1 of 5: 4 levels to go. ${textOf(parseHtml(express.gameMenuLead!))}`,
       );
-      expect(prompt.textContent).toContain("The Genin exam asks for level 5.");
+      expect(prompt.textContent).toContain(
+        "You need to reach level 5 before you can take the exam.",
+      );
       cleanup();
       const page = show(
         index,
@@ -2749,7 +2753,7 @@ describe("a tap on the lesson's instruction", () => {
     expect(document.activeElement).toBe(
       view.getByRole("button", { name: "Assign XP" }),
     );
-    expect(view.getByText(/Your new experience waits under/)).toBeTruthy();
+    expect(view.getByText(/Open the game menu and choose Assign XP/)).toBeTruthy();
     expectNothingDone();
   });
 

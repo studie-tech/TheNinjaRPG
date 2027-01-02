@@ -4,7 +4,7 @@ import { DialoguePlayer, DialogueVoice } from "@/layout/DialogueVoice";
 import { WalkingCaption } from "@/layout/map/MapSpeech";
 import { dialogueKey } from "@/libs/quest/dialogueVoices";
 import { STORY_LINES } from "@/libs/storyScene";
-import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import { TUTORIAL_HOSPITALIZED_STEP, TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import * as audio from "@/utils/audio";
 import { nodeText } from "@/utils/nodeText";
 import { parseHtml } from "@/utils/parse";
@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 it("covers every lesson and the spoken variants on the map and in live visits", () => {
-  for (const step of TUTORIAL_STEPS) {
+  for (const step of [...TUTORIAL_STEPS, TUTORIAL_HOSPITALIZED_STEP]) {
     for (const line of [
       step.description,
       step.sceneLead?.description,

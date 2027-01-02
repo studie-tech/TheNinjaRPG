@@ -388,7 +388,7 @@ describe("useTutorialStep after a fight", () => {
     const { result } = renderHook(() => useTutorialStep());
     expect(result.current.currentStep?.title).toBe("Unassigned experience");
     expect(result.current.currentStep?.description).toBe(
-      "Your new experience is ready to put into your stats.",
+      "Let’s use the experience you earned to improve your stats.",
     );
     expect(result.current.currentStep?.action).toBe("Tap Continue.");
     expect(result.current.currentStep?.elementIds).toEqual(["return"]);

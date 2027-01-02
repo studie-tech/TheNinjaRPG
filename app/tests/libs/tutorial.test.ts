@@ -1660,10 +1660,10 @@ describe("lessonReadingSeconds", () => {
         action: "Go.",
       }),
     ).toBeCloseTo(5 * 0.3);
-    const step = TUTORIAL_STEPS.find((entry) => entry.id === "mission-find-pup")!;
+    const step = TUTORIAL_STEPS.find((entry) => entry.id === "exam-walk")!;
     expect(typeof step.description).not.toBe("string");
-    // Count the courier’s name inside the emphasis along with the action.
-    expect(lessonReadingSeconds(step)).toBeCloseTo(18 * 0.3);
+    // The marker icon adds no spoken words to the description or action.
+    expect(lessonReadingSeconds(step)).toBeCloseTo(10 * 0.3);
   });
 
   it("offers a lesson's own button before the stuck step's skip", () => {
