@@ -88,6 +88,12 @@ export const COMBAT_LOBBY_SECONDS = 15;
 export const AWAY_TAKEOVER_SECONDS = 30;
 /** How often per round an away player's turn restarts when nobody had the battle open to run it. */
 export const AWAY_TURN_RESTARTS = 3;
+/** Outcomes compared per action when the AI looks ahead for an away player; bounds the request time. */
+export const LOOK_AHEAD_MAX_SIMULATIONS = 24;
+/** Smallest gain worth acting for, as a share of one fighter's health. */
+export const LOOK_AHEAD_MIN_GAIN = 0.005;
+/** Health share one round of a full-strength effect is worth. */
+export const LOOK_AHEAD_EFFECT_WEIGHT = 0.15;
 
 /** Effect animations every battle lists for its field, ahead of its effects' own. */
 export const BATTLE_TEXTURE_ASSET_IDS = [

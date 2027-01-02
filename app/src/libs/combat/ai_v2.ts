@@ -14,6 +14,12 @@ import {
   combatFootprintTiles,
 } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
+import {
+  type AimedAction,
+  canReachOpponent,
+  findLookAheadAction,
+  hasUsedJutsuThisRound,
+} from "@/libs/combat/lookAhead";
 import { areBattleAllies } from "@/libs/combat/participants";
 import { applyEffects } from "@/libs/combat/process";
 import {
@@ -57,17 +63,12 @@ import {
   ActionEndTurn,
   AI_BASIC_ACTION_IDS,
   aiRoundNumbersSchema,
+  countCustomRules,
   enforceExtraRules,
   getBackupRules,
   isEnmityTarget,
 } from "@/validators/ai";
 import type { ZodAllTags } from "@/validators/combat";
-
-type ActionWithTarget = {
-  action: CombatAction;
-  long: number;
-  lat: number;
-};
 
 /**
  * Choose and perform an AI-driven turn using profiles preloaded into battle state.
@@ -85,49 +86,7 @@ export const performAIaction = (
   let replayAction: BattleReplayAction | undefined;
   let repeatedFreeAction = false;
   let nextBattle = battle;
-  // Catalogs and settlement snapshots are read-only during turns. Bloodlines, summon
-  // templates and private wave/run state still need independent mutable copies.
-  const {
-    jutsus,
-    items,
-    userQuests,
-    completedQuests,
-    questData,
-    settings,
-    villages,
-    relations,
-    wars,
-    anbuSquads,
-    clans,
-    bounties,
-    bountySignups,
-    jutsuReskins,
-    ...mutableExtraState
-  } = nextBattle.extraState;
-  const clonedBattle = structuredClone({
-    ...nextBattle,
-    extraState: mutableExtraState,
-  });
-  const returnBattle: CompleteBattle = {
-    ...clonedBattle,
-    extraState: {
-      ...clonedBattle.extraState,
-      jutsus,
-      items,
-      userQuests,
-      completedQuests,
-      questData,
-      settings,
-      villages,
-      relations,
-      wars,
-      anbuSquads,
-      clans,
-      bounties,
-      bountySignups,
-      jutsuReskins,
-    },
-  };
+  const returnBattle = cloneBattleForTurn(battle);
 
   // Find users whose turns are AI-driven: actual AIs, humans on auto combat,
   // and any combatant currently driven by an AI or auto-combat puppeteer.
@@ -138,7 +97,7 @@ export const performAIaction = (
   });
 
   // Next action bookkeeping
-  let nextAction: ActionWithTarget | undefined;
+  let nextAction: AimedAction | undefined;
 
   // Rule sets that only inspect pools or end the turn need no paths.
   let astar: PathCalculator | undefined;
@@ -370,6 +329,15 @@ export const performAIaction = (
         ? { id: "puppet-default", rules: getBackupRules(), includeDefaultRules: true }
         : undefined;
 
+    // An away player's AI picks one jutsu per turn by looking ahead, once none of the rules they
+    // wrote applies. The limit keeps it weaker than a good set of own rules. The shared Default
+    // profile and the backup rules are not theirs, so these come after it.
+    const looksAhead = !!user.isAwayTakeover && !activePuppet;
+    const ownRuleCount =
+      aiProfileRef && aiProfileRef.id !== "Default"
+        ? countCustomRules(aiProfileRef.rules)
+        : 0;
+
     // If this is a user AI, add the backup rules
     if (aiProfile && (isUser || aiProfile.includeDefaultRules)) {
       const backupRules = getBackupRules();
@@ -546,8 +514,97 @@ export const performAIaction = (
       return summonFitsByRadius[radius];
     };
 
+    /** Carry out a chosen action; one that is not possible leaves the turn to the next rule. */
+    const performChoice = ({ action, long, lat }: AimedAction) => {
+      const apCost = getActionPointCost(user.userId, returnBattle, action);
+      const publicAction = captureBattleReplayAction(action, apCost, user.hidden);
+      // Action insertion uses the weighted grid to determine barrier interception,
+      // even when the selected rule itself needed no paths.
+      if (hasBarriers) getActionAstar();
+      const result = attemptBattleAction({
+        battle: returnBattle,
+        action,
+        grid,
+        actorId: user.userId,
+        longitude: long,
+        latitude: lat,
+      });
+      if (!result) return false;
+      repeatedFreeAction = apCost === 0 && action.lastUsedRound === battle.round;
+      replayAction = publicAction;
+      nextBattle = result.newBattle;
+      nextActionEffects.push(...result.actionEffects);
+      aiDescriptions.push(action.battleDescription);
+      return true;
+    };
+
+    /** Play an action on a copy of the battle, to see what it would do. */
+    const simulateChoice = ({ action, long, lat }: AimedAction) => {
+      if (hasBarriers) getActionAstar();
+      try {
+        return performBattleAction({
+          battle: cloneBattleForTurn(returnBattle),
+          // Performing an action writes its log line into it
+          action: { ...action },
+          grid,
+          actorId: user.userId,
+          longitude: long,
+          latitude: lat,
+        }).newBattle;
+      } catch (error) {
+        // One broken jutsu must not cost an away player the whole turn
+        if (!(error instanceof ActionNotPossibleError))
+          console.error(`Could not look ahead with ${action.name}:`, error);
+        return undefined;
+      }
+    };
+
+    /** Whether the actor would fall to an action but not to ending the turn. */
+    const killsActor = (choice: AimedAction) => {
+      const falls = (aimed: AimedAction) => {
+        const actor = simulateChoice(aimed)?.usersState.find(
+          (u) => u.userId === user.userId,
+        );
+        return !!actor && !stillInBattle(actor);
+      };
+      const wait = availActions.find((action) => action.id === "wait");
+      return (
+        falls(choice) &&
+        !(wait && falls({ action: wait, long: user.longitude, lat: user.latitude }))
+      );
+    };
+
     // Go through rules
-    for (const rule of aiProfile?.rules ?? []) {
+    let postponedAction: AimedAction | undefined;
+    for (const [index, rule] of (aiProfile?.rules ?? []).entries()) {
+      if (
+        looksAhead &&
+        index === ownRuleCount &&
+        !hasUsedJutsuThisRound(user, nextBattle)
+      ) {
+        const best = findLookAheadAction({
+          battle: returnBattle,
+          grid,
+          user,
+          actions: availActions,
+          opponents: enemies,
+          allyIds: new Set(allies.map((ally) => ally.userId)),
+          simulate: simulateChoice,
+        });
+        // Out of reach, the turn goes into walking up first. The best jutsu is kept for when
+        // there is no way closer.
+        if (!canReachOpponent(user, affordableActions, enemies)) postponedAction = best;
+        else if (best) {
+          nextAction = best;
+          if (performChoice(nextAction)) break;
+          nextAction = undefined;
+        }
+      }
+      if (postponedAction && rule.action.type === "end_turn") {
+        nextAction = postponedAction;
+        if (performChoice(nextAction)) break;
+        nextAction = undefined;
+      }
       /** ************************ */
       /** CHECK CONDITIONS         */
       /** ************************ */
@@ -741,38 +798,11 @@ export const performAIaction = (
           }
         }
       }
-      /** ************************ */
-      /** CHECK IF ACTION IS VALID */
-      /** ************************ */
-      if (nextAction) {
-        const apCost = getActionPointCost(user.userId, returnBattle, nextAction.action);
-        const publicAction = captureBattleReplayAction(
-          nextAction.action,
-          apCost,
-          user.hidden,
-        );
-        // Action insertion uses the weighted grid to determine barrier interception,
-        // even when the selected rule itself needed no paths.
-        if (hasBarriers) getActionAstar();
-        const result = attemptBattleAction({
-          battle: returnBattle,
-          action: nextAction.action,
-          grid,
-          actorId: user.userId,
-          longitude: nextAction.long,
-          latitude: nextAction.lat,
-        });
-        if (result) {
-          repeatedFreeAction =
-            apCost === 0 && nextAction.action.lastUsedRound === battle.round;
-          replayAction = publicAction;
-          nextBattle = result.newBattle;
-          nextActionEffects.push(...result.actionEffects);
-          aiDescriptions.push(nextAction.action.battleDescription);
-          break;
-        }
-        nextAction = undefined;
-      }
+      // The shared rules do not weigh the cost, so they must not sacrifice an away player.
+      const isSacrifice =
+        looksAhead && index >= ownRuleCount && !!nextAction && killsActor(nextAction);
+      if (nextAction && !isSacrifice && performChoice(nextAction)) break;
+      nextAction = undefined;
     }
     /** ******************************* */
     /** If not final action, end the AI */
@@ -818,6 +848,52 @@ export const performAIaction = (
     nextActionId,
     replayAction,
     repeatedFreeAction,
+  };
+};
+
+/**
+ * Copy a battle so an action can change it. Catalogs and settlement snapshots are read-only
+ * during turns and stay shared. Bloodlines, summon templates and private wave/run state still
+ * need independent mutable copies.
+ */
+const cloneBattleForTurn = (battle: CompleteBattle): CompleteBattle => {
+  const {
+    jutsus,
+    items,
+    userQuests,
+    completedQuests,
+    questData,
+    settings,
+    villages,
+    relations,
+    wars,
+    anbuSquads,
+    clans,
+    bounties,
+    bountySignups,
+    jutsuReskins,
+    ...mutableExtraState
+  } = battle.extraState;
+  const clonedBattle = structuredClone({ ...battle, extraState: mutableExtraState });
+  return {
+    ...clonedBattle,
+    extraState: {
+      ...clonedBattle.extraState,
+      jutsus,
+      items,
+      userQuests,
+      completedQuests,
+      questData,
+      settings,
+      villages,
+      relations,
+      wars,
+      anbuSquads,
+      clans,
+      bounties,
+      bountySignups,
+      jutsuReskins,
+    },
   };
 };
 
