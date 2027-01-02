@@ -59,7 +59,7 @@ import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import { ConsumeItemButton } from "@/layout/items/ConsumeItemButton";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
-import Loader from "@/layout/Loader";
+import Loader, { WorldLoader } from "@/layout/Loader";
 import MapError from "@/layout/MapError";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
@@ -1295,13 +1295,7 @@ const PAUSED_SCENE_CLASS =
 /** Holds the sector scene's space with its loading pill until its data and code arrive. */
 const SectorLoadingPlaceholder = () => (
   <div className="flex min-h-60 items-center justify-center">
-    <div
-      role="status"
-      className="bg-background/95 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm shadow-md motion-reduce:[&_img]:animate-none"
-    >
-      <Loader noPadding size={20} />
-      <span>Loading world…</span>
-    </div>
+    <WorldLoader />
   </div>
 );
 

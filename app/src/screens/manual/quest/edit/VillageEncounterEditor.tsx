@@ -1801,6 +1801,7 @@ function PrivateReader({
   const meeting = scene?.meeting;
   const speakers = meeting?.speakers ?? [];
   const choices = objectives.filter(isReaderChoice);
+  const choiceIds = new Set(choices.map((o) => o.id));
   const free = choices.filter(
     (o) => !speakers.some((s) => s.objectives.includes(o.id)),
   );
@@ -1821,6 +1822,7 @@ function PrivateReader({
               update={update}
             />
             {speakers.map((speaker, i) => {
+              const missing = speaker.objectives.filter((id) => !choiceIds.has(id));
               const replace = (patch: Partial<typeof speaker>) =>
                 update({
                   speakers: speakers.map((s, j) => (j === i ? { ...s, ...patch } : s)),
@@ -1830,6 +1832,7 @@ function PrivateReader({
                   <summary className="cursor-pointer font-semibold">
                     {speaker.reader.resident.name} · {speaker.label} (
                     {speaker.objectives.length})
+                    {missing.length > 0 && " · Missing choice"}
                   </summary>
                   <p>
                     Choose the conversations at this post. Leave the rest with{" "}
@@ -1859,6 +1862,21 @@ function PrivateReader({
                       </label>
                     );
                   })}
+                  {missing.map((id) => (
+                    <Button
+                      key={id}
+                      variant="outline"
+                      size="sm"
+                      className="h-auto break-all whitespace-normal"
+                      onClick={() =>
+                        replace({
+                          objectives: speaker.objectives.filter((o) => o !== id),
+                        })
+                      }
+                    >
+                      Remove missing choice {id}
+                    </Button>
+                  ))}
                   <SpeakerFields meeting={speaker} update={replace} />
                   <Button
                     variant="outline"

@@ -555,10 +555,10 @@ it("assigns a second story speaker without changing the original post", () => {
   });
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
   const change = vi.fn();
-  const entry = (postDialogue?: PostDialogue) => {
+  const entry = (postDialogue?: PostDialogue, ids = ["dock", "council"]) => {
     const quest = trackerQuest(
       "story",
-      ["dock", "council"].map((id) => ({
+      ids.map((id) => ({
         id,
         task: "dialog",
         nextObjectiveId: [{ text: "Yes", nextObjectiveId: "end" }],
@@ -594,6 +594,21 @@ it("assigns a second story speaker without changing the original post", () => {
   const edited = change.mock.calls.at(-1)?.[0].meeting;
   expect(edited.reader).toEqual(first.meeting.reader);
   expect(edited.speakers[0].reader.resident.name).toBe("Archivist");
+  const authored = change.mock.calls.at(-1)?.[0];
+  const renamed = ["dock", "archive"];
+  view.rerender(entry(authored, renamed));
+  expect(view.getByText("Remove missing choice council")).toBeDefined();
+  expect(change.mock.calls.at(-1)?.[0]).toBe(authored);
+  view.rerender(entry(authored));
+  expect(view.queryByText("Remove missing choice council")).toBeNull();
+  view.rerender(entry(authored, renamed));
+  fireEvent.click(view.getByLabelText(/archive/));
+  view.rerender(entry(change.mock.calls.at(-1)?.[0], renamed));
+  fireEvent.click(view.getByText("Remove missing choice council"));
+  expect(change.mock.calls.at(-1)?.[0].meeting).toEqual({
+    ...edited,
+    speakers: [{ ...edited.speakers[0], objectives: ["archive"] }],
+  });
   fireEvent.click(view.getByText("Return choices to main speaker"));
   expect(change.mock.calls.at(-1)?.[0]).toEqual(first);
 });

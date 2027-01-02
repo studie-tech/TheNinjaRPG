@@ -123,7 +123,7 @@ const fixture = (
   standingOffset?: Parameters<typeof createWorldTravelActors>[0]["standingOffset"],
   streets?: Pick<
     Parameters<typeof createWorldTravelActors>[0],
-    "guidePath" | "solid" | "screenCamera"
+    "guidePath" | "solid" | "screenCamera" | "speakerFacing"
   >,
 ) => {
   if (!useField) vi.spyOn(rigs, "hasFittedBody").mockReturnValue(false);
@@ -1168,6 +1168,28 @@ it("frames a low speaking creature above the replies, measuring its pose only on
   chase.dispose();
   mesh.geometry.dispose();
   mesh.material.dispose();
+});
+
+it("faces the close-up and stops idle turns while the listener sleeps", () => {
+  const f = fixture(false, undefined, undefined, false, undefined, undefined, {
+    speakerFacing: () => 1.25,
+  });
+  const actor = f.actors.records.get("user:other")!;
+  actor.turnAt = 100;
+  f.update(100);
+  expect(actor.idleTurn).toBeDefined();
+  f.actors.sync({
+    ...f.snapshot,
+    users: [
+      ...f.snapshot.users,
+      { ...f.snapshot.users[0]!, userId: "viewer", status: "ASLEEP" },
+    ],
+    speaker: { key: "user:other", since: 200, silent: false },
+  });
+  f.update(200);
+  expect(f.actors.records.has("user:viewer")).toBeFalse();
+  expect(actor.yaw).toBeCloseTo(1.25);
+  expect(actor.idleTurn).toBeUndefined();
 });
 
 it("faces a remote briefing out of the pass window and a nearby listener directly", () => {

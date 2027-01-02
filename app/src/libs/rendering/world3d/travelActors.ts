@@ -1217,30 +1217,25 @@ export const createWorldTravelActors = (options: {
           record.idleTurn = { arc, start: now, from: record.yaw };
           record.turnAt = nextIdleTurn(now);
         }
-        // Turn both partners toward each other without moving either off their post.
-        if (
-          snapshot.speaker &&
-          !walking &&
-          (own || snapshot.speaker.key === placement.key)
-        ) {
+        // A sleeping listener has no actor, but the speaker still faces the close-up.
+        if (speaker && !walking && (own || speaker.key === placement.key)) {
+          record.idleTurn = undefined;
           const partner = own
-            ? (records.get(snapshot.speaker.key)?.root.position ??
-              landmarkPosition(snapshot.speaker.key))
-            : records.get(`user:${snapshot.viewer?.userId}`)?.root.position;
+            ? (records.get(speaker.key)?.root.position ?? landmarkPosition(speaker.key))
+            : listener;
+          const post = own ? undefined : landmarks.get(placement.key);
           if (partner) {
-            record.idleTurn = undefined;
             // A distant briefing opens from the staffed window's approach. Turning
             // towards a listener across town can put the shutter between their faces.
-            const post = own ? undefined : landmarks.get(placement.key);
             const dx = partner.x - x;
             const dz = partner.z - z;
             record.yaw =
               post?.closeUp && dx * dx + dz * dz > (3 * WORLD_HEX_RADIUS) ** 2
                 ? post.root.rotation.y
                 : Math.atan2(dx, dz);
-            if (!own && (!post || lead) && options.speakerFacing)
-              record.yaw = options.speakerFacing(x, z, record.yaw);
           }
+          if (!own && (!post || lead) && options.speakerFacing)
+            record.yaw = options.speakerFacing(x, z, record.yaw);
         }
         if (work && !walking && !air) {
           record.idleTurn = undefined;

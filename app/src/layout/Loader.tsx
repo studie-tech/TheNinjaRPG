@@ -39,7 +39,7 @@ export const ArenaLoader = () => (
 export const WorldLoader = () => (
   <div
     role="status"
-    className="bg-background/95 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm shadow-md motion-reduce:[&_img]:animate-none"
+    className="bg-background/95 text-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-sm shadow-md motion-reduce:[&_img]:animate-none"
   >
     <Loader noPadding size={20} />
     <span>Loading world…</span>
