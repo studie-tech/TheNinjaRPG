@@ -194,7 +194,7 @@ describeWithDatabase("Trials router and progression", () => {
     expect(board.map((row) => row.userId)).toEqual([rivalId, playerId]);
     expect(board[0]?.bestFinalBossMs).toBe(18_500);
 
-    // Structural roster change (adding/removing bosses) is rejected once progress exists.
+    // Structural roster changes (adding/removing or reordering bosses) are rejected once progress exists.
     const structuralEdit = await staffCaller.update({
       id: trialId,
       data: {
@@ -213,6 +213,24 @@ describeWithDatabase("Trials router and progression", () => {
       },
     });
     expect(structuralEdit.success).toBe(false);
+
+    const reorderEdit = await staffCaller.update({
+      id: trialId,
+      data: {
+        name: "Active Trial",
+        description: "Test gauntlet",
+        status: "ACTIVE",
+        statScalingPercent: 20,
+        tagScalingPercent: 10,
+        bosses: [
+          makeBossPayload(bossIds[1], false, 500),
+          makeBossPayload(bossIds[0], false, 500),
+          makeBossPayload(bossIds[2], true, 1000),
+        ],
+        completionReward: ObjectiveReward.parse({ reward_money: 5000 }),
+      },
+    });
+    expect(reorderEdit.success).toBe(false);
   });
 
   it("advances across boss 0 level 10 and updates fastest final-boss timestamp via upsertTrialVictoryProgress", async () => {

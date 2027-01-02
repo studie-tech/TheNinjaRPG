@@ -284,9 +284,16 @@ export const trialRouter = createTRPCRouter({
       if (!existing) {
         return errorResponse("Trial not found");
       }
-      if (existingProgress && input.data.bosses.length !== existing.bosses.length) {
+      const rosterChanged =
+        input.data.bosses.length !== existing.bosses.length ||
+        input.data.bosses.some(
+          (boss, idx) =>
+            boss.aiId !== existing.bosses[idx]?.aiId ||
+            boss.isFinalBoss !== existing.bosses[idx]?.isFinalBoss,
+        );
+      if (existingProgress && rosterChanged) {
         return errorResponse(
-          "Cannot add or remove bosses after players have recorded progress on this Trial",
+          "Cannot add, remove, or reorder bosses after players have recorded progress on this Trial",
         );
       }
       const bossAiIds = Array.from(new Set(input.data.bosses.map((boss) => boss.aiId)));
