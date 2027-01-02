@@ -170,6 +170,21 @@ it.each(["profile recovery", "missing projection", "rejected claim"])(
   },
 );
 
+it("refreshes cached history and related views after a lost claim response", async () => {
+  const { client, view, reads } = setup();
+  const history = getQueryKey(api.quests.getQuestHistory, { limit: 10 }, "infinite");
+  client.setQueryData(history, {
+    pages: [{ data: [{ questId: "quest", completed: 0 }] }],
+    pageParams: [undefined],
+  });
+  const snapshot = view.result.current.prepareQuestRewardUpdate();
+  await act(async () => {
+    await view.result.current.updateQuestRewards(undefined, snapshot, false);
+  });
+  expect(client.getQueryState(history)?.isInvalidated).toBe(true);
+  reads.forEach((read) => expect(read).toHaveBeenCalledTimes(1));
+});
+
 it.each(["revision", "counter"])(
   "recovers a mismatching dashboard %s",
   async (mismatch) => {
@@ -225,7 +240,7 @@ it("refreshes the mounted farm only for a supply grant or an uncertain lesson re
   const sector = getQueryKey(api.gathering.sources, { sector: 301 }, "query");
   client.setQueryData(sector, []);
   await act(async () => {
-    await view.result.current.recoverQuestSupplies(snapshot);
+    await view.result.current.updateQuestRewards(undefined, snapshot, false);
   });
   expect(client.getQueryData(sector)).toEqual([]);
   expect(queryFn).toHaveBeenCalledTimes(3);
@@ -263,7 +278,7 @@ it("restores gathering sites after a closed contract or an uncertain claim", asy
   expect(client.getQueryData(key)).toBeUndefined();
   client.setQueryData(key, []);
   await act(async () => {
-    await view.result.current.recoverQuestSupplies(snapshot);
+    await view.result.current.updateQuestRewards(undefined, snapshot, false);
   });
   expect(client.getQueryData(key)).toBeUndefined();
 });

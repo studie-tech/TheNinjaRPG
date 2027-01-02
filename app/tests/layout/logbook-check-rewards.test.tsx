@@ -23,14 +23,14 @@ let onSuccess: OnSuccess | undefined;
 let onMutate: (input: { questId: string }) => typeof context;
 let mutationOptions: { onSuccess: OnSuccess; onMutate: typeof onMutate };
 const updateUser = vi.fn(async () => true);
-const recoverQuestSupplies = vi.fn(async () => undefined);
+const updateQuestRewards = vi.fn(async () => undefined);
 const prepareQuestRewardUpdate = vi.fn(() => ({}));
 const spies: { mockRestore: () => void }[] = [];
 
 beforeEach(() => {
   completeTutorialAction.mockClear();
   updateUser.mockClear();
-  recoverQuestSupplies.mockClear();
+  updateQuestRewards.mockClear();
   prepareQuestRewardUpdate.mockClear();
   onSuccess = undefined;
   spies.push(
@@ -57,8 +57,7 @@ beforeEach(() => {
     vi.spyOn(rewardChoice, "useOpenRewardChoice").mockReturnValue(vi.fn() as never),
     vi.spyOn(questRewardCache, "useQuestRewardCacheUpdate").mockReturnValue({
       prepareQuestRewardUpdate,
-      recoverQuestSupplies,
-      updateQuestRewards: vi.fn(async () => undefined),
+      updateQuestRewards,
     } as never),
     vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined as never),
   );
@@ -94,7 +93,7 @@ it.each(["reply", "farm", "gathering", "automatic"] as const)(
       expect(report).toHaveBeenCalledTimes(1);
       expect(claim.meta?.handlesTransportError).toBe(automatic);
       expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 1 });
-      expect(recoverQuestSupplies).toHaveBeenCalledWith(quests);
+      expect(updateQuestRewards).toHaveBeenCalledWith(undefined, quests, false);
       expect(completeTutorialAction).not.toHaveBeenCalled();
     } finally {
       cache.clear();

@@ -41,38 +41,30 @@ export const useQuestRewardCacheUpdate = () => {
       farm: !!quest && isFarmLesson(quest),
     };
   };
-  const recoverQuestSupplies = (
-    snapshot: ReturnType<typeof prepareQuestRewardUpdate>,
-  ) =>
-    Promise.allSettled([
-      invalidateInventory(),
-      ...(snapshot.farm ? [utils.farming.getFarmState.invalidate()] : []),
-      ...(snapshot.gathering ? [resetFieldSites(utils)] : []),
-    ]);
   /**
    * A profile refetch can trigger further quest effects; profileApplied must be updateUser's result.
    * Missing projections retain dashboard and quest-list refetches.
    */
   const updateQuestRewards = async (
-    result: RouterOutputs["quests"]["checkRewards"],
+    result: RouterOutputs["quests"]["checkRewards"] | undefined,
     snapshot: ReturnType<typeof prepareQuestRewardUpdate>,
     profileApplied: boolean,
   ) => {
     const update =
-      result.success && profileApplied ? result.questCacheUpdate : undefined;
+      result?.success && profileApplied ? result.questCacheUpdate : undefined;
     await Promise.all([
       // Finishing an assignment accepted before field work can release a hidden site.
-      ...(snapshot?.gathering && (result.resolved || result.failed)
+      ...(snapshot?.gathering && (!result || result.resolved || result.failed)
         ? [resetFieldSites(utils)]
         : []),
       ...(snapshot?.farm &&
-      (!result.success || !profileApplied || result.rewards?.reward_items.length)
+      (!result?.success || !profileApplied || result.rewards?.reward_items.length)
         ? [utils.farming.getFarmState.invalidate()]
         : []),
       // Profile projections can include ordinary item rewards; skip only known item-free claims.
       // A profile recovery can grant collection items, so refresh inventory only after it settles.
       ...(update &&
-      result.rewards?.reward_items.length === 0 &&
+      result?.rewards?.reward_items.length === 0 &&
       !result.rewards.reward_hunter_items &&
       !result.rewards.reward_gathering_items
         ? []
@@ -98,6 +90,5 @@ export const useQuestRewardCacheUpdate = () => {
     prepareQuestRewardUpdate,
     updateQuestRewards,
     isCheckingQuest,
-    recoverQuestSupplies,
   };
 };

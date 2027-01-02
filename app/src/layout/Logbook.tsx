@@ -1878,12 +1878,8 @@ function PickupDeadline({
 export const useCheckRewards = (automatic = false) => {
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const openRewardChoice = useOpenRewardChoice();
-  const {
-    prepareQuestRewardUpdate,
-    updateQuestRewards,
-    isCheckingQuest,
-    recoverQuestSupplies,
-  } = useQuestRewardCacheUpdate();
+  const { prepareQuestRewardUpdate, updateQuestRewards, isCheckingQuest } =
+    useQuestRewardCacheUpdate();
 
   // Tutorial step
   const { currentStep, lessonStep, completeTutorialAction } = useTutorialStep();
@@ -1904,10 +1900,10 @@ export const useCheckRewards = (automatic = false) => {
       onSettled: async (_data, error, _input, context) => {
         if (!error || !context) return;
         // A lost response can hide a committed choice or payout. Leave feedback to the provider.
-        await Promise.allSettled([
-          updateUser(undefined, { revision: context.userRevision }),
-          recoverQuestSupplies(context.quests),
-        ]);
+        await updateUser(undefined, { revision: context.userRevision });
+        await updateQuestRewards(undefined, context.quests, false).catch(
+          () => undefined,
+        );
       },
       onSuccess: async (data, variables, context) => {
         if (data.success)
