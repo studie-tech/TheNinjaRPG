@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
-  IMG_URL_ASSISTANT,
-  LEMU_SCENE_CHARACTER_IDS,
   MAX_PLAYER_LEVEL,
   QUEST_LIMIT_UNLIMITED,
   QuestTypesWithMaxAttempts,
@@ -21,7 +19,6 @@ import { useTutorialStep } from "@/hooks/tutorial";
 import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useQuestWalkPlacements } from "@/hooks/useQuestPlacements";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
-import { useQuestSceneAssets } from "@/hooks/useQuestSceneAssets";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
@@ -29,7 +26,6 @@ import Accordion from "@/layout/Accordion";
 import { BattleHistoryTable } from "@/layout/BattleHistoryTable";
 import ContentBox from "@/layout/ContentBox";
 import { DialogueVoice } from "@/layout/DialogueVoice";
-import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
@@ -48,7 +44,6 @@ import { ExamVillageButton } from "@/layout/VillageChooser";
 import { useVillageMeeting } from "@/layout/VillageMeeting";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
-import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { trackConversion } from "@/libs/conversionTracking";
 import { isWorldFrame } from "@/libs/gameLayouts";
@@ -102,7 +97,6 @@ import {
   isManagedQuestRun,
   isQuestAttemptPaused,
 } from "@/libs/questRun";
-import { sceneCharactersAtom } from "@/libs/questScene";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { getRewardPickCount, isRewardChoiceQuest } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
@@ -503,7 +497,8 @@ function EventBloodlineRequirement({ quest }: Pick<UserQuest, "quest">) {
 interface LogbookEntryProps {
   userQuest: UserQuest;
   tracker: QuestTrackerType;
-  showScene?: boolean;
+  /** Show the current passage and replies instead of the logbook summary. */
+  showNarrative?: boolean;
   onMeet?: (id: string, stage: "briefing" | "resume") => void;
   hideTitle?: boolean;
   /** Narrow activity panel: one objective column and no abandon control. */
@@ -552,7 +547,7 @@ function ResidentVisitButton({
     (story.letter && (isMeetingOpen || (!reader && user.sector !== destination.sector)))
   )
     return viewport || alternative || null;
-  // In a headerless illustration the visit shares its row with the floating close button.
+  // In a headerless entry the visit shares its row with the floating close button.
   const style = cn(
     "h-auto min-h-9 text-balance whitespace-normal",
     besideAbandon ? "mr-12" : "w-full",
@@ -620,72 +615,6 @@ function ResidentVisitButton({
     </>
   );
 }
-
-interface QuestDialogSceneProps {
-  background: string | undefined;
-  characters: string[];
-  description?: string | null;
-}
-
-/**
- * Renders the shared quest-dialog scene used by Logbook and overworld NPC dialogs.
- */
-export const QuestDialogScene: React.FC<QuestDialogSceneProps> = ({
-  background,
-  characters,
-  description,
-}) => {
-  const setSceneCharacters = useSetAtom(sceneCharactersAtom);
-  const characterKey = characters.join("\n");
-  useEffect(() => {
-    const shown = characterKey ? characterKey.split("\n") : [];
-    setSceneCharacters((scenes) => [...scenes, shown]);
-    return () =>
-      setSceneCharacters((scenes) => scenes.filter((entry) => entry !== shown));
-  }, [characterKey, setSceneCharacters]);
-  return (
-    <div className="relative aspect-3/2 w-full overflow-hidden">
-      {background !== undefined ? (
-        <Image
-          src={background}
-          alt="SceneBackground"
-          className="relative aspect-3/2 w-full"
-          width={512}
-          height={341}
-        />
-      ) : (
-        <div className="bg-muted grid h-full place-items-center">
-          <Loader2 className="size-5 animate-spin" aria-label="Loading illustration" />
-        </div>
-      )}
-      {characters.map((character, index) => (
-        <div
-          key={`${character}-${index}`}
-          className="absolute bottom-0 w-2/5"
-          style={{ left: getSceneCharacterLeft(index, characters.length) }}
-        >
-          <Image
-            src={character}
-            alt="Character"
-            className="max-h-full w-auto object-contain"
-            width={341}
-            height={512}
-          />
-        </div>
-      ))}
-      {description && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-1/3 flex-col items-center">
-          <div
-            data-reading-text
-            className="pointer-events-auto mb-2 max-h-32 min-h-10 w-full max-w-[calc(100%-2rem)] overflow-y-auto rounded-lg border-2 bg-poppopover p-2"
-          >
-            {parseHtml(description)}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
 
 /**
  * Represents a logbook entry component.
@@ -757,7 +686,6 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const dailyCap = quest.questType === "daily" ? getQuestMaxLevel(quest) : undefined;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
   const missionOrCrime = ["mission", "crime"].includes(quest.questType);
-  // Lemu teaches the Academy Trials, so each of their scenes opens with her.
   const isTrialsQuest =
     quest.id === TUTORIAL_STARTER_QUEST_ID || quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID;
   const rewardMultiplier =
@@ -801,11 +729,6 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     if (abandonFlight.current()?.identity !== abandonIdentity) abandonFlight.release();
   }, [abandonIdentity]);
 
-  // Scene composition
-  // - If not consecutive objectives, use background & scene from quest
-  // - If consecutive objectives, use background & scene from active objective
-  // - If no background or scene, use default background & scene from quest
-  // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
   const briefingNotes = hasBriefingNotes(quest);
   const meeting = dialogueMeeting(quest, activeObjective?.id);
   const world = useActiveLayout() === "sector";
@@ -833,7 +756,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const localWalk = walkSector === userData?.sector;
   const fieldNotes = hasFieldNotes(quest) || briefingNotes;
   // The final fight may close before the quest update opens. Keep the earned
-  // illustration with its claim when the player returns via the Logbook.
+  // passage with its claim when the player returns via the Logbook.
   const soloCompletion =
     !quest.teamEnabled &&
     !userQuest.pendingRewardChoice &&
@@ -849,8 +772,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     !!meeting?.reader &&
     quest.consecutiveObjectives &&
     !isRewardChoiceQuest(quest.content);
-  const canShowScene =
-    (props.showScene || readerEvent) &&
+  const canShowNarrative =
+    (props.showNarrative || readerEvent) &&
     !userData?.encounter &&
     (quest.questType === "medical" ||
       (!fieldNotes &&
@@ -862,7 +785,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // branch so a conversation on a different route never replaces the summary.
   const soloOverworld = quest.questType === "overworld" && !quest.teamEnabled;
   const endingPath =
-    canShowScene &&
+    canShowNarrative &&
     (privateReader || soloOverworld) &&
     allDone &&
     quest.consecutiveObjectives &&
@@ -885,7 +808,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     ? quest.content.objectives.find((o) => o.id === endingId && o.task === "win_quest")
     : undefined;
   const readerEnding = readerEvent && !!ending?.description?.trim();
-  const showScene = canShowScene && (props.showScene || readerEnding);
+  const showNarrative = canShowNarrative && (props.showNarrative || readerEnding);
   const liveDialog =
     activeObjective?.task === "dialog" &&
     !!userData?.encounter?.steps.some(
@@ -950,7 +873,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     isWaitingClaim(index),
   );
   const focusesTutorialClaim =
-    userData?.tutorialActive && isTrialsQuest && leadsWithObjectiveClaim && !showScene;
+    userData?.tutorialActive &&
+    isTrialsQuest &&
+    leadsWithObjectiveClaim &&
+    !showNarrative;
   // Explain hidden dialog choices or reward collection instead of showing no actions at all.
   const routeChange = getQuestRouteChange(userQuest, tracker, userData);
   const awaitsPlayerAction =
@@ -961,22 +887,24 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     !canProgress && !isPaused && awaitsPlayerAction
       ? questProgressBlockedMessage(userData?.status)
       : null;
-  // The scene shows the current text itself; without it, keep what was said readable.
+  // Summary cards use the dialogue history instead of the current passage.
   const dialogue =
-    showScene || (allDone && tierOrDaily && quest.content.postDialogue)
+    showNarrative || (allDone && tierOrDaily && quest.content.postDialogue)
       ? []
       : getSeenQuestDialogue(quest, tracker)
           .filter((entry) => !liveDialog || entry.objectiveId !== activeObjective.id)
           .reverse();
   const latest = dialogue[0];
-  const illustratedPatrol =
-    showScene && quest.questType === "event" && !!quest.content.postDialogue?.briefing;
+  const patrolBriefing =
+    showNarrative &&
+    quest.questType === "event" &&
+    !!quest.content.postDialogue?.briefing;
   const victory =
-    allDone && (latest || illustratedPatrol)
+    allDone && (latest || patrolBriefing)
       ? getTerminalVictory(quest, tracker, latest?.objectiveId)
       : undefined;
   const latestDialogue =
-    victory && !showScene
+    victory && !showNarrative
       ? { objectiveId: victory.id, text: victory.successDescription?.trim() ?? "" }
       : latest;
   const earlierDialogue = victory ? dialogue : dialogue.slice(1);
@@ -1005,77 +933,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         )
         .join(", ")
     : undefined;
-  const sceneObjective = activeObjective ?? ending;
-  const scene = quest.consecutiveObjectives ? sceneObjective : undefined;
-  const sceneBackground = scene?.sceneBackground || quest.content.sceneBackground;
-  // A trials scene adds to Lemu only whom its objective names, never the quest's cast.
-  const characterIds = scene?.sceneCharacters?.length
-    ? scene.sceneCharacters
-    : isTrialsQuest
-      ? []
-      : (quest.content.sceneCharacters ?? []);
+  const narrative = quest.consecutiveObjectives
+    ? (activeObjective ?? ending)
+    : undefined;
   const shownText =
-    (scene?.description && !liveDialog && scene.description) ||
+    (narrative?.description && !liveDialog && narrative.description) ||
     victory?.successDescription?.trim() ||
     quest.description;
-
-  // A journal stays open between pages. A field illustration belongs to one stop.
-  const opening = quest.content.objectives[0];
-  const journal =
-    !showScene &&
-    isLogbookDialog &&
-    !!activeObjective.sceneBackground &&
-    quest.questType === "overworld" &&
-    quest.consecutiveObjectives &&
-    !quest.teamEnabled &&
-    !quest.content.postDialogue &&
-    opening?.task === "dialog" &&
-    opening.liveSpeaker &&
-    quest.content.objectives.every(
-      (o) =>
-        (o.task === "dialog" && !o.overworldPlacementId) ||
-        o.task === "win_quest" ||
-        o.task === "fail_quest",
-    );
-  const fieldSceneId = journal
-    ? abandonIdentity
-    : props.showScene &&
-        fieldNotes &&
-        quest.questType === "event" &&
-        quest.content.postDialogue?.field &&
-        (activeObjective?.sceneBackground || activeObjective?.sceneCharacters?.length)
-      ? activeObjective.id
-      : undefined;
-  const [illustratedId, setIllustratedId] = useState<string>();
-  const showFieldScene = !!fieldSceneId && illustratedId === fieldSceneId;
-  const setOpenJournals = useSetAtom(openActivityJournalsAtom);
-  const reading = !!(props.compact && journal && showFieldScene);
-  useEffect(() => {
-    if (!reading) return;
-    setOpenJournals((count) => count + 1);
-    return () => setOpenJournals((count) => count - 1);
-  }, [reading, setOpenJournals]);
-
-  const { background, assets: gameAssets } = useQuestSceneAssets(
-    sceneBackground,
-    characterIds,
-    !!showScene || showFieldScene,
-  );
-  // The cast stands in the order the content names it. Lemu is drawn with her current
-  // portrait wherever a scene names her, and leads every Academy Trials scene.
-  const cast = (gameAssets ?? [])
-    .filter((asset) => asset.type === "SCENE_CHARACTER")
-    .sort((a, b) => characterIds.indexOf(a.id) - characterIds.indexOf(b.id));
-  const characters = isTrialsQuest
-    ? [
-        IMG_URL_ASSISTANT,
-        ...cast
-          .filter((asset) => !LEMU_SCENE_CHARACTER_IDS.includes(asset.id))
-          .map((asset) => asset.image),
-      ]
-    : cast.map((asset) =>
-        LEMU_SCENE_CHARACTER_IDS.includes(asset.id) ? IMG_URL_ASSISTANT : asset.image,
-      );
 
   // Mutations
   const { checkRewards, isCheckingRewards } = useCheckRewards();
@@ -1212,7 +1076,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           props.compact || tierOrDaily || quest.consecutiveObjectives
             ? "grid grid-cols-1 gap-4"
             : OBJECTIVE_GRID,
-          showScene ? "px-3 pb-3" : "",
+          showNarrative ? "px-3 pb-3" : "",
         )}
       >
         <QuestObjectives
@@ -1251,7 +1115,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       }
     />
   );
-  const questSummary = !showScene && (
+  const questSummary = !showNarrative && (
     <>
       {/* Without a title the reward line shares the top row with the abandon button. */}
       <div className={cn("pt-2", hideTitle && showAbandonControl && "pr-10")}>
@@ -1276,24 +1140,22 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       />
     </>
   );
-  // A phone-sized scene leaves only a few lines for text over the artwork.
-  // Keep the guided dialogue in the same scroll as its answer.
+  // Keep the current passage and its answers in the same scroll as the objectives.
   const lessonDialogue = isTrialsQuest && userData?.tutorialActive && isLogbookDialog;
-  const illustration = showScene && (
+  const passage = showNarrative && (
     <>
-      {!isAnsweredInLesson && (isLogbookDialog || scene?.task === "start_battle") && (
-        <DialogueVoice line={shownText} />
-      )}
-      <QuestDialogScene
-        background={background}
-        characters={characters}
-        description={privateReader || lessonDialogue ? undefined : shownText}
-      />
-      {/* Keep a private reader’s terms on the same scroll as the choices. */}
-      {(privateReader || lessonDialogue) && shownText && (
+      {!isAnsweredInLesson &&
+        (isLogbookDialog || narrative?.task === "start_battle") && (
+          <DialogueVoice line={shownText} />
+        )}
+      {shownText && (
         <div
           data-reading-text
-          className={cn("px-3", lessonDialogue && "py-3 text-[14px] leading-snug")}
+          className={cn(
+            "px-3 py-3",
+            hideTitle && showAbandonControl && "pr-14",
+            lessonDialogue && "text-[14px] leading-snug",
+          )}
         >
           {parseHtml(shownText)}
         </div>
@@ -1356,15 +1218,11 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         </div>
       </div>
     );
-  // Only fold the illustrated alternative while the same reply is available at a home post.
-  const illustratedLetter =
-    fieldNotes &&
-    !isPaused &&
-    quest.questType === "medical" &&
-    illustration &&
-    answers ? (
+  // Only fold the written alternative while the same reply is available at a home post.
+  const writtenReply =
+    fieldNotes && !isPaused && quest.questType === "medical" && passage && answers ? (
       <>
-        {illustration}
+        {passage}
         {answers}
       </>
     ) : undefined;
@@ -1372,9 +1230,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const fieldNote = isLogbookDialog && !!userData?.encounter;
   const hasQuestAction =
     (allDone || liveDialog || journey?.isLesson || fieldNote) && !userQuest.completed;
-  const claimAfterScene = !props.compact || readerEnding;
+  const claimAfterObjectives = !props.compact || readerEnding;
   const questAction = hasQuestAction && canProgress && (
-    <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
+    <div className={cn("w-full", showNarrative ? "p-3" : "", !props.compact && "grow")}>
       {fieldNote ? (
         <Button asChild className="w-full">
           <Link href="/farm" onNavigate={onTravel}>
@@ -1433,7 +1291,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
 
   return (
     <Post
-      className={cn(!tierOrDaily && "col-span-2", showScene ? "p-0" : "px-3")}
+      className={cn(!tierOrDaily && "col-span-2", showNarrative ? "p-0" : "px-3")}
       options={
         <div className="ml-3">
           <div className="mt-2 flex flex-row items-center">
@@ -1544,7 +1402,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           />
         )}
         {!hideTitle && (
-          <div className={cn(showScene ? "px-3 pt-3" : "")}>
+          <div className={cn(showNarrative ? "px-3 pt-3" : "")}>
             <div className={"text-xl font-bold"}>
               {quest.questType === "battlepyramid"
                 ? "Battle Pyramid"
@@ -1569,39 +1427,23 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           </div>
         )}
         {props.compact
-          ? !claimAfterScene && questAction
+          ? !claimAfterObjectives && questAction
           : !focusesTutorialClaim && questSummary}
         {(fieldNotes || quest.content.postDialogue?.briefing) && !isPaused && (
           <ResidentVisitButton
             userQuest={userQuest}
             tracker={tracker}
-            alternative={illustratedLetter}
-            besideAbandon={showScene && hideTitle && showAbandonControl}
-            closeUpdate={props.showScene ? onTravel : undefined}
+            alternative={writtenReply}
+            besideAbandon={showNarrative && hideTitle && showAbandonControl}
+            closeUpdate={props.showNarrative ? onTravel : undefined}
           />
         )}
-        {!illustratedLetter && illustration}
+        {!writtenReply && passage}
         {!compactClaim && dialogueSection}
-        {fieldSceneId && (
-          <details
-            key={fieldSceneId}
-            open={showFieldScene}
-            onToggle={(e) =>
-              setIllustratedId(e.currentTarget.open ? fieldSceneId : undefined)
-            }
-          >
-            <summary className="cursor-pointer font-semibold">
-              {journal ? "View illustrations" : "View illustration"}
-            </summary>
-            {showFieldScene && (
-              <QuestDialogScene background={background} characters={characters} />
-            )}
-          </details>
-        )}
         {progressBlockedMessage && (
           <p
             role="status"
-            className={cn("font-semibold text-orange-500", showScene ? "px-3" : "")}
+            className={cn("font-semibold text-orange-500", showNarrative ? "px-3" : "")}
           >
             {progressBlockedMessage}
           </p>
@@ -1657,14 +1499,17 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             </Link>
           </Button>
         )}
-        {!illustratedLetter && answers}
+        {!writtenReply && answers}
         {canProgress &&
           !holdsDialogForClaim &&
           isAnsweredInLesson &&
           isLogbookDialog && (
             <p
               role="status"
-              className={cn("font-semibold text-orange-500", showScene ? "px-3" : "")}
+              className={cn(
+                "font-semibold text-orange-500",
+                showNarrative ? "px-3" : "",
+              )}
             >
               Your tutorial picks this conversation up when you get there.
             </p>
@@ -1675,7 +1520,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           !!activeObjective.overworldPlacementId && (
             <p
               role="status"
-              className={cn("font-semibold text-orange-500", showScene ? "px-3" : "")}
+              className={cn(
+                "font-semibold text-orange-500",
+                showNarrative ? "px-3" : "",
+              )}
             >
               This conversation continues in person: walk up to the NPC on the travel
               map and talk to them to choose your answer.
@@ -1684,7 +1532,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
 
         {!compactClaim && otherObjectives}
         {canProgress && routeChange && (
-          <div className={cn("text-center", showScene && "px-3 pb-3")}>
+          <div className={cn("text-center", showNarrative && "px-3 pb-3")}>
             <Button
               type="button"
               variant="outline"
@@ -1707,7 +1555,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         ) : props.compact || focusesTutorialClaim ? (
           questSummary
         ) : null}
-        {claimAfterScene && questAction}
+        {claimAfterObjectives && questAction}
       </div>
     </Post>
   );
@@ -1940,7 +1788,7 @@ export const QuestUpdateModal: React.FC<{
         <LogbookEntry
           userQuest={userQuest}
           tracker={tracker}
-          showScene={true}
+          showNarrative={true}
           hideTitle={false}
         />
       </ObjectiveTravelContext>
@@ -2107,7 +1955,3 @@ const selectQuestProgress = (user: NonNullable<UserWithRelations>) => ({
   userQuests: user.userQuests,
   questData: user.questData,
 });
-
-/** Where a scene character stands: one on the left, a cast spread from edge to edge. */
-const getSceneCharacterLeft = (index: number, count: number) =>
-  count > 1 ? `${(index * 60) / (count - 1)}%` : undefined;

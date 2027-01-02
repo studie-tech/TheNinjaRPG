@@ -13,13 +13,8 @@ export type WorldLessonCue =
   | { speaker: string; line: string; lessonId: string };
 
 /**
- * A tutorial lesson card: an eyebrow and title, a step progress bar, scrolling text
- * above the call to action and the controls that answer it, beside an optional
- * portrait column for the coach. The Activity dock shows every tutorial step in it,
- * the main tutorial's and a guided lesson's alike. On a narrow dock the text folds to two
- * lines when the player turns to the page while the open lesson stands in its way (see
- * `isLeadInTheWay`), leaving the call to action and more of the page in view; "Show all"
- * opens it again.
+ * The Activity dock shows one lesson at a time. When the card obscures the
+ * highlighted control, fold the explanation and keep the action visible.
  */
 export const CoachCard = ({
   title,
@@ -35,7 +30,6 @@ export const CoachCard = ({
   footer,
   onDismiss,
   dismissLabel = "Skip tutorial",
-  portrait,
   isBusy = false,
   errorMessage,
   foldKey,
@@ -65,8 +59,6 @@ export const CoachCard = ({
   onDismiss?: () => void;
   /** The text of that button. */
   dismissLabel?: string;
-  /** The coach's column down the card's left side; the text stays above it. */
-  portrait?: ReactNode;
   isBusy?: boolean;
   errorMessage?: string;
   /**
@@ -172,9 +164,7 @@ export const CoachCard = ({
       className="bg-card relative z-10 flex rounded-b-xl"
       aria-busy={isBusy}
     >
-      {portrait}
-      {/* Above the portrait, whose hand reaches under the lesson text. */}
-      <div className="relative z-[1] min-w-0 flex-1">
+      <div className="min-w-0 flex-1">
         <header className="flex items-center gap-2 px-4 pt-3 md:px-5 @max-[34rem]/dock:pt-2">
           <div className="min-w-0 flex-1">
             {showDetails && eyebrow && (

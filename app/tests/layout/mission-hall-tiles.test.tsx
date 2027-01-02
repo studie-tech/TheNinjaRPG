@@ -177,8 +177,8 @@ describe("Mission Hall tiles", () => {
       Object.assign(client.api.quests, {
         startRandom: { useMutation: () => ({ mutate, isPending: false }) },
       });
-      vi.spyOn(Logbook, "LogbookEntry").mockImplementation(({ showScene }) =>
-        showScene ? <div>Quest scene</div> : null,
+      vi.spyOn(Logbook, "LogbookEntry").mockImplementation(({ showNarrative }) =>
+        showNarrative ? <div>Quest narrative</div> : null,
       );
       const hall = (profile: HallUser) => (
         <LayoutContextProvider value="sector" isPixelLanding={false}>
@@ -216,7 +216,7 @@ describe("Mission Hall tiles", () => {
       expect(getDefaultStore().get(missionEncounterAtom)).toBe(
         live ? "briefing" : null,
       );
-      expect(!!view.queryByText("Quest scene")).toBe(!live);
+      expect(!!view.queryByText("Quest narrative")).toBe(!live);
       if (live) expect(push).toHaveBeenCalledWith("/travel");
       else expect(push).not.toHaveBeenCalled();
     },

@@ -1785,9 +1785,6 @@ export type SentimentType = (typeof Sentiment)[number];
 /** Tutorial assistant portrait (Lemu). */
 export const IMG_URL_ASSISTANT =
   "https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp" as const;
-/** The Bondkeeper elder who speaks for the sanctuary in its lessons. */
-export const IMG_BONDKEEPER_ELDER =
-  "https://ui0arpl8sm.ufs.sh/f/bondkeeper-cdd81aa4abf844a5.webp" as const;
 export const IMG_URL_HANDPOINTER =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvN7gkJxfOewksxBoS1HQCihpL7c42Ky9uUF.webp" as const;
 export const TUTORIAL_JUTSU_ID = "clh4d6pxd0006tb0h4y1yudi5";
@@ -1796,11 +1793,6 @@ export const TUTORIAL_ITEM_ID = "VOditPJ3X2id0yC-F5Kz3";
 export const EXPRESS_TRIALS_SHURIKEN = 3;
 export const TUTORIAL_STARTER_QUEST_ID = "eYDVpL63vPhK3lywMexdv";
 export const TUTORIAL_GENIN_EXAM_QUEST_ID = "9-t1rNWEzXbIfdUfxWrny";
-/** Scene characters that stand for Lemu in quest content; she is drawn as IMG_URL_ASSISTANT. */
-export const LEMU_SCENE_CHARACTER_IDS: readonly string[] = [
-  "UxcxyMdvZoae6zaSMZklT",
-  "alsLzZGTl2s2Tag9zmKVv",
-];
 export const HEAVENLY_SONATA_BLOODLINE_ID = "clh4d6q6s000atb0h0qdqdh1z";
 export const BLUE_BLADE_EYES_BLOODLINE_ID = "clh4d6qo4000itb0hrx8t06wq";
 export const TUTORIAL_ARENA_DUMMY_ID = "ICXb49Z0Jle3GyJ-rosTi";

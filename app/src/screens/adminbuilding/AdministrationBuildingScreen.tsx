@@ -117,7 +117,7 @@ export function AdministrationBuildingScreen() {
                         userQuest={currentQuest}
                         tracker={currentTracker}
                         hideTitle
-                        showScene
+                        showNarrative
                       />
                     </div>
                   ) : (

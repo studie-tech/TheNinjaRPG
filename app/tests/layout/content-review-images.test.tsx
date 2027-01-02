@@ -11,7 +11,7 @@ import * as battlefieldPreview from "@/layout/BattlefieldPreview";
 import * as ContentImage from "@/layout/ContentImage";
 import { ContentReviewDetail } from "@/layout/ContentReviewDetail";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
-import * as logbook from "@/layout/Logbook";
+import * as preview from "@/layout/QuestScenePreview";
 import { spyOnToasts } from "../setup/toastMock";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -118,7 +118,7 @@ describe("proposal review detail", () => {
       image: string;
       alt: string;
     }) => <img src={image} alt={alt} />) as never);
-    vi.spyOn(logbook, "QuestDialogScene").mockImplementation(
+    vi.spyOn(preview, "QuestScenePreview").mockImplementation(
       ({ background, characters }) => (
         <div data-scene="true">
           <img src={background} alt="Background" />

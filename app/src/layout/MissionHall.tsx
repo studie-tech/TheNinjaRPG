@@ -352,7 +352,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
           <LogbookEntry
             userQuest={currentQuest}
             tracker={currentTracker}
-            showScene={!liveAssignment}
+            showNarrative={!liveAssignment}
           />
         </div>
       )}
@@ -361,7 +361,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
           <LogbookEntry
             userQuest={currentWarQuest}
             tracker={currentWarTracker}
-            showScene
+            showNarrative
           />
         </div>
       )}

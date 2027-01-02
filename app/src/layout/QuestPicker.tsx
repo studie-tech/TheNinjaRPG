@@ -362,7 +362,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                         userQuest={currentQuest}
                         tracker={currentTracker}
                         hideTitle
-                        showScene
+                        showNarrative
                         onMeet={openMeeting}
                       />
                       {!currentTracker.fieldWork && isPetTaskContract(quest) && (

@@ -3,7 +3,7 @@ import { ChevronRight, Swords } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { IMG_URL_ASSISTANT, TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
+import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import { useQuestFight } from "@/hooks/useQuestFight";
 import { type StoryOffer, useStoryOffer } from "@/hooks/useStoryOffer";
 import type { NpcDialogModal } from "@/layout/NpcDialogModal";
@@ -385,7 +385,7 @@ export const useStoryScene = (info: {
               },
               speaker:
                 captain?.name ??
-                step.speaker?.name ??
+                step.speaker ??
                 (line.role === "pup" ? undefined : CAST_NAMES[line.role]),
               voiceSequence:
                 scene?.plan.kind === "ambush"
@@ -662,8 +662,6 @@ export const useStoryScene = (info: {
     withCastRef.current = withCast;
   });
 
-  const speakerAiId = speaker && CAST_AI_IDS[speaker];
-  const portrait = speakerAiId ? art?.[speakerAiId]?.avatar : IMG_URL_ASSISTANT;
   const marker: MapAnchor | null = scene
     ? { kind: "tile", ...scene.plan.marker, sector: info.sector }
     : null;
@@ -779,14 +777,13 @@ export const useStoryScene = (info: {
         ? ({
             title: CAST_NAMES[speaker],
             dialog: offer.dialog,
-            characters: portrait ? [portrait] : undefined,
             answers: offer.dialog.answers,
             isPending: offer.isPending,
             onClose: () => setTalkingId(undefined),
           } satisfies ComponentProps<typeof NpcDialogModal>)
         : null,
     isAttacking: !!fight?.isPending,
-    // Keep the illustrated objective as a fallback if the pup could not load.
+    // Keep the written objective as a fallback if the pup could not load.
     ridge: scene?.plan.kind === "ridge" && art?.[CAST_AI_IDS.pup] ? marker : null,
     target,
     // Holding the camera also disables building doors. Unguided speech gets only the close-up.

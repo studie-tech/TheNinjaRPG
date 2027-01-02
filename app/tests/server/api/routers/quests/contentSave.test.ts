@@ -56,7 +56,6 @@ describeWithDatabase("quest content saves", () => {
               SimpleObjective.parse({ id: "train", task: "stats_trained", value: 10 }),
             ],
             reward: {},
-            sceneCharacters: ["character"],
           },
         }),
       },

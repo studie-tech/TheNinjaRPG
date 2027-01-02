@@ -129,7 +129,7 @@ export function PyramidMode() {
                   userQuest={activeQuest}
                   tracker={activeTracker}
                   hideTitle
-                  showScene
+                  showNarrative
                 />
               )}
             </article>
@@ -230,7 +230,7 @@ export function PyramidMode() {
                         userQuest={activeQuest}
                         tracker={activeTracker}
                         hideTitle
-                        showScene
+                        showNarrative
                       />
                     )
                   ) : (

@@ -3,7 +3,6 @@ import {
   BASIC_MOVE_AP_COST,
   EXPRESS_TRIALS_SHURIKEN,
   GENIN_EXAM_LEVEL,
-  IMG_BONDKEEPER_ELDER,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_ITEM_ID,
   TUTORIAL_JUTSU_ID,
@@ -63,7 +62,7 @@ export interface TutorialStepConfig {
   /** The words while one of the elements is the highlighted one, for a control that needs its own. */
   elementDescriptions?: Partial<Record<string, string>>;
   /** Who says the words in the lesson's box, when it is not Lemu. */
-  speaker?: { name: string; image: string };
+  speaker?: string;
   /** Further elements the words refer to, each marked with its name. */
   marks?: GuidedLessonMark[];
   /**
@@ -264,7 +263,7 @@ const sceneAnswers = {
   isInScene: true,
 };
 // Who speaks for the Bondkeeper Sanctuary, in the box of its lessons.
-const bondkeeperElder = { name: "Bondkeeper elder", image: IMG_BONDKEEPER_ELDER };
+const bondkeeperElder = "Bondkeeper elder";
 export const BONDKEEPER_SIGNAL = {
   speaker: bondkeeperElder,
   description: "Our hounds yelp twice when they want you to follow.",

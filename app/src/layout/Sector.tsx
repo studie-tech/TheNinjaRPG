@@ -115,7 +115,6 @@ import { ExamVillageChooser } from "@/layout/VillageChooser";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
-import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
 import type { TerrainHex } from "@/libs/hexgrid";
@@ -326,7 +325,6 @@ const Sector = (props: SectorProps) => {
   const [arrivalNpc, setArrivalNpc] = useState<SectorUser | null>(null);
   // A blocking global popup (e.g. daily rewards) is up or still loading — hold the arrival prompt.
   const isBlockingPopupOpen = useAtomValue(blockingPopupOpenAtom);
-  const isReadingJournal = useAtomValue(openActivityJournalsAtom) > 0;
 
   // References which shouldn't update
   const {
@@ -2770,7 +2768,6 @@ const Sector = (props: SectorProps) => {
       !canAttemptAwakeAction(userRef.current) ||
       npcDialog ||
       deferNpcArrival ||
-      isReadingJournal ||
       isBlockingPopupOpen
     )
       return;
@@ -2805,7 +2802,6 @@ const Sector = (props: SectorProps) => {
     arrivalNpc,
     npcDialog,
     deferNpcArrival,
-    isReadingJournal,
     isInteracting,
     isBlockingPopupOpen,
     userData?.status,

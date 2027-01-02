@@ -94,7 +94,6 @@ import {
   controlShownQuestLocationInformation,
   getPublicQuestUser,
 } from "@/libs/quest/projection";
-import { hasBriefingNotes } from "@/libs/quest/residentStory";
 import {
   type GetRewardResult,
   getExperienceTrackerTasks,
@@ -1084,32 +1083,6 @@ export const questsRouter = createTRPCRouter({
           );
           if (problem) return errorResponse(`Sector ${sector}: ${problem}`);
         }
-      }
-      // Shared Village Missions and concurrent war missions progress outside quest scenes.
-      const isConcurrentWarMission =
-        input.data.questType === "war" &&
-        input.data.content.objectives.some(
-          (objective) =>
-            objective.task === "espionage" || objective.task === "sabotage",
-        );
-      const hasMainSceneCharacters = input.data.content.sceneCharacters.length > 0;
-      const allObjectivesHaveSceneCharacters = input.data.content.objectives.every(
-        (objective) =>
-          objective.sceneCharacters && objective.sceneCharacters.length > 0,
-      );
-      if (
-        !input.data.hidden &&
-        input.data.questType !== "village_mission" &&
-        !isConcurrentWarMission &&
-        !input.data.content.encounter &&
-        (input.data.questType === "starter" || !input.data.content.postDialogue) &&
-        !hasMainSceneCharacters &&
-        !allObjectivesHaveSceneCharacters &&
-        !hasBriefingNotes(input.data)
-      ) {
-        return errorResponse(
-          "Quest must have either main sceneCharacters set or all objectives must have sceneCharacters defined",
-        );
       }
       // Prepare data for insertion into database
       const data = input.data;

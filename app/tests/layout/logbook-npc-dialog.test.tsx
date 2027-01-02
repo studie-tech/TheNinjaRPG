@@ -1,29 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import * as dialog from "@/components/ui/dialog";
-import {
-  IMG_SCENE_BACKGROUND,
-  IMG_URL_ASSISTANT,
-  LEMU_SCENE_CHARACTER_IDS,
-  TUTORIAL_STARTER_QUEST_ID,
-} from "@/drizzle/constants";
+import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
-import { openActivityJournalsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjectives, getNewTrackers } from "@/libs/quest";
@@ -917,7 +904,7 @@ const renderLongConversation = (
       }
       tracker={{ id: "saga", goals } as never}
       compact={compact}
-      showScene={!!reader}
+      showNarrative={!!reader}
       hideTitle
     />,
   );
@@ -946,7 +933,7 @@ describe("logbook earlier dialogue", () => {
     expect(visit.classList.contains("h-auto")).toBe(true);
   });
 
-  it("keeps medical case illustrations and their choices on one scroll with a visiting reader", () => {
+  it("keeps medical case notes and their choices on one scroll with a visiting reader", () => {
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
       testRouter("medical") as never,
     );
@@ -1007,199 +994,67 @@ describe("logbook earlier dialogue", () => {
   });
 });
 
-describe("quest scene cast", () => {
-  const sceneCharacters = () =>
-    screen.getAllByAltText("Character").map((image) => ({
-      src: decodeURIComponent(image.getAttribute("src") ?? ""),
-      left: (image.parentElement as HTMLElement).style.left,
-    }));
-
-  it("spreads a cast across the scene instead of stacking it", () => {
-    render(
-      <logbook.QuestDialogScene
-        background="https://example.test/hall.webp"
-        characters={["https://example.test/a.webp", "https://example.test/b.webp"]}
-      />,
-    );
-    expect(sceneCharacters().map(({ left }) => left)).toEqual(["0%", "60%"]);
-  });
-
-  const scout = {
-    id: "scout",
-    type: "SCENE_CHARACTER",
-    image: "https://example.test/scout.webp",
-  };
-  const takashi = {
-    id: LEMU_SCENE_CHARACTER_IDS[1] ?? "",
-    type: "SCENE_CHARACTER",
-    image: "https://example.test/takashi.webp",
-  };
-  const stranger = {
-    id: "stranger",
-    type: "SCENE_CHARACTER",
-    image: "https://example.test/stranger.webp",
-  };
-
-  /** Render an Academy Trials dialog naming `cast`, in a quest whose own cast is a stranger. */
-  const renderTrialsScene = (cast: string[]) => {
-    mockUserContextValue({
-      data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
-    } as never);
-    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
-      getSceneAssets: {
-        useQuery: ({ assetIds }: { assetIds: string[] }) => ({
-          data: [scout, stranger, takashi].filter((asset) =>
-            assetIds.includes(asset.id),
-          ),
-        }),
+it.each(["sector", "default"] as const)(
+  "keeps Academy dialogue and answers without loading scene art in %s",
+  (layout) => {
+    const quest = trackerQuest(
+      TUTORIAL_STARTER_QUEST_ID,
+      [
+        {
+          id: "brief",
+          task: "dialog",
+          description: "A scout bursts in.",
+          sceneCharacters: ["scout"],
+          nextObjectiveId: [{ text: "I'll find it.", nextObjectiveId: "go" }],
+        },
+        { id: "go", task: "win_quest" },
+      ],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        content: { sceneBackground: "academy", sceneCharacters: ["lemu"] },
       },
+    );
+    const user = trackerUser([quest], [], { status: "AWAKE", tutorialOn: false });
+    mockUserContextValue({ data: user });
+    const useQuery = vi.fn(() => ({ data: [] }));
+    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
+      getSceneAssets: { useQuery },
     };
     render(
-      <logbook.LogbookEntry
-        userQuest={
-          {
-            id: TUTORIAL_STARTER_QUEST_ID,
-            questId: TUTORIAL_STARTER_QUEST_ID,
-            quest: {
-              id: TUTORIAL_STARTER_QUEST_ID,
-              name: "Academy Trials",
-              questType: "starter",
-              description: "",
-              consecutiveObjectives: true,
-              content: {
-                sceneCharacters: [stranger.id],
-                objectives: [
-                  {
-                    id: "brief",
-                    task: "dialog",
-                    description: "A scout bursts in.",
-                    sceneCharacters: cast,
-                    nextObjectiveId: [{ text: "I'll find it.", nextObjectiveId: "go" }],
-                  },
-                ],
-                reward: {},
-              },
-            },
-            startedAt: new Date(0),
-            completed: 0,
-          } as never
-        }
-        tracker={{ id: TUTORIAL_STARTER_QUEST_ID, goals: [] } as never}
-        hideTitle
-        showScene
-      />,
-    );
-    return sceneCharacters().map(({ src }) => src);
-  };
-
-  it("opens an Academy Trials scene with Lemu, then the rest of its cast", () => {
-    const cast = renderTrialsScene([takashi.id, scout.id]);
-    expect(cast).toHaveLength(2);
-    expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
-    expect(cast[1]).toContain("scout.webp");
-  });
-
-  it("leaves Lemu alone in a trials scene whose objective names no cast", () => {
-    const cast = renderTrialsScene([]);
-    expect(cast).toHaveLength(1);
-    expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
-  });
-});
-
-describe("quest scene backgrounds", () => {
-  const ship = "https://ui0arpl8sm.ufs.sh/f/ship.webp";
-  const deck = "https://uploadthing.b-cdn.net/f/deck.webp";
-
-  it.each([
-    [ship, "ship.webp"],
-    [deck, "deck.webp"],
-    ["https://ui0arpl8sm.ufs.sh.example.org/f/other.webp", IMG_SCENE_BACKGROUND],
-    ["http://ui0arpl8sm.ufs.sh/f/other.webp", IMG_SCENE_BACKGROUND],
-    ["https://utfs.io/f/other.webp", IMG_SCENE_BACKGROUND],
-  ] as const)(
-    "resolves the logbook background %s and fetches only the cast",
-    (background, expected) => {
-      const quest = trackerQuest(
-        "chart",
-        [
-          {
-            id: "opening",
-            task: "dialog",
-            description: "Go aboard.",
-            sceneBackground: background,
-            sceneCharacters: ["pilot"],
-            nextObjectiveId: [{ text: "Begin", nextObjectiveId: "end" }],
-          },
-          { id: "end", task: "win_quest" },
-        ],
-        "special",
-        { consecutiveObjectives: true, content: { sceneBackground: "shore" } },
-      );
-      const user = trackerUser([quest], [], { status: "AWAKE", tutorialOn: false });
-      mockUserContextValue({ data: user });
-      const queried: string[][] = [];
-      (client.api as unknown as { gameAsset: unknown }).gameAsset = {
-        getSceneAssets: {
-          useQuery: ({ assetIds }: { assetIds: string[] }) => {
-            queried.push(assetIds);
-            return { data: [{ id: "pilot", type: "SCENE_CHARACTER", image: deck }] };
-          },
-        },
-      };
-      render(
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
         <logbook.LogbookEntry
           userQuest={user.userQuests[0]!}
           tracker={{ id: quest.id, goals: [] } as never}
           hideTitle
-          showScene
-        />,
-      );
-      const art = screen.getByAltText("SceneBackground") as HTMLImageElement;
-      expect(decodeURIComponent(art.src)).toContain(
-        expected.startsWith("https:") ? new URL(expected).pathname : expected,
-      );
-      expect(art.src).not.toContain("other.webp");
-      expect(queried.at(-1)).toEqual(["pilot"]);
-      expect(screen.getByAltText("Character").getAttribute("src")).toContain(
-        "deck.webp",
-      );
-    },
-  );
+          showNarrative
+        />
+      </LayoutContextProvider>,
+    );
+    expect(screen.getByText("A scout bursts in.")).toBeTruthy();
+    expect(screen.getByText("I'll find it.")).toBeTruthy();
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(screen.queryByAltText("Character")).toBeNull();
+    expect(useQuery).not.toHaveBeenCalled();
+  },
+);
 
-  it("uses a direct NPC backdrop without requesting it as an asset, and resolves a scene ID", () => {
-    const getScene = vi.fn(
-      ({ assetIds }: { assetIds: string[] }, { enabled }: { enabled: boolean }) => ({
-        data:
-          enabled && assetIds.includes("harbour")
-            ? [{ id: "harbour", type: "SCENE_BACKGROUND", image: deck }]
-            : [],
-      }),
-    );
-    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
-      getSceneAssets: { useQuery: getScene },
-    };
-    const scene = (sceneBackground: string) => (
-      <NpcDialogModal
-        dialog={{ sceneBackground }}
-        answers={[]}
-        isPending={false}
-        onClose={() => undefined}
-      />
-    );
-    const view = render(scene(ship));
-    expect(getScene).toHaveBeenLastCalledWith({ assetIds: [] }, { enabled: false });
-    expect(screen.getByAltText("SceneBackground").getAttribute("src")).toContain(
-      "ship.webp",
-    );
-    view.rerender(scene("harbour"));
-    expect(getScene).toHaveBeenLastCalledWith(
-      { assetIds: ["harbour"] },
-      { enabled: true },
-    );
-    expect(screen.getByAltText("SceneBackground").getAttribute("src")).toContain(
-      "deck.webp",
-    );
-  });
+it("keeps a missing speaker's dialogue and reply available without artwork", () => {
+  const choose = vi.fn();
+  render(
+    <NpcDialogModal
+      dialog={{ description: "Meet the <b>scout</b>." }}
+      answers={[{ text: "I’m ready.", choose }]}
+      isPending={false}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("scout").closest("[data-reading-text]")?.textContent).toBe(
+    "Meet the scout.",
+  );
+  fireEvent.click(screen.getByText("I’m ready."));
+  expect(choose).toHaveBeenCalledTimes(1);
+  expect(screen.queryByAltText("SceneBackground")).toBeNull();
 });
 
 it("reconciles an open loyalty card once when the last membership day elapses", () => {
@@ -1307,7 +1162,7 @@ describe("quest update travel", () => {
         <logbook.LogbookEntry
           userQuest={user.userQuests[0]!}
           tracker={user.questData![0]!}
-          showScene
+          showNarrative
         />
       </LayoutContextProvider>
     );
@@ -1705,7 +1560,7 @@ describe("quest update travel", () => {
           userQuest={user.userQuests[0]!}
           tracker={user.questData![0]!}
           compact={compact}
-          showScene={!compact}
+          showNarrative={!compact}
         />,
       );
       const line = screen.getByText("The servant catches the forks.");
@@ -1892,7 +1747,7 @@ describe("quest update travel", () => {
   });
 
   it.each(["sector", "default"] as const)(
-    "keeps an illustrated medical reply behind the local visit in %s",
+    "keeps a written medical reply behind the local visit in %s",
     (layout) => {
       const checkRewards = vi.fn();
       vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
@@ -1921,7 +1776,7 @@ describe("quest update travel", () => {
   );
 
   it.each(["hidden", "away", "no home", "missing local greeting", "tutorial"] as const)(
-    "offers the illustrated reply directly for a medical letter with %s",
+    "offers the written reply directly for a medical letter with %s",
     (reason) => {
       const quest = {
         ...letterQuest(),
@@ -1990,7 +1845,7 @@ describe("quest update travel", () => {
   );
 
   it.each(["sector", "default"] as const)(
-    "offers the field event illustration without folding its reply in %s",
+    "keeps the field event reply available without artwork in %s",
     async (layout) => {
       const quest = letterQuest();
       const visit = "postDialogue" in quest.content && quest.content.postDialogue;
@@ -2002,10 +1857,8 @@ describe("quest update travel", () => {
       expect(screen.getByText("Field notes")).toBeTruthy();
       expect(screen.getByText("Read the letter")).toBeTruthy();
       expect(screen.getByText("Turn it over").closest("details")).toBeNull();
-      const summary = screen.getByText("View illustration");
+      expect(screen.queryByText("View illustration")).toBeNull();
       expect(screen.queryByAltText("SceneBackground")).toBeNull();
-      fireEvent.click(summary);
-      expect(await screen.findByAltText("SceneBackground")).toBeTruthy();
       expect(screen.getAllByText("Turn it over")).toHaveLength(1);
       expect(screen.getByText("your eyes only")).toBeTruthy();
     },
@@ -2102,7 +1955,7 @@ describe("quest update travel", () => {
     },
   );
 
-  it("keeps the illustration at claim with the earned final victory in its caption", () => {
+  it("shows the earned final victory at claim without artwork", () => {
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
       testRouter("patrol") as never,
     );
@@ -2151,10 +2004,10 @@ describe("quest update travel", () => {
         userQuest={user.userQuests[0]!}
         tracker={user.questData![0]!}
         hideTitle
-        showScene
+        showNarrative
       />,
     );
-    expect(screen.getByAltText("SceneBackground")).toBeTruthy();
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
     expect(screen.getByText("She drops the rope.")).toBeTruthy();
     expect(screen.queryByText("Win the fight.")).toBeNull();
     expect(screen.queryByText("Find the missing crew.")).toBeNull();
@@ -2206,11 +2059,11 @@ describe("quest update travel", () => {
           <logbook.LogbookEntry
             userQuest={user.userQuests[0]!}
             tracker={user.questData![0]!}
-            showScene
+            showNarrative
           />
         </LayoutContextProvider>,
       );
-      expect(!!screen.queryByAltText("SceneBackground")).toBe(art !== "notes");
+      expect(screen.queryByAltText("SceneBackground")).toBeNull();
       expect(!!screen.queryByRole("region", { name: "Field notes" })).toBe(
         art === "notes",
       );
@@ -2348,23 +2201,8 @@ describe("quest update travel", () => {
   });
 });
 
-it("shows the speaker, scene and dialogue together in World Centric", () => {
-  const view = render(
-    <LayoutContextProvider value="sector" isPixelLanding={false}>
-      <logbook.QuestDialogScene
-        background="/scene.png"
-        characters={["/scout.png"]}
-        description="Meet the <b>scout</b>."
-      />
-    </LayoutContextProvider>,
-  );
-  expect(view.container.textContent).toContain("Meet the scout.");
-  expect(view.getByAltText("SceneBackground")).toBeTruthy();
-  expect(view.getByAltText("Character")).toBeTruthy();
-});
-
 it.each([true, false])(
-  "keeps a roaming journal illustrated between replies without a flash of the default room (compact %s)",
+  "keeps a roaming journal readable between replies without illustrations (compact %s)",
   async (compact) => {
     const quest = trackerQuest(
       "journal",
@@ -2391,23 +2229,6 @@ it.each([true, false])(
     );
     const user = trackerUser([quest], [], { status: "AWAKE", tutorialOn: false });
     mockUserContextValue({ data: user });
-    let loading = true;
-    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
-      getSceneAssets: {
-        useQuery: ({ assetIds }: { assetIds: string[] }) => ({
-          isLoading: loading,
-          data: loading
-            ? undefined
-            : [
-                {
-                  id: assetIds[0],
-                  type: "SCENE_BACKGROUND",
-                  image: `https://example.test/${assetIds[0]}.webp`,
-                },
-              ],
-        }),
-      },
-    };
     const entry = (goals: object[]) => (
       <logbook.LogbookEntry
         userQuest={user.userQuests[0]!}
@@ -2417,29 +2238,14 @@ it.each([true, false])(
       />
     );
     const view = render(entry([]));
-    const journals = () => getDefaultStore().get(openActivityJournalsAtom);
-    expect(journals()).toBe(0);
-    expect(screen.queryByAltText("SceneBackground")).toBeNull();
-    fireEvent.click(screen.getByText("View illustrations"));
-    expect(await screen.findByLabelText("Loading illustration")).toBeTruthy();
+    expect(screen.queryByText("View illustrations")).toBeNull();
     expect(screen.queryByAltText("SceneBackground")).toBeNull();
     expect(screen.getByText("Open the book")).toBeTruthy();
-    loading = false;
     view.rerender(
       entry([{ id: "opening", done: true, selectedNextObjectiveId: "page" }]),
     );
-    expect(screen.getByAltText("SceneBackground").getAttribute("src")).toContain(
-      "harbour",
-    );
+    expect(screen.getByText("A boat")).toBeTruthy();
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
     expect(screen.getByText("Read on").closest("details")).toBeNull();
-    expect(journals()).toBe(compact ? 1 : 0);
-    if (compact) {
-      fireEvent.click(screen.getByText("View illustrations"));
-      await waitFor(() => expect(journals()).toBe(0));
-      fireEvent.click(screen.getByText("View illustrations"));
-      await waitFor(() => expect(journals()).toBe(1));
-    }
-    view.unmount();
-    expect(journals()).toBe(0);
   },
 );

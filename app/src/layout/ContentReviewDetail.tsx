@@ -36,7 +36,7 @@ import ContentImage from "@/layout/ContentImage";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { QuestDialogScene } from "@/layout/Logbook";
+import { QuestScenePreview } from "@/layout/QuestScenePreview";
 import { WelcomeBoard } from "@/layout/WelcomeBoard";
 import { battlefieldSceneOf } from "@/libs/contentReview/battlefield";
 import {
@@ -1072,7 +1072,7 @@ const InTheGame: React.FC<{
           {questScene ? (
             <>
               <div className="overflow-hidden rounded-lg border">
-                <QuestDialogScene
+                <QuestScenePreview
                   background={questScene.background}
                   characters={questScene.characters}
                   description={questScene.description}

@@ -27,14 +27,11 @@ import type { SortableItem } from "@/components/ui/sortable-list";
 import { SortableList } from "@/components/ui/sortable-list";
 import type { QuestType } from "@/drizzle/constants";
 import {
-  IMG_URL_ASSISTANT,
-  LEMU_SCENE_CHARACTER_IDS,
   MISSION_HALL_SOLO_QUEST_TYPES,
   OrderedQuestTypesInTutorial,
   PET_GENERATION_EXPECTED_MS,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_ITEM_ID,
-  TUTORIAL_STARTER_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
   TUTORIAL_STEPS_FINGERPRINT,
 } from "@/drizzle/constants";
@@ -57,7 +54,6 @@ import { usePreloadedVillageChoices } from "@/hooks/villageChoice";
 import { ActivityDock } from "@/layout/ActivityDock";
 import { DialogueVoice } from "@/layout/DialogueVoice";
 import { SETTINGS_HREF } from "@/layout/GameSettings";
-import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import {
   EncounterTravelButton,
@@ -121,7 +117,6 @@ import {
 import { levelUpBlockMessage } from "@/libs/profile";
 import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
-import { sceneCharactersAtom } from "@/libs/questScene";
 import { getEnergyQueue } from "@/libs/queue";
 import { glideScrollBy, type ScrollGlide } from "@/libs/scrollGlide";
 import { cn } from "@/libs/shadui";
@@ -1322,30 +1317,6 @@ const PlayerTutorialAssistant: React.FC<
 
   useTutorialCatchUp(userData, stepNumber, updateTutorialStep);
 
-  // The guided quest's speaker. Lemu teaches the Academy Trials, so their lessons keep her
-  // portrait; every other quest shows who its scene names.
-  const postTutorialCharacterIds: string[] = [];
-  if (showPostTutorialQuest && postTutorialQuest) {
-    const quest = postTutorialQuest.userQuest.quest;
-    const isTrialsQuest =
-      quest.id === TUTORIAL_STARTER_QUEST_ID ||
-      quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID;
-    // Only consecutive quests have an active objective, which may cast its own scene.
-    if (!isTrialsQuest) {
-      postTutorialCharacterIds.push(
-        ...(postTutorialObjective?.sceneCharacters?.length
-          ? postTutorialObjective.sceneCharacters
-          : quest.content.sceneCharacters || []),
-      );
-    }
-  }
-
-  // Query to fetch character assets for post-tutorial quest
-  const { data: postTutorialCharacterAssets } = api.gameAsset.getSceneAssets.useQuery(
-    { assetIds: postTutorialCharacterIds },
-    { enabled: postTutorialCharacterIds.length > 0 },
-  );
-
   // Past the trials the close button only switches off story guidance.
   const isPostTutorial = stepNumber >= TUTORIAL_STEPS.length;
   const disableLabel = isPostTutorial ? "Hide story guidance" : "Skip tutorial";
@@ -1469,18 +1440,6 @@ const PlayerTutorialAssistant: React.FC<
   if (userData?.tutorialOn === false) {
     return null;
   }
-
-  // Get character image for post-tutorial quest
-  const characterImage =
-    showPostTutorialQuest && postTutorialQuest
-      ? postTutorialCharacterAssets
-          ?.filter((asset) => asset.type === "SCENE_CHARACTER")
-          .map((asset) =>
-            LEMU_SCENE_CHARACTER_IDS.includes(asset.id)
-              ? IMG_URL_ASSISTANT
-              : asset.image,
-          )?.[0]
-      : undefined;
 
   // A control pressed on the way to the step's target has a call to action of its own,
   // and nothing to go on to until it is pressed.
@@ -2042,7 +2001,6 @@ const PlayerTutorialAssistant: React.FC<
               : openDisableModal
           }
           disableLabel={disableLabel}
-          characterImage={currentTutorialStep.speaker?.image ?? characterImage}
           dodgeHighlight={panelDodgesHighlight}
           startFolded={panelCrowdsHighlight}
           onOpenOrderingDialog={() => setShowOrderingDialog(true)}
@@ -2066,11 +2024,13 @@ const PlayerTutorialAssistant: React.FC<
           lead={
             spokenWords === "lesson" ? undefined : (
               <>
-                {currentTutorialStep.speaker && (
-                  <p className="text-primary text-sm font-semibold">
-                    {currentTutorialStep.speaker.name}
-                  </p>
-                )}
+                {!showPostTutorialQuest &&
+                  !isQuestOverlay &&
+                  !currentTutorialStep.quoteObjective && (
+                    <p className="text-primary text-sm font-semibold">
+                      {currentTutorialStep.speaker ?? "Lemu"}
+                    </p>
+                  )}
                 {!isQuestOverlay &&
                   !currentTutorialStep.quoteObjective &&
                   !spokenWords &&
@@ -2282,35 +2242,6 @@ const StepDescription: React.FC<{
     <div className={className}>{description}</div>
   );
 
-/**
- * Lemu, or whoever speaks in the lesson, in a column down the card's left side,
- * facing the text on a tint that fades into the card behind a tapered divider. She
- * stands at the column's foot, as tall as it allows from just below its top, placed by
- * her raised hand: it always reaches half a rem past the divider, into the text's left
- * padding without covering the words. A shorter lesson draws her smaller, so she steps
- * less past the card's left edge.
- */
-const AssistantPortrait: React.FC<{ image: string }> = ({ image }) => (
-  <div
-    aria-hidden="true"
-    data-tutorial-portrait
-    className="from-primary/10 relative w-1/5 max-w-36 min-w-[4.5rem] shrink-0 rounded-bl-xl bg-linear-to-r to-transparent"
-  >
-    <span className="via-primary/50 absolute inset-y-4 right-0 w-px bg-linear-to-b from-transparent to-transparent" />
-    <Image
-      src={image}
-      width={512}
-      height={768}
-      alt=""
-      // Her whole figure at its own proportions. Mirrored, her hand ends 85% across the
-      // picture, so moving it right by the remaining 15% of its width stands the hand at
-      // its box's right edge, half a rem past the divider. The width cap keeps a tall
-      // lesson's picture from stepping out of the dock's margin to the screen.
-      className="pointer-events-none absolute top-2 -right-2 bottom-0 h-[calc(100%-0.5rem)] w-auto max-w-[calc((100%_+_0.5rem)/0.55)] translate-x-[15%] scale-x-[-1] object-contain object-bottom drop-shadow-md select-none"
-    />
-  </div>
-);
-
 /** A caption follows the visible control so a detour or confirmation cannot repeat stale advice. */
 const worldGuidance = (step: TutorialStepConfig | undefined, target: string) => {
   if (!step) return;
@@ -2321,7 +2252,7 @@ const worldGuidance = (step: TutorialStepConfig | undefined, target: string) => 
   return line
     ? {
         lessonId: step.id,
-        speaker: step.speaker?.name ?? "Lemu",
+        speaker: step.speaker ?? "Lemu",
         line: dialogueText(line),
       }
     : undefined;
@@ -2391,7 +2322,6 @@ const AssistantDialog: React.FC<{
   onOpenDisableModal?: () => void;
   /** Accessible name of the close button that calls `onOpenDisableModal`. */
   disableLabel?: string;
-  characterImage?: string;
   onOpenOrderingDialog?: () => void;
   showOrderingButton?: boolean;
   /** Anchor to the top instead, to uncover a highlight it would otherwise sit on. */
@@ -2418,7 +2348,6 @@ const AssistantDialog: React.FC<{
   pendingFooter,
   onOpenDisableModal,
   disableLabel = "Skip tutorial",
-  characterImage,
   onOpenOrderingDialog,
   showOrderingButton,
   dodgeHighlight,
@@ -2429,11 +2358,6 @@ const AssistantDialog: React.FC<{
 }) => {
   const sectionRef = React.useRef<HTMLElement>(null);
   const world = useActiveLayout() === "sector";
-  const lemuImage = characterImage || IMG_URL_ASSISTANT;
-  // A speaker already standing in the page's quest scene is not shown twice.
-  const isSpeakerInScene = useAtomValue(sceneCharactersAtom).some((scene) =>
-    scene.includes(lemuImage),
-  );
   const hasPendingFooter = !!pendingFooter;
   // The dock is fixed over the foot of the page; while a lesson is open the game
   // layouts pad their content by the height it may grow to, so whatever it covers can be
@@ -2501,11 +2425,6 @@ const AssistantDialog: React.FC<{
         }
         onDismiss={onOpenDisableModal}
         dismissLabel={disableLabel}
-        portrait={
-          world || isSpeakerInScene ? undefined : (
-            <AssistantPortrait image={lemuImage} />
-          )
-        }
         isBusy={isBusy}
         errorMessage={errorMessage}
         foldKey={foldKey}
@@ -2583,66 +2502,56 @@ const CancelTutorialConfirmDialog: React.FC<{
           if (isPending) event.preventDefault();
         }}
       >
-        <div className="flex gap-4">
-          <div className="min-w-0 flex-1 space-y-4">
-            <DialogHeader>
-              <DialogTitle>Skip the Academy Trials?</DialogTitle>
-              <DialogDescription className="pt-2">
-                {lessonsLeft === 1
-                  ? "1 lesson is still ahead."
-                  : `${lessonsLeft} lessons are still ahead.`}{" "}
-                Skipping them turns off:
-              </DialogDescription>
-            </DialogHeader>
-            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
-              {topics.length > 0 && <li>Lessons on {formatConjunctionList(topics)}</li>}
-              <li>The pointer that shows what to tap next</li>
-            </ul>
-            <p className="text-muted-foreground text-sm">
-              The trials also bring the experience you need for the Genin exam, so we{" "}
-              <strong>highly recommend</strong> finishing them. If you change your mind,
-              you can turn the tutorial back on from the support button.
+        <div className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Skip the Academy Trials?</DialogTitle>
+            <DialogDescription className="pt-2">
+              {lessonsLeft === 1
+                ? "1 lesson is still ahead."
+                : `${lessonsLeft} lessons are still ahead.`}{" "}
+              Skipping them turns off:
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+            {topics.length > 0 && <li>Lessons on {formatConjunctionList(topics)}</li>}
+            <li>The pointer that shows what to tap next</li>
+          </ul>
+          <p className="text-muted-foreground text-sm">
+            The trials also bring the experience you need for the Genin exam, so we{" "}
+            <strong>highly recommend</strong> finishing them. If you change your mind,
+            you can turn the tutorial back on from the support button.
+          </p>
+          {errorMessage && !isPending && (
+            <p role="alert" className="text-destructive text-sm">
+              {errorMessage}
             </p>
-            {errorMessage && !isPending && (
-              <p role="alert" className="text-destructive text-sm">
-                {errorMessage}
-              </p>
-            )}
-            <div className="flex items-center justify-between gap-2">
-              <Button
-                variant="ghost"
-                disabled={isPending}
-                onClick={onConfirm}
-                className="text-muted-foreground hover:text-foreground -ml-3 font-normal"
-              >
-                {isPending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span role="status" aria-live="polite">
-                      Disabling
-                    </span>
-                  </>
-                ) : (
-                  "Skip tutorial"
-                )}
-              </Button>
-              <Button
-                ref={keepTrainingRef}
-                disabled={isPending}
-                onClick={() => onOpenChange(false)}
-              >
-                Keep training
-              </Button>
-            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              variant="ghost"
+              disabled={isPending}
+              onClick={onConfirm}
+              className="text-muted-foreground hover:text-foreground -ml-3 font-normal"
+            >
+              {isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span role="status" aria-live="polite">
+                    Disabling
+                  </span>
+                </>
+              ) : (
+                "Skip tutorial"
+              )}
+            </Button>
+            <Button
+              ref={keepTrainingRef}
+              disabled={isPending}
+              onClick={() => onOpenChange(false)}
+            >
+              Keep training
+            </Button>
           </div>
-          <Image
-            src={IMG_URL_ASSISTANT}
-            width={256}
-            height={384}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none h-40 w-auto shrink-0 self-end object-contain drop-shadow-lg select-none max-sm:hidden"
-          />
         </div>
       </DialogContent>
     </Dialog>

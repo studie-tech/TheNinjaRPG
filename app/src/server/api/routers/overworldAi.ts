@@ -450,8 +450,6 @@ export const overworldAiRouter = createTRPCRouter({
               })
               .optional(),
             description: z.string(),
-            sceneBackground: z.string(),
-            sceneCharacters: z.array(z.string()),
             branches: z.array(
               z.object({ text: z.string(), nextObjectiveId: z.string().optional() }),
             ),
@@ -913,7 +911,7 @@ const speakerTurn = (
   ]);
 };
 
-/** Build the NPC's answers and keep the authored scene for a missing or distant model. */
+/** Both the live speaker and the text fallback use the same dialogue and answers. */
 const toNpcDialog = (
   {
     questId,
@@ -938,11 +936,7 @@ const toNpcDialog = (
             visit.user.userQuests.find((q) => q.questId === questId)?.quest.name ?? "",
         }
       : undefined,
-    // description / sceneBackground / sceneCharacters are baseObjectiveFields,
-    // present on every objective — default safely.
     description: source.description ?? "",
-    sceneBackground: source.sceneBackground ?? "",
-    sceneCharacters: source.sceneCharacters ?? [],
     branches:
       "nextObjectiveId" in source && Array.isArray(source.nextObjectiveId)
         ? source.nextObjectiveId
@@ -977,8 +971,6 @@ function giverOpening(visit: SpeakerVisit, questId: string) {
     logbookQuestId: questId,
     speaker: { at: visit.at, questName: quest.name },
     description: first.description ?? "",
-    sceneBackground: first.sceneBackground ?? "",
-    sceneCharacters: first.sceneCharacters ?? [],
     branches: first.nextObjectiveId,
   };
 }

@@ -39,7 +39,6 @@ import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import { calcLevelRequirements } from "@/libs/profile";
-import { sceneCharactersAtom } from "@/libs/questScene";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as scrollGlide from "@/libs/scrollGlide";
 import { spokenStepAtom } from "@/libs/storySceneState";
@@ -178,7 +177,6 @@ beforeEach(() => {
     scrollIntoView: state.scrollIntoView,
   });
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
-  getDefaultStore().set(sceneCharactersAtom, []);
   getDefaultStore().set(confirmedTravelHrefAtom, null);
   getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
   for (const fn of [
@@ -676,26 +674,16 @@ describe("collapsed graduation", () => {
 });
 
 describe("step overrides", () => {
-  it("leaves Lemu out of the card while the page's quest scene shows her", () => {
-    const store = getDefaultStore();
-    store.set(sceneCharactersAtom, [[IMG_URL_ASSISTANT]]);
-    const view = show(0);
-    const region = lesson(view, TUTORIAL_STEPS[0]!.title);
-    expect(region.querySelector("[data-tutorial-portrait]")).toBeNull();
-    act(() => store.set(sceneCharactersAtom, []));
-    expect(region.querySelector("[data-tutorial-portrait]")).toBeTruthy();
-  });
-
-  it("shows Lemu inside the lesson card, practice steps included", () => {
+  it("identifies Lemu without a scene sprite, practice steps included", () => {
     const practice = TUTORIAL_STEPS.findIndex((step) => step.page === "*");
     for (const index of [0, practice]) {
       const drawn = image.default as unknown as ReturnType<typeof vi.fn>;
       drawn.mockClear();
       const view = show(index);
       const region = lesson(view, TUTORIAL_STEPS[index]!.title);
-      expect(region.querySelector("[data-tutorial-portrait]")).toBeTruthy();
+      expect(region.textContent).toContain("Lemu");
       expect(drawn.mock.calls.some(([props]) => props?.src === IMG_URL_ASSISTANT)).toBe(
-        true,
+        false,
       );
       cleanup();
     }
@@ -3423,7 +3411,7 @@ describe("quest steps", () => {
       "/pets",
     );
     const region = lesson(view, step.title);
-    expect(region.textContent).toContain(step.speaker?.name ?? "speaker");
+    expect(region.textContent).toContain(step.speaker ?? "speaker");
     expect(region.textContent).toContain(String(step.description));
     expect(view.getByRole("button", { name: "Yes" })).toBeTruthy();
   });
@@ -3999,11 +3987,8 @@ describe("quest steps", () => {
         questId: "high",
         nextObjectiveId: "after",
       });
-      // Only the Academy Trials keep Lemu whoever their scene names; this quest is not one.
-      expect(state.sceneAssets).toHaveBeenLastCalledWith(
-        { assetIds: ["scene-character"] },
-        { enabled: true },
-      );
+      expect(state.sceneAssets).not.toHaveBeenCalled();
+      expect(region.textContent).not.toContain("Lemu");
 
       fireEvent.click(view.getByTitle("Sort quest priorities"));
       expect(view.getByText("Quest Priority Order")).toBeTruthy();
@@ -4025,29 +4010,12 @@ describe("quest steps", () => {
       await waitFor(() => lesson(view, "Quest done"));
       fireEvent.click(view.getByRole("button", { name: "Collect Reward" }));
       expect(state.checkRewards).toHaveBeenCalledWith({ questId: "done" });
-      expect(state.sceneAssets).toHaveBeenLastCalledWith(
-        { assetIds: ["scene-character"] },
-        { enabled: true },
-      );
+      expect(state.sceneAssets).not.toHaveBeenCalled();
     });
 
-    it.each([
-      [
-        "the active objective's scene",
-        true,
-        ["objective-character"],
-        ["objective-character"],
-      ],
-      ["the quest's scene when the objective has none", true, [], ["scene-character"]],
-      [
-        "the quest's scene for a quest without an objective order",
-        false,
-        ["objective-character"],
-        ["scene-character"],
-      ],
-    ] as const)(
-      "shows %s",
-      async (_name, consecutiveObjectives, objectiveCharacters, assetIds) => {
+    it.each([true, false])(
+      "uses the right quest text without fetching the cast (consecutive %s)",
+      async (consecutiveObjectives) => {
         openLesson();
         const quest = dialogQuest("cast", "cast-objective", "mission");
         const [entry] = quest.userQuests as {
@@ -4058,7 +4026,7 @@ describe("quest steps", () => {
           };
         }[];
         entry!.quest.consecutiveObjectives = consecutiveObjectives;
-        entry!.quest.content.objectives[0]!.sceneCharacters = objectiveCharacters;
+        entry!.quest.content.objectives[0]!.sceneCharacters = ["objective-character"];
         const view = show(
           TUTORIAL_STEPS_COUNT,
           { rank: "GENIN", ...quest },
@@ -4068,10 +4036,7 @@ describe("quest steps", () => {
         expect(region.textContent).toContain(
           consecutiveObjectives ? "Say yes to cast" : "About cast",
         );
-        expect(state.sceneAssets).toHaveBeenLastCalledWith(
-          { assetIds },
-          { enabled: true },
-        );
+        expect(state.sceneAssets).not.toHaveBeenCalled();
       },
     );
 

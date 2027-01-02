@@ -1480,7 +1480,7 @@ export function PlacedConversation({
   }, [key, at, updateFrame, framed, fallback]);
   useEffect(() => {
     if (!key || framed || fallback) return;
-    // A missing model must leave the authored scene and all its answers available.
+    // A missing model must leave the dialogue and all its answers available.
     const timeout = setTimeout(() => setFallback(true), 2400);
     return () => clearTimeout(timeout);
   }, [key, framed, fallback]);

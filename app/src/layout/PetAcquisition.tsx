@@ -12,7 +12,6 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   IMG_LOADER,
-  IMG_URL_ASSISTANT,
   PET_GENDER_LABELS,
   PET_GENERATION_EXPECTED_MS,
   PET_NAME_MAX_LENGTH,
@@ -970,7 +969,7 @@ function SanctuaryConversation({ id }: { id: string }) {
   const step = TUTORIAL_STEPS.find((entry) => entry.id === id);
   const offer = useStoryOffer(step);
   if (!step || (!offer && id !== "bond-adopt")) return null;
-  const speaker = step.speaker ?? { name: "Lemu", image: IMG_URL_ASSISTANT };
+  const speaker = step.speaker ?? "Lemu";
   const lines = [{ speaker, description: step.description, offer }];
   // Keep the elder's explanation beside Lemu regardless of when the player adopted.
   if (id === "genin-debrief") {
@@ -978,22 +977,13 @@ function SanctuaryConversation({ id }: { id: string }) {
   }
   return lines.map(({ speaker, description, offer }) => (
     <section
-      key={speaker.name}
-      aria-label={speaker.name}
-      className="mb-4 flex items-start gap-3 rounded-lg border p-3"
+      key={speaker}
+      aria-label={speaker}
+      className="mb-4 space-y-2 rounded-lg border p-3"
     >
-      <Image
-        src={speaker.image}
-        alt=""
-        width={64}
-        height={64}
-        className="size-16 shrink-0 rounded-full object-cover"
-      />
-      <div className="min-w-0 flex-1 space-y-2">
-        <h3 className="font-bold">{speaker.name}</h3>
-        <p>{typeof description === "string" ? parseHtml(description) : description}</p>
-        {offer && <StoryAnswers offer={offer} />}
-      </div>
+      <h3 className="font-bold">{speaker}</h3>
+      <p>{typeof description === "string" ? parseHtml(description) : description}</p>
+      {offer && <StoryAnswers offer={offer} />}
     </section>
   ));
 }
