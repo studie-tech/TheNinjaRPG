@@ -6,7 +6,7 @@ import { getFarmingLevel } from "@/libs/farming";
 import { calcLevelRequirements } from "@/libs/profile";
 import { calculatePercent } from "@/utils/math";
 import { reduceActivitySeconds } from "@/utils/time";
-import { isActivityTimeReduction } from "@/validators/combat";
+import { isActivityTimeReduction, isMealBonus } from "@/validators/combat";
 
 /** Cooking levels use the existing Farming experience curve. */
 export const getCookingLevel = getFarmingLevel;
@@ -84,7 +84,7 @@ export const describeMealEffect = (
         const stats = [...getStatTypeLabels(effect), ...(effect.generalTypes ?? [])];
         return `${stats.join(", ")} +${effect.power}${effect.calculation === "percentage" ? "%" : ""}`;
       }
-      if (isActivityTimeReduction(effect))
+      if (isActivityTimeReduction(effect) || isMealBonus(effect))
         return `${TAG_LABELS[effect.type]} by ${effect.power}%`;
       return effect.description;
     })

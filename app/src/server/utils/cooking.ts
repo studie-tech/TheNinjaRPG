@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { getInventoryQuantityChanges } from "@/deltas/item";
+import { MasteryQueueKinds } from "@/drizzle/constants";
 import type {
   Item,
   UserData,
@@ -7,10 +8,14 @@ import type {
   UserRaidBuff,
   UserTitle,
 } from "@/drizzle/schema";
+import { findStoredMealBuff, mealBuffId, nextMealEffects } from "@/libs/mealBonuses";
+import { hasEnergyQueue } from "@/libs/queue";
 import { getTimedRegeneration } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
+import { getMasteryTrainingState, masteryTrainingEndsAt } from "@/libs/train";
 import {
   deleteEmptyUserItem,
+  deleteLegacyMealBuff,
   deleteUserCookingJobForSettleCookingExperience,
   executeConsumedForConsumeMeal,
   executeRowsForSettleCookingExperience,
@@ -72,8 +77,9 @@ export const settleCookingExperience = async (
 
 /**
  * One joined update claims the account snapshot, debits the exact carried stack and
- * replaces its single meal buff together. Only expired empty placeholders and harmless
- * zero-quantity stacks can remain if preparatory or cleanup work loses a race.
+ * replaces the meal buff for that effect type together. Different meal effect types
+ * coexist in separate slots. Only expired empty placeholders and harmless zero-quantity
+ * stacks can remain if preparatory or cleanup work loses a race.
  */
 export const consumeMeal = async ({
   client,
@@ -107,14 +113,34 @@ export const consumeMeal = async ({
     return errorResponse(
       "Your meal stack changed. Refresh your inventory and try again",
     );
-  if (owned.item.effects.length !== 1 || owned.item.mealDurationSeconds < 1) {
+  const mealEffect = owned.item.effects[0];
+  if (
+    owned.item.effects.length !== 1 ||
+    !mealEffect ||
+    owned.item.mealDurationSeconds < 1
+  ) {
     return errorResponse("This meal has an invalid effect or duration");
   }
-  const id = `meal-${user.userId}`;
-  const previous = user.raidBuffs?.find(
-    (buff) => buff.id === id && buff.expiresAt > now,
+  const id = mealBuffId(user.userId, mealEffect.type);
+  const { stored, legacy } = findStoredMealBuff(
+    user.raidBuffs,
+    user.userId,
+    mealEffect.type,
+    now,
   );
+  const previous = stored && stored.expiresAt > now ? stored : undefined;
   const extendsMeal = previous?.itemId === owned.itemId;
+  const effects = nextMealEffects(
+    owned.item.effects,
+    stored,
+    MasteryQueueKinds.map((kind) => ({
+      startedAt: getMasteryTrainingState(user, kind).startedAt,
+      endsAt: masteryTrainingEndsAt(user, kind),
+    })),
+    now,
+    extendsMeal,
+    hasEnergyQueue(user) ? user.regenAt : undefined,
+  );
   const expiresAt = new Date(
     (extendsMeal ? previous.expiresAt.getTime() : now.getTime()) +
       owned.item.mealDurationSeconds * 1000,
@@ -123,18 +149,20 @@ export const consumeMeal = async ({
   // reversible residue costs no item or active effect; an existing buff is untouched.
   await retryOnDeadlock(() => insertUserRaidBuffForConsumeMeal(client, id, user, now));
   // Drizzle cannot express this joined UPDATE. Every guard is checked in the same
-  // statement as both value changes, so a lost account/item race changes neither.
+  // statement as the item debit, meal activation and any legacy-slot deactivation,
+  // so a lost race or write failure leaves every row unchanged.
   const consumed = await retryOnDeadlock(() =>
     executeConsumedForConsumeMeal(
       client,
       user,
       now,
       expectedQuantity,
-      owned,
+      { ...owned, item: { ...owned.item, effects } },
       expiresAt,
       extendsMeal ? previous.createdAt : now,
       id,
       readiness,
+      legacy?.id,
     ),
   );
   if (consumed.rowsAffected === 0)
@@ -156,15 +184,28 @@ export const consumeMeal = async ({
           },
         )
       : undefined,
+    legacy
+      ? retryOnDeadlock(() =>
+          deleteLegacyMealBuff(client, legacy.id, user.userId),
+        ).catch((error) => {
+          // The legacy row was already deactivated atomically in the consume write;
+          // report success so the player does not retry the committed meal.
+          Sentry.captureException(error, {
+            level: "warning",
+            tags: { source: "consumeMeal" },
+          });
+        })
+      : undefined,
   ]);
+  const replacedIds = new Set([id, ...(legacy ? [legacy.id] : [])]);
   const raidBuffs = [
-    ...(user.raidBuffs ?? []).filter((buff) => buff.id !== id),
+    ...(user.raidBuffs ?? []).filter((buff) => !replacedIds.has(buff.id)),
     {
       id,
       userId: user.userId,
       itemId: owned.itemId,
       questId: null,
-      effects: owned.item.effects,
+      effects,
       expiresAt,
       createdAt: extendsMeal ? previous.createdAt : now,
     },

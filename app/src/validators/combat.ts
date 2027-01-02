@@ -204,6 +204,30 @@ const ActivityBonusAttributes = {
   ),
 };
 
+const mealBonus = <T extends string>(type: T, benefit: string) =>
+  z.object({
+    ...ActivityBonusAttributes,
+    type: tagType(type),
+    power: z.coerce.number().min(0).max(100).prefault(1),
+    description: msg(`Increase ${benefit} by power percent while the meal is active.`),
+  });
+export const IncreaseMissionReward = mealBonus(
+  "increasemissionreward",
+  "mission and crime ryo, exp, tokens and prestige",
+);
+export const IncreaseJutsuExp = mealBonus(
+  "increasejutsuexp",
+  "used jutsu XP in battle",
+);
+export const IncreaseTrainingGain = mealBonus(
+  "increasetraininggain",
+  "stat and mastery gains while training",
+);
+export const IncreaseItemExp = mealBonus(
+  "increaseitemexp",
+  "equipped item XP in eligible PvP battles",
+);
+
 export const DecreaseGatheringTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasegatheringtime"),
@@ -259,11 +283,19 @@ const activityTimeTypes = [
   "decreasecookingtime",
 ] as const;
 
-/** Only percentage time reductions can be applied by eating a meal. */
+export const mealBonusTypes = [
+  "increasemissionreward",
+  "increasejutsuexp",
+  "increasetraininggain",
+  "increaseitemexp",
+] as const;
+export const isMealBonus = (tag: { type: string }) =>
+  (mealBonusTypes as readonly string[]).includes(tag.type);
+
 export const isActivityTimeReduction = (tag: { type: string }) =>
   (activityTimeTypes as readonly string[]).includes(tag.type);
 
-/** Out-of-combat passives supported by the shared activity-source aggregator. */
+/** Activity passives available to skills, bloodlines and gear. */
 export const activityBonusTypes = [
   ...activityTimeTypes,
   "increasehuntingyield",
@@ -273,10 +305,12 @@ export const activityBonusTypes = [
 export const activityBonusPowerLabel = (tag: { type: string }) =>
   tag.type === "increasehuntingyield" || tag.type === "increasegatheringyield"
     ? "Additional quantity per dropped material"
-    : "Reduction (%)";
+    : isMealBonus(tag)
+      ? "Increase (%)"
+      : "Reduction (%)";
 /** Identify activity-only tags for authoring restrictions and removal from combat snapshots. */
 export const isActivityBonus = (tag: { type: string }) =>
-  (activityBonusTypes as readonly string[]).includes(tag.type);
+  isMealBonus(tag) || (activityBonusTypes as readonly string[]).includes(tag.type);
 
 /** Permanent grants that only the non-combat consumption handler applies. */
 export const isConsumableGrant = (type: string) =>
@@ -299,7 +333,7 @@ export const isValidGrantItem = (
 
 /** Keep the item editor and saved effect restrictions in sync. */
 export const getItemActivityBonusTypes = (itemType: string): readonly string[] => {
-  if (itemType === "MEAL") return activityTimeTypes;
+  if (itemType === "MEAL") return [...activityTimeTypes, ...mealBonusTypes];
   return ["ARMOR", "ACCESSORY", "KEYSTONE", "CRYSTAL"].includes(itemType)
     ? activityBonusTypes
     : [];
@@ -316,9 +350,11 @@ export const rejectActivityBonuses = (
       ctx.addIssue({
         code: "custom",
         path: [index, "type"],
-        message: isActivityTimeReduction(effect)
-          ? "Time reductions require a bloodline, activated skill, worn gear, imbuement or meal."
-          : "Yield bonuses require a bloodline, activated skill, worn gear or imbuement.",
+        message: isMealBonus(effect)
+          ? "This bonus requires a meal."
+          : isActivityTimeReduction(effect)
+            ? "Time reductions require a bloodline, activated skill, worn gear, imbuement or meal."
+            : "Yield bonuses require a bloodline, activated skill, worn gear or imbuement.",
       });
   });
 };
@@ -1271,7 +1307,10 @@ export const AllTags = z.union([
   IncreaseGatheringYield.prefault({}),
   IncreaseHealGivenTag.prefault({}),
   IncreaseHuntingYield.prefault({}),
+  IncreaseItemExp.prefault({}),
+  IncreaseJutsuExp.prefault({}),
   IncreaseJutsuSlots.prefault({}),
+  IncreaseMissionReward.prefault({}),
   IncreasePetSlots.prefault({}),
   IncreasePotencyTag.prefault({}),
   IncreaseMarriageSlots.prefault({}),
@@ -1282,6 +1321,7 @@ export const AllTags = z.union([
   IncreaseRangeTag.prefault({}),
   IncreaseMasteryTag.prefault({}),
   IncreaseStatTag.prefault({}),
+  IncreaseTrainingGain.prefault({}),
   ImmunityTag.prefault({}),
   LifeStealTag.prefault({}),
   MirrorTag.prefault({}),
@@ -2211,7 +2251,10 @@ export const BloodlineValidator = z.object({
   effects: z
     .array(AllTags)
     .superRefine(SuperRefineEffects)
-    .superRefine(SuperRefinePassiveEffects),
+    .superRefine(SuperRefinePassiveEffects)
+    .superRefine((effects, ctx) =>
+      rejectActivityBonuses(effects, ctx, activityBonusTypes),
+    ),
 });
 export type ZodBloodlineType = z.output<typeof BloodlineValidator>;
 export type ZodBloodlineInput = z.input<typeof BloodlineValidator>;
@@ -2282,7 +2325,10 @@ export const SkillTreeValidator = z.object({
   effects: z
     .array(AllTags)
     .superRefine(SuperRefineEffects)
-    .superRefine(SuperRefinePassiveEffects),
+    .superRefine(SuperRefinePassiveEffects)
+    .superRefine((effects, ctx) =>
+      rejectActivityBonuses(effects, ctx, activityBonusTypes),
+    ),
 });
 export type ZodSkillTreeType = z.output<typeof SkillTreeValidator>;
 export type ZodSkillTreeInput = z.input<typeof SkillTreeValidator>;

@@ -86,7 +86,7 @@ import { flushSafe } from "@/server/utils/sentry";
 import { editTrainingQueue } from "@/server/utils/userQueue";
 import { isInArray } from "@/utils/array";
 import { getQueueTotalCapacity, getQueueWaitingSlots } from "@/utils/paypal";
-import { secondsFromDate, secondsPassed } from "@/utils/time";
+import { secondsFromDate } from "@/utils/time";
 import { dateInputSchema } from "@/validators/misc";
 import {
   energyTrainingQueueEntrySchema,
@@ -607,10 +607,12 @@ export const trainRouter = createTRPCRouter({
       }
       const captchaBlock = await trainingCaptchaMessage(ctx.drizzle, user, input.guess);
       if (captchaBlock) return errorResponse(captchaBlock);
+      const settledAt = new Date();
       const trainingAmount = calcMasteryTrainingAmount(
         { ...user, trainingSpeed: speed },
         settings,
-        secondsPassed(startedAt, undefined, false),
+        (+settledAt - +startedAt) / 1000,
+        settledAt,
       );
       const gained =
         user.dailyTrainings < MAX_DAILY_TRAININGS

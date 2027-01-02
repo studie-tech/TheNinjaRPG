@@ -211,6 +211,7 @@ import {
 import { battleJutsuGateFailure, calcJutsuEquipLimit } from "@/libs/jutsuRequirements";
 import { resolveSelectableLoadout } from "@/libs/loadout";
 import { effectiveMasteries, isWornGear, isWornGearDisabled } from "@/libs/mastery";
+import { getMealBonuses } from "@/libs/mealBonuses";
 import {
   areWarObjectivesRevealed,
   findShrineAttackWar,
@@ -5226,6 +5227,9 @@ export const processUsersForBattle = async (
         userEffects.push(realized);
       }
     }
+    const meal = getMealBonuses(inputUser.raidBuffs);
+    if (meal.jutsuExpPercent) user.mealJutsuExpPercent = meal.jutsuExpPercent;
+    if (meal.itemExpPercent) user.mealItemExpPercent = meal.itemExpPercent;
     user.raidBuffs = undefined;
 
     // Add users effects to the battle

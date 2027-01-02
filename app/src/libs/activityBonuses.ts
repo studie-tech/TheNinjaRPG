@@ -10,6 +10,7 @@ import {
   type MasteryGear,
   wornGearTags,
 } from "@/libs/mastery";
+import { getMealBonuses } from "@/libs/mealBonuses";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import type { TimedBuff } from "@/libs/timedBuffs";
 import { isActivityTimeReduction } from "@/validators/combat";
@@ -23,6 +24,7 @@ import { isActivityTimeReduction } from "@/validators/combat";
  */
 export const getActivityBonuses = (user: ActivityBonusUser, mealTime = new Date()) => {
   const totals = {
+    ...getMealBonuses(user.raidBuffs, mealTime),
     gatheringReductionPercent: 0,
     farmingReductionPercent: 0,
     craftingReductionPercent: 0,
@@ -45,12 +47,25 @@ export const getActivityBonuses = (user: ActivityBonusUser, mealTime = new Date(
     );
   // Mastery requirements must use the same active skills and available inventory as the bonuses.
   const wearer = { ...user, userSkills, items };
-  // Meals share storage with raid rewards. Only the current meal can shorten timers.
-  const meal = user.raidBuffs?.find(
-    (buff) => buff.itemId && buff.createdAt <= mealTime && mealTime < buff.expiresAt,
-  );
+  // Meals share storage with raid rewards. Active meals of distinct types can coexist;
+  // if two meal rows share a type, keep only the newest one.
+  const mealTagsByType = new Map<
+    string,
+    { createdAt: number; tag: TimedBuff["effects"][number] }
+  >();
+  for (const buff of user.raidBuffs ?? []) {
+    if (!buff.itemId) continue;
+    const createdAt = +new Date(buff.createdAt);
+    if (createdAt > +mealTime || +mealTime >= +new Date(buff.expiresAt)) continue;
+    for (const tag of buff.effects.filter(isActivityTimeReduction)) {
+      const prev = mealTagsByType.get(tag.type);
+      if (!prev || createdAt >= prev.createdAt) {
+        mealTagsByType.set(tag.type, { createdAt, tag });
+      }
+    }
+  }
   const tags = [
-    ...(meal?.effects.filter(isActivityTimeReduction) ?? []),
+    ...[...mealTagsByType.values()].map(({ tag }) => tag),
     ...(user.bloodline?.effects ?? []),
     ...userSkills.flatMap(({ skill }) =>
       skill.effects.filter(

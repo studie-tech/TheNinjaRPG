@@ -304,6 +304,8 @@ export type CombatUserFields = {
   /** Enemy-targeted skill sources applied passively at battle start and on wave arrivals. */
   enemySkillIds?: string[];
   pvpBoostPercent?: number;
+  mealJutsuExpPercent?: number;
+  mealItemExpPercent?: number;
   /** Activated skills captured at initiation for use gates, including injected jutsu. */
   activeSkillIds?: string[];
   /** Catalog jutsu blocked by skill requirements for the controller's action prediction. */

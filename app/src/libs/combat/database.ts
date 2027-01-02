@@ -73,7 +73,7 @@ import {
   type PusherClient,
   updateUserOnMap,
 } from "@/libs/pusher";
-import { boostPvpGain } from "@/libs/pvpExperience";
+
 import { cappedPvpSilver } from "@/libs/pvpSilver";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { getPublicQuestUser } from "@/libs/quest/projection";
@@ -1755,15 +1755,12 @@ export const updateUser = async (
     result.notifications.push(...durabilityNotifications(curBattle, user));
 
     // Equipped items gain XP from eligible PvP battles (win vs loss amounts + event multiplier)
-    const iExp = Math.floor(
-      boostPvpGain(
-        battleItemExp(
-          curBattle.battleType,
-          result.didWin > 0,
-          curBattle.extraState.settings,
-        ),
-        user.pvpBoostPercent ?? 0,
-      ),
+    const iExp = battleItemExp(
+      curBattle.battleType,
+      result.didWin > 0,
+      curBattle.extraState.settings,
+      user.pvpBoostPercent,
+      user.mealItemExpPercent,
     );
     // If new prestige goes below 0, set allyVillage to false
     if (user.villagePrestige + result.villagePrestige < 0) {
@@ -2129,16 +2126,13 @@ export const prepareBattleJutsuXp = (
   experienceGain = 0,
   dungeonOutcome?: DungeonBattleOutcome,
 ) => {
-  const experience = Math.floor(
-    boostPvpGain(
-      battleJutsuExp(
-        battle.battleType,
-        experienceGain,
-        battle.extraState.settings,
-        dungeonOutcome ?? (battle.extraState.dungeon ? "ended" : undefined),
-      ),
-      user.pvpBoostPercent ?? 0,
-    ),
+  const experience = battleJutsuExp(
+    battle.battleType,
+    experienceGain,
+    battle.extraState.settings,
+    dungeonOutcome ?? (battle.extraState.dungeon ? "ended" : undefined),
+    user.pvpBoostPercent,
+    user.mealJutsuExpPercent,
   );
   const jUsage = user.usedActions.filter((a) => a.type === "jutsu").map((a) => a.id);
   const groups = new Map<number, string[]>();

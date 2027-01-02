@@ -48,6 +48,7 @@ import {
   IncreaseJutsuSlots,
   IncreasePetSlots,
   ItemValidator,
+  isActivityBonus,
   JutsuValidatorRawSchema,
   NonCombatConsumeRewardTag,
   NonCombatQuestTag,
@@ -2215,7 +2216,7 @@ describe("effect catalog selection", () => {
         tagTypes
           .filter(
             (tag) =>
-              !(activityBonusTypes as readonly string[]).includes(tag) &&
+              !isActivityBonus({ type: tag }) &&
               tag !== "increasejutsuslots" &&
               tag !== "increasepetslots" &&
               tag !== "unlockrecipe",
@@ -2289,11 +2290,7 @@ describe("effect catalog selection", () => {
     const options = within(await view.findByRole("listbox")).getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual(
       tagTypes
-        .filter(
-          (tag) =>
-            !(activityBonusTypes as readonly string[]).includes(tag) &&
-            tag !== "unlockrecipe",
-        )
+        .filter((tag) => !isActivityBonus({ type: tag }) && tag !== "unlockrecipe")
         .sort((a, b) => a.localeCompare(b)),
     );
   });
@@ -2342,7 +2339,7 @@ describe("effect catalog selection", () => {
     });
   });
 
-  it("offers only time reductions among activity tags for meals", async () => {
+  it("offers time reductions and progression bonuses for meals", async () => {
     const view = render(
       <EffectCatalogForm
         type="item"
@@ -2354,12 +2351,16 @@ describe("effect catalog selection", () => {
     expect(
       options
         .map((option) => option.textContent)
-        .filter((tag) => activityBonusTypes.some((type) => type === tag)),
+        .filter((tag) => isActivityBonus({ type: tag ?? "" })),
     ).toEqual([
       "decreasecookingtime",
       "decreasecraftingtime",
       "decreasefarmingtime",
       "decreasegatheringtime",
+      "increaseitemexp",
+      "increasejutsuexp",
+      "increasemissionreward",
+      "increasetraininggain",
     ]);
     fireEvent.click(view.getByRole("option", { name: "decreasecookingtime" }));
     await waitFor(() =>

@@ -36,7 +36,12 @@ export function useFarmController() {
     updateUser,
     updateNotifications,
   } = useRequiredUserDataSelector(
-    (user) => user.raidBuffs?.find((buff) => buff.itemId) ?? null,
+    (user) =>
+      user.raidBuffs?.find(
+        (buff) =>
+          buff.itemId &&
+          buff.effects.some((effect) => effect.type === "decreasefarmingtime"),
+      ) ?? null,
   );
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
   const [pendingPlotSlots, setPendingPlotSlots] = useState<Set<number>>(new Set());

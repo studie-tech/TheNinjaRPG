@@ -8,6 +8,8 @@ import {
   TOTAL_MASTERY_CAP,
 } from "@/drizzle/constants";
 import type { UserQueue } from "@/drizzle/schema";
+import { nextMealEffects } from "@/libs/mealBonuses";
+import type { TimedBuff } from "@/libs/timedBuffs";
 import {
   applyMasteryTrainingGains,
   calcMasteryTrainingAmount,
@@ -17,11 +19,61 @@ import {
   trainingSpeedSeconds,
 } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
+import { IncreaseItemExp, IncreaseTrainingGain } from "@/validators/combat";
 import type { MasteryTrainingQueueEntry } from "@/validators/train";
 
 const MINUTE = 60_000;
 const start = new Date(Date.UTC(2026, 0, 1, 12, 0));
 const after = (minutes: number) => new Date(start.getTime() + minutes * MINUTE);
+it("credits only active mastery time, even across meal replacement and extension", () => {
+  const base = calcMasteryTrainingAmount(trainee(), [], 900, after(15));
+  const meal = {
+    itemId: "rice",
+    createdAt: after(3),
+    expiresAt: after(9),
+    effects: [IncreaseTrainingGain.parse({ power: 50 })],
+  };
+  const gain = (buffs: TimedBuff[]) =>
+    calcMasteryTrainingAmount(trainee({ raidBuffs: buffs }), [], 900, after(15));
+  expect(gain([meal])).toBeCloseTo(base * 1.2);
+  // An unrelated active meal before the training meal does not hide the training meal.
+  const otherMeal = {
+    itemId: "item-xp",
+    createdAt: after(0),
+    expiresAt: after(30),
+    effects: [IncreaseItemExp.parse({ power: 25 })],
+  };
+  expect(gain([otherMeal, meal])).toBeCloseTo(base * 1.2);
+  const sessions = [{ startedAt: start, endsAt: after(15) }];
+  const next = {
+    itemId: "soup",
+    createdAt: after(6),
+    expiresAt: after(18),
+    effects: nextMealEffects(
+      [IncreaseTrainingGain.parse({ power: 0 })],
+      meal,
+      sessions,
+      after(6),
+      false,
+    ),
+  };
+  expect(gain([otherMeal, next])).toBeCloseTo(base * 1.1);
+  expect(
+    gain([
+      otherMeal,
+      {
+        ...next,
+        effects: nextMealEffects(
+          [IncreaseTrainingGain.parse({ power: 0 })],
+          next,
+          sessions,
+          after(8),
+          true,
+        ),
+      },
+    ]),
+  ).toBeCloseTo(base * 1.1);
+});
 const mastery_cap = MASTERY_RANK_CAPS.NONE;
 
 const trainee = (patch: Record<string, unknown> = {}) =>

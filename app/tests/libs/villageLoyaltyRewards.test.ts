@@ -18,6 +18,7 @@ import {
   trainingBoost,
 } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
+import { IncreaseMissionReward } from "@/validators/combat";
 import { QuestValidator } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
 import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
@@ -40,10 +41,11 @@ afterEach(() => {
 
 const questReward = (
   days: number,
-  questType: "daily" | "mission",
+  questType: "daily" | "mission" | "crime" | "medical" | "errand",
   amount: number,
-  extraReward: Record<string, number> = {},
+  extraReward: Record<string, unknown> = {},
   choice = false,
+  meal = 0,
 ) => {
   const quest = {
     id: "quest-1",
@@ -71,6 +73,16 @@ const questReward = (
   };
   const user = {
     ...member(days),
+    raidBuffs: meal
+      ? [
+          {
+            itemId: "meal",
+            createdAt: NOW,
+            expiresAt: new Date(+NOW + 60000),
+            effects: [IncreaseMissionReward.parse({ power: meal })],
+          },
+        ]
+      : [],
     userId: "user-1",
     level: 50,
     rank: "JONIN",
@@ -102,6 +114,65 @@ const questReward = (
 };
 
 describe("loyalty reward delivery", () => {
+  it.each(["mission", "crime", "medical", "errand", "daily"] as const)(
+    "applies meal bonuses only to eligible %s ryo, exp, tokens and prestige",
+    (type) => {
+      const result = questReward(
+        0,
+        type,
+        10,
+        {
+          reward_money: 10,
+          reward_exp: 10,
+          reward_tokens: 10,
+          reward_skillpoints: 10,
+          reward_war_damage: 10,
+          reward_pet_experience: 10,
+        },
+        false,
+        50,
+      );
+      const amount = type === "mission" || type === "crime" ? 15 : 10;
+      expect(result.rewards).toMatchObject({
+        reward_prestige: amount,
+        reward_money: amount,
+        reward_exp: amount,
+        reward_tokens: amount,
+        reward_skillpoints: 10,
+        reward_war_damage: 10,
+        reward_pet_experience: 10,
+      });
+    },
+  );
+  it("does not amplify negative prestige with a mission meal", () => {
+    const result = questReward(0, "crime", -100, { reward_money: 10 }, false, 50);
+    expect(result.rewards).toMatchObject({
+      reward_prestige: -100,
+      reward_money: 15,
+    });
+  });
+  it("applies the meal once to packaged rewards", () => {
+    const result = questReward(
+      0,
+      "mission",
+      0,
+      {
+        reward_money: 20,
+        reward_packages: [
+          { id: "pack", name: "Rice", description: "", rewards: { reward_money: 80 } },
+        ],
+      },
+      false,
+      50,
+    );
+    expect(result.rewards.reward_money).toBe(150);
+  });
+  it("freezes the meal share alongside loyalty", () => {
+    const result = questReward(90, "mission", 1000, { reward_money: 1000 }, true, 50);
+    expect(result.rewardChoice?.cards).toContainEqual(
+      expect.objectContaining({ field: "reward_money", amount: 1550 }),
+    );
+  });
   it.each(["daily", "mission"] as const)(
     "keeps %s prestige penalties unchanged",
     (type) => {

@@ -1,8 +1,20 @@
 import { describe, expect, it } from "bun:test";
 import type { GameSetting } from "@/drizzle/schema";
-import { battleJutsuExp } from "@/libs/train";
+import { battleItemExp, battleJutsuExp } from "@/libs/train";
 
 describe("battle jutsu experience", () => {
+  it("adds meal XP from the unboosted award and retains event and PvP bonuses", () => {
+    const settings = ["jutsuExpMultiplier", "itemExpMultiplier"].map((name) => ({
+      id: name,
+      name,
+      value: 2,
+      time: new Date(Date.now() + 60000),
+    }));
+    expect(battleJutsuExp("COMBAT", 0, settings, undefined, 10, 50)).toBe(270);
+    expect(battleItemExp("COMBAT", true, settings, 10, 50)).toBe(540);
+    expect(battleItemExp("COMBAT", false, settings, 10, 50)).toBe(270);
+    expect(battleItemExp("ARENA", true, settings, 10, 50)).toBe(0);
+  });
   it.each([0, 32, 1000])(
     "awards 16 base XP in raids and cleared dungeon floors, 10 on wipes, and 0 on ended runs at %s Elo",
     (elo) => {

@@ -3141,6 +3141,16 @@ export const insertUserRaidBuffForConsumeMeal = (
     })
     .onDuplicateKeyUpdate({ set: { id: sql`id` } });
 
+/** Delete a legacy single-slot meal buff row after replacing it with a per-effect-type row. */
+export const deleteLegacyMealBuff = (
+  client: Pick<DrizzleClient, "delete">,
+  id: string,
+  userId: string,
+) =>
+  client
+    .delete(userRaidBuff)
+    .where(and(eq(userRaidBuff.id, id), eq(userRaidBuff.userId, userId)));
+
 /** Execute the database statement for `consumeMeal`. */
 export const executeConsumedForConsumeMeal = (
   client: Pick<DrizzleClient, "execute">,
@@ -3156,18 +3166,30 @@ export const executeConsumedForConsumeMeal = (
   createdAt: Date,
   id: string,
   readiness?: ActionReadinessWrite,
-) =>
-  client.execute(sql`
+  legacyId?: string,
+) => {
+  const legacyJoin = legacyId
+    ? sql`INNER JOIN ${userRaidBuff} AS legacy_meal_buff ON legacy_meal_buff.id = ${legacyId} AND legacy_meal_buff.userId = ${userData.userId}`
+    : sql``;
+  const legacySet = legacyId
+    ? sql`,
+          legacy_meal_buff.itemId = NULL,
+          legacy_meal_buff.questId = NULL,
+          legacy_meal_buff.effects = ${JSON.stringify([])},
+          legacy_meal_buff.expiresAt = ${now}`
+    : sql``;
+  return client.execute(sql`
       UPDATE ${userData}
       INNER JOIN ${userItem} ON ${userItem.userId} = ${userData.userId}
       INNER JOIN ${userRaidBuff} ON ${userRaidBuff.userId} = ${userData.userId}
+      ${legacyJoin}
       SET ${actionReadinessSqlSet(readiness, [])} ${userData.updatedAt} = ${getNextUserSnapshotAt(user.updatedAt, now)},
           ${userItem.quantity} = ${expectedQuantity - 1},
           ${userRaidBuff.itemId} = ${owned.itemId},
           ${userRaidBuff.questId} = NULL,
           ${userRaidBuff.effects} = ${JSON.stringify(owned.item.effects)},
           ${userRaidBuff.expiresAt} = ${expiresAt},
-          ${userRaidBuff.createdAt} = ${createdAt}
+          ${userRaidBuff.createdAt} = ${createdAt}${legacySet}
       WHERE ${userData.userId} = ${user.userId}
         AND ${userData.updatedAt} = ${user.updatedAt}
         AND ${readiness?.where ?? eq(userData.status, "AWAKE")}
@@ -3184,6 +3206,7 @@ export const executeConsumedForConsumeMeal = (
         AND ${userRaidBuff.id} = ${id}
         AND ${userRaidBuff.userId} = ${user.userId}
     `);
+};
 
 /** Match the loaded inventory bucket, quantity, receipt and star before claiming or publishing a merge. */
 const mergeStackRowGuard = (

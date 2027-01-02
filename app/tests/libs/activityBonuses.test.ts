@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import type { MasteryBuffUser, MasteryGear } from "@/libs/mastery";
+import { findStoredMealBuff, mealBuffId } from "@/libs/mealBonuses";
 import {
   DecreaseCookingTime,
   DecreaseCraftingTime,
@@ -8,6 +9,8 @@ import {
   DecreaseGatheringTime,
   IncreaseGatheringYield,
   IncreaseHuntingYield,
+  IncreaseItemExp,
+  IncreaseTrainingGain,
 } from "@/validators/combat";
 
 const bonus = (power = 10) => DecreaseGatheringTime.parse({ power });
@@ -48,6 +51,22 @@ const gear = (): MasteryGear => ({
 });
 
 describe("activity passive sources", () => {
+  it("uses only active meal XP, ignoring raid rewards and enforcing the runtime cap", () => {
+    const effect = IncreaseItemExp.parse({ power: 50 });
+    const buff = {
+      createdAt: new Date(100),
+      expiresAt: new Date(200),
+      effects: [{ ...effect, power: 120 }],
+    };
+    const player = { ...user(), raidBuffs: [{ ...buff, itemId: "rice" }] };
+    expect(getActivityBonuses(player, new Date(99)).itemExpPercent).toBe(0);
+    expect(getActivityBonuses(player, new Date(100)).itemExpPercent).toBe(100);
+    expect(getActivityBonuses(player, new Date(200)).itemExpPercent).toBe(0);
+    expect(
+      getActivityBonuses({ ...user(), raidBuffs: [buff] }, new Date(100))
+        .itemExpPercent,
+    ).toBe(0);
+  });
   it("counts a meal from creation to exclusive expiry, under the shared cap", () => {
     const meal = {
       itemId: "rice",
@@ -63,6 +82,84 @@ describe("activity passive sources", () => {
     expect(getActivityBonuses(player, new Date(200)).gatheringReductionPercent).toBe(
       50,
     );
+  });
+
+  it("applies multiple active meals of different types simultaneously without stacking duplicate types", () => {
+    const raidBuffs = [
+      {
+        itemId: "item-xp",
+        createdAt: new Date(100),
+        expiresAt: new Date(200),
+        effects: [IncreaseItemExp.parse({ power: 25 })],
+      },
+      {
+        itemId: "cook-old",
+        createdAt: new Date(100),
+        expiresAt: new Date(200),
+        effects: [DecreaseCookingTime.parse({ power: 10 })],
+      },
+      {
+        itemId: "cook-new",
+        createdAt: new Date(120),
+        expiresAt: new Date(220),
+        effects: [DecreaseCookingTime.parse({ power: 20 })],
+      },
+      {
+        itemId: "farm",
+        createdAt: new Date(100),
+        expiresAt: new Date(200),
+        effects: [DecreaseFarmingTime.parse({ power: 15 })],
+      },
+    ];
+    const bonuses = getActivityBonuses({ ...user(), raidBuffs }, new Date(150));
+    expect(bonuses.itemExpPercent).toBe(25);
+    expect(bonuses.cookingReductionPercent).toBe(20);
+    expect(bonuses.farmingReductionPercent).toBe(15);
+  });
+
+  it("skips expired effect-free placeholders when falling back to legacy meals, while keeping expired credit-bearing rows", () => {
+    const now = new Date(200);
+    const training = IncreaseTrainingGain.parse({ power: 25 });
+    const placeholder = {
+      id: mealBuffId("u1", "increasetraininggain"),
+      itemId: null,
+      createdAt: new Date(100),
+      expiresAt: new Date(150),
+      effects: [],
+    };
+    const activeLegacy = {
+      id: "meal-u1",
+      itemId: "rice",
+      createdAt: new Date(50),
+      expiresAt: new Date(300),
+      effects: [training],
+    };
+    // Retry after a failed race: placeholder at the per-type slot must not mask the active legacy meal.
+    expect(
+      findStoredMealBuff(
+        [placeholder, activeLegacy],
+        "u1",
+        "increasetraininggain",
+        now,
+      ),
+    ).toEqual({ stored: activeLegacy, legacy: activeLegacy });
+
+    // An expired real training meal at the per-type slot is NOT a placeholder and is preserved for credit.
+    const expiredTraining = {
+      id: mealBuffId("u1", "increasetraininggain"),
+      itemId: "rice",
+      createdAt: new Date(50),
+      expiresAt: new Date(150),
+      effects: [training],
+    };
+    expect(
+      findStoredMealBuff([expiredTraining], "u1", "increasetraininggain", now),
+    ).toEqual({ stored: expiredTraining, legacy: undefined });
+
+    // A legacy meal with a different effect type is ignored.
+    expect(
+      findStoredMealBuff([placeholder, activeLegacy], "u1", "increaseitemexp", now),
+    ).toEqual({ stored: undefined, legacy: undefined });
   });
 
   it("ignores raid rewards and unsupported meal yields", () => {
@@ -95,6 +192,10 @@ describe("activity passive sources", () => {
   });
   it("adds bloodline, activated skills, eligible gear and finished imbuements", () => {
     expect(getActivityBonuses(user())).toEqual({
+      missionRewardPercent: 0,
+      trainingGainPercent: 0,
+      jutsuExpPercent: 0,
+      itemExpPercent: 0,
       gatheringReductionPercent: 50,
       farmingReductionPercent: 0,
       craftingReductionPercent: 0,
@@ -118,6 +219,10 @@ describe("activity passive sources", () => {
     player.items![0]!.item.effects = effects;
     player.items![0]!.imbuements![0]!.item.effects = effects;
     expect(getActivityBonuses(player)).toEqual({
+      missionRewardPercent: 0,
+      trainingGainPercent: 0,
+      jutsuExpPercent: 0,
+      itemExpPercent: 0,
       gatheringReductionPercent: 60,
       farmingReductionPercent: 60,
       craftingReductionPercent: 60,
