@@ -1421,7 +1421,8 @@ export const settlementWrites = (
   const hasSharedSettlement =
     !battle.extraState.combatLesson &&
     !battle.extraState.dungeon &&
-    !battle.extraState.hunting;
+    !battle.extraState.hunting &&
+    !battle.extraState.trial;
   const kageSettlement = hasSharedSettlement
     ? updateKage(client, battle, result)
     : Promise.resolve(undefined);
@@ -1554,7 +1555,8 @@ export const updateUser = async (
   kageSettlement?: Promise<boolean | undefined>,
 ) => {
   const updatedQuestIds: string[] = [];
-  if (curBattle.extraState.hunting && !settlingHunt) return { updatedQuestIds };
+  if ((curBattle.extraState.hunting || curBattle.extraState.trial) && !settlingHunt)
+    return { updatedQuestIds };
   // Party settlement restores every member together, bypassing single-player combat rewards.
   if (curBattle.extraState.dungeon) return { updatedQuestIds };
   const user = curBattle.usersState.find((u) => u.userId === userId);

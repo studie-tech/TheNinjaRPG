@@ -2987,7 +2987,8 @@ export const updateUserDataForUpdateUser2 = (
             weeklyPvpKillsAt: settledAt,
           }
         : {}),
-      ...(!PRACTICE_BATTLE_TYPES.includes(curBattle.battleType)
+      ...(!PRACTICE_BATTLE_TYPES.includes(curBattle.battleType) &&
+      !(curBattle.battleType === "TRIAL" && result.outcome !== "Won")
         ? {
             curHealth: result.curHealth,
             curStamina: result.curStamina,

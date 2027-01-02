@@ -23,6 +23,7 @@ import {
   fetchActiveTrial,
   fetchTrialById,
   fetchUserTrialProgress,
+  hasAnyTrialProgress,
   insertTrial,
   insertTrialActionLog,
   listAllTrials,
@@ -272,15 +273,21 @@ export const trialRouter = createTRPCRouter({
     .input(z.object({ id: z.string().min(1).max(191), data: TrialValidator }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const [user, existing] = await Promise.all([
+      const [user, existing, existingProgress] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchTrialById(ctx.drizzle, input.id),
+        hasAnyTrialProgress(ctx.drizzle, input.id),
       ]);
       if (!canChangeContent(user.role)) {
         return errorResponse("You are not allowed to edit Trials");
       }
       if (!existing) {
         return errorResponse("Trial not found");
+      }
+      if (existingProgress && input.data.bosses.length !== existing.bosses.length) {
+        return errorResponse(
+          "Cannot add or remove bosses after players have recorded progress on this Trial",
+        );
       }
       const bossAiIds = Array.from(new Set(input.data.bosses.map((boss) => boss.aiId)));
       const validAis = await selectTrialBossAis(ctx.drizzle, bossAiIds);
@@ -483,31 +490,39 @@ export const trialRouter = createTRPCRouter({
       const nextClaimedLevels = Array.from(
         new Set([...(progress.claimedLevels ?? []), ...unclaimedLevelKeys]),
       ).sort();
-      const claim = await claimUserTrialRewardsCas(ctx.drizzle, {
-        trialId: entry.id,
-        userId: ctx.userId,
-        expectedVersion: progress.version,
-        nextClaimedLevels,
-        completionRewardClaimed:
-          progress.completionRewardClaimed || includeCompletionReward,
-        now,
-      });
-      if (claim.rowsAffected !== 1) {
+      const collapsed = collapseRewards(rewards);
+      const processed = postProcessRewards(collapsed, user);
+
+      // Claiming progress markers and granting rewards share one transaction so a failed
+      // reward grant rolls back the claimed markers and leaves the payout retryable.
+      const granted = await retryOnDeadlock(() =>
+        ctx.drizzle.transaction(async (tx) => {
+          const claim = await claimUserTrialRewardsCas(tx, {
+            trialId: entry.id,
+            userId: ctx.userId,
+            expectedVersion: progress.version,
+            nextClaimedLevels,
+            completionRewardClaimed:
+              progress.completionRewardClaimed || includeCompletionReward,
+            now,
+          });
+          if (claim.rowsAffected !== 1) return null;
+          return await updateRewards({
+            inTransaction: true,
+            client: tx,
+            user,
+            reason: `Trial: ${entry.name}`,
+            rewards: processed,
+            referenceId: entry.id,
+            persistQuestData: false,
+          });
+        }),
+      );
+      if (!granted) {
         return errorResponse(
           "Your Trial rewards were already claimed or updated. Please refresh.",
         );
       }
-
-      const collapsed = collapseRewards(rewards);
-      const processed = postProcessRewards(collapsed, user);
-      const granted = await updateRewards({
-        client: ctx.drizzle,
-        user,
-        reason: `Trial: ${entry.name}`,
-        rewards: processed,
-        referenceId: entry.id,
-        persistQuestData: false,
-      });
 
       const named = nameGrantedRewards(processed, granted);
       return {

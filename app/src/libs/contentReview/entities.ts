@@ -363,7 +363,8 @@ export const ENTITY_CONFIG: Record<ContentProposalEntityType, EntityConfig> = {
   },
   TRIAL: {
     contentType: "trial",
-    editableKeys: keysOf(TrialValidatorRawSchema),
+    // Status changes can demote another active Trial, so activation stays a direct staff action.
+    editableKeys: keysOf(TrialValidatorRawSchema).filter((key) => key !== "status"),
     validator: TrialValidator,
     detailHref: (id) => `/manual/trial/edit/${id}`,
     load: async (client, ids) => {

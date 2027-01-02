@@ -379,4 +379,10 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
 
   // Final batch: Delete main userData record (must be last)
   await deleteUserDataForDeleteUserInternal(client, userId);
+
+  // Clear any Trial progress/receipts written by a settlement that raced before UserData deletion.
+  await Promise.all([
+    deleteRowsForUser(client, userTrialProgress, userId),
+    deleteRowsForUser(client, trialClearReceipt, userId),
+  ]);
 };

@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Crown, Plus, Save, Trash2 } from "lucide-react";
+import { nanoid } from "nanoid";
 import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +37,8 @@ import {
   TrialValidator,
 } from "@/validators/trial";
 
+type EditableTrialBoss = TrialBossEntry & { localId: string };
+
 interface TrialEditScreenProps {
   params: { trialid: string };
 }
@@ -61,11 +64,11 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
   const [status, setStatus] = useState<TrialStatus>("HIDDEN");
   const [statScalingPercent, setStatScalingPercent] = useState<number>(10);
   const [tagScalingPercent, setTagScalingPercent] = useState<number>(10);
-  const [bosses, setBosses] = useState<TrialBossEntry[]>([]);
+  const [bosses, setBosses] = useState<EditableTrialBoss[]>([]);
   const [completionReward, setCompletionReward] = useState<ObjectiveRewardType>(() =>
     emptyTrialReward(),
   );
-  const [activeBossIdx, setActiveBossIdx] = useState<number>(0);
+  const [activeBossId, setActiveBossId] = useState<string | null>(null);
   const [activeLevelIdx, setActiveLevelIdx] = useState<number>(0);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [hydratedId, setHydratedId] = useState<string | null>(null);
@@ -79,16 +82,17 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
     setStatus(entry.status);
     setStatScalingPercent(entry.statScalingPercent);
     setTagScalingPercent(entry.tagScalingPercent);
-    setBosses(
-      entry.bosses.map((boss, idx) => ({
-        aiId: boss.aiId,
-        isFinalBoss: idx === entry.bosses.length - 1,
-        levelRewards: Array.from(
-          { length: TRIAL_MAX_LEVEL },
-          (_, lvl) => boss.levelRewards[lvl] ?? emptyTrialReward(),
-        ),
-      })),
-    );
+    const hydratedBosses: EditableTrialBoss[] = entry.bosses.map((boss, idx) => ({
+      localId: nanoid(),
+      aiId: boss.aiId,
+      isFinalBoss: idx === entry.bosses.length - 1,
+      levelRewards: Array.from(
+        { length: TRIAL_MAX_LEVEL },
+        (_, lvl) => boss.levelRewards[lvl] ?? emptyTrialReward(),
+      ),
+    }));
+    setBosses(hydratedBosses);
+    setActiveBossId(hydratedBosses[0]?.localId ?? null);
     setCompletionReward(entry.completionReward ?? emptyTrialReward());
     setHydratedId(entry.id);
   }, [data, hydratedId]);
@@ -135,7 +139,7 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
     );
   }
 
-  const normalizeFinalBoss = (next: TrialBossEntry[]): TrialBossEntry[] =>
+  const normalizeFinalBoss = (next: EditableTrialBoss[]): EditableTrialBoss[] =>
     next.map((boss, idx) => ({
       ...boss,
       isFinalBoss: idx === next.length - 1,
@@ -144,7 +148,8 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
   const addSubBoss = () => {
     const finalBoss = bosses[bosses.length - 1];
     if (bosses.length >= TRIAL_MAX_BOSSES || !finalBoss) return;
-    const inserted: TrialBossEntry = {
+    const inserted: EditableTrialBoss = {
+      localId: nanoid(),
       aiId: allAis?.[0]?.userId ?? "",
       isFinalBoss: false,
       levelRewards: Array.from({ length: TRIAL_MAX_LEVEL }, () => emptyTrialReward()),
@@ -155,9 +160,12 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
 
   const removeSubBoss = (idx: number) => {
     if (bosses.length <= TRIAL_MIN_BOSSES || idx === bosses.length - 1) return;
+    const removed = bosses[idx];
     const next = bosses.filter((_, i) => i !== idx);
     setBosses(normalizeFinalBoss(next));
-    setActiveBossIdx((prev) => Math.min(prev, next.length - 1));
+    if (removed && activeBossId === removed.localId) {
+      setActiveBossId(next[Math.min(idx, next.length - 1)]?.localId ?? null);
+    }
   };
 
   const moveSubBoss = (idx: number, direction: -1 | 1) => {
@@ -173,11 +181,12 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
     next[idx] = other;
     next[target] = current;
     setBosses(normalizeFinalBoss(next));
-    if (activeBossIdx === idx) setActiveBossIdx(target);
   };
 
   const handleSave = () => {
-    const normalized = normalizeFinalBoss(bosses);
+    const normalized = normalizeFinalBoss(bosses).map(
+      ({ localId: _localId, ...boss }) => boss,
+    );
     const payload = {
       name,
       description,
@@ -199,7 +208,8 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
     updateTrial({ id: trialId, data: parsed.data });
   };
 
-  const safeBossIdx = Math.min(activeBossIdx, Math.max(0, bosses.length - 1));
+  const resolvedIdx = bosses.findIndex((boss) => boss.localId === activeBossId);
+  const safeBossIdx = Math.max(resolvedIdx, 0);
   const selectedBoss = bosses[safeBossIdx];
 
   return (
@@ -332,7 +342,7 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
               const isFinal = idx === bosses.length - 1;
               return (
                 <div
-                  key={idx}
+                  key={boss.localId}
                   className={`flex flex-wrap items-center gap-2 rounded-lg border p-2.5 ${
                     idx === safeBossIdx ? "border-primary bg-primary/5" : ""
                   }`}
@@ -373,7 +383,7 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
                     size="sm"
                     variant={idx === safeBossIdx ? "default" : "outline"}
                     onClick={() => {
-                      setActiveBossIdx(idx);
+                      setActiveBossId(boss.localId);
                       setActiveLevelIdx(0);
                     }}
                   >
@@ -443,7 +453,7 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
               ))}
             </div>
             <RewardFormWrapper
-              key={`boss-${safeBossIdx}-lvl-${activeLevelIdx}`}
+              key={`boss-${selectedBoss.localId}-lvl-${activeLevelIdx}`}
               idx={activeLevelIdx}
               reward={selectedBoss.levelRewards[activeLevelIdx] ?? emptyTrialReward()}
               rewards={selectedBoss.levelRewards}

@@ -54,14 +54,8 @@ const TRIAL_SCALED_POOLS = [
 ] as const;
 
 const TRIAL_SCALED_STATS = [
-  "ninjutsuOffence",
-  "ninjutsuDefence",
-  "genjutsuOffence",
-  "genjutsuDefence",
-  "taijutsuOffence",
-  "taijutsuDefence",
-  "bukijutsuOffence",
-  "bukijutsuDefence",
+  "offence",
+  "defence",
   "strength",
   "intelligence",
   "willpower",

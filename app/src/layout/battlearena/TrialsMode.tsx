@@ -49,7 +49,7 @@ export function TrialsMode() {
     data: activeData,
     isPending: activePending,
     isError: activeError,
-  } = api.trial.getActive.useQuery();
+  } = api.trial.getActive.useQuery(undefined, { refetchOnMount: "always" });
 
   const {
     data: historyList,
@@ -57,13 +57,21 @@ export function TrialsMode() {
     isError: historyError,
   } = api.trial.getHistory.useQuery(undefined, {
     enabled: subView === "history",
+    refetchOnMount: "always",
   });
 
-  const { data: selectedHistoryData, isPending: selectedHistoryPending } =
-    api.trial.get.useQuery(
-      { id: selectedHistoryTrialId ?? "" },
-      { enabled: subView === "history" && !!selectedHistoryTrialId },
-    );
+  const {
+    data: selectedHistoryData,
+    isPending: selectedHistoryPending,
+    isError: selectedHistoryError,
+    refetch: refetchSelectedHistory,
+  } = api.trial.get.useQuery(
+    { id: selectedHistoryTrialId ?? "" },
+    {
+      enabled: subView === "history" && !!selectedHistoryTrialId,
+      refetchOnMount: "always",
+    },
+  );
 
   const { mutate: startBattle, isPending: isStarting } =
     api.trial.startBattle.useMutation({
@@ -96,6 +104,7 @@ export function TrialsMode() {
               ? utils.trial.get.invalidate({ id: selectedHistoryTrialId })
               : undefined,
             utils.profile.getUser.invalidate(),
+            utils.jutsu.getUserJutsus.invalidate(),
           ]);
         } else {
           setActionError(data.message);
@@ -264,6 +273,19 @@ export function TrialsMode() {
           <p className="text-muted-foreground text-sm">
             Could not load the active Trial. Please try again.
           </p>
+        ) : subView === "history" && selectedHistoryError ? (
+          <div className="bg-muted/40 flex flex-col items-center gap-3 rounded-xl border p-6 text-center">
+            <p className="text-sm font-medium">
+              Could not load this Trial from Trial History.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void refetchSelectedHistory()}
+            >
+              Retry
+            </Button>
+          </div>
         ) : !currentData ? (
           <div className="bg-muted/40 flex flex-col items-center gap-3 rounded-xl border p-6 text-center">
             <p className="text-sm font-medium">There is no active Trial right now.</p>

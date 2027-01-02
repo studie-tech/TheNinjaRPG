@@ -27,10 +27,12 @@ export function ManualTrialsScreen() {
 
   const { mutate: createTrial, isPending: isCreating } = api.trial.create.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
       if (data.success) {
+        showMutationToast({ success: true, message: "Trial created" });
         await utils.trial.listAll.invalidate();
         router.push(`/manual/trial/edit/${data.message}`);
+      } else {
+        showMutationToast(data);
       }
     },
   });

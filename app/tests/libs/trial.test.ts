@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
 import {
   AutoCombatBattleTypes,
   BossFightBattleTypes,
@@ -18,6 +19,7 @@ import {
   scaleTrialAiTags,
   trialLevelKey,
 } from "@/libs/trial";
+import { upsertTrialVictoryProgress } from "@/queries/trial";
 import { DamageTag, IncreaseStatTag } from "@/validators/combat";
 import { ObjectiveReward } from "@/validators/rewards";
 import { emptyTrialReward, TrialValidator } from "@/validators/trial";
@@ -47,8 +49,12 @@ describe("Trials scaling, progression, rewards, and validation", () => {
       curChakra: 500,
       maxStamina: 500,
       curStamina: 500,
-      ninjutsuOffence: 200,
+      offence: 200,
+      defence: 300,
       strength: 100,
+      intelligence: 80,
+      willpower: 90,
+      speed: 70,
       username: "Boss",
     };
     expect(scaleTrialAiStats(ai, 1, 20)).toBe(ai);
@@ -57,9 +63,43 @@ describe("Trials scaling, progression, rewards, and validation", () => {
     expect(lvl5.maxHealth).toBe(2000);
     expect(lvl5.curHealth).toBe(2000);
     expect(lvl5.maxChakra).toBe(1000);
-    expect(lvl5.ninjutsuOffence).toBe(400);
+    expect(lvl5.offence).toBe(400);
+    expect(lvl5.defence).toBe(600);
     expect(lvl5.strength).toBe(200);
+    expect(lvl5.intelligence).toBe(160);
+    expect(lvl5.willpower).toBe(180);
+    expect(lvl5.speed).toBe(140);
     expect(lvl5.username).toBe("Boss");
+  });
+
+  it("emits upsertTrialVictoryProgress assignments in safe MySQL evaluation order", () => {
+    let capturedSql = "";
+    const fakeClient = {
+      execute: (query: Parameters<MySqlDialect["sqlToQuery"]>[0]) => {
+        capturedSql = new MySqlDialect().sqlToQuery(query).sql;
+        return Promise.resolve({ rowsAffected: 1 });
+      },
+    };
+    void upsertTrialVictoryProgress(fakeClient as never, {
+      trialId: "t1",
+      userId: "u1",
+      bossIndex: 0,
+      level: 10,
+      bossCount: 3,
+      isFinalBoss: false,
+      elapsedMs: 12_000,
+      now: new Date("2027-01-02T00:00:00Z"),
+      levelKey: "0:10",
+    });
+    const updateClause = capturedSql.split("ON DUPLICATE KEY UPDATE")[1] ?? "";
+    expect(updateClause.indexOf("`unlockedLevel` =")).toBeGreaterThan(-1);
+    expect(updateClause.indexOf("`unlockedBossIndex` =")).toBeGreaterThan(
+      updateClause.indexOf("`unlockedLevel` ="),
+    );
+    expect(updateClause.indexOf("`bestFinalBossAt` =")).toBeGreaterThan(-1);
+    expect(updateClause.indexOf("`bestFinalBossMs` =")).toBeGreaterThan(
+      updateClause.indexOf("`bestFinalBossAt` ="),
+    );
   });
 
   it("scales attached AI tag magnitudes while preserving non-magnitude fields", () => {

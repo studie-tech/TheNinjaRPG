@@ -2118,7 +2118,10 @@ export const combatRouter = createTRPCRouter({
         ) {
           return errorResponse("This battle is always fought by your AI profile");
         }
-        if (NO_AUTO_COMBAT_BATTLE_TYPES.includes(userBattle.battleType)) {
+        if (
+          input.enabled &&
+          NO_AUTO_COMBAT_BATTLE_TYPES.includes(userBattle.battleType)
+        ) {
           return errorResponse("Auto combat is not allowed in Trials");
         }
         if (user.leftBattle || user.fledBattle || user.curHealth <= 0) {
@@ -3913,7 +3916,9 @@ export const initiateBattle = async (
   // on either side, who opted in with defaultPvpAutoCombat. Scheduled title
   // fights keep the mode agreed before the match.
   const pvpAutoCombatUserIds =
-    ManualStartBattleTypes.includes(battleType) && !info.kageMatch
+    ManualStartBattleTypes.includes(battleType) &&
+    !NO_AUTO_COMBAT_BATTLE_TYPES.includes(battleType) &&
+    !info.kageMatch
       ? users
           .filter(
             (u) =>
@@ -3923,14 +3928,16 @@ export const initiateBattle = async (
           )
           .map((u) => u.userId)
       : [];
-  const startingAutoUserIds = [
-    ...(AutoCombatBattleTypes.includes(battleType) ||
-    info.tournamentGame ||
-    info.kageMatch?.ai
-      ? autoCombatUserIds
-      : []),
-    ...pvpAutoCombatUserIds,
-  ];
+  const startingAutoUserIds = NO_AUTO_COMBAT_BATTLE_TYPES.includes(battleType)
+    ? []
+    : [
+        ...(AutoCombatBattleTypes.includes(battleType) ||
+        info.tournamentGame ||
+        info.kageMatch?.ai
+          ? autoCombatUserIds
+          : []),
+        ...pvpAutoCombatUserIds,
+      ];
   if (startingAutoUserIds.length) {
     usersState.forEach((user) => {
       if (

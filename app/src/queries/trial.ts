@@ -41,6 +41,16 @@ export const listAllTrials = (client: Pick<DrizzleClient, "query">) =>
     orderBy: [desc(trial.updatedAt), desc(trial.createdAt)],
   });
 
+/** Check whether any player has recorded progress on a Trial (guards structural roster edits). */
+export const hasAnyTrialProgress = (
+  client: Pick<DrizzleClient, "query">,
+  trialId: string,
+) =>
+  client.query.userTrialProgress.findFirst({
+    columns: { userId: true },
+    where: eq(userTrialProgress.trialId, trialId),
+  });
+
 /** Fetch a player's progress row for a single Trial. */
 export const fetchUserTrialProgress = (
   client: Pick<DrizzleClient, "query">,
@@ -171,10 +181,12 @@ export const insertTrialClearReceipt = (
 
 /**
  * Insert or update a player's Trial progress after a confirmed victory.
- * Uses SQL expressions on duplicate key so no pre-read is required during battle settlement.
+ * Parameterized raw SQL guarantees explicit left-to-right MySQL assignment order
+ * (`unlockedLevel` before `unlockedBossIndex`, `bestFinalBossAt` before `bestFinalBossMs`),
+ * avoiding Drizzle's schema-column-order emission on `ON DUPLICATE KEY UPDATE`.
  */
 export const upsertTrialVictoryProgress = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "execute">,
   params: {
     trialId: string;
     userId: string;
@@ -200,52 +212,71 @@ export const upsertTrialVictoryProgress = (
   } = params;
   const isFinalClear = isFinalBoss && level === 10;
   const advancesBoss = level === 10 && bossIndex < bossCount - 1;
-  const nextBossOnFrontier = advancesBoss ? bossIndex + 1 : bossIndex;
-  const nextLevelOnFrontier = level < 10 ? level + 1 : advancesBoss ? 1 : 10;
+  const initUnlockedBoss = bossIndex === 0 && level === 1 ? (advancesBoss ? 1 : 0) : 0;
+  const initUnlockedLevel =
+    bossIndex === 0 && level === 1 ? (level < 10 ? 2 : advancesBoss ? 1 : 10) : 1;
 
-  return client
-    .insert(userTrialProgress)
-    .values({
+  const unlockedLevelExpr =
+    level < 10
+      ? sql`CASE WHEN ${userTrialProgress.unlockedBossIndex} = ${bossIndex} AND ${userTrialProgress.unlockedLevel} = ${level} THEN ${level + 1} ELSE ${userTrialProgress.unlockedLevel} END`
+      : advancesBoss
+        ? sql`CASE WHEN ${userTrialProgress.completedAt} IS NULL AND ${userTrialProgress.unlockedBossIndex} = ${bossIndex} AND ${userTrialProgress.unlockedLevel} = 10 THEN 1 ELSE ${userTrialProgress.unlockedLevel} END`
+        : sql`${userTrialProgress.unlockedLevel}`;
+
+  const unlockedBossExpr = advancesBoss
+    ? sql`CASE WHEN ${userTrialProgress.completedAt} IS NULL AND ${userTrialProgress.unlockedBossIndex} = ${bossIndex} AND ${userTrialProgress.unlockedLevel} = 1 THEN ${bossIndex + 1} ELSE ${userTrialProgress.unlockedBossIndex} END`
+    : sql`${userTrialProgress.unlockedBossIndex}`;
+
+  const completedAtExpr = isFinalClear
+    ? sql`COALESCE(${userTrialProgress.completedAt}, ${now})`
+    : sql`${userTrialProgress.completedAt}`;
+
+  const bestFinalBossAtExpr = isFinalClear
+    ? sql`CASE WHEN ${userTrialProgress.bestFinalBossMs} IS NULL OR ${elapsedMs} < ${userTrialProgress.bestFinalBossMs} THEN ${now} ELSE ${userTrialProgress.bestFinalBossAt} END`
+    : sql`${userTrialProgress.bestFinalBossAt}`;
+
+  const bestFinalBossMsExpr = isFinalClear
+    ? sql`CASE WHEN ${userTrialProgress.bestFinalBossMs} IS NULL OR ${elapsedMs} < ${userTrialProgress.bestFinalBossMs} THEN ${elapsedMs} ELSE ${userTrialProgress.bestFinalBossMs} END`
+    : sql`${userTrialProgress.bestFinalBossMs}`;
+
+  return client.execute(sql`
+    INSERT INTO ${userTrialProgress} (
       trialId,
       userId,
-      unlockedBossIndex: bossIndex === 0 && level === 1 ? nextBossOnFrontier : 0,
-      unlockedLevel: bossIndex === 0 && level === 1 ? nextLevelOnFrontier : 1,
-      clearedLevels: [levelKey],
-      claimedLevels: [],
-      completedAt: isFinalClear ? now : null,
-      completionRewardClaimed: false,
-      bestFinalBossMs: isFinalClear ? elapsedMs : null,
-      bestFinalBossAt: isFinalClear ? now : null,
-      version: 1,
-      updatedAt: now,
-    })
-    .onDuplicateKeyUpdate({
-      set: {
-        // Evaluate unlockedLevel before unlockedBossIndex (MySQL evaluates SET left-to-right).
-        unlockedLevel:
-          level < 10
-            ? sql`CASE WHEN ${userTrialProgress.unlockedBossIndex} = ${bossIndex} AND ${userTrialProgress.unlockedLevel} = ${level} THEN ${level + 1} ELSE ${userTrialProgress.unlockedLevel} END`
-            : advancesBoss
-              ? sql`CASE WHEN ${userTrialProgress.completedAt} IS NULL AND ${userTrialProgress.unlockedBossIndex} = ${bossIndex} AND ${userTrialProgress.unlockedLevel} = 10 THEN 1 ELSE ${userTrialProgress.unlockedLevel} END`
-              : sql`${userTrialProgress.unlockedLevel}`,
-        unlockedBossIndex: advancesBoss
-          ? sql`CASE WHEN ${userTrialProgress.completedAt} IS NULL AND ${userTrialProgress.unlockedBossIndex} = ${bossIndex} AND ${userTrialProgress.unlockedLevel} = 1 THEN ${bossIndex + 1} ELSE ${userTrialProgress.unlockedBossIndex} END`
-          : sql`${userTrialProgress.unlockedBossIndex}`,
-        clearedLevels: sql`CASE WHEN JSON_CONTAINS(${userTrialProgress.clearedLevels}, JSON_QUOTE(${levelKey})) THEN ${userTrialProgress.clearedLevels} ELSE JSON_ARRAY_APPEND(${userTrialProgress.clearedLevels}, '$', ${levelKey}) END`,
-        completedAt: isFinalClear
-          ? sql`COALESCE(${userTrialProgress.completedAt}, ${now})`
-          : sql`${userTrialProgress.completedAt}`,
-        // Evaluate bestFinalBossAt before bestFinalBossMs so it compares against the previous best.
-        bestFinalBossAt: isFinalClear
-          ? sql`CASE WHEN ${userTrialProgress.bestFinalBossMs} IS NULL OR ${elapsedMs} < ${userTrialProgress.bestFinalBossMs} THEN ${now} ELSE ${userTrialProgress.bestFinalBossAt} END`
-          : sql`${userTrialProgress.bestFinalBossAt}`,
-        bestFinalBossMs: isFinalClear
-          ? sql`CASE WHEN ${userTrialProgress.bestFinalBossMs} IS NULL OR ${elapsedMs} < ${userTrialProgress.bestFinalBossMs} THEN ${elapsedMs} ELSE ${userTrialProgress.bestFinalBossMs} END`
-          : sql`${userTrialProgress.bestFinalBossMs}`,
-        version: sql`${userTrialProgress.version} + 1`,
-        updatedAt: now,
-      },
-    });
+      unlockedBossIndex,
+      unlockedLevel,
+      clearedLevels,
+      claimedLevels,
+      completedAt,
+      completionRewardClaimed,
+      bestFinalBossMs,
+      bestFinalBossAt,
+      version,
+      updatedAt
+    ) VALUES (
+      ${trialId},
+      ${userId},
+      ${initUnlockedBoss},
+      ${initUnlockedLevel},
+      ${JSON.stringify([levelKey])},
+      ${JSON.stringify([])},
+      ${isFinalClear ? now : null},
+      ${false},
+      ${isFinalClear ? elapsedMs : null},
+      ${isFinalClear ? now : null},
+      ${1},
+      ${now}
+    )
+    ON DUPLICATE KEY UPDATE
+      ${userTrialProgress.unlockedLevel} = ${unlockedLevelExpr},
+      ${userTrialProgress.unlockedBossIndex} = ${unlockedBossExpr},
+      ${userTrialProgress.clearedLevels} = CASE WHEN JSON_CONTAINS(${userTrialProgress.clearedLevels}, JSON_QUOTE(${levelKey})) THEN ${userTrialProgress.clearedLevels} ELSE JSON_ARRAY_APPEND(${userTrialProgress.clearedLevels}, '$', ${levelKey}) END,
+      ${userTrialProgress.completedAt} = ${completedAtExpr},
+      ${userTrialProgress.bestFinalBossAt} = ${bestFinalBossAtExpr},
+      ${userTrialProgress.bestFinalBossMs} = ${bestFinalBossMsExpr},
+      ${userTrialProgress.version} = ${userTrialProgress.version} + 1,
+      ${userTrialProgress.updatedAt} = ${now}
+  `);
 };
 
 /**
