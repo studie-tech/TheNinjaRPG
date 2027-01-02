@@ -709,7 +709,7 @@ it("keeps a stale event placement selectable for removal or relocation", () => {
   );
   const view = render(entry());
   const select = view.getByLabelText("Stationary character") as HTMLSelectElement;
-  expect(select.selectedOptions[0]?.textContent).toContain("moved");
+  expect(select.selectedOptions[0]?.textContent).toBe("Guide (moved)");
   fireEvent.change(select, {
     target: { value: (view.getByText("Guide") as HTMLOptionElement).value },
   });

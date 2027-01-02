@@ -1633,7 +1633,8 @@ function EventMeeting({
   const { data, error } = api.overworldAi.getAllPlacementNames.useQuery();
   const options = data?.filter((p) => p.meeting) ?? [];
   const meeting = scene?.meeting;
-  const current = options.find((p) => p.id === meeting?.placementId)?.meeting;
+  const placement = data?.find((p) => p.id === meeting?.placementId);
+  const current = placement?.meeting;
   // A field visit requires the saved tile as well as the placement ID.
   const stale =
     meeting &&
@@ -1671,7 +1672,7 @@ function EventMeeting({
             <option value="">None</option>
             {stale && (
               <option value="saved" disabled>
-                {meeting.placementId} (
+                {placement?.label ?? meeting.placementId} (
                 {!data ? "saved" : current ? "moved" : "unavailable"})
               </option>
             )}
