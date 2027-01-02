@@ -45,8 +45,6 @@ describeWithDatabase("public quest map locations", () => {
         content: {
           objectives: [objective],
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
       {
@@ -55,8 +53,6 @@ describeWithDatabase("public quest map locations", () => {
         content: {
           objectives: [objective],
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
       {
@@ -66,8 +62,6 @@ describeWithDatabase("public quest map locations", () => {
         content: {
           objectives: [objective],
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

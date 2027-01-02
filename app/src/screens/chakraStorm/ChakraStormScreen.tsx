@@ -2,17 +2,16 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/app/_trpc/client";
-import { CS_SFX, type CsSfx } from "@/drizzle/constants";
+import { CS_SFX } from "@/drizzle/constants";
 import { useChakraStormRun } from "@/hooks/useChakraStormRun";
+import { useMinigameSounds } from "@/hooks/useMinigameSounds";
 import { ChakraStormChallenge } from "@/layout/ChakraStormChallenge";
 import { LeaderboardButton } from "@/layout/ChakraStormHud";
 import { ChakraStormLobby } from "@/layout/ChakraStormLobby";
 import { ChakraStormPlayfield } from "@/layout/ChakraStormPlayfield";
 import ContentBox from "@/layout/ContentBox";
-import { useGameSettings } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
-import { MinigameProtection } from "@/layout/MinigameProtection";
+import { MinigameRun } from "@/layout/MinigameRun";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { CS_STAGE_INFO, CS_STAGES, type CsStage } from "@/libs/chakraStorm/content";
@@ -21,9 +20,9 @@ import {
   pickSpriteUser,
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
+import { dailyDutyReward } from "@/libs/dailyDutyExperience";
 import { findQuestChallenge } from "@/libs/quest/challenge";
-import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
-import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
+import { tdDailyDutyDone } from "@/libs/towerDefense/balance";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Render the chakraStorm screen independently of its route adapter. */
@@ -37,6 +36,7 @@ export function ChakraStormScreen() {
   } = useUserDataSelector((profile) => ({
     userId: profile.userId,
     level: profile.level,
+    rank: profile.rank,
     villageId: profile.villageId,
     chakraStormDutyAt: profile.chakraStormDutyAt,
     ...pickSpriteUser(profile),
@@ -53,28 +53,7 @@ export function ChakraStormScreen() {
     latitude: profile.latitude,
   }));
   const run = useChakraStormRun(user?.userId);
-  const roster = api.towerDefense.getRoster.useQuery(undefined, {
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  const { data: assets } = api.misc.getAllGameAssetNames.useQuery({
-    ids: Object.values(CS_SFX),
-  });
-  const { sfxOn, setSfxEnabled } = useGameSettings(user);
-  const sounds = useMemo(() => {
-    const urls = new Map<CsSfx, string>();
-    for (const [cue, id] of Object.entries(CS_SFX) as [CsSfx, string][]) {
-      const url = assets?.find((asset) => asset.id === id)?.url;
-      if (url) urls.set(cue, url);
-    }
-    return urls;
-  }, [assets]);
-  useEffect(() => {
-    if (sfxOn && sounds.size > 0) void preloadAudioBuffers([...sounds.values()]);
-  }, [sfxOn, sounds]);
-  const playSound = (cue: CsSfx, volume: number) => {
-    const url = sounds.get(cue);
-    if (sfxOn && url) void playPreloadedAudio(url, savedSfxVolume() * volume);
-  };
+  const { sfxOn, setSfxEnabled, playSound } = useMinigameSounds(CS_SFX, user);
   const appearance = useMemo(
     () => resolveSpriteAppearance(user ?? { gender: "Male" }),
     [user],
@@ -125,7 +104,7 @@ export function ChakraStormScreen() {
           daily={
             user
               ? {
-                  reward: tdDailyReward(user.level),
+                  reward: dailyDutyReward(user.rank, user.level),
                   done: tdDailyDutyDone(
                     user.chakraStormDutyAt,
                     new Date(Date.now() - timeDiff),
@@ -181,19 +160,15 @@ export function ChakraStormScreen() {
   }
 
   return (
-    <ContentBox
+    <MinigameRun
       title={run.hud?.config.challenge ? "Survive the Storm" : "Chakra Storm"}
       subtitle={run.hud ? CS_STAGE_INFO[run.hud.config.stage].name : "Scouting"}
-      defaultBackHref="/minigames"
       onBack={run.leave}
-      padding={false}
     >
       <ChakraStormPlayfield
-        stageHeader={<MinigameProtection protection={run.protection} />}
         run={run}
         Arena={ChakraStormArena}
         appearance={appearance}
-        roster={roster.isPending ? undefined : (roster.data ?? [])}
         sfxOn={!!sfxOn}
         onSound={setSfxEnabled}
         playSound={playSound}
@@ -202,7 +177,7 @@ export function ChakraStormScreen() {
           void run.start(next);
         }}
       />
-    </ContentBox>
+    </MinigameRun>
   );
 }
 

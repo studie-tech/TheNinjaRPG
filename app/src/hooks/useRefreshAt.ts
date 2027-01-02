@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
  * The timer follows the boundary values, not the array's identity, so callers may pass
  * a fresh inline array on every render without losing a pending refresh.
  * A response snapshot also catches deadlines crossed in transit, once even if refresh fails.
+ * Pass a scope when the same mounted hook switches between independently cached results.
  */
 export const useRefreshAt = (
   dates: readonly (Date | string | number | null | undefined)[],
@@ -12,9 +13,10 @@ export const useRefreshAt = (
   timeDiff = 0,
   enabled = true,
   snapshotAt?: Date,
+  scope?: string | number,
 ) => {
   const refresh = useRef(onRefresh);
-  const refreshedThrough = useRef(Number.NEGATIVE_INFINITY);
+  const refreshedThrough = useRef<Map<typeof scope, number> | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const snapshotTime = snapshotAt?.getTime();
   const boundaries = dates
@@ -27,7 +29,7 @@ export const useRefreshAt = (
     if (!enabled) return;
     const after = Math.max(
       snapshotTime === undefined ? Date.now() : snapshotTime + timeDiff,
-      refreshedThrough.current,
+      refreshedThrough.current?.get(scope) ?? Number.NEGATIVE_INFINITY,
     );
     const timestamps = boundaries
       .split(",")
@@ -39,7 +41,8 @@ export const useRefreshAt = (
     const timeout = window.setTimeout(
       () => {
         if (Date.now() >= nextBoundary) {
-          refreshedThrough.current = Date.now();
+          if (!refreshedThrough.current) refreshedThrough.current = new Map();
+          refreshedThrough.current.set(scope, Date.now());
           refresh.current();
         }
         setRefreshVersion((version) => version + 1);
@@ -47,5 +50,5 @@ export const useRefreshAt = (
       Math.min(Math.max(0, nextBoundary - Date.now()) + 1000, 2_147_000_000),
     );
     return () => window.clearTimeout(timeout);
-  }, [boundaries, timeDiff, enabled, snapshotTime, refreshVersion]);
+  }, [boundaries, timeDiff, enabled, snapshotTime, scope, refreshVersion]);
 };

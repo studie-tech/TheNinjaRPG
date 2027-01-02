@@ -75,6 +75,7 @@ import { getFarmingLevel } from "@/libs/farming";
 import { isSupportedOverworldBindingTask } from "@/libs/overworldAi";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import { filterQuestTrackersForDbPersist, getUserQuests } from "@/libs/quest";
+import type { promotionExam } from "@/libs/quest/availability";
 import { summarizeAvailabilityObjectives } from "@/libs/quest/availability";
 import type { GetRewardResult } from "@/libs/quest/rewards";
 import { getQuestEntryRequirements } from "@/libs/questRun";
@@ -518,7 +519,7 @@ export const selectQuestForStartRandom = (
       ),
     );
 
-/** Execute the database statement for `abandon`. */
+/** Drizzle lacks a multi-table UPDATE builder for closing an attempt and releasing its account state. */
 export const executeResultForAbandon = (
   client: Pick<DrizzleClient, "execute">,
   user: Parameters<typeof userRegenerationGainSql>[0] &
@@ -549,43 +550,6 @@ export const executeResultForAbandon = (
               AND ${questHistory.endAt} IS NULL
               AND ${questHistory.completed} = 0
           `);
-
-/**
- * Build the `questHistory` update for `abandon`, setting `completed` and `endAt`,
- * using predicates on `id`, `endAt`, `completed`.
- */
-export const updateQuestHistoryForAbandon = (
-  client: Pick<DrizzleClient, "update">,
-  current: { id: string },
-  now = new Date(),
-) =>
-  client
-    .update(questHistory)
-    .set({ completed: 0, endAt: now })
-    .where(
-      and(
-        eq(questHistory.id, current.id),
-        isNull(questHistory.endAt),
-        eq(questHistory.completed, 0),
-      ),
-    );
-
-/** Build the `userData` update for `abandon`, using predicates on `userId`. */
-export const updateUserDataForAbandon = (
-  client: Pick<DrizzleClient, "update">,
-  questData: import("@/validators/objectives").QuestTrackerType[],
-  input: { id: string },
-  ctx: { userId: string },
-  now = new Date(),
-) =>
-  client
-    .update(userData)
-    .set({
-      questFinishAt: now,
-      questData,
-      activeNpcQuestId: sql`IF(${userData.activeNpcQuestId} = ${input.id}, NULL, ${userData.activeNpcQuestId})`,
-    })
-    .where(eq(userData.userId, ctx.userId));
 
 /** Build the `questHistory` listing for `getQuestHistory`, using predicates on `userId`. */
 export const listQuestHistoryForGetQuestHistory = (
@@ -744,8 +708,6 @@ export const insertQuestForCreate = (
     hidden: true,
     prerequisiteQuestId: "",
     content: {
-      sceneBackground: "",
-      sceneCharacters: [],
       objectives: [],
       reward: ObjectiveReward.parse({}),
     },
@@ -1164,7 +1126,10 @@ export const selectSageModeForUpdateRewards = (
  * Callers compose their receipt/readiness guard and any quest, village or sage-mode changes.
  * Zero gains still normalize the skill-point, medical and sage-mastery balances to their caps.
  */
-export const userRewardDataUpdate = (rewards: GetRewardResult) => ({
+export const userRewardDataUpdate = (
+  rewards: GetRewardResult,
+  exam?: ReturnType<typeof promotionExam>,
+) => ({
   ...masteryGainUpdates(
     Object.fromEntries(
       MasteryNames.map((stat, index) => {
@@ -1198,7 +1163,14 @@ export const userRewardDataUpdate = (rewards: GetRewardResult) => ({
   craftingExperience: sql`${userData.craftingExperience} + ${rewards.reward_crafting_experience ?? 0}`,
   gatheringExperience: sql`${userData.gatheringExperience} + ${rewards.reward_gathering_experience ?? 0}`,
   sageMasteryExperience: sql`LEAST(${userData.sageMasteryExperience} + ${rewards.reward_sage_mastery_experience ?? 0}, ${SAGE_MASTERY_EXP_CAP})`,
-  ...(rewards.reward_rank !== "NONE" ? { rank: rewards.reward_rank } : {}),
+  // A concurrent promotion can land after the completion claim but before this payout.
+  ...(exam && rewards.reward_rank === exam.to
+    ? {
+        rank: sql`CASE WHEN ${userData.rank} = ${exam.from} THEN ${rewards.reward_rank} ELSE ${userData.rank} END`,
+      }
+    : rewards.reward_rank !== "NONE"
+      ? { rank: rewards.reward_rank }
+      : {}),
 });
 
 /** Build the `userData` update for `updateRewards`, using predicates on `userId`. */
@@ -1593,6 +1565,11 @@ export const findQuestHistoryForUpsertQuestEntry = (
     ),
   });
 
+/** Field work and companion dispatch own both the account tracker and its live history generation. */
+export const canOpenProfessionAttempt = (questId: string) =>
+  sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userData.petTask}, '$.questId')), '') <> ${questId}
+      AND NOT COALESCE(JSON_CONTAINS(${userData.questData}, JSON_OBJECT('id', ${questId}, 'fieldWork', JSON_OBJECT())), 0)`;
+
 /** Build the `questHistory` update for `upsertQuestEntry`, using predicates on `id`. */
 export const updateQuestHistoryForUpsertQuestEntry = (
   client: Pick<DrizzleClient, "update">,
@@ -1693,9 +1670,11 @@ export const updateUserDataForUpsertQuestEntry = (
       and(
         eq(userData.userId, user.userId),
         readiness?.where,
-        professionContract
-          ? sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userData.petTask}, '$.questId')), '') <> ${quest.id}`
-          : undefined,
+        professionContract ? canOpenProfessionAttempt(quest.id) : undefined,
+        // A stale assignment can otherwise replace a timer or recreate one after walking away.
+        user.questData?.some((tracker) => tracker.fieldWork)
+          ? eq(userData.updatedAt, user.updatedAt)
+          : sql`(${userData.updatedAt} = ${user.updatedAt} OR NOT COALESCE(JSON_CONTAINS_PATH(${userData.questData}, 'one', '$[*].fieldWork'),0))`,
       ),
     );
 
@@ -1798,7 +1777,7 @@ export const executeResultForCommitQuestObjectiveRewards = (
   client.execute(sql`
             UPDATE ${userData}
             INNER JOIN ${questHistory} ON ${questHistory.userId} = ${userData.userId}
-            SET ${readiness ? actionReadinessSqlSet(readiness, []) : sql``} ${userData.updatedAt} = ${completedAt},
+            SET ${actionReadinessSqlSet(readiness, ["questData"])} ${userData.updatedAt} = ${completedAt},
                 ${userData.questData} = CAST(${JSON.stringify(set?.questData ?? [])} AS JSON),
                 ${petTask ? sql`${userData.petTask} = NULL,` : sql``}
                 ${questHistory.completed} = 1,
@@ -2427,7 +2406,7 @@ const pickQuestDiscoveryListing = (definition: Quest) =>
 /** Build the `quest` selection for `questAttemptWhere`, using predicates on `id`, `updatedAt`, `hidden`. */
 export const selectQuestForQuestAttemptWhere = (
   client: Pick<DrizzleClient, "select">,
-  attempt: { questId: string; questVersion?: undefined | null | Date },
+  attempt: { questId: string; quest: Pick<Quest, "updatedAt"> },
   role: UserRole,
 ) =>
   client
@@ -2436,7 +2415,7 @@ export const selectQuestForQuestAttemptWhere = (
     .where(
       and(
         eq(quest.id, attempt.questId),
-        attempt.questVersion ? eq(quest.updatedAt, attempt.questVersion) : undefined,
+        eq(quest.updatedAt, attempt.quest.updatedAt),
         canPlayHiddenQuests(role) ? undefined : eq(quest.hidden, false),
       ),
     );

@@ -27,8 +27,15 @@ import { farmingRouter } from "@/server/api/routers/farming";
 import { itemRouter } from "@/server/api/routers/item";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { DamageTag, DecreaseFarmingTime, ItemValidator } from "@/validators/combat";
+import { SimpleObjective } from "@/validators/objectives";
 import { deferred } from "../../../setup/deferred";
-import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
+import {
+  insertItems,
+  insertQuestHistory,
+  insertQuests,
+  insertUserItems,
+  insertUsers,
+} from "../../../setup/factories";
 import { validItemInput } from "../../../setup/items";
 import { queueEnergy } from "../../../setup/queues";
 import {
@@ -140,8 +147,6 @@ const activateFarmQuest = async (task: string, value = 10) => {
         { id: "farm-goal", task, value, description: "", successDescription: "" },
       ],
       reward: {},
-      sceneBackground: "",
-      sceneCharacters: [],
     },
   } as never);
   await database.insert(questHistory).values({
@@ -636,8 +641,6 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
           },
         ],
         reward: {},
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     } as never);
     await database.insert(questHistory).values({
@@ -1222,6 +1225,67 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
       expect(await database.select().from(farmCollectionLog)).toHaveLength(1);
     });
   }
+
+  it.each([false, true])(
+    "credits each harvested plot to the lifetime counter once (history %s)",
+    async (assigned) => {
+      await farmer({ tutorialOn: false });
+      const database = await getTestDatabase();
+      const questId = "farm-quest";
+      const questType = "achievement";
+      const objectives = [2, 4].map((value) =>
+        SimpleObjective.parse({ id: `plot-${value}`, task: "plants_harvested", value }),
+      );
+      await insertQuests([
+        {
+          id: questId,
+          questType,
+          hidden: false,
+          consecutiveObjectives: false,
+          content: { objectives },
+        },
+        {
+          id: "hidden-farm",
+          questType,
+          hidden: true,
+          consecutiveObjectives: false,
+          content: { objectives },
+        },
+      ]);
+      if (assigned)
+        await insertQuestHistory([
+          { id: "assigned", userId: "farm-user", questId, questType },
+        ]);
+      await database.insert(farmPlot).values(
+        [0, 1, 2].map((slotIndex) => ({
+          id: `plot-${slotIndex}`,
+          userId: "farm-user",
+          slotIndex,
+          seedItemId: "seed-1",
+          plantedAt: new Date(Date.now() - 120_000),
+          finishAt: new Date(Date.now() - 60_000),
+        })),
+      );
+      const api = await caller("farm-user");
+      const single = await api.harvestPlot({ plotId: "plot-0" });
+      expect(single.success).toBe(true);
+      expect(
+        single.userPatch?.questData
+          ?.find((t) => t.id === questId)
+          ?.goals.map((g) => g.value),
+      ).toEqual([1, 1]);
+      const placed = await Promise.all([api.harvestAll(), api.harvestAll()]);
+      expect(placed.filter((r) => r.success)).toHaveLength(1);
+      const saved = await database.query.userData.findFirst();
+      expect(saved?.questData?.some((t) => t.id === "hidden-farm")).toBe(false);
+      expect(saved?.questData?.filter((t) => t.id === questId)).toHaveLength(1);
+      expect(saved?.questData?.find((t) => t.id === questId)?.goals).toMatchObject([
+        { done: true },
+        { done: false, value: 3 },
+      ]);
+      expect(await database.select().from(questHistory)).toHaveLength(assigned ? 1 : 0);
+    },
+  );
 
   it("counts both concurrent first harvests for an unfinished collection objective", async () => {
     await farmer();
@@ -2371,8 +2435,6 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
           },
         ],
         reward: {},
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     } as never);
     await database.insert(questHistory).values({

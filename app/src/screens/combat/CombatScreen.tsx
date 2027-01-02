@@ -1,10 +1,10 @@
 "use client";
 
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { Loader2, Maximize2, Shield } from "lucide-react";
+import { Focus, Loader2, Maximize2, ScrollText, Shield } from "lucide-react";
 import dynamic from "next/dynamic";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,7 +13,6 @@ import {
   BATTLE_ARENA_HEAL_COST,
   ManualStartBattleTypes,
 } from "@/drizzle/constants";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import {
   type CombatLayoutComponentId,
   useAutoCombatSetting,
@@ -23,19 +22,23 @@ import { loadCombat } from "@/hooks/combatEntry";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
-import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
+import { refreshSettledRaid, useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
+import { useBattleCameraKeys } from "@/hooks/useBattleCameraKeys";
+import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
+import { useWorldStage, WorldStageEscapeContext } from "@/hooks/useWorldStage";
 import ActionTimer from "@/layout/ActionTimer";
 import {
   AutoCombatBadge,
   AutoCombatControl,
   AwayTakeoverNotice,
 } from "@/layout/AutoCombatControl";
-import { BattleFocusView } from "@/layout/BattleFocusView";
+import { BattleFocusView, BattleSides } from "@/layout/BattleFocusView";
 import type { CombatHandle } from "@/layout/Combat";
 import { ActionSelector } from "@/layout/CombatActions";
 import { CombatElementalSealNotice } from "@/layout/CombatElementalSealNotice";
 import CombatHistory from "@/layout/CombatHistory";
+import { CombatLoading } from "@/layout/CombatLoading";
 import { CombatNoJutsuNotice } from "@/layout/CombatNoJutsuNotice";
 import CombatTimeline from "@/layout/CombatTimeline";
 import ContentBox from "@/layout/ContentBox";
@@ -43,10 +46,15 @@ import { HotkeyCaptureDialog, type HotkeyTarget } from "@/layout/HotkeyControls"
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { PyramidRun } from "@/layout/PyramidRunBoundary";
+import { ScenePanel } from "@/layout/ScenePanel";
+import {
+  COMBAT_TIMELINE_SELECTOR,
+  guidedLessonAtom,
+} from "@/layout/tutorial/guidedLesson";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
-import { battleActionGrid } from "@/libs/combat/actionGrid";
+import { battleActionGrid, revealBattleAction } from "@/libs/combat/actionGrid";
 import {
   actionPointsAfterAction,
   availableUserActions,
@@ -63,6 +71,7 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import {
   combatActionIdAtom,
   combatHeldResultAtom,
@@ -78,6 +87,7 @@ import type { StatSchemaType } from "@/validators/combat";
 export function CombatScreen() {
   // State
   const router = useRouter();
+  const isWorldCentric = useActiveLayout() === "sector";
   const [actionId, setActionId] = useAtom(combatActionIdAtom);
   const config = useCombatPreferences();
   const [battleState, setBattleState] = useState<BattleState | undefined>(undefined);
@@ -137,12 +147,6 @@ export function CombatScreen() {
     if (userData?.battleId) setLastBattleId(userData.battleId);
   }, [userData?.battleId]);
   const requestedBattleId = userData?.battleId ?? lastBattleId;
-  // The battlefield reuses the catalog travel already holds, refreshing it for later scenes;
-  // a cold cache loads it alongside the battle rather than after it.
-  const loadCharacterCatalog = useCharacterCatalogLoader({
-    revalidateInBackground: true,
-    preload: !!requestedBattleId,
-  });
   const { data, isLoading, isSuccess, isError, isFetching, refetch } =
     api.combat.getBattle.useQuery(
       { battleId: requestedBattleId },
@@ -225,10 +229,12 @@ export function CombatScreen() {
     jutsuLoadoutId: sessionBattleUser?.jutsuLoadout,
     itemLoadoutId: sessionBattleUser?.itemLoadout,
   });
+  const { controlRef, inset: topInset } = useBattlefieldInset("top");
   const isAutoCombatActive = !!sessionBattleUser?.isAutoCombat;
   const isAwayTakeover = !!sessionBattleUser?.isAwayTakeover;
+  // Waves sort by initiative. Only the opening form is listed for arena rematches.
   const arenaOpponentId = battle?.usersState.find(
-    (u) => u.userId !== userId && !u.isSummon && u.isAi,
+    (u) => u.userId !== userId && !u.isSummon && u.isAi && !u.transformation,
   )?.controllerId;
   const needsArenaHealing =
     !!userData &&
@@ -269,6 +275,18 @@ export function CombatScreen() {
     isLoading ||
     (!!requestedBattleId && !userData?.battleId && !results && isFetching) ||
     (!!data?.battle && data.battle.id !== battle?.id);
+
+  const ownsViewport = useWorldStage(
+    isInBattle &&
+      !resultShown &&
+      (isBattleLoading || !!battle) &&
+      !!requestedBattleId &&
+      !isBattleMissing,
+  );
+  const setStageEscape = useContext(WorldStageEscapeContext);
+  const worldBattle = ownsViewport && !(config.battleFocus && battle);
+  const { controlRef: timerRef, inset: timerInset } = useBattlefieldInset("top");
+  const { controlRef: actionsRef, inset: actionInset } = useBattlefieldInset("bottom");
 
   // Calculate number of unread actions
   const unreadActions = battle?.version
@@ -339,6 +357,21 @@ export function CombatScreen() {
       }
     }
   }, [data]);
+
+  // Released teammates receive no personal result, so Combat's result handler cannot refresh their raid.
+  const releasedRaid =
+    !results &&
+    isBattleMissing &&
+    battle?.battleType === "RAID" &&
+    battle.id === requestedBattleId
+      ? battle.id
+      : null;
+  const refreshedRaidBattle = useRef<string | null>(null);
+  useEffect(() => {
+    if (!releasedRaid || refreshedRaidBattle.current === releasedRaid) return;
+    refreshedRaidBattle.current = releasedRaid;
+    void refreshSettledRaid(utils);
+  }, [releasedRaid, utils]);
 
   // A different client can settle combat while this profile still holds its ID.
   // Reconcile from the server without clearing held results or a newer battle.
@@ -524,6 +557,9 @@ export function CombatScreen() {
   const combat = battleState && controlledActorId && (
     <Combat
       ref={combatRef}
+      presentationTopInset={worldBattle ? timerInset : topInset}
+      actionInset={worldBattle ? actionInset : undefined}
+      fillViewport={worldBattle}
       battleState={battleState}
       action={actions.find((a) => getActionSelectionId(a) === actionId)}
       userId={controlledActorId}
@@ -531,8 +567,13 @@ export function CombatScreen() {
       config={config}
       endTurnKey={hotkeys.byAction.wait}
       arenaActions={arenaActions}
-      loadCharacterCatalog={loadCharacterCatalog}
     />
+  );
+
+  useBattleCameraKeys(
+    combatRef,
+    worldBattle && !hotkeyTarget && !results,
+    hotkeys.byKey,
   );
 
   // Battle hotkeys select actions by id. A bound action that is unavailable
@@ -577,11 +618,15 @@ export function CombatScreen() {
         setActionId(undefined);
         return;
       }
+      revealBattleAction(document.getElementById(`tutorial-combat-action-${boundId}`));
       setActionId(selectionId);
       if (!battle?.extraState.combatLesson) void completeTutorialAction("combatAction");
     };
+    // The world frame consumes Escape before it reaches the document listener.
+    if (worldBattle) setStageEscape?.(onDocumentKeyDown);
     document.addEventListener("keydown", onDocumentKeyDown);
     return () => {
+      if (worldBattle) setStageEscape?.(null);
       document.removeEventListener("keydown", onDocumentKeyDown);
     };
   }, [
@@ -593,6 +638,8 @@ export function CombatScreen() {
     hotkeys.byKey,
     results,
     setActionId,
+    setStageEscape,
+    worldBattle,
     availableActionPoints,
     completeTutorialAction,
   ]);
@@ -664,6 +711,8 @@ export function CombatScreen() {
           id="tutorial-combat-action-timer"
         >
           <ActionTimer
+            world={worldBattle}
+            isFinished={!!battleState.result}
             action={actions.find((a) => getActionSelectionId(a) === actionId)}
             user={{
               userId: controlledActorId,
@@ -675,7 +724,21 @@ export function CombatScreen() {
             options={
               <>
                 {focusExit}
-                {!config.battleFocus && (
+                {worldBattle && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    ref={battleFocusButtonRef}
+                    aria-label="Center on fighters"
+                    title="Center on fighters and resume camera tracking"
+                    inert={resultShown}
+                    onClick={() => combatRef.current?.resetCamera()}
+                  >
+                    <Focus aria-hidden />
+                  </Button>
+                )}
+                {!worldBattle && !config.battleFocus && (
                   <Button
                     ref={battleFocusButtonRef}
                     type="button"
@@ -684,7 +747,7 @@ export function CombatScreen() {
                     className="h-10 w-10 gap-1 @min-[360px]/timer:max-md:w-auto @min-[360px]/timer:max-md:px-2"
                     aria-label="Battle focus"
                     inert={resultShown}
-                    title="Battle focus: open the battle dialog"
+                    title="Open detailed battle view"
                     onClick={() => config.setBattleFocus(true)}
                   >
                     <Maximize2 className="h-5 w-5" />
@@ -695,6 +758,7 @@ export function CombatScreen() {
                 )}
                 <div className="flex" inert={resultShown}>
                   <UserCombatSettings
+                    world={worldBattle}
                     config={config}
                     userData={userData}
                     autoCombatControl={renderAutoControl()}
@@ -734,6 +798,7 @@ export function CombatScreen() {
       userId,
       config,
       userData,
+      worldBattle,
       renderAutoControl,
       showAwayNotice,
       isTogglingAutoCombat,
@@ -741,63 +806,90 @@ export function CombatScreen() {
     ],
   );
 
+  // Measure the world handover with the clock so compact team cards clear both.
+  const autoBadge = !isBattleLoading &&
+    !resultShown &&
+    battle &&
+    isAutoCombatActive &&
+    !showAwayNotice && (
+      <div
+        ref={worldBattle ? undefined : controlRef}
+        id="battle-ai-control"
+        data-map-hud
+        className={worldBattle ? "mx-auto mt-1 w-fit" : "absolute top-2 left-2 z-20"}
+      >
+        <AutoCombatBadge
+          isPending={isTogglingAutoCombat}
+          onDisable={
+            canToggleAutoCombat
+              ? () => toggleAutoCombat({ battleId: battle.id, enabled: false })
+              : undefined
+          }
+        />
+      </div>
+    );
+
   const renderBattlefield = useCallback(() => {
+    const ratio =
+      !worldBattle && battle && !resultShown
+        ? hexGridHeightRatio(battle.width, battle.height)
+        : undefined;
+    // Keep an inline lesson's timer, actions and timeline together on short laptops.
+    // Constrain the width so the map and its tile targets retain their aspect ratio.
+    const fitLesson =
+      battle?.extraState.combatLesson && config.showTimeline && !config.battleFocus;
     // Reserve the canvas while loading. Settled results use their content height so
     // rewards and follow-up actions never need a second scrollbar on small screens.
     return (
       <div
-        className="relative box-content overflow-hidden rounded-lg border bg-card text-card-foreground shadow-lg"
+        className={
+          worldBattle
+            ? "absolute inset-0 overflow-hidden"
+            : "bg-card text-card-foreground relative box-content overflow-hidden rounded-lg border shadow-lg"
+        }
         style={
-          battle && !resultShown
+          ratio
             ? {
-                aspectRatio: `1 / ${hexGridHeightRatio(battle.width, battle.height)}`,
+                aspectRatio: `1 / ${ratio}`,
+                maxWidth: fitLesson
+                  ? `calc(max(320px, 100dvh - 29rem) / ${ratio})`
+                  : undefined,
+                marginInline: fitLesson ? "auto" : undefined,
               }
             : undefined
         }
       >
         {!isBattleLoading && combat}
-        {!isBattleLoading &&
-          !resultShown &&
-          battle &&
-          isAutoCombatActive &&
-          !showAwayNotice && (
-            <div id="battle-ai-control" className="absolute top-2 left-2 z-20">
-              <AutoCombatBadge
-                isPending={isTogglingAutoCombat}
-                onDisable={
-                  canToggleAutoCombat
-                    ? () => toggleAutoCombat({ battleId: battle.id, enabled: false })
-                    : undefined
-                }
-              />
-            </div>
-          )}
-        {isBattleLoading && <Loader explanation="Loading Battle Data" />}
+        {!worldBattle && autoBadge}
+        {isBattleLoading && <CombatLoading explanation="Loading Battle Data" />}
       </div>
     );
   }, [
     isBattleLoading,
     combat,
+    worldBattle,
     resultShown,
     battle,
-    isAutoCombatActive,
-    showAwayNotice,
-    isTogglingAutoCombat,
-    canToggleAutoCombat,
-    toggleAutoCombat,
+    autoBadge,
+    config.showTimeline,
+    config.battleFocus,
   ]);
 
   /** Both layouts share action selection, editable hotkeys and the small-icon setting. */
   const renderActions = useCallback(
     (focus = false) => {
       if (!isInBattle || !battle || isAutoCombatActive) return null;
-      const layout = battleActionGrid({ focus, small: config.useSmallActions });
+      const layout = battleActionGrid({
+        focus,
+        small: config.useSmallActions,
+        lessonActions: battle.extraState.combatLesson ? actions.length : 0,
+      });
       return (
         <div
           className={cn("flex flex-col gap-1", resultShown && "opacity-50")}
           inert={resultShown}
         >
-          {!isTutorialRunning && !battle.extraState.combatLesson && (
+          {!worldBattle && !isTutorialRunning && !battle.extraState.combatLesson && (
             <CombatNoJutsuNotice battle={battle} userId={userId} />
           )}
           {isControllingPuppet && user && (
@@ -828,15 +920,15 @@ export function CombatScreen() {
               items={actions}
               currentRound={battle.round}
               className="p-1"
-              showBgColor={true}
+              showBgColor={!worldBattle}
               eagerImages={true}
-              showLabels={layout.labels}
+              showLabels={!worldBattle && layout.labels}
               selectedId={actionId}
               combatMode={true}
               userActionPoints={availableActionPoints}
               battle={battle}
               userId={controlledActorId}
-              gridClassNameOverwrite={layout.grid}
+              gridClassNameOverwrite={worldBattle ? "battle-action-strip" : layout.grid}
               aspectRatioClass={layout.aspect}
               onClick={handleActionClick}
               hotkeys={hotkeys.byAction}
@@ -859,6 +951,7 @@ export function CombatScreen() {
       resultShown,
       actions,
       config.useSmallActions,
+      worldBattle,
       actionId,
       availableActionPoints,
       controlledActorId,
@@ -890,6 +983,7 @@ export function CombatScreen() {
       if ((!focus && !config.showBattleLog) || !battle) return null;
       return (
         <CombatHistory
+          defaultDark={worldBattle}
           battleId={battle.id}
           battleVersion={battle.version}
           battleRound={battle.round}
@@ -897,7 +991,7 @@ export function CombatScreen() {
         />
       );
     },
-    [config.showBattleLog, battle, results],
+    [config.showBattleLog, battle, results, worldBattle],
   );
 
   // Component renderer based on ID
@@ -996,9 +1090,21 @@ export function CombatScreen() {
   if (!results && (!requestedBattleId || isBattleMissing)) {
     return (
       <ContentBox title="Combat">
-        <p>You are not in an active battle.</p>
+        <p>
+          {releasedRaid
+            ? "Your team’s fight has ended. Check your damage and rewards at Global ANBU HQ."
+            : "You are not in an active battle."}
+        </p>
         <Button asChild id="return" className="mt-3">
-          <Link href="/profile">Return to Profile</Link>
+          {releasedRaid ? (
+            <Link href="/globalanbuhq">View raids</Link>
+          ) : isWorldCentric ? (
+            <Link href="/travel" replace scroll={false}>
+              Close
+            </Link>
+          ) : (
+            <Link href="/profile">Continue to Profile</Link>
+          )}
         </Button>
       </ContentBox>
     );
@@ -1042,6 +1148,76 @@ export function CombatScreen() {
     />
   );
 
+  // Keep the battlefield in the same keyed list when the world releases the viewport.
+  // Combat holds the quest notice and cache revisions until final playback ends.
+  const renderPanels = (order: CombatLayoutComponentId[]) =>
+    order.map((id) => <div key={id}>{renderComponent(id)}</div>);
+
+  if (worldBattle) {
+    return (
+      <div
+        className="world-battle relative h-full"
+        style={{ "--battle-header-inset": `${timerInset}px` } as CSSProperties}
+        ref={layoutRef}
+        data-spotlight-panel
+        tabIndex={-1}
+      >
+        {renderPanels(["battlefield"])}
+        {!isBattleLoading && battle && (
+          <>
+            <div className="battle-header" ref={timerRef} data-map-hud>
+              <div className="battle-clock relative">{renderTimer()}</div>
+              {autoBadge}
+            </div>
+            {!resultShown && (
+              <BattleSides
+                live={battle}
+                viewerId={userId}
+                controlledActorId={controlledActorId}
+              />
+            )}
+            <div className="battle-dock" ref={actionsRef}>
+              <div className="battle-history flex gap-1" data-map-hud>
+                {!isTutorialRunning &&
+                  !battle.extraState.combatLesson &&
+                  isInBattle &&
+                  !isAutoCombatActive && (
+                    <CombatNoJutsuNotice compact battle={battle} userId={userId} />
+                  )}
+                <WorldBattleHistory
+                  log={renderBattleLog(true)}
+                  timeline={renderTimeline(true)}
+                />
+              </div>
+              {!isAutoCombatActive && isInBattle && (
+                <WorldBattleActions compact={config.useSmallActions}>
+                  {renderActions(true)}
+                </WorldBattleActions>
+              )}
+            </div>
+          </>
+        )}
+        {hotkeyDialog}
+      </div>
+    );
+  }
+
+  // The field owns the claim and the exit. Keep the keyed combat instance alive
+  // through settlement, with history available but no inactive turn controls.
+  if (isWorldCentric && resultShown && battle?.extraState.tutorialGuided) {
+    return (
+      <div ref={layoutRef} tabIndex={-1} data-spotlight-panel="">
+        {renderPanels(["battlefield"])}
+        <details className="mt-2">
+          <summary className="cursor-pointer py-2 font-semibold">
+            Battle history
+          </summary>
+          {renderTimeline(true)}
+          {renderBattleLog(true)}
+        </details>
+      </div>
+    );
+  }
   if (config.battleFocus && battle) {
     return (
       <>
@@ -1079,9 +1255,10 @@ export function CombatScreen() {
     );
   }
 
-  // Determine which components are tabbed vs standalone
   const tabbedIds: CombatLayoutComponentId[] = ["actions", "timeline", "battlelog"];
-
+  const panels = config.useTabs
+    ? config.layoutOrder.filter((id) => !tabbedIds.includes(id))
+    : config.layoutOrder;
   return (
     <div
       ref={layoutRef}
@@ -1089,20 +1266,8 @@ export function CombatScreen() {
       data-spotlight-panel=""
       className="flex flex-col gap-1 sm:container"
     >
-      {config.useTabs ? (
-        // Tabs mode: render non-tabbed components in order, then tabs
-        <>
-          {config.layoutOrder
-            .filter((id) => !tabbedIds.includes(id))
-            .map((id) => (
-              <div key={id}>{renderComponent(id)}</div>
-            ))}
-          {renderTabbedContent()}
-        </>
-      ) : (
-        // Non-tabs mode: render all components in order
-        config.layoutOrder.map((id) => <div key={id}>{renderComponent(id)}</div>)
-      )}
+      {renderPanels(panels)}
+      {config.useTabs && renderTabbedContent()}
 
       {!isAutoCombatActive && (
         <div className="flex flex-row">
@@ -1129,9 +1294,84 @@ export function CombatScreen() {
   );
 }
 
+/** Touch uses native scrolling. Capture a mouse drag only after it moves past a click. */
+function WorldBattleActions({
+  compact,
+  children,
+}: {
+  compact: boolean;
+  children: ReactNode;
+}) {
+  const drag = useRef<{ strip: HTMLElement; start: number; left: number } | null>(null);
+  const release = () => {
+    drag.current = null;
+  };
+  return (
+    <fieldset
+      aria-label="Battle actions"
+      className="battle-abilities"
+      data-compact={compact || undefined}
+      data-map-hud
+      onPointerDown={(event) => {
+        if (event.pointerType !== "mouse" || event.button !== 0) return;
+        const strip = (event.target as Element).closest<HTMLElement>(
+          ".battle-action-strip",
+        );
+        if (strip && strip.scrollWidth > strip.clientWidth) {
+          drag.current = { strip, start: event.clientX, left: strip.scrollLeft };
+        }
+      }}
+      onPointerMove={(event) => {
+        const from = drag.current;
+        if (!from || event.buttons !== 1 || event.pointerType !== "mouse") return;
+        const dx = event.clientX - from.start;
+        if (!from.strip.hasPointerCapture(event.pointerId)) {
+          if (Math.abs(dx) < 5) return;
+          // Releasing over the original action must not cast it.
+          from.strip.setPointerCapture(event.pointerId);
+        }
+        from.strip.scrollLeft = from.left - dx;
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onDragStart={(event) => event.preventDefault()}
+    >
+      {children}
+    </fieldset>
+  );
+}
+
+/** Open the reference the active lesson names, keeping the other tab available. */
+function WorldBattleHistory({
+  log,
+  timeline,
+}: {
+  log: ReactNode;
+  timeline: ReactNode;
+}) {
+  const step = useAtomValue(guidedLessonAtom)?.step;
+  const showTimeline =
+    step?.target === COMBAT_TIMELINE_SELECTOR ||
+    step?.marks?.some((mark) => mark.selector === COMBAT_TIMELINE_SELECTOR);
+  return (
+    <ScenePanel icon={ScrollText} label="History" triggerId="combat-history">
+      <Tabs defaultValue={showTimeline ? "timeline" : "log"}>
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="log">Battle log</TabsTrigger>
+          <TabsTrigger value="timeline" data-combat-timeline-tab>
+            Timeline
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="log">{log}</TabsContent>
+        <TabsContent value="timeline">{timeline}</TabsContent>
+      </Tabs>
+    </ScenePanel>
+  );
+}
+
 const Combat = dynamic(loadCombat, {
   ssr: false,
-  loading: () => <Loader explanation="Loading Battlefield" />,
+  loading: () => <CombatLoading explanation="Loading Battlefield" />,
 });
 
 /** Profile fields the page reads, so unrelated profile writes leave the battle layout alone. */

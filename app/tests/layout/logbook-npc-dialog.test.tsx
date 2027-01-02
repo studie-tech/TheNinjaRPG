@@ -1,21 +1,46 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
-import {
-  IMG_URL_ASSISTANT,
-  LEMU_SCENE_CHARACTER_IDS,
-  TUTORIAL_STARTER_QUEST_ID,
-} from "@/drizzle/constants";
+import * as dialog from "@/components/ui/dialog";
+import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
+import * as navigation from "@/hooks/navigation";
 import * as logbook from "@/layout/Logbook";
+import { PlacedConversation } from "@/layout/MissionEncounter";
 import * as Modal from "@/layout/Modal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
-import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
+import { getGlobeQuestGoals } from "@/libs/mapLocations";
+import { getActiveObjectives, getNewTrackers } from "@/libs/quest";
+import { fieldRoute } from "@/libs/quest/fieldJourney";
+import {
+  missionEncounterAtom,
+  missionFocusAtom,
+  missionPanelAtom,
+  selectMissionAtom,
+} from "@/libs/quest/missionEncounter";
+import {
+  STARTER_QUEST_OBJECTIVES,
+  TUTORIAL_CAPTURE_SECTOR,
+  TUTORIAL_WAKE_SECTOR,
+} from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
+import * as routing from "@/utils/routing";
+import { DAY_S } from "@/utils/time";
+import { DefeatOpponents, ObjectiveTracker } from "@/validators/objectives";
+import {
+  activeDutyUser,
+  coldTrailUser,
+  letterQuest,
+  sparringClearanceUser,
+  trackerQuest,
+  trackerUser,
+} from "../setup/quest";
 import { testRouter } from "../setup/router";
+import { sectorMap } from "../setup/sectorMap";
 import { mockUserContextValue } from "../setup/userContext";
 
 // Assistant suites replace the lesson definitions, and Bun shares module mocks.
@@ -45,7 +70,9 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => router(),
     gameAsset: router(),
+    travel: router(),
     quests: router(),
+    coop: router(),
   });
   vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
     checkRewards: vi.fn(),
@@ -74,6 +101,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  getDefaultStore().set(selectMissionAtom, undefined);
   vi.restoreAllMocks();
   mock.module("@/libs/tutorialSteps", () => previousSteps);
 });
@@ -85,7 +113,14 @@ const renderDialogStep = (
   trainingCollected?: boolean,
   tutorialOn = false,
   /** The conversation's objective, and the saved lesson the tutorial is on. */
-  lesson: { dialogId?: string; tutorialStep?: number } = {},
+  lesson: {
+    dialogId?: string;
+    compact?: boolean;
+    tutorialStep?: number;
+    questId?: string;
+    sector?: number;
+    status?: "AWAKE" | "TRAVEL";
+  } = {},
 ) => {
   const dialogId = lesson.dialogId ?? "greet";
   const training = trainingCollected !== undefined;
@@ -93,16 +128,17 @@ const renderDialogStep = (
     data: {
       userId: "viewer",
       role: "USER",
-      status: "AWAKE",
+      status: lesson.status ?? "AWAKE",
       dailyMissions: 0,
       tutorialOn,
       tutorialStep: lesson.tutorialStep ?? 5,
+      sector: lesson.sector,
     },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
   const quest = {
-    id: tutorialOn ? TUTORIAL_STARTER_QUEST_ID : "larry",
+    id: lesson.questId ?? (tutorialOn ? TUTORIAL_STARTER_QUEST_ID : "larry"),
     name: "Overland",
     questType: "event",
     description: "",
@@ -133,10 +169,11 @@ const renderDialogStep = (
   };
   return render(
     <logbook.LogbookEntry
+      compact={lesson.compact}
       userQuest={
         {
           id: "larry",
-          questId: "larry",
+          questId: quest.id,
           quest,
           startedAt: new Date(0),
           completed: 0,
@@ -144,7 +181,7 @@ const renderDialogStep = (
       }
       tracker={
         {
-          id: "larry",
+          id: quest.id,
           goals: training
             ? [
                 {
@@ -164,6 +201,140 @@ const renderDialogStep = (
 };
 
 describe("logbook dialog steps", () => {
+  it.each(["default", "sector"] as const)(
+    "offers Go solo beside the open clan objective in %s",
+    (layout) => {
+      const user = coldTrailUser();
+      const { questId } = user.userQuests[0]!;
+      mockUserContextValue({ data: user } as never);
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      render(
+        <LayoutContextProvider value={layout} isPixelLanding={false}>
+          <logbook.LogbookEntry
+            userQuest={user.userQuests[0]!}
+            tracker={user.questData![0]!}
+            compact={layout === "sector"}
+          />
+        </LayoutContextProvider>,
+      );
+      expect(screen.getByRole("link", { name: "Visit the clan hall" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Go solo" }));
+      expect(checkRewards).toHaveBeenCalledWith({ questId, changeRoute: true });
+    },
+  );
+
+  it.each(["default", "sector"] as const)(
+    "offers the medical route to an outlaw on patrol duty in %s",
+    (layout) => {
+      const user = activeDutyUser();
+      const { questId } = user.userQuests[0]!;
+      mockUserContextValue({ data: user } as never);
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      render(
+        <LayoutContextProvider value={layout} isPixelLanding={false}>
+          <logbook.LogbookEntry
+            userQuest={user.userQuests[0]!}
+            tracker={user.questData![0]!}
+            compact={layout === "sector"}
+          />
+        </LayoutContextProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Switch to medical duty" }));
+      expect(checkRewards).toHaveBeenCalledWith({ questId, changeRoute: true });
+    },
+  );
+
+  it.each(["default", "sector"] as const)(
+    "explains the one-way switch to fresh Arena wins in %s",
+    (layout) => {
+      const user = sparringClearanceUser();
+      const { questId } = user.userQuests[0]!;
+      mockUserContextValue({ data: user } as never);
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      render(
+        <LayoutContextProvider value={layout} isPixelLanding={false}>
+          <logbook.LogbookEntry
+            userQuest={user.userQuests[0]!}
+            tracker={user.questData![0]!}
+            compact={layout === "sector"}
+          />
+        </LayoutContextProvider>,
+      );
+      expect(screen.getByText(/8 new Arena wins/).textContent).toContain(
+        "Spar wins don’t carry over. Pending invitations stay open. You can’t switch back.",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Switch to solo Arena" }));
+      expect(checkRewards).toHaveBeenCalledWith({ questId, changeRoute: true });
+    },
+  );
+
+  it("sends a live choice to its saved post and leaves ordinary fallback replies available", () => {
+    const quest = {
+      id: "copies",
+      name: "Copies",
+      questType: "mission",
+      consecutiveObjectives: true,
+      content: {
+        objectives: [
+          { id: "arrival", task: "move_to_location", nextObjectiveId: "ask" },
+          {
+            id: "ask",
+            task: "dialog",
+            description: "Who signed it?",
+            nextObjectiveId: [{ text: "The clerk.", nextObjectiveId: "report" }],
+          },
+          { id: "report", task: "move_to_location" },
+        ],
+        encounter: {
+          briefing: {},
+          steps: [{ objectiveId: "ask", label: "Meet the archivist" }],
+        },
+        reward: {},
+      },
+    };
+    const goals = [
+      { id: "arrival", done: true, selectedNextObjectiveId: "ask" },
+      { id: "ask", done: false, sector: 177, longitude: 0, latitude: 9 },
+    ];
+    const entry = (tutorialOn: boolean, isOutlaw: boolean) => {
+      mockUserContextValue({
+        data: { userId: "viewer", role: "USER", status: "AWAKE", tutorialOn, isOutlaw },
+      } as never);
+      return render(
+        <logbook.LogbookEntry
+          userQuest={{ quest, questId: quest.id, completed: 0 } as never}
+          tracker={{ id: quest.id, goals } as never}
+          hideTitle
+        />,
+      );
+    };
+    const live = entry(false, false);
+    expect(
+      screen.getByRole("link", { name: "Meet the archivist" }).getAttribute("href"),
+    ).toBe("/travel?sector=177&longitude=0&latitude=9");
+    expect(screen.queryByText("Who signed it?")).toBeNull();
+    expect(screen.queryByRole("button", { name: "The clerk." })).toBeNull();
+    live.unmount();
+    for (const tutorialOn of [true, false]) {
+      const fallback = entry(tutorialOn, !tutorialOn);
+      expect(screen.getByRole("button", { name: "The clerk." })).toBeTruthy();
+      expect(screen.queryByText("Meet the archivist")).toBeNull();
+      fallback.unmount();
+    }
+  });
+
   it("offers the choices of a dialog that is not bound to an NPC", () => {
     renderDialogStep();
     expect(screen.getByRole("button", { name: "Tell me more" })).toBeTruthy();
@@ -184,6 +355,16 @@ describe("logbook dialog steps", () => {
     renderDialogStep("larry-placement");
     expect(screen.queryByRole("button", { name: "Tell me more" })).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("continues in person");
+  });
+
+  it("keeps the next conversation in the compact quest details until the lesson reward is claimed", () => {
+    renderDialogStep(undefined, false, true, { compact: true });
+    const details = screen.getByText("Quest details").closest("details");
+    expect(details?.open).toBe(false);
+    expect(details?.contains(screen.getByText("Hello there"))).toBe(true);
+    expect(
+      details?.contains(screen.getByRole("button", { name: "Claim 1,000 XP" })),
+    ).toBe(false);
   });
 
   it("leads a tutorial claim with the earned reward, keeps dialogue visible and folds the final payout", () => {
@@ -221,6 +402,44 @@ describe("logbook dialog steps", () => {
     expect(screen.getByRole("button", { name: "Tell me more" })).toBeTruthy();
   });
 
+  it("offers travel for the handover after the claim and answers on Wake", () => {
+    const step = {
+      questId: TUTORIAL_STARTER_QUEST_ID,
+      dialogId: STARTER_QUEST_OBJECTIVES.sanctuary,
+      sector: TUTORIAL_CAPTURE_SECTOR,
+    };
+    const travel = () => screen.queryByRole("link", { name: "Travel to Wake Island" });
+    const answer = () => screen.queryByRole("button", { name: "Tell me more" });
+    renderDialogStep(undefined, false, false, step);
+    expect(screen.getByRole("button", { name: "Claim 1,000 XP" })).toBeTruthy();
+    expect(travel()).toBeNull();
+    expect(answer()).toBeNull();
+    cleanup();
+    renderDialogStep(undefined, true, true, {
+      ...step,
+      tutorialStep: tutorialSteps.TUTORIAL_STEPS.findIndex(
+        (lesson) => lesson.id === "bond-travel-wake",
+      ),
+    });
+    expect(travel()).toBeNull();
+    expect(answer()).toBeNull();
+    cleanup();
+    renderDialogStep(undefined, true, false, step);
+    expect(travel()?.getAttribute("href")).toBe(
+      `/travel?sector=${TUTORIAL_WAKE_SECTOR}`,
+    );
+    expect(answer()).toBeNull();
+    cleanup();
+    const wake = { ...step, sector: TUTORIAL_WAKE_SECTOR };
+    renderDialogStep(undefined, true, false, { ...wake, status: "TRAVEL" });
+    expect(screen.getByRole("status").textContent).toContain("travelling");
+    expect(answer()).toBeNull();
+    cleanup();
+    renderDialogStep(undefined, true, false, wake);
+    expect(travel()).toBeNull();
+    expect(answer()).toBeTruthy();
+  });
+
   it("holds the next answer until the finished objective's reward is claimed", () => {
     renderDialogStep(undefined, false);
     expect(screen.queryByRole("button", { name: "Tell me more" })).toBeNull();
@@ -236,19 +455,36 @@ const renderCompactEntry = (
   objectives: Record<string, unknown>[],
   goals: Record<string, unknown>[],
   reward: Record<string, unknown> = {},
+  questType:
+    | "starter"
+    | "tier"
+    | "daily"
+    | "battlepyramid"
+    | "overworld"
+    | "special" = "starter",
+  maxLevel = 100,
+  rewardMode?: "choose",
+  state?: { tutorialOn?: boolean; pendingChoice?: boolean },
 ) => {
   mockUserContextValue({
-    data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
+    data: {
+      userId: "viewer",
+      role: "USER",
+      status: "AWAKE",
+      dailyMissions: 0,
+      tutorialOn: state?.tutorialOn ?? questType !== "overworld",
+    },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
   const quest = {
     id: "road",
     name: "Road",
-    questType: "starter",
+    maxLevel,
+    questType,
     description: "",
     consecutiveObjectives: true,
-    content: { objectives, reward },
+    content: { objectives, reward, rewardMode },
   };
   return render(
     <logbook.LogbookEntry
@@ -256,6 +492,7 @@ const renderCompactEntry = (
         {
           id: "road",
           questId: "road",
+          pendingRewardChoice: state?.pendingChoice ? { pickCount: 1 } : null,
           quest,
           startedAt: new Date(0),
           completed: 0,
@@ -269,6 +506,15 @@ const renderCompactEntry = (
 };
 
 describe("claims in the dock", () => {
+  it("shows a daily claim deadline and only calls out restrictive level caps", () => {
+    const tasks = [{ id: "tr", task: "minutes_training", value: 30 }];
+    renderCompactEntry(tasks, [], {}, "daily", 6);
+    expect(screen.getByText("Claim before 00:00 UTC · through level 6")).toBeTruthy();
+    cleanup();
+    renderCompactEntry(tasks, [], {}, "daily");
+    expect(screen.getByText("Claim before 00:00 UTC")).toBeTruthy();
+  });
+
   it("leads with an older unclaimed reward, ahead of the next answer", () => {
     renderCompactEntry(
       [
@@ -370,6 +616,193 @@ describe("claims in the dock", () => {
     expect(arrived.querySelector('[aria-label="Done"]')).toBeTruthy();
   });
 
+  it("offers the current floor alone, then one claim with only the unpaid final floor", () => {
+    const floor = {
+      id: "first",
+      task: "start_battle",
+      completionOutcome: "Win",
+      nextObjectiveId: "last",
+      reward_pet_experience: 1000,
+    };
+    const steps = [
+      floor,
+      { ...floor, id: "last", nextObjectiveId: "finish" },
+      { id: "finish", task: "win_quest" },
+    ];
+    const first = { id: "first", done: true, selectedNextObjectiveId: "last" };
+    const goals = [
+      { ...first, collected: true },
+      { id: "last", done: true, selectedNextObjectiveId: "finish" },
+      { id: "finish", done: true },
+    ];
+    const reward = { reward_pet_experience: 5000 };
+    renderCompactEntry(steps, [first], reward, "battlepyramid");
+    expect(screen.getByRole("button", { name: /^Claim/ }).textContent).toContain(
+      "Claim 1,000 pet XP if your active companion is ready for battle",
+    );
+    cleanup();
+    renderCompactEntry(steps, goals, reward, "battlepyramid");
+    expect(screen.getByRole("button", { name: /^Claim/ }).textContent).toContain(
+      "Claim 6,000 pet XP if your active companion is ready for battle",
+    );
+    cleanup();
+    renderCompactEntry(
+      steps,
+      goals,
+      { reward_exp: 25, reward_money: 30 },
+      "battlepyramid",
+      100,
+      "choose",
+    );
+    expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Claim/ })).toBeNull();
+  });
+
+  it("collects an overworld win with its unpaid steps and guaranteed units once", () => {
+    const steps = [
+      {
+        id: "paid",
+        task: "stats_trained",
+        value: 1,
+        reward_money: 10,
+        nextObjectiveId: "next",
+      },
+      {
+        id: "next",
+        task: "stats_trained",
+        value: 1,
+        reward_money: 50,
+        nextObjectiveId: "last",
+      },
+      {
+        id: "last",
+        task: "win_quest",
+        reward_exp: 1000,
+        reward_items: [
+          { ids: ["scrap"], number: 100, quantity: 3 },
+          { ids: ["rare"], number: 3, quantity: 2 },
+        ],
+      },
+    ];
+    const goals = [
+      { id: "paid", done: true, collected: true, selectedNextObjectiveId: "next" },
+      { id: "next", done: true, selectedNextObjectiveId: "last" },
+      { id: "last", done: true },
+    ];
+    renderCompactEntry(steps, goals, { reward_money: 25 }, "overworld");
+    const claims = screen.getAllByRole("button", { name: /^Claim/ });
+    expect(claims).toHaveLength(1);
+    expect(claims[0]?.textContent).toContain("Claim 1,000 XP + 75 ryo + 3 items");
+    cleanup();
+    for (const state of [{ tutorialOn: true }, { pendingChoice: true }]) {
+      renderCompactEntry(steps, goals, {}, "overworld", 100, undefined, state);
+      expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
+      cleanup();
+    }
+    renderCompactEntry(steps, goals.slice(0, 2), {}, "overworld");
+    expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
+    cleanup();
+    renderCompactEntry(steps, goals, { reward_money: 25 }, "overworld", 100, "choose");
+    expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
+  });
+
+  it("opens a special quest's prize picker without a duplicate terminal claim", () => {
+    const steps = [
+      {
+        id: "first",
+        task: "stats_trained",
+        value: 1,
+        reward_money: 50,
+        nextObjectiveId: "last",
+      },
+      {
+        id: "last",
+        task: "win_quest",
+        reward_exp: 4000,
+        reward_items: [
+          { ids: ["salvage"], quantity: 1, number: 100 },
+          { ids: ["shard"], quantity: 1, number: 50 },
+        ],
+      },
+    ];
+    const goals = [
+      { id: "first", done: true, selectedNextObjectiveId: "last" },
+      { id: "last", done: true },
+    ];
+    renderCompactEntry(steps, goals, {}, "special", 110, "choose", {
+      tutorialOn: false,
+    });
+    expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Claim 50 ryo" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Claim 4,000 XP" })).toBeNull();
+    expect(
+      screen.getByText(/1 item, chance of up to 1 extra item, 4000 exp/),
+    ).toBeTruthy();
+    cleanup();
+    renderCompactEntry(steps, goals, {}, "special", 110, "choose", {
+      tutorialOn: true,
+    });
+    expect(screen.getByRole("button", { name: "Claim 4,000 XP" })).toBeTruthy();
+  });
+
+  it("counts guaranteed units only on the fixed tower claim", () => {
+    const steps = [{ id: "last", task: "win_quest" }];
+    const goals = [{ id: "last", done: true }];
+    const reward = {
+      reward_money: 100000,
+      reward_items: [
+        { ids: ["heart"], number: 100, quantity: 10 },
+        { ids: ["optional"], number: 40, quantity: 20 },
+      ],
+    };
+    renderCompactEntry(steps, goals, reward, "battlepyramid");
+    expect(
+      screen.getByRole("button", { name: "Claim 100,000 ryo + 10 items" }),
+    ).toBeTruthy();
+    cleanup();
+    renderCompactEntry(steps, goals, reward, "battlepyramid", 100, "choose");
+    expect(screen.getByRole("button", { name: "Choose your reward" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Claim/ })).toBeNull();
+  });
+
+  it("offers one tier claim for the final reward and only the unpaid steps", () => {
+    renderCompactEntry(
+      [
+        {
+          id: "first",
+          task: "stats_trained",
+          value: 1,
+          reward_exp: 800,
+          nextObjectiveId: "last",
+        },
+        {
+          id: "last",
+          task: "stats_trained",
+          value: 1,
+          reward_packages: [
+            { id: "training", name: "Training", rewards: { reward_exp: 2000 } },
+          ],
+        },
+      ],
+      [
+        {
+          id: "first",
+          done: true,
+          collected: true,
+          value: 1,
+          selectedNextObjectiveId: "last",
+        },
+        { id: "last", done: true, collected: false, value: 1 },
+      ],
+      { reward_exp: 2000, reward_money: 5000 },
+      "tier",
+    );
+    const claims = screen.getAllByRole("button", { name: /^Claim/ });
+    expect(claims).toHaveLength(1);
+    expect(claims[0]?.textContent).toContain("Claim 4,000 XP + 5,000 ryo");
+  });
+
   it("puts the finished quest's claim first, named like the objective claims", () => {
     renderCompactEntry(
       [{ id: "train", task: "stats_trained", value: 1 }],
@@ -391,9 +824,37 @@ describe("claims in the dock", () => {
 });
 
 /** Render a quest whose player has answered three dialogs and reached a fourth. */
-const renderLongConversation = (compact?: boolean, description = "") => {
+const renderLongConversation = (
+  compact?: boolean,
+  description = "",
+  reader: boolean | "medical" | "giver" = false,
+  localStatus?: "AWAKE" | "ASLEEP" | "HOSPITALIZED",
+  fieldTravel?: "available" | "blocked",
+) => {
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+    testRouter("notes") as never,
+  );
   mockUserContextValue({
-    data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
+    data: {
+      userId: "viewer",
+      role: "USER",
+      status: localStatus ?? "AWAKE",
+      sector: localStatus ? 42 : 1,
+      // Outlaws can reopen the Crimes Board after leaving a field reader behind.
+      isOutlaw: !!fieldTravel,
+      questData:
+        fieldTravel === "blocked"
+          ? [
+              {
+                id: "pickup",
+                goals: [{ id: "wait", timestamp: new Date().toISOString() }],
+              },
+            ]
+          : [],
+      tutorialOn: false,
+      autoWakeUp: true,
+      dailyMissions: 0,
+    },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
@@ -401,23 +862,60 @@ const renderLongConversation = (compact?: boolean, description = "") => {
   const quest = {
     id: "saga",
     name: "Saga",
-    questType: "event",
+    questType:
+      reader === "giver"
+        ? "overworld"
+        : reader === "medical"
+          ? "medical"
+          : reader
+            ? "special"
+            : "event",
     description,
     consecutiveObjectives: true,
     content: {
+      postDialogue:
+        reader === "medical"
+          ? {
+              topics: [
+                {
+                  objectiveId: "first",
+                  greetings: [{ villageId: "town", anchor: "hall", line: "A letter." }],
+                },
+              ],
+              field: { after: ["second", "third"], resident: { name: "Scout" } },
+            }
+          : reader
+            ? {
+                topics: [],
+                meeting: {
+                  reader: {},
+                  sector: 42,
+                  longitude: 5,
+                  latitude: 2,
+                  label: "Visit the officer",
+                },
+              }
+            : undefined,
       objectives: steps.map((id, i) => ({
         id,
-        task: "dialog",
+        task: reader === "medical" && i === 2 ? "move_to_location" : "dialog",
+        liveSpeaker: reader === "giver" && i === 0,
         description: `${id} words`,
-        nextObjectiveId: [{ text: `After ${id}`, nextObjectiveId: steps[i + 1] }],
+        nextObjectiveId: [
+          {
+            text: `After ${id}`,
+            nextObjectiveId: steps[i + 1] ?? (reader ? "end" : undefined),
+          },
+        ],
       })),
       reward: {},
     },
   };
-  const goals = steps.slice(0, 3).map((id, i) => ({
+  const goals = steps.slice(0, reader === "giver" ? 0 : 3).map((id, i) => ({
     id,
     done: true,
     selectedNextObjectiveId: steps[i + 1],
+    ...(fieldTravel && id === "third" && { sector: 42, longitude: 5, latitude: 2 }),
   }));
   return render(
     <logbook.LogbookEntry
@@ -432,12 +930,95 @@ const renderLongConversation = (compact?: boolean, description = "") => {
       }
       tracker={{ id: "saga", goals } as never}
       compact={compact}
+      showNarrative={!!reader}
       hideTitle
     />,
   );
 };
 
 describe("logbook earlier dialogue", () => {
+  it("shows a roaming giver’s first reply without sending an old attempt to a later speaker", () => {
+    renderLongConversation(false, "Terms", "giver");
+    expect(screen.getByText("first words")).toBeTruthy();
+    expect(screen.getByText("After first")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Visit the officer/ })).toBeNull();
+  });
+
+  it.each(["ASLEEP", "HOSPITALIZED"] as const)(
+    "offers the local reader's written reply directly while %s",
+    (status) => {
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      renderLongConversation(false, "Terms", true, status);
+      expect(screen.queryByText(/Visit the officer/)).toBeNull();
+      expect(screen.queryByText("Read and answer here")).toBeNull();
+      expect(screen.getByText("fourth words")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "After fourth" }));
+      expect(checkRewards).toHaveBeenCalledWith({
+        questId: "saga",
+        nextObjectiveId: "end",
+      });
+    },
+  );
+
+  it("offers a local reader's live visit while awake", () => {
+    renderLongConversation(false, "Terms", true, "AWAKE");
+    expect(screen.getByRole("button", { name: "Visit the officer" })).toBeTruthy();
+    expect(screen.getByText("Read and answer here")).toBeTruthy();
+  });
+
+  it("keeps the private reader’s conditions in the same scroll as the choices", () => {
+    renderLongConversation(false, "Terms", true);
+    const words = screen.getByText("fourth words");
+    expect(
+      words.closest("[data-reading-text]")?.classList.contains("overflow-y-auto"),
+    ).toBe(false);
+    expect(screen.getByText("After fourth")).toBeTruthy();
+    const visit = screen.getByRole("link", { name: /Visit the officer/ });
+    expect(visit.getAttribute("href")).toBe(
+      "/travel?sector=42&longitude=5&latitude=2&reader=saga",
+    );
+    expect(visit.classList.contains("whitespace-normal")).toBe(true);
+    expect(visit.classList.contains("h-auto")).toBe(true);
+  });
+
+  it("keeps medical case notes and their choices on one scroll with a visiting reader", () => {
+    renderLongConversation(false, "Terms", "medical");
+    expect(
+      screen.getByText("fourth words").closest("[data-reading-text]"),
+    ).toBeTruthy();
+    expect(screen.getByText("After fourth")).toBeTruthy();
+  });
+
+  it.each(["available", "blocked"] as const)(
+    "keeps distant medical notes answerable with travel %s",
+    (travel) => {
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      renderLongConversation(false, "Terms", "medical", undefined, travel);
+      const link = screen.queryByRole("link", { name: "Talk to Scout · Sector 42" });
+      if (travel === "blocked") expect(link).toBeNull();
+      else
+        expect(link?.getAttribute("href")).toBe(
+          "/travel?sector=42&longitude=5&latitude=2&reader=saga",
+        );
+      expect(
+        screen.getByText("fourth words").closest("[data-reading-text]"),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "After fourth" }));
+      expect(checkRewards).toHaveBeenCalledWith({
+        questId: "saga",
+        nextObjectiveId: "end",
+      });
+    },
+  );
+
   it("keeps earlier dialogue folded behind a link until the player opens it", () => {
     renderLongConversation();
     const toggle = screen.getByRole("button", { name: "Show dialogue (3)" });
@@ -488,106 +1069,1206 @@ describe("logbook earlier dialogue", () => {
   });
 });
 
-describe("quest scene cast", () => {
-  const sceneCharacters = () =>
-    screen.getAllByAltText("Character").map((image) => ({
-      src: decodeURIComponent(image.getAttribute("src") ?? ""),
-      left: (image.parentElement as HTMLElement).style.left,
-    }));
-
-  it("spreads a cast across the scene instead of stacking it", () => {
-    render(
-      <logbook.QuestDialogScene
-        background="https://example.test/hall.webp"
-        characters={["https://example.test/a.webp", "https://example.test/b.webp"]}
-      />,
-    );
-    expect(sceneCharacters().map(({ left }) => left)).toEqual(["0%", "60%"]);
-  });
-
-  const scout = {
-    id: "scout",
-    type: "SCENE_CHARACTER",
-    image: "https://example.test/scout.webp",
-  };
-  const takashi = {
-    id: LEMU_SCENE_CHARACTER_IDS[1] ?? "",
-    type: "SCENE_CHARACTER",
-    image: "https://example.test/takashi.webp",
-  };
-  const stranger = {
-    id: "stranger",
-    type: "SCENE_CHARACTER",
-    image: "https://example.test/stranger.webp",
-  };
-
-  /** Render an Academy Trials dialog naming `cast`, in a quest whose own cast is a stranger. */
-  const renderTrialsScene = (cast: string[]) => {
-    mockUserContextValue({
-      data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
-    } as never);
-    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
-      getSceneAssets: {
-        useQuery: ({ assetIds }: { assetIds: string[] }) => ({
-          data: [scout, stranger, takashi].filter((asset) =>
-            assetIds.includes(asset.id),
-          ),
-        }),
+it.each(["sector", "default"] as const)(
+  "keeps Academy dialogue and answers without loading scene art in %s",
+  (layout) => {
+    const quest = trackerQuest(
+      TUTORIAL_STARTER_QUEST_ID,
+      [
+        {
+          id: "brief",
+          task: "dialog",
+          description: "A scout bursts in.",
+          nextObjectiveId: [{ text: "I'll find it.", nextObjectiveId: "go" }],
+        },
+        { id: "go", task: "win_quest" },
+      ],
+      "starter",
+      {
+        consecutiveObjectives: true,
       },
-    };
-    render(
-      <logbook.LogbookEntry
-        userQuest={
-          {
-            id: TUTORIAL_STARTER_QUEST_ID,
-            questId: TUTORIAL_STARTER_QUEST_ID,
-            quest: {
-              id: TUTORIAL_STARTER_QUEST_ID,
-              name: "Academy Trials",
-              questType: "starter",
-              description: "",
-              consecutiveObjectives: true,
-              content: {
-                sceneCharacters: [stranger.id],
-                objectives: [
-                  {
-                    id: "brief",
-                    task: "dialog",
-                    description: "A scout bursts in.",
-                    sceneCharacters: cast,
-                    nextObjectiveId: [{ text: "I'll find it.", nextObjectiveId: "go" }],
-                  },
-                ],
-                reward: {},
-              },
-            },
-            startedAt: new Date(0),
-            completed: 0,
-          } as never
-        }
-        tracker={{ id: TUTORIAL_STARTER_QUEST_ID, goals: [] } as never}
-        hideTitle
-        showScene
-      />,
     );
-    return sceneCharacters().map(({ src }) => src);
-  };
+    const user = trackerUser([quest], [], { status: "AWAKE", tutorialOn: false });
+    mockUserContextValue({ data: user });
+    render(
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={{ id: quest.id, goals: [] } as never}
+          hideTitle
+          showNarrative
+        />
+      </LayoutContextProvider>,
+    );
+    expect(screen.getByText("A scout bursts in.")).toBeTruthy();
+    expect(screen.getByText("I'll find it.")).toBeTruthy();
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(screen.queryByAltText("Character")).toBeNull();
+  },
+);
 
-  it("opens an Academy Trials scene with Lemu, then the rest of its cast", () => {
-    const cast = renderTrialsScene([takashi.id, scout.id]);
-    expect(cast).toHaveLength(2);
-    expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
-    expect(cast[1]).toContain("scout.webp");
-  });
-
-  it("leaves Lemu alone in a trials scene whose objective names no cast", () => {
-    const cast = renderTrialsScene([]);
-    expect(cast).toHaveLength(1);
-    expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
-  });
+it("keeps a missing speaker's dialogue and reply available without artwork", () => {
+  const choose = vi.fn();
+  render(
+    <PlacedConversation
+      name="Scout"
+      updateFrame={vi.fn()}
+      turn="report"
+      dialog={{ description: "Meet the <b>scout</b>." }}
+      answers={[{ text: "I’m ready.", choose }]}
+      isPending={false}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("scout").closest("p")?.textContent).toBe("Meet the scout.");
+  fireEvent.click(screen.getByText("I’m ready."));
+  expect(choose).toHaveBeenCalledTimes(1);
+  expect(screen.queryByAltText("SceneBackground")).toBeNull();
 });
 
+it("reconciles an open loyalty card once when the last membership day elapses", () => {
+  vi.useFakeTimers();
+  try {
+    const quest = trackerQuest(
+      "loyalty",
+      [{ id: "days", task: "days_in_village", value: 120 }],
+      "achievement",
+    );
+    const user = trackerUser(
+      [quest],
+      [{ id: quest.id, goals: [{ id: "days", value: 119, done: false }] }],
+      {
+        status: "AWAKE",
+        joinedVillageAt: new Date(Date.now() - 120 * DAY_S * 1000 + 5000),
+      },
+    );
+    const refreshUser = vi.fn(async () => true);
+    mockUserContextValue({ data: user, refreshUser, timeDiff: 2000 });
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("profile") as never,
+    );
+    render(
+      <logbook.LogbookEntry
+        userQuest={user.userQuests[0]!}
+        tracker={user.questData![0]!}
+      />,
+    );
+    act(() => vi.advanceTimersByTime(6000));
+    expect(refreshUser).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(2500));
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(60000));
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ["u1", "v1", 1],
+  ["someone-else", "v1", 0],
+  ["u1", "v2", 0],
+] as const)(
+  "reconciles Kage tenure only for the current matching leader (%s, %s)",
+  (kageId, requiredVillage, calls) => {
+    vi.useFakeTimers();
+    try {
+      const quest = trackerQuest(
+        "kage",
+        [{ id: "days", task: "days_as_kage", value: 7 }],
+        "achievement",
+        { requiredVillage },
+      );
+      const user = trackerUser(
+        [quest],
+        [{ id: quest.id, goals: [{ id: "days", value: 6, done: false }] }],
+        {
+          status: "AWAKE",
+          joinedVillageAt: new Date(Date.now() - 70 * DAY_S * 1000),
+          village: {
+            id: "v1",
+            kageId,
+            leaderUpdatedAt: new Date(Date.now() - 7 * DAY_S * 1000 + 5000),
+          },
+        },
+      );
+      const refreshUser = vi.fn(async () => true);
+      mockUserContextValue({ data: user, refreshUser, timeDiff: 2000 });
+      vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+        testRouter("profile") as never,
+      );
+      render(
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+        />,
+      );
+      act(() => vi.advanceTimersByTime(6000));
+      expect(refreshUser).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(2500));
+      expect(refreshUser).toHaveBeenCalledTimes(calls);
+      act(() => vi.advanceTimersByTime(60000));
+      expect(refreshUser).toHaveBeenCalledTimes(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 describe("quest update travel", () => {
+  const letterEntry = (layout: "default" | "sector", quest = letterQuest()) => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("notes") as never,
+    );
+    const user = trackerUser([quest], [{ id: quest.id, goals: [] }], {
+      status: "AWAKE",
+      tutorialOn: false,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    });
+    mockUserContextValue({ data: user });
+    const entry = () => (
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+          showNarrative
+        />
+      </LayoutContextProvider>
+    );
+    return { entry, quest, user, store: getDefaultStore() };
+  };
+
+  it("offers abandonment for an edited Pyramid without a playable tracker", () => {
+    const quest = trackerQuest(
+      "tower",
+      [{ id: "end", task: "win_quest" }],
+      "battlepyramid",
+      {
+        updatedAt: new Date(2),
+      },
+    );
+    const { user } = letterEntry("sector", quest);
+    Object.assign(user.userQuests[0]!, {
+      questType: quest.questType,
+      questVersion: new Date(1),
+      startedAt: new Date(1),
+      endAt: null,
+      isolated: false,
+    });
+    user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+    expect(user.questData).toEqual([]);
+    render(<logbook.QuestUpdateModal questId={quest.id} onClose={vi.fn()} />);
+    expect(screen.getByText(/This Pyramid was edited/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Abandon Quest tower" })).toBeTruthy();
+  });
+
+  it("follows the selected independent walk until completion or a mission switch", () => {
+    const stops = ["bridge", "gate"].map((id, index) => ({
+      id,
+      task: "move_to_location",
+      sector: 1,
+      longitude: 2 + index,
+      latitude: 3,
+      journey: { label: `Reach the ${id}` },
+    }));
+    const { user, entry, store } = letterEntry(
+      "sector",
+      trackerQuest("patrol", stops, "story"),
+    );
+    const tracker = user.questData![0]!;
+    tracker.goals = stops.map(({ id }) => ObjectiveTracker.parse({ id }));
+    const walk = () =>
+      fieldRoute(
+        sectorMap(7, 7),
+        getActiveObjectives(user, "map"),
+        user.userQuests,
+        [tracker],
+        [],
+        store.get(missionFocusAtom),
+      );
+    render(
+      <RouterContext.Provider value={testRouter("walk") as never}>
+        {entry()}
+      </RouterContext.Provider>,
+    );
+    expect(walk()?.objectiveId).toBe("bridge");
+    const links = screen.getAllByRole("link", { name: "Show walking route" });
+    fireEvent.click(links[1]!);
+    expect(store.get(missionFocusAtom)?.revealWalk).toBe(true);
+    expect(walk()?.objectiveId).toBe("gate");
+    tracker.goals[1]!.sector = 2;
+    expect(walk()).toBeUndefined();
+    tracker.goals[1]!.done = true;
+    expect(walk()?.objectiveId).toBe("bridge");
+    store.set(selectMissionAtom, "another");
+    expect(store.get(missionFocusAtom)?.objectiveId).toBeUndefined();
+    expect(walk()).toBeUndefined();
+  });
+
+  it.each(["dialog", "defeat_opponents"])(
+    "uses the current viewer's loaded %s placement until the roster changes",
+    (task) => {
+      const stop = {
+        id: "guard",
+        task,
+        overworldPlacementId: "guard",
+        journey: {
+          label: "Find the guard",
+          via: { sector: 2, longitude: 2, latitude: 2, label: "Meet the scouts" },
+        },
+      };
+      const objective =
+        task === "dialog"
+          ? { ...stop, nextObjectiveId: [{ text: "Ask about the gate" }] }
+          : DefeatOpponents.parse({
+              ...stop,
+              opponentAIs: [{ ids: ["guard"], number: 1 }],
+            });
+      const { user, entry, store } = letterEntry(
+        "sector",
+        trackerQuest("gate", [objective], "story", { consecutiveObjectives: true }),
+      );
+      user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+      const viewer = { userId: user.userId, sector: user.sector };
+      const guard = {
+        npcPlacementId: "guard",
+        sector: viewer.sector,
+        longitude: 5,
+        latitude: 4,
+        npcCopy: 0,
+        npcMember: 0,
+      };
+      const roster = {
+        users: [viewer],
+        overworldAis: [{ ...guard, npcCopy: 1 }],
+        questPlacements: [
+          { npcPlacementId: "guard", sector: 0, longitude: 5, latitude: 4 },
+        ],
+      };
+      const useQuery = vi.fn(
+        (_input: unknown, options: { select: (data: typeof roster) => unknown }) => ({
+          data: options.select(roster),
+        }),
+      );
+      Object.assign(vi.spyOn(client, "api" as never), {
+        travel: { getSectorData: { useQuery } },
+      });
+      const view = render(entry(), {
+        wrapper: ({ children }) => (
+          <RouterContext.Provider value={testRouter("walk") as never}>
+            {children}
+          </RouterContext.Provider>
+        ),
+      });
+      expect(useQuery).toHaveBeenCalledWith(
+        { sector: user.sector },
+        expect.objectContaining({ enabled: false }),
+      );
+      const link = () =>
+        screen.getByRole("link", { name: /^Travel to sector/ }).getAttribute("href");
+      expect(link()).toBe("/travel?sector=0");
+      expect(screen.queryByText("Position:")).toBeNull();
+      roster.users = [{ ...viewer, sector: 3 }];
+      view.rerender(entry());
+      expect(link()).toBe("/travel?sector=2");
+      roster.users = [{ ...viewer, userId: "another" }];
+      view.rerender(entry());
+      expect(link()).toBe("/travel?sector=2");
+      roster.users = [viewer];
+      // Without structure artwork the guard appears only in the sector's NPC roster.
+      roster.questPlacements = [];
+      roster.overworldAis = [guard];
+      view.rerender(entry());
+      const local = screen.getByRole("link", { name: "Show walking route" });
+      expect(local.getAttribute("href")).toBe("/travel");
+      fireEvent.click(local);
+      expect(store.get(missionFocusAtom)?.revealWalk).toBe(true);
+      roster.overworldAis = [
+        { ...guard, npcCopy: 1 },
+        { ...guard, npcMember: 1 },
+        { ...guard, sector: 3 },
+      ];
+      view.rerender(entry());
+      expect(link()).toBe("/travel?sector=2");
+    },
+  );
+
+  it.each([
+    { pickup: 2, speaker: undefined, sector: 2 },
+    { pickup: 0, speaker: 1, sector: 0 },
+    { pickup: undefined, speaker: 2, sector: 2 },
+    { pickup: 1, speaker: undefined, sector: 1 },
+    { pickup: undefined, speaker: undefined, sector: undefined },
+  ])(
+    "offers the same sector as the globe for a bound dialogue %j",
+    ({ pickup, speaker, sector }) => {
+      const quest = trackerQuest(
+        "river",
+        [
+          {
+            id: "ask",
+            task: "dialog",
+            overworldPlacementId: "scout",
+            sector: speaker,
+            nextObjectiveId: [
+              { text: "Ask about the bridge", nextObjectiveId: "finish" },
+            ],
+            journey: {
+              label: "Walk to the river",
+              via: {
+                sector: pickup,
+                longitude: 2,
+                latitude: 2,
+                label: "Meet the scouts",
+              },
+            },
+          },
+          { id: "finish", task: "win_quest" },
+        ],
+        "story",
+        { consecutiveObjectives: true },
+      );
+      const { user, entry } = letterEntry("sector", quest);
+      render(entry());
+      expect(getGlobeQuestGoals(user)).toMatchObject(
+        sector === undefined ? [] : [{ sector, tile: undefined }],
+      );
+      const local = sector === user.sector;
+      const name =
+        sector === undefined
+          ? "Open travel map"
+          : local
+            ? "Show walking route"
+            : `Travel to sector ${sector}`;
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+        local || sector === undefined ? "/travel" : `/travel?sector=${sector}`,
+      );
+      expect(
+        getGlobeQuestGoals(user, null, [
+          { npcPlacementId: "scout", sector: 3, longitude: 5, latitude: 4 },
+        ]),
+      ).toMatchObject([{ sector: 3, tile: { col: 5, row: 4 } }]);
+    },
+  );
+
+  it.each(["dialog", "defeat_opponents"])(
+    "opens the map without targeting a bound %s walk's default origin",
+    (task) => {
+      const origin = { sector: 0, longitude: 0, latitude: 0 };
+      const stop = {
+        id: "guard",
+        task,
+        overworldPlacementId: "guard",
+        journey: { label: "Find the guard" },
+      };
+      const objectives =
+        task === "dialog"
+          ? [{ ...stop, ...origin, nextObjectiveId: [{ text: "Ask about the gate" }] }]
+          : [
+              DefeatOpponents.parse({
+                ...stop,
+                opponentAIs: [{ ids: ["guard"], number: 1 }],
+              }),
+            ];
+      const { user, entry, store } = letterEntry(
+        "sector",
+        trackerQuest("gate", objectives, "story", { consecutiveObjectives: true }),
+      );
+      user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+      const goal = user.questData[0]!.goals[0]!;
+      if (task === "dialog") Object.assign(goal, origin);
+      expect(goal).toMatchObject(origin);
+      render(
+        <RouterContext.Provider value={testRouter("walk") as never}>
+          {entry()}
+        </RouterContext.Provider>,
+      );
+      const link = screen.getByRole("link", { name: "Open travel map" });
+      expect(link.getAttribute("href")).toBe("/travel");
+      store.set(confirmedTravelHrefAtom, null);
+      fireEvent.click(link);
+      expect(store.get(confirmedTravelHrefAtom)).toBeNull();
+      expect(store.get(missionFocusAtom)?.objectiveId).toBe("guard");
+      expect(store.get(missionFocusAtom)?.revealWalk).toBeUndefined();
+      expect(screen.queryByText("Sector:")).toBeNull();
+      expect(screen.queryByText("Position:")).toBeNull();
+      expect(getGlobeQuestGoals(user)).toEqual([]);
+      expect(
+        getGlobeQuestGoals(user, null, [
+          { npcPlacementId: "guard", sector: 3, longitude: 5, latitude: 4 },
+        ]),
+      ).toMatchObject([{ sector: 3, tile: { col: 5, row: 4 } }]);
+    },
+  );
+
+  it.each([
+    { sectorType: "from_list", sectorList: ["0"] },
+    { sector: 0, longitude: 2, latitude: 3 },
+  ])("keeps a bound fight's known sector zero with %j", (location) => {
+    const fight = DefeatOpponents.parse({
+      id: "fight",
+      task: "defeat_opponents",
+      overworldPlacementId: "guard",
+      ...location,
+      opponentAIs: [{ ids: ["guard"], number: 1 }],
+      journey: { label: "Find the guard" },
+    });
+    const { user, entry } = letterEntry(
+      "sector",
+      trackerQuest("gate", [fight], "story"),
+    );
+    user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+    render(entry());
+    expect(
+      screen.getByRole("link", { name: "Travel to sector" }).getAttribute("href"),
+    ).toBe("/travel?sector=0");
+    expect(getGlobeQuestGoals(user)).toMatchObject([{ sector: 0, tile: undefined }]);
+  });
+
+  it.each([2, 0, 1])(
+    "routes a bound fight to its pickup in sector %i until the NPC loads",
+    (sector) => {
+      const fight = DefeatOpponents.parse({
+        id: "fight",
+        task: "defeat_opponents",
+        overworldPlacementId: "guard",
+        sector: sector === 0 ? 1 : undefined,
+        opponentAIs: [{ ids: ["guard"], number: 1 }],
+        journey: {
+          label: "Find the guard",
+          via: { sector, longitude: 2, latitude: 2, label: "Meet the scouts" },
+        },
+      });
+      const { user, entry } = letterEntry(
+        "sector",
+        trackerQuest("gate", [fight], "story"),
+      );
+      user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+      render(entry());
+      const local = sector === user.sector;
+      const name = local ? "Show walking route" : "Travel to sector";
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+        local ? "/travel" : `/travel?sector=${sector}`,
+      );
+      expect(screen.queryByText("Position:")).toBeNull();
+      expect(getGlobeQuestGoals(user)).toMatchObject([{ sector, tile: undefined }]);
+      expect(
+        getGlobeQuestGoals(user, null, [
+          { npcPlacementId: "guard", sector: 3, longitude: 5, latitude: 4 },
+        ]),
+      ).toMatchObject([{ sector: 3, tile: { col: 5, row: 4 } }]);
+    },
+  );
+
+  it("offers travel to a dialogue pickup even at the matching tile in another sector", () => {
+    const quest = trackerQuest(
+      "river",
+      [
+        {
+          id: "ask",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Ask about the bridge" }],
+          journey: {
+            label: "Walk to the river",
+            via: { sector: 0, longitude: 2, latitude: 2, label: "Meet the scouts" },
+            destination: { longitude: 4, latitude: 6 },
+          },
+        },
+      ],
+      "story",
+      { consecutiveObjectives: true },
+    );
+    const { user, entry } = letterEntry("sector", quest);
+    user.longitude = 4;
+    user.latitude = 6;
+    render(entry());
+    expect(
+      screen.getByRole("link", { name: "Travel to sector 0" }).getAttribute("href"),
+    ).toBe("/travel?sector=0");
+  });
+
+  it.each<[boolean, boolean]>([
+    [true, true],
+    [false, true],
+    [true, false],
+    [false, false],
+  ])(
+    "shows a solo reader event’s selected ending before one claim (compact %s, quest payout %s)",
+    (compact, questPayout) => {
+      const prize = {
+        reward_items: [{ ids: ["silver"], number: 80, quantity: 1 }],
+        reward_money: 5,
+      };
+      const quest = trackerQuest(
+        "ball",
+        [
+          {
+            id: "ask",
+            task: "dialog",
+            nextObjectiveId: [
+              { text: "Stay", nextObjectiveId: "fight" },
+              { text: "Leave", nextObjectiveId: "left" },
+            ],
+          },
+          {
+            id: "fight",
+            task: "start_battle",
+            completionOutcome: "Win",
+            opponentAIs: [{ ids: ["guard"], number: 1 }],
+            nextObjectiveId: "win",
+          },
+          { id: "left", task: "win_quest", description: "The room is empty." },
+          {
+            id: "win",
+            task: "win_quest",
+            description: "The servant catches the forks.",
+            ...(questPayout ? {} : prize),
+            sector: 180,
+            longitude: 5,
+            latitude: 23,
+          },
+        ],
+        "event",
+        {
+          consecutiveObjectives: true,
+          content: {
+            reward: questPayout ? prize : {},
+            postDialogue: { topics: [], meeting: { reader: {} } },
+          },
+        },
+      );
+      const { user } = letterEntry("sector", quest);
+      user.questData = trackerUser(
+        [quest],
+        [
+          {
+            id: quest.id,
+            goals: [
+              {
+                id: "ask",
+                done: true,
+                collected: true,
+                selectedNextObjectiveId: "fight",
+              },
+              { id: "fight", done: true, selectedNextObjectiveId: "win" },
+              { id: "win", done: true },
+            ],
+          },
+        ],
+      ).questData;
+      const view = render(
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+          compact={compact}
+          showNarrative={!compact}
+        />,
+      );
+      const line = screen.getByText("The servant catches the forks.");
+      expect(screen.queryByText("The room is empty.")).toBeNull();
+      expect(screen.queryByText(/Start Battle|Sector:/)).toBeNull();
+      const claims = screen.getAllByRole("button", { name: /^Claim/ });
+      expect(claims).toHaveLength(1);
+      expect(claims[0]?.textContent).toContain("5 ryo");
+      expect(screen.getAllByText(/chance of up to 1 item/)).toHaveLength(1);
+      expect(view.container.querySelector("p:empty")).toBeNull();
+      expect(
+        line.compareDocumentPosition(claims[0]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
+
+  it.each<["sector" | "default", string, boolean]>([
+    ["sector", "reader", true],
+    ["default", "reader", true],
+    ["sector", "giver", true],
+    ["default", "giver", true],
+    ["sector", "team", false],
+    ["sector", "unbound", false],
+    ["sector", "silent", false],
+  ])(
+    "%s with %s dialogue offers the earned reward and displays its ending when %s",
+    (layout, source, showsEnding) => {
+      const reader = source === "reader";
+      const quest = trackerQuest(
+        "letter",
+        [
+          {
+            id: "open",
+            task: "dialog",
+            liveSpeaker: !reader && source !== "silent",
+            overworldPlacementId: reader || source === "unbound" ? undefined : "post",
+            nextObjectiveId: [
+              { text: "Withdraw", nextObjectiveId: "leave" },
+              { text: "Finish", nextObjectiveId: "fight" },
+            ],
+          },
+          {
+            id: "fight",
+            task: "start_battle",
+            completionOutcome: "Win",
+            opponentAIs: [{ ids: ["guard"], number: 1 }],
+            nextObjectiveId: "win",
+          },
+          { id: "leave", task: "win_quest", description: "An empty room." },
+          {
+            id: "win",
+            task: "win_quest",
+            description: "The last pane moves.",
+            reward_exp: 1000,
+          },
+        ],
+        reader ? "special" : "overworld",
+        {
+          description: "Open the door.",
+          consecutiveObjectives: true,
+          teamEnabled: source === "team",
+          content: reader
+            ? { postDialogue: { topics: [], meeting: { reader: {} } } }
+            : {},
+        },
+      );
+      const { entry, user } = letterEntry(layout, quest);
+      user.questData = trackerUser(
+        [quest],
+        [
+          {
+            id: quest.id,
+            goals: [
+              { id: "open", done: true, selectedNextObjectiveId: "fight" },
+              { id: "fight", done: true, selectedNextObjectiveId: "win" },
+              { id: "win", done: true },
+            ],
+          },
+        ],
+      ).questData;
+      const view = render(entry());
+      expect(view.container.querySelector("[data-quest-claim]:enabled")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Claim 1,000 XP" })).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: /^Claim/ })).toHaveLength(
+        reader || source === "team" ? 2 : 1,
+      );
+      expect(screen.queryByText("An empty room.")).toBeNull();
+      if (showsEnding) {
+        expect(screen.getByText("The last pane moves.")).toBeTruthy();
+        expect(screen.queryByText(/Start Battle/)).toBeNull();
+        expect(screen.queryByText("Open the door.")).toBeNull();
+      } else {
+        expect(screen.getByText("Open the door.")).toBeTruthy();
+        expect(screen.getByText(/Start Battle/)).toBeTruthy();
+      }
+    },
+  );
+
+  const lead = {
+    ...letterQuest(),
+    id: "blacksteel-lead-arena-whispers",
+    name: "Arena Whispers",
+    questType: "story" as const,
+  };
+
+  it("offers a Lead letter beside the win without replacing an open conversation", () => {
+    const { store } = letterEntry("sector", lead);
+    const onClose = vi.fn();
+    store.set(missionEncounterAtom, "briefing");
+    render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <logbook.QuestUpdateModal questId={lead.id} onClose={onClose} battleWon />
+      </LayoutContextProvider>,
+    );
+    const letter = () => screen.queryByText("Read the letter · Arena Whispers");
+    expect(store.get(missionEncounterAtom)).toBe("briefing");
+    expect(letter()).toBeNull();
+    act(() => store.set(missionEncounterAtom, null));
+    expect(screen.queryByText("Turn it over")).toBeNull();
+    fireEvent.click(letter()!);
+    expect(store.get(missionEncounterAtom)).toMatchObject({
+      post: "academy.tutor",
+      selection: { questId: lead.id, letter: true },
+    });
+    expect(letter()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dock handoff outside combat and for Leads without Field notes", () => {
+    for (const battleWon of [false, true]) {
+      const quest = battleWon ? trackerQuest(lead.id, [], "story") : lead;
+      letterEntry("sector", quest);
+      const onClose = vi.fn();
+      const view = render(
+        <logbook.QuestUpdateModal
+          questId={quest.id}
+          onClose={onClose}
+          battleWon={battleWon}
+        />,
+      );
+      expect(view.container.textContent).toBe("");
+      expect(onClose).toHaveBeenCalledTimes(1);
+      view.unmount();
+    }
+  });
+
+  it("opens a management letter in the existing Travel map and clears the covering quest update", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+    vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);
+    const { store, quest } = letterEntry("default");
+    const onClose = vi.fn();
+    render(
+      <LayoutContextProvider value="default" isPixelLanding={false}>
+        <logbook.QuestUpdateModal questId={quest.id} onClose={onClose} />
+      </LayoutContextProvider>,
+    );
+    fireEvent.click(screen.getByText("Read the letter"));
+    expect(screen.queryByText("Village map")).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const visit = store.get(missionEncounterAtom);
+    expect(visit).toMatchObject({ selection: { letter: true } });
+    expect(visit).not.toHaveProperty("returnToCard");
+  });
+
+  it("releases only the management panel's own letter when leaving the page", () => {
+    vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);
+    const { entry, store } = letterEntry("default");
+    const first = render(entry());
+    fireEvent.click(screen.getByText("Read the letter"));
+    expect(screen.getByText("Village map")).toBeTruthy();
+    const visit = store.get(missionEncounterAtom);
+    const owner = store.get(missionPanelAtom);
+    expect(owner).not.toBeNull();
+    expect(visit).toMatchObject({ selection: { letter: true }, returnToCard: true });
+    first.unmount();
+    expect(store.get(missionEncounterAtom)).toBeNull();
+
+    const next = render(entry());
+    fireEvent.click(screen.getByText("Read the letter"));
+    expect(screen.getByText("Village map")).toBeTruthy();
+    // Another panel can take over even at the same post on the same quest attempt.
+    act(() => store.set(missionEncounterAtom, visit, owner));
+    expect(screen.queryByText("Village map")).toBeNull();
+    next.unmount();
+    expect(store.get(missionEncounterAtom)).toBe(visit);
+  });
+
+  it("keeps a management visit open through topic changes and releases it on exit", () => {
+    vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);
+    const quest = trackerQuest(
+      "report",
+      [{ id: "mark", task: "errands_total", value: 1 }],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A report.", questions: [] },
+            topics: [
+              { objectiveId: "mark", label: "Ask", line: "A name.", questions: [] },
+            ],
+          },
+        },
+      },
+    );
+    const { entry, store } = letterEntry("default", quest);
+    const view = render(entry());
+    fireEvent.click(screen.getByText("Ask"));
+    const visit = store.get(missionEncounterAtom);
+    if (!visit || typeof visit !== "object") throw new Error("Missing visit");
+    act(() => store.set(missionEncounterAtom, { ...visit, topic: "mark" }));
+    expect(screen.getByText("Village map")).toBeTruthy();
+    view.unmount();
+    expect(store.get(missionEncounterAtom)).toBeNull();
+  });
+
+  it.each(["sector", "default"] as const)(
+    "keeps a written medical reply behind the local visit in %s",
+    async (layout) => {
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      const { entry, quest } = letterEntry(layout, {
+        ...letterQuest(),
+        questType: "medical",
+      });
+      render(entry());
+      expect(screen.getByText("Read the letter")).toBeTruthy();
+      const summary = screen.getByText("Read and answer here");
+      const fallback = summary.closest("details");
+      expect(fallback?.open).toBe(false);
+      expect(screen.queryByText("your eyes only")).toBeNull();
+      fireEvent.click(summary);
+      expect(fallback?.open).toBe(true);
+      expect(fallback?.contains(await screen.findByText("your eyes only"))).toBe(true);
+      fireEvent.click(screen.getByText("Turn it over"));
+      expect(checkRewards).toHaveBeenCalledTimes(1);
+      expect(checkRewards).toHaveBeenCalledWith({
+        questId: quest.id,
+        nextObjectiveId: "read",
+      });
+    },
+  );
+
+  it.each(["hidden", "away", "no home", "missing local greeting", "tutorial"] as const)(
+    "offers the written reply directly for a medical letter with %s",
+    (reason) => {
+      const quest = {
+        ...letterQuest(),
+        questType: "medical" as const,
+        hidden: reason === "hidden",
+      };
+      const { entry, user } = letterEntry("sector", quest);
+      if (reason === "away") user.sector = 2;
+      if (reason === "tutorial") {
+        user.tutorialOn = true;
+        user.tutorialStep = 1;
+      }
+      if (reason === "no home") user.village = null;
+      if (reason === "missing local greeting")
+        user.villageId = user.village!.id = "other";
+      render(entry());
+      expect(screen.queryByText("Read the letter")).toBeNull();
+      expect(screen.queryByText("Read and answer here")).toBeNull();
+      expect(screen.getByText("Turn it over").closest("details")).toBeNull();
+      expect(screen.getByText("your eyes only")).toBeTruthy();
+    },
+  );
+
+  it.each(["sector", "default"] as const)(
+    "reopens a field report at the confirmed battle stop in %s",
+    (layout) => {
+      vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Field map</div>);
+      const quest = letterQuest();
+      const visit = "postDialogue" in quest.content && quest.content.postDialogue;
+      if (!visit) throw new Error("Missing local letter");
+      Object.assign(visit, {
+        field: { after: "work", resident: { name: "Scout" } },
+      });
+      Object.assign(quest.content.objectives[2]!, {
+        task: "defeat_opponents",
+        completionOutcome: "Win",
+      });
+      const { entry, user, store } = letterEntry(layout, {
+        ...quest,
+        questType: "anbu",
+      });
+      const stop = { sector: 34, longitude: 9, latitude: 0 };
+      Object.assign(user.questData![0]!, {
+        goals: [
+          { id: "open", done: true, selectedNextObjectiveId: "read" },
+          { id: "read", done: true, selectedNextObjectiveId: "work" },
+          { id: "work", done: true, selectedNextObjectiveId: "note", ...stop },
+        ],
+      });
+      const view = render(entry());
+      expect(
+        screen
+          .getByText("Talk to Scout · Sector 34")
+          .closest("a")
+          ?.getAttribute("href"),
+      ).toBe("/travel?sector=34&longitude=9&latitude=0&reader=letter");
+      user.sector = 34;
+      view.rerender(entry());
+      expect(screen.getByText("File them")).toBeTruthy();
+      fireEvent.click(screen.getByText("Talk to Scout"));
+      expect(store.get(missionEncounterAtom)).toMatchObject({
+        post: "field:letter",
+        selection: { questId: "letter", letter: true },
+      });
+    },
+  );
+
+  it.each(["sector", "default"] as const)(
+    "keeps the field event reply available without artwork in %s",
+    async (layout) => {
+      const quest = letterQuest();
+      const visit = "postDialogue" in quest.content && quest.content.postDialogue;
+      if (!visit) throw new Error("Missing local letter");
+      Object.assign(visit, { field: { after: "work" } });
+      const { entry } = letterEntry(layout, { ...quest, questType: "event" });
+      render(entry());
+      expect(screen.getByText("Field notes")).toBeTruthy();
+      expect(screen.getByText("Read the letter")).toBeTruthy();
+      expect(screen.getByText("Turn it over").closest("details")).toBeNull();
+      expect(screen.queryByText("View illustration")).toBeNull();
+      expect(screen.queryByAltText("SceneBackground")).toBeNull();
+      expect(screen.getAllByText("Turn it over")).toHaveLength(1);
+      expect(screen.getByText("your eyes only")).toBeTruthy();
+    },
+  );
+
+  it("reopens a home letter and keeps its notes and answer available away from home", () => {
+    const checkRewards = vi.fn();
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards,
+      isCheckingRewards: false,
+    } as never);
+    const { entry, quest, user, store } = letterEntry("sector");
+    const view = render(entry());
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(screen.getByText("Field notes")).toBeTruthy();
+    fireEvent.click(screen.getByText("Read the letter"));
+    expect(store.get(missionEncounterAtom)).toMatchObject({
+      post: "academy.tutor",
+      selection: { questId: quest.id, letter: true },
+    });
+    view.unmount();
+    expect(store.get(missionEncounterAtom)).toBeTruthy();
+    user.sector = 2;
+    store.set(missionEncounterAtom, null);
+    render(entry());
+    expect(screen.queryByText("Read the letter")).toBeNull();
+    expect(screen.queryByText(/Return to/)).toBeNull();
+    expect(screen.getByText("your eyes only")).toBeTruthy();
+    fireEvent.click(screen.getByText("Turn it over"));
+    expect(checkRewards).toHaveBeenCalledWith({
+      questId: quest.id,
+      nextObjectiveId: "read",
+    });
+  });
+
+  it.each(["direct", "linked", "active", "any", "loss", "missing link"] as const)(
+    "archives the fight order only for a confirmed terminal victory (%s)",
+    (route) => {
+      vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+        testRouter("guards") as never,
+      );
+      const linked = ["linked", "loss", "missing link"].includes(route);
+      const quest = trackerQuest(
+        "guards",
+        [
+          {
+            id: "fight",
+            task: "defeat_opponents",
+            description: "Win the fight.",
+            completionOutcome: route === "any" ? "Any" : "Win",
+            successDescription: route === "linked" ? "" : "The guard bows.",
+            ...(linked && { nextObjectiveId: "win", failObjectiveId: "loss" }),
+          },
+          ...(linked
+            ? [
+                { id: "win", task: "win_quest" },
+                { id: "loss", task: "fail_quest" },
+              ]
+            : []),
+        ],
+        "event",
+        { consecutiveObjectives: true },
+      );
+      const selectedNextObjectiveId =
+        route === "linked" ? "win" : route === "loss" ? "loss" : undefined;
+      const user = trackerUser(
+        [quest],
+        [
+          {
+            id: quest.id,
+            goals: [
+              { id: "fight", done: route !== "active", selectedNextObjectiveId },
+              ...(selectedNextObjectiveId
+                ? [{ id: selectedNextObjectiveId, done: true }]
+                : []),
+            ],
+          },
+        ],
+        { status: "AWAKE", tutorialOn: false },
+      );
+      mockUserContextValue({ data: user });
+      render(
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+        />,
+      );
+      expect(!!screen.queryByText("The guard bows.")).toBe(route === "direct");
+      if (route === "linked" || route === "direct") {
+        expect(screen.queryByText("Win the fight.")).toBeNull();
+        fireEvent.click(screen.getByText("Show dialogue (1)"));
+      }
+      expect(screen.getByText("Win the fight.")).toBeTruthy();
+    },
+  );
+
+  it("shows the earned final victory at claim without artwork", () => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("patrol") as never,
+    );
+    const quest = trackerQuest(
+      "patrol",
+      [
+        {
+          id: "last",
+          task: "defeat_opponents",
+          completionOutcome: "Win",
+          sectorType: "specific",
+          locationType: "specific",
+          description: "Win the fight.",
+          successDescription: "She drops the rope.",
+        },
+      ],
+      "event",
+      {
+        description: "Find the missing crew.",
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A report.", questions: [] },
+            topics: [
+              { objectiveId: "last", label: "Ask", line: "A name.", questions: [] },
+            ],
+            ending: { label: "Visit", line: "Thanks.", questions: [] },
+          },
+        },
+      },
+    );
+    const user = trackerUser(
+      [quest],
+      [{ id: quest.id, goals: [{ id: "last", done: true }] }],
+      {
+        status: "AWAKE",
+        tutorialOn: false,
+        sector: 2,
+        village: { id: "v1", name: "Home", type: "VILLAGE", sector: 1 },
+      },
+    );
+    mockUserContextValue({ data: user });
+    render(
+      <logbook.LogbookEntry
+        userQuest={user.userQuests[0]!}
+        tracker={user.questData![0]!}
+        hideTitle
+        showNarrative
+      />,
+    );
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(screen.getByText("She drops the rope.")).toBeTruthy();
+    expect(screen.queryByText("Win the fight.")).toBeNull();
+    expect(screen.queryByText("Find the missing crew.")).toBeNull();
+    expect(screen.getByText("Return to Home · Visit")).toBeTruthy();
+  });
+
+  it("shows field notes for a local briefing", () => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("tally") as never,
+    );
+    const quest = trackerQuest(
+      "tally",
+      [
+        {
+          id: "mark",
+          task: "move_to_location",
+          description: "A slate in the sand.",
+          sector: 2,
+          longitude: 5,
+          latitude: 5,
+        },
+      ],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A report.", questions: [] },
+            topics: [
+              { objectiveId: "mark", label: "Ask", line: "A name.", questions: [] },
+            ],
+          },
+        },
+      },
+    );
+    const user = trackerUser([quest], [{ id: quest.id, goals: [{ id: "mark" }] }], {
+      status: "AWAKE",
+      tutorialOn: false,
+      sector: 2,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    });
+    mockUserContextValue({ data: user });
+    render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+          showNarrative
+        />
+      </LayoutContextProvider>,
+    );
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(!!screen.queryByRole("region", { name: "Field notes" })).toBe(true);
+    expect(screen.getByText("A slate in the sand.")).toBeTruthy();
+  });
+
+  it("keeps a timed pickup visible without suggesting a trip home until it ends", () => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("pickup") as never,
+    );
+    const quest = trackerQuest(
+      "chapter",
+      [{ id: "pick", task: "collect_item", sector: 2, collect_time_minutes: 1 }],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A letter.", questions: [] },
+            topics: [
+              { objectiveId: "pick", label: "Ask", line: "Look.", questions: [] },
+            ],
+            ending: { label: "Report", line: "Signed.", questions: [] },
+          },
+        },
+      },
+    );
+    const start = new Date().toISOString();
+    const entry = (timestamp?: string, done = false, gathering = false) => {
+      const user = trackerUser(
+        [quest],
+        [
+          { id: quest.id, goals: [{ id: "pick", timestamp, done }] },
+          {
+            id: "mine",
+            goals: [{ id: "copper", done: false }],
+            fieldWork: {
+              historyId: "attempt",
+              mapId: "home",
+              revision: 1,
+              startedAt: 0,
+              timer: gathering
+                ? {
+                    id: "swing",
+                    start: Date.now(),
+                    deadline: Date.now() + 60000,
+                    bonus: 0,
+                  }
+                : undefined,
+            },
+          },
+        ],
+        {
+          status: "AWAKE",
+          tutorialOn: false,
+          sector: 2,
+          village: { id: "v1", name: "Home", type: "VILLAGE", sector: 1 },
+        },
+      );
+      mockUserContextValue({ data: user, timeDiff: 0 });
+      return (
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+          hideTitle
+        />
+      );
+    };
+    const travel = () => screen.queryByRole("link", { name: /Return to Home/ });
+    const view = render(entry(start));
+    expect(screen.getByText("Time left:")).toBeTruthy();
+    expect(travel()).toBeNull();
+    view.rerender(entry(undefined, false, true));
+    expect(travel()).toBeNull();
+    view.rerender(entry());
+    expect(travel()?.textContent).toContain("Ask");
+    view.rerender(entry(start, true));
+    expect(travel()?.textContent).toContain("Report");
+  });
+
   it("closes the dialog when the player follows an objective to the map", () => {
     const quest = {
       id: "errand",
@@ -643,3 +2324,50 @@ describe("quest update travel", () => {
     );
   });
 });
+
+it.each([true, false])(
+  "keeps a roaming journal readable between replies without illustrations (compact %s)",
+  async (compact) => {
+    const quest = trackerQuest(
+      "journal",
+      [
+        {
+          id: "opening",
+          task: "dialog",
+          liveSpeaker: true,
+          description: "On the road",
+          nextObjectiveId: [{ text: "Open the book", nextObjectiveId: "page" }],
+        },
+        {
+          id: "page",
+          task: "dialog",
+          description: "A boat",
+          nextObjectiveId: [{ text: "Read on", nextObjectiveId: "end" }],
+        },
+        { id: "end", task: "win_quest" },
+      ],
+      "overworld",
+      { consecutiveObjectives: true },
+    );
+    const user = trackerUser([quest], [], { status: "AWAKE", tutorialOn: false });
+    mockUserContextValue({ data: user });
+    const entry = (goals: object[]) => (
+      <logbook.LogbookEntry
+        userQuest={user.userQuests[0]!}
+        tracker={{ id: quest.id, goals } as never}
+        compact={compact}
+        hideTitle
+      />
+    );
+    const view = render(entry([]));
+    expect(screen.queryByText("View illustrations")).toBeNull();
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(screen.getByText("Open the book")).toBeTruthy();
+    view.rerender(
+      entry([{ id: "opening", done: true, selectedNextObjectiveId: "page" }]),
+    );
+    expect(screen.getByText("A boat")).toBeTruthy();
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(screen.getByText("Read on").closest("details")).toBeNull();
+  },
+);

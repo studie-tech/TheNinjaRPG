@@ -137,6 +137,7 @@ import {
   getEffectiveMaxPool,
   getEffectStackKey,
   getItem,
+  getPoolKeys,
   isConsumeEligibleDamage,
   isEffectActive,
   isEffectEnabled,
@@ -1404,31 +1405,23 @@ const applyConsequence = (
       });
       wearArmor(battle, target);
     }
-    if (c.heal_hp !== undefined && c.heal_hp >= 0 && target.curHealth > 0) {
-      target.curHealth += c.heal_hp;
-      target.curHealth = Math.min(cap(target, "Health"), target.curHealth);
+    // History and replay numbers must reflect the gain after the effective pool cap.
+    const restore = (pool: PoolType, amount: number | undefined, unit: string) => {
+      if (amount === undefined || amount < 0) return;
+      const { cur } = getPoolKeys(pool);
+      const before = target[cur];
+      target[cur] = Math.min(cap(target, pool), before + amount);
+      const gain = target[cur] - before;
+      if (gain <= 0) return;
       actionEffects.push({
-        txt: `${target.username} heals ${c.heal_hp} HP`,
+        txt: `${target.username} heals ${Number(gain.toFixed(2))} ${unit}`,
         color: "green",
-        hp: { userId: target.userId, amount: c.heal_hp },
+        ...(pool === "Health" ? { hp: { userId: target.userId, amount: gain } } : {}),
       });
-    }
-    if (c.heal_sp !== undefined && c.heal_sp >= 0) {
-      target.curStamina += c.heal_sp;
-      target.curStamina = Math.min(cap(target, "Stamina"), target.curStamina);
-      actionEffects.push({
-        txt: `${target.username} heals ${c.heal_sp} SP`,
-        color: "green",
-      });
-    }
-    if (c.heal_cp !== undefined && c.heal_cp >= 0) {
-      target.curChakra += c.heal_cp;
-      target.curChakra = Math.min(cap(target, "Chakra"), target.curChakra);
-      actionEffects.push({
-        txt: `${target.username} heals ${c.heal_cp} CP`,
-        color: "green",
-      });
-    }
+    };
+    if (target.curHealth > 0) restore("Health", c.heal_hp, "HP");
+    restore("Stamina", c.heal_sp, "SP");
+    restore("Chakra", c.heal_cp, "CP");
     if (c.reflect !== undefined && c.reflect >= 0) {
       // Reflect caps against the source hit before Diffuse and shields; leech uses the remainder.
       const preShieldDamage = c.preDiffuseDamage ?? c.preShieldDamage ?? 0;
@@ -1874,7 +1867,7 @@ export const applySingleEffect = (resolution: EffectResolution, effect: UserEffe
             effect,
             shieldConversionsByUser,
             usersEffects,
-            curTarget,
+            effect.type === "consume" ? curUser : curTarget,
           );
         } else if (effect.type === "shield") {
           info = shield(effect, curTarget);

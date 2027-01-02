@@ -206,6 +206,100 @@ describe("the selected objective path", () => {
     expect(isQuestComplete(travelQuest, arrived)).toBe(false);
   });
 
+  it("resumes fixed victories at the first missing win when stored links are absent", () => {
+    const patrol = {
+      consecutiveObjectives: true,
+      content: {
+        objectives: ["a", "b", "c", "d"].map((id, i, ids) => ({
+          id,
+          task: "defeat_opponents",
+          sectorType: "specific",
+          locationType: "specific",
+          completionOutcome: "Win",
+          nextObjectiveId: ids[i + 1],
+        })),
+      },
+    } as unknown as Quest;
+    for (const [wins, next] of [
+      ["a", "b"],
+      ["abc", "d"],
+      ["acd", "b"],
+      ["abcd", ""],
+    ] as const) {
+      const saved = tracker([...wins]);
+      expect(getActiveObjective(patrol, saved)?.id).toBe(next || undefined);
+      expect(isQuestComplete(patrol, saved)).toBe(!next);
+      expect(saved).toEqual(tracker([...wins]));
+    }
+    const selected = track([{ id: "a", done: true, selected: "c" }]);
+    expect(getActiveObjective(patrol, selected)?.id).toBe("c");
+    for (const patch of [
+      { failObjectiveId: "d" },
+      { resetObjectiveId: "a" },
+      { completionOutcome: "Any" },
+      { task: "dialog", nextObjectiveId: [{ nextObjectiveId: "b" }] },
+    ]) {
+      const choice = structuredClone(patrol);
+      Object.assign(choice.content.objectives[0]!, patch);
+      expect(isQuestObjectiveAvailable(choice, tracker(["a"]), 1)).toBe(false);
+    }
+  });
+
+  it("keeps every remaining survey stop open when a completed leg lacks a link", () => {
+    const location = { sectorType: "specific", locationType: "specific", sector: 5 };
+    const survey = {
+      consecutiveObjectives: true,
+      content: {
+        objectives: [
+          {
+            ...location,
+            id: "piece",
+            task: "collect_item",
+            collectItemIds: ["map"],
+            nextObjectiveId: "win",
+          },
+          {
+            ...location,
+            id: "win",
+            task: "defeat_opponents",
+            completionOutcome: "Win",
+            sectorType: "from_list",
+            sectorList: ["5"],
+            nextObjectiveId: "trace",
+          },
+          {
+            ...location,
+            id: "trace",
+            task: "move_to_location",
+            nextObjectiveId: "home",
+          },
+          { ...location, id: "home", task: "move_to_location" },
+        ],
+      },
+    } as unknown as Quest;
+    const ids = survey.content.objectives.map((o) => o.id);
+    for (const [index, id] of ids.entries()) {
+      const saved = tracker(ids.slice(0, index));
+      expect(getActiveObjective(survey, saved)?.id).toBe(id);
+      expect(isQuestObjectiveAvailable(survey, saved, index)).toBe(true);
+      expect(isQuestComplete(survey, saved)).toBe(false);
+      expect(saved).toEqual(tracker(ids.slice(0, index)));
+    }
+    expect(isQuestComplete(survey, tracker(ids))).toBe(true);
+    const gap = tracker(["piece", "retired", "home"]);
+    expect(getActiveObjective(survey, gap)?.id).toBe("win");
+    expect(isQuestComplete(survey, gap)).toBe(false);
+    for (const patch of [
+      { sectorList: ["5", "7"] },
+      { failObjectiveId: "home" },
+      { completionOutcome: "Any" },
+    ]) {
+      const branching = structuredClone(survey);
+      Object.assign(branching.content.objectives[1]!, patch);
+      expect(isQuestObjectiveAvailable(branching, gap, 1)).toBe(false);
+    }
+  });
+
   it("completes once the last selected objective is done", () => {
     const pending = track([{ id: "battle", done: true, selected: "won" }]);
     expect(isQuestComplete(quest, pending)).toBe(false);

@@ -50,7 +50,6 @@ export const PUBLIC_PAGE_ROUTES = [
   "/kessen",
   "/kessen/leaderboard",
   "/kessen/watch/[matchid]",
-  "/layouts",
   "/login/[[...rest]]",
   "/manual",
   "/manual/splash",

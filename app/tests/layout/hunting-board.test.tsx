@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import { HUNTING_REQUIRED_EXP } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as ContentBox from "@/layout/ContentBox";
 import { HuntingArrival } from "@/layout/HuntingArrival";
@@ -12,11 +13,12 @@ import { HuntingBoard } from "@/layout/HuntingBoard";
 import * as Modal from "@/layout/Modal";
 import { AUTO_WAKE_MESSAGE, actionStatusMessage } from "@/libs/actionReadiness";
 import { huntingVictoryReceipt } from "@/libs/hunting/contracts";
+import { quarry } from "@/libs/hunting/quarry";
 import * as toast from "@/libs/toast";
 import { optimisticGlobalTravelStart } from "@/libs/travel";
 import { pushToCombat } from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
-import type { HuntingReceipt } from "@/validators/hunting";
+import type { HuntingContract, HuntingReceipt } from "@/validators/hunting";
 import type { UserDeltaResponse } from "@/validators/userCache";
 import {
   huntingBattleState,
@@ -49,6 +51,8 @@ let user: {
   sector: number;
   status: string;
   huntingExperience?: number;
+  hasAdventure?: boolean;
+  tutorialOn?: boolean;
 };
 let currentSession: typeof session | null;
 let boardSession: (typeof session & { lastResult?: HuntingReceipt }) | null;
@@ -184,6 +188,122 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("shows native signs and directions without reserving or replacing a hunt", () => {
+  user.tutorialOn = false;
+  const native = quarry[0];
+  const contract: HuntingContract = {
+    ...huntingContract(),
+    id: native.contractId,
+    aiId: native.aiId,
+    sectors: [native.sector],
+  };
+  const habitat = {
+    id: "native",
+    content: {
+      ...huntingHabitatContent(),
+      sectors: [native.sector, quarry[1].sector],
+      contracts: [contract],
+    },
+  };
+  Object.assign(client.api.hunting.getBoard, {
+    useQuery: () => ({
+      data: {
+        user: { ...user, huntingExperience: 123 },
+        session: boardSession,
+        progress: boardProgress,
+        serverTime: now,
+        habitats: [habitat],
+        creatures: [{ userId: native.aiId, username: "Rust Ferret", level: 10 }],
+        materials: [],
+      },
+    }),
+  });
+  const board = render(<HuntingBoard />);
+  expect(board.getByText(native.sign)).toBeDefined();
+  expect(
+    board
+      .getByRole("link", { name: `Go to sector ${native.sector}` })
+      .getAttribute("href"),
+  ).toBe(`/travel?sector=${native.sector}`);
+  expect(board.getByText("Accept contract").closest("details")).not.toBeNull();
+  expect(board.getByText(/several trails/)).toBeDefined();
+  const checkContractOnly = () => {
+    board.rerender(<HuntingBoard />);
+    expect(board.queryByText(native.sign)).toBeNull();
+    expect(board.queryByText(/several trails/)).toBeNull();
+    expect(board.getByText("Accept contract").closest("details")).toBeNull();
+  };
+  user.tutorialOn = true;
+  checkContractOnly();
+  user.tutorialOn = false;
+  contract.tracking = { sign: "A branch snaps", behavior: "guard" };
+  checkContractOnly();
+  contract.tracking = undefined;
+  contract.sectors.push(quarry[1].sector);
+  checkContractOnly();
+  contract.sectors.pop();
+  habitat.content.sectors = [];
+  checkContractOnly();
+  habitat.content.sectors = [native.sector];
+  user.sector = native.sector;
+  board.rerender(<HuntingBoard />);
+  expect(board.getByRole("link", { name: "Find tracks" }).getAttribute("href")).toBe(
+    "/travel",
+  );
+  boardProgress = [
+    {
+      contractId: contract.id,
+      used: contract.hunts,
+      cooldownUntil: new Date(Date.now() + 60000),
+    },
+  ];
+  board.rerender(<HuntingBoard />);
+  expect(board.queryByText(native.sign)).toBeNull();
+  boardProgress = [];
+  boardSession = session;
+  board.rerender(<HuntingBoard />);
+  expect(board.queryByText(native.sign)).toBeNull();
+  expect(board.getByText("Switch contract")).toBeDefined();
+});
+
+it("shows the exact XP still needed even one hunt below a promotion", () => {
+  user.huntingExperience = HUNTING_REQUIRED_EXP["A RANK"] - 70;
+  const view = render(<HuntingBoard />);
+  expect(view.getByText("B RANK", { selector: "strong" })).toBeTruthy();
+  expect(view.getByText(/70 XP to A RANK/)).toBeTruthy();
+  user.huntingExperience = HUNTING_REQUIRED_EXP["S RANK"];
+  view.rerender(<HuntingBoard />);
+  expect(view.getByText(/Maximum rank reached/)).toBeTruthy();
+  expect(view.queryByText(/XP to/)).toBeNull();
+});
+
+it("keeps a new rank on the battle result when the board still has an older receipt", () => {
+  const victory = {
+    battleId: "current",
+    outcome: "Won" as const,
+    contractName: "Latest hunt",
+    experience: 70,
+    totalExperience: HUNTING_REQUIRED_EXP["C RANK"],
+    remaining: 9,
+    cooldownUntil: null,
+    materials: [],
+  };
+  const lastResult = {
+    ...victory,
+    battleId: "earlier",
+    contractName: "Earlier hunt",
+    totalExperience: victory.totalExperience - victory.experience,
+  };
+  boardSession = { ...session, lastResult };
+  const view = render(<HuntingBoard victory={victory} />);
+  expect(view.getByText("Victory Settled · Latest hunt")).toBeTruthy();
+  expect(view.getByText("C RANK", { selector: "strong" })).toBeTruthy();
+  expect(view.getAllByText(/Profile → Achievements/)).toHaveLength(1);
+  view.rerender(<HuntingBoard />);
+  expect(view.getByText("Victory Settled · Earlier hunt")).toBeTruthy();
+  expect(view.queryByText(/Profile → Achievements/)).toBeNull();
 });
 
 it.each([false, true])(
@@ -572,3 +692,35 @@ it.each([0, 12])(
     expect(view.getByRole("dialog")).toBeTruthy();
   },
 );
+
+it("mounts the adventure listing only while the board has a published story", () => {
+  const load = vi.fn(() => <p>Hunting adventures</p>);
+  const Stories = () => load();
+  const board = () => <HuntingBoard adventures={<Stories />} />;
+  const view = render(board());
+  expect(load).not.toHaveBeenCalled();
+  user.hasAdventure = true;
+  view.rerender(board());
+  expect(view.getByText("Hunting adventures")).toBeTruthy();
+  user.hasAdventure = false;
+  view.rerender(board());
+  expect(view.queryByText("Hunting adventures")).toBeNull();
+});
+
+it("keeps a physical encounter on its map without replacing legacy arrival controls", () => {
+  user.sector = session.sector;
+  const content = { ...session.content, fieldHunt: true };
+  currentSession = boardSession = { ...session, content };
+  const view = render(
+    <>
+      <HuntingArrival />
+      <HuntingBoard />
+    </>,
+  );
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(view.queryByRole("button", { name: /^Prepare/ })).toBeNull();
+  expect(view.getByRole("link", { name: "Find tracks" }).getAttribute("href")).toBe(
+    "/travel",
+  );
+  expect(view.getByRole("button", { name: "Finish Hunting" })).toBeTruthy();
+});

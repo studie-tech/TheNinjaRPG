@@ -1,0 +1,120 @@
+{
+  "male": {
+    "rigSha256": "8f068f78015d09685163af898f5effc7b8b0d82e0d1c47efe479cd9d79a8da8d",
+    "animations": {
+      "combat": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjyAGiI4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
+        "sha256": "b3d32ef1aed4a40514e26d079f8a19b305dc676f4024fbd777f23a6fbf7db3d0",
+        "bytes": 19282,
+        "decodedBytes": 60384
+      },
+      "slash": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZO02H2iaYQrBIUTu69nkMxWmS4ah0O7LVCp8",
+        "sha256": "866dcc65cbbcdb8ae6c3728d0d3b884078021532d64303169f128e36967b42f2",
+        "bytes": 21103,
+        "decodedBytes": 68208
+      },
+      "thrust": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7LdFotXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "sha256": "fb4ba1cfb93e760bc45c66694180ed4923e8dbb5a675e6fa282cdb525189f9fb",
+        "bytes": 24629,
+        "decodedBytes": 71084
+      },
+      "spellcast": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4NpuXPlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+        "sha256": "0c602d1764395df235660de53f4e2da442cad92a881abc7d9ad3a2eb6a906390",
+        "bytes": 15585,
+        "decodedBytes": 44136
+      },
+      "shoot": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFgmvsgG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "sha256": "3622932d6eeee7749e9a4564e04a5e82abff429d5e0834bf888991bdbde4a629",
+        "bytes": 21188,
+        "decodedBytes": 57180
+      },
+      "punch": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuMcOZICyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "sha256": "c7fdefe2fac37bf9b42c5e664ea70558b92dc4074b4b9002d85dc9c68e8da898",
+        "bytes": 14259,
+        "decodedBytes": 42080
+      },
+      "throw": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzsAnczemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "sha256": "f7e035f7972ef9ecaf37904a3f44506c760fab3a1a00c3f02a8810df64dd05c7",
+        "bytes": 14577,
+        "decodedBytes": 41116
+      },
+      "crossbow": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HMcFPxnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+        "sha256": "179a9bd0e9d3c1cb04203c803062eab3486c76d02828a627455c23dc29c6814c",
+        "bytes": 12052,
+        "decodedBytes": 37292
+      },
+      "block": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ39CiJyB8pYHJX5rdkUTfOKtvu2eGIELmSWqB",
+        "sha256": "b30897f63ae3fc513461405839653058589e0a8c0f8399ee655a59bd971d23d8",
+        "bytes": 17353,
+        "decodedBytes": 62856
+      }
+    }
+  },
+  "female": {
+    "rigSha256": "fa4932ee6ec52f78620291e6bdd87c19b9fb620e9060c69963af124bf2a7cdd2",
+    "animations": {
+      "combat": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5PqaHE797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+        "sha256": "649c7ea4e8873b0b5c2a723678845643592a11b5015301521ff7a9c9e2f2027c",
+        "bytes": 19264,
+        "decodedBytes": 60452
+      },
+      "slash": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJV8sdSmF2veAXohUuE59nTQHRJIYjtiG18aF4",
+        "sha256": "d0abd7b4a3247785a729f379863d4f5e7a7918abd7822893c7d0f801c76fc157",
+        "bytes": 21104,
+        "decodedBytes": 68212
+      },
+      "thrust": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8b6qqdkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "sha256": "30548fc91c9957b1e0f5485e1188e688fd02c5b8558b2400d038d4701c29b29a",
+        "bytes": 24613,
+        "decodedBytes": 71092
+      },
+      "spellcast": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH8F9jPQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "sha256": "0fa17822f4b7fccfb98b05a31759b0b27be674696c4efaf4f4fb6d2e5c87f759",
+        "bytes": 15217,
+        "decodedBytes": 43812
+      },
+      "shoot": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJttDq5nUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+        "sha256": "fc56c829705c0dfd66951c2ebf834aa8404c25699b609b049c3d63decaaaf70d",
+        "bytes": 21178,
+        "decodedBytes": 57172
+      },
+      "punch": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUwH1tFMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "sha256": "ed1e2dbbc35e197520bbed5f5fbe381ff049be7980b66ac1271181244492e37a",
+        "bytes": 14272,
+        "decodedBytes": 42088
+      },
+      "throw": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ69i8rRDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "sha256": "7955b45b02f7ee4ce3fe19609ff03dd04ee7db428cd515dbcc756ac6d25ac38e",
+        "bytes": 14553,
+        "decodedBytes": 41112
+      },
+      "crossbow": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHNEpr6QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "sha256": "e07d1fded7b174b1a94bb149fb63b8c76d2e8bbb274224432c27081200d15905",
+        "bytes": 12027,
+        "decodedBytes": 37276
+      },
+      "block": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7IMBEqXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "sha256": "484c3819608aedd2ffb24a5d5e1f12d16e5c77c54afa7b4ffb77763857a93ad4",
+        "bytes": 17354,
+        "decodedBytes": 62860
+      }
+    }
+  }
+}

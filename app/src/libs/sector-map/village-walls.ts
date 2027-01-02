@@ -5,11 +5,21 @@ import {
   getSectorTile,
   getSectorTileKey,
   isCoordinateInSectorMap,
+  isWalkableCoordinate,
   resolveSectorAnchor,
 } from "@/libs/sector-map/validation";
 
 export const VILLAGE_STRUCTURE_FOOTPRINT_RADIUS = 1;
 export const VILLAGE_WALL_CLEARANCE = 1;
+/** Corner pairs connect the wall plan's vertex IDs to each terrain hex's outline. */
+export const VILLAGE_WALL_CORNERS = [
+  [2, 3],
+  [5, 0],
+  [3, 4],
+  [1, 2],
+  [4, 5],
+  [0, 1],
+] as const;
 export const VILLAGE_STRUCTURE_BORDER_MARGIN =
   VILLAGE_STRUCTURE_FOOTPRINT_RADIUS + VILLAGE_WALL_CLEARANCE + 1;
 
@@ -352,6 +362,27 @@ const traceContours = (
     contours.push(contour);
   }
   return contours.sort((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
+};
+
+/** Start at the authored entrance, or just inside the northernmost open gate. */
+export const tutorialEntrance = (map: NormalizedSectorMap) => {
+  const spawn = resolveSectorAnchor(map, "spawn.tutorial");
+  if (spawn && isWalkableCoordinate(map, spawn)) return spawn;
+  return tutorialGate(map)?.tile;
+};
+
+/** The opening gate and the boundary the fleeing cast must stay inside until they reach it. */
+export const tutorialGate = (map: NormalizedSectorMap) => {
+  const walls = planVillageWalls(
+    map,
+    (map.buildings ?? []).map(({ x, y }) => ({ longitude: x, latitude: y })),
+  );
+  const gate = walls.edges
+    .filter((edge) => edge.kind === "gate" && isWalkableCoordinate(map, edge.tile))
+    .sort((a, b) => b.tile.y - a.tile.y)[0];
+  return (
+    gate && { tile: gate.tile, direction: gate.direction, interior: walls.interior }
+  );
 };
 
 /** Build a deterministic wall, gate and tower plan around village structures present on the map. */

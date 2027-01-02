@@ -38,9 +38,11 @@ describe("Countdown completion", () => {
     );
     const label = view.container.querySelector("span")!;
     const initial = label.textContent;
+    const node = label.firstChild;
     rendered.mockClear();
     advance(1000);
     expect(label.textContent).not.toBe(initial);
+    expect(label.firstChild).toBe(node);
     expect(rendered).not.toHaveBeenCalled();
     expect(finished).not.toHaveBeenCalled();
     advance(2000);
@@ -57,6 +59,20 @@ describe("Countdown completion", () => {
     advance(1000);
     expect(label.textContent).toBe("[2000]");
     advance(2000);
+    expect(view.container.textContent).toBe("Done");
+  });
+
+  it("can start with an empty clock label and still show the deadline", () => {
+    const view = render(
+      <Countdown
+        targetDate={new Date(BASE + 2000)}
+        format={(ms) => (ms > 1000 ? "" : "Soon")}
+      />,
+    );
+    expect(view.container.textContent).toBe("");
+    advance(1000);
+    expect(view.container.textContent).toBe("Soon");
+    advance(1000);
     expect(view.container.textContent).toBe("Done");
   });
 

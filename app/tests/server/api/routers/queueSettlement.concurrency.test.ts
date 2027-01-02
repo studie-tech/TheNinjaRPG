@@ -84,8 +84,17 @@ const delayQueueRead = (database: DrizzleClient) => {
   const client = new Proxy(gatedQueue, {
     get(target, property) {
       if (property === "select")
-        return (...args: unknown[]) =>
-          wrapBuilder(Reflect.get(target, property).apply(target, args as never));
+        return (...args: unknown[]) => {
+          const builder = Reflect.get(target, property).apply(target, args as never);
+          // Pause only the active job read. Holding the shared achievement
+          // catalogue here would also block the competing settlement.
+          const fields = args[0];
+          return fields &&
+            typeof fields === "object" &&
+            ("finishTraining" in fields || "craftingFinishedAt" in fields)
+            ? wrapBuilder(builder)
+            : builder;
+        };
       return Reflect.get(target, property);
     },
   });

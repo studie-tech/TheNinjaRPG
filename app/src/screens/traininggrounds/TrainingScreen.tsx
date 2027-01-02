@@ -1259,6 +1259,7 @@ const StatsTraining: React.FC<
                     }));
                     return;
                   }
+                  if (value === selectedMasterySpeed) return;
                   changeSpeed({ speed: value as TrainingSpeed });
                 }}
               />
@@ -1440,7 +1441,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   const actionFeedback = useMutationFeedback();
   // Settings
   const { userData, timeDiff } = props;
-  const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
+  const { prepareUserUpdate, updateUser, refreshUser } = useRequiredUserInfo();
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [jutsu, setJutsu] = useState<Jutsu | undefined>(undefined);
   // Successive levels of the selected jutsu to buy in one go
@@ -1601,7 +1602,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
     api.jutsu.stopTraining.useMutation({
       onSuccess: async (data) => {
         showMutationToast(data, { hideSuccess: true });
-        await refreshTraining();
+        await refreshTraining(refreshUser);
       },
       onSettled: () => {
         setIsOpen(false);
@@ -1829,7 +1830,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
           emptyText="Nothing in training. Select a jutsu below to start."
           onActiveFinish={async () => {
             setClientNow(Date.now());
-            await refreshTraining();
+            await refreshTraining(refreshUser);
           }}
         />
       )}

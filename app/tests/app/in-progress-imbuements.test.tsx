@@ -335,7 +335,7 @@ it("enables Change Job when the cooldown expires without a refresh", async () =>
   stubModals();
   renderCrafting();
   const button = screen.getByRole("button", { name: "Change Job" });
-  expect(screen.getByText(/Choose gathering, hunting or crafting/)).toBeTruthy();
+  expect(screen.getByText(/Choose Gathering, Hunter or Crafting/)).toBeTruthy();
   expect(button.getAttribute("aria-describedby")).toBe("job-switch-delay");
   expect(screen.getByText(/Change available in/)).toBeTruthy();
   expect(button.hasAttribute("disabled")).toBe(true);

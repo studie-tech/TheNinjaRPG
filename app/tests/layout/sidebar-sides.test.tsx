@@ -19,7 +19,9 @@ import { PixelGameLayout } from "@/components/layout/PixelGameLayout";
 import * as LayoutSidebars from "@/components/layout/shared/LayoutSidebars";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
+import * as mobileNav from "@/components/layout/shared/MobileGameNav";
 import { useCombatPreferences } from "@/hooks/combat";
+import * as gameLayout from "@/hooks/useGameLayout";
 import * as iframeMute from "@/hooks/useIframeMute";
 import * as Footer from "@/layout/Footer";
 import { GameSettingsPanel } from "@/layout/GameSettings";
@@ -29,6 +31,7 @@ import * as HelpButton from "@/layout/LowerRightHelpBtn";
 import * as QueueNotice from "@/layout/QueueNotice";
 import { CoachCard } from "@/layout/tutorial/CoachCard";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
+import * as audioPreferences from "@/libs/audioPreferences";
 import {
   SWAP_SIDEBARS_ATTRIBUTE,
   SWAP_SIDEBARS_STORAGE_KEY,
@@ -80,7 +83,10 @@ const setViewportWidth = (width: number) => {
   });
 };
 
-beforeEach(() => setViewportWidth(1440));
+beforeEach(() => {
+  setViewportWidth(1440);
+  vi.spyOn(navigation, "useRouter").mockReturnValue({ refresh: vi.fn() } as never);
+});
 
 afterEach(() => {
   cleanup();
@@ -91,6 +97,7 @@ afterEach(() => {
   document.documentElement.removeAttribute(SWAP_SIDEBARS_ATTRIBUTE);
   localStorage.removeItem(SWAP_SIDEBARS_STORAGE_KEY);
   localStorage.removeItem("gameSettingsTab");
+  localStorage.removeItem("sfxOn");
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith("combat") || key === "showGridNumbers")
       localStorage.removeItem(key);
@@ -306,6 +313,25 @@ describe("sidebar sides in flex layouts", () => {
   });
 });
 
+it("offers the hand seal shortcut only after character creation", () => {
+  mockFrameChrome();
+  const selectLayout = vi.fn();
+  vi.spyOn(mobileNav, "MobileGameNav").mockReturnValue(null);
+  vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
+  const props = renderProps("default");
+  const view = render(<ClassicGameLayout {...props} />);
+  const name = "Switch to World Centric";
+  expect(view.queryByRole("button", { name })).toBeNull();
+  const userData = {
+    userId: "player",
+    status: "AWAKE",
+  } as GameLayoutRenderProps["userData"];
+  view.rerender(<ClassicGameLayout {...props} userData={userData} />);
+  const shortcut = view.getByRole("button", { name });
+  fireEvent.click(shortcut);
+  expect(selectLayout).toHaveBeenCalledWith("sector");
+});
+
 describe("Classic light layout", () => {
   it.each([false, true])(
     "keeps one set of account and settings buttons when the banner is hidden (%p)",
@@ -346,7 +372,6 @@ describe("game settings categories", () => {
   );
   const renderSettings = (withCombat = false, supportsBattleFocus = true) => {
     vi.spyOn(clerk, "useUser").mockReturnValue({ isSignedIn: false } as never);
-    vi.spyOn(navigation, "useRouter").mockReturnValue({ refresh: vi.fn() } as never);
     vi.spyOn(userContext, "useUserDataSelector").mockReturnValue({
       data: undefined,
     } as never);
@@ -395,7 +420,7 @@ describe("game settings categories", () => {
     });
     const lighting = view.getByRole("switch", { name: "Day/night colors" });
     const shadows = view.getByRole("switch", { name: "Shadows" });
-    const animations = view.getByRole("switch", { name: "Sprite animations" });
+    const animations = view.getByRole("switch", { name: "Animations" });
     fireEvent.click(shadows);
     fireEvent.click(animations);
     fireEvent.click(lighting);
@@ -418,6 +443,46 @@ describe("game settings categories", () => {
     expect(reopened.getByRole("switch", { name: "Day/night colors" })).toBeTruthy();
   });
 
+  it("adds Battle to the game tabs and shares audio preferences across menus", () => {
+    vi.spyOn(audioPreferences, "isLocalAudioSession").mockReturnValue(false);
+    const view = renderSettings(true);
+    expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Audio",
+      "Game layout",
+      "Visual effects",
+    ]);
+    const sound = view.getByRole("switch", { name: "Game sounds" });
+    const initial = sound.getAttribute("aria-checked");
+    fireEvent.click(view.getByRole("button", { name: "Open combat settings" }));
+    const dialog = within(view.getByRole("dialog", { name: "Combat settings" }));
+    expect(dialog.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Audio",
+      "Game layout",
+      "Battle",
+      "Visual effects",
+    ]);
+    expect(dialog.getByRole("combobox", { name: "Resource bars" })).toBeTruthy();
+    expect(dialog.getByRole("switch", { name: "Battle focus" })).toBeTruthy();
+    expect(dialog.queryByRole("switch", { name: "Game sounds" })).toBeNull();
+
+    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Audio" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    for (const name of ["Music", "Nindo audio", "Button sounds"]) {
+      expect(dialog.getByRole("switch", { name })).toBeTruthy();
+    }
+    fireEvent.click(dialog.getByRole("switch", { name: "Game sounds" }));
+    expect(sound.getAttribute("aria-checked")).not.toBe(initial);
+
+    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Game layout" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(dialog.getByRole("switch", { name: "Swap sidebars" })).toBeTruthy();
+    expect(dialog.queryByRole("switch", { name: "Battle focus" })).toBeNull();
+  });
+
   it("shares graphics between game and combat, remembers the combat category and keeps hidden panels out of ordering", () => {
     const view = renderSettings(true);
     fireEvent.mouseDown(view.getByRole("tab", { name: "Visual effects" }), {
@@ -426,7 +491,7 @@ describe("game settings categories", () => {
     });
     const sharedShadows = view.getByRole("switch", { name: "Shadows" });
     fireEvent.click(sharedShadows);
-    fireEvent.click(view.getByRole("switch", { name: "Sprite animations" }));
+    fireEvent.click(view.getByRole("switch", { name: "Animations" }));
     fireEvent.click(view.getByRole("button", { name: "Open combat settings" }));
     let dialog = within(view.getByRole("dialog", { name: "Combat settings" }));
     expect(
@@ -441,9 +506,7 @@ describe("game settings categories", () => {
       dialog.getByRole("switch", { name: "Shadows" }).getAttribute("aria-checked"),
     ).toBe("false");
     expect(
-      dialog
-        .getByRole("switch", { name: "Sprite animations" })
-        .getAttribute("aria-checked"),
+      dialog.getByRole("switch", { name: "Animations" }).getAttribute("aria-checked"),
     ).toBe("false");
     fireEvent.click(dialog.getByRole("switch", { name: "Day/night colors" }));
     expect(sharedShadows.hasAttribute("disabled")).toBe(false);
@@ -454,7 +517,7 @@ describe("game settings categories", () => {
     expect(
       dialog.getByRole("tab", { name: "Visual effects" }).getAttribute("aria-selected"),
     ).toBe("true");
-    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Layout" }), {
+    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Battle" }), {
       button: 0,
       ctrlKey: false,
     });
@@ -488,10 +551,6 @@ describe("game settings categories", () => {
     fireEvent.click(view.getByRole("button", { name: "Open combat settings" }));
     const dialog = within(view.getByRole("dialog", { name: "Combat settings" }));
     expect(dialog.getByRole("switch", { name: "Small action icons" })).toBeTruthy();
-    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Layout" }), {
-      button: 0,
-      ctrlKey: false,
-    });
     expect(dialog.queryByRole("switch", { name: "Battle focus" })).toBeNull();
     expect(dialog.queryByRole("switch", { name: "Swap actions and log" })).toBeNull();
     expect(dialog.getByText("Panel order")).toBeTruthy();
@@ -514,10 +573,6 @@ describe("game settings categories", () => {
         .getByRole("switch", { name: "Battle focus" })
         .getAttribute("aria-checked"),
     ).toBe("true");
-    fireEvent.mouseDown(liveDialog.getByRole("tab", { name: "Battle" }), {
-      button: 0,
-      ctrlKey: false,
-    });
     expect(liveDialog.getByRole("switch", { name: "Small action icons" })).toBeTruthy();
     expect(liveDialog.queryByText("Panel order")).toBeNull();
   });

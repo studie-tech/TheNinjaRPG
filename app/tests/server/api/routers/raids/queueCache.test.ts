@@ -194,8 +194,6 @@ describeWithDatabase("raid join committed queue", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -213,6 +211,31 @@ describeWithDatabase("raid join committed queue", () => {
     resetServerModuleStubs();
     vi.restoreAllMocks();
   });
+  it("blocks admission and battle start while a living raid is hidden", async () => {
+    const db = await getTestDatabase();
+    const api = await callerFor(raidsRouter, "queue-sql-user");
+    const queue = { questId: "cache-raid", teamId: "cache-team" };
+    const visibility = (hidden: boolean) =>
+      db.update(quest).set({ hidden }).where(eq(quest.id, queue.questId));
+    await visibility(true);
+    expect((await api.joinRaidQueue(queue)).success).toBe(false);
+    expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(0);
+    await visibility(false);
+    expect((await api.joinRaidQueue(queue)).success).toBe(true);
+    await visibility(true);
+    await db
+      .update(mpvpBattleQueue)
+      .set({ createdAt: new Date(0) })
+      .where(eq(mpvpBattleQueue.id, queue.teamId));
+    expect(await api.startRaidBattle({ teamId: queue.teamId })).toMatchObject({
+      success: false,
+      message: "This raid is unavailable",
+    });
+    expect((await db.query.mpvpBattleQueue.findFirst())?.battleId).toBeNull();
+    expect((await api.leaveRaidQueue()).success).toBe(true);
+    expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(0);
+  });
+
   for (const failure of ["missing team", "full team", "chat failure"] as const) {
     it.each([false, true])(
       `reports only confirmed recovery after ${failure}, started=%s`,
@@ -513,8 +536,6 @@ describeWithDatabase("raid join committed queue", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -619,6 +640,10 @@ describeWithDatabase("raid join committed queue", () => {
       }),
     ).toMatchObject({ battleId: "confirmed-raid" });
     expect((await api.startRaidBattle({ teamId: "cache-team" })).success).toBe(false);
+    expect(combat.initiateBattle).toHaveBeenCalledWith(
+      expect.objectContaining({ sector: 7 }),
+      "RAID",
+    );
     expect(combat.initiateBattle).toHaveBeenCalledTimes(1);
   });
   it("recovers the actor after expired-raid cleanup without returning the queued snapshot", async () => {

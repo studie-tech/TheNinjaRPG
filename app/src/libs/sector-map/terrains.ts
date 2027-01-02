@@ -21,11 +21,11 @@ export interface TerrainSpec {
   colors: [string, string, string];
   /** Optional texture blended over the palette (e.g. ocean waves) */
   textureUrl: string | null;
-  /** Solid representative color for the Tiled editor palette */
+  /** Solid representative color for the sector editor palette */
   swatchColor: string;
   /** Combat arena background for battles started on this terrain */
   battleBiome: CombatBiome;
-  /** Water: recessed + animated waves + swim cost + lake variant in Tiled */
+  /** Water: recessed + animated waves + swim cost */
   isWater: boolean;
   /** Tile face depression below ground level, as a fraction of the tile edge */
   depression: number;
@@ -94,7 +94,7 @@ export const BUILTIN_TERRAINS_BY_KEY = new Map(
   BUILTIN_TERRAINS.map((spec) => [spec.key, spec]),
 );
 
-/** Unknown authored keys resolve to this built-in at render / Tiled import */
+/** Unknown authored keys resolve to this built-in at render time */
 export const FALLBACK_TERRAIN_KEY = "ground";
 
 /**

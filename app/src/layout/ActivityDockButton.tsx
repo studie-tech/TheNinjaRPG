@@ -9,9 +9,13 @@ import { cn } from "@/libs/shadui";
 export function ActivityDockButton({
   className,
   iconClassName,
+  label,
+  onSelect,
 }: {
   className?: string;
   iconClassName?: string;
+  label?: string;
+  onSelect?: () => void;
 }) {
   const activity = useAtomValue(activityDockStateAtom);
   const requestActivity = useSetAtom(activityDockRequestAtom);
@@ -28,15 +32,17 @@ export function ActivityDockButton({
         "focus-visible:outline-ring relative rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50",
         className,
       )}
-      onClick={() =>
+      onClick={() => {
+        onSelect?.();
         requestActivity((current) => ({
           sequence: current.sequence + 1,
           userId: activity.userId,
           open: !activity.open,
-        }))
-      }
+        }));
+      }}
     >
       <ListChecks className={cn("size-5", iconClassName)} aria-hidden />
+      {label && <span>{label}</span>}
       {activity.hasNews && (
         <span
           aria-hidden

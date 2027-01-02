@@ -1,12 +1,12 @@
 import { COOKING_RANKS } from "@/drizzle/constants";
 import type { Item } from "@/drizzle/schema";
-import { TAG_LABELS } from "@/libs/combat/tagLabels";
+import { humanizeTagNames, TAG_LABELS } from "@/libs/combat/tagLabels";
 import { getStatTypeLabels } from "@/libs/combat/util";
 import { getFarmingLevel } from "@/libs/farming";
 import { calcLevelRequirements } from "@/libs/profile";
 import { calculatePercent } from "@/utils/math";
-import { reduceActivitySeconds } from "@/utils/time";
-import { isActivityTimeReduction } from "@/validators/combat";
+import { formatSecondsToTimeDisplay, reduceActivitySeconds } from "@/utils/time";
+import { getPotencyTagSelection, isActivityTimeReduction } from "@/validators/combat";
 
 /** Cooking levels use the existing Farming experience curve. */
 export const getCookingLevel = getFarmingLevel;
@@ -75,8 +75,23 @@ export const getCookingExperience = (
 /** Human-readable recipe bonus and duration. */
 export const describeMealEffect = (
   meal: Pick<Item, "effects" | "mealDurationSeconds">,
-) =>
-  `${meal.effects
+) => {
+  const [bonus] = meal.effects;
+  if (
+    bonus?.type === "increasepotency" &&
+    bonus.target === "SELF" &&
+    bonus.affectedTag &&
+    !bonus.affectedElements?.length &&
+    meal.effects.length === 1
+  ) {
+    const tags = getPotencyTagSelection(bonus.affectedTag);
+    if (!tags.includes("none") && !tags.includes("all")) {
+      const labels = tags.map((tag) => `“${humanizeTagNames(tag)}”`).join(", ");
+      const power = `+${bonus.power}${bonus.calculation === "percentage" ? "%" : ""}`;
+      return `${power} power to ${labels} effects on your jutsu for ${formatSecondsToTimeDisplay(meal.mealDurationSeconds)}`;
+    }
+  }
+  return `${meal.effects
     .map((effect) => {
       if (effect.type === "increaseregeneration")
         return `Regeneration +${effect.power}${effect.calculation === "percentage" ? "%" : ""}`;
@@ -89,3 +104,4 @@ export const describeMealEffect = (
       return effect.description;
     })
     .join(" · ")} for ${meal.mealDurationSeconds}s`;
+};

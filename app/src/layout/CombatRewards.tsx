@@ -9,6 +9,7 @@ import {
 } from "@/libs/combat/constants";
 import type { CombatResult, DroppedItem } from "@/libs/combat/types";
 import { getHuntingRank } from "@/libs/hunting";
+import { harvestDetail } from "@/libs/hunting/quarry";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
 import { capitalizeFirstLetter, formatAmount, formatQuantity } from "@/utils/string";
@@ -19,13 +20,11 @@ export function CombatRewards({
   result,
   isOutlaw,
   showPvpEnergy,
-  isQuest,
   countsForPvpKillQuests = true,
 }: {
   result: CombatResult;
   isOutlaw: boolean;
   showPvpEnergy: boolean;
-  isQuest: boolean;
   /** False when this battle type does not advance `pvp_kills` quest objectives. */
   countsForPvpKillQuests?: boolean;
 }) {
@@ -76,8 +75,7 @@ export function CombatRewards({
     result.seichiSilver > 0 ||
     result.bountiesClaimed.length ||
     droppedItems.length ||
-    showPvpEnergy ||
-    isQuest
+    showPvpEnergy
   );
   // Hunting already has its own receipt summary; retain any additional combat rewards.
   if (result.hunting && !hasRewards) return null;
@@ -149,11 +147,6 @@ export function CombatRewards({
         title="Looted"
         items={droppedItems.map((drop) => ({ ...drop, quantity: 1 }))}
       />
-      {isQuest && (
-        <p className="text-muted-foreground text-sm sm:col-span-2">
-          Quest Energy is restored when you claim the completed quest's rewards.
-        </p>
-      )}
       {!hasRewards && <p>No battle rewards.</p>}
     </RewardSummary>
   );
@@ -163,45 +156,69 @@ export function CombatRewards({
  * What the battle's end changed beyond its rewards (quest progress, worn equipment,
  * shrines changing hands), read on the result screen once the fight has played out.
  */
-export function CombatNotices({ notices }: { notices: string[] }) {
+export function CombatNotices({
+  notices,
+  compactQuest,
+}: {
+  notices: string[];
+  compactQuest?: boolean;
+}) {
+  // Multiple opponents can report the same objective outcome in one battle.
+  const messages = [...new Set(notices)];
   const groups = NOTICE_GROUPS.map((group) => ({
     ...group,
-    notices: notices.filter((notice) => getNoticeKind(notice) === group.kind),
+    notices: messages.filter((notice) => getNoticeKind(notice) === group.kind),
   })).filter((group) => group.notices.length > 0);
-  return groups.map((group) => (
-    <section
-      key={group.kind}
-      className="min-w-0 space-y-2 rounded border bg-muted/30 p-3 text-left"
-      aria-label={group.title}
-    >
-      <h3 className="break-words font-semibold">{group.title}</h3>
-      {group.notices.map((notice) => (
-        <p
-          key={notice}
-          data-reading-text
-          className={cn(
-            "break-words",
-            notice.includes(ITEM_BROKEN_NOTICE) && "text-red-700 dark:text-red-400",
-            (notice.includes(ITEM_DURABILITY_NOTICE) ||
-              notice.includes(ITEM_DURABILITY_CRITICAL_NOTICE)) &&
-              "text-amber-700 dark:text-amber-400",
-          )}
+  return groups.map((group) => {
+    const compact = compactQuest && group.kind === "quest";
+    const Section = compact ? "details" : "section";
+    const Heading = compact ? "summary" : "h3";
+    return (
+      <Section
+        key={group.kind}
+        className="min-w-0 space-y-2 rounded border bg-muted/30 p-3 text-left"
+        aria-label={group.title}
+      >
+        <Heading
+          className={cn("font-semibold break-words", compact && "cursor-pointer")}
         >
-          {parseHtml(notice)}
-        </p>
-      ))}
-    </section>
-  ));
+          {group.title}
+        </Heading>
+        {group.notices.map((notice) => (
+          <p
+            key={notice}
+            data-reading-text
+            className={cn(
+              "break-words",
+              notice.includes(ITEM_BROKEN_NOTICE) && "text-red-700 dark:text-red-400",
+              (notice.includes(ITEM_DURABILITY_NOTICE) ||
+                notice.includes(ITEM_DURABILITY_CRITICAL_NOTICE)) &&
+                "text-amber-700 dark:text-amber-400",
+            )}
+          >
+            {parseHtml(notice)}
+          </p>
+        ))}
+      </Section>
+    );
+  });
 }
 
 /** Reuse the combat summary for persisted hunting receipts, including failed encounters. */
 export function HuntingRewards({
   receipt,
   materialArt,
+  inBattleResult = false,
 }: {
   receipt: HuntingReceipt;
   materialArt?: Record<string, DroppedItem["art"]>;
+  inBattleResult?: boolean;
 }) {
+  const rank = getHuntingRank(receipt.totalExperience);
+  const harvest = receipt.outcome === "Won" && harvestDetail(receipt.materials);
+  const promoted =
+    inBattleResult &&
+    rank !== getHuntingRank(receipt.totalExperience - receipt.experience);
   return (
     <RewardSummary
       title={`${receipt.outcome === "Won" ? "Victory Settled" : receipt.outcome} · ${receipt.contractName}`}
@@ -209,6 +226,7 @@ export function HuntingRewards({
     >
       {receipt.outcome === "Won" ? (
         <>
+          {harvest && <p className="italic sm:col-span-2">{harvest}</p>}
           <ReceivedItems
             title="Materials"
             items={receipt.materials.map((material) => ({
@@ -217,10 +235,17 @@ export function HuntingRewards({
             }))}
           />
           <p>
-            +{receipt.experience.toLocaleString()} hunting experience ·{" "}
-            {getHuntingRank(receipt.totalExperience)}
+            +{receipt.experience.toLocaleString()} hunting experience · {rank}
           </p>
-          <p>{receipt.remaining} successful hunts remaining</p>
+          <p>
+            {receipt.remaining} successful {receipt.remaining === 1 ? "hunt" : "hunts"}{" "}
+            remaining
+          </p>
+          {promoted && (
+            <p className="font-semibold sm:col-span-2">
+              New hunting rank. Check Profile → Achievements.
+            </p>
+          )}
           {receipt.cooldownUntil && (
             <p className="sm:col-span-2">
               Contract cooldown until {new Date(receipt.cooldownUntil).toLocaleString()}

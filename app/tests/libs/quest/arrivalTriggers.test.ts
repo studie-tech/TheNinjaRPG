@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
 import { getArrivalQuestTriggers } from "@/libs/quest";
+import { arrivalProps } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 
 const here = { sector: 4, longitude: 12, latitude: 7 };
@@ -17,17 +18,24 @@ const travel = (id: string, extra: object = {}) => ({
 });
 
 describe("getArrivalQuestTriggers", () => {
-  it("checks the quest when standing on an available objective's tile", () => {
-    const user = trackerUser([trackerQuest("q", [travel("go")])], [], playing);
-    expect(getArrivalQuestTriggers(user, here)).toEqual({
-      shouldCheckQuest: true,
-      dialogQuestIds: [],
-    });
-    expect(getArrivalQuestTriggers(user, elsewhere)).toEqual({
-      shouldCheckQuest: false,
-      dialogQuestIds: [],
-    });
-  });
+  it.each([undefined, ...arrivalProps])(
+    "checks arrival at the objective tile with marker %s",
+    (arrivalProp) => {
+      const user = trackerUser(
+        [trackerQuest("q", [travel("go", { arrivalProp })])],
+        [],
+        playing,
+      );
+      expect(getArrivalQuestTriggers(user, here)).toEqual({
+        shouldCheckQuest: true,
+        dialogQuestIds: [],
+      });
+      expect(getArrivalQuestTriggers(user, elsewhere)).toEqual({
+        shouldCheckQuest: false,
+        dialogQuestIds: [],
+      });
+    },
+  );
 
   it("matches the objective's sector as well as its coordinates", () => {
     const user = trackerUser([trackerQuest("q", [travel("go")])], [], playing);
@@ -71,6 +79,27 @@ describe("getArrivalQuestTriggers", () => {
         elsewhere,
       ).shouldCheckQuest,
     ).toBe(true);
+  });
+
+  it("ignores interrupted field work while still checking ordinary pickups", () => {
+    const collect = travel("ore", { task: "collect_item", collect_time_minutes: 1 });
+    const field = trackerQuest(
+      "field",
+      [{ ...collect, hideLocation: true }],
+      "gathering",
+    );
+    const tracker = {
+      id: field.id,
+      fieldWork: { historyId: "uq-field", startedAt: 1, mapId: "mine", revision: 1 },
+      goals: [{ id: collect.id, done: false }],
+    };
+    const user = trackerUser([field], [tracker], playing);
+    expect(getArrivalQuestTriggers(user, here).shouldCheckQuest).toBe(false);
+    expect(getArrivalQuestTriggers(user, elsewhere).shouldCheckQuest).toBe(false);
+
+    const pickup = trackerQuest("pickup", [collect], "gathering");
+    const both = trackerUser([field, pickup], [tracker], playing);
+    expect(getArrivalQuestTriggers(both, here).shouldCheckQuest).toBe(true);
   });
 
   it("checks a running timed collection away from its tile only", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { MAX_EXPERIENCE_LEVEL, MAX_PLAYER_LEVEL } from "@/drizzle/constants";
 import { getUpcomingQuestBlock, listUpcomingQuests } from "@/libs/quest/availability";
 
 const tower = (overrides: Record<string, unknown> = {}) =>
@@ -23,7 +24,7 @@ const tower = (overrides: Record<string, unknown> = {}) =>
     gatheringRank: null,
     startsAt: null,
     endsAt: null,
-    content: { objectives: [], reward: {}, sceneBackground: "", sceneCharacters: [] },
+    content: { objectives: [], reward: {} },
     ...overrides,
   }) as never;
 
@@ -100,6 +101,28 @@ describe("getUpcomingQuestBlock", () => {
 });
 
 describe("listUpcomingQuests", () => {
+  it("reports the cap used for entry and preserves explicit milestone limits", () => {
+    const rows = listUpcomingQuests(
+      [
+        tower({ id: "open", requiredLevel: 40, maxLevel: MAX_EXPERIENCE_LEVEL }),
+        tower({
+          id: "milestone",
+          requiredLevel: MAX_EXPERIENCE_LEVEL,
+          maxLevel: MAX_EXPERIENCE_LEVEL,
+          content: {
+            reward: { reward_level: MAX_EXPERIENCE_LEVEL + 1 },
+            objectives: [],
+          },
+        }),
+      ],
+      player({ rank: "ELITE JONIN" }),
+    );
+    expect(rows.map((q) => q.maxLevel)).toEqual([
+      MAX_PLAYER_LEVEL,
+      MAX_EXPERIENCE_LEVEL,
+    ]);
+  });
+
   it("keeps only blocked towers, sorted by required level then name", () => {
     const rows = listUpcomingQuests(
       [

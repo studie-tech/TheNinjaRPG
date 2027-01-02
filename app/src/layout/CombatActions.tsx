@@ -331,6 +331,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
   // Render
   return (
     <div
+      data-action-tile={settings.combatMode && !item.highlight ? item.type : undefined}
       className={cn(
         "relative z-0 flex flex-col items-center justify-start rounded-md text-center",
         insufficientAP ? "cursor-not-allowed" : "cursor-pointer",
@@ -343,7 +344,9 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         className={cn(
           "relative w-full",
           props.isGreyed &&
-            (lesson ? "opacity-60 hover:opacity-80" : "opacity-20 hover:opacity-80"),
+            (lesson || (!settings.combatMode && settings.selectedId !== undefined)
+              ? "opacity-60 hover:opacity-80"
+              : "opacity-20 hover:opacity-80"),
         )}
       >
         {item.assetType === "SFX" && item.url ? (
@@ -436,10 +439,13 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
                 lesson ? "opacity-40" : "opacity-90",
               )}
               style={{
-                background: `conic-gradient(#ededed ${cooldownPerc}%, rgba(0, 0, 0, 0.1) 0deg)`,
+                background: `conic-gradient(var(--cooldown-shade, #ededed) ${cooldownPerc}%, rgba(0, 0, 0, 0.1) 0deg)`,
               }}
             ></div>
-            <div className="pointer-events-none absolute right-0 bottom-0 left-0 z-10 flex h-7 w-7 flex-row items-center justify-center rounded-full border-2 border-slate-400 bg-slate-300 font-bold text-base text-black">
+            <div
+              data-cooldown-count
+              className="pointer-events-none absolute right-0 bottom-0 left-0 z-10 flex h-7 w-7 flex-row items-center justify-center rounded-full border-2 border-slate-400 bg-slate-300 text-base font-bold text-black"
+            >
               {remainingCooldown}
             </div>
           </>
@@ -454,19 +460,26 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         {settings.showInfoIcon && (
           <Popover>
             <PopoverTrigger
-              className="absolute bottom-1 left-1 z-10"
+              aria-label={`Details for ${name}`}
+              className="action-details absolute bottom-1 left-1 z-10 rounded-full bg-slate-950/85"
               onClick={(e) => {
                 e.stopPropagation();
               }}
             >
               <HelpCircle className="h-5 w-5 cursor-pointer text-white hover:text-orange-500" />
             </PopoverTrigger>
-            <PopoverContent className="w-[300px] p-2">
+            {/* The lesson dock sits above the board, but below open move details. */}
+            <PopoverContent className="z-[70] w-[300px] p-2">
               {item.type === "jutsu" ||
               item.type === "item" ||
               item.type === "bloodline" ||
               item.type === "basic" ? (
-                <ItemWithEffects item={item as Item | Jutsu | Bloodline} hideImage />
+                <ItemWithEffects
+                  item={item as Item | Jutsu | Bloodline}
+                  combatActionType={item.type === "bloodline" ? undefined : item.type}
+                  hideImage
+                  hideDates
+                />
               ) : (
                 <div className="flex flex-col gap-2 text-sm">
                   <span className="font-semibold">{item.name}</span>
@@ -508,6 +521,13 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
           </div>
         )}
       </div>
+      {settings.combatMode &&
+        settings.battle?.extraState.tutorialGuided &&
+        !settings.showLabels && (
+          <span aria-hidden="true" className="guided-action-name hidden">
+            {name}
+          </span>
+        )}
       {settings.showLabels && (
         // biome-ignore lint/a11y/useKeyWithClickEvents: pointer shortcut for the action control above, which handles keyboard selection
         // biome-ignore lint/a11y/noStaticElementInteractions: a span avoids nesting buttons in catalogs that wrap the tile

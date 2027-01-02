@@ -4,7 +4,7 @@ import {
   GROUND_DETAIL_ART,
   hasWorldWaterDepth,
   resolveWorldDecoration,
-  resolveWorldTerrain,
+  resolveWorldTerrainColors,
 } from "@/libs/rendering/worldArt";
 import { worldAssetSource } from "@/libs/rendering/worldAssetSources";
 import {
@@ -22,20 +22,10 @@ describe("world art skinning", () => {
     const before = structuredClone(grass);
     const art = resolveWorldDecoration(grass);
     expect(art.frame).toBeDefined();
-    expect(art.windAffected).toBe(true);
     expect(art.heightScale).toBeLessThan(0.3);
     expect(grass).toEqual(before);
     const ice = resolveWorldDecoration(DECORATION_ASSETS_BY_KEY.get("ice.floe")!);
     expect(ice.randomRotation).toBe(false);
-    expect(ice.windAffected).toBe(false);
-    expect(
-      resolveWorldDecoration(DECORATION_ASSETS_BY_KEY.get("tree.green.round")!)
-        .windAffected,
-    ).toBe(true);
-    expect(
-      resolveWorldDecoration(DECORATION_ASSETS_BY_KEY.get("cactus.saguaro")!)
-        .windAffected,
-    ).toBe(false);
     expect(ice.heightScale).toBeLessThan(0.5);
     const custom = { ...grass, filepath: "custom-grass.png", renderScale: 1.4 };
     expect(resolveWorldDecoration(custom)).toBe(custom);
@@ -148,22 +138,12 @@ describe("world art skinning", () => {
     ).toBe(false);
   });
 
-  it("preserves custom terrain material and movement contracts", () => {
-    const grass = BUILTIN_TERRAINS_BY_KEY.get("ground")!;
-    const art = resolveWorldTerrain(grass);
-    expect(art.colors).not.toEqual(grass.colors);
-    expect(art.defaultWalkCost).toBe(grass.defaultWalkCost);
-    expect(art.battleBiome).toBe(grass.battleBiome);
-    const custom = {
-      ...grass,
-      colors: ["#123456", "#345678", "#567890"] as [string, string, string],
-    };
-    expect(resolveWorldTerrain(custom)).toBe(custom);
-    const ice = BUILTIN_TERRAINS_BY_KEY.get("ice")!;
-    expect(resolveWorldTerrain(ice).depression).toBe(0);
-    expect(resolveWorldTerrain({ ...ice, colors: custom.colors }).depression).toBe(
-      ice.depression,
-    );
+  it("recolors stock terrain and preserves custom palettes", () => {
+    const colors: [string, string, string] = ["#123456", "#345678", "#567890"];
+    for (const terrain of BUILTIN_TERRAINS_BY_KEY.values()) {
+      expect(resolveWorldTerrainColors(terrain)).not.toEqual(terrain.colors);
+      expect(resolveWorldTerrainColors({ ...terrain, colors })).toBe(colors);
+    }
   });
 
   it("recognizes published structures across CDN aliases and retains custom replacements", () => {

@@ -43,10 +43,9 @@ import { useEffectivePools } from "@/hooks/useEffectivePools";
 import { useGameMenu } from "@/hooks/useGameMenu";
 import { selectVillageAccess, useSectorVillage } from "@/hooks/useSectorVillage";
 import AvatarImage from "@/layout/Avatar";
-import Countdown from "@/layout/Countdown";
+import Countdown, { setClockText } from "@/layout/Countdown";
 import { FighterEffects } from "@/layout/FighterEffects";
 import Image from "@/layout/Image";
-import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
 import { SleepToggle } from "@/layout/SleepStatus";
@@ -62,6 +61,7 @@ import { calcCovertTrainingFinishAt } from "@/libs/stealth";
 import { regenerationBuffs } from "@/libs/titles";
 import { masteryTrainingEndsAt } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
+import { useBuildingLink } from "@/screens/travel/TravelNavigationContext";
 import { formatClockTime, getGameTime } from "@/utils/time";
 import {
   combatPresentedBattleAtom,
@@ -128,28 +128,42 @@ const MenuBoxProfile: React.FC<MenuBoxProfileProps> = ({ presentation = "full" }
           </>
         )}
       </div>
-      <hr className="my-2" />
-      <div className="flex justify-center px-2 pt-2 align-center" data-profile-social>
-        {SOCIAL_LINKS.map((social) => {
-          return (
-            <a
-              target="_blank"
-              href={social.url}
-              key={social.url}
-              title={social.alt}
-              className="hover:opacity-80"
-              rel="noopener"
-            >
-              <Image src={social.image} width={64} height={64} alt={social.alt}></Image>
-            </a>
-          );
-        })}
-      </div>
+      {!isSupplemental && (
+        <>
+          <hr className="my-2" />
+          <ProfileSocialLinks />
+        </>
+      )}
     </>
   );
 };
 
 export default MenuBoxProfile;
+
+/** Community channels shared by the profile sidebar and World Centric shortcuts. */
+export const ProfileSocialLinks = () => (
+  <div className="flex justify-center px-2 pt-2" data-profile-social>
+    {SOCIAL_LINKS.map((social) => (
+      <a
+        target="_blank"
+        href={social.url}
+        key={social.url}
+        title={social.alt}
+        className="hover:opacity-80"
+        rel="noopener"
+      >
+        <Image src={social.image} width={64} height={64} alt={social.alt} />
+      </a>
+    ))}
+  </div>
+);
+
+/** Pools and effects follow the field. Energy recovery and result healing use live state. */
+const useProfileBattle = () => {
+  const live = useAtomValue(userBattleAtom);
+  const presented = useAtomValue(combatPresentedBattleAtom);
+  return { live, battle: presented && presented.id === live?.id ? presented : live };
+};
 
 /** Health, chakra, stamina and energy, with combat values while the player fights. */
 export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void }> = ({
@@ -157,11 +171,11 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
   onInspect,
 }) => {
   const { data: userData, timeDiff } = useUserDataSelector(selectPools);
-  const battle = useAtomValue(userBattleAtom);
+  const { live, battle } = useProfileBattle();
   const liveResult = useAtomValue(combatResultHealingAtom);
   const usesLiveResultPools =
     liveResult?.status === "current" &&
-    liveResult.battleId === battle?.id &&
+    liveResult.battleId === live?.id &&
     liveResult.userId === userData?.userId &&
     userData.status === "AWAKE" &&
     !userData.battleId;
@@ -205,8 +219,8 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
           onInspect={onInspect}
           tooltip="Energy continues recovering during combat and is credited when you leave."
           combatRegenerationPeriods={
-            userData?.status === "BATTLE" && battle?.id === userData.battleId
-              ? (battle.extraState.energyRegenerationPeriods?.[userData.userId] ?? [])
+            userData?.status === "BATTLE" && live?.id === userData.battleId
+              ? (live.extraState.energyRegenerationPeriods?.[userData.userId] ?? [])
               : undefined
           }
           timedBuffs={poolRegenerationBuffs}
@@ -214,8 +228,8 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
           showText
           lastRegenAt={userData?.regenAt}
           regen={
-            userData?.status === "BATTLE" && battle?.id === userData.battleId
-              ? (battle?.extraState.energyRegeneration?.[userData.userId] ??
+            userData?.status === "BATTLE" && live?.id === userData.battleId
+              ? (live.extraState.energyRegeneration?.[userData.userId] ??
                 userData.regeneration)
               : passiveRegeneration
           }
@@ -233,7 +247,7 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
   );
 };
 
-/** Experience toward the next level, the level-up action or Elite Jonin milestones. */
+/** Experience toward the next level, or Elite Jonin milestones. */
 export const ProfileLevel: React.FC<{
   compact?: boolean;
   onInspect?: () => void;
@@ -267,7 +281,6 @@ export const ProfileLevel: React.FC<{
         {MAX_PLAYER_LEVEL - MAX_EXPERIENCE_LEVEL}
       </Link>
     );
-  if (!compact && userData?.canLevelUp) return <LevelUpBtn />;
   return (
     <>
       {(showProgress || compact) && (
@@ -278,7 +291,7 @@ export const ProfileLevel: React.FC<{
           onInspect={onInspect}
           tooltip={
             userData?.canLevelUp
-              ? "Ready to level up in your player menu"
+              ? "Level earned"
               : userData?.rank === "ELITE JONIN"
                 ? "Elite Jonin milestones are available at the Academy"
                 : "Experience required for next level"
@@ -334,13 +347,10 @@ export const ProfileBracket: React.FC<{ compact?: boolean }> = ({
       <Tooltip>
         <TooltipTrigger asChild>
           {compact ? (
-            <button
-              type="button"
-              aria-label={`PvP bracket: ${userData.bracket}/${MAX_PVP_BRACKET}`}
-            >
+            <button type="button" aria-label={`PvP bracket: ${userData.bracket}`}>
               <Swords aria-hidden />
-              <span data-player-summary-label>Bracket</span>
-              {userData.bracket}/{MAX_PVP_BRACKET}
+              <span data-player-summary-label>PvP bracket</span>
+              {userData.bracket}
             </button>
           ) : (
             <p className="cursor-default">
@@ -424,9 +434,7 @@ const HomeShortcut: React.FC = () => {
 /** Effects active on the player in the current battle. */
 const ProfileBattleEffects: React.FC = () => {
   const { data: userId } = useUserDataSelector(selectUserId);
-  const liveBattle = useAtomValue(userBattleAtom);
-  const presented = useAtomValue(combatPresentedBattleAtom);
-  const battle = presented && presented.id === liveBattle?.id ? presented : liveBattle;
+  const { battle } = useProfileBattle();
   const battleUser = battle?.usersState.find((u) => u.userId === userId);
   if (!battle || !battleUser) return null;
   return (
@@ -442,6 +450,7 @@ export const ProfileMoney: React.FC<{ hasLocation: boolean; compact?: boolean }>
   hasLocation,
   compact = false,
 }) => {
+  const buildingLink = useBuildingLink();
   const { data: money } = useUserDataSelector(selectMoney);
   return (
     <TooltipProvider>
@@ -449,7 +458,7 @@ export const ProfileMoney: React.FC<{ hasLocation: boolean; compact?: boolean }>
         <TooltipTrigger asChild>
           <Link
             aria-label={`Money on hand: ${money?.toLocaleString() ?? "Loading"}`}
-            href={hasLocation ? "/bank" : "/profile"}
+            {...buildingLink(hasLocation ? "/bank" : "/profile")}
             className="w-full hover:text-orange-500"
           >
             <div className="flex flex-row items-center">
@@ -760,7 +769,7 @@ export const ProfileDailyActivities: React.FC<{ compact?: boolean }> = ({
           },
           {
             icon: Swords,
-            name: "PvP",
+            name: "PvP missions",
             done: userData.dailyPvpMissions ?? 0,
             limit: PVP_MISSIONS_PER_DAY,
             tooltip: "Daily PvP missions to complete",
@@ -842,28 +851,31 @@ const SidebarLinkRow: React.FC<{
   tooltip: string;
   label?: string;
   children: React.ReactNode;
-}> = ({ href, tooltip, label = tooltip, children }) => (
-  <TooltipProvider>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Link href={href} aria-label={label} className="w-full hover:text-orange-500">
-          <div className="flex flex-row items-center">{children}</div>
-        </Link>
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
-  </TooltipProvider>
-);
+}> = ({ href, tooltip, label = tooltip, children }) => {
+  const buildingLink = useBuildingLink();
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Link
+            {...buildingLink(href)}
+            aria-label={label}
+            className="w-full hover:text-orange-500"
+          >
+            <div className="flex flex-row items-center">{children}</div>
+          </Link>
+        </TooltipTrigger>
+        <TooltipContent>{tooltip}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+};
 
 /** A live text node keeps UTC clock ticks outside the surrounding React tree. */
 export const GameClock: React.FC = () => {
   const clock = React.useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const update = () => {
-      const label = clock.current,
-        time = getGameTime();
-      if (label && label.textContent !== time) label.textContent = time;
-    };
+    const update = () => setClockText(clock.current, getGameTime());
     update();
     const interval = setInterval(update, 1000);
     return () => clearInterval(interval);

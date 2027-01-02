@@ -28,6 +28,7 @@ import { dataRouter } from "./routers/data";
 import { discordRouter } from "./routers/discord";
 import { farmingRouter } from "./routers/farming";
 import { forumRouter } from "./routers/forum";
+import { gatheringRouter } from "./routers/gathering";
 import { guideRouter } from "./routers/guide";
 import { homeRouter } from "./routers/home";
 import { hospitalRouter } from "./routers/hospital";
@@ -136,6 +137,7 @@ export const appRouter = createTRPCRouter({
   gameAsset: gameAssetRouter,
   guide: guideRouter,
   home: homeRouter,
+  gathering: gatheringRouter,
   hunting: huntingRouter,
   hospital: hospitalRouter,
   item: itemRouter,

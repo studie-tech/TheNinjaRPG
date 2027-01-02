@@ -1,5 +1,7 @@
 "use client";
 
+import { useSetAtom } from "jotai";
+
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import {
@@ -13,20 +15,26 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
   ERRANDS_PER_DAY,
   IMG_BUILDING_MISSIONHALL,
   IMG_MISSION_WAR,
+  type LetterRank,
   MEDICAL_MISSIONS_PER_DAY,
   MISSION_HALL_SOLO_QUEST_TYPES,
   MISSIONS_FULL_REWARD_COUNT,
   MISSIONS_PER_DAY,
   PVP_MISSIONS_PER_DAY,
+  type QuestType,
+  VILLAGE_ENCOUNTER_QUEST_TYPES,
   VILLAGE_SYNDICATE_ID,
   WAR_MISSIONS_PER_DAY,
 } from "@/drizzle/constants";
-import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
+import { useNavigationRouter } from "@/hooks/navigation";
+import { useQuestStartReconciliation } from "@/hooks/useQuestStartCacheUpdate";
+import { useRandomMission } from "@/hooks/useRandomMission";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
@@ -35,9 +43,13 @@ import MissionPicker, {
   MISSION_TILE_CLASSES,
   MISSION_TILE_IMAGE_CLASSES,
 } from "@/layout/MissionPicker";
+import { PageBanner } from "@/layout/PageBanner";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
+import { useVillageMeeting } from "@/layout/VillageMeeting";
 import { actionPrerequisiteUser } from "@/libs/actionReadiness";
 import { acceptsQuickPvp } from "@/libs/quest";
+import { encounterJourney } from "@/libs/quest/encounter";
+import { isVillageAssignment, selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
   filterMissionHallQuests,
   getMissionHallRewardPreview,
@@ -51,9 +63,12 @@ import { availableQuestLetterRanks } from "@/libs/rank";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { capitalizeFirstLetter } from "@/utils/string";
-import { useUserInfo } from "@/utils/UserContext";
+import { briefingAnchor } from "@/validators/encounter";
+import { getTravelHref } from "@/validators/travel";
 
 interface MissionHallProps {
   userData: NonNullable<UserWithRelations>;
@@ -61,8 +76,7 @@ interface MissionHallProps {
 
 /** Start mission and crime runs while reconciling entry costs, discovery lists and announcements. */
 export default function MissionHall({ userData }: MissionHallProps) {
-  const { prepareQuestStartUpdate, updateQuestStart } = useQuestStartCacheUpdate();
-  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const { prepareStart, reconcileStart } = useQuestStartReconciliation();
   const activeContext = `${userData.userId}:${userData.sector}`;
   const activeUserIdRef = useRef(userData.userId);
   activeUserIdRef.current = userData.userId;
@@ -75,10 +89,11 @@ export default function MissionHall({ userData }: MissionHallProps) {
   }>();
   const pendingQuestId = startFlight.pending?.questId ?? null;
   const randomStartRequestRef = useRef(false);
-  const [committedStart, setCommittedStart] = useState<{
-    context: string;
-    questId: string;
-  } | null>(null);
+  const [committedStart, setCommittedStart] = useState<
+    | { context: string; questId: string }
+    | { context: string; type: QuestType; rank: LetterRank }
+    | null
+  >(null);
 
   const currentQuest = userData?.userQuests?.find(
     (q) => MISSION_HALL_SOLO_QUEST_TYPES.includes(q.quest.questType) && !q.endAt,
@@ -86,6 +101,33 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const currentTracker = userData?.questData?.find(
     (q) => q.id === currentQuest?.questId,
   );
+  const tutorial = isTutorialActive(userData);
+  const layout = useActiveLayout();
+  const assignment = useRef<HTMLDivElement>(null);
+  const medicalId =
+    currentQuest?.quest.questType === "medical" ? currentQuest.questId : undefined;
+  const liveAssignment =
+    currentQuest && isVillageAssignment(currentQuest.quest, userData);
+  const journey = liveAssignment
+    ? encounterJourney(currentQuest.quest, currentTracker)
+    : undefined;
+  const atHome = userData.village?.sector === userData.sector;
+  const canMeetOfficer =
+    atHome && !tutorial && userData.status === "AWAKE" && !userData.isOutlaw;
+
+  // The resident who gave a local assignment may live outside a faction member’s home.
+  const atDestination = journey?.destination?.sector === userData.sector;
+  const canMeet =
+    userData.status === "AWAKE" &&
+    (canMeetOfficer ||
+      !!briefingAnchor(currentQuest?.quest.content.encounter, userData.villageId));
+  const canBrief =
+    canMeet && journey?.villageSector === userData.sector && !journey.underway;
+  const onFoot = layout === "sector" && journey?.onFoot && userData.status === "AWAKE";
+  const canResume =
+    onFoot ||
+    (atDestination &&
+      (canMeet || (journey.isFieldBattle && userData.status === "AWAKE")));
 
   const { data: hallData } = api.quests.missionHall.useQuery(
     {
@@ -97,20 +139,14 @@ export default function MissionHall({ userData }: MissionHallProps) {
     { enabled: !!userData },
   );
 
-  const { mutate: startRandom, isPending } = api.quests.startRandom.useMutation({
-    onMutate: () => ({
-      userRevision: prepareUserUpdate(),
-      quests: prepareQuestStartUpdate(),
-    }),
-    onSuccess: async (data, _variables, context) => {
-      showMutationToast(data, { hideSuccess: true });
-      const profileApplied = await updateUser(data, {
-        revision: context?.userRevision,
-      });
-      await updateQuestStart(data, context.quests, profileApplied);
-    },
-  });
-
+  const { mutate: startRandom, isPending } = useRandomMission();
+  const router = useNavigationRouter();
+  const { openMeeting, viewport } = useVillageMeeting(
+    userData.isOutlaw ? "Crimes Board" : "Mission Hall",
+  );
+  const focus = useSetAtom(selectMissionAtom);
+  const meet = (stage: "offer" | "briefing" | "resume") =>
+    openMeeting(currentQuest?.questId, stage);
   const { mutateAsync: startQuest } = api.quests.startQuest.useMutation({
     meta: { handlesTransportError: true },
   });
@@ -124,8 +160,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
       userSector: userData.sector,
     };
     const started = await startFlight.run(request, async () => {
-      const userRevision = prepareUserUpdate();
-      const questSnapshot = prepareQuestStartUpdate();
+      const snapshot = prepareStart();
       try {
         const data = await startQuest({
           questId: request.questId,
@@ -142,11 +177,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
         // The server has committed a mutually-exclusive mission. Suppress every stale start action
         // before cache work; failed invalidation must not expose another start on old hall data.
         setCommittedStart({ context: request.context, questId: request.questId });
-        void Promise.allSettled([
-          updateUser(data, { revision: userRevision }).then((profileApplied) =>
-            updateQuestStart(data, questSnapshot, profileApplied),
-          ),
-        ]);
+        void Promise.allSettled([reconcileStart(data, snapshot)]);
         return true;
       } catch (error) {
         if (activeContextRef.current === request.context) {
@@ -154,6 +185,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
             error,
             "Could not start this quest. Check your connection and try again.",
           );
+          await reconcileStart(undefined, snapshot);
         }
         return false;
       }
@@ -177,22 +209,44 @@ export default function MissionHall({ userData }: MissionHallProps) {
   const availableWarMissions = warMissions.filter((q) =>
     availableUserRanks.includes(q.questRank),
   );
+  // A random draw only identifies its type and rank. The settled profile supplies the actual
+  // assignment, including when a start required a refresh instead of a profile patch.
   const committedStartIsReflected =
     !!committedStart &&
-    userData.userQuests?.some(
-      (entry) =>
-        entry.questId === committedStart.questId &&
-        !entry.endAt &&
-        committedStart.context === activeContext,
-    );
+    committedStart.context === activeContext &&
+    ("questId" in committedStart
+      ? userData.userQuests?.some(
+          (entry) => entry.questId === committedStart.questId && !entry.endAt,
+        )
+      : currentQuest?.quest.questType === committedStart.type &&
+        currentQuest.quest.questRank === committedStart.rank);
   useEffect(() => {
     if (
       committedStart &&
       (committedStart.context !== activeContext || committedStartIsReflected)
     ) {
       setCommittedStart((current) => (current === committedStart ? null : current));
+      if (committedStartIsReflected && canBrief && liveAssignment) meet("briefing");
+      // A scrolled picker can leave the new medical card's heading above the viewport.
+      if (
+        committedStartIsReflected &&
+        layout === "default" &&
+        "questId" in committedStart &&
+        committedStart.questId === medicalId &&
+        assignment.current &&
+        assignment.current.getBoundingClientRect().top < 0
+      )
+        assignment.current.scrollIntoView({ block: "start", behavior: "instant" });
     }
-  }, [activeContext, committedStart, committedStartIsReflected]);
+  }, [
+    activeContext,
+    committedStart,
+    committedStartIsReflected,
+    canBrief,
+    liveAssignment,
+    layout,
+    medicalId,
+  ]);
   const hasUnrefreshedCommittedStart =
     !!committedStart &&
     committedStart.context === activeContext &&
@@ -212,19 +266,14 @@ export default function MissionHall({ userData }: MissionHallProps) {
 
   return (
     <>
+      {!tutorial && viewport}
       {!currentQuest && (
         <>
-          <Image
-            alt="welcome"
-            src={IMG_BUILDING_MISSIONHALL}
-            width={512}
-            height={195}
-            className="w-full"
-            priority={true}
-          />
+          <PageBanner src={IMG_BUILDING_MISSIONHALL} alt="welcome" />
           <p className="p-3 text-center font-bold">
-            Missions are special assignments that advance the game&apos;s narrative.
-            They can only be started here at the Mission Hall.
+            {userData.isOutlaw
+              ? "Pick an errand or a crime from the board. Finish one assignment before taking another."
+              : "Missions are special assignments that advance the game's narrative. They can only be started here at the Mission Hall."}
           </p>
           <ul
             aria-label="Daily limits"
@@ -264,8 +313,41 @@ export default function MissionHall({ userData }: MissionHallProps) {
         </div>
       )}
       {currentQuest && currentTracker && (
-        <div className="p-3">
-          <LogbookEntry userQuest={currentQuest} tracker={currentTracker} showScene />
+        <div className="p-3" ref={assignment}>
+          {liveAssignment && (
+            <button
+              type="button"
+              className="mb-2 w-full rounded-lg border border-amber-300/50 bg-slate-900 p-3 font-bold text-amber-100 hover:bg-slate-800"
+              onClick={() => {
+                if (canBrief) {
+                  meet("briefing");
+                } else if (canResume) {
+                  meet("resume");
+                } else {
+                  focus(currentQuest.questId);
+                  void router.push(
+                    getTravelHref(
+                      journey?.destination ?? { sector: userData.village?.sector },
+                    ),
+                  );
+                }
+              }}
+            >
+              {canBrief || atDestination || onFoot
+                ? "Continue"
+                : journey?.hasFieldBattles && journey.destination?.sector !== undefined
+                  ? `Travel to sector ${journey.destination.sector} to continue`
+                  : userData.isOutlaw
+                    ? "Travel to continue"
+                    : "Travel home to continue"}{" "}
+              {currentQuest.quest.name}
+            </button>
+          )}
+          <LogbookEntry
+            userQuest={currentQuest}
+            tracker={currentTracker}
+            showNarrative={!liveAssignment}
+          />
         </div>
       )}
       {currentWarQuest && currentWarTracker && (
@@ -273,7 +355,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
           <LogbookEntry
             userQuest={currentWarQuest}
             tracker={currentWarTracker}
-            showScene
+            showNarrative
           />
         </div>
       )}
@@ -407,13 +489,22 @@ export default function MissionHall({ userData }: MissionHallProps) {
                 isReducedMissionReward(userData.dailyMissions, {
                   phase: "pre-start",
                 });
-              const assignment = isErrand ? "errand" : "mission";
+              const assignment = isErrand ? "errand" : classifier;
+              const action = userData.isOutlaw
+                ? capitalizeFirstLetter(assignment)
+                : "Mission";
               return (
                 <Fragment key={setting.name}>
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
                       <button
                         type="button"
+                        onClick={(event) => {
+                          if (isErrand && !capped && canMeetOfficer) {
+                            event.preventDefault();
+                            meet("offer");
+                          }
+                        }}
                         // Lessons point at a tile by its kind and rank, such as an errand.
                         id={
                           isErrand
@@ -460,7 +551,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                       <AlertDialogHeader>
-                        <AlertDialogTitle>Accept Random Mission</AlertDialogTitle>
+                        <AlertDialogTitle>Accept Random {action}</AlertDialogTitle>
                         <AlertDialogDescription>
                           {capped ? (
                             `You have reached your daily ${assignment} limit of ${quota?.limit} ${assignment}s. Please try again tomorrow.`
@@ -468,7 +559,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                             <>
                               Are you sure you want to accept a random{" "}
                               {`${setting.rank}-rank ${setting.type}`}? You can only
-                              have one active {classifier} at a time.
+                              have one active assignment at a time.
                               {rewardPreview && (
                                 <>
                                   <br />
@@ -526,6 +617,22 @@ export default function MissionHall({ userData }: MissionHallProps) {
                                   supportsAnnouncements: true,
                                 },
                                 {
+                                  onSuccess: (result) => {
+                                    if (
+                                      result.success &&
+                                      VILLAGE_ENCOUNTER_QUEST_TYPES.includes(
+                                        setting.type,
+                                      ) &&
+                                      !tutorial &&
+                                      activeContextRef.current === activeContext
+                                    ) {
+                                      setCommittedStart({
+                                        context: activeContext,
+                                        type: setting.type,
+                                        rank: setting.rank,
+                                      });
+                                    }
+                                  },
                                   onSettled: () => {
                                     randomStartRequestRef.current = false;
                                   },
@@ -533,7 +640,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
                               );
                             }}
                           >
-                            Accept Mission
+                            Accept {action}
                           </AlertDialogAction>
                         )}
                       </AlertDialogFooter>

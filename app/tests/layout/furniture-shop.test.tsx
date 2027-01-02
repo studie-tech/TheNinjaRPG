@@ -32,12 +32,17 @@ import {
 } from "../setup/browserGlobals";
 import { stubDialog } from "../setup/dialog";
 import { actualContentBox } from "../setup/preload";
+import { trackerQuest, trackerUser } from "../setup/quest";
 import { mockUserContextValue } from "../setup/userContext";
 
 const actualModal = Modal.default;
 
 type Purchase = { itemId: string; stack: number; villageId?: string | null };
-type PurchaseResult = { success: boolean; message: string };
+type PurchaseResult = {
+  success: boolean;
+  message: string;
+  userPatch?: { items: { equipped: string }[] };
+};
 type PurchaseOptions = {
   onMutate: (input: Purchase) => unknown;
   onSuccess: (result: PurchaseResult, input: Purchase, snapshot: unknown) => void;
@@ -63,7 +68,8 @@ let tutorialItem: typeof furniture | undefined;
 const tutorialItemQuery = vi.fn(() => ({ data: tutorialItem }));
 const homeInvalidation = vi.fn(async () => undefined);
 const invalidate = vi.fn(async () => undefined);
-const updateUser = vi.fn(async () => undefined);
+const updateUser = vi.fn(async () => true);
+const refreshUser = vi.fn(async () => true);
 const setItemType = vi.fn();
 const catalogQuery = vi.fn(() => ({
   data: {
@@ -113,7 +119,10 @@ const user = {
   village: { structures: [] },
 } as unknown as NonNullable<UserWithRelations>;
 
+const getProfile = vi.fn(() => ({ userData: user }));
+
 beforeEach(() => {
+  getProfile.mockReturnValue({ userData: user });
   vi.clearAllMocks();
   vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(false);
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
@@ -125,6 +134,7 @@ beforeEach(() => {
   tutorialItem = undefined;
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
+      profile: { getUser: { getData: getProfile } },
       item: {
         getUserItems: { invalidate },
         getPurchaseAllowance: { invalidate },
@@ -157,6 +167,7 @@ beforeEach(() => {
   mockUserContextValue({
     prepareUserUpdate: vi.fn(),
     updateUser,
+    refreshUser,
   } as never);
   vi.spyOn(routing, "useAwake").mockReturnValue(true);
   vi.spyOn(routing, "usePublicPathname").mockReturnValue("/home");
@@ -300,6 +311,47 @@ describe("furniture catalog integration", () => {
       fireEvent.click(view.getByRole("button", { name: "Item Shop" }));
       expect(nextClose).toHaveBeenCalledTimes(1);
       expect(push).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["HAND_1", true, 1],
+    ["HAND_1", false, 0],
+    ["THROWN", true, 0],
+    ["NONE", true, 0],
+    [null, true, 0],
+  ] as const)(
+    "reconciles an automatic %s purchase only for an active equipment check (%s)",
+    async (equipped, active, reads) => {
+      const quest = trackerQuest(
+        "gear",
+        [{ id: "gear", task: "equip_item", value: 1 }],
+        "starter",
+        { consecutiveObjectives: true },
+      );
+      const profile = trackerUser(active ? [quest] : []);
+      const shopper = {
+        ...user,
+        userQuests: profile.userQuests,
+        questData: [{ id: "gear", goals: [] }],
+      };
+      purchaseResult = {
+        success: true,
+        message: "Purchased",
+        userPatch: { items: equipped ? [{ equipped }] : [] },
+      };
+      const view = renderShop(<Shop userData={user} defaultType="WEAPON" />);
+      // The quest may have started since the shop opened.
+      getProfile.mockReturnValue({
+        userData: shopper as unknown as NonNullable<UserWithRelations>,
+      });
+      fireEvent.click(view.getByRole("button", { name: /Sword/ }));
+      await act(async () =>
+        fireEvent.click(view.getByRole("button", { name: "Buy for 100 ryo" })),
+      );
+      expect(getProfile).toHaveBeenCalledTimes(equipped === "HAND_1" ? 1 : 0);
+      expect(refreshUser).toHaveBeenCalledTimes(reads);
+      expect(updateUser).toHaveBeenCalledTimes(1);
     },
   );
 

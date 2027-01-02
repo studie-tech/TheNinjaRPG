@@ -1,9 +1,14 @@
 import { platform } from "@/libs/native";
-import { safeLocalStorageGetItem } from "@/utils/storage";
+import {
+  safeLocalStorageGetItem,
+  safeSessionStorageGetItem,
+  safeSessionStorageSetItem,
+} from "@/utils/storage";
 
 type AudioPreference = "musicOn" | "sfxOn" | "buttonSfxOn";
 
-// Local playback choices last only until a full page reload, keeping each dev visit quiet.
+// A new dev tab starts quiet. Remember explicit game sound choices across reloads.
+const localSfxKey = "dev:gameSfxOn";
 const localPreferences: Partial<Record<AudioPreference, boolean>> = {};
 
 export const isLocalAudioSession = (): boolean =>
@@ -11,12 +16,17 @@ export const isLocalAudioSession = (): boolean =>
   platform() === "web" &&
   ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
-/** Resolve playback without letting account or persisted preferences unmute localhost. */
+/** Resolve playback without letting account or localStorage preferences unmute localhost. */
 export const getAudioPreference = (
   key: AudioPreference,
   accountPreference?: boolean,
 ): boolean => {
-  if (isLocalAudioSession()) return localPreferences[key] ?? false;
+  if (isLocalAudioSession()) {
+    return (
+      localPreferences[key] ??
+      (key === "sfxOn" && safeSessionStorageGetItem(localSfxKey) === "true")
+    );
+  }
   return accountPreference ?? safeLocalStorageGetItem(key) !== "false";
 };
 
@@ -27,5 +37,6 @@ export const setLocalAudioPreference = (
 ): boolean => {
   if (!isLocalAudioSession()) return false;
   localPreferences[key] = enabled;
+  if (key === "sfxOn") safeSessionStorageSetItem(localSfxKey, String(enabled));
   return true;
 };

@@ -44,22 +44,24 @@ const FarmCanvasInner = ({
   current.current.showDayNightMapOverlays = showDayNightMapOverlays;
   current.current.onPlotClick = onPlotClick;
   current.current.onFieldClick = onFieldClick;
-  const { scene, error, isReady } = useGameScene(
+  const { scene, error } = useGameScene(
     "farm",
     mountRef,
     async (mount, signal, onError) => {
+      const state = current.current.state;
       const instance = await createFarmScene({
         mount,
         signal,
         onError,
-        initialState: current.current.state,
+        initialState: state,
         getTimeDiff: () => current.current.timeDiff,
         showDayNight: () => current.current.showDayNightMapOverlays,
         onPlotClick: (slot) => current.current.onPlotClick(slot),
         onFieldClick: () => current.current.onFieldClick?.(),
       });
       // Server state can arrive while the renderer and artwork are loading.
-      if (!signal.aborted) instance.updateState(current.current.state);
+      if (!signal.aborted && current.current.state !== state)
+        instance.updateState(current.current.state);
       return instance;
     },
   );
@@ -76,12 +78,12 @@ const FarmCanvasInner = ({
   }));
   useEffect(() => {
     scene.current?.refresh();
-  }, [scene, isReady, timeDiff, showDayNightMapOverlays]);
+  }, [scene, timeDiff, showDayNightMapOverlays]);
   if (error) return <WebGlError />;
   return (
     <div
       ref={mountRef}
-      className="w-full rounded-lg border bg-emerald-900/40"
+      className="relative w-full overflow-hidden rounded-lg border bg-emerald-900/40"
       style={{ minHeight: FARM_CANVAS_MIN_HEIGHT }}
     />
   );

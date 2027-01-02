@@ -1,6 +1,10 @@
 import type { Grid } from "honeycomb-grid";
 import { type CombatBiome, IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
+import {
+  resolveSpriteAppearance,
+  withSpriteEquipment,
+} from "@/libs/characterSprites/appearance";
 import { projectileTravelMs } from "@/libs/combat/projectiles";
 import { getTargetTiles } from "@/libs/combat/targeting";
 import type {
@@ -25,12 +29,12 @@ import {
   sceneSoundIds,
 } from "@/libs/contentReview/battlefield";
 import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
+import { createMapAnchors } from "@/libs/mapAnchors";
 import { combatEffectRenditions } from "@/libs/rendering/combatEffectAssets";
-import {
-  type CombatSceneSnapshot,
-  createCombatScene,
-} from "@/libs/rendering/scenes/combat";
+import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { isBunnyCdnUrl, textureImageUrl, transformImageUrl } from "@/utils/image";
 import { VisualTag } from "@/validators/combat";
@@ -84,12 +88,13 @@ export const createBattlefieldPreview = async (
     : TILES;
   const targetAnchor = placements.target;
   const battle = previewBattle(id, options.background, [
-    fighter(casterId, "Caster", placements.caster, null),
+    fighter(casterId, "Caster", placements.caster, null, "left", content.equipment),
     fighter(
       targetId,
       "Target",
       placements.target,
       content.targetAvatar ? textureSource(content.targetAvatar) : null,
+      "right",
     ),
   ]);
   if (targeting) {
@@ -196,6 +201,16 @@ export const createBattlefieldPreview = async (
   const endAt = travelMs + appearMs + (options.holdMs ?? 1800),
     restartAt = endAt + disappearMs + REST_MS;
   const controller = new AbortController();
+  const anchors = createMapAnchors();
+  const framedTiles = hasCoordinates
+    ? grid.toArray()
+    : Object.values(placements).flatMap((point) => grid.getHex(point) ?? []);
+  for (const tile of framedTiles)
+    anchors.follow(
+      `${tile.col},${tile.row}`,
+      { kind: "tile", sector: 0, x: tile.col, y: tile.row },
+      () => {},
+    );
   const abort = () => controller.abort();
   options.signal?.addEventListener("abort", abort, { once: true });
   if (options.signal?.aborted) controller.abort();
@@ -209,7 +224,7 @@ export const createBattlefieldPreview = async (
     revision = 0,
     replayOnPlay = false;
   let selectedTiles: TerrainHex[] | undefined;
-  let field: Awaited<ReturnType<typeof createCombatScene>> | null = null;
+  let field: Awaited<ReturnType<typeof createWorldCombatScene>> | null = null;
   const arrive = () => {
     arrived = true;
     revision++;
@@ -247,6 +262,8 @@ export const createBattlefieldPreview = async (
           tile,
           effect,
           casterId,
+          "appear",
+          content.actionId,
         ),
         projectileOnly: true,
       })),
@@ -290,10 +307,11 @@ export const createBattlefieldPreview = async (
     if (!options.playbackClock && ended && clockMs >= restartAt) begin();
     return clockMs;
   };
+  const actions: CombatSceneSnapshot["actions"] = [];
   const getSnapshot = (): CombatSceneSnapshot => ({
     battle,
     userId: casterId,
-    actions: [],
+    actions,
     timeDiff: 0,
     assets,
     requestedIds,
@@ -314,7 +332,8 @@ export const createBattlefieldPreview = async (
   const volume = savedSfxVolume();
   begin();
   try {
-    field = await createCombatScene({
+    field = await createWorldCombatScene({
+      sources: options.sources,
       mount: document.createElement("div"),
       signal: controller.signal,
       onError: (error) => {
@@ -330,7 +349,6 @@ export const createBattlefieldPreview = async (
       getSnapshot,
       onTap: () => {},
       onHover: () => {},
-      onZoom: () => {},
       play: (url, volume) => {
         if (live && sound) void (options.onSound ?? playPreloadedAudio)(url, volume);
       },
@@ -339,6 +357,7 @@ export const createBattlefieldPreview = async (
       seed: "battlefield-preview",
       showInitialAppearance: true,
       staticActors: true,
+      anchors,
       focus:
         (options.zoom ?? 1) === 1
           ? { x: width / 2, y: height / 2 }
@@ -481,12 +500,30 @@ export const createBattlefieldPreview = async (
             ? [{ at: endAt + disappearMs * 0.5, label: "disappearing" }]
             : []),
         ];
-        const area = {
-          left: focus.left / width,
-          right: focus.right / width,
-          top: 1 - focus.top / height,
-          bottom: 1 - focus.bottom / height,
-        };
+        // Crop the projected physical scene, including standing figures, rather than its logical grid.
+        const projected = [...anchors.wanted().keys()].flatMap(
+          (id) => anchors.pointOf(id) ?? [],
+        );
+        const area = { left: 1, right: 0, top: 1, bottom: 0 };
+        for (const p of projected) {
+          const xs = [p.x, ...(p.polygon?.map((q) => q.x) ?? [])];
+          const ys = [p.foot, ...(p.polygon?.map((q) => q.y) ?? [])];
+          area.left = Math.min(
+            area.left,
+            Math.max(0, (Math.min(...xs) - p.tile * 0.6) / p.width),
+          );
+          area.right = Math.max(
+            area.right,
+            Math.min(1, (Math.max(...xs) + p.tile * 0.6) / p.width),
+          );
+          area.top = Math.min(area.top, Math.max(0, (p.top - p.tile * 0.6) / p.height));
+          area.bottom = Math.max(
+            area.bottom,
+            Math.min(1, (Math.max(...ys) + p.tile * 0.8) / p.height),
+          );
+        }
+        if (!projected.length)
+          Object.assign(area, { left: 0, right: 1, top: 0, bottom: 1 });
         const frames: SheetFrame[] = [];
         for (const point of points) {
           await renderAt(point.at);
@@ -527,6 +564,7 @@ export const previewHexWidth = (viewport: BattlefieldViewport) =>
 export const captureBattlefieldSheets = async (
   input: BattlefieldSheetsInput,
   loadAssets: (ids: string[]) => Promise<GameAsset[]>,
+  sources?: CharacterModelSources,
 ) => {
   const scenes = input.requests.map((request) =>
     request.variants.map((variant) =>
@@ -549,6 +587,7 @@ export const captureBattlefieldSheets = async (
       const frames: SheetFrame[] = [];
       for (const viewport of ["desktop", "phone"] as const) {
         const preview = await createBattlefieldPreview({
+          sources,
           scene,
           assets,
           viewport,
@@ -648,11 +687,21 @@ const fighter = (
   username: string,
   tile: { col: number; row: number },
   aiAvatar: string | null,
+  direction: "left" | "right",
+  equipment?: BattlefieldScene["equipment"],
 ) =>
   ({
     userId,
     username,
     avatar: aiAvatar ?? IMG_AVATAR_DEFAULT,
+    direction,
+    ...(!aiAvatar
+      ? {
+          spriteAppearance: equipment
+            ? withSpriteEquipment(resolveSpriteAppearance({}), [equipment])
+            : resolveSpriteAppearance({}),
+        }
+      : {}),
     avatarFacing: "left",
     isAi: !!aiAvatar,
     isOriginal: true,
@@ -678,6 +727,7 @@ const visualEffect = (
   visuals: Partial<Omit<BattlefieldEffect, "placement">>,
   creatorId: string,
   phase: "appear" | "disappear" = "appear",
+  actionId = "battlefield-preview",
 ): GroundEffect => ({
   ...VisualTag.parse({
     type: "visual",
@@ -697,8 +747,8 @@ const visualEffect = (
     appearSfxPrimary: visuals.appearSfxPrimary,
     disappearSfxPrimary: visuals.disappearSfxPrimary,
   }),
-  actionId: "battlefield-preview",
-  soundOrigin: { actionId: "battlefield-preview", createdRound: 0, phase },
+  actionId,
+  soundOrigin: { actionId, createdRound: 0, phase },
   id,
   createdRound: 0,
   creatorId,
@@ -834,6 +884,7 @@ const SHEET = {
 let previewCount = 0;
 
 type BattlefieldPreviewOptions = {
+  sources?: CharacterModelSources;
   signal?: AbortSignal;
   /** Multiple previews can sample one shared clock and restart together. */
   playbackClock?: () => number;

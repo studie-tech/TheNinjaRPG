@@ -26,7 +26,8 @@ export function ProfileSettingsNavigation({
   const settingId = searchParams.get("setting");
   const activeGroup = groups.find((group) => group.id === groupId);
   const activeSetting = activeGroup?.settings.find(
-    (setting) => setting.id === settingId && !setting.dialog,
+    (setting) =>
+      (setting.id === settingId || setting.alias === settingId) && !setting.dialog,
   );
   const query = search.trim().toLowerCase();
   const searchTerms = query.split(/\s+/);
@@ -370,6 +371,8 @@ function SettingsRow({
 /** A discoverable editor whose own component owns saving and eligibility feedback. */
 export type ProfileSetting = {
   id: string;
+  /** Accept a bookmark for a setting that this layout combines with another. */
+  alias?: string;
   title: string;
   description: string;
   keywords?: string;

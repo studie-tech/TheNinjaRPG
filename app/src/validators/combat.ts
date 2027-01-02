@@ -943,7 +943,7 @@ export const AfterburnTag = z.object({
   ...IncludeGeneralsAndElements,
   ...PowerAttributes,
   type: tagType("afterburn"),
-  description: msg("Take a percentage of incoming damage as afterburndamage"),
+  description: msg("Take a percentage of incoming damage as afterburn damage"),
   calculation: z.enum(["static", "percentage"]).prefault("percentage"),
 });
 

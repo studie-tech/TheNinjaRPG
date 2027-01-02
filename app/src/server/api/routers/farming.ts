@@ -16,7 +16,7 @@ import {
   FARM_WATER_EXPERIENCE,
   MAP_WAKE_ISLAND_SECTOR,
 } from "@/drizzle/constants";
-import { type Item, userData, userItem } from "@/drizzle/schema";
+import { type Item, type Quest, userData, userItem } from "@/drizzle/schema";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import { getTotalItemQuantity } from "@/libs/crafting";
@@ -58,6 +58,7 @@ import {
   getNewTrackers,
   type ObjectiveTrackerTaskInput,
 } from "@/libs/quest";
+import { mockAchievementHistoryEntries } from "@/libs/quest/projection";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import {
@@ -110,6 +111,7 @@ import {
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
+import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import {
   claimUserSnapshot,
   refundUserItemQuantityAtomically,
@@ -419,11 +421,12 @@ export const farmingRouter = createTRPCRouter({
     .input(z.object({ plotId: z.string() }))
     .output(farmMutationResponseSchema)
     .mutation(async ({ ctx, input }) => {
-      const [initialUser, userItems, plot, settings] = await Promise.all([
+      const [initialUser, userItems, plot, settings, milestones] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchUserItems(ctx.drizzle, ctx.userId),
         fetchFarmPlotWithItems(ctx.drizzle, ctx.userId, input.plotId),
         fetchAllGameSettings(ctx.drizzle),
+        fetchHarvestMilestones(ctx.drizzle),
       ]);
       const questState = initialUser;
       const readiness = prepareActionReadiness(initialUser, settings);
@@ -457,6 +460,7 @@ export const farmingRouter = createTRPCRouter({
         baseXpGain,
         questState,
         now,
+        milestones,
         readiness,
       );
       if (harvest.outcome === "plotsChanged") {
@@ -845,7 +849,7 @@ export const farmingRouter = createTRPCRouter({
     .output(farmMutationResponseSchema)
     .mutation(async ({ ctx }) => {
       let inventoryRecovered = false;
-      const [initialUser, userItems, plots, settings] = await Promise.all([
+      const [initialUser, userItems, plots, settings, milestones] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchUserItems(ctx.drizzle, ctx.userId, {
           onStaleMergeClaimRecovery: () => {
@@ -854,6 +858,7 @@ export const farmingRouter = createTRPCRouter({
         }),
         fetchFarmPlotsWithItems(ctx.drizzle, ctx.userId),
         fetchAllGameSettings(ctx.drizzle),
+        fetchHarvestMilestones(ctx.drizzle),
       ]);
       const questState = initialUser;
       const readiness = prepareActionReadiness(initialUser, settings);
@@ -900,6 +905,7 @@ export const farmingRouter = createTRPCRouter({
         baseXpGain,
         questState,
         now,
+        milestones,
         readiness,
       );
       if (harvest.outcome === "plotsChanged") {
@@ -1572,6 +1578,12 @@ const fertilizeFarmPlots = async (
   return isFertilized ? ("stackChanged" as const) : ("plotsChanged" as const);
 };
 
+/** Harvest counts are lifetime events, independent of the farm's distinct crop log. */
+const fetchHarvestMilestones = async (client: DrizzleClient) =>
+  (await fetchAchievementCatalogue(client)).filter((quest) =>
+    quest.content.objectives.some((objective) => objective.task === "plants_harvested"),
+  );
+
 /** Claim plots with account eligibility/recovery, then grant produce and its earned progress. */
 const settleFarmHarvest = async (
   client: DrizzleClient,
@@ -1582,6 +1594,7 @@ const settleFarmHarvest = async (
   baseXpGain: number,
   questState: Awaited<ReturnType<typeof fetchQuestTrackerState>>,
   now: Date,
+  milestones: Quest[],
   readiness?: ActionReadiness,
 ) => {
   const { userId } = user;
@@ -1631,6 +1644,7 @@ const settleFarmHarvest = async (
       "plants_harvested",
       plotIds.length,
       () => harvestRecorded.then(() => getFarmCollectionCount(client, userId)),
+      milestones,
     ),
     harvestRecorded,
   ]);
@@ -2499,6 +2513,7 @@ const awardFarmingProgress = async (
   task: FarmingQuestTask,
   increment = 1,
   loadFarmingCollectionCount?: () => Promise<number>,
+  milestones?: Quest[],
 ) => {
   xpGain = getFarmingXpGain(user, xpGain);
   const tracksCollection = !!loadFarmingCollectionCount;
@@ -2509,6 +2524,16 @@ const awardFarmingProgress = async (
     snapshotUser: Awaited<ReturnType<typeof fetchUser>>,
     snapshotQuests: Awaited<ReturnType<typeof fetchQuestTrackerState>>,
   ) => {
+    // A concurrent claim can give a milestone real history. Project only missing
+    // achievements on each attempt so the latest saved progress takes precedence.
+    if (snapshotQuests && milestones?.length) {
+      snapshotQuests.userQuests.push(
+        ...mockAchievementHistoryEntries(milestones, {
+          ...snapshotUser,
+          userQuests: snapshotQuests.userQuests,
+        }),
+      );
+    }
     // Recheck after a lost CAS as well: a collection objective may have become active.
     if (loadFarmingCollectionCount && needsFarmingCollectionCount(snapshotQuests)) {
       collectionCountPromise ??= loadFarmingCollectionCount();

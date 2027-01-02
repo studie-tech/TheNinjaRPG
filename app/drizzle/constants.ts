@@ -102,8 +102,6 @@ export const VOTE_REWARD_REPUTATION = 1;
 export const GameAssetTypes = [
   "STATIC",
   "ANIMATION",
-  "SCENE_BACKGROUND",
-  "SCENE_CHARACTER",
   "SFX",
   "MUSIC",
   "CHARACTER",
@@ -1402,6 +1400,33 @@ export const MISSION_HALL_SOLO_QUEST_TYPES: readonly QuestType[] = [
   "medical",
   "pvp",
 ];
+/** Solo assignments that can stage interactions at named village posts. */
+export const VILLAGE_ENCOUNTER_QUEST_TYPES: readonly QuestType[] = [
+  "starter",
+  "mission",
+  "crime",
+  "errand",
+];
+/** A private reader can follow a solo journey between saved arrival points. */
+export const FIELD_READER_QUEST_TYPES: readonly QuestType[] = [
+  "anbu",
+  "starter",
+  "medical",
+  "event",
+];
+/** A solo, consecutive quest of these types can introduce its letters at home posts. */
+export const LOCAL_GREETING_QUEST_TYPES: readonly QuestType[] = [
+  ...FIELD_READER_QUEST_TYPES,
+  "story",
+];
+/** These quests can offer conversations without changing their normal completion rules. */
+export const POST_DIALOGUE_QUEST_TYPES: readonly QuestType[] = [
+  ...LOCAL_GREETING_QUEST_TYPES,
+  "pvp",
+  "achievement",
+  "tier",
+  "daily",
+];
 /** Daily-capped assignments accepted at the Mission Hall. */
 export const MISSION_HALL_QUEST_TYPES: readonly QuestType[] = [
   ...MISSION_HALL_SOLO_QUEST_TYPES,
@@ -1758,9 +1783,6 @@ export type SentimentType = (typeof Sentiment)[number];
 /** Tutorial assistant portrait (Lemu). */
 export const IMG_URL_ASSISTANT =
   "https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp" as const;
-/** The Bondkeeper elder who speaks for the sanctuary in its lessons. */
-export const IMG_BONDKEEPER_ELDER =
-  "https://ui0arpl8sm.ufs.sh/f/bondkeeper-cdd81aa4abf844a5.webp" as const;
 export const IMG_URL_HANDPOINTER =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvN7gkJxfOewksxBoS1HQCihpL7c42Ky9uUF.webp" as const;
 export const TUTORIAL_JUTSU_ID = "clh4d6pxd0006tb0h4y1yudi5";
@@ -1769,11 +1791,6 @@ export const TUTORIAL_ITEM_ID = "VOditPJ3X2id0yC-F5Kz3";
 export const EXPRESS_TRIALS_SHURIKEN = 3;
 export const TUTORIAL_STARTER_QUEST_ID = "eYDVpL63vPhK3lywMexdv";
 export const TUTORIAL_GENIN_EXAM_QUEST_ID = "9-t1rNWEzXbIfdUfxWrny";
-/** Scene characters that stand for Lemu in quest content; she is drawn as IMG_URL_ASSISTANT. */
-export const LEMU_SCENE_CHARACTER_IDS: readonly string[] = [
-  "UxcxyMdvZoae6zaSMZklT",
-  "alsLzZGTl2s2Tag9zmKVv",
-];
 export const HEAVENLY_SONATA_BLOODLINE_ID = "clh4d6q6s000atb0h0qdqdh1z";
 export const BLUE_BLADE_EYES_BLOODLINE_ID = "clh4d6qo4000itb0hrx8t06wq";
 export const TUTORIAL_ARENA_DUMMY_ID = "ICXb49Z0Jle3GyJ-rosTi";
@@ -1887,6 +1904,9 @@ export const BLACKSTEEL_CHAPTERS = [
 }[];
 export type BlacksteelChapter = (typeof BLACKSTEEL_CHAPTERS)[number];
 export const CHUNIN_EXAM_QUEST_ID = "iB3mdNvAZfBWVhsMEVBBl";
+export const JONIN_EXAM_QUEST_ID = "IRXyHKwTGihW8fJwnNd-b";
+export const JONIN_EXAM_ARCHIVE_ID = "rDN4CT1NoWswUk1zCb8Gq";
+export const SILENT_BLOOM_QUEST_ID = "9NCb8FSTTvJUPq__MqwFa";
 /** Story side quests from Archivist Sora, offered at the Academy after their chapter. */
 export const BLACKSTEEL_LEAD_QUEST_IDS: readonly string[] = BLACKSTEEL_CHAPTERS.flatMap(
   (chapter) => chapter.leadQuestIds,
@@ -2277,6 +2297,7 @@ export const VILLAGE_CHOICE_FULL_RATIO = 1.25;
 export const VILLAGE_CHOICE_FULL_MIN_GAP = 20;
 export const VILLAGE_CHOICE_MIN_OPEN = 2;
 export const VILLAGE_SYNDICATE_ID = "ryBk0qD4EgvPPyav2K4OC";
+export const VILLAGE_WAKE_ISLAND_ID = "1nSqxViGqnXp_xXAPeQMC";
 /** Ranks eligible to enroll and provide a village duty defender. */
 export const VILLAGE_DUTY_RANKS = ["CHUNIN", "JONIN", "ELITE JONIN"] as const;
 /** Minimum rank used by the enrollment UI and in-memory eligibility checks. */
@@ -3360,6 +3381,7 @@ export const RANKED_LOADOUT_MAX_POISON_ITEMS = 1;
 export const RANKED_LOADOUT_MAX_INCREASECOST_ITEMS = 1;
 
 // Game assets
+export const ID_TWIN_KUNAI = "3v9c1SHlD2GLPF2HW1_Sc";
 export const ID_ACADEMY_BARRIER = "academy-training-barrier";
 export const ID_ACADEMY_CINDER_FIELD = "academy-cinder-field";
 export const ID_ANIMATION_SMOKE = "gkYHdSzsHu";
@@ -3372,8 +3394,8 @@ export const ID_SFX_MOVE = "Tze4i8gvgSHNZ-D4ffcAu";
 export const ID_SFX_CLEANSE = "mOSkDnYv4hchkPbhdpTDd";
 export const ID_SFX_CLEAR = "mOSkDnYv4hchkPbhdpTDd";
 /** Library sounds behind a boss form's arrival: its power surging, then bursting out. */
-export const ID_SFX_TRANSFORMATION_SURGE = "kEtVeccUUea888kBAMLiR";
-export const ID_SFX_TRANSFORMATION_BURST = "vJNaizZBpHEKyccPE1wem";
+export const ID_SFX_TRANSFORMATION_SURGE = "boss-transform-surge";
+export const ID_SFX_TRANSFORMATION_BURST = "boss-transform-burst";
 
 // Discord invite link
 export const DISCORD_INVITE_URL = "https://discord.gg/eNtgPdAh7j";
@@ -3480,12 +3502,6 @@ export const FARM_SHOP_ENTRIES: {
   },
 ];
 
-// Farm scene textures. Source copies: assets/farming/*
-export const IMG_FARM_BACKGROUND =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMIve8pJtsO4cexqW2RDgkE3zZbNXSFGitmna";
-export const IMG_FARM_PLOT_SOIL =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0jZR4BgrYldRWJcD6vE10SjNsXHeA9pVMfQi";
-
 // Merchandise artwork
 export const IMG_MERCH_ARTWORK = {
   akasumi: "https://uploadthing.b-cdn.net/f/po9DNoBb_x-y2Ana-4R05.webp",
@@ -3571,18 +3587,6 @@ export const IMG_FRONTPAGE_SCREENSHOT_SECTOR =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrbqP58huJPmdY8zI2ptZXAoEj1c6BMKvrQOx";
 export const IMG_FRONTPAGE_SCREENSHOT_VILLAGE =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYWrHYFOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d";
-
-export const IMG_REGISTRATIN_STEP1 =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeKNAEEyV3OvUJQExAi0bGoIZDF74LqSnHRdp.webp";
-export const IMG_REGISTRATIN_STEP2 =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTOMd6Y5IU29dZYJPoOKSh5vmlqatMub3EigH.webp";
-export const IMG_REGISTRATIN_STEP8 =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8B9jC0rkkp45TvAnoIBa0rtCf1lbyXYjVKQ2.webp";
-export const IMG_REGISTRATIN_STEP9 =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnjHXr3mojJ0EqeDCvBrNmZaXVdY97gSpOWiA.webp";
-
-export const IMG_SCENE_BACKGROUND =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1HAqWl6bo95WClq4K0wxZUmJcvThgdVenO3P.webp";
 
 /** Objective medallions share a consistent silhouette and palette across activity types. */
 export const IMG_BADGE_RESET_QUEST =
@@ -3723,8 +3727,6 @@ export const IMG_RARITY_EPIC =
 export const IMG_RARITY_COMMON =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQP8otBjhzBPya1rwfCIqOTU0cV5xgsMeo3u2.webp";
 
-export const IMG_PROFILE_LEVELUPGUY =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaeS5LnYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk.webp";
 export const IMG_RAMEN_WELCOME =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmd2fWKHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap.webp";
 export const IMG_HOME_KITCHEN =
@@ -3890,23 +3892,10 @@ export const IMG_SECTOR_ATTACK =
   "https://uploadthing.b-cdn.net/f/d6587d1a-c11b-49e3-8e86-74bfb02a80a1-n9ug1k.png";
 export const IMG_SECTOR_ROB =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvNL3jBEmSnXwslYEpV1yOeNL8gMtqhjPdf36.webp";
-export const IMG_SECTOR_USER_MARKER =
-  "https://uploadthing.b-cdn.net/f/cc347416-8bf6-40cf-9184-b4af64e6feae-n771t1.webp";
 export const IMG_SECTOR_USER_SPRITE_MASK =
   "https://uploadthing.b-cdn.net/f/40061bc5-d73c-4265-8eff-4798fd840ae2-x83hc4.webp";
-/** Neutral 64×128 silhouette baked from the character mesh and shared by every player's projected map shadow. */
-export const IMG_CHARACTER_GROUND_SHADOW =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMUzhkarWYxAsuC7ofQn9pM45OD0ERqkdBXJ";
-export const IMG_SECTOR_USERSPRITE_LEFT =
-  "https://uploadthing.b-cdn.net/f/5c812303-70aa-4fc4-982c-6e72eee3c4b6-u7oujn.webp";
-export const IMG_SECTOR_USERSPRITE_RIGHT =
-  "https://uploadthing.b-cdn.net/f/b6c5b6ba-99e0-49e5-b4a2-bf6ba9ca1ebc-dbaxa8.webp";
-export const IMG_SECTOR_VS_ICON =
-  "https://uploadthing.b-cdn.net/f/be789e50-095f-4e50-bffc-fe0fedd8777b-dd7l0q.webp";
 export const IMG_MAP_WAR_ICON =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgipq89cU9cpECTimBdjaqbNn7vQsxGR1wLk4.webp";
-export const IMG_MAP_QUEST_ICON =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRsb4NN0udmODoNtpa0FMcwI4k2Eq7nJhyvjl.webp";
 export const IMG_TRAIN_INTELLIGENCE =
   "https://uploadthing.b-cdn.net/f/815a53ea-23d2-4767-9219-a36ed3d4c619-d73vsv.png";
 export const IMG_TRAIN_WILLPOWER =
@@ -4149,8 +4138,6 @@ export const IMG_ARENA_MODE_TRAINING =
 
 export const IMG_INITIATIVE_D20 =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJE7476GLfKL5D7TAFe29bymSaPCIQ846MdzGg.webp";
-export const IMG_BATTLEFIELD_TOMBSTONE =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVVIq2fF2veAXohUuE59nTQHRJIYjtiG18aF4.webp";
 export const IMG_BATTLEFIELD_STAR =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuGvcEjCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b.webp";
 
@@ -4182,14 +4169,12 @@ export const MUSIC_HEAVENLY_SONATA_THEME =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoak58fbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75";
 export const MUSIC_BLUE_BLADE_THEME =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvdW2M4xfOewksxBoS1HQCihpL7c42Ky9uUF";
-/** Cartoon, Musical, Success, Fanfare (Epidemic Sound a7890bad-75d0-415f-b721-e31c7b87fd6f). */
-export const CONFETTI_SFX_URL =
-  "https://uploadthing.b-cdn.net/f/confetti-success-fanfare-b859237a-db7f-425e-9228-3465d2152e6b.mp3";
-/** Share of the player's sound effect volume the fanfare plays at, so it sits under the game's other sounds. */
-export const CONFETTI_SFX_VOLUME = 0.1;
 /** Xevan's attack notification sound, played for background battle admissions. */
 export const BATTLE_ALERT_SFX_URL =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEETUvSLfKL5D7TAFe29bymSaPCIQ846MdzGg";
+/** Mono audio sprite for sector footsteps, landings and jumps. */
+export const TRAVEL_SFX_URL =
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdqr87EP62PI3ciLaYzgVX8FopBADxSrGmvQl";
 export const BUTTON_CLICK_SFX_URLS = [
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSiIRUn3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDaZRDSzEwoh0WXMnscL279N8ayVQUCbRzS3p",
@@ -4628,7 +4613,7 @@ export const TD_SFX = {
   earth: "XBlRonNjvwAZx1_HFpHdM",
   seal: "epidemic-0f5c3008-dbfa-474c-b766-2342235a0b3c",
   smoke: "epidemic-a5a3d70f-6d32-47b5-9de2-1283c35d29c0",
-  heal: "4iG_WpgEmPGUzHn8z129r",
+  heal: "minigame-heal",
   charge: "epidemic-69cbda71-a90d-45e2-b92c-58e387bdebd2",
   shimmer: "epidemic-239a7e92-b7a1-4c77-823d-d38aa245e3c2",
   clash: "PFY2oXpwIpNwUOx327WCm",
@@ -4772,97 +4757,6 @@ export const SB_ICON_URLS = {
     "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEnYjtvLfKL5D7TAFe29bymSaPCIQ846MdzGg",
 } as const;
 
-/** Camp scenery artwork with its pixel size, which sets each sprite's aspect. */
-export const SB_PROP_ART = {
-  "hut-ground-wide": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmVt36oHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
-    width: 256,
-    height: 156,
-  },
-  "hut-ground-tall": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTNvDnG5IU29dZYJPoOKSh5vmlqatMub3EigH",
-    width: 118,
-    height: 256,
-  },
-  "hut-desert-wide": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn4xbu2mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-    width: 256,
-    height: 127,
-  },
-  "hut-desert-tall": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzm1GDHemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-    width: 131,
-    height: 256,
-  },
-  "hut-snow-wide": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJU2ZZ6FILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
-    width: 256,
-    height: 109,
-  },
-  "hut-snow-tall": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8OG4fwkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-    width: 130,
-    height: 256,
-  },
-  crate: {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOGBEAOUVHevxIThUauQkGJEBY3D2cPqy8f5s",
-    width: 146,
-    height: 160,
-  },
-  "crates-wide": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJg32JbWwcU9cpECTimBdjaqbNn7vQsxGR1wLk",
-    width: 160,
-    height: 66,
-  },
-  "bush-ground": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJq72nJmdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-    width: 160,
-    height: 108,
-  },
-  "bush-snow": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJndIJt0mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-    width: 160,
-    height: 115,
-  },
-  "bush-desert": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtLDnYAUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
-    width: 160,
-    height: 110,
-  },
-  pouch: {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ61C1UvDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
-    width: 160,
-    height: 159,
-  },
-  campfire: {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnBe7egmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-    width: 133,
-    height: 160,
-  },
-  "lantern-post": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbPWJCSAtYUndMi56GkX19q0A4PzyeIloBrEa",
-    width: 63,
-    height: 160,
-  },
-  "hound-stand": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJutr5N1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-    width: 160,
-    height: 121,
-  },
-  "hound-run1": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSbkwrG3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
-    width: 160,
-    height: 121,
-  },
-  "hound-run2": {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYEqgnROMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
-    width: 160,
-    height: 121,
-  },
-} satisfies Record<string, { url: string; width: number; height: number }>;
-/** Silent Blade's camp scenery and pickups, by name. */
-export type SbPropArtName = keyof typeof SB_PROP_ART;
-
 /** Painted backdrop of each tower defense stage, keyed by stage name. */
 export const TD_STAGE_IMAGE_URLS = {
   Dawn: "https://uploadthing.b-cdn.net/f/td-stage-dawn-89331f2390bb603c.webp",
@@ -4905,24 +4799,6 @@ export const CS_STAGE_IMAGE_URLS = {
     "https://uploadthing.b-cdn.net/f/chakra-storm-stage-undercover-7f9753af73cc8d4c.webp",
 } as const;
 
-/** Chakra Storm pickups: chakra crystals by value, onigiri, scrolls and gust talismans. */
-export const CS_PICKUP_URLS = {
-  chakraBlue:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-blue-ad309c241bd97344.webp",
-  chakraGreen:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-green-6ce8168d3c69f62d.webp",
-  chakraPurple:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-purple-1c8e8e0184eb9703.webp",
-  chakraGold:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-gold-05be32171036162b.webp",
-  onigiri:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-onigiri-bc0b59e152370b3a.webp",
-  scroll:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-scroll-f176658f49e1994d.webp",
-  talisman:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-talisman-78b1f8c08f3b5b47.webp",
-} as const;
-
 /** Chakra Storm icons for each jutsu and passive art. */
 export const CS_ICON_URLS = {
   shuriken:
@@ -4956,106 +4832,6 @@ export const CS_ICON_URLS = {
     "https://uploadthing.b-cdn.net/f/chakra-storm-icon-echoSeal-534698170fbf8bf9.webp",
   fortune:
     "https://uploadthing.b-cdn.net/f/chakra-storm-icon-fortune-f04182f09654530d.webp",
-} as const;
-
-/** Shuriken sprite thrown by the hero, shadow clones and kunai turrets. */
-export const TD_SHURIKEN_IMAGE_URL =
-  "https://uploadthing.b-cdn.net/f/4a3100e5-97c6-4e5a-96e2-1c3520838179-gwm3dh.svg";
-
-/** Sentry artwork packed in one strip: a frame per sentry type as [x, y, width, height]. */
-export const TD_SENTRY_ATLAS = {
-  url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoOgZxqbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75",
-  /** What stands on each post; kunai turrets and tag mortars keep only their fixed base. */
-  bodies: {
-    kunai: [2, 2, 116, 80],
-    mortar: [120, 2, 144, 70],
-    rod: [266, 2, 75, 158],
-    frost: [343, 2, 103, 156],
-    sensor: [448, 2, 107, 154],
-  },
-  /**
-   * The aiming tops of kunai turrets and tag mortars. `frames` are the painted headings;
-   * `headings` picks a frame, and whether to mirror it, for each of eight directions
-   * counterclockwise from east; `mount` is where a top's bottom centre sits on its base,
-   * in base-frame pixels.
-   */
-  tops: {
-    kunai: {
-      mount: [57.4, 6],
-      frames: [
-        [2, 162, 99, 81],
-        [103, 162, 99, 89],
-        [204, 162, 80, 89],
-        [286, 162, 103, 91],
-        [391, 162, 104, 83],
-      ],
-      headings: [
-        [2, false],
-        [3, false],
-        [4, false],
-        [3, true],
-        [2, true],
-        [1, false],
-        [0, false],
-        [1, true],
-      ],
-    },
-    mortar: {
-      mount: [72.7, 29.2],
-      frames: [
-        [2, 255, 132, 148],
-        [136, 255, 124, 148],
-        [262, 255, 124, 148],
-        [388, 255, 129, 152],
-        [2, 409, 126, 153],
-      ],
-      headings: [
-        [2, false],
-        [3, false],
-        [4, false],
-        [3, true],
-        [2, true],
-        [1, true],
-        [0, false],
-        [1, false],
-      ],
-    },
-  },
-  /** Kunai turret darts (pointing right) and tag mortar shells. */
-  projectiles: {
-    kunai: [130, 409, 40, 13],
-    bomb: [172, 409, 34, 28],
-  },
-} as const;
-
-/** Sentry effects, one column of square frames each: rod hits, the rod's tip, frost chills. */
-export const TD_SENTRY_EFFECTS = {
-  spark: {
-    image:
-      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMhaeXtrWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
-    frames: 15,
-    speed: 40,
-  },
-  rodTip: {
-    image:
-      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmeW7bJHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
-    frames: 10,
-    speed: 45,
-  },
-  frost: {
-    image:
-      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjBzFKI4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
-    frames: 16,
-    speed: 40,
-  },
-} as const;
-
-/** Ground blast where an explosive tag or a bomber goes off: one column of square frames. */
-export const TD_BLAST_ANIMATION = {
-  image:
-    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1YnVZt6bo95WClq4K0wxZUmJcvThgdVenO3P",
-  frames: 13,
-  speed: 50,
 } as const;
 
 // ============================================
@@ -5098,6 +4874,7 @@ export const OUT_OF_COMBAT_BASE_DAMAGE_INCREASE = 60; // Percentage points added
 export const PARRY_MAX_PERCENTAGE = 100;
 export const DIFFUSE_MAX_PERCENTAGE = 99;
 export const DIFFUSE_DEFAULT_DELAY_ROUNDS = 3;
+export const BASIC_MOVE_AP_COST = 10;
 export const TEMPORAL_AP_DELTA = 10; // AP added or removed by time compression / dilation
 export const ELEMENTAL_SEAL_AP_COST = 60; // AP cost of the elemental jutsu Elemental Seal blocks
 export const OUT_OF_COMBAT_BASE_DAMAGE_REDUCTION = 50; // Percentage points added to pre-battle DR pool

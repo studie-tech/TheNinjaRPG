@@ -214,6 +214,7 @@ it.each([false, true])("switches player view from %p", async (initialView) => {
     getQueryKey(testApi.forum.administration, { query: "", reviewPage: 0 }, "query"),
     getQueryKey(testApi.forum.getThreads, { boardId: "staff" }, "infinite"),
     getQueryKey(testApi.comments.getForumComments, { thread_id: "staff" }, "query"),
+    getQueryKey(testApi.gathering.sources, { sector: 301 }, "query"),
     getQueryKey(testApi.item.getAllNames, undefined, "query"),
     getQueryKey(testApi.item.getItemRelations, { itemId: "item" }, "query"),
     getQueryKey(testApi.jutsu.getJutsuRelations, { jutsuId: "jutsu" }, "query"),

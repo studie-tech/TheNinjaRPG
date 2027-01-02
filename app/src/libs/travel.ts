@@ -5,7 +5,13 @@ import {
 } from "@/drizzle/constants";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { isQuestComplete } from "@/libs/objectives";
+import {
+  type FootingEvent,
+  sameTravelCell,
+  type TravelCell,
+} from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import {
   chebyshevDistance,
@@ -222,6 +228,21 @@ export const SECTOR_PRESENCE_STATUSES = ["AWAKE", "BATTLE"] as const;
 /** Most players one sector arrival read resolves. */
 export const SECTOR_ARRIVAL_BATCH_LIMIT = 50;
 
+/** Keep one batch of the latest stops awaiting a matching tile broadcast or snapshot. */
+export const keepEarlyFooting = (
+  stops: Map<string, FootingEvent>,
+  point: FootingEvent,
+) => {
+  const id = point.userId;
+  if ((stops.get(id)?.at ?? -Infinity) >= point.at) return;
+  stops.delete(id);
+  stops.set(id, point);
+  if (stops.size > SECTOR_ARRIVAL_BATCH_LIMIT) {
+    const oldest = stops.keys().next().value;
+    if (oldest !== undefined) stops.delete(oldest);
+  }
+};
+
 /** How long a viewer gathers a burst of sector arrivals into one read. */
 export const SECTOR_ARRIVAL_BATCH_MS = 250;
 
@@ -233,6 +254,9 @@ export const SECTOR_POLL_MS = 30_000;
 
 /** The sector safety poll after a failed read, so a transient error does not hold stale markers. */
 export const SECTOR_POLL_RETRY_MS = 10_000;
+
+/** Reuse recent sector reads and confirmed movement patches across scene mounts and refocus. */
+export const SECTOR_DATA_STALE_MS = 10_000;
 
 /** A sector snapshot read this recently already holds what a reconnected subscription missed. */
 export const SECTOR_SNAPSHOT_FRESH_MS = 5_000;
@@ -268,18 +292,72 @@ export const calcIsInVillage = (
   sectorMap: Pick<NormalizedSectorMap, "tiles">,
 ) => getSectorTile(sectorMap, position)?.zone === "village";
 
-/**
- * Whether a key press should leave the sector map alone: the player is typing
- * (chat, search, forms), holds a browser shortcut, or another handler used it.
- */
+/** A predicted stride can enter the ANBU home sector before the profile catches up. */
+export const isAutoAttackActive = (
+  enabled: boolean,
+  user: UserWithRelations | undefined,
+  sector: number,
+) => enabled && !!user?.anbuId && user.village?.sector === sector;
+
+/** Only an interactive patrol can scan, even if movement still needs per-tile checks. */
+export const canScanForEnemies = (
+  enabled: boolean,
+  user: UserWithRelations | undefined,
+  sector: number,
+  serverNow: number,
+) =>
+  isAutoAttackActive(enabled, user, sector) &&
+  user?.status === "AWAKE" &&
+  !hasLiveMinigameProtection(user, serverNow);
+
+/** Keep border, location and patrol checks unless a home street is already behind the runner. */
+export const canBatchTravelTile = (
+  map: NormalizedSectorMap,
+  cell: TravelCell,
+  origin: TravelCell,
+  homeSector: number | undefined,
+  next?: TravelCell,
+  automaticPickup?: TravelCell,
+) => {
+  const { col, row } = cell;
+  if (
+    (automaticPickup && sameTravelCell(cell, automaticPickup)) ||
+    cell.sector !== origin.sector ||
+    (origin.col !== col && (col === 0 || col === map.width - 1)) ||
+    (origin.row !== row && (row === 0 || row === map.height - 1))
+  )
+    return false;
+  const zone = getSectorTile(map, { x: col, y: row })?.zone;
+  const from = getSectorTile(map, { x: origin.col, y: origin.row })?.zone;
+  // Roads weave in and out of the home village. Only coalesce a transition
+  // once the next stride exists. Stopping still commits the exact location.
+  if (
+    cell.sector === homeSector &&
+    next?.sector === homeSector &&
+    ((from === "road" && zone === "village") || (from === "village" && zone === "road"))
+  ) {
+    const to = getSectorTile(map, { x: next.col, y: next.row })?.zone;
+    return to === "road" || to === "village";
+  }
+  if (zone === "village") return from === "village" && cell.sector === homeSector;
+  return (
+    from !== "village" && (zone === "wilderness" || zone === "water" || zone === "road")
+  );
+};
+
+/** Leave typing, control typeahead, dialogs and browser shortcuts to their own handlers. */
 export const isTravelKeyBlocked = (event: KeyboardEvent): boolean => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey)
     return true;
   const target = event.target;
-  return (
-    target instanceof Element &&
-    !!target.closest(
-      "input, textarea, select, [contenteditable]:not([contenteditable='false'])",
-    )
+  if (!(target instanceof Element)) return false;
+  // The steering pad keeps focus after dragging but has no Space action of its own.
+  if (
+    event.key === " " &&
+    target.closest("button:not([data-travel-stick]),a,[role=button]")
+  )
+    return true;
+  return !!target.closest(
+    "input, textarea, select, [contenteditable]:not([contenteditable='false']), dialog, [role='dialog'], [role='alertdialog'], [role='combobox'], [role='listbox'], [role='menu']",
   );
 };

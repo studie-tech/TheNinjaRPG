@@ -671,7 +671,7 @@ export function ItemsWorkspace({
   // skills count toward masteries as they do there.
   const wearer = { ...userData, items: userItems };
   const effectRows = gearEffectRows(userItems, wearer, itemSlots);
-  // The character as the sprite renderer sees it, wearing the current inventory.
+  // Preview the current inventory, including changes newer than the profile snapshot.
   const wearerLook = {
     ...userData,
     cosmeticSlots,

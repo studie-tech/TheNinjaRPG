@@ -8,7 +8,12 @@ import CytoscapeComponent from "react-cytoscapejs";
 import { type UseFormReturn, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { isPetTaskQuestType, VILLAGE_MISSION_RANK_POINTS } from "@/drizzle/constants";
+import {
+  isPetTaskQuestType,
+  POST_DIALOGUE_QUEST_TYPES,
+  VILLAGE_ENCOUNTER_QUEST_TYPES,
+  VILLAGE_MISSION_RANK_POINTS,
+} from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { useQuestEditForm } from "@/hooks/quest";
 import { useEditorTitle } from "@/hooks/useEditorTitle";
@@ -31,12 +36,14 @@ import { verifyQuestObjectiveFlow } from "@/libs/quest/validation";
 import { getQuestFlowPositions, restoreQuestFlowPositions } from "@/libs/questFlow";
 import { showUndoToast } from "@/libs/toast";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
+import { isReaderChoice } from "@/validators/encounter";
 import type {
   AllObjectivesType,
   QuestNodePositions,
   ZodQuestFormType,
 } from "@/validators/objectives";
 import { QuestFormRawSchema, SimpleObjective } from "@/validators/objectives";
+import { PostDialogueEditor, VillageEncounterEditor } from "./VillageEncounterEditor";
 
 /** Load quest data and enforce staff access before mounting the editing form. */
 export function ManualQuestEditScreen(props: { params: { questid: string } }) {
@@ -47,7 +54,7 @@ export function ManualQuestEditScreen(props: { params: { questid: string } }) {
 
   // Queries
   const { data, isPending, refetch } = api.quests.get.useQuery(
-    { id: questId },
+    { id: questId, forEditing: true },
     { enabled: !!questId },
   );
 
@@ -288,6 +295,43 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
           />
         </div>
       </ContentBox>
+      {props.canSave &&
+        ((!currentValues.content.postDialogue &&
+          VILLAGE_ENCOUNTER_QUEST_TYPES.includes(currentValues.questType)) ||
+          currentValues.content.encounter) && (
+          <VillageEncounterEditor
+            quest={currentValues}
+            disabled={isUpdating}
+            setObjectives={setObjectives}
+            change={(value) =>
+              form.setValue("content.encounter", value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        )}
+      {props.canSave &&
+        ((!currentValues.content.encounter &&
+          (currentValues.questType === "special" ||
+            currentValues.questType === "overworld" ||
+            (isPetTaskQuestType(currentValues.questType) &&
+              currentValues.consecutiveObjectives &&
+              !currentValues.teamEnabled &&
+              currentValues.content.objectives.some(isReaderChoice)) ||
+            POST_DIALOGUE_QUEST_TYPES.includes(currentValues.questType))) ||
+          currentValues.content.postDialogue) && (
+          <PostDialogueEditor
+            quest={currentValues}
+            disabled={isUpdating}
+            change={(value) =>
+              form.setValue("content.postDialogue", value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        )}
       <ObjectiveFlowGraph
         nodePositions={currentValues.content.nodePositions}
         setNodePositions={setNodePositions}

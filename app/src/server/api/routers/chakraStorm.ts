@@ -116,6 +116,9 @@ export const chakraStormRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // A quest has no practice result. Keep the current run retryable until verification resumes.
+      if (input.challenge && !areChakraStormClaimsEnabled())
+        return errorResponse(CHAKRA_STORM_CLAIMS_PAUSED_MESSAGE);
       const [row, questUser] = await Promise.all([
         findChakraStormProgress(ctx.drizzle, ctx),
         input.challenge

@@ -100,10 +100,13 @@ export const BATTLE_SFX_ASSET_IDS = [
   ID_SFX_SMOKE,
   ID_SFX_HIT,
   ID_SFX_HEAL,
-  ID_SFX_MOVE,
   ID_SFX_CLEANSE,
   ID_SFX_CLEAR,
 ] as const;
+
+/** Footfalls follow the fighter's stride, even when a saved cast names the movement cue. */
+export const isCombatSfx = (id: string | null | undefined): id is string =>
+  !!id && id !== ID_SFX_MOVE;
 
 export const SPAR_EXPIRY_SECONDS = 120;
 

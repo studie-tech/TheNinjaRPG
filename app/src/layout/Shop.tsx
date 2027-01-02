@@ -75,6 +75,7 @@ import { WaxSealGlyph } from "@/layout/kessen/glyphs";
 import { kessenPackArt, kessenRenditionWidth } from "@/layout/kessen/kessenArt";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
+import { PageBanner } from "@/layout/PageBanner";
 import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { UncontrolledSliderField } from "@/layout/SliderField";
 import { BloodlineOdds } from "@/layout/shop/BloodlineOdds";
@@ -628,16 +629,7 @@ const DesktopShop: React.FC<ShopProps> = (props) => {
 
   const catalogBody = (
     <>
-      {props.image && (
-        <Image
-          alt="page-image"
-          src={props.image}
-          width={512}
-          height={195}
-          className="w-full"
-          priority={true}
-        />
-      )}
+      {props.image && <PageBanner src={props.image} alt="page-image" />}
 
       <Tabs
         ref={catalogRef}

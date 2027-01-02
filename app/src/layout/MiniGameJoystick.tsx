@@ -5,7 +5,10 @@ import {
 
 /** The on-screen stick a touch drag steers with: its ring where the drag began, and the knob. */
 export const MiniGameJoystick = (props: ChakraStormStickView) => (
-  <div className="pointer-events-none absolute" style={{ left: props.x, top: props.y }}>
+  <div
+    className="pointer-events-none absolute z-[11]"
+    style={{ left: props.x, top: props.y }}
+  >
     <div
       className="absolute rounded-full border-2 border-white/40 bg-white/10"
       style={{

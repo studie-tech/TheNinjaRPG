@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { useSelectGameLayout } from "@/hooks/useGameLayout";
+import { UnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { GameLayoutPicker } from "@/layout/GameLayoutPicker";
 import { GAME_LAYOUTS, type GameLayoutId } from "@/libs/gameLayouts";
 import { LAYOUT_PREFERENCE_COOKIE } from "@/libs/layoutPreference";
@@ -62,7 +63,7 @@ const openPicker = async (layout: GameLayoutId = "default") => {
   fireEvent.keyDown(view.getByRole("combobox", { name: "Game layout" }), {
     key: "ArrowDown",
   });
-  await view.findByRole("option", { name: "Classic" });
+  await view.findByRole("option", { name: "Management Centric" });
   return { ...view, onLayoutChange };
 };
 
@@ -123,14 +124,69 @@ describe("game layout picker", () => {
     expect(localStorage.getItem(LAYOUT_PREFERENCE_COOKIE)).toBe('"3-sakura-courtyard"');
   });
 
+  it("defers keyboard selections and preference writes until the draft is discarded", async () => {
+    const router = getRouter();
+    router.refresh.mockClear();
+    const changeLayout = vi.fn();
+    function Settings() {
+      const selectLayout = useSelectGameLayout();
+      return <GameLayoutPicker layout="sector" onLayoutChange={selectLayout} />;
+    }
+    const view = render(
+      <LayoutContextProvider
+        value="sector"
+        onLayoutChange={changeLayout}
+        isPixelLanding={false}
+      >
+        <Settings />
+        <UnsavedChangesGuard isDirty />
+      </LayoutContextProvider>,
+    );
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Game layout" }), {
+      key: "ArrowDown",
+    });
+    const option = await view.findByRole("option", { name: "Management Centric" });
+    await act(async () => {
+      // The browser would activate the newly focused discard button on keypress.
+      expect(fireEvent.keyDown(option, { key: "Enter" })).toBe(false);
+    });
+    expect(changeLayout).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(localStorage.getItem(LAYOUT_PREFERENCE_COOKIE)).toBeNull();
+    expect(document.cookie).not.toContain(`${LAYOUT_PREFERENCE_COOKIE}=`);
+    fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
+    expect(changeLayout).toHaveBeenCalledWith("default");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(LAYOUT_PREFERENCE_COOKIE)).toBe('"default"');
+    expect(document.cookie).toContain(`${LAYOUT_PREFERENCE_COOKIE}=default`);
+  });
+
   it.each([
     {
       label: "created character",
       isClerkLoaded: true,
       isSignedIn: true,
       userId: "player",
-      data: { userId: "player" },
+      data: { userId: "player", tutorialOn: false },
       allowed: true,
+    },
+    {
+      label: "guided tutorial",
+      isClerkLoaded: true,
+      isSignedIn: true,
+      userId: "player",
+      data: { userId: "player", tutorialOn: true, tutorialStep: 2 },
+      allowed: true,
+      keepPage: true,
+    },
+    {
+      label: "battle",
+      isClerkLoaded: true,
+      isSignedIn: true,
+      userId: "player",
+      data: { userId: "player", tutorialOn: false, status: "BATTLE" },
+      allowed: true,
+      keepPage: true,
     },
     {
       label: "no character",
@@ -166,7 +222,7 @@ describe("game layout picker", () => {
     },
   ])(
     "admits sector selection only for a signed-in character: $label",
-    async ({ allowed, ...session }) => {
+    async ({ allowed, keepPage, ...session }) => {
       const router = getRouter();
       router.replace.mockClear();
       mockUserContextValue(session);
@@ -181,7 +237,8 @@ describe("game layout picker", () => {
       const view = render(<SelectExperiment />);
       fireEvent.click(view.getByRole("button", { name: "Try sector" }));
       if (allowed) {
-        expect(router.replace).toHaveBeenCalledWith("/travel");
+        if (keepPage) expect(router.replace).not.toHaveBeenCalled();
+        else expect(router.replace).toHaveBeenCalledWith("/travel");
         expect(document.cookie).toContain(`${LAYOUT_PREFERENCE_COOKIE}=sector`);
       } else {
         expect(router.replace).not.toHaveBeenCalled();
@@ -199,20 +256,20 @@ describe("game layout picker", () => {
       status: "success",
     });
     const view = await openPicker();
-    expect(view.queryByRole("option", { name: "Sector Layout" })).toBeNull();
-    expect(view.getByRole("option", { name: "Classic" })).toBeTruthy();
+    expect(view.queryByRole("option", { name: "World Centric" })).toBeNull();
+    expect(view.getByRole("option", { name: "Management Centric" })).toBeTruthy();
   });
 
-  it("offers the layouts including the opt-in experiment in one selector", async () => {
+  it("lists Management Centric and World Centric first in the layout selector", async () => {
     const view = await openPicker();
     expect(view.getAllByRole("listbox")).toHaveLength(1);
     expect(view.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Classic",
+      "Management Centric",
+      "World Centric",
       "Pixel",
       "Eclipse Observatory",
       "Obsidian Council",
       "Sakura Courtyard",
-      "Sector Layout",
     ]);
   });
 

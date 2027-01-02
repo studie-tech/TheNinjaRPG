@@ -11,6 +11,9 @@ import {
   type VillageWallPlan,
 } from "@/libs/sector-map/village-walls";
 
+// Ice supports travel, but a deck needs a solid bank at each end.
+const isBank = (tile: TerrainHex) => !tile.spec?.isWater && tile.spec?.key !== "ice";
+
 /** Retain authored streets and connect service entrances and gates, preferring dry ground to boardwalks. */
 export const planVillageLandscape = (
   grid: Grid<TerrainHex>,
@@ -20,7 +23,7 @@ export const planVillageLandscape = (
   const roads = new Set(
     grid
       .toArray()
-      .filter((tile) => tile.zone === "road" && !tile.spec?.isWater)
+      .filter((tile) => tile.zone === "road" && isBank(tile))
       .map((tile) => `${tile.col},${tile.row}`),
   );
   const services = structures
@@ -103,7 +106,7 @@ export const planVillageLandscape = (
       spec: tile.spec,
       cost: roads.has(`${tile.col},${tile.row}`)
         ? 1
-        : tile.spec?.isWater
+        : !isBank(tile)
           ? 100
           : tile.hasStructure
             ? 2
@@ -147,15 +150,14 @@ export const getVillageRoadLayout = (
     .toArray()
     .filter((tile) => roads.has(`${tile.col},${tile.row}`))
     .map((tile) => {
-      const neighbors = [...grid.traverse(ring({ center: tile, radius: 1 }))].filter(
+      const adjacent = [...grid.traverse(ring({ center: tile, radius: 1 }))];
+      const neighbors = adjacent.filter(
         (neighbor) =>
           roads.has(`${neighbor.col},${neighbor.row}`) &&
-          !!neighbor.spec?.isWater === !!tile.spec?.isWater,
+          isBank(neighbor) === isBank(tile),
       );
       // Adjacent authored lanes converge into one path rather than drawing a ladder of hex links.
-      const nearWater = [...grid.traverse(ring({ center: tile, radius: 1 }))].some(
-        (neighbor) => neighbor.spec?.isWater,
-      );
+      const nearWater = adjacent.some((neighbor) => !isBank(neighbor));
       const points = neighbors.length > 2 && !nearWater ? [tile, ...neighbors] : [tile];
       return {
         tile,
@@ -167,6 +169,19 @@ export const getVillageRoadLayout = (
   const byKey = new Map(
     nodes.map((node) => [`${node.tile.col},${node.tile.row}`, node]),
   );
+  // Follow crossings through every consecutive ice hex up to the bank.
+  // Routes entirely on frozen ground stay bare.
+  const crossing = nodes.filter((node) => node.bridge);
+  for (const { tile } of crossing) {
+    for (const neighbor of grid.traverse(ring({ center: tile, radius: 1 }))) {
+      if (neighbor.spec?.key !== "ice") continue;
+      const next = byKey.get(`${neighbor.col},${neighbor.row}`);
+      if (next && !next.bridge) {
+        next.bridge = true;
+        crossing.push(next);
+      }
+    }
+  }
   const segments = nodes.flatMap((a) =>
     [...grid.traverse(ring({ center: a.tile, radius: 1 }))].flatMap((tile) => {
       const b = byKey.get(`${tile.col},${tile.row}`);
@@ -183,15 +198,18 @@ export const getVillageRoadLayout = (
       const px = (-dy / length) * a.tile.width * 0.18,
         py = (dx / length) * a.tile.width * 0.09;
       // Check both edges, so a dirt shoulder cannot cut across a concave water bank.
-      const bridge = [0, 0.25, 0.5, 0.75, 1].some((t) =>
-        [-1, 0, 1].some(
-          (side) =>
-            grid.pointToHex({
-              x: a.x + dx * t + px * side,
-              y: a.y + (b.y - a.y) * t + py * side,
-            })?.spec?.isWater,
-        ),
-      );
+      const bridge =
+        a.bridge ||
+        b.bridge ||
+        [0, 0.25, 0.5, 0.75, 1].some((t) =>
+          [-1, 0, 1].some(
+            (side) =>
+              grid.pointToHex({
+                x: a.x + dx * t + px * side,
+                y: a.y + (b.y - a.y) * t + py * side,
+              })?.spec?.isWater,
+          ),
+        );
       return [{ a, b, bridge, halfWidth: a.tile.width * (bridge ? 0.18 : 0.16) }];
     }),
   );

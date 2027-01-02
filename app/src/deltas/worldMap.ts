@@ -1,34 +1,21 @@
-/**
- * Update the saved coordinates of one structure only in the caller's matching village. Other
- * villages leave the caller's profile unchanged.
- */
-export const getMoveStructureUserUpdate = ({
-  userVillageId,
-  structureVillageId,
-  structureId,
-  inputLongitude,
-  inputLatitude,
-}: {
-  userVillageId: string | null;
-  structureVillageId: string;
-  structureId: string;
-  inputLongitude: number;
-  inputLatitude: number;
-}) => ({
+/** Patch only the publisher's own village with confirmed entrance moves. */
+export const getPublishedVillageUpdate = (
+  userVillageId: string | null,
+  villageId: string | undefined,
+  changes: { id: string; x: number; y: number }[],
+) => ({
   userPatch: {},
   userDelta:
-    userVillageId === structureVillageId
+    villageId && userVillageId === villageId && changes.length
       ? {
           village: {
-            id: structureVillageId,
+            id: villageId,
             structures: {
-              update: [
-                {
-                  id: structureId,
-                  longitude: inputLongitude,
-                  latitude: inputLatitude,
-                },
-              ],
+              update: changes.map(({ id, x, y }) => ({
+                id,
+                longitude: x,
+                latitude: y,
+              })),
             },
           },
         }

@@ -107,3 +107,34 @@ Delivery is best effort. Unsampled server calls bypass metric recording and
 timing; sampled calls buffer records through the Sentry SDK. Client attribution
 covers all queries, but only sampled invalidations incur metric serialization
 and upload.
+
+# Rendering performance
+
+In Sentry Metrics, compare production releases for the same surface, quality and GPU.
+Start with `surface:travel`. The client samples 25% of page loads and records one
+baseline per surface. The sample covers continuous rendering at targets of at least
+60 Hz and active travel at the 30 Hz cap. Ambient 30 Hz animation is excluded.
+The first three seconds and the settling period after a quality change are excluded.
+Windows cover 20 seconds of measured frames, with at least 30 frames. Closing a
+scene can submit a partial window of at least five seconds.
+
+- Group the **count** of `renderer.frame.p95` by `pacing`. Divide the non-normal
+  count by all baselines in the same group to estimate the affected share at startup.
+  `renderer.frame.p50` and `renderer.frame.work.p95` describe median frame spacing
+  and high-end time spent updating and submitting a frame, in milliseconds.
+- Inspect `renderer.frame.slow` for the longest frame interval in the first
+  problematic window. Each surface sends at most one per sampled page, including
+  remounts. `window:later` catches degradation after a healthy baseline. Longer
+  sessions have more chances to encounter it, so use the baseline for comparisons.
+- `sustained` means median spacing of at least 25 ms. Otherwise `uneven` means
+  p95 of at least 50 ms, and `stalls` means at least three gaps of 100 ms or more.
+  At a 30 Hz target, the median and p95 thresholds double. A lone pause cannot trigger a report. These metrics do not create error issues.
+- Compare `work_p95_ms` and `work_max_ms` with frame spacing. High work time suggests
+  inspecting scene updates and draw submission. Long gaps with low work time can
+  also come from other main-thread tasks, GPU pressure or browser scheduling.
+  These timings cannot isolate GPU execution. Reproduce using the main-pass draw
+  calls, triangles, travel biome, landmark and view sampled at the longest interval.
+- `cpu_threads` and `memory_gb` are capped at 16 and 8 respectively, with zero
+  for unavailable values. The client sends no route history or tile coordinates.
+  `renderer.quality.change` covers the first six adjustments per sampled surface
+  per page. Renderer failures and context recovery retain separate reporting.

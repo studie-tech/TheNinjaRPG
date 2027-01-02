@@ -17,8 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
-import { CharacterAnimationCoverage } from "@/layout/CharacterAnimationCoverage";
+import { useCharacterDesigns } from "@/hooks/characterModels";
 import { CharacterColorSwatches } from "@/layout/CharacterColorSwatches";
 import { CharacterDesignBrowser } from "@/layout/CharacterDesignBrowser";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
@@ -29,7 +28,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import {
   characterDesignColors,
-  characterDesignDyeZones,
+  characterDesignDyeChannels,
   characterDesignName,
   characterMaterialLabel,
 } from "@/libs/characterSprites/designs";
@@ -39,8 +38,8 @@ import type {
   CharacterBody,
 } from "@/validators/characterSprites";
 import {
-  characterMaterials,
-  characterPreviewAnimationNames,
+  characterAnimationNames,
+  characterBodyStyles,
 } from "@/validators/characterSprites";
 
 /** Preview item and variant drafts with explicit inheritance, shared wardrobe controls and the game resolver. */
@@ -62,7 +61,9 @@ export const CharacterEquipmentFields = <
   const id = useId();
   const [body, setBody] = useState<CharacterBody>("male");
   const [hand, setHand] = useState<"HAND_1" | "HAND_2">("HAND_1");
-  const [animation, setAnimation] = useState<CharacterAnimationName>("idle");
+  const [animation, setAnimation] = useState<CharacterAnimationName>(
+    item.slot === "HAND" ? "combat" : "idle",
+  );
   const [profile, color, materialColors] = useWatch({
     control,
     name: [
@@ -87,16 +88,7 @@ export const CharacterEquipmentFields = <
   const selectedAsset = designs.data?.find((design) => design.id === visual.profile);
   const selectedDesign = selectedAsset?.characterConfig;
   const availableColors = selectedDesign ? characterDesignColors(selectedDesign) : [];
-  const channels = selectedDesign
-    ? [
-        ...characterMaterials.filter(
-          (material) =>
-            characterDesignColors(selectedDesign, ["male", "female"], material).length >
-            0,
-        ),
-        ...characterDesignDyeZones(selectedDesign),
-      ]
-    : [];
+  const channels = selectedDesign ? characterDesignDyeChannels(selectedDesign) : [];
 
   return (
     <div className={cn("@container min-w-0", className)}>
@@ -107,7 +99,7 @@ export const CharacterEquipmentFields = <
           aria-label="Equipment preview"
         >
           <fieldset className="grid grid-cols-2 gap-1.5" aria-label="Preview gender">
-            {(["male", "female"] as const).map((value) => (
+            {characterBodyStyles.map((value) => (
               <Button
                 key={value}
                 type="button"
@@ -169,7 +161,7 @@ export const CharacterEquipmentFields = <
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {characterPreviewAnimationNames.map((value) => (
+                  {characterAnimationNames.map((value) => (
                     <SelectItem key={value} value={value}>
                       {characterAnimationLabels[value]}
                     </SelectItem>
@@ -210,8 +202,10 @@ export const CharacterEquipmentFields = <
                 )}
                 <div className="flex flex-wrap gap-2">
                   <CharacterDesignBrowser
+                    key={item.slot}
                     body={body}
                     selected={visual.profile}
+                    slot={item.slot}
                     onSelect={field.onChange}
                   />
                   <Button
@@ -238,19 +232,20 @@ export const CharacterEquipmentFields = <
                     {fieldState.error.message}
                   </p>
                 )}
-                {designs.error && visual.profile !== "NONE" && (
-                  <div role="alert" className="space-y-1 text-sm">
-                    <p>Could not load this equipment design.</p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void designs.refetch()}
-                    >
-                      Retry design
-                    </Button>
-                  </div>
-                )}
+                {(designs.error || designs.unavailable > 0) &&
+                  visual.profile !== "NONE" && (
+                    <div role="alert" className="space-y-1 text-sm">
+                      <p>Could not load this equipment design.</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void designs.refetch()}
+                      >
+                        Retry design
+                      </Button>
+                    </div>
+                  )}
               </div>
             )}
           />
@@ -263,6 +258,7 @@ export const CharacterEquipmentFields = <
                   <div className="space-y-2 border-t pt-3">
                     <CharacterColorSwatches
                       label="Equipment colour"
+                      palette={selectedDesign.materialPalette}
                       value={field.value || "AUTO"}
                       values={["AUTO", ...availableColors]}
                       automaticLabel={
@@ -304,7 +300,7 @@ export const CharacterEquipmentFields = <
                       : "Dye materials and clothing zones separately. Unset zones follow the equipment colour."}
                   </p>
                   <div className="mt-3 space-y-3">
-                    {channels.map((channel) => (
+                    {channels.map(({ channel, colors, isMaterial }) => (
                       <Controller
                         key={channel}
                         control={control}
@@ -314,22 +310,14 @@ export const CharacterEquipmentFields = <
                             string,
                             string | null
                           >;
-                          const isMaterial = characterMaterials.includes(
-                            channel as (typeof characterMaterials)[number],
-                          );
-                          const palettes = characterDesignColors(
-                            selectedDesign,
-                            ["male", "female"],
-                            isMaterial
-                              ? (channel as (typeof characterMaterials)[number])
-                              : "cloth",
-                          );
+                          const savedColor = values[channel];
                           return (
                             <div className="space-y-1">
                               <CharacterColorSwatches
                                 label={`${characterMaterialLabel(selectedDesign, channel)} colour`}
-                                value={values[channel] ?? "AUTO"}
-                                values={["AUTO", ...palettes]}
+                                palette={selectedDesign.materialPalette}
+                                value={savedColor ?? "AUTO"}
+                                values={["AUTO", ...colors]}
                                 automaticLabel={
                                   variant
                                     ? isMaterial
@@ -346,16 +334,15 @@ export const CharacterEquipmentFields = <
                                   })
                                 }
                               />
-                              {values[channel] &&
-                                !palettes.includes(values[channel]!) && (
-                                  <p
-                                    role="status"
-                                    className="text-muted-foreground text-xs"
-                                  >
-                                    Saved colour "{values[channel]}" is unavailable.
-                                    Choose a colour or restore inheritance.
-                                  </p>
-                                )}
+                              {savedColor && !colors.includes(savedColor) && (
+                                <p
+                                  role="status"
+                                  className="text-muted-foreground text-xs"
+                                >
+                                  Saved colour "{savedColor}" is unavailable. Choose a
+                                  colour or restore inheritance.
+                                </p>
+                              )}
                             </div>
                           );
                         }}
@@ -364,12 +351,9 @@ export const CharacterEquipmentFields = <
                   </div>
                 </details>
               )}
-              <CharacterAnimationCoverage
-                config={selectedDesign}
-                body={body}
-                color={visual.color}
-                materialColors={visual.materialColors}
-              />
+              <p className="text-muted-foreground text-xs">
+                Uses the shared character rig. Preview each motion to check the fit.
+              </p>
             </>
           )}
         </div>

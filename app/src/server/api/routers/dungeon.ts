@@ -50,7 +50,6 @@ import {
   insertDungeonRunForCreate,
   listBattleForGetState,
   listDungeonForGetAvailable,
-  listDungeonItemNames,
   listDungeonJutsuNames,
   listDungeonMemberForAct,
   listDungeonMemberForGetState,
@@ -71,6 +70,7 @@ import {
   updateDungeonRunForReserve,
   updateDungeonRunForUpdateParty,
 } from "@/queries/dungeon";
+import { listItemNamesByIds } from "@/queries/item";
 import {
   fetchAllGameSettings,
   findUserById,
@@ -203,7 +203,7 @@ export const dungeonRouter = createTRPCRouter({
       ...new Set(drops.filter((drop) => drop.type === "jutsu").map((drop) => drop.id)),
     ];
     const [items, jutsus] = await Promise.all([
-      itemIds.length ? listDungeonItemNames(ctx.drizzle, itemIds) : [],
+      itemIds.length ? listItemNamesByIds(ctx.drizzle, itemIds) : [],
       jutsuIds.length ? listDungeonJutsuNames(ctx.drizzle, jutsuIds) : [],
     ]);
     const itemNames = new Map(items.map((entry) => [entry.id, entry.name]));
@@ -852,7 +852,6 @@ export const dungeonRouter = createTRPCRouter({
             rewards: rolled,
             reason: `Dungeon: ${run.content.name}`,
             inTransaction: true,
-            persistQuestData: false,
             pvpBoostApplied: true,
             ...(run.state.pets
               ? {

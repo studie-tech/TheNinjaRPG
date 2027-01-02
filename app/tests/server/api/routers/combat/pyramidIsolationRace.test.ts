@@ -53,8 +53,6 @@ describeWithDatabase("Battle Arena healing and isolated Pyramid entry", () => {
             DialogObjective.parse({ id: "enter", task: "dialog", nextObjectiveId: [] }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

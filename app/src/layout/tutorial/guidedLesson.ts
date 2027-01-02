@@ -12,6 +12,10 @@ import type { ReactNode } from "react";
  */
 export const guidedLessonAtom = atom<GuidedLesson | null>(null);
 
+/** Follow the timeline through the closed world panel, its tabs and the open timeline. */
+export const COMBAT_TIMELINE_SELECTOR =
+  '[data-combat-timeline], #combat-history[data-state="closed"], [data-combat-timeline-tab][data-state="inactive"]';
+
 /** A registered guided lesson and the step it shows now. */
 export interface GuidedLesson {
   /** Stable for the whole lesson, so the dock keeps its open state across steps. */

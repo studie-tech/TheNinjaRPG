@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { drizzle } from "drizzle-orm/mysql-proxy";
 import {
   insertGameAssetForCreate,
+  selectGameAssetForGetAll,
   selectGameAssetForGetAllFolders,
-  selectGameAssetIdsForGetAll,
 } from "@/queries/asset";
 import type { DrizzleClient } from "@/server/db";
 
@@ -11,24 +11,24 @@ import type { DrizzleClient } from "@/server/db";
 const client = drizzle(async () => ({ rows: [] })) as unknown as DrizzleClient;
 
 /** Compile our filter and pagination choices without executing database statements. */
-const listing = (input: Parameters<typeof selectGameAssetIdsForGetAll>[1]) =>
-  selectGameAssetIdsForGetAll(client, input, 49, 48).toSQL();
+const listing = (input: Parameters<typeof selectGameAssetForGetAll>[1]) =>
+  selectGameAssetForGetAll(client, input, 49, 48).toSQL();
 
 describe("asset library queries", () => {
   it("keeps large artwork definitions out of the paginated sort", () => {
     const query = listing({ includeAnimations: true });
-    expect(query.sql).toStartWith("select `id` from `GameAsset`");
+    expect(query.sql).toContain("`characterManifest`");
     expect(query.sql).not.toContain("characterConfig");
   });
   it("counts complete folders for the selected media type without pagination", () => {
     const query = selectGameAssetForGetAllFolders(client, {
-      type: "SCENE_BACKGROUND",
+      type: "STATIC",
     }).toSQL();
     expect(query.sql).toContain("count(*)");
     expect(query.sql).toContain("`GameAsset`.`type` = ?");
     expect(query.sql).toContain("group by `GameAsset`.`folder`");
     expect(query.sql).not.toContain("limit");
-    expect(query.params).toEqual(["SCENE_BACKGROUND"]);
+    expect(query.params).toEqual(["STATIC"]);
     expect(selectGameAssetForGetAllFolders(client).toSQL().params).toEqual([]);
   });
   it("includes every media type in the unified library while preserving picker defaults", () => {

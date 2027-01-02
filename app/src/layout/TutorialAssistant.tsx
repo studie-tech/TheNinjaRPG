@@ -27,13 +27,11 @@ import type { SortableItem } from "@/components/ui/sortable-list";
 import { SortableList } from "@/components/ui/sortable-list";
 import type { QuestType } from "@/drizzle/constants";
 import {
-  IMG_URL_ASSISTANT,
-  LEMU_SCENE_CHARACTER_IDS,
+  MISSION_HALL_SOLO_QUEST_TYPES,
   OrderedQuestTypesInTutorial,
   PET_GENERATION_EXPECTED_MS,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_ITEM_ID,
-  TUTORIAL_STARTER_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
   TUTORIAL_STEPS_FINGERPRINT,
 } from "@/drizzle/constants";
@@ -44,23 +42,25 @@ import { useRetryQuestBattle } from "@/hooks/quest";
 import {
   showTutorialSaveRefusal,
   TUTORIAL_REMATCH_TITLE,
+  useIsTutorialStepSaving,
   useTutorialCatchUp,
   useTutorialStep,
 } from "@/hooks/tutorial";
 import { useTutorialFightNudge } from "@/hooks/tutorialFightNudge";
 import { characterStorageKey } from "@/hooks/useActivityDock";
+import { useQuestWalkPlacements } from "@/hooks/useQuestPlacements";
 import { storyPointedIdAtom, useStoryGuidance } from "@/hooks/useStoryGuidance";
-import {
-  spokenStepAtom,
-  storyScenePlayingAtom,
-  villageChoiceHiddenAtom,
-} from "@/hooks/useStoryScene";
 import { usePreloadedVillageChoices } from "@/hooks/villageChoice";
 import { ActivityDock } from "@/layout/ActivityDock";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import { SETTINGS_HREF } from "@/layout/GameSettings";
-import Image from "@/layout/Image";
 import Link from "@/layout/Link";
-import { OBJECTIVE_GRID, QuestObjectives, useCheckRewards } from "@/layout/Logbook";
+import {
+  EncounterTravelButton,
+  OBJECTIVE_GRID,
+  QuestObjectives,
+  useCheckRewards,
+} from "@/layout/Logbook";
 import {
   getStoryInstructionHandler,
   StorySpotlight,
@@ -71,7 +71,7 @@ import {
   streakDaysAhead,
   TutorialScreen,
 } from "@/layout/TutorialScreens";
-import { CoachCard } from "@/layout/tutorial/CoachCard";
+import { CoachCard, type WorldLessonCue } from "@/layout/tutorial/CoachCard";
 import { DockHighlight } from "@/layout/tutorial/DockHighlight";
 import {
   type GuidedLessonMark,
@@ -102,8 +102,9 @@ import {
   type SpotlightShape,
   trackLayout,
 } from "@/layout/tutorial/Spotlight";
-import { VillageChooser } from "@/layout/VillageChooser";
+import { ExamVillageButton, ExamVillageChooser } from "@/layout/VillageChooser";
 import { collapsedLessonWordsAtom } from "@/libs/activityDock";
+import { revealBattleAction } from "@/libs/combat/actionGrid";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { isBrowserAuthPath } from "@/libs/native/deepLink";
 import {
@@ -114,21 +115,31 @@ import {
   isQuestComplete,
 } from "@/libs/objectives";
 import { levelUpBlockMessage } from "@/libs/profile";
-import { sceneCharactersAtom } from "@/libs/questScene";
+import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { getEnergyQueue } from "@/libs/queue";
 import { glideScrollBy, type ScrollGlide } from "@/libs/scrollGlide";
 import { cn } from "@/libs/shadui";
 import { getChapterForQuest, getNavigationLevel } from "@/libs/storyGuidance";
 import { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import {
+  OPENING_KINDS,
+  spokenStepAtom,
+  storyScenePlayingAtom,
+  villageChoiceHiddenAtom,
+} from "@/libs/storySceneState";
+import { showRetryToast } from "@/libs/toast";
+import {
   COLLAPSED_TARGET_ACTIONS,
   canPositionTutorialHighlight,
+  GENIN_QUEST_OBJECTIVES,
   getHighlightScrollDirection,
   getTutorialChapterProgress,
   getTutorialStrandedBattleStepId,
   getTutorialTopicsAhead,
   getTutorialTripPhase,
   hasOutgrownTutorial,
+  isDialogAheadOfLesson,
   isTutorialJutsuPickStep,
   isTutorialPageMatch,
   isUsableHighlightRect,
@@ -142,15 +153,17 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import {
+  BONDKEEPER_SIGNAL,
   lessonReadingSeconds,
   levelGoalProgress,
   TUTORIAL_CHAPTERS,
   TUTORIAL_HOSPITALIZED_STEP,
   TUTORIAL_STEPS,
 } from "@/libs/tutorialSteps";
-import { getTutorialWay } from "@/libs/tutorialWay";
 import type { UserWithRelations } from "@/routers/profile";
 import { getScrollBehavior } from "@/utils/dom";
+import { useActiveLayout } from "@/utils/LayoutContext";
+import { dialogueText } from "@/utils/nodeText";
 import { parseHtml } from "@/utils/parse";
 import { usePublicPathname } from "@/utils/routing";
 import { capitalizeFirstLetter, formatConjunctionList } from "@/utils/string";
@@ -163,7 +176,15 @@ const TUTORIAL_ASSISTANT_PANEL_ID = "tutorial-assistant-panel";
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
 const GAME_MENU_BUTTON_ID = "tutorial-gameBtn";
 /** What a lesson pointing into the closed game menu asks first. */
-const GAME_MENU_ACTION = "Tap the highlighted menu button.";
+const getGameMenuAction = (
+  sidebarBreakpoint: number | null,
+  step?: TutorialStepConfig,
+) => {
+  if (sidebarBreakpoint !== null) return "Tap the highlighted menu button.";
+  return step?.elementIds?.includes("tutorial-unassigned-stats")
+    ? "Open Alerts to assign XP."
+    : "Open Alerts for shortcuts.";
+};
 /** How far the hand reaches above or below the control it points at. */
 const POINTER_REACH_PX = 72;
 
@@ -177,6 +198,8 @@ const DODGE_TOP_PROPERTY = "--activity-dock-dodge-top";
 const ACTIVITY_DOCK_WIDTH_PROPERTY = "--activity-dock-width";
 /** The Activity dock's own width. */
 const ACTIVITY_DOCK_FULL_WIDTH_PX = 420;
+/** A narrow rail still fits the dock tabs and the lesson's action prompt. */
+const ACTIVITY_DOCK_RAIL_WIDTH_PX = 256;
 /** Widest strip the dock becomes under a fight, and the height its lessons take there. */
 const ACTIVITY_DOCK_STRIP_WIDTH_PX = 760;
 const ACTIVITY_DOCK_STRIP_HEIGHT_PX = 190;
@@ -319,11 +342,23 @@ const TutorialCompletionSync: React.FC = () => {
     tutorialOn: user.tutorialOn,
     tutorialStep: user.tutorialStep,
     rank: user.rank,
+    level: user.level,
+    experience: user.experience,
+    earnedExperience: user.earnedExperience,
+    village: user.village,
     userQuests: user.userQuests,
     questData: user.questData,
   }));
-  const { stepNumber, arrivedStep, currentStep, updateTutorialStep, handleNextStep } =
-    useTutorialStep();
+  const {
+    stepNumber,
+    arrivedStep,
+    lessonStep,
+    currentStep,
+    updateTutorialStep,
+    advanceAutomatically,
+    hasAutomaticStepError,
+    handleNextStep,
+  } = useTutorialStep();
   // Reaching the page a step led to completes it, also while the lesson is collapsed.
   useEffect(() => {
     if (arrivedStep !== undefined)
@@ -348,7 +383,9 @@ const TutorialCompletionSync: React.FC = () => {
   const isOutgrown =
     hasOutgrownTutorial(userData) && (userData?.tutorialStep ?? 0) < graduationStep;
   // A graduate goes straight to the graduation moments instead.
-  useTutorialCatchUp(isOutgrown ? undefined : userData, stepNumber, updateTutorialStep);
+  const activeUser = isOutgrown ? undefined : userData;
+  useTutorialCatchUp(activeUser, stepNumber, updateTutorialStep);
+  useLevelLesson(lessonStep, activeUser, advanceAutomatically, hasAutomaticStepError);
   const requestedRef = React.useRef(false);
   useEffect(() => {
     if (!isOutgrown || requestedRef.current) return;
@@ -360,6 +397,46 @@ const TutorialCompletionSync: React.FC = () => {
     <TutorialScreen kind={currentStep.screen} onContinue={() => handleNextStep()} />,
     document.body,
   );
+};
+
+/** Hide the assignment prompt once XP is spent. Advance only after automatic grants settle. */
+const useLevelLesson = (
+  step: TutorialStepConfig | undefined,
+  user:
+    | Pick<
+        NonNullable<UserWithRelations>,
+        "tutorialOn" | "rank" | "level" | "experience" | "earnedExperience" | "village"
+      >
+    | undefined,
+  advanceAutomatically: () => void,
+  hasAutomaticStepError: boolean,
+) => {
+  const isSavingStep = useIsTutorialStepSaving();
+  const awaitingLevel =
+    step?.advanceOn === "levelUp" &&
+    user?.tutorialOn === true &&
+    (user.earnedExperience === 0 ||
+      (step.levelGoal !== undefined && user.level >= step.levelGoal));
+  const finishedStep = awaitingLevel && levelUpBlockMessage(user) ? step.id : undefined;
+  const advance = React.useEffectEvent(() => advanceAutomatically());
+  const requestedStep = React.useRef<string | undefined>(undefined);
+  useEffect(() => {
+    // Ignore optimistic steps until saved, including a move rolled back after refusal.
+    if (isSavingStep) return;
+    if (requestedStep.current !== finishedStep) {
+      requestedStep.current = finishedStep;
+      if (finishedStep) advance();
+      return;
+    }
+    // A refusal offers Reload. A lost response can retry the same completed lesson.
+    if (!finishedStep || !hasAutomaticStepError) return;
+    return showRetryToast({
+      message: "Your next lesson is delayed. We'll retry when you reconnect.",
+      altText: "Retry tutorial save",
+      onRetry: () => advance(),
+    });
+  }, [finishedStep, isSavingStep, hasAutomaticStepError]);
+  return awaitingLevel;
 };
 
 /**
@@ -445,7 +522,7 @@ const CollapsedLesson: React.FC<
     };
   }, [targetIds, requiresGameMenu, rightSideBarRef, rightSideBarOpen]);
   const action = isInGameMenu
-    ? GAME_MENU_ACTION
+    ? getGameMenuAction(sidebarBreakpoint, pointsAt)
     : ((isScenePlaying ? pointsAt?.sceneLead?.action : undefined) ??
       (target
         ? (pointsAt?.elementActions?.[target.id] ?? COLLAPSED_TARGET_ACTIONS[target.id])
@@ -519,6 +596,7 @@ const PlayerTutorialAssistant: React.FC<
   const { data: userData, updateUser } = useUserDataSelector((user) => ({
     userId: user.userId,
     tutorialOn: user.tutorialOn,
+    tutorialActive: isTutorialActive(user),
     tutorialStep: user.tutorialStep,
     status: user.status,
     battleId: user.battleId,
@@ -526,13 +604,16 @@ const PlayerTutorialAssistant: React.FC<
     rank: user.rank,
     experience: user.experience,
     village: user.village,
+    villageId: user.villageId,
     sector: user.sector,
+    isOutlaw: user.isOutlaw,
     earnedExperience: user.earnedExperience,
     hasEnergyQueue: getEnergyQueue(user).length > 0,
     curStamina: user.curStamina,
     maxStamina: user.maxStamina,
     curChakra: user.curChakra,
     maxChakra: user.maxChakra,
+    activePetId: user.activePetId,
     petAcquisitions: user.petAcquisitions,
     holdsTutorialItem: !!user.items?.some((entry) => entry.itemId === TUTORIAL_ITEM_ID),
     playedBefore: user.playedBefore,
@@ -586,8 +667,9 @@ const PlayerTutorialAssistant: React.FC<
     currentStep: savedStep,
     fightGuide,
     updateTutorialStep,
+    advanceAutomatically,
+    hasAutomaticStepError,
     handleNextStep,
-    handleNextStepAsync,
   } = useTutorialStep();
 
   // Reaching the page a step led to completes it.
@@ -687,15 +769,16 @@ const PlayerTutorialAssistant: React.FC<
   // Skip steps that have nothing to do: spending experience the player does
   // not have, adopting a companion when they already formed a bond, shopping
   // for shuriken already in a slot, or travelling somewhere the player already is.
+  const awaitingLevel = useLevelLesson(
+    lessonStep,
+    userData,
+    advanceAutomatically,
+    hasAutomaticStepError,
+  );
   useEffect(() => {
     if (userData?.tutorialOn !== true || !lessonStep) return;
     const nothingToAssign =
       lessonStep.needsUnassignedExperience && userData.earnedExperience === 0;
-    // A level-up the player cannot take and has no experience left to assign towards.
-    const nothingToLevel =
-      lessonStep.advanceOn === "levelUp" &&
-      userData.earnedExperience === 0 &&
-      !!levelUpBlockMessage(userData);
     // On the sanctuary page the new companion is being revealed; Next moves on.
     const alreadyBonded =
       lessonStep.advanceOn === "petAdopt" &&
@@ -710,14 +793,8 @@ const PlayerTutorialAssistant: React.FC<
       lessonStep.advanceOn === "travelArrive" &&
       lessonStep.relatedValue === userData.sector &&
       userData.status === "AWAKE";
-    if (
-      nothingToAssign ||
-      nothingToLevel ||
-      alreadyBonded ||
-      alreadyArmed ||
-      alreadyThere
-    ) {
-      void handleNextStepAsync();
+    if (nothingToAssign || alreadyBonded || alreadyArmed || alreadyThere) {
+      advanceAutomatically();
     }
   }, [lessonStep, userData, pathname]);
 
@@ -730,7 +807,7 @@ const PlayerTutorialAssistant: React.FC<
   useEffect(() => {
     if (!strandedBattleStepId) return;
     const timer = setTimeout(
-      () => handleNextStep(strandedBattleStepId),
+      () => advanceAutomatically(strandedBattleStepId),
       STRANDED_BATTLE_STEP_MS,
     );
     return () => clearTimeout(timer);
@@ -972,8 +1049,13 @@ const PlayerTutorialAssistant: React.FC<
   // Once the trials are over the story leads: its chapter and Leads come before other quests.
   const storyState = useStoryGuidance();
   const { story, item, user: storyUser } = storyState;
-  const guides = getStoryGuides(userData, item, pathname);
-  // A Mission Hall quest that counts towards the chapter comes first, so its claim shows.
+  const isWorldCentric = useActiveLayout() === "sector";
+  const hasErrandOffer = useAtomValue(missionEncounterAtom) === "offer";
+  const guides = getStoryGuides(userData, item, pathname, {
+    isWorldCentric,
+    hasErrandOffer,
+  });
+  // The assignment occupying the solo slot comes first, so its claim stays available.
   const focus = guides.guidance?.focus;
   const storyQuestIds = [
     ...(focus?.countsFor ? [focus.questId] : []),
@@ -1042,7 +1124,7 @@ const PlayerTutorialAssistant: React.FC<
             title: "A bond is formed",
             description:
               bondStart === "before"
-                ? "You and your companion already share a bond, so there is nothing left to choose here. If its portrait isn't finished, retry it on your companion's page: a failed attempt costs nothing."
+                ? `${isWorldCentric ? "" : `${BONDKEEPER_SIGNAL.description} `}You and your companion already share a bond. If the portrait isn't finished, retry it on your companion's page. A failed attempt costs nothing.`
                 : `The bond is sealed; take good care of each other. Your companion's portrait is usually painted in about ${PET_GENERATION_EXPECTED_MS / 1000} seconds. If it doesn't finish, retry it on your companion's page: a failed attempt costs nothing.`,
             action: "Tap Next.",
             showNextButton: true,
@@ -1154,7 +1236,11 @@ const PlayerTutorialAssistant: React.FC<
   })();
   const { retryBattle, isRetrying } = useRetryQuestBattle();
   // Placement-bound choices belong to the NPC's dialog on the map.
-  const isVillageChoice = currentTutorialStep?.id === TUTORIAL_VILLAGE_CHOICE_STEP_ID;
+  const isExamChoice =
+    relatedQuest?.userQuest.questId === TUTORIAL_GENIN_EXAM_QUEST_ID &&
+    activeRelatedObjective?.id === GENIN_QUEST_OBJECTIVES.choose;
+  const isVillageChoice =
+    isExamChoice && currentTutorialStep?.id === TUTORIAL_VILLAGE_CHOICE_STEP_ID;
   usePreloadedVillageChoices(
     !!currentTutorialStep &&
       TUTORIAL_VILLAGE_CHOICE_LEAD_STEP_IDS.has(currentTutorialStep.id),
@@ -1162,7 +1248,15 @@ const PlayerTutorialAssistant: React.FC<
   const dialogOptions =
     activeRelatedObjective?.task === "dialog" &&
     !activeRelatedObjective.overworldPlacementId &&
-    (dynamicQuestStep || currentTutorialStep?.advanceOn === "questDialog")
+    // The profile can reach the next answer before the saved lesson advances.
+    (dynamicQuestStep ||
+      (currentTutorialStep?.advanceOn === "questDialog" &&
+        !isDialogAheadOfLesson({
+          tutorialActive: true,
+          questId: relatedQuest?.userQuest.questId ?? "",
+          objectiveId: activeRelatedObjective.id,
+          lessonStep: currentTutorialStep,
+        })))
       ? {
           questId: relatedQuest?.userQuest.questId ?? "",
           objectiveId: activeRelatedObjective.id,
@@ -1212,6 +1306,9 @@ const PlayerTutorialAssistant: React.FC<
       goal?.latitude ?? ("latitude" in objective ? objective.latitude : undefined);
     if (sector === undefined || longitude === undefined || latitude === undefined)
       return;
+    // Approaching a local objective is a playable part of the lesson.
+    if (isWorldCentric)
+      return sector === userData?.sector ? undefined : getTravelHref({ sector });
     return getTravelHref({ sector, longitude, latitude });
   })();
   const autoTravelHref = currentTutorialStep?.autoTravelLabel
@@ -1219,30 +1316,6 @@ const PlayerTutorialAssistant: React.FC<
     : undefined;
 
   useTutorialCatchUp(userData, stepNumber, updateTutorialStep);
-
-  // The guided quest's speaker. Lemu teaches the Academy Trials, so their lessons keep her
-  // portrait; every other quest shows who its scene names.
-  const postTutorialCharacterIds: string[] = [];
-  if (showPostTutorialQuest && postTutorialQuest) {
-    const quest = postTutorialQuest.userQuest.quest;
-    const isTrialsQuest =
-      quest.id === TUTORIAL_STARTER_QUEST_ID ||
-      quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID;
-    // Only consecutive quests have an active objective, which may cast its own scene.
-    if (!isTrialsQuest) {
-      postTutorialCharacterIds.push(
-        ...(postTutorialObjective?.sceneCharacters?.length
-          ? postTutorialObjective.sceneCharacters
-          : quest.content.sceneCharacters || []),
-      );
-    }
-  }
-
-  // Query to fetch character assets for post-tutorial quest
-  const { data: postTutorialCharacterAssets } = api.gameAsset.getSceneAssets.useQuery(
-    { assetIds: postTutorialCharacterIds },
-    { enabled: postTutorialCharacterIds.length > 0 },
-  );
 
   // Past the trials the close button only switches off story guidance.
   const isPostTutorial = stepNumber >= TUTORIAL_STEPS.length;
@@ -1273,6 +1346,13 @@ const PlayerTutorialAssistant: React.FC<
   // Keep the game-menu highlight on the viewport and its explanation in Activity.
   const renderGameMenuTutorial = () => {
     if (gameMenuHighlight === "covered") return null;
+    // Alerts can briefly mount before the map has staged the debrief.
+    if (
+      isWorldCentric &&
+      currentStep?.mapScene?.offers === "continue" &&
+      spokenStep?.stepId !== currentStep.id
+    )
+      return null;
     if (gameMenuHighlight) {
       return (
         <>
@@ -1294,7 +1374,12 @@ const PlayerTutorialAssistant: React.FC<
             eyebrow={chapterEyebrow}
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
-            action={GAME_MENU_ACTION}
+            worldCue={
+              isWorldCentric
+                ? (worldGuidance(currentStep, GAME_MENU_BUTTON_ID) ?? "hint")
+                : undefined
+            }
+            action={getGameMenuAction(sidebarBreakpoint, currentStep)}
             onAction={() => showTarget(getUsableHighlightElement(GAME_MENU_BUTTON_ID))}
             isBusy={isDisablingTutorial}
             errorMessage={disableTutorialError}
@@ -1304,13 +1389,20 @@ const PlayerTutorialAssistant: React.FC<
             // and then names the menu.
             lead={
               <div className="space-y-2 text-base leading-relaxed">
+                <DialogueVoice
+                  layer="lesson"
+                  lessonId={currentStep?.id}
+                  line={currentStep?.gameMenuLead ?? currentStep?.description}
+                />
                 {!currentStep?.gameMenuLead && currentStep?.description && (
                   <StepDescription description={currentStep.description} />
                 )}
                 <StepDescription
                   description={
                     currentStep?.gameMenuLead ??
-                    "The location and main menus live in the game menu."
+                    (sidebarBreakpoint === null
+                      ? "During the tutorial, Alerts also shows your game shortcuts."
+                      : "The location and main menus live in the game menu.")
                   }
                 />
               </div>
@@ -1320,6 +1412,9 @@ const PlayerTutorialAssistant: React.FC<
       );
     }
 
+    // A conversation temporarily hides Alerts. Let the existing layout tracker
+    // pick it up on dismissal instead of putting a modal over the speaker.
+    if (isWorldCentric && currentStep?.mapScene) return null;
     // Fallback dialog only for a page without the menu button
     return (
       <Dialog open={true}>
@@ -1338,22 +1433,13 @@ const PlayerTutorialAssistant: React.FC<
     );
   };
 
+  // Keep the fight's Return control available even if its XP settles in the meantime.
+  if (awaitingLevel && pathname !== "/combat") return null;
+
   // Early return if tutorial is disabled
   if (userData?.tutorialOn === false) {
     return null;
   }
-
-  // Get character image for post-tutorial quest
-  const characterImage =
-    showPostTutorialQuest && postTutorialQuest
-      ? postTutorialCharacterAssets
-          ?.filter((asset) => asset.type === "SCENE_CHARACTER")
-          .map((asset) =>
-            LEMU_SCENE_CHARACTER_IDS.includes(asset.id)
-              ? IMG_URL_ASSISTANT
-              : asset.image,
-          )?.[0]
-      : undefined;
 
   // A control pressed on the way to the step's target has a call to action of its own,
   // and nothing to go on to until it is pressed.
@@ -1370,7 +1456,8 @@ const PlayerTutorialAssistant: React.FC<
   // What a step only shows is pressed to go on, as its Next button is.
   const isHighlightNext = !!currentTutorialStep?.showNextButton && !elementAction;
   // Point at the highlight only when the step wants it pressed.
-  const showPointer = !!stepAction || isHighlightNext;
+  const isArrivalTimer = highlight?.elementId === "tutorial-travel-arrival";
+  const showPointer = !isArrivalTimer && (!!stepAction || isHighlightNext);
   // An idle player is pointed at Next itself, and the highlight keeps its ring alone.
   const isNextNudged =
     isHighlightNext && nudgesNext && idleKey === lessonKey && !isModalDialogOpen;
@@ -1392,6 +1479,9 @@ const PlayerTutorialAssistant: React.FC<
     );
   }
 
+  const storySpotlight = (
+    <StorySpotlight {...guides} isHidden={isModalDialogOpen} nudge={ringNudge} />
+  );
   // After the trials the story card leads whenever it outranks the quest on show, and
   // stands in for an empty dock otherwise.
   if (
@@ -1405,7 +1495,7 @@ const PlayerTutorialAssistant: React.FC<
     const foldStory = () => setStoryFold({ scope, key: `${scope}:${ringNudge ?? 0}` });
     return (
       <>
-        <StorySpotlight {...guides} isHidden={isModalDialogOpen} nudge={ringNudge} />
+        {storySpotlight}
         <AssistantDialog
           title={storyCard.title}
           eyebrow={storyCard.eyebrow}
@@ -1430,7 +1520,7 @@ const PlayerTutorialAssistant: React.FC<
   if (
     !isAssistantVisible &&
     !showPostTutorialQuest &&
-    isTutorialActive(userData) &&
+    userData?.tutorialActive &&
     currentTutorialStep &&
     userData?.status !== "HOSPITALIZED"
   ) {
@@ -1462,7 +1552,7 @@ const PlayerTutorialAssistant: React.FC<
     return (
       <div className="text-muted-foreground space-y-2 p-4 text-sm">
         <p>
-          {isTutorialActive(userData)
+          {userData?.tutorialActive
             ? "There is no tutorial guidance on this page."
             : "Tutorial complete. Quest guidance will appear here when available."}
         </p>
@@ -1476,7 +1566,24 @@ const PlayerTutorialAssistant: React.FC<
     );
   }
 
+  // The sector waypoint owns navigation. Keep recovery and in-flight trips accessible.
+  if (
+    isWorldCentric &&
+    currentTutorialStep.trail &&
+    pathname === "/travel" &&
+    userData?.status === "AWAKE" &&
+    !dynamicQuestStep
+  )
+    return null;
   const isQuestOverlay = !!dynamicQuestStep;
+  // Reserve the first line for the actor even while the map and its cast load.
+  const sceneOwnsVoice =
+    isInStoryScene ||
+    (pathname === "/travel" && !!OPENING_KINDS[currentTutorialStep.id]) ||
+    (isWorldCentric && !!currentTutorialStep.mapScene) ||
+    (currentTutorialStep.worldVisit?.page === pathname &&
+      currentTutorialStep.elementIds?.includes("tutorial-dialog-options") &&
+      activeRelatedObjective?.task === "dialog");
   const sceneLead = isScenePlaying ? currentTutorialStep.sceneLead : undefined;
   // A character in the scene says the words; the lesson keeps its title and what to do.
   const spokenWords =
@@ -1484,7 +1591,15 @@ const PlayerTutorialAssistant: React.FC<
   // A lesson that teaches the page's own control, or the way to its page, offers its
   // shortcut only to a stuck player, and no shortcut shows under a dialog the player has open or before the scene
   // the lesson answers has played.
+  // A visible speaker already offers the same answer or claim. Keep the dock as
+  // a fallback if the player leaves the map or the speaker is out of view.
+  const hasSceneAnswer =
+    isInStoryScene &&
+    currentTutorialStep.isInScene &&
+    highlight?.stepId === currentTutorialStep.id &&
+    !getHighlightScrollDirection(highlight, window.innerHeight);
   const isShortcutShown =
+    !hasSceneAnswer &&
     !(
       (currentTutorialStep.teachOnPage ||
         isInStoryScene ||
@@ -1610,10 +1725,18 @@ const PlayerTutorialAssistant: React.FC<
           </h3>
           <DockHighlight active={!isPreview && isAnsweredHere}>
             <div className="flex flex-wrap gap-2">
-              {!isCheckingRewards &&
-                dialogOptions.options.map((entry) => (
+              {isExamChoice ? (
+                <ExamVillageButton
+                  key={relatedQuest?.userQuest.id}
+                  options={dialogOptions.options}
+                  isPending={isCheckingRewards}
+                  checkRewards={checkRewards}
+                />
+              ) : (
+                !isCheckingRewards &&
+                dialogOptions.options.map((entry, index) => (
                   <Button
-                    key={entry.nextObjectiveId ?? entry.text}
+                    key={`${index}-${entry.text}`}
                     variant={isQuestOverlay ? "outline" : "default"}
                     size="lg"
                     onClick={(e) => {
@@ -1627,11 +1750,12 @@ const PlayerTutorialAssistant: React.FC<
                         ),
                       });
                     }}
-                    className="min-w-[120px] flex-1"
+                    className="h-auto min-h-10 min-w-[120px] flex-1 px-4 py-2 text-balance whitespace-normal"
                   >
                     {entry.text}
                   </Button>
-                ))}
+                ))
+              )}
             </div>
           </DockHighlight>
         </div>
@@ -1706,7 +1830,7 @@ const PlayerTutorialAssistant: React.FC<
 
   // Keep the instruction as plain text unless it can reveal a control or restore pointers.
   const showInstructed = (() => {
-    if (sceneLead) return;
+    if (sceneLead || isArrivalTimer) return;
     if (isHighlightNext) {
       if (!nudgesNext || !lessonKey) return;
       return () => {
@@ -1730,9 +1854,54 @@ const PlayerTutorialAssistant: React.FC<
 
   const hasFooter = (isShortcutShown && hasShortcut) || isHighlightNext || isSkipShown;
 
-  // Render the tutorial overlay with highlight and assistant panel
+  // Keep the live spotlight mounted. Never fold away a required choice or recovery action.
+  const pointed =
+    highlight?.stepId === currentTutorialStep.id &&
+    !highlight.isRevealed &&
+    highlight.element.isConnected &&
+    !getHighlightScrollDirection(highlight, window.innerHeight);
+  // Later XP checks leave the bell unmarked unless help is requested.
+  const suggestMenu =
+    currentTutorialStep.fadedPointers &&
+    !currentTutorialStep.requiresGameMenu &&
+    pathname !== currentTutorialStep.fadedPointers.gameMenuEntryPage &&
+    !rightSideBarOpen;
+  // A route can commit before its controls mount. A fallback tab or confirmation
+  // has an action of its own and must not start the destination's recording.
+  const canExplain = currentTutorialStep.showNextButton
+    ? !elementAction
+    : !currentTutorialStep.explainAt ||
+      (pointed && currentTutorialStep.explainAt.includes(highlight.elementId));
+  const worldCue =
+    isWorldCentric &&
+    !isQuestOverlay &&
+    !isHospitalized &&
+    !hasFooter &&
+    !currentTutorialStep.questsTab &&
+    !currentTutorialStep.showNextButton &&
+    !currentTutorialStep.screen &&
+    !reopensVillageChooser
+      ? worldLessonCue(
+          currentTutorialStep,
+          suggestMenu ? GAME_MENU_BUTTON_ID : pointed ? highlight.elementId : undefined,
+          isModalDialogOpen,
+        )
+      : undefined;
+
+  const handIn =
+    postTutorialQuest &&
+    isQuestComplete(postTutorialQuest.userQuest.quest, postTutorialQuest.tracker)
+      ? getVillageEncounter(postTutorialQuest.userQuest.quest, userData)?.handIn
+      : undefined;
+  // Keep the spotlight first in both fragments so finding the pin switches cards
+  // without unmounting the tracker and clearing the target it just found.
   return (
     <>
+      {handIn &&
+        focus?.countsFor &&
+        focus.questId === postTutorialQuest?.userQuest.questId &&
+        pathname === "/travel" &&
+        storySpotlight}
       {userData?.playedBefore &&
         userData.rank === "STUDENT" &&
         !hasDeclinedExpress &&
@@ -1746,7 +1915,7 @@ const PlayerTutorialAssistant: React.FC<
           document.body,
         )}
       {currentStep?.screen &&
-        isTutorialActive(userData) &&
+        userData?.tutorialActive &&
         createPortal(
           <TutorialScreen
             kind={currentStep.screen}
@@ -1760,7 +1929,8 @@ const PlayerTutorialAssistant: React.FC<
         isVillageChoice &&
         !isVillageChooserHidden &&
         createPortal(
-          <VillageChooser
+          <ExamVillageChooser
+            key={relatedQuest?.userQuest.id}
             options={dialogOptions.options}
             isPending={isCheckingRewards}
             onHide={() => setIsVillageChooserHidden(true)}
@@ -1769,18 +1939,7 @@ const PlayerTutorialAssistant: React.FC<
                 ? parseHtml(currentTutorialStep.description)
                 : currentTutorialStep.description
             }
-            onChoose={(option, onRejected) =>
-              checkRewards(
-                {
-                  questId: dialogOptions.questId,
-                  nextObjectiveId: dialogChoiceContentId(
-                    option.nextObjectiveId ?? undefined,
-                    dialogOptions.objectiveId,
-                  ),
-                },
-                { onSuccess: (data) => data.success || onRejected() },
-              )
-            }
+            checkRewards={checkRewards}
           />,
           document.body,
         )}
@@ -1794,7 +1953,12 @@ const PlayerTutorialAssistant: React.FC<
             scene={highlight.scene}
             marks={marks}
             ping={showPointer}
-            pointer={showPointer && !isNextNudged}
+            pointer={
+              showPointer &&
+              !isNextNudged &&
+              highlight.elementId !== "tutorial-sanctuary-pup" &&
+              highlight.elementId !== "tutorial-stats-distribution"
+            }
             shape={highlight.shape}
             pin={highlight.pin}
             holeClassName="pointer-events-none bg-transparent"
@@ -1810,6 +1974,13 @@ const PlayerTutorialAssistant: React.FC<
           eyebrow={isQuestOverlay ? "Active quest" : chapterEyebrow}
           progress={isQuestOverlay ? undefined : chapterProgress}
           stepId={currentTutorialStep.id}
+          worldCue={worldCue}
+          isCombat={
+            pathname === "/combat" &&
+            !!currentTutorialStep.elementIds?.some((id) =>
+              id.startsWith("tutorial-combat-"),
+            )
+          }
           // A fight's instructions are short and change with every action, so they stay
           // open; a rematch's advice and the post-battle result step can fold to clear
           // the page. Fold state is scoped by route and dialog layer so folding or
@@ -1822,14 +1993,21 @@ const PlayerTutorialAssistant: React.FC<
               ? undefined
               : `${currentTutorialStep.id}:${foldScope}`
           }
-          action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
+          action={
+            isQuestOverlay || (isWorldCentric && isHighlightNext)
+              ? undefined
+              : (sceneLead?.action ?? stepAction)
+          }
           nudge={isQuestOverlay ? undefined : fightNudge}
           onAction={showInstructed}
           isBusy={isDisablingTutorial}
           errorMessage={disableTutorialError}
-          onOpenDisableModal={openDisableModal}
+          onOpenDisableModal={
+            currentTutorialStep.afterAction && currentTutorialStep.showNextButton
+              ? undefined
+              : openDisableModal
+          }
           disableLabel={disableLabel}
-          characterImage={currentTutorialStep.speaker?.image ?? characterImage}
           dodgeHighlight={panelDodgesHighlight}
           startFolded={panelCrowdsHighlight}
           onOpenOrderingDialog={() => setShowOrderingDialog(true)}
@@ -1851,17 +2029,43 @@ const PlayerTutorialAssistant: React.FC<
             ) : undefined
           }
           lead={
-            spokenWords === "lesson" ? undefined : (
+            spokenWords === "lesson" || !canExplain ? undefined : (
               <>
-                {currentTutorialStep.speaker && (
-                  <p className="text-primary text-sm font-semibold">
-                    {currentTutorialStep.speaker.name}
-                  </p>
-                )}
+                {!showPostTutorialQuest &&
+                  !isQuestOverlay &&
+                  !currentTutorialStep.quoteObjective && (
+                    <p className="text-primary text-sm font-semibold">
+                      {currentTutorialStep.speaker ?? "Lemu"}
+                    </p>
+                  )}
+                {!isQuestOverlay &&
+                  !currentTutorialStep.quoteObjective &&
+                  !spokenWords &&
+                  !sceneOwnsVoice &&
+                  !isScenePlaying &&
+                  !currentTutorialStep.screen && (
+                    <DialogueVoice
+                      layer="lesson"
+                      lessonId={currentTutorialStep.id}
+                      delayMs={isWorldCentric ? 300 : 0}
+                      line={elementDescription ?? currentTutorialStep.description}
+                    />
+                  )}
                 <StepDescription
                   description={elementDescription ?? currentTutorialStep.description}
                   className={leadClassName}
                 />
+                {currentTutorialStep.id === "exam-walk" &&
+                  !currentTutorialStep.wayHref &&
+                  userData?.activePetId && (
+                    <details className={leadClassName}>
+                      <summary className="cursor-pointer font-semibold">
+                        Bring your companion
+                      </summary>
+                      Once its portrait is ready, your companion acts on its own. Enable{" "}
+                      <b>Join me in battle</b> in <b>Profile → Pet</b> → <b>Battle</b>.
+                    </details>
+                  )}
               </>
             )
           }
@@ -1870,16 +2074,34 @@ const PlayerTutorialAssistant: React.FC<
             spokenWords !== "objective" &&
             activeRelatedObjective?.description && (
               <blockquote className="border-primary bg-muted/40 border-l-4 py-2 pr-3 pl-3 text-base leading-relaxed italic">
+                {!sceneOwnsVoice && (
+                  <DialogueVoice
+                    layer="lesson"
+                    lessonId={currentTutorialStep.id}
+                    line={activeRelatedObjective.description}
+                  />
+                )}
                 {parseHtml(activeRelatedObjective.description)}
               </blockquote>
             )}
-          {isQuestOverlay && postTutorialQuest?.userQuest.quest.content.objectives && (
-            <PostTutorialQuestObjectives
-              postTutorialQuest={postTutorialQuest}
-              userData={userData}
-              checkRewards={checkRewards}
-            />
-          )}
+          {isQuestOverlay &&
+            postTutorialQuest?.userQuest.quest.content.objectives &&
+            (handIn && userData?.status === "AWAKE" ? (
+              <EncounterTravelButton
+                questId={postTutorialQuest.userQuest.questId}
+                journey={encounterJourney(
+                  postTutorialQuest.userQuest.quest,
+                  postTutorialQuest.tracker,
+                )}
+                fallback={handIn.label}
+              />
+            ) : (
+              <PostTutorialQuestObjectives
+                postTutorialQuest={postTutorialQuest}
+                userData={userData}
+                checkRewards={checkRewards}
+              />
+            ))}
         </AssistantDialog>
       )}
 
@@ -1934,15 +2156,16 @@ const PlayerTutorialAssistant: React.FC<
  * hand pointer and placement as the main tutorial, with the step supplied by the scene
  * that registered it. Its target is only revealed, never centred, so a game table stays
  * in view around it, and taps fall through the ring to the real control. A blocking
- * step dims the whole page behind the dock and waits for an answer in its footer.
+ * step waits for an answer in the footer and dims the page in management mode.
  */
 const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) => {
   const pathname = usePublicPathname();
-  // Keyed by the step's id and target, so a re-registered step with fresh footer
-  // handlers keeps its placement.
+  // With hints off the puzzle still needs room for its actions, but no spotlight.
+  const fieldOnly = pathname === "/combat" && !step.blocking && !step.target;
+  const selector = fieldOnly ? "#tutorial-combat-field" : step.target;
   const placedTarget = React.useMemo(
-    () => (step.target ? { id: step.id, selector: step.target } : null),
-    [step.id, step.target],
+    () => (selector ? { id: step.id, selector } : null),
+    [step.id, selector],
   );
   const { highlight, panelDodgesHighlight, panelCrowdsHighlight } =
     useHighlightPlacement({
@@ -1952,6 +2175,8 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         findGuidedTarget(target.selector) ??
         findCombatActionsTab(target.selector.slice(1)),
       revealOnly: true,
+      // Toggling hints must leave the same space for reviewing earlier turns.
+      includeTimeline: true,
       pathname,
     });
   // A blocking step takes the keyboard focus, so its answers are one Tab away.
@@ -1962,7 +2187,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
       ?.querySelector<HTMLElement>("[data-guided-footer] button:not(:disabled)")
       ?.focus({ preventScroll: true });
   }, [step.id, step.blocking]);
-  const box = highlight?.stepId === step.id ? highlight : null;
+  const box = step.target && highlight?.stepId === step.id ? highlight : null;
   const marks = useGuidedMarks(step);
   const { ringNudge, showTarget } = useRingNudge(step.id);
   return (
@@ -1986,12 +2211,9 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
               data-battle-focus-layer
               data-guided-lesson-block=""
               aria-hidden="true"
-              className={cn(
-                "fixed inset-0 z-[60]",
-                marks.length === 0 && "bg-black/55",
-              )}
+              className="fixed inset-0 z-[60]"
             >
-              {marks.length > 0 ? <SpotlightMarks marks={marks} /> : null}
+              <SpotlightMarks marks={marks} />
             </div>,
             document.body,
           )
@@ -2027,34 +2249,59 @@ const StepDescription: React.FC<{
     <div className={className}>{description}</div>
   );
 
-/**
- * Lemu, or whoever speaks in the lesson, in a column down the card's left side,
- * facing the text on a tint that fades into the card behind a tapered divider. She
- * stands at the column's foot, as tall as it allows from just below its top, placed by
- * her raised hand: it always reaches half a rem past the divider, into the text's left
- * padding without covering the words. A shorter lesson draws her smaller, so she steps
- * less past the card's left edge.
- */
-const AssistantPortrait: React.FC<{ image: string }> = ({ image }) => (
-  <div
-    aria-hidden="true"
-    data-tutorial-portrait
-    className="from-primary/10 relative w-1/5 max-w-36 min-w-[4.5rem] shrink-0 rounded-bl-xl bg-linear-to-r to-transparent"
-  >
-    <span className="via-primary/50 absolute inset-y-4 right-0 w-px bg-linear-to-b from-transparent to-transparent" />
-    <Image
-      src={image}
-      width={512}
-      height={768}
-      alt=""
-      // Her whole figure at its own proportions. Mirrored, her hand ends 85% across the
-      // picture, so moving it right by the remaining 15% of its width stands the hand at
-      // its box's right edge, half a rem past the divider. The width cap keeps a tall
-      // lesson's picture from stepping out of the dock's margin to the screen.
-      className="pointer-events-none absolute top-2 -right-2 bottom-0 h-[calc(100%-0.5rem)] w-auto max-w-[calc((100%_+_0.5rem)/0.55)] translate-x-[15%] scale-x-[-1] object-contain object-bottom drop-shadow-md select-none"
-    />
-  </div>
-);
+/** A caption follows the visible control so a detour or confirmation cannot repeat stale advice. */
+const worldGuidance = (step: TutorialStepConfig | undefined, target: string) => {
+  if (!step) return;
+  const line =
+    step.worldGuidance?.[target] ??
+    step.elementDescriptions?.[target] ??
+    (step.wayHref
+      ? step.wayLead
+      : step.explainAt?.includes(target)
+        ? step.description
+        : undefined);
+  return line
+    ? {
+        lessonId: step.id,
+        speaker: step.speaker ?? "Lemu",
+        line: dialogueText(line),
+      }
+    : undefined;
+};
+
+/** A single marked control speaks for itself. Keep quantities, choices and
+ * unaided combat advice readable without opening the whole lesson. */
+const worldLessonCue = (
+  step: TutorialStepConfig,
+  target: string | undefined,
+  inDialog: boolean,
+) => {
+  if (!target) {
+    if (inDialog || step.explainAt || step.elementDescriptions) return "marker";
+    if (step.page === "/combat") return step.action ? "hint" : "marker";
+    if ((step.fadedPointers || step.autoTravelLabel) && step.action) return "hint";
+    return;
+  }
+  if (target === "tutorial-return-to-sector") return "hint";
+  const guidance = worldGuidance(step, target);
+  if (guidance) return guidance;
+  if (step.explainAt) return "hint";
+  if (target === "tutorial-travel-sector") return;
+  if (
+    target === "tutorial-specialization-options" ||
+    target === "tutorial-stats-distribution" ||
+    target === "battle-ai-control"
+  )
+    return "hint";
+  if (step.wayHref || step.page === "/combat") return "marker";
+  if (
+    step.advanceOn === "petAdopt" ||
+    target === "tutorial-globe-target" ||
+    target === "tutorial-Global"
+  )
+    return "hint";
+  return "marker";
+};
 
 /**
  * The tutorial lesson inside the Activity dock: a header naming the chapter and
@@ -2062,10 +2309,12 @@ const AssistantPortrait: React.FC<{ image: string }> = ({ image }) => (
  * scrolling text above the call to action and the controls that answer it.
  */
 const AssistantDialog: React.FC<{
+  worldCue?: WorldLessonCue;
   title: string;
   eyebrow?: string;
   progress?: { position: number; total: number };
   stepId?: string;
+  isCombat?: boolean;
   action?: string;
   /** Shows the control the call to action names; see `CoachCard`. */
   onAction?: () => void;
@@ -2084,7 +2333,6 @@ const AssistantDialog: React.FC<{
   onOpenDisableModal?: () => void;
   /** Accessible name of the close button that calls `onOpenDisableModal`. */
   disableLabel?: string;
-  characterImage?: string;
   onOpenOrderingDialog?: () => void;
   showOrderingButton?: boolean;
   /** Anchor to the top instead, to uncover a highlight it would otherwise sit on. */
@@ -2100,6 +2348,8 @@ const AssistantDialog: React.FC<{
   eyebrow,
   progress,
   stepId,
+  worldCue,
+  isCombat,
   action,
   onAction,
   nudge,
@@ -2109,7 +2359,6 @@ const AssistantDialog: React.FC<{
   pendingFooter,
   onOpenDisableModal,
   disableLabel = "Skip tutorial",
-  characterImage,
   onOpenOrderingDialog,
   showOrderingButton,
   dodgeHighlight,
@@ -2119,11 +2368,7 @@ const AssistantDialog: React.FC<{
   foldKey,
 }) => {
   const sectionRef = React.useRef<HTMLElement>(null);
-  const lemuImage = characterImage || IMG_URL_ASSISTANT;
-  // A speaker already standing in the page's quest scene is not shown twice.
-  const isSpeakerInScene = useAtomValue(sceneCharactersAtom).some((scene) =>
-    scene.includes(lemuImage),
-  );
+  const world = useActiveLayout() === "sector";
   const hasPendingFooter = !!pendingFooter;
   // The dock is fixed over the foot of the page; while a lesson is open the game
   // layouts pad their content by the height it may grow to, so whatever it covers can be
@@ -2159,6 +2404,9 @@ const AssistantDialog: React.FC<{
       className="pointer-events-auto"
     >
       <CoachCard
+        key={stepId}
+        worldCue={worldCue}
+        compact={world ? (isCombat ? "combat" : "world") : undefined}
         title={title}
         eyebrow={eyebrow}
         progress={progress}
@@ -2188,9 +2436,6 @@ const AssistantDialog: React.FC<{
         }
         onDismiss={onOpenDisableModal}
         dismissLabel={disableLabel}
-        portrait={
-          isSpeakerInScene ? undefined : <AssistantPortrait image={lemuImage} />
-        }
         isBusy={isBusy}
         errorMessage={errorMessage}
         foldKey={foldKey}
@@ -2268,66 +2513,56 @@ const CancelTutorialConfirmDialog: React.FC<{
           if (isPending) event.preventDefault();
         }}
       >
-        <div className="flex gap-4">
-          <div className="min-w-0 flex-1 space-y-4">
-            <DialogHeader>
-              <DialogTitle>Skip the Academy Trials?</DialogTitle>
-              <DialogDescription className="pt-2">
-                {lessonsLeft === 1
-                  ? "1 lesson is still ahead."
-                  : `${lessonsLeft} lessons are still ahead.`}{" "}
-                Skipping them turns off:
-              </DialogDescription>
-            </DialogHeader>
-            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
-              {topics.length > 0 && <li>Lessons on {formatConjunctionList(topics)}</li>}
-              <li>The pointer that shows what to tap next</li>
-            </ul>
-            <p className="text-muted-foreground text-sm">
-              The trials also bring the experience you need for the Genin exam, so we{" "}
-              <strong>highly recommend</strong> finishing them. If you change your mind,
-              you can turn the tutorial back on from the support button.
+        <div className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Skip the Academy Trials?</DialogTitle>
+            <DialogDescription className="pt-2">
+              {lessonsLeft === 1
+                ? "1 lesson is still ahead."
+                : `${lessonsLeft} lessons are still ahead.`}{" "}
+              Skipping them turns off:
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+            {topics.length > 0 && <li>Lessons on {formatConjunctionList(topics)}</li>}
+            <li>The pointer that shows what to tap next</li>
+          </ul>
+          <p className="text-muted-foreground text-sm">
+            The trials also bring the experience you need for the Genin exam, so we{" "}
+            <strong>highly recommend</strong> finishing them. If you change your mind,
+            you can turn the tutorial back on from the support button.
+          </p>
+          {errorMessage && !isPending && (
+            <p role="alert" className="text-destructive text-sm">
+              {errorMessage}
             </p>
-            {errorMessage && !isPending && (
-              <p role="alert" className="text-destructive text-sm">
-                {errorMessage}
-              </p>
-            )}
-            <div className="flex items-center justify-between gap-2">
-              <Button
-                variant="ghost"
-                disabled={isPending}
-                onClick={onConfirm}
-                className="text-muted-foreground hover:text-foreground -ml-3 font-normal"
-              >
-                {isPending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span role="status" aria-live="polite">
-                      Disabling
-                    </span>
-                  </>
-                ) : (
-                  "Skip tutorial"
-                )}
-              </Button>
-              <Button
-                ref={keepTrainingRef}
-                disabled={isPending}
-                onClick={() => onOpenChange(false)}
-              >
-                Keep training
-              </Button>
-            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              variant="ghost"
+              disabled={isPending}
+              onClick={onConfirm}
+              className="text-muted-foreground hover:text-foreground -ml-3 font-normal"
+            >
+              {isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span role="status" aria-live="polite">
+                    Disabling
+                  </span>
+                </>
+              ) : (
+                "Skip tutorial"
+              )}
+            </Button>
+            <Button
+              ref={keepTrainingRef}
+              disabled={isPending}
+              onClick={() => onOpenChange(false)}
+            >
+              Keep training
+            </Button>
           </div>
-          <Image
-            src={IMG_URL_ASSISTANT}
-            width={256}
-            height={384}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none h-40 w-auto shrink-0 self-end object-contain drop-shadow-lg select-none max-sm:hidden"
-          />
         </div>
       </DialogContent>
     </Dialog>
@@ -2337,36 +2572,42 @@ const CancelTutorialConfirmDialog: React.FC<{
 /** The guided quest's objectives, with its reward once every objective is done. */
 const PostTutorialQuestObjectives: React.FC<{
   postTutorialQuest: PostTutorialQuest;
-  userData: { status: string } | undefined;
+  userData:
+    | { status: string; userId: string; sector: number; tutorialActive: boolean }
+    | undefined;
   checkRewards: ReturnType<typeof useCheckRewards>["checkRewards"];
-}> = ({ postTutorialQuest, userData, checkRewards }) => (
-  <>
-    <div className={OBJECTIVE_GRID}>
-      <QuestObjectives
-        quest={postTutorialQuest.userQuest.quest}
-        tracker={postTutorialQuest.tracker}
-        checkRewards={() =>
-          checkRewards({ questId: postTutorialQuest.userQuest.quest.id })
-        }
-      />
-    </div>
-    {isQuestComplete(postTutorialQuest.userQuest.quest, postTutorialQuest.tracker) &&
-      !postTutorialQuest.userQuest.completed &&
-      userData?.status === "AWAKE" && (
-        <Button
-          onClick={() => {
-            checkRewards({
-              questId: postTutorialQuest.userQuest.quest.id,
-            });
-          }}
-          className="w-full"
-        >
-          <Sparkles className="mr-2 h-5 w-5" />
-          Collect Reward
-        </Button>
-      )}
-  </>
-);
+}> = ({ postTutorialQuest, userData, checkRewards }) => {
+  const { userQuest, tracker } = postTutorialQuest;
+  const { quest } = userQuest;
+  const placements = useQuestWalkPlacements(quest, userData);
+  return (
+    <>
+      <div className={OBJECTIVE_GRID}>
+        <QuestObjectives
+          quest={quest}
+          placements={placements}
+          tracker={tracker}
+          checkRewards={() => checkRewards({ questId: quest.id })}
+        />
+      </div>
+      {isQuestComplete(quest, tracker) &&
+        !userQuest.completed &&
+        userData?.status === "AWAKE" && (
+          <Button
+            onClick={() => {
+              checkRewards({
+                questId: quest.id,
+              });
+            }}
+            className="w-full"
+          >
+            <Sparkles className="mr-2 h-5 w-5" />
+            Collect Reward
+          </Button>
+        )}
+    </>
+  );
+};
 
 /**
  * Turns the tutorial off for the player who asked, and keeps the confirmation open with an
@@ -2575,6 +2816,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
   enabled,
   find,
   revealOnly,
+  includeTimeline = false,
   pathname,
   foldScope = pathname,
 }: {
@@ -2588,6 +2830,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
    * the screen, for scenes (a fight, a card table) that must stay in view around it.
    */
   revealOnly: boolean;
+  includeTimeline?: boolean;
   pathname: string;
 }) => {
   const [highlight, setHighlight] = useState<{
@@ -2706,6 +2949,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
       if (isNewTarget) {
         placementRef.current.glide?.stop();
         if (placementRef.current.stepKey !== stepKey) setPanelCrowdsHighlight(false);
+        // Reveal once so the lesson never fights a player's swipe.
+        if (pathname === "/combat") revealBattleAction(highlightInfo.element);
         placementRef.current = {
           key: targetKey,
           stepKey,
@@ -2735,15 +2980,16 @@ const useHighlightPlacement = <Step extends { id: string }>({
       }
       // A fight is placed once its field has laid out, since the dock's width and the
       // scroll both follow it.
-      const isFieldPending = isCombat && !fitActivityDockBesideField();
+      const isFieldPending = isCombat && !fitActivityDockBesideField(includeTimeline);
       const before = highlightInfo.element.getBoundingClientRect();
+      const map = getSpotlightScene(highlightInfo.element);
       const view = getPageView(highlightInfo.element);
       const scrollTop = getPageScrollTop(view);
       // Nothing is placed while the page glides; where it ends up is judged then.
       const isGliding = !!placement.glide?.isActive;
       // In a fight the action tiles under the field have to stay in view and clear of
       // the panel together with the target.
-      const clear = isCombat ? withCombatActions(before) : before;
+      const clear = isCombat ? withCombatActions(before, includeTimeline) : before;
       const panel = getAssistantPanelRect();
       // In a fight the AP bar must stay in view with the target.
       const timerTop = isCombat
@@ -2788,7 +3034,10 @@ const useHighlightPlacement = <Step extends { id: string }>({
       // A dialog stays where it is however the page behind it scrolls.
       const openDialog =
         highlightInfo.element.closest<HTMLElement>(OPEN_DIALOG_SELECTOR);
-      const dialog = openDialog === view.scroller ? null : openDialog;
+      // The sector page scrolls inside its dialog frame. Only a separate modal
+      // (such as a purchase confirmation inside that page) should hold the scroll.
+      const dialog =
+        view.scroller && openDialog?.contains(view.scroller) ? null : openDialog;
       // A dialog the window's height re-centred no longer sits where the dock stepped aside
       // from it, so the dock is placed again rather than left over its controls.
       if (
@@ -2843,9 +3092,15 @@ const useHighlightPlacement = <Step extends { id: string }>({
           canPositionTutorialHighlight(before.height, window.innerHeight, panel?.top))
       ) {
         // The panel a control is used in comes into view with it, where there is room.
-        const lit = highlightInfo.isInPanel
-          ? getSpotlightPanel(highlightInfo.element)
-          : null;
+        // A scrolling Travel page can show the speaker and marker together.
+        // Leave the full-window map in place when the target clears the dock.
+        const travelMap =
+          pathname === "/travel" && map && map.height + 32 <= view.bottom - view.top;
+        const lit = travelMap
+          ? map
+          : highlightInfo.isInPanel
+            ? getSpotlightPanel(highlightInfo.element)
+            : null;
         const litFloor =
           lit && panel && lit.left < panel.right && lit.left + lit.width > panel.left
             ? Math.min(panel.top, view.bottom)
@@ -2888,12 +3143,14 @@ const useHighlightPlacement = <Step extends { id: string }>({
         // target, so there a visible, uncovered target is left where it is, unless in a
         // fight the action bar runs off the bottom or the AP bar has gone above the screen.
         const isCutOff = isCombat && clear.bottom > view.bottom;
+        const revealTargetOnly =
+          isRevealOnly && !(travelMap && (isLitInView || isLitTall));
         const isMisplaced =
           isOffscreen ||
           isCovered ||
           isCutOff ||
           isTimerAbove ||
-          (!isRevealOnly && isAimMisplaced);
+          (!revealTargetOnly && isAimMisplaced);
         if (!isMisplaced) {
           // A dock still aside for the last target is about to return to the foot of the
           // screen, so this placement only counts once it is measured there.
@@ -2913,7 +3170,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
               : clear.bottom + 16 > floor
                 ? clear.bottom + 16 - floor
                 : clear.top - view.top - 80;
-          const aimedOffset = !isRevealOnly
+          const aimedOffset = !revealTargetOnly
             ? aimOffset
             : Math.min(
                 revealOffset,
@@ -2926,7 +3183,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
           const dodgedPanelBottom = getDodgedPanelMinTop() + (panel?.height ?? 0);
           const backOffset = Math.min(0, before.top - dodgedPanelBottom - 16);
           const dodgesInPlace =
-            isRevealOnly &&
+            revealTargetOnly &&
             !isCombat &&
             isCovered &&
             !isDockReturning &&
@@ -2958,7 +3215,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       }
       const rect = getVisibleTargetBox(highlightInfo.element);
       const scene =
-        getSpotlightScene(highlightInfo.element) ??
+        map ??
         (highlightInfo.isInPanel ? getSpotlightPanel(highlightInfo.element) : null);
       const next = {
         stepId: currentStepConfig.id,
@@ -3022,7 +3279,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       document.documentElement.style.removeProperty(ACTIVITY_DOCK_WIDTH_PROPERTY);
       document.documentElement.style.removeProperty(DODGE_TOP_PROPERTY);
     };
-  }, [step, enabled, pathname, revealOnly, foldScope]);
+  }, [step, enabled, pathname, revealOnly, foldScope, includeTimeline]);
 
   return { highlight, panelDodgesHighlight, panelCrowdsHighlight };
 };
@@ -3084,7 +3341,12 @@ const getPostTutorialQuest = (
 ): PostTutorialQuest | null => {
   if (userData?.tutorialOn === false || stepNumber < TUTORIAL_STEPS.length) return null;
   const activeUserQuests = userData?.userQuests?.filter(
-    (uq) => OrderedQuestTypesInTutorial.includes(uq.quest.questType) && !uq.endAt,
+    (uq) =>
+      !uq.endAt &&
+      !uq.completed &&
+      (OrderedQuestTypesInTutorial.includes(uq.quest.questType) ||
+        (preferredQuestIds.includes(uq.questId) &&
+          MISSION_HALL_SOLO_QUEST_TYPES.includes(uq.quest.questType))),
   );
   if (!activeUserQuests?.length) return null;
   // Sort by priority order (lower index = higher priority)
@@ -3176,7 +3438,9 @@ const usePlacedLesson = (
           ? {
               ...savedStep,
               ...savedStep.afterAction,
-              elementIds: [],
+              action: undefined,
+              // Keep the tab prompt until the Dashboard is actually open.
+              elementIds: Object.keys(savedStep.elementActions ?? {}),
               advanceOn: undefined,
               showNextButton: true,
             }
@@ -3201,8 +3465,39 @@ const usePlacedLesson = (
       level,
     ],
   );
+  // A visible dock shortcut is already the destination. Fall back to the menu
+  // when the player customizes their pins or the phone hides the slot.
+  const world = useActiveLayout() === "sector";
+  const pin =
+    world &&
+    pathname === "/travel" &&
+    currentStep?.requiresGameMenu &&
+    currentStep.wayHref
+      ? `tutorial-pin-${currentStep.wayHref}`
+      : undefined;
+  const [visiblePin, setVisiblePin] = useState<string>();
+  useEffect(() => {
+    if (!pin) return;
+    return trackLayout(() => {
+      const control = getUsableHighlightElement(pin);
+      setVisiblePin(control ? pin : undefined);
+      return control;
+    });
+  }, [pin]);
+  const placed = React.useMemo(
+    () =>
+      currentStep && pin && visiblePin === pin
+        ? {
+            ...currentStep,
+            requiresGameMenu: false,
+            elementIds: [pin],
+            action: "Tap the highlighted shortcut.",
+          }
+        : currentStep,
+    [currentStep, pin, visiblePin],
+  );
   return {
-    currentStep,
+    currentStep: placed,
     tripPhase,
     canBringBackPointers:
       !!savedStep?.fadedPointers && !needsPointers && pathname !== "/combat",
@@ -3262,36 +3557,11 @@ const placeLessonWords = (
   },
 ): TutorialStepConfig | undefined => {
   if (!lesson) return lesson;
-  const faded = pathname !== "/combat" ? lesson.fadedPointers : undefined;
-  const pointers = needsPointers ? faded : undefined;
-  const way =
-    pointers && !hasUnassignedExperience && !pointers.pages.includes(pathname)
-      ? getTutorialWay({
-          page: pointers.wayPage,
-          pathname,
-          sector: undefined,
-          village: undefined,
-          hasUnassignedExperience,
-        })
+  const pointers =
+    needsPointers && hasUnassignedExperience && pathname !== "/combat"
+      ? lesson.fadedPointers
       : undefined;
-  const saved = pointers
-    ? {
-        ...lesson,
-        description: pointers.description ?? lesson.description,
-        elementIds: pointers.elementIds,
-        elementActions: pointers.elementActions,
-        ...(hasUnassignedExperience ? pointers.whileUnassigned : pointers.onceAssigned),
-        ...(way && {
-          description: way.lead,
-          action: way.action,
-          elementIds: way.elementIds,
-          requiresGameMenu: way.isInGameMenu,
-          gameMenuLead: way.lead,
-        }),
-      }
-    : faded && !hasUnassignedExperience
-      ? { ...lesson, ...faded.onceAssigned }
-      : lesson;
+  const saved = pointers ? { ...lesson, ...pointers } : lesson;
   const description = isSidebarShown ? saved.sidebarDescription : undefined;
   const step = description ? { ...saved, description } : saved;
   if (tripPhase === "travelling") {
@@ -3452,7 +3722,8 @@ const hasOpenModalDialog = () =>
     (dialog) => !dialog.closest(NON_MODAL_DIALOG_SELECTOR),
   );
 
-const NON_MODAL_DIALOG_SELECTOR = `[data-radix-popper-content-wrapper], [data-sector-sidebar], ${HOSTED_PAGE_SELECTOR}`;
+const NON_MODAL_DIALOG_SELECTOR =
+  "[data-radix-popper-content-wrapper], [data-sector-sidebar], .sector-screen-frame";
 
 /** Follows dialogs mounting and unmounting, as portals under the body or the sector's page. */
 const subscribeToDialogs = (onChange: () => void) => {
@@ -3565,13 +3836,13 @@ const getAssistantPanelRect = (): DOMRect | null => {
 
 /**
  * Sizes the dock for a fight so it covers neither the field nor the action tiles under it.
- * It never narrows: where its own width does not fit beside the battlefield it becomes a
+ * Where the full dock would cover the last action, use a side rail. Otherwise it can become a
  * strip along the foot, which the placement scrolls the fight clear of. A screen too short
  * for the strip keeps its own width, on the side the action tiles leave free.
  * Measured from the dock's fixed edge, so resizing it never changes the answer.
  * Returns false while the field has not laid out yet.
  */
-const fitActivityDockBesideField = () => {
+const fitActivityDockBesideField = (includeTimeline: boolean) => {
   const field = document
     .getElementById("tutorial-combat-field")
     ?.getBoundingClientRect();
@@ -3583,10 +3854,10 @@ const fitActivityDockBesideField = () => {
     return false;
   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
   const isOnLeft = dock.left < viewportWidth - dock.right;
+  const fight = withCombatActions(field, includeTimeline);
   const room =
-    (isOnLeft ? field.left - dock.left : dock.right - field.right) -
+    (isOnLeft ? fight.left - dock.left : dock.right - fight.right) -
     ACTIVITY_DOCK_FIELD_GAP_PX;
-  const fight = withCombatActions(field);
   const timer = document
     .getElementById("tutorial-combat-action-timer")
     ?.getBoundingClientRect();
@@ -3594,9 +3865,9 @@ const fitActivityDockBesideField = () => {
   const fitsStrip =
     fightHeight + ACTIVITY_DOCK_STRIP_HEIGHT_PX + 2 * ACTIVITY_DOCK_FIELD_GAP_PX <=
     window.innerHeight;
-  const isBeside = room >= ACTIVITY_DOCK_FULL_WIDTH_PX;
+  const isBeside = room >= ACTIVITY_DOCK_RAIL_WIDTH_PX;
   const width = isBeside
-    ? ACTIVITY_DOCK_FULL_WIDTH_PX
+    ? Math.min(room, ACTIVITY_DOCK_FULL_WIDTH_PX)
     : Math.min(
         (isOnLeft ? viewportWidth - dock.left : dock.right) -
           ACTIVITY_DOCK_FIELD_GAP_PX,
@@ -3609,9 +3880,15 @@ const fitActivityDockBesideField = () => {
   return true;
 };
 
-/** The target together with a fight's action tiles, which must stay in view with it. */
-const withCombatActions = (target: DOMRect): ScreenEdges =>
-  [...document.querySelectorAll('[id^="tutorial-combat-action-"]')]
+/** Keep the action tiles and any inline lesson timeline clear of the lesson dock. */
+const withCombatActions = (target: DOMRect, includeTimeline = false): ScreenEdges =>
+  [
+    ...document.querySelectorAll(
+      includeTimeline
+        ? '[id^="tutorial-combat-action-"], [data-spotlight-panel] [data-combat-timeline]'
+        : '[id^="tutorial-combat-action-"]',
+    ),
+  ]
     .filter((tile) => tile.id !== "tutorial-combat-action-timer")
     .map((tile) => tile.getBoundingClientRect())
     .filter(isUsableHighlightRect)
@@ -3652,7 +3929,7 @@ type PageView = {
   bottom: number;
 };
 
-/** The document, or the page the Sector layout hosts over its map. */
+/** The document, or the page World Centric hosts over its map. */
 const getPageView = (element: Element): PageView => {
   const hosted = element.closest(HOSTED_PAGE_SELECTOR);
   const rect = hosted?.getBoundingClientRect();
@@ -3724,6 +4001,11 @@ const useGuidedMarks = (
           next.push({
             key: `${mark.selector}#${next.length}`,
             label: mark.label,
+            // On a phone the lesson sits immediately above the History button.
+            beside:
+              element.id === "combat-history" &&
+              window.innerWidth <= 870 &&
+              rect.left < window.innerWidth / 2,
             box: {
               top: rect.top,
               left: rect.left,
@@ -3737,7 +4019,11 @@ const useGuidedMarks = (
         prev.length === next.length &&
         prev.every((mark, index) => {
           const other = next[index];
-          return other?.key === mark.key && isSameBox(mark.box, other.box);
+          return (
+            other?.key === mark.key &&
+            mark.beside === other.beside &&
+            isSameBox(mark.box, other.box)
+          );
         })
           ? prev
           : next,
@@ -3899,7 +4185,6 @@ type ScreenEdges = Pick<DOMRect, "top" | "left" | "right" | "bottom">;
 
 /** Story cards that take the dock even while a quest is on show there. */
 const STORY_CARD_OVERRIDES = [
-  "story-level-up",
   "story-assign-xp",
   "story-ready-",
   "story-exam",
@@ -3921,5 +4206,4 @@ const EXPRESS_TRIALS_EXAM_STEP = TUTORIAL_STEPS.findIndex(
 
 /** Where Express Trials land the player: the page holding that lesson's first control. */
 const EXPRESS_TRIALS_LANDING =
-  TUTORIAL_STEPS[EXPRESS_TRIALS_EXAM_STEP]?.fadedPointers?.whileUnassigned
-    .gameMenuEntryPage;
+  TUTORIAL_STEPS[EXPRESS_TRIALS_EXAM_STEP]?.fadedPointers?.gameMenuEntryPage;

@@ -32,6 +32,12 @@ export const sectorIdAt = (column: number, row: number): number => {
   return row * MAP_WORLD_COLUMNS + wrappedColumn;
 };
 
+/** Local map rows increase northward, opposite to the globe's row index. */
+export const polarDirection = (sector: number) => {
+  const row = sectorGridPosition(sector)?.row;
+  return row === 0 ? 1 : row === MAP_WORLD_ROWS - 1 ? -1 : 0;
+};
+
 /** Neighbor ids in canonical [north, east, south, west] order. */
 export const sectorGridNeighbors = (
   sector: number,

@@ -84,6 +84,7 @@ import {
   MAX_PLAYER_LEVEL,
   MasteryTypes,
   MEDNIN_RANKS,
+  OverworldHabitats,
   QUEST_LIMIT_UNLIMITED,
   QUEST_MAX_ATTACKER_WAVES,
   QUEST_MAX_ATTACKERS,
@@ -115,6 +116,16 @@ import {
   questDebuffTypes,
   questStartingEffectsSchema,
 } from "@/validators/combat";
+import {
+  dialogueMeeting,
+  encounterProblem,
+  isReaderChoice,
+  type PostDialogue,
+  postDialogue,
+  supportingActor,
+  type VillageEncounter,
+  villageEncounter,
+} from "@/validators/encounter";
 import { mapLocationFields, supportsMapStructure } from "@/validators/mapLocation";
 import { masteryRequirementFields } from "@/validators/mastery";
 import { partyCapacitySchema } from "@/validators/partyCapacity";
@@ -131,6 +142,7 @@ import {
   MASTERY_PROMOTION_PAIR_MESSAGE,
   questRewardModeFields,
 } from "@/validators/rewards";
+import { questStop } from "@/validators/travel";
 import { villageMissionContentError } from "@/validators/villageMission";
 
 /** Event counters retain progress before an achievement's first reward claim. */
@@ -140,6 +152,11 @@ export const CombatActivityTasks = [
   "ranked_wins",
   "ranked_participated",
   "overworld_ai_fought",
+  "creatures_hunted",
+  "pvp_kills",
+  "arena_kills",
+  "random_encounter_wins",
+  "spars_won",
 ] as const;
 
 /** Quest claims that contribute to lifetime completion objectives. */
@@ -225,8 +242,6 @@ export const SimpleTasks = [
   "sabotage",
   "siege_operation",
   "combined_mission_effort",
-  "pvp_kills",
-  "arena_kills",
   "minutes_passed",
   "days_as_kage",
   "errands_total",
@@ -244,8 +259,6 @@ export const SimpleTasks = [
   "jutsus_mastered",
   "user_level",
   "reputation_points",
-  "random_encounter_wins",
-  "spars_won",
   "medical_experience",
   "medical_experience_gained",
   "crafting_experience",
@@ -255,7 +268,6 @@ export const SimpleTasks = [
   "gathering_experience",
   "gathering_experience_gained",
   "items_crafted",
-  "creatures_hunted",
   "herbs_gathered",
   "seeds_planted",
   "plants_watered",
@@ -442,7 +454,7 @@ export const objectiveImageMap: Record<
   user_level: { image: IMG_BADGE_USER_LEVEL, title: "User Level" },
   reputation_points: {
     image: IMG_BADGE_REPUTATION_POINTS,
-    title: "Reputation Bought",
+    title: "Total Reputation Points",
   },
   random_encounter_wins: {
     image: IMG_BADGE_RANDOM_ENCOUNTER_WINS,
@@ -517,8 +529,14 @@ export const objectiveImageMap: Record<
     title: "Gathering Experience Gained",
   },
   items_crafted: { image: IMG_BADGE_ITEMS_CRAFTED, title: "Items Crafted" },
-  creatures_hunted: { image: IMG_BADGE_CREATURES_HUNTED, title: "Creatures Hunted" },
-  herbs_gathered: { image: IMG_BADGE_HERBS_GATHERED, title: "Herbs Gathered" },
+  creatures_hunted: {
+    image: IMG_BADGE_CREATURES_HUNTED,
+    title: "Opponents Defeated in Wins",
+  },
+  herbs_gathered: {
+    image: IMG_BADGE_HERBS_GATHERED,
+    title: "Bonus Materials Gathered",
+  },
   seeds_planted: { image: IMG_BADGE_SEEDS_PLANTED, title: "Seeds Planted" },
   plants_watered: { image: IMG_BADGE_PLANTS_WATERED, title: "Plants Watered" },
   plants_fertilized: { image: IMG_BADGE_PLANTS_FERTILIZED, title: "Plants Fertilized" },
@@ -636,19 +654,107 @@ export const battleObjectiveFields = {
   applyDebuffs: questStartingEffectsSchema(questDebuffTypes),
 };
 
-/** Scene shown behind a quest or objective. */
-const sceneFields = {
-  sceneBackground: z.string().prefault(""),
-  sceneCharacters: z.array(z.string()).prefault([]),
+export const FIELD_JOURNEY_MAX_COMPANIONS = 4;
+export const FIELD_JOURNEY_TASKS = [
+  "move_to_location",
+  "collect_item",
+  "defeat_opponents",
+  "dialog",
+  "minutes_passed",
+] as const satisfies readonly AllObjectiveTask[];
+
+/** A walking cue must never disclose a hidden location or create a fight marker. */
+export const supportsFieldJourney = (objective: {
+  task: string;
+  hideLocation?: boolean;
+  battleResultOnly?: boolean;
+}) =>
+  (FIELD_JOURNEY_TASKS as readonly string[]).includes(objective.task) &&
+  !objective.hideLocation &&
+  !objective.battleResultOnly;
+
+/** A mapped speaker supplies the stop. A roaming giver's first question has
+ * no fixed meeting, as in dialogueMeeting. */
+export const needsJourneyDestination = (
+  objective: { task: string; overworldPlacementId?: string; liveSpeaker?: boolean },
+  index: number,
+  hasMeeting: boolean,
+) =>
+  objective.task === "minutes_passed" ||
+  (objective.task === "dialog" &&
+    !objective.overworldPlacementId &&
+    (!hasMeeting || (index === 0 && !!objective.liveSpeaker)));
+
+const routeLabel = z.string().trim().min(1).max(75);
+const routeStop = questStop.partial({ sector: true });
+
+/** A meeting only takes place on a distinct tile in the destination sector. */
+const meetingPointProblem = (
+  via: z.infer<typeof routeStop> | undefined,
+  destination?: Partial<z.infer<typeof routeStop>>,
+) => {
+  if (!via || !destination) return;
+  if (
+    via.sector !== undefined &&
+    destination.sector !== undefined &&
+    via.sector !== destination.sector
+  )
+    return "Keep the meeting point and destination in the same sector.";
+  if (via.longitude === destination.longitude && via.latitude === destination.latitude)
+    return "Choose a meeting point on a different tile from the destination.";
 };
 
+/** A local approach to an existing objective. Progress and rewards belong to the objective. */
+export const fieldJourney = z
+  .strictObject({
+    label: routeLabel,
+    via: routeStop
+      .extend({
+        label: routeLabel,
+        action: z
+          .string()
+          .trim()
+          .min(1, "Enter a meeting point action or leave it blank.")
+          .max(40)
+          .optional(),
+      })
+      .optional(),
+    destination: routeStop.optional(),
+    companions: z
+      .array(
+        supportingActor.extend({
+          lead: z.literal(true).optional(),
+          cart: z.literal(true).optional(),
+        }),
+      )
+      .min(1)
+      .max(FIELD_JOURNEY_MAX_COMPANIONS)
+      .optional(),
+  })
+  .superRefine(({ via, destination, companions = [] }, ctx) => {
+    const message = meetingPointProblem(via, destination);
+    if (message) ctx.addIssue({ code: "custom", message, path: ["via"] });
+    if (
+      companions.filter((p) => p.lead).length > 1 ||
+      companions.some((p) => p.cart && !p.lead) ||
+      new Set(companions.map((p) => p.name)).size !== companions.length
+    )
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Give companions distinct names and choose at most one leader. Only the leader can bring a cart.",
+        path: ["companions"],
+      });
+  });
+export type FieldJourney = z.infer<typeof fieldJourney>;
+
 export const baseObjectiveFields = {
+  journey: fieldJourney.optional(),
   ...mapLocationFields,
   id: z.string(),
   description: z.string().prefault(""),
   successDescription: z.string().prefault(""),
   nextObjectiveId: z.string().optional(),
-  ...sceneFields,
   // Default not set, but used for e.g. dialog objectives
   sector: z.coerce.number().optional(),
   longitude: z.coerce.number().optional(),
@@ -660,7 +766,7 @@ export const baseObjectiveFields = {
 export const SimpleObjective = z
   .object({
     ...baseObjectiveFields,
-    task: z.enum(SimpleTasks).exclude(["jutsus_mastered"]),
+    task: z.enum(SimpleTasks).exclude(["d_missions_total", "jutsus_mastered"]),
     durationSeconds: z.coerce.number().int().min(1).max(86400).prefault(60),
     value: z.coerce.number().min(0).prefault(3),
     ...questRewardFields,
@@ -677,6 +783,12 @@ export const SimpleObjective = z
         message: "War mission points and damage must be positive whole numbers",
       });
   });
+
+const DMissionsTotal = z.object({
+  ...SimpleObjective.shape,
+  task: z.literal("d_missions_total"),
+  allowOutlawCrimes: z.boolean().prefault(false),
+});
 
 export const JutsusMastered = z.object({
   ...SimpleObjective.shape,
@@ -790,12 +902,36 @@ const complexObjectiveFields = {
 export const baseComplexObjective = z.object(complexObjectiveFields);
 export type ComplexObjectiveFields = z.infer<typeof baseComplexObjective>;
 
+/** Only compare coordinates known before the tracker rolls a target or locates an NPC. */
+const validateObjectiveMeeting = (
+  objective: ComplexObjectiveFields & {
+    journey?: FieldJourney;
+    overworldPlacementId?: string;
+  },
+  ctx: z.RefinementCtx,
+) => {
+  if (
+    !objective.journey?.via ||
+    objective.overworldPlacementId ||
+    objective.journey.destination
+  )
+    return;
+  const message = meetingPointProblem(objective.journey.via, {
+    sector: objective.sectorType === "specific" ? objective.sector : undefined,
+    longitude: objective.locationType === "specific" ? objective.longitude : undefined,
+    latitude: objective.locationType === "specific" ? objective.latitude : undefined,
+  });
+  if (message) ctx.addIssue({ code: "custom", message, path: ["journey", "via"] });
+};
+
 // Dialog objective schema
 export const DialogObjective = z.object({
   ...baseObjectiveFields,
   ...questRewardFields,
   ...attackerFields,
   task: z.literal("dialog"),
+  /** Frame this speaker in the world. */
+  liveSpeaker: z.boolean().optional(),
   image: z.string().prefault(""),
   nextObjectiveId: z
     .array(
@@ -807,11 +943,23 @@ export const DialogObjective = z.object({
     .prefault([]),
 });
 
-export const MoveToObjective = z.object({
-  ...baseObjectiveFields,
-  ...complexObjectiveFields,
-  task: z.literal("move_to_location"),
-});
+export const arrivalProps = [
+  "chalkOne",
+  "chalkTwo",
+  "chalkThree",
+  "chalkFour",
+  "noticeBoard",
+  "sealedCargo",
+  "soundingBuoy",
+] as const;
+export const MoveToObjective = z
+  .object({
+    ...baseObjectiveFields,
+    ...complexObjectiveFields,
+    task: z.literal("move_to_location"),
+    arrivalProp: z.enum(["", ...arrivalProps]).optional(),
+  })
+  .superRefine(validateObjectiveMeeting);
 
 export const EncountersAtLocation = z.object({
   ...baseObjectiveFields,
@@ -820,33 +968,58 @@ export const EncountersAtLocation = z.object({
   task: z.literal("win_encounter_at_location"),
 });
 
-export const CollectItem = z.object({
-  ...baseObjectiveFields,
-  task: z.literal("collect_item"),
-  item_name: z.string().min(3).prefault("Secret scroll"),
-  collectItemIds: z.array(z.string()).prefault([]),
-  delete_on_complete: z.coerce.boolean().prefault(false),
-  collect_time_minutes: z.coerce.number().min(0).max(60).prefault(0),
-  ...complexObjectiveFields,
-});
+/** Small ground props leave the centre of a collection tile free for the player. */
+export const collectionProps = [
+  "blacksteelShard",
+  "resonantFork",
+  "inkCase",
+  "ledgerPacket",
+  "sealedCargo",
+  "oilFlask",
+] as const;
 
+export const CollectItem = z
+  .object({
+    ...baseObjectiveFields,
+    task: z.literal("collect_item"),
+    item_name: z.string().min(3).prefault("Secret scroll"),
+    collectItemIds: z.array(z.string()).prefault([]),
+    collectProp: z.enum(["", ...collectionProps]).optional(),
+    delete_on_complete: z.coerce.boolean().prefault(false),
+    collect_time_minutes: z.coerce.number().min(0).max(60).prefault(0),
+    resourceKind: z
+      .enum(["auto", "off", "ore", "crystal", "flower", "moss", "grass"])
+      .optional(),
+    resourceHabitat: z.enum(["auto", "rock", "shade", "shore", "sun"]).optional(),
+    resourceBiome: z.enum(["auto", "all", ...OverworldHabitats]).optional(),
+    resourceSpread: z.enum(["auto", "sparse", "scattered", "common"]).optional(),
+    ...complexObjectiveFields,
+  })
+  .superRefine(validateObjectiveMeeting);
+
+export const deliveryProps = ["mooringBuoy", "letterCrate"] as const;
 export const DeliverItem = z.object({
   ...baseObjectiveFields,
   task: z.literal("deliver_item"),
   item_name: z.string().min(3).prefault("Secret scroll"),
   deliverItemIds: z.array(z.string()).prefault([]),
+  deliveryProp: z.enum(["", ...deliveryProps]).optional(),
   delete_on_complete: z.coerce.boolean().prefault(true),
   ...complexObjectiveFields,
 });
 
-export const DefeatOpponents = z.object({
-  ...baseObjectiveFields,
-  ...battleObjectiveFields,
-  task: z.literal("defeat_opponents"),
-  allyAIs: allyAIsField,
-  opponentAIs: idsWithNumberField,
-  ...complexObjectiveFields,
-});
+export const DefeatOpponents = z
+  .object({
+    ...baseObjectiveFields,
+    ...battleObjectiveFields,
+    task: z.literal("defeat_opponents"),
+    // The target belongs to another encounter. Only its settlement awards credit.
+    battleResultOnly: z.boolean().optional(),
+    allyAIs: allyAIsField,
+    opponentAIs: idsWithNumberField,
+    ...complexObjectiveFields,
+  })
+  .superRefine(validateObjectiveMeeting);
 
 /**
  * Win a tower defense challenge at the objective's location: start at `startWave` and
@@ -1078,6 +1251,7 @@ export const BloodlineCollection = z.strictObject(
 
 export const AllObjectives = z.discriminatedUnion("task", [
   SimpleObjective,
+  DMissionsTotal,
   JutsusMastered,
   InstantWinLoseObjective,
   ResetQuestObjective,
@@ -1120,6 +1294,8 @@ export const ObjectiveTracker = z.object({
   latitude: z.coerce.number().min(0).optional(),
   /** Set once the coordinates were verified (or moved) onto a reachable tile of the sector map. */
   locationChecked: z.boolean().optional(),
+  /** Identity of the post that supplied the checked coordinates, if any. */
+  checkedPost: z.string().max(191).optional(),
   selectedNextObjectiveId: z.string().optional(),
   timestamp: z.iso.datetime().optional(),
   /** Captured at collection start; passive changes apply only to subsequent collections. */
@@ -1158,6 +1334,8 @@ export const questNodePositionsSchema = z.record(
 export type QuestNodePositions = z.infer<typeof questNodePositionsSchema>;
 
 export type QuestContentType = {
+  encounter?: VillageEncounter;
+  postDialogue?: PostDialogue;
   nodePositions?: QuestNodePositions;
   /** Personal-run item requirements, consumed once when the run starts. */
   entryItems?: z.infer<typeof questEntryItemsSchema>;
@@ -1169,14 +1347,33 @@ export type QuestContentType = {
   /** Rewards the player picks when `rewardMode` is "choose". */
   rewardPickCount?: number;
   objectives: AllObjectivesType[];
-  sceneBackground: string;
-  sceneCharacters: string[];
 };
 
 export const QuestTracker = z.object({
+  /** A physical gather stays bound to its personal attempt when movement interrupts the work. */
+  fieldWork: z
+    .object({
+      historyId: z.string(),
+      startedAt: z.number(),
+      mapId: z.string(),
+      revision: z.number(),
+      timer: z
+        .object({
+          id: z.string(),
+          start: z.number(),
+          deadline: z.number(),
+          bonus: z.number().int().nonnegative(),
+        })
+        .optional(),
+    })
+    .optional(),
   id: z.string(),
   startAt: z.iso.datetime().prefault(() => new Date().toISOString()),
   goals: z.array(ObjectiveTracker).prefault([]),
+  /** Revisiting a dialogue after a branch reset invalidates its earlier replies. */
+  speakerResets: z.number().int().nonnegative().optional(),
+  /** A village battle can send the player back to the first post within the same assignment. */
+  hasRetriedEncounter: z.literal(true).optional(),
   /** Shared reset epoch; contributions from older generations cannot advance the team. */
   generation: z.number().int().min(0).optional(),
   /** Per-goal reset epochs invalidate affected personal receipts while retaining others. */
@@ -1224,10 +1421,11 @@ export const QuestValidatorRawSchema = z.object({
   content: z.object({
     ...questRunFields,
     nodePositions: questNodePositionsSchema.optional(),
+    encounter: villageEncounter.optional(),
+    postDialogue: postDialogue.optional(),
     objectives: z.array(AllObjectives),
     reward: QuestReward,
     ...questRewardModeFields,
-    ...sceneFields,
   }),
   hidden: z.coerce.boolean(),
   teamEnabled: z.boolean().prefault(false),
@@ -1248,7 +1446,73 @@ const questSuperRefine = (
   val: z.infer<typeof QuestValidatorRawSchema>,
   ctx: z.RefinementCtx,
 ) => {
+  const problem = encounterProblem(val);
+  if (problem)
+    ctx.addIssue({
+      code: "custom",
+      message: problem,
+      path: ["content", val.content.postDialogue ? "postDialogue" : "encounter"],
+    });
   val.content.objectives.forEach((objective, index) => {
+    if (objective.journey && !supportsFieldJourney(objective))
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "journey"],
+        message:
+          "Remove the walking route or choose a supported objective with a visible location.",
+      });
+    else if (
+      objective.journey &&
+      !!objective.journey.destination !==
+        needsJourneyDestination(objective, index, !!val.content.postDialogue?.meeting)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "journey", "destination"],
+        message: objective.journey.destination
+          ? "Remove the separate destination to follow the objective or its map speaker."
+          : "Set a destination for this walking route.",
+      });
+    else if (objective.journey?.via && isReaderChoice(objective)) {
+      const meeting = dialogueMeeting({ id: "", content: val.content }, objective.id);
+      if (meeting?.reader) {
+        const message = meetingPointProblem(objective.journey.via, meeting);
+        if (message)
+          ctx.addIssue({
+            code: "custom",
+            path: ["content", "objectives", index, "journey", "via"],
+            message,
+          });
+      }
+    }
+    if (
+      objective.task === "dialog" &&
+      objective.liveSpeaker &&
+      !objective.overworldPlacementId &&
+      !(
+        index === 0 &&
+        val.questType === "overworld" &&
+        val.consecutiveObjectives &&
+        !val.teamEnabled &&
+        objective.nextObjectiveId.length
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "liveSpeaker"],
+        message:
+          "Select a friendly NPC placement to hold this conversation on the map.",
+      });
+    if (
+      objective.task === "d_missions_total" &&
+      objective.allowOutlawCrimes &&
+      val.questType !== "starter"
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "allowOutlawCrimes"],
+        message: "Only starter quests can accept D-rank crimes in place of missions.",
+      });
     if (
       objective.task === "protect_ally" &&
       (val.teamEnabled || isSharedRunQuestType(val.questType))
@@ -1550,13 +1814,11 @@ export type ZodQuestType = z.infer<typeof QuestValidator>;
 // Combined schema for the quest edit form that includes:
 // - All quest fields from QuestValidatorRawSchema
 // - Reward fields at top level (for easy form binding)
-// - Scene fields at top level (for easy form binding)
 // - The superRefine validations
 export const QuestFormRawSchema = QuestValidatorRawSchema.extend({
   ...QuestReward.shape,
   ...questRunFields,
   ...questRewardModeFields,
-  ...sceneFields,
 });
 /**
  * Normalize flattened run settings and milestone-relevant rewards before shared validation.

@@ -8,6 +8,7 @@ import Link from "@/layout/Link";
 
 interface ContentDetailProps {
   item: ItemWithEffectsProps["item"];
+  children?: React.ReactNode;
   title: string;
   subtitle: string;
   backHref: string;
@@ -29,10 +30,12 @@ export const ContentDetail: React.FC<ContentDetailProps> = ({
   backHref,
   showEdit,
   guide,
+  children,
 }) => {
   return (
     <ContentBox title={title} subtitle={subtitle} defaultBackHref={backHref}>
       <ItemWithEffects item={item} showEdit={showEdit} />
+      {children}
       {guide && (
         <p className="mt-4">
           <Link

@@ -56,13 +56,10 @@ authenticated endpoint calls, Chrome coordination and Codex local environments.
 
 ## Game and welcome layouts
 
-Visitors and players choose Classic, Pixel, Eclipse Observatory, Obsidian Council or Sakura
-Courtyard from one layout selector in Settings → Display. Selection is saved on the
-device and applies to both the welcome page and the game. Public page headers also
-provide the shared sound and display settings in the upper-right corner; `/layouts`
-shows all five designs. Their identifiers are `default`, `pixel`,
-`20-eclipse-observatory`, `17-obsidian-council` and `3-sakura-courtyard`.
-`app/src/libs/gameLayouts.ts` defines their names, appearance, frame selection and
+Choose a layout in Settings → Game layout. Players with a character can also select
+World Centric. The device saves the choice for both the welcome page and the game.
+Public page headers provide the shared sound and display settings in the upper-right corner.
+`app/src/libs/gameLayouts.ts` defines layout names, appearance, frame selection and
 responsive behavior; every game frame uses the same controller and layout preference.
 
 `NEXT_PUBLIC_WELCOME_LAYOUT` sets the welcome design for visitors without a saved choice;

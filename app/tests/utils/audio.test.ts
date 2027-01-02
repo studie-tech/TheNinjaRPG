@@ -52,12 +52,14 @@ describe("preloaded sound effects", () => {
   it("load uploads from the CDN and play them from the preloaded buffer", async () => {
     const started = vi.fn();
     const buffer = { duration: 1 } as AudioBuffer;
+    const panner = { pan: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() };
     const context = {
       state: "running",
       resume: async () => {},
       destination: {},
       decodeAudioData: (_data: ArrayBuffer, resolve: (decoded: AudioBuffer) => void) =>
         resolve(buffer),
+      createStereoPanner: vi.fn(() => panner),
       createGain: () => ({
         gain: { value: 0 },
         connect: (next: unknown) => next,
@@ -69,7 +71,8 @@ describe("preloaded sound effects", () => {
           playbackRate: { value: 1 },
           connect: (next: unknown) => next,
           disconnect() {},
-          start: () => started(source.buffer),
+          start: (_when: number, ...slice: number[]) =>
+            started(source.buffer, ...slice),
           onended: null,
         };
         return source;
@@ -90,6 +93,18 @@ describe("preloaded sound effects", () => {
       await playPreloadedAudio(upload);
       expect(fetched).toHaveBeenCalledTimes(1);
       expect(started).toHaveBeenCalledWith(buffer);
+      // A missed contact must never play the entire sprite or wait for a later gesture.
+      expect(context.createStereoPanner).not.toHaveBeenCalled();
+      const clip = { offset: 0.4, duration: 0.36, rate: 1.1, pan: -0.6 };
+      await playPreloadedAudio(upload, 0.5, clip);
+      expect(started).toHaveBeenLastCalledWith(buffer, 0.4, 0.36);
+      expect(panner.pan.value).toBe(-0.6);
+      expect(panner.connect).toHaveBeenCalledWith(context.destination);
+      await playPreloadedAudio("uncached.mp3", 0.5, clip);
+      context.state = "suspended";
+      await playPreloadedAudio(upload, 0.5, clip);
+      expect(started).toHaveBeenCalledTimes(2);
+      context.state = "running";
       // Each play varies its pitch a little.
       const rates = new Set<number>();
       context.createBufferSource = () => {

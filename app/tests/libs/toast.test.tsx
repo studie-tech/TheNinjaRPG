@@ -8,17 +8,16 @@ import { toast as sonnerToast } from "sonner";
 import * as client from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import * as uiToast from "@/components/ui/use-toast";
-import { CONFETTI_SFX_URL } from "@/drizzle/constants";
 import * as lazyParsedHtml from "@/layout/LazyParsedHtml";
 import { actionStatusMessage } from "@/libs/actionReadiness";
-import * as audioPreferences from "@/libs/audioPreferences";
 import { BLOODLINE_SWAP_HREF } from "@/libs/bloodline";
+import { GAME_LAYOUT_FRAME_ATTRIBUTE } from "@/libs/gameLayouts";
 import * as particleOverlay from "@/libs/particleOverlay";
 import {
   REWARD_CHOICE_NO_DROPS_MESSAGE,
   REWARD_CHOICE_READY_MESSAGE,
 } from "@/libs/rewardChoice";
-import * as audio from "@/utils/audio";
+import { showOverworldInteractionToast } from "@/libs/toast";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { deferred } from "../setup/deferred";
 import {
@@ -139,6 +138,25 @@ describe("showMutationToast", () => {
     );
   });
 
+  it.each(["level-up", undefined])(
+    "acknowledges only its own notice (id: %s)",
+    (id) => {
+      vi.spyOn(uiToast, "toast").mockRestore();
+      sonnerToast.dismiss();
+      try {
+        actualShowMutationToast({ success: true, message: "Level gained", id });
+        const grant = sonnerToast.getToasts()[0]!;
+        if (!("action" in grant)) throw new Error("Missing level acknowledgement");
+        const retryId = sonnerToast("Retry tutorial save", { duration: Infinity });
+        const action = grant.action as ReactElement<ActionProps>;
+        action.props.onClick();
+        expect(sonnerToast.getToasts().map((notice) => notice.id)).toEqual([retryId]);
+      } finally {
+        sonnerToast.dismiss();
+      }
+    },
+  );
+
   it("reports a failure with a red mark and no stable id of its own", () => {
     actualShowMutationToast({ success: false, message: "Nope" });
     const options = toastCalls()[0]!;
@@ -158,6 +176,7 @@ describe("showMutationToast", () => {
         success,
         message: "Custom",
         title: "Title",
+        showTitleOnMobile: true,
         id: "stable",
         variant: "destructive",
         action: action as never,
@@ -166,6 +185,7 @@ describe("showMutationToast", () => {
     for (const options of toastCalls()) {
       expect(options).toMatchObject({
         title: "Title",
+        classNames: { title: "block!" },
         id: "stable",
         variant: "destructive",
       });
@@ -174,8 +194,70 @@ describe("showMutationToast", () => {
   });
 });
 
+describe("showOverworldInteractionToast", () => {
+  const receipt = {
+    success: true,
+    message: "Interaction complete",
+    resolved: true,
+    userQuest: {
+      questId: "tide",
+      quest: { name: "High tide", successDescription: "The tide turns." },
+    },
+  };
+  it.each([true, false])(
+    "shows a single confirmed ending, including an empty roll (item: %s)",
+    (item) => {
+      vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
+        <>{html}</>
+      ));
+      showOverworldInteractionToast({
+        ...receipt,
+        rewards: PostProcessedRewardSchema.parse({
+          reward_items: item ? ["Cork"] : [],
+        }),
+        notifications: ["You earned a bow."],
+        actionNotice: "Rested.",
+      });
+      expect(toastCalls()).toHaveLength(1);
+      expect(toastCalls()[0]?.title).toBe("Finished: High tide");
+      const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+      expect(markup).toContain("The tide turns.");
+      expect(markup.match(/You earned a bow/g)).toHaveLength(1);
+      expect(markup.match(/Rested/g)).toHaveLength(1);
+      expect(markup.includes("Cork")).toBe(item);
+      expect(markup.includes("Items:")).toBe(item);
+      expect(markup).not.toContain("Interaction complete");
+    },
+  );
+
+  it("keeps a partial receipt, reset and ordinary interaction quiet and reports interruption once", () => {
+    showOverworldInteractionToast(receipt);
+    showOverworldInteractionToast({ success: true, message: "" });
+    showOverworldInteractionToast({
+      ...receipt,
+      resolved: false,
+      rewards: PostProcessedRewardSchema.parse({}),
+    });
+    expect(toastCalls()).toHaveLength(0);
+    showOverworldInteractionToast({ success: false, message: "Approach again." });
+    expect(toastCalls()).toHaveLength(1);
+    expect(toastCalls()[0]?.description).toBe("Approach again.");
+  });
+});
+
 describe("showRewardToast", () => {
   const emptyRewards = PostProcessedRewardSchema.parse({});
+
+  it("qualifies a pet award when the response only lists the offered XP", () => {
+    actualShowRewardToast(
+      [],
+      { ...emptyRewards, reward_pet_experience: 300 },
+      "Rewards",
+    );
+    const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+    expect(markup).toContain("300 pet XP");
+    expect(markup).toContain("if your active companion was ready for battle");
+  });
 
   const renderNotifications = (notifications: string[]) => {
     vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
@@ -263,6 +345,51 @@ describe("showRewardToast", () => {
     expect(sonnerToast.getToasts().some((notice) => notice.id === id)).toBe(false);
   });
 
+  it.each([true, false])(
+    "shows a shared ending once and keeps the other objective messages (resolved: %p)",
+    (resolved) => {
+      vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
+        <>{html}</>
+      ));
+      const ending = "The watch gets a hot supper.";
+      actualShowRewardToast(
+        ["The ferry docks.", ending],
+        emptyRewards,
+        "Night watch",
+        resolved,
+        { successDescription: ending },
+      );
+      const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+      expect(markup).toContain("The ferry docks.");
+      expect(markup.split(ending)).toHaveLength(2);
+      expect(markup.includes("Quest Completed")).toBe(resolved);
+      expect(markup.match(/Objective complete/g)).toHaveLength(resolved ? 1 : 2);
+    },
+  );
+
+  it("groups a final receipt under one heading without hiding choices or distinct updates", () => {
+    vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
+      <>{html}</>
+    ));
+    const updates = [
+      REWARD_CHOICE_READY_MESSAGE,
+      "The silk breaks.",
+      "The courier is free.",
+      "Energy reward: 100 (restored up to capacity).",
+    ];
+    actualShowRewardToast(updates, emptyRewards, "Finished", true, {
+      successDescription: "You return home.",
+    });
+    const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+    expect(markup.match(/Objective complete/g)).toHaveLength(1);
+    expect(markup.indexOf("Objective complete")).toBeGreaterThan(
+      markup.indexOf(REWARD_CHOICE_READY_MESSAGE),
+    );
+    for (const line of [...updates, "You return home."]) {
+      expect(markup.split(line)).toHaveLength(2);
+    }
+  });
+
   it.each([REWARD_CHOICE_NO_DROPS_MESSAGE, REWARD_CHOICE_READY_MESSAGE])(
     "renders reward-choice notice %p without an Objective complete heading",
     (notice) => {
@@ -270,6 +397,29 @@ describe("showRewardToast", () => {
       expect(markup).toContain(notice);
       expect(markup).not.toContain("Objective complete");
       expect(toastCalls()[0]?.duration).toBeUndefined();
+    },
+  );
+
+  it.each([0, 150])(
+    "shows a failed quest without a victory or confetti (ryo: %p)",
+    (money) => {
+      vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
+        <>{html}</>
+      ));
+      actualShowRewardToast(
+        ["The ferry leaves."],
+        { ...emptyRewards, reward_money: money },
+        "The case",
+        false,
+        { failed: true, successDescription: "The ferry returns." },
+      );
+      const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+      expect(markup).toContain("Quest failed");
+      expect(markup).toContain("The ferry leaves.");
+      expect(markup).not.toContain("Objective complete");
+      expect(markup).not.toContain("The ferry returns.");
+      expect(markup.includes("Money:")).toBe(money > 0);
+      expect(particleOverlay.ensureParticleOverlayCanvas).not.toHaveBeenCalled();
     },
   );
 
@@ -284,26 +434,54 @@ describe("showRewardToast", () => {
   });
 });
 
-describe("triggerConfetti", () => {
-  const spyOnSound = () => {
-    vi.spyOn(audio, "savedSfxVolume").mockReturnValue(0.5);
-    vi.spyOn(audioPreferences, "getAudioPreference").mockReturnValue(true);
-    return vi.spyOn(audio, "playPreloadedAudio").mockResolvedValue(undefined as never);
-  };
-
-  // The sound starts before the particles load; the test page has no canvas for them.
-  it("plays the fanfare at 10% of the player's sound effect volume when asked", async () => {
-    const play = spyOnSound();
-    const pending = actualTriggerConfetti({ fanfare: true });
-    expect(play).toHaveBeenCalledWith(CONFETTI_SFX_URL, expect.closeTo(0.05));
-    await pending;
-    expect(document.getElementById(particleOverlay.CONFETTI_OVERLAY_ID)).toBeNull();
+describe("World Centric feedback", () => {
+  beforeEach(() => {
+    document.documentElement.setAttribute(GAME_LAYOUT_FRAME_ATTRIBUTE, "sector");
+  });
+  afterEach(() => {
+    document.documentElement.removeAttribute(GAME_LAYOUT_FRAME_ATTRIBUTE);
   });
 
-  it("celebrates silently otherwise", async () => {
-    const play = spyOnSound();
+  it("uses a compact receipt and leaves out the global dismissal action", () => {
+    actualShowRewardToast(
+      [],
+      PostProcessedRewardSchema.parse({ reward_exp: 500, reward_money: 150 }),
+      "Shrine Steps",
+    );
+    const notice = toastCalls()[0]!;
+    expect(notice.title).toBe("Shrine Steps");
+    expect(notice.action).toBeUndefined();
+    const receipt = renderToStaticMarkup(notice.description as ReactElement);
+    expect(receipt).toContain("+500 XP");
+    expect(receipt).toContain("+150 ryo");
+    expect(particleOverlay.ensureParticleOverlayCanvas).not.toHaveBeenCalled();
+  });
+
+  it("preserves recovery actions, stable ids and explicit reading times", () => {
+    const action = <ToastAction altText="Retry">Retry</ToastAction>;
+    actualShowMutationToast({
+      success: false,
+      message: "Failed to save.",
+      id: "save",
+      duration: 12000,
+      action,
+    });
+    expect(toastCalls()[0]).toMatchObject({
+      variant: "destructive",
+      description: "Failed to save.",
+      id: "save",
+      duration: 12000,
+      action,
+    });
+  });
+
+  it("skips the confetti canvas", async () => {
     await actualTriggerConfetti();
-    expect(play).not.toHaveBeenCalled();
-    expect(document.getElementById(particleOverlay.CONFETTI_OVERLAY_ID)).toBeNull();
+    expect(particleOverlay.ensureParticleOverlayCanvas).not.toHaveBeenCalled();
   });
+});
+
+it("requests a confetti canvas outside the world and tolerates its absence", async () => {
+  await actualTriggerConfetti();
+  expect(particleOverlay.ensureParticleOverlayCanvas).toHaveBeenCalledTimes(1);
 });

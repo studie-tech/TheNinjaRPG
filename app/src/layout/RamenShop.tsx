@@ -14,6 +14,7 @@ import BanInfo from "@/layout/BanInfo";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageBanner } from "@/layout/PageBanner";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import type { RamenOption } from "@/utils/ramen";
@@ -94,12 +95,11 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
   return (
     <>
       {showImage && (
-        <Image
-          alt="Ramen shop"
+        <PageBanner
           src={IMG_RAMEN_WELCOME}
-          width={512}
+          alt="Ramen shop"
           height={221}
-          className="w-full"
+          priority={false}
         />
       )}
       {purchaseError && (
@@ -109,6 +109,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
       )}
       {isFull && !isPending && (
         <p
+          id="ramen-full"
           role="status"
           className="px-3 pt-3 text-center text-muted-foreground text-sm"
         >
@@ -118,7 +119,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
       {isPending && <Loader explanation="Purchasing food" />}
       <div
         id="tutorial-ramen-menu"
-        className={`grid grid-cols-3 p-3 text-center font-bold italic ${isPending ? "hidden" : ""}`}
+        className={`grid grid-cols-3 gap-2 p-3 text-center font-bold italic ${isPending ? "hidden" : ""}`}
       >
         <MenuEntry
           title="Small Bowl"
@@ -126,6 +127,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           image={IMG_RAMEN_SMALL}
           userData={userData}
           structures={sectorVillage?.structures}
+          isFull={isFull}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "small" })}
         />
@@ -135,6 +137,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           image={IMG_RAMEN_MEDIUM}
           userData={userData}
           structures={sectorVillage?.structures}
+          isFull={isFull}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "medium" })}
         />
@@ -144,6 +147,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
           image={IMG_RAMEN_LARGE}
           userData={userData}
           structures={sectorVillage?.structures}
+          isFull={isFull}
           isPending={isPending}
           onPurchase={() => mutate({ ramen: "large" })}
         />
@@ -162,13 +166,14 @@ interface MenuEntryProps {
   image: string;
   userData: NonNullable<UserWithRelations>;
   structures?: BoostStructure[];
+  isFull: boolean;
   isPending: boolean;
   onPurchase: () => void;
 }
 
 const MenuEntry: React.FC<MenuEntryProps> = (props) => {
   // Destructure
-  const { title, entry, image, userData, isPending, onPurchase } = props;
+  const { title, entry, image, userData, isFull, isPending, onPurchase } = props;
 
   // Convenience
   const healPerc = getRamenHealPercentage(entry);
@@ -176,13 +181,8 @@ const MenuEntry: React.FC<MenuEntryProps> = (props) => {
 
   // Checks
   const canAfford = userData.money >= cost;
-  const dSP = (100 * (userData.maxStamina - userData.curStamina)) / userData.maxStamina;
-  const dCP = (100 * (userData.maxChakra - userData.curChakra)) / userData.maxChakra;
-  const noDiff = dSP === 0 && dCP === 0;
-
-  // Click handler
-
-  const isUnavailable = !canAfford || noDiff;
+  const isUnavailable = !canAfford || isFull;
+  const availabilityId = isFull ? "ramen-full" : `ramen-${entry}-availability`;
 
   return (
     <button
@@ -190,10 +190,10 @@ const MenuEntry: React.FC<MenuEntryProps> = (props) => {
       className={`text-center ${isUnavailable ? "cursor-not-allowed" : "hover:cursor-pointer"}`}
       disabled={isPending || isUnavailable}
       onClick={onPurchase}
-      aria-describedby={`ramen-${entry}-availability`}
+      aria-describedby={isUnavailable ? availabilityId : undefined}
     >
       <Image
-        alt={title}
+        alt=""
         src={image}
         width={256}
         height={256}
@@ -202,19 +202,8 @@ const MenuEntry: React.FC<MenuEntryProps> = (props) => {
       <p>{title}</p>
       <p className="text-success">+{healPerc.toFixed()}% SP/CP</p>
       <p className="text-destructive">-{formatAmount(cost)} ryo</p>
-      {noDiff && (
-        <p
-          id={`ramen-${entry}-availability`}
-          className="font-normal text-muted-foreground text-sm"
-        >
-          Your pools are already full for this bowl
-        </p>
-      )}
-      {!noDiff && !canAfford && (
-        <p
-          id={`ramen-${entry}-availability`}
-          className="font-normal text-destructive text-sm"
-        >
+      {!isFull && !canAfford && (
+        <p id={availabilityId} className="font-normal text-destructive text-sm">
           Not enough ryo
         </p>
       )}

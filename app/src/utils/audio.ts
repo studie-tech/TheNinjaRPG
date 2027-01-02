@@ -6,17 +6,22 @@ import { transformImageUrl } from "@/utils/image";
 import { clamp } from "@/utils/math";
 import { safeLocalStorageGetItem } from "@/utils/storage";
 
-/** Sound effect volume the player chose in the game settings; 0.8 until they change it. */
-export const savedSfxVolume = () => {
-  const saved = safeLocalStorageGetItem("sfxVolume");
+/** Device volume must be safe to assign directly to an HTML media element. */
+export const savedAudioVolume = (key: "musicVolume" | "sfxVolume") => {
+  const fallback = key === "musicVolume" ? 0.5 : 0.8;
+  const saved = safeLocalStorageGetItem(key);
   try {
     const volume: unknown = saved === null ? null : JSON.parse(saved);
-    return typeof volume === "number" && Number.isFinite(volume) ? volume : 0.8;
+    return typeof volume === "number" && Number.isFinite(volume)
+      ? clamp(volume, 0, 1)
+      : fallback;
   } catch {
-    // Storage another version or an extension wrote is not worth failing a battle over.
-    return 0.8;
+    return fallback;
   }
 };
+
+/** Effects also play outside the React audio provider, including in battle replays. */
+export const savedSfxVolume = () => savedAudioVolume("sfxVolume");
 
 /**
  * Detect if the current browser is Safari or iOS
@@ -247,6 +252,7 @@ const randomPitch = () => 0.9 + Math.random() * 0.2;
 export const playPreloadedAudio = async (
   source: string,
   volume = 0.8,
+  clip?: { offset: number; duration: number; rate: number; pan?: number },
 ): Promise<void> => {
   if (!source || typeof window === "undefined") return;
   // Preloads are keyed by the same CDN address.
@@ -257,6 +263,10 @@ export const playPreloadedAudio = async (
 
   // Check if buffer is cached
   let buffer = bufferCache.get(url);
+
+  // A timed cue belongs to this frame. Never queue contacts during loading or
+  // play an entire audio sprite through the element fallback.
+  if (clip && (!buffer || ctx?.state !== "running")) return;
 
   // If not cached but pending, wait for it
   if (!buffer && bufferPending.has(url)) {
@@ -279,18 +289,28 @@ export const playPreloadedAudio = async (
       gain.gain.value = vol;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
-      source.playbackRate.value = randomPitch();
-      source.connect(gain).connect(ctx.destination);
-      source.start(0);
+      source.playbackRate.value = clip
+        ? clip.rate * (0.96 + Math.random() * 0.08)
+        : randomPitch();
+      const panner = clip?.pan ? ctx.createStereoPanner?.() : undefined;
+      source.connect(gain);
+      if (panner) {
+        panner.pan.value = clamp(clip?.pan ?? 0, -1, 1);
+        gain.connect(panner).connect(ctx.destination);
+      } else gain.connect(ctx.destination);
+      if (clip) source.start(0, clip.offset, clip.duration);
+      else source.start(0);
       source.onended = () => {
         try {
           source.disconnect();
           gain.disconnect();
+          panner?.disconnect();
         } catch {}
       };
       return;
     } catch (err) {
       console.warn("Buffer playback failed:", url, err);
+      if (clip) return;
       // Fall through to element-based playback
     }
   }
@@ -584,3 +604,43 @@ const muteAddedIframes = (mutations: MutationRecord[]) => {
 let iframesMuted = false;
 let iframeObserver: MutationObserver | null = null;
 let activeObservations = 0;
+
+/** Stream spoken lines at their recorded pitch. A blocked first line can still
+ * start on the next gesture, but only while its subtitle is current. */
+export function playDialogue(key: string, volume: number, signal: AbortSignal) {
+  if (signal.aborted || audioHolds.size || document.hidden) return null;
+  const audio = new Audio(transformImageUrl(`https://utfs.io/f/${key}`));
+  audio.volume = clamp(volume, 0, 1);
+  elementsPlaying.add(audio);
+  const stop = () => {
+    elementsPlaying.delete(audio);
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  audio.onended = audio.onerror = () => elementsPlaying.delete(audio);
+  const play = () => {
+    if (!elementsPlaying.has(audio) || document.hidden) return;
+    void audio.play().catch((error: unknown) => {
+      if (
+        elementsPlaying.has(audio) &&
+        error instanceof Error &&
+        error.name === "NotAllowedError"
+      ) {
+        const remove = addUserInteractionListeners(play);
+        signal.addEventListener("abort", remove, { once: true });
+      } else elementsPlaying.delete(audio);
+    });
+  };
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) audio.pause();
+      else play();
+    },
+    { signal },
+  );
+  play();
+  return audio;
+}

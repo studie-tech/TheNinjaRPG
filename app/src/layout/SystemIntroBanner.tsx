@@ -5,8 +5,10 @@ import { useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
+  PET_FEED_COOLDOWN_HOURS,
   SENSEI_GENIN_TRAIN_EXP_BOOST_PERC,
   SENSEI_JUTSU_TRAINING_BOOST_PERC,
+  TD_DAILY_WAVES,
 } from "@/drizzle/constants";
 import { useMarkIntroSeen, useSystemIntro } from "@/hooks/useStoryGuidance";
 import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
@@ -72,7 +74,7 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
   },
   towerDefense: {
     title: "Guard Hall duty",
-    body: "Defend the village walls in Shuriken Siege. Once a day your first defense pays a duty reward, and every wave you hold earns Guard Hall points.",
+    body: `Clear ${TD_DAILY_WAVES} waves in one regular Shuriken Siege run to earn your daily duty reward. Short runs can earn scrolls without paying duty.`,
   },
   sensei: {
     title: "Find a sensei",
@@ -83,12 +85,12 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
     body: "Buy special items and trade with other players here. Your primary element awakens automatically at Genin; optional element re-rolls are in your profile settings.",
   },
   clan: {
-    title: "Clans",
-    body: "A clan shares a hall, battles and bonuses. Send a request to join one, or found your own later when you can afford it.",
+    title: "Clans and factions",
+    body: "Clans and Syndicate factions fight together. Requests → Send Request sends an application to the leader. In The Cold Trail, you can choose Go solo in your logbook and keep any pending request open.",
   },
   occupation: {
     title: "Jobs",
-    body: "Choose gathering, hunting or crafting; you keep your experience when you switch. Visit Tasks for a daily assignment or Supply Request to exchange extra items.",
+    body: "Choose Gathering, Hunter or Crafting under Occupation. Check the wait before switching jobs. You keep your experience. Tasks offers daily work and Supply Request lets you trade spare items.",
   },
   auction: {
     title: "The Auction House",
@@ -96,18 +98,18 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
   },
   chakraStorm: {
     title: "The Scout Post",
-    body: `Scout the wilds in Chakra Storm and survive the storm as long as you can. Your first scout of ${CS_DAILY_SECONDS / 60} minutes or more each day pays the daily scouting report.`,
+    body: `Choose Begin scouting in any unlocked region. Each UTC day, your first verified regular run of at least ${CS_DAILY_SECONDS / 60} minutes earns the daily report when it ends. Quest challenges don’t count.`,
   },
   kitchen: {
     title: "Your kitchen",
-    body: "Cook meals at home from ingredients you gather or buy. Meals restore you and feed your companion, which helps it grow.",
+    body: "Open Kitchen to cook with crops you grow or buy. A meal shares the queue with crafting. When it finishes you can eat it or feed it to a companion.",
   },
   pets: {
     title: "Caring for your companion",
-    body: "Feed your companion a meal to keep it happy and growing. A fed companion fights better at your side.",
+    body: `In Profile → Pet → Care, each companion can eat one finished meal every ${PET_FEED_COOLDOWN_HOURS} hours. Spend the experience in Training.`,
   },
   battlepyramid: {
     title: "Battle Pyramids",
-    body: "A pyramid is a climb of floors with a boss at the top. A loss sends you to the hospital, but your progress per floor is kept. Bring a quest team to make it easier.",
+    body: "Climb one tower at a time. Some towers send you back to the entrance if you lose. Only towers with a team option allow group climbs.",
   },
 };

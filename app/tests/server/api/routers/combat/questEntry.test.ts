@@ -15,6 +15,7 @@ import {
   userItem,
   userItemImbuement,
 } from "@/drizzle/schema";
+import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { Pusher } from "@/libs/pusher";
 import { initiateBattle } from "@/server/api/routers/combat";
 import { itemRouter } from "@/server/api/routers/item";
@@ -83,18 +84,19 @@ describeWithDatabase("quest battle entry item identity", () => {
   afterEach(() => vi.restoreAllMocks());
 
   /** Start a non-isolated run, where evolution remains an allowed inventory action. */
-  const entrySnapshot = async (fragmented: boolean) => {
+  const entrySnapshot = async (
+    fragmented: boolean,
+    questType: "event" | "battlepyramid" = "battlepyramid",
+  ) => {
     await insertQuests([
       {
         id: "pyramid",
-        questType: "battlepyramid",
+        questType,
         hidden: false,
         content: {
           entryItems: [{ ids: ["ticket"], number: fragmented ? 3 : 1 }],
           objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -105,7 +107,7 @@ describeWithDatabase("quest battle entry item identity", () => {
         id: "run",
         userId: "hero",
         questId: "pyramid",
-        questType: "battlepyramid",
+        questType,
         entryPaid: false,
         questVersion: content.updatedAt,
       },
@@ -127,6 +129,42 @@ describeWithDatabase("quest battle entry item identity", () => {
     }))!;
     return { client, attempt };
   };
+
+  for (const questType of ["event", "battlepyramid"] as const) {
+    it(`guards a prepaid ${questType} battle after an authored edit`, async () => {
+      const { client, attempt } = await entrySnapshot(false, questType);
+      await client
+        .update(questHistory)
+        .set({ entryPaid: true })
+        .where(eq(questHistory.id, attempt.id));
+      await client
+        .update(quest)
+        .set({ updatedAt: new Date(attempt.quest.updatedAt.getTime() + 1000) })
+        .where(eq(quest.id, attempt.questId));
+      const paid = (await client.query.questHistory.findFirst({
+        with: { quest: true },
+      }))!;
+      const fight = (questAttempt: typeof paid) =>
+        initiateBattle(
+          {
+            client,
+            userIds: ["hero"],
+            targetIds: ["foe"],
+            biome: "default",
+            questAttempt,
+            questBattleSource: { questId: paid.questId, objectiveId: "floor" },
+          },
+          "QUEST",
+        );
+      // Neither run can start from a stale read. Only an ordinary event follows live edits.
+      expect((await fight({ ...attempt, entryPaid: true })).success).toBe(false);
+      expect((await fight(paid)).success).toBe(questType === "event");
+      expect(await client.query.userItem.findFirst()).toMatchObject({ quantity: 1 });
+      expect(await client.query.battle.findMany()).toHaveLength(
+        questType === "event" ? 1 : 0,
+      );
+    });
+  }
 
   for (const fragmented of [false, true]) {
     it(`rejects an evolved ticket${fragmented ? " and rolls back a prior stack debit" : ""}`, async () => {
@@ -203,6 +241,68 @@ describeWithDatabase("quest battle entry item identity", () => {
       await client.query.userData.findFirst({ where: eq(userData.userId, "hero") }),
     ).toMatchObject({ status: "BATTLE", battleId: result.battleId });
   });
+
+  const portrait =
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0";
+  const avatarLight = "https://ui0arpl8sm.ufs.sh/f/thumbnail-VykZ_I33dlu2TwNm9aDiE.png";
+  for (const [source, avatar] of [
+    ["full portrait", portrait],
+    ["thumbnail alone", null],
+    ["replacement portrait", "https://example.com/another-guard.webp"],
+  ] as const) {
+    it(`keeps the quest guard's identity in admission and replay with ${source}`, async () => {
+      const { client, attempt } = await entrySnapshot(false);
+      await client
+        .update(userData)
+        .set({ avatar, avatarLight })
+        .where(eq(userData.userId, "foe"));
+      const result = await initiateBattle(
+        {
+          client,
+          userIds: ["hero"],
+          targetIds: ["foe"],
+          actionUserId: "hero",
+          returnBattle: true,
+          questAttempt: attempt,
+          questBattleSource: { questId: "pyramid", objectiveId: "floor" },
+        },
+        "QUEST",
+      );
+      expect(result.success).toBe(true);
+      const replay = rebuildBattleReplay(await client.query.battleAction.findMany());
+      const guard = replay?.[0]?.usersState.find((user) => user.isAi);
+      if (!guard) throw new Error("Missing quest guard");
+      expect(guard.avatar).toBe(avatar ?? avatarLight);
+      expect(result).toMatchObject({
+        battle: {
+          usersState: expect.arrayContaining([
+            expect.objectContaining({
+              userId: guard.userId,
+              avatar: guard.avatar,
+              ...(guard.spriteAppearance && {
+                spriteAppearance: guard.spriteAppearance,
+              }),
+            }),
+          ]),
+        },
+      });
+      if (avatar && avatar !== portrait) {
+        expect(guard.spriteAppearance).toBeUndefined();
+        return;
+      }
+      expect(guard.spriteAppearance?.npcOutfit).toBe(true);
+      expect(guard.spriteAppearance?.layers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ slot: "HAND_1", profile: "patrol-leaf-spear" }),
+          expect.objectContaining({
+            slot: "HAND_2",
+            profile: "riveted-roundshield",
+            mirror: true,
+          }),
+        ]),
+      );
+    });
+  }
 
   it("sends the entry transaction's battle writes one at a time", async () => {
     const { client, attempt } = await entrySnapshot(false);

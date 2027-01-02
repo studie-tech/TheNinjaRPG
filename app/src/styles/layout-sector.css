@@ -1,11 +1,10 @@
 html[data-game-layout="sector"] {
-  --sector-bottom-nav-space: calc(5rem + env(safe-area-inset-bottom));
-  --sector-sidebar-width: 20rem;
-  --sector-header-height: calc(
-    max(0.5rem, env(safe-area-inset-top)) + 44px + 0.5rem + 1px
-  );
+  --sector-bottom-nav-space: calc(72px + env(safe-area-inset-bottom));
+  --sector-header-height: calc(max(0.5rem, env(safe-area-inset-top)) + 64px + 0.5rem);
 }
 .sector-game {
+  /* The 44px Chat launcher can occupy either bottom corner. */
+  --sector-chat-space: calc(44px + 1rem);
   min-height: 100dvh;
   color: var(--theme-text);
   background: var(--theme-bg);
@@ -22,13 +21,14 @@ html[data-game-layout="sector"] {
   display: flex;
   flex: none;
   min-height: var(--sector-header-height);
-  align-items: center;
   gap: 0.5rem;
-  border-bottom: 1px solid var(--theme-line);
-  padding: max(0.5rem, env(safe-area-inset-top))
-    max(0.5rem, env(safe-area-inset-right)) 0.5rem
-    max(0.5rem, env(safe-area-inset-left));
-  background: var(--theme-surface);
+  justify-content: space-between;
+  align-items: flex-start;
+  z-index: 40;
+  pointer-events: none;
+  padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
+    0.5rem max(0.5rem, env(safe-area-inset-left));
+  margin-bottom: calc(-1 * var(--sector-header-height));
 }
 .sector-tool {
   display: inline-flex;
@@ -49,15 +49,109 @@ html[data-game-layout="sector"] {
   width: 1.5rem;
   height: 1.5rem;
 }
-.sector-drawer {
-  width: min(var(--sector-sidebar-width), calc(100vw - 2rem));
-  padding: 1rem;
-  overflow-y: auto;
+/* Keep short receipts at the edge of the HUD. The content alone scrolls so
+   dismiss and recovery actions stay in reach on long quest updates. */
+[data-sonner-toaster].world-notices[data-x-position="right"] {
+  left: auto;
+  right: max(10px, env(safe-area-inset-right));
+  width: min(
+    328px,
+    calc(100vw - 20px - env(safe-area-inset-right) - env(safe-area-inset-left))
+  );
 }
-/* Fold controls share the title row to keep drawer navigation compact. */
+.world-notices [data-sonner-toast].world-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 12px;
+  width: fit-content;
+  max-width: 100%;
+  left: auto;
+  right: 0;
+  font: 500 1rem/1.4 var(--theme-body-font, sans-serif);
+  touch-action: pan-y;
+  transition-duration: 180ms;
+  &:not([data-mounted="true"]) {
+    transform: translateY(-4px);
+  }
+}
+.world-toast [data-icon] {
+  flex: none;
+  color: #87e5c4;
+}
+.world-toast [data-icon] svg {
+  width: 17px;
+  height: 17px;
+}
+.world-toast[data-type="error"] [data-icon] {
+  color: #ff9f85;
+}
+.world-toast [data-title],
+.world-toast [data-icon] .world-reward-icon {
+  color: #ffda92;
+  font-weight: 700;
+}
+.world-toast [data-content] {
+  min-width: 0;
+  max-height: min(26dvh, 15rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-block: 3px;
+}
+.world-toast [data-title]:empty {
+  display: none;
+}
+.world-toast .reward-values {
+  flex-flow: row wrap;
+  column-gap: 10px;
+}
+.world-toast .reward-values > span {
+  white-space: normal;
+}
+.world-toast [data-content] [data-description] {
+  color: inherit;
+}
+.world-toast > :is(button, a) {
+  min-height: 32px;
+  height: auto;
+  border-radius: 7px;
+  color: #ffda92;
+  border-color: #cfa86f80;
+}
+.world-toast > [data-close-button] {
+  --normal-bg: transparent;
+  --normal-bg-hover: #edc58029;
+  --normal-text: #bfcbdb;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  order: 1;
+  width: 32px;
+  flex: none;
+  color: var(--normal-text);
+}
+.world-toast [data-close-button] svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+.sector-drawer.world-glass {
+  width: min(370px, calc(100vw - 16px));
+  max-height: min(84dvh, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
 .sector-drawer-header {
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: bold 16px Georgia, serif;
+  margin-bottom: 6px;
+}
+.world-community {
+  display: none;
 }
 .sector-drawer-close {
   display: inline-flex;
@@ -80,24 +174,14 @@ html[data-game-layout="sector"] {
   outline: 2px solid var(--theme-accent);
   outline-offset: 2px;
 }
-.sector-mobile-nav {
-  position: fixed;
-  inset: auto 0 0;
-  z-index: 50;
-  height: var(--sector-bottom-nav-space);
-  padding-bottom: env(safe-area-inset-bottom);
-  border-top: 1px solid var(--theme-line);
-  background: var(--theme-surface);
-  color: var(--theme-text);
-}
 .sector-chat-launcher {
   position: fixed;
   bottom: calc(var(--game-bottom-nav-h, 0px) + 1rem);
 }
-/* A phone's open lesson spans the screen, over the launcher rather than under it;
+/* A phone's open Activity panel spans the screen above the launcher;
    a collapsed lesson leaves room beside the launcher on either side. */
 @media (max-width: 767px) {
-  body:has(#tutorial-assistant-panel) .sector-chat-launcher {
+  body:has(#tutorial-assistant-panel, #tutorial-activity-quests) .sector-chat-launcher {
     z-index: 30;
   }
   body:has(.sector-chat-launcher .sector-tool) [data-lesson-launcher] {
@@ -108,101 +192,406 @@ html[data-game-layout="sector"] {
   flex: 1;
   min-height: 0;
   /* Keep map controls clear of the home indicator and landscape notch. */
-  padding: 0 env(safe-area-inset-right) var(--sector-bottom-nav-space)
-    env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
-.sector-travel {
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
+.sector-travel [data-travel-arrival],
+.sector-travel [data-globe-owner] {
+  top: var(--sector-header-height);
 }
-.sector-travel > [data-content-box] {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  max-width: none;
-  flex-direction: column;
-}
-.sector-travel > [data-content-box] > [data-content-box-header] {
-  flex: none;
-  border: 0;
-  padding: 0;
-}
-.sector-travel > [data-content-box] > [data-content-box-inner] {
-  flex: 1;
-  min-height: 0;
-  border: 0;
-}
-.sector-travel [data-travel-viewport] {
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-}
-/* Keep both corner action stacks above the 44px Chat launcher on either side. */
+.sector-travel [data-globe-controls],
 .sector-travel [data-sector-corner-actions] {
-  bottom: calc(44px + 2rem);
+  bottom: var(--sector-corner-bottom);
 }
-/* Every sector wrapper must inherit height so the observed scene mount follows it. */
-.sector-travel [data-travel-viewport] div:has(#tutorial-travel-sector),
-.sector-travel [data-travel-viewport] > div:has(#tutorial-global-map),
-.sector-travel #tutorial-travel-sector,
-.sector-travel #tutorial-travel-sector > div,
-.sector-travel #tutorial-travel-sector > div > div,
-.sector-travel #tutorial-global-map {
-  height: 100%;
+/* In landscape, place the controls beside either chat corner to leave the globe clear. */
+@media (max-height: 480px) and (min-width: 480px) {
+  .sector-travel [data-globe-controls] {
+    bottom: var(--sector-bottom-nav-space);
+    margin-inline: calc(44px + 2rem);
+    flex-direction: row;
+  }
 }
-/* Inventory actions can grow; bound their share so the map keeps a usable viewport. */
-.sector-travel > div:not([data-content-box]) {
-  flex: none;
-  max-height: 22dvh;
-  overflow-y: auto;
+/* Let scenery extend under the dock while keeping touch targets above it. */
+.sector-travel [data-sector-touch-controls] {
+  bottom: calc(var(--sector-bottom-nav-space) + 1rem);
 }
-/* Page dialogs share the sector's coordinate space; the HUD and navigation stay outside it. */
+@media (any-pointer: coarse) {
+  .sector-travel [data-globe-controls] button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* Only the control above Chat needs room for the launcher. */
+  .sector-game:has(.sector-chat-launcher.right-4 .sector-tool) [data-sector-jump] {
+    margin-bottom: var(--sector-chat-space);
+  }
+}
+/* The tutorial dock is portalled outside the game and shares the caption row. */
+body:has([data-travel-minimap="expanded"]) {
+  --sector-caption-width: 128px;
+  & [data-world-lesson] {
+    max-width: min(24rem, calc(100vw - var(--sector-caption-width) - 3rem));
+  }
+}
+.sector-game:has([data-travel-minimap]) {
+  --sector-minimap-size: clamp(106px, 18vmin, 164px);
+  --sector-map-inset: 1rem;
+  --sector-map-bottom: calc(env(safe-area-inset-bottom) + var(--sector-map-inset));
+  --sector-controls-right: calc(
+    max(var(--sector-minimap-size) + 12px, var(--sector-caption-width)) +
+    2 *
+    var(--sector-map-inset)
+  );
+
+  &:has([data-travel-minimap="collapsed"]) {
+    --sector-minimap-size: 44px;
+    --sector-caption-width: 82px;
+  }
+  & .sector-travel [data-sector-corner-actions] {
+    --actions-bottom: var(--sector-map-bottom);
+    bottom: var(--actions-bottom);
+    right: var(--sector-map-inset);
+    /* Scroll the cards and dial together below the floating World menu. */
+    max-height: calc(100% - var(--actions-bottom) - var(--sector-header-height));
+    overflow-y: auto;
+
+    & > * {
+      flex-shrink: 0;
+    }
+  }
+  & [data-sector-touch-controls] {
+    right: var(--sector-controls-right);
+  }
+  /* Jump must also clear the cards that scroll above the dial. */
+  &:has([data-travel-minimap]:not(:only-child)) [data-sector-touch-controls] {
+    right: max(
+      var(--sector-controls-right),
+      var(--sector-actions-width) + 2 * var(--sector-map-inset)
+    );
+  }
+  &:not(:has(.sector-screen-dialog, [data-travel-actions])) .sector-chat-launcher.right-4 {
+    bottom: var(--sector-map-bottom);
+    right: calc(env(safe-area-inset-right) + var(--sector-controls-right));
+  }
+}
+/* Center the dial over the caption and reserve room for the outer touch targets. */
+[data-travel-minimap="expanded"] {
+  min-width: calc(var(--sector-controls-right) - 2 * var(--sector-map-inset));
+}
+.minimap-control.world-glass {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border-color: #dfb46d;
+  color: #ffda98;
+
+  & svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+[data-travel-minimap="expanded"] .minimap-control {
+  /* Mirror two pairs around north. Keep the outside pair inside the corner inset. */
+  --rim-angle: 60deg;
+  --rim-radius: calc(50% + 9px);
+  --rim-inset: max(4px, 50% - var(--rim-radius) * sin(var(--rim-angle)));
+  top: calc(50% - var(--rim-radius) * cos(var(--rim-angle)));
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin: -15px;
+
+  &.minimap-inner {
+    --rim-angle: 20deg;
+  }
+
+  &[aria-pressed="true"] {
+    background: #f4cf90;
+    color: #172436;
+  }
+}
+/* Keep the rotating map markers clear of the shared sector and clock badge. */
+.minimap-caption.world-glass {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 20px;
+  border-color: #dfb46d;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+[data-travel-minimap="expanded"] .minimap-caption {
+  margin-top: -10px;
+}
+[data-travel-minimap="collapsed"] {
+  gap: 6px;
+}
+.minimap-sector,
+.world-clock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding-inline: 5px;
+}
+.world-clock svg {
+  width: 14px;
+  height: 14px;
+}
+.world-clock svg:last-child {
+  width: 11px;
+}
+.minimap-sector {
+  position: relative;
+
+  &:not(:last-child) {
+    border-right: 1px solid #cfa86f66;
+  }
+  & svg {
+    width: 10px;
+    height: 10px;
+    fill: #fcd34d;
+    color: #fde68a;
+  }
+}
+.minimap-caption button {
+  position: relative;
+  border-radius: 20px;
+  pointer-events: auto;
+}
+button.minimap-control:hover,
+.minimap-world:hover .minimap-control {
+  filter: brightness(1.3);
+}
+/* Keep the scrollable action stack from clipping the outer dial controls. */
+.sector-game:has([data-travel-minimap="expanded"]) [data-sector-corner-actions] {
+  min-width: var(--sector-controls-right);
+  padding-inline: var(--sector-map-inset);
+  margin-inline: calc(-1 * var(--sector-map-inset));
+}
+@media (any-pointer: coarse) {
+  [data-travel-minimap="expanded"] .minimap-control::after,
+  .minimap-caption button::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: inherit;
+  }
+  [data-travel-minimap="collapsed"] {
+    gap: 16px;
+  }
+  .minimap-caption button::after {
+    inset: -16px 0 0;
+  }
+}
+/* The north marker extends half its diameter beyond the stick's rim. */
+.sector-game:has(.sector-chat-launcher.left-4 .sector-tool)
+  [data-sector-touch-controls] [data-travel-stick] {
+  margin-bottom: calc(var(--sector-chat-space) + 0.75rem);
+}
+.sector-game:has(.sector-chat-launcher.right-4 .sector-tool) [data-travel-actions] {
+  padding-right: calc(44px + 2.5rem);
+}
+.sector-game:has(.sector-chat-launcher.left-4 .sector-tool) [data-travel-actions] {
+  padding-left: calc(44px + 2.5rem);
+}
+/* A collapsed lesson can span the full width opposite chat. */
+body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
+  padding-bottom: calc(var(--sector-bottom-nav-space) + 5rem);
+}
+/* Keep the map mounted beneath route-backed pages. */
 .sector-travel-host {
   position: relative;
   height: 100%;
   min-height: 0;
 }
 .sector-screen-layer {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 20;
-  contain: layout paint;
   pointer-events: none;
 }
+/* Let a wrapping queue notice take its own row below the floating header.
+   Route-backed pages share the remaining map height, including room for the close seal. */
+.sector-queue {
+  margin-top: var(--sector-header-height);
+  margin-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.sector-queue + .sector-map-main {
+  --sector-header-height: 1.5rem;
+  & .sector-screen-layer {
+    position: absolute;
+    left: calc(-1 * env(safe-area-inset-left));
+    right: calc(-1 * env(safe-area-inset-right));
+  }
+}
+/* Dim the whole world, but only dismiss from the space between the menus. */
+.sector-screen-layer:has(.sector-screen-backdrop) {
+  background: rgb(3 9 19 / 55%);
+}
+/* Expanded shortcuts extend into the page and must stay above its backdrop. */
+.sector-game:has(.sector-screen-backdrop)
+  :is(.sector-header:not(:has(.player-status-expand[aria-expanded="true"])), .world-dock) {
+  z-index: 19;
+}
+.sector-screen-backdrop,
 .sector-screen-viewport {
   position: absolute;
-  inset: 0;
-  contain: layout paint;
-  /* Screens size full-height scenes from the room the dialog can take. */
+  inset: var(--sector-header-height) env(safe-area-inset-right)
+    var(--sector-bottom-nav-space) env(safe-area-inset-left);
+}
+.sector-screen-viewport {
+  /* Size full-height scenes to the available space without clipping the close button. */
+  contain: layout;
   container-type: size;
-  pointer-events: none;
 }
-.sector-screen-viewport > * {
+.sector-screen-backdrop,
+.sector-screen-viewport > *,
+.sector-screen-portals > * {
   pointer-events: auto;
 }
-.sector-screen-backdrop {
-  position: absolute;
-  pointer-events: auto;
-  inset: 0;
-  background: rgb(0 0 0 / 0.6);
+/* A confirmation covers the navigation and can use the whole safe viewport. */
+.sector-screen-portals {
+  position: fixed;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  contain: layout;
 }
-.sector-screen-layer [role="dialog"]:not(.sector-screen-dialog),
-.sector-screen-layer [role="alertdialog"] {
-  max-height: calc(100% - 1rem);
+.sector-screen-portals > :is([role="dialog"], [role="alertdialog"]) {
+  max-height: calc(100% - 2rem);
 }
-.sector-screen-dialog {
-  max-height: calc(100% - 1rem);
-  grid-template-columns: minmax(0, 1fr);
+/* Battle focus dismisses the drawers and shares the normal dialog layer so
+   the Chat popover and phone dialog can open above it. */
+.sector-screen-layer:has([data-battle-focus-dialog]) {
+  z-index: 50;
+}
+/* Raise dialogs, including those inside Radix popper wrappers, above desktop
+   drawers at 50 and below the tutorial at 60. */
+.sector-screen-layer:has(
+  :where(.sector-screen-portals)
+    :is([role="dialog"], [role="alertdialog"]):not([data-battle-focus-dialog])
+) {
+  z-index: 51;
+}
+.sector-screen-frame {
+  max-height: calc(100% - 1rem - var(--corner-room, 0px));
+  /* Centering must switch immediately on both entry to and exit from fullscreen. */
+  transition-property: none;
+  display: flex;
+  flex-direction: column;
   width: calc(100% - 1rem);
   max-width: 72rem;
-  padding: 2.5rem 1rem 1rem;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid #cfa86fb0;
+  border-radius: 12px;
+  color: hsl(var(--foreground));
+  background-image: linear-gradient(160deg, hsl(var(--card)), transparent 22rem);
+  box-shadow: 0 12px 40px #0006;
 }
-/* An open lesson stands over the foot of the page; its end scrolls clear of it. */
-.sector-screen-dialog[data-guided-tutorial] {
-  padding-bottom: calc(1rem + var(--activity-dock-space, 0px));
+/* An expanded stage is fixed to the browser viewport.
+   Both layout containment and the dialog's centering translation would offset it. */
+.sector-screen-layer:has([data-fullscreen-stage]) {
+  z-index: 100;
+  & .sector-screen-viewport {
+    contain: none;
+    container-type: normal;
+  }
+  & .sector-screen-frame {
+    translate: none;
+  }
+  & .sector-screen-close {
+    display: none;
+  }
+}
+.sector-screen-dialog {
+  isolation: isolate;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+  padding: 1rem;
+}
+.sector-screen-dialog [data-content-box-inner].border-double {
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+}
+.sector-screen-dialog
+  :is([data-content-box-header] :is(h1, h2), button.active.border-primary) {
+  color: hsl(var(--primary));
+}
+:is(.sector-screen-viewport, .sector-screen-portals, .sector-drawer, .player-status-more) {
+  &::-webkit-scrollbar,
+  & ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  &::-webkit-scrollbar-thumb,
+  & ::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--primary) / 55%);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    &,
+    & * {
+      scrollbar-width: thin;
+      scrollbar-color: hsl(var(--primary) / 55%) transparent;
+    }
+  }
+}
+.sector-screen-close {
+  position: absolute;
+  top: -18px;
+  right: -18px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #e6bf80;
+  color: #ffe2aa;
+  background: linear-gradient(#2c405b, #101c2e);
+  box-shadow:
+    0 2px 6px #0008,
+    inset 0 0 0 2px #121d30;
+  cursor: pointer;
+}
+/* Keep a 44px hit area around the smaller visible seal. */
+.sector-screen-close::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.sector-screen-close svg {
+  width: 18px;
+  height: 18px;
+}
+.sector-screen-close:hover,
+.sector-screen-close:focus-visible {
+  background: #394e67;
+  color: white;
+  outline: 2px solid #ffe2aa;
+  outline-offset: 1px;
+}
+/* When the frame fills its column, float the seal above the first row. */
+@container (max-width: 76rem) {
+  .sector-screen-frame {
+    --corner-room: 0.5rem;
+    top: 1rem;
+  }
+  .sector-screen-close {
+    top: -26px;
+    right: -2px;
+  }
+}
+/* Until a 72rem Profile or Jobs panel has room for Chat on either side, keep
+   its last row above the launcher. Each side needs the 44px button and its inset. */
+@container (max-width: calc(75rem + 88px)) {
+  .sector-game:has(.sector-chat-launcher .sector-tool)
+    .sector-screen-frame:has(#tutorial-profile, [data-occupation-tabs]) {
+    --corner-room: calc(var(--sector-chat-space) + 0.5rem);
+  }
 }
 @media (max-width: 480px) {
   .sector-header {
@@ -212,585 +601,627 @@ html[data-game-layout="sector"] {
     padding-inline: 0.5rem;
   }
 }
-/* An open Kessen table fits the dialog whole: the dialog's height limit less its padding,
-   with the table's title beside the close button. */
-.sector-screen-dialog:has(.kessen-match) {
-  padding-block: 0.5rem;
-}
-.sector-screen-dialog .kessen-match {
-  --km-room: calc(100cqh - 2rem - 2px);
-}
-/* On phones the Chat launcher stands over the dialog's bottom corner; the table's action
-   bar leaves it that corner. */
-@media (max-width: 767.98px) {
-  .sector-game:has(.sector-chat-launcher.right-4) .kessen-match {
-    --km-corner: 46px;
-  }
-  .sector-game:has(.sector-chat-launcher.left-4) .kessen-match {
-    --km-corner-left: 46px;
-  }
-}
-
-@media (min-width: 768px) {
-  html[data-game-layout="sector"] {
-    /* Narrow desktops keep two readable menus and a usable center column. */
-    --sector-sidebar-width: clamp(16rem, 22vw, 20rem);
-  }
-  .sector-game[data-player-menu-open] .sector-screen-viewport {
-    left: calc(var(--sector-sidebar-width) + 2rem);
-  }
-  .sector-game[data-game-menu-open] .sector-screen-viewport {
-    right: calc(var(--sector-sidebar-width) + 2rem);
-  }
-  .sector-drawer {
-    top: calc(var(--sector-header-height) + 1rem);
-    bottom: auto;
-    /* Content-sized drawers must exclude the shared sheet's size containment. */
-    contain: layout paint style;
-    max-height: calc(
-      100dvh - var(--sector-header-height) - var(--sector-bottom-nav-space) - 2rem
-    );
-    width: var(--sector-sidebar-width);
-    max-width: calc(100vw - 2rem);
-    height: fit-content;
-    border: 1px solid var(--theme-line);
-    border-radius: var(--radius);
-  }
-  .sector-drawer[data-sector-sidebar="player"] {
-    left: max(1rem, env(safe-area-inset-left));
-  }
-  .sector-drawer[data-sector-sidebar="game"] {
-    right: max(1rem, env(safe-area-inset-right));
-  }
-}
-
 .sector-screen-dialog > [data-content-box] {
   min-width: 0;
   width: 100%;
   max-width: 100%;
 }
 
-/* A wide screen gives the open lesson a column of its own beside the page. */
-@media (min-width: 1200px) {
-  .sector-screen-dialog[data-guided-tutorial] {
-    padding-bottom: 1rem;
-  }
-  body:has([data-dock-side="left"] #tutorial-assistant-panel) .sector-game .sector-screen-viewport {
-    left: calc(420px + 3rem);
-  }
-  body:has([data-dock-side="right"] #tutorial-assistant-panel) .sector-game .sector-screen-viewport {
-    right: calc(420px + 3rem);
-  }
-}
-
 /* A collapsed lesson or its Quests tab still needs to open above a screen.
    Nested confirmations keep the shared dialog layer above that dock. */
-.sector-screen-dialog[data-guided-tutorial] {
+.sector-screen-frame[data-guided-tutorial] {
   z-index: 30;
 }
 
-/* A wider center slot separates the location action from two tighter shortcut groups. */
-.sector-mobile-nav[data-travel-controls="true"] {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(5rem, 1.6fr) repeat(
-      4,
-      minmax(0, 1fr)
-    );
-}
-@media (width < 768px) {
-  .player-status-state:has([data-sleep-status]) {
-    display: none;
-  }
-}
-.sector-nav-map-controls,
-.sector-nav-view {
-  position: relative;
-  top: -0.5rem;
-  min-width: 0;
-}
-.sector-nav-map-controls [data-content-box-actions] {
-  width: 100%;
-  margin-left: 0;
-}
-.sector-nav-map-controls [data-content-box-actions] > button,
-.sector-nav-control {
+/* World controls leave the map interactive in the gaps between groups. */
+.world-actions,
+.world-pins,
+.world-tools {
   display: flex;
-  width: 100%;
-  min-width: 0;
-  height: 44px;
+  align-items: center;
+  padding: 3px;
+  pointer-events: auto;
+}
+.world-actions > a,
+.world-community > a,
+.world-actions .sector-tool,
+.world-slot > *,
+.world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
+.world-tools > button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius);
+  min-height: 44px;
+  min-width: 48px;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
 }
-.sector-nav-control:hover {
-  background: var(--theme-bg);
+.world-actions .sector-tool[hidden] {
+  display: none;
 }
-.sector-nav-control:focus-visible {
-  outline: 2px solid var(--theme-accent);
-  outline-offset: -2px;
+.world-actions svg,
+.world-community svg,
+.world-slot svg,
+.world-tools > button > svg,
+.world-tools :is(.sector-nav-control, [data-content-box-actions] > button) > svg,
+.world-grid svg {
+  color: #efd099;
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
 }
-.sector-nav-control:disabled {
-  opacity: 0.4;
+.world-glass:where(:not(.sector-drawer))
+  :is(a, button):is(:hover, :focus-visible):where(:not([role="switch"])):not([data-content-box-actions] button),
+.world-wheel .world-slot > :is(:hover, :focus-visible) {
+  background-color: #edc58029;
+  color: #fff0bc;
 }
-.sector-mobile-nav[data-travel-controls="true"] > a > svg,
-.sector-mobile-nav[data-travel-controls="true"] > div > a > svg,
-.sector-mobile-nav[data-travel-controls="true"] > button > svg {
-  width: 24px;
-  height: 24px;
+.world-count {
+  position: absolute;
+  right: 4px;
+  top: 0;
+  background: #ad3325;
+  color: white;
+  padding: 1px 3px;
+  min-width: 14px;
+  font-size: 10px;
+  border-radius: 10px;
+}
+.world-dock {
+  position: fixed;
+  z-index: 49;
+  bottom: 0;
+  inset-inline: 0;
+  height: var(--sector-bottom-nav-space);
+  padding-bottom: env(safe-area-inset-bottom);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  pointer-events: none;
+}
+/* Map controls expand above the fixed chat launcher, including on narrow screens. */
+body:has(.sector-drawer) .sector-chat-launcher,
+.sector-game:has(.world-tools [data-content-box-actions][data-expanded="true"])
+  .sector-chat-launcher {
+  z-index: 30;
+}
+.world-tools {
+  position: absolute;
+  left: max(1rem, env(safe-area-inset-left));
+}
+.world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
+.world-tools > button {
+  min-width: 40px;
   padding: 0;
 }
-.sector-mobile-nav a,
-.sector-mobile-nav > button {
-  align-items: center;
+.world-tools [data-content-box-actions] {
+  margin: 0;
 }
-.sector-nav-map-controls [data-content-box-actions] > button > svg,
-.sector-nav-control > svg {
-  width: 24px;
-  height: 24px;
+.world-pins {
+  padding-inline: 8px;
 }
-.sector-mobile-nav [data-nav-center] > a,
-.sector-mobile-nav [data-nav-center] > button {
-  top: -1rem;
+.world-pins .world-slot {
+  width: clamp(54px, 5.3vw, 74px);
+}
+.world-slot > * {
   width: 100%;
-}
-.sector-mobile-nav [data-nav-center] > a > div,
-.sector-mobile-nav [data-nav-center] > button > span {
-  position: relative;
-  isolation: isolate;
-  padding: 0.4rem;
-  background: none;
-}
-/* The halo extends beyond the compact action without taking space or intercepting taps. */
-.sector-mobile-nav [data-nav-center] > a > div::before,
-.sector-mobile-nav [data-nav-center] > button > span::before {
-  position: absolute;
-  z-index: -1;
-  inset: -0.65rem;
-  border-radius: 50%;
-  background: linear-gradient(to bottom, rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.5));
-  pointer-events: none;
-  content: "";
-}
-.sector-mobile-nav [data-nav-center] > a > div > svg {
-  width: 36px;
-  height: 36px;
-  padding: 0.5rem;
-}
-.sector-mobile-nav [data-nav-center] > button > span > span {
-  width: 36px;
-  height: 36px;
-}
-@media (min-width: 768px) {
-  .sector-mobile-nav[data-travel-controls="true"] {
-    grid-template-columns: repeat(4, 3.75rem) 6rem repeat(4, 3.75rem);
-  }
-}
-
-/* Give the character summary the full header width while retaining a 44px row. */
-.sector-player-status {
-  flex: 1;
-  container-type: inline-size;
-  display: grid;
-  grid-template-columns: 36px clamp(60px, 20vw, 100px) minmax(68px, 1fr) minmax(0, max-content);
-  gap: 3px;
-  width: 100%;
-  height: 44px;
   min-width: 0;
-  justify-self: stretch;
+}
+.world-slot > * > span:not([aria-hidden]) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world-gate {
+  position: relative;
+  top: -7px;
+  display: flex;
+  justify-content: center;
+  flex-direction: column;
   align-items: center;
+  width: 64px;
+  height: 64px;
+  margin: -10px 6px;
+  border-radius: 50%;
+  color: #fff2d6;
+  background: radial-gradient(ellipse at 50% 20%, #c34830, #6b231a 70%);
+  border: 3px double #f4cf90;
+  box-shadow:
+    0 0 0 2px #301d18,
+    0 5px 12px #0006;
+  font:
+    bold 12px Georgia,
+    serif;
+}
+.world-gate[data-relation="ENEMY"] {
+  background: radial-gradient(ellipse at 50% 20%, #d52d42, #831325 70%);
+}
+.world-gate[data-relation="ALLY"] {
+  background: radial-gradient(ellipse at 50% 20%, #21875d, #104832 70%);
+}
+.world-gate[data-relation="NEUTRAL"] {
+  background: radial-gradient(ellipse at 50% 20%, #707784, #363b46 70%);
+  /* Keep the longer label inside the narrow lower arc on both dock sizes. */
+  letter-spacing: -0.035em;
+  padding-bottom: 0.2em;
+}
+.world-gate:hover {
+  filter: brightness(1.2);
+}
+.world-gate svg {
+  width: 29px;
+  height: 29px;
+}
+.world-panel.world-glass {
+  width: min(94vw, 540px);
+  max-width: none;
+  max-height: 88dvh;
+  overflow: auto;
+  padding: 20px;
+}
+.world-panel input,
+.world-grid select {
+  border: 1px solid #dbc59270;
+  padding: 8px;
+  border-radius: 6px;
+  background: #0f1b2b;
+  color: #fff5e0;
+  min-width: 0;
+  width: 100%;
+}
+.world-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.world-grid :is(a, div) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  background: #fff1;
+  border-radius: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+.world-shortcuts {
+  min-width: 0;
+}
+.world-shortcuts .world-grid > div {
+  padding: 3px 4px 3px 8px;
+  gap: 6px;
+}
+.world-shortcuts select {
+  padding: 7px 4px;
+}
+.world-shortcuts button {
+  color: hsl(var(--primary));
+}
+.world-grid small {
+  display: block;
+  color: #e8c994;
+  font-weight: 400;
+}
+.world-wheel[role="dialog"] {
+  --diameter: min(96vmin, 424px);
+  --step: 30deg;
+  width: var(--diameter);
+  max-width: none;
+  height: var(--diameter);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #ddb47a;
+  background: radial-gradient(circle, #0d1829e6 34%, #b38d58 34.5%, #24374ef7 35%, #111e31fa 66%, #bd935f 66.5%, #0d1626 67%);
+  box-shadow: inset 0 0 0 4px #0e1624, 0 8px 36px #0008;
+  color: #fff4d8;
+}
+.world-wheel:has([data-key]) {
+  --step: 45deg;
+}
+.world-wheel .world-slot {
+  position: absolute;
+  rotate: calc(var(--slot) * var(--step));
+  transform: translateY(calc(-0.365 * var(--diameter)))
+    rotate(calc(var(--slot) * var(--step) * -1));
+  width: min(19%, 76px);
+}
+.world-wheel .world-slot > * {
+  padding: 2px;
+  min-height: min(15vmin, 56px);
+  border-radius: 50%;
+  font-size: clamp(10px, 2.8vmin, 12px);
+}
+.world-wheel .world-slot svg {
+  width: clamp(18px, 5vmin, 23px);
+  height: auto;
+}
+.world-wheel-hub {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 5px;
+}
+.world-wheel .world-gate {
+  top: 0;
+  margin: 0;
+}
+.world-wheel-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 9px;
+  font-size: 11px;
+  border-radius: 14px;
+  color: #ffe0a6;
+}
+.world-wheel-action:is(:hover, :focus-visible),
+.world-actions .sector-tool[data-state="open"] {
+  background: #edc58029;
+}
+.sector-player-status {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  pointer-events: auto;
+  gap: 1px 9px;
+  width: min(36vw, 330px);
+  padding: 4px 10px 4px 4px;
+  border-radius: 32px 10px 10px 32px;
+  position: relative;
 }
 .player-status-avatar {
   position: relative;
-  width: 36px;
+  grid-row: 1 / 3;
 }
 .player-status-avatar .player-status-portrait {
   width: 100%;
   margin: 0;
-  border: 1px solid var(--theme-line);
-  border-radius: 0.5rem;
+  border: 2px solid #e6c893;
+  border-radius: 50%;
 }
 .player-status-level {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
-  min-width: 14px;
-  border: 1px solid var(--theme-line);
-  border-radius: 0.25rem;
-  padding: 0 2px;
-  background: var(--theme-surface);
-  font-size: 8px;
-  line-height: 1.2;
-  font-weight: 700;
-  text-align: center;
+  bottom: -3px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  background: #1a2537;
+  border: 1px solid #dfb475;
+  border-radius: 4px;
+  font-size: 10px;
 }
-.player-status-identity {
-  min-width: 0;
-}
-.player-status-combat {
-  display: none;
-}
-@media (max-width: 767px) {
-  .player-status-identity {
-    padding-inline-start: 2px;
-  }
-}
-.player-status-name {
-  display: block;
-  overflow: hidden;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.player-status-identity,
 .player-status-standing {
   display: flex;
-  flex-direction: column;
-  font-size: 9px;
-  line-height: 1.2;
-}
-.player-status-standing > a,
-.player-status-standing > span {
-  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
   white-space: nowrap;
 }
-.player-status-standing svg {
-  width: 9px;
-  height: 9px;
-}
-.player-status-village {
+.player-status-name {
+  font:
+    bold 14px Georgia,
+    serif;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.player-status-rank {
+  font-size: 9px;
+  text-transform: capitalize;
+}
+.player-status-standing {
+  margin-left: auto;
+}
+.player-status-standing svg {
+  width: 12px;
+  height: 12px;
+}
 .player-status-pools {
+  grid-column: 2;
   display: grid;
-  grid-template-columns: 1fr;
-  grid-auto-rows: 8px;
-  gap: 1px;
   min-width: 0;
 }
 .player-status-meter {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr);
-  gap: 3px;
   width: 100%;
-  height: 8px;
+  height: 6px;
+  display: flex;
   align-items: center;
-  text-align: left;
-}
-.player-status-meter-label {
-  display: contents;
-  font-size: 8px;
-  line-height: 1;
-}
-.player-status-meter-label > span:first-child {
-  grid-column: 1;
-  grid-row: 1;
-}
-.player-status-meter-value {
-  display: none;
-  grid-column: 3;
-  grid-row: 1;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 .player-status-meter-track {
-  grid-column: 2;
-  grid-row: 1;
+  display: block;
+  width: 100%;
   height: 4px;
   overflow: hidden;
   border-radius: 2px;
-  background: rgb(0 0 0 / 0.15);
+  background: #0006;
 }
-/* Fill each column before wrapping, balancing cards across the available rows. */
+.player-status-identity [data-player-summary-label],
+.player-status-shortcuts [data-player-summary-label],
+.sector-player-status [data-player-summary-full-value],
+.sector-player-status .player-status-meter-label {
+  display: none;
+}
 .player-status-shortcuts {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(2, 20px);
-  grid-auto-columns: max-content;
-  align-content: safe center;
-  align-items: center;
-  justify-content: safe end;
-  gap: 2px 3px;
-  min-width: 0;
-  max-height: 44px;
-  overflow: auto;
-  scrollbar-width: none;
-  font-size: 9px;
-  font-variant-numeric: tabular-nums;
-}
-.player-status-shortcuts > a,
-.player-status-shortcuts > button,
-.player-status-shortcuts > span {
-  display: flex;
-  align-items: center;
-  width: auto;
-  height: 100%;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 20px;
-  border: 1px solid color-mix(in srgb, var(--theme-line) 20%, transparent);
-  border-radius: 3px;
-  padding: 0 2px;
-  line-height: 1;
-  white-space: nowrap;
-}
-.player-status-shortcuts > a:hover,
-.player-status-shortcuts > button:hover {
-  background: var(--theme-bg);
-}
-.player-status-shortcuts svg {
-  display: block;
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  margin-right: 2px;
+  grid-column: 3;
+  grid-row: 1 / 3;
+  color: #f2d39a;
+  font-size: 12px;
 }
 .player-status-shortcuts p {
-  margin: 0 2px 0 0;
-  font-size: inherit;
-  line-height: inherit;
+  margin-right: 3px;
+  font-size: 15px;
 }
-.player-status-shortcuts > a > div,
-.player-status-shortcuts > button > div {
+.player-status-more {
+  --status-line: 1px solid #cfa86f52;
+  --status-row: 28px;
+  @media (pointer: coarse) {
+    --status-row: 36px;
+  }
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  width: min(330px, calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: calc(100dvh - var(--sector-header-height) - var(--sector-bottom-nav-space));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 12px 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.player-status-more svg {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  flex: none;
+  color: #efd099;
+}
+.player-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+}
+.player-status-summary {
+  padding-bottom: 6px;
+}
+.player-status-summary > * {
+  font: bold 15px Georgia, serif;
+  overflow-wrap: anywhere;
+}
+.player-status-summary [role="timer"] {
+  grid-column: 2;
+  text-align: right;
+  font: 600 14px var(--theme-body-font);
+  font-variant-numeric: tabular-nums;
+}
+.player-status-summary > * > span:first-child,
+.player-status-more h3 {
+  display: block;
+  color: #efd099;
+  font: 600 12px/1.5 var(--theme-body-font);
+}
+.player-status-summary svg {
+  display: inline;
+  vertical-align: -3px;
+  margin-right: 3px;
+}
+.player-status-more :is(a, button) {
+  border-radius: 5px;
+}
+.player-status-values :is(a > div, button),
+.player-status-timers button > div {
   display: flex;
   align-items: center;
-  min-width: 0;
-  height: 100%;
+  gap: 5px;
+  min-height: var(--status-row);
+  font-weight: 600;
+  text-align: left;
 }
-.player-status-shortcuts [data-player-summary-label] {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.player-status-more [data-player-summary-label] {
+  margin-right: auto;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  color: #d3deec;
 }
-@media (min-width: 768px) {
+.player-status-daily,
+.player-status-combat,
+.player-status-timers,
+.player-status-more [data-profile-social] {
+  border-top: var(--status-line);
+  margin-top: 6px;
+  padding-top: 7px;
+}
+.player-status-daily:has(> div:empty),
+.player-status-timers:empty {
+  display: none;
+}
+.player-status-timers button > div > span:has([data-player-summary-label]) {
+  display: flex;
+  flex: 1;
+}
+.player-status-combat dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.65;
+}
+.player-status-combat dt {
+  color: #d3deec;
+}
+.player-status-combat dd {
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.player-status-expand[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.player-status-expand {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  width: 100%;
+}
+.world-preview input[type="range"] {
+  background: hsl(var(--secondary));
+  accent-color: #efd099;
+}
+@media (max-width: 1020px) {
+  /* The right-aligned dock shares the minimap's corner on smaller screens. */
+  .sector-game:has([data-travel-minimap]) {
+    --sector-map-bottom: calc(var(--sector-bottom-nav-space) + var(--sector-map-inset));
+    --sector-minimap-size: clamp(106px, 28vmin, 116px);
+
+    /* Chat, jump and the minimap occupy the row above the compact dock. */
+    & .mission-prompt {
+      top: var(--sector-header-height);
+      bottom: auto;
+    }
+  }
+  .world-dock {
+    justify-content: flex-end;
+    padding-inline: max(8px, env(safe-area-inset-right));
+  }
+  .world-pins .world-slot {
+    width: 52px;
+  }
+  .world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
+  .world-tools > button {
+    min-width: 34px;
+  }
+  .world-tools {
+    left: max(6px, env(safe-area-inset-left));
+  }
+  .player-status-rank {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .world-community {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    margin-bottom: 8px;
+  }
+  .world-pins
+    .world-slot:is([data-key="2"], [data-key="3"], [data-key="7"], [data-key="8"]),
+  .world-actions > a {
+    display: none;
+  }
+  .world-actions .sector-tool {
+    min-width: 44px;
+    padding-inline: 2px;
+    font-size: 10px;
+  }
+  .world-pins {
+    padding-inline: 2px;
+  }
+  .world-pins .world-slot {
+    width: clamp(38px, 11vw, 55px);
+  }
+  .world-slot > * {
+    font-size: 10px;
+    padding: 1px;
+  }
+  .world-gate {
+    height: 52px;
+    width: 52px;
+    margin: -4px 2px;
+    font-size: 10px;
+  }
+  .world-gate svg {
+    width: 23px;
+    height: 23px;
+  }
   .sector-player-status {
-    grid-template-columns: 40px clamp(90px, 12vw, 160px) minmax(180px, 1fr) minmax(0, max-content);
-    gap: 2px 1rem;
-  }
-  .player-status-avatar {
-    width: 40px;
-    grid-row: 1 / 3;
-  }
-  .player-status-identity {
-    grid-column: 2;
-    grid-row: 1 / 3;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    width: min(62vw, 265px);
+    gap: 0 5px;
+    padding-right: 5px;
   }
   .player-status-name {
     font-size: 12px;
   }
-  .player-status-standing {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0 0.5rem;
-    font-size: 9px;
+  .world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
+  .world-tools > button {
+    min-width: 32px;
   }
-  .player-status-pools {
-    grid-column: 3;
-    grid-row: 1 / 3;
+}
+@media (max-width: 365px) {
+  .world-tools:has(> .sector-nav-view:not(:empty)) {
+    display: grid;
+    /* Keep the 44px map button beside the stacked view and shortcut buttons. */
+    grid-template-columns: 44px 32px;
+
+    & > .sector-nav-map-controls {
+      grid-row: span 2;
+    }
   }
-  .player-status-meter {
-    grid-template-columns: 14px minmax(0, 1fr) auto;
+  .world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
+  .world-tools > button {
+    min-height: 28px;
   }
-  .player-status-meter-value {
-    display: inline;
-  }
-  .player-status-shortcuts {
-    grid-column: 4;
-    grid-row: 1 / 3;
-    gap: 2px 0.5rem;
-    font-size: 10px;
-  }
-  .player-status-shortcuts svg {
-    width: 12px;
-    height: 12px;
-    margin-right: 3px;
-  }
-  .player-status-shortcuts > a,
-  .player-status-shortcuts > button,
-  .player-status-shortcuts > span {
-    padding-inline: 0.4rem;
+  .player-status-standing svg {
+    display: none;
   }
 }
 
-/* Wide desktops fit both stat groups without lengthening the five resource bars. */
-@media (min-width: 1600px) {
-  .sector-player-status {
-    grid-template-columns: 40px 160px minmax(240px, 420px) minmax(440px, 1fr) minmax(0, max-content);
-  }
-  .player-status-combat {
-    display: grid;
-    grid-column: 4;
-    grid-row: 1 / 3;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-    min-width: 0;
-    border-right: 1px solid var(--theme-line);
-    padding-right: 1rem;
-  }
-  .player-status-combat section {
-    min-width: 0;
-    border-left: 1px solid var(--theme-line);
-    padding-left: 1rem;
-  }
-  .player-status-combat h3 {
-    font-size: 9px;
-    font-weight: 700;
-    line-height: 11px;
-  }
-  .player-status-combat dl {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 1rem;
-    font-size: 10px;
-    line-height: 11px;
-  }
-  .player-status-combat dl > div {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.5rem;
-    min-width: 0;
-  }
-  .player-status-combat dt {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .player-status-combat dd {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .player-status-combat small {
-    opacity: 0.7;
-    font-size: inherit;
-  }
-  .player-status-shortcuts {
-    grid-column: 5;
-  }
-}
+/* Reading surfaces inherit the player's palette, including hover and focus. */
+html:not([data-reading-palette], [data-reading-contrast]) .sector-drawer.world-glass {
+  --theme-line: #cfa86f5c;
+  --theme-text: #fff5e0;
+  --theme-accent: #f0cc8f;
+  --theme-bg: #29394d;
+  --theme-surface: #162336;
 
-/* The character summary takes over a collapsed control slot while its drawer is open. */
-.sector-header-menu {
-  flex: none;
-}
-.sector-sidebar-toggle {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  min-height: 36px;
-  flex-direction: column;
-  gap: 0;
-  padding: 2px;
-  border: 1px solid var(--theme-line);
-  border-color: color-mix(in srgb, var(--theme-accent) 40%, transparent);
-  border-radius: 0.5rem;
-  background: var(--theme-bg);
-  background: color-mix(in srgb, var(--theme-accent) 10%, var(--theme-surface));
-  box-shadow: none;
-}
-.sector-menu-label {
-  font-size: 8px;
-  font-weight: 600;
-  line-height: 10px;
-}
-.sector-sidebar-toggle:focus-visible {
-  outline: 2px solid var(--theme-accent);
-  outline-offset: 1px;
-}
-.sector-sidebar-toggle[hidden] {
-  display: none;
-}
-.sector-sidebar-toggle svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.75;
-}
-@media (min-width: 768px) {
-  .sector-sidebar-toggle {
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
+  & :is(h2, [data-sidebar-title], .theme-menu-grid svg, .sector-account-actions svg) {
+    color: #efd099;
+  }
+  & .theme-menu-grid a {
+    color: var(--theme-text);
+    background: transparent;
+    border-color: transparent;
+  }
+  & :is(a, button):is(:hover, :focus-visible):where(:not([role="switch"])) {
+    background-color: #edc58029;
+    color: #fff0bc;
+  }
+  & input[type="search"] {
+    background: #0e1929;
+  }
+  & [data-notice] {
+    --tone: #e3bd83;
     min-height: 40px;
+    padding: 8px 10px;
+    border: 0;
+    border-left: 3px solid var(--tone);
+    background: color-mix(in srgb, var(--tone) 9%, transparent);
+    font-size: 12px;
+    gap: 5px;
+  }
+  & [data-notice="red"] { --tone: #ff8879; }
+  & [data-notice="blue"] { --tone: #84beff; }
+  & [data-notice="green"] { --tone: #70dcab; }
+  & [data-notice] svg { color: var(--tone); }
+  & [data-notice]:hover {
+    background: color-mix(in srgb, var(--tone) 18%, transparent);
+    opacity: 1;
   }
 }
-.sector-travel [data-sector-weather] {
-  top: 1rem;
-  right: auto;
-  left: 50%;
-  max-width: calc(100% - 136px);
-  transform: translateX(-50%);
-}
-
-/* Extra room adds meaning instead of stretching the meters and shortcut gaps. */
-.sector-player-status [data-player-summary-label],
-.sector-player-status [data-player-summary-full-value],
-.player-status-meter-name,
-.player-status-rank {
-  display: none;
-}
-.player-status-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-@container (min-width: 1000px) {
-  .player-status-identity [data-player-summary-label] {
-    display: inline;
-    margin-right: 0.35rem;
-  }
-  .player-status-meter-name {
-    display: inline;
-  }
-  .player-status-meter-short {
-    display: none;
-  }
-  .player-status-meter {
-    grid-template-columns: 48px minmax(0, 1fr) auto;
-  }
-  .player-status-name {
-    line-height: 1.1;
-  }
-  .player-status-standing {
-    flex-direction: column;
-    gap: 0;
-    line-height: 1.1;
-  }
-  .player-status-standing [data-player-summary-label] {
-    opacity: 0.7;
-  }
-  .player-status-rank {
-    display: block;
-    font-size: 8px;
-    line-height: 1;
-    opacity: 0.7;
-  }
-}
-
-/* Reveal card descriptions when the header can fit them beside the resource meters. */
-@container (min-width: 1400px) {
-  .player-status-shortcuts [data-player-summary-label] {
-    display: inline;
-    max-width: 24ch;
-    margin-right: 0.35rem;
-  }
-  .player-status-shortcuts [data-player-summary-full-value] {
-    display: inline;
-  }
-  .player-status-shortcuts [data-player-summary-short-value] {
-    display: none;
-  }
-}
-@container (min-width: 1200px) {
-  .sector-player-status [data-player-summary-full-value] {
-    display: inline;
-  }
-  .sector-player-status [data-player-summary-short-value] {
-    display: none;
-  }
-}
-
-/* Sector drawers prioritize navigation and information absent from the HUD. */
 .sector-drawer .theme-menu-grid {
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: 0.375rem;
 }
 .sector-drawer .theme-menu-grid > a,
@@ -813,116 +1244,82 @@ html[data-game-layout="sector"] {
   padding-top: 0.6rem;
   font-size: 12px;
 }
-.sector-drawer [data-profile-social] {
+.player-status-more [data-profile-social] {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.25rem;
-  padding: 0;
+  padding-inline: 0;
 }
-.sector-drawer [data-profile-social] a,
-.sector-drawer [data-footer-link],
-.sector-drawer [data-footer-contact] {
+.player-status-more :is([data-profile-social], [data-footer-links]) a {
   display: flex;
-  min-height: 28px;
+  min-height: var(--status-row);
   align-items: center;
   justify-content: center;
-  border-radius: 0.375rem;
 }
-.sector-drawer [data-profile-social] a:hover,
-.sector-drawer [data-footer-link]:hover,
-.sector-drawer [data-footer-contact]:hover {
-  color: var(--theme-accent);
-  background: var(--theme-bg);
-}
-.sector-drawer [data-profile-social] a:focus-visible,
-.sector-drawer [data-footer-link]:focus-visible,
-.sector-drawer [data-footer-contact]:focus-visible {
-  outline: 2px solid var(--theme-accent);
+.player-status-more :is(a, button, summary):focus-visible {
+  outline: 2px solid #efd099;
   outline-offset: -2px;
 }
-.sector-drawer [data-profile-social] img {
+.player-status-more [data-profile-social] img {
   width: 24px;
   height: 24px;
 }
-.sector-drawer [data-site-footer] {
+.player-status-more [data-site-footer] {
   margin-top: 0.5rem;
-  border-top: 1px solid var(--theme-line);
+  border-top: var(--status-line);
   padding-top: 0.25rem;
   text-align: left;
 }
-.sector-drawer [data-footer-links] {
+.player-status-more [data-footer-links] {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
   font-size: 11px;
 }
-.sector-drawer [data-footer-link],
-.sector-drawer [data-footer-contact] {
+.player-status-more [data-footer-link],
+.player-status-more [data-footer-contact] {
   padding-inline: 0.25rem;
   white-space: nowrap;
 }
-.sector-drawer [data-footer-separator] {
+.player-status-more [data-footer-separator] {
   display: none;
 }
-.sector-drawer [data-footer-details] {
-  border-top: 1px solid var(--theme-line);
+.player-status-more [data-footer-details] {
+  border-top: var(--status-line);
 }
-.sector-drawer [data-footer-details] summary {
-  min-height: 28px;
+.player-status-more [data-footer-details] summary {
+  min-height: var(--status-row);
   align-content: center;
   cursor: pointer;
   padding-inline: 0.5rem;
   font-size: 11px;
 }
-.sector-drawer [data-footer-details] summary:focus-visible {
-  outline: 2px solid var(--theme-accent);
-  outline-offset: -2px;
-}
-.sector-drawer [data-footer-meta],
-.sector-drawer [data-footer-address] {
+.player-status-more [data-footer-meta],
+.player-status-more [data-footer-address] {
   margin: 0.5rem 0 0;
   padding-inline: 0.65rem;
   font-size: 10px;
   line-height: 1.5;
   opacity: 0.8;
 }
-.sector-location-link {
-  display: block;
-  margin-top: 0.5rem;
-  border: 1px solid var(--theme-line);
-  border-radius: 0.5rem;
-  padding: 0.5rem;
-}
-.sector-location-link > div {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  text-align: left;
-}
-.sector-location-link img {
-  width: 48px;
-  height: 48px;
-  flex: none;
-  object-fit: contain;
-}
-.sector-location-link span {
-  min-width: 0;
-  font-size: 11px;
-}
 .sector-account-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.375rem;
   width: 100%;
   margin-block: 0.375rem;
+}
+.sector-account-actions > .col-span-full > div {
+  padding: 8px 0;
 }
 .sector-account-action,
 .sector-clerk-trigger {
   display: inline-flex;
   width: 100%;
-  height: 32px;
+  height: 44px;
+  flex-direction: column;
   align-items: center;
-  justify-content: start;
+  justify-content: center;
   gap: 0.5rem;
   padding: 0.4rem 0.65rem;
   border: 1px solid var(--theme-line);
@@ -933,8 +1330,7 @@ html[data-game-layout="sector"] {
   font-size: 11px;
 }
 .sector-account-action:hover,
-.sector-clerk-trigger:hover,
-.sector-location-link:hover {
+.sector-clerk-trigger:hover {
   background: var(--theme-bg);
 }
 .sector-account-action:focus-visible {
@@ -954,15 +1350,18 @@ html[data-game-layout="sector"] {
 .sector-clerk-root {
   width: 100%;
 }
+.sector-clerk-trigger {
+  padding-bottom: 21px;
+}
 .sector-clerk-avatar {
   width: 18px;
   height: 18px;
 }
 .sector-account-user-label {
   position: absolute;
-  left: calc(18px + 1.15rem);
-  top: 50%;
-  transform: translateY(-50%);
+  bottom: 3px;
+  width: 100%;
+  text-align: center;
   pointer-events: none;
   font-size: 11px;
 }

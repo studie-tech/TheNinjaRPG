@@ -40,8 +40,6 @@ describeWithDatabase("quest entry receipts", () => {
           isolated: true,
           objectives: [],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

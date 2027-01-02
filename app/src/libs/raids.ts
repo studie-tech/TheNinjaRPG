@@ -80,15 +80,19 @@ export const getRaidObjectiveData = (questData: { content: Quest["content"] }) =
  * @returns Object with isValid flag, and the reason and error message when invalid
  */
 export const validateRaidIsActive = (
-  raid: { raidEndsAt: Date | null; raidBossCurrentHealth: number | null },
+  raid: Pick<Quest, "hidden" | "raidEndsAt" | "raidBossCurrentHealth">,
   now = new Date(),
 ):
   | { isValid: true }
   | {
       isValid: false;
-      reason: "ended" | "misconfigured" | "defeated";
+      reason: "hidden" | "ended" | "misconfigured" | "defeated";
       error: string;
     } => {
+  // A suspended raid keeps its remaining HP and previously earned rewards.
+  if (raid.hidden) {
+    return { isValid: false, reason: "hidden", error: "This raid is unavailable" };
+  }
   if (raid.raidEndsAt && raid.raidEndsAt < now) {
     return { isValid: false, reason: "ended", error: "This raid has ended" };
   }

@@ -345,8 +345,6 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -959,8 +957,6 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

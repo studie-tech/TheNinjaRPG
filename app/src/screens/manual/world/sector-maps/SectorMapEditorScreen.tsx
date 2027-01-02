@@ -2,834 +2,2135 @@
 
 import {
   Archive,
-  Download,
-  FileCheck,
-  FileJson,
-  Rocket,
+  ArrowLeft,
+  ArrowRight,
+  Brush,
+  Check,
+  ChevronRight,
+  Eraser,
+  Eye,
+  Grid2X2,
+  History,
+  MapPin,
+  Maximize2,
+  Minimize2,
+  MousePointer2,
+  Move,
+  Redo2,
+  RotateCcw,
+  RotateCw,
   Save,
-  Upload,
+  Send,
+  Trash2,
+  Trees,
+  Undo2,
+  X,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/app/_trpc/client";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { MAP_SECTOR_ID_MAX } from "@/drizzle/constants";
-import { useDelayState } from "@/hooks/useDelayState";
-import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+  PortalContainerContext,
+  usePortalContainer,
+} from "@/components/ui/portal-container";
+import {
+  COMBAT_BIOMES,
+  isPetTaskQuestType,
+  MAP_SECTOR_ID_MAX,
+  MAP_SECTOR_ID_MIN,
+  SECTOR_MAP_VERSION,
+} from "@/drizzle/constants";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
-import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
-import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import SectorPreview from "@/layout/SectorPreview";
+import {
+  type HuntTrail,
+  huntingSignProblem,
+  previewHuntingSign,
+} from "@/libs/hunting/trails";
+import type { SectorTool } from "@/libs/rendering/world3d/sectorPreview";
+import {
+  buildingProblem,
+  placeVillageBuildings,
+  villageBuildings,
+  withVillageBuildings,
+} from "@/libs/sector-map/buildings";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
+import { applyBrush, brushCells, moveAnchor } from "@/libs/sector-map/editing";
+import { generateSectorMap } from "@/libs/sector-map/generate";
+import { resourcePin, resourcePinProblem } from "@/libs/sector-map/resources";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
-import { normalizeTiledSectorMap } from "@/libs/sector-map/tiled";
-import { downloadSectorForTiled } from "@/libs/sector-map/tiled-download";
+import {
+  type NormalizedSectorMap,
+  SECTOR_MAP_ZONES,
+  type SectorCoordinate,
+} from "@/libs/sector-map/types";
+import {
+  getSectorTile,
+  sectorNeighborDirections,
+  validateNormalizedSectorMap,
+} from "@/libs/sector-map/validation";
+import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
+import { ResidentOutfit } from "@/screens/manual/ResidentOutfit";
 import { canChangeContent } from "@/utils/permissions";
-import { parseJsonSafe } from "@/utils/typeutils";
 import { useUserDataSelector } from "@/utils/UserContext";
+import { characterColors } from "@/validators/characterSprites";
+import {
+  postResident,
+  type VillagePost,
+  villagePost,
+  villageScenery,
+} from "@/validators/encounter";
+import { defaultStarterClothing } from "@/validators/spriteWardrobe";
 
-// useSearchParams requires a Suspense boundary during static rendering
+/** Staff workspace for editing the playable sector and its saved revisions. */
 export function SectorMapEditorScreen() {
   return (
-    <Suspense fallback={<Loader explanation="Loading sector map editor" />}>
+    <Suspense fallback={<Loader explanation="Loading sector maps" />}>
       <SectorMapEditorContent />
     </Suspense>
   );
 }
 
-type PreviewResult = {
-  success: boolean;
-  message: string;
-  errors: string[];
-  warnings: string[];
-  map?: {
-    width: number;
-    height: number;
-    tiles: unknown[];
-    anchors: unknown[];
-    exits: unknown[];
-  };
-};
-
-const DEFAULT_JSON = `{
-  "orientation": "hexagonal",
-  "width": 26,
-  "height": 26,
-  "tilewidth": 64,
-  "tileheight": 56,
-  "layers": [
-    { "name": "terrain", "type": "tilelayer", "width": 26, "height": 26, "data": [] }
-  ],
-  "tilesets": []
-}`;
-
-/** Normalize save/preview mutation responses into the PreviewResult shape the validation panel renders, defaulting absent errors/warnings to empty arrays */
-const toPreviewResult = (data: {
-  success: boolean;
-  message: string;
-  errors?: string[];
-  warnings?: string[];
-  map?: PreviewResult["map"];
-}): PreviewResult => ({
-  success: data.success,
-  message: data.message,
-  errors: data.errors ?? [],
-  warnings: data.warnings ?? [],
-  map: data.map,
-});
-
-/**
- * Content-staff-only editor for a sector's Tiled JSON map: live client-side
- * preview through the same importer the server uses, version history
- * (draft/publish/archive), Tiled kit download/upload, and drag-and-drop
- * structure relocation. The sector can be pre-selected via ?sector=.
- */
 function SectorMapEditorContent() {
-  const actionFeedback = useMutationFeedback();
-  const utils = api.useUtils();
-  const searchParams = useSearchParams();
-  const {
-    data: userData,
-    updateUser,
-    prepareUserUpdate,
-  } = useUserDataSelector((profile) => ({ role: profile.role }));
-  const canEdit = Boolean(userData && canChangeContent(userData.role));
-  // Sector can be pre-selected via ?sector= (e.g. clicking a tile on the globe
-  // in /manual/world), so editors land straight on that sector's maps.
-  const initialSector = (() => {
-    const value = Number(searchParams.get("sector"));
-    return isValidSectorId(value) ? value : 0;
-  })();
-  const [sector, setSector] = useState(initialSector);
-  const [name, setName] = useState(`Sector ${initialSector}`);
-  // The inline preview re-renders as the JSON changes; debounce typing
-  const [jsonText, debouncedJson, setJsonText] = useDelayState(DEFAULT_JSON, 400);
-  const [statusFilter, setStatusFilter] = useState<
-    "ALL" | "DRAFT" | "PUBLISHED" | "ARCHIVED"
-  >("ALL");
-  const [preview, setPreview] = useState<PreviewResult | null>(null);
-  // What the editor was last seeded from (loaded version, upload, or the empty
-  // template) plus the exact seeded content: the unsaved-changes flag — and
-  // therefore which action buttons are shown — derives from comparing the
-  // editor against this baseline
-  const [baseline, setBaseline] = useState<{ json: string; name: string } | null>(null);
-  const [sourceLabel, setSourceLabel] = useState<
-    | { kind: "version"; version: number; status: string }
-    | { kind: "upload"; fileName: string }
-    | { kind: "template" }
-    | null
-  >(null);
-  const [parseError, setParseError] = useState("");
-  // Structure move pending the user's confirmation (set by preview drag&drop)
-  const [pendingMove, setPendingMove] = useState<{
-    structureId: string;
-    name: string;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  const { data: maps, isFetching } = api.worldMap.listSectorMaps.useQuery(
-    {
-      sector,
-      status: statusFilter === "ALL" ? undefined : statusFilter,
-    },
-    { enabled: canEdit && isValidSectorId(sector) },
-  );
-
-  // Data for the always-on scene preview: the shared asset/terrain libraries
-  // plus the sector's village and its structures (drag&drop targets)
-  const { data: dbAssets } = api.mapAsset.getAll.useQuery(undefined, {
-    enabled: canEdit,
-  });
-  const { data: dbTerrains } = api.mapTerrain.getAll.useQuery(undefined, {
-    enabled: canEdit,
-  });
-  const { data: sectorVillage } = api.travel.getVillageInSector.useQuery(
-    { sector, isOutlaw: false },
-    { enabled: canEdit && isValidSectorId(sector) },
-  );
-  const decorationAssets = useMemo(
-    () => mergeDecorationAssets(dbAssets ?? []),
-    [dbAssets],
-  );
-  const terrainRegistry = useMemo(
-    () => mergeTerrainSpecs(dbTerrains ?? []),
-    [dbTerrains],
-  );
-
-  // The preview renders whatever is in the editor, through the same importer
-  // the server uses; errors surface in place of the canvas
-  const normalized = useMemo(() => {
-    const parsed = parseJsonSafe(debouncedJson);
-    if (parsed.error || parsed.data === undefined) {
-      return {
-        map: undefined,
-        errors: [parsed.error || "No JSON loaded"],
-        warnings: [] as string[],
-      };
-    }
-    const result = normalizeTiledSectorMap({
-      sector,
-      name: "Preview",
-      tiledJson: parsed.data,
-      terrainRegistry,
-    });
-    return { map: result.map, errors: result.errors, warnings: result.warnings };
-  }, [debouncedJson, sector, terrainRegistry]);
-
-  /**
-   * Load a stored version's rawTiledJson into the editor. Returns whether the
-   * load succeeded - the auto-load effect uses a false return to reset its
-   * guard so the next query update retries.
-   */
-  const handleLoadMap = async (id: string): Promise<boolean> => {
-    try {
-      const map = await utils.worldMap.getSectorMapById.fetch({ id });
-      if (!map?.rawTiledJson) {
-        setParseError("This map version has no raw Tiled JSON stored");
-        return false;
-      }
-      const text = JSON.stringify(map.rawTiledJson, null, 2);
-      setSector(map.sector);
-      setName(map.name);
-      setJsonText(text);
-      setBaseline({ json: text, name: map.name });
-      setSourceLabel({ kind: "version", version: map.version, status: map.status });
-      setPreview(null);
-      setParseError("");
-      return true;
-    } catch (error) {
-      setParseError(
-        `Could not load the map version: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return false;
-    }
-  };
-
-  // When the selected sector changes, auto-load its current map (the published
-  // version, else the highest version) so the editor shows real JSON instead of
-  // the empty template. Guarded by a ref so it fires once per sector and never
-  // clobbers an in-progress edit or a manually loaded older version; a FAILED
-  // load resets the guard so the next query update retries instead of leaving
-  // the empty template in place.
-  const autoLoadedSectorRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (!canEdit || !maps) return;
-    if (autoLoadedSectorRef.current === sector) return;
-    // Unsaved JSON (an upload or edits) stays put while the sector number is corrected.
-    if (baseline && jsonText !== baseline.json) {
-      autoLoadedSectorRef.current = sector;
-      return;
-    }
-    const published = maps.find((map) => map.status === "PUBLISHED");
-    const latest = published ?? [...maps].sort((a, b) => b.version - a.version)[0];
-    if (latest) {
-      autoLoadedSectorRef.current = sector;
-      void handleLoadMap(latest.id).then((loaded) => {
-        if (!loaded) autoLoadedSectorRef.current = null;
-      });
-    } else {
-      // The sector has no saved maps: start from the empty template rather than
-      // keeping the previously-selected sector's JSON, which Save/Publish would
-      // otherwise write under this sector's id.
-      autoLoadedSectorRef.current = sector;
-      setJsonText(DEFAULT_JSON);
-      setName(`Sector ${sector}`);
-      setBaseline({ json: DEFAULT_JSON, name: `Sector ${sector}` });
-      setSourceLabel({ kind: "template" });
-      setPreview(null);
-      setParseError("");
-    }
-  }, [maps, sector, canEdit, baseline, jsonText]);
-
-  const { mutate: previewMap, isPending: isPreviewing } =
-    api.worldMap.previewTiledSectorMap.useMutation({
-      onSuccess: (data) => {
-        setPreview(toPreviewResult(data));
-        showMutationToast(data, { hideSuccess: true, hideError: true });
-      },
-    });
-
-  const { mutate: saveMap, isPending: isSaving } =
-    api.worldMap.saveTiledSectorMap.useMutation({
-      onSuccess: async (data, variables) => {
-        setPreview(toPreviewResult(data));
-        actionFeedback.report(data);
-        if (data.success) {
-          // The editor now matches a stored version: clear the unsaved-changes
-          // state and show what was just saved
-          setBaseline({ json: jsonText, name });
-          if ("version" in data && data.version !== undefined) {
-            setSourceLabel({
-              kind: "version",
-              version: data.version,
-              status: variables.publish ? "PUBLISHED" : "DRAFT",
-            });
-          }
-          await Promise.all([
-            utils.worldMap.listSectorMaps.invalidate(),
-            utils.worldMap.getPackedSectorWindow.invalidate(),
-          ]);
-        }
-      },
-    });
-
-  const { mutate: publishMap, isPending: isPublishing } =
-    api.worldMap.publishSectorMap.useMutation({
-      onSuccess: async (data) => {
-        actionFeedback.report(data);
-        await Promise.all([
-          utils.worldMap.listSectorMaps.invalidate(),
-          utils.worldMap.getPackedSectorWindow.invalidate(),
-        ]);
-      },
-    });
-
-  const { mutate: archiveMap, isPending: isArchiving } =
-    api.worldMap.archiveSectorMap.useMutation({
-      onSuccess: async (data) => {
-        actionFeedback.report(data);
-        await Promise.all([
-          utils.worldMap.listSectorMaps.invalidate(),
-          utils.worldMap.getPackedSectorWindow.invalidate(),
-        ]);
-      },
-    });
-
-  // Parse the editor JSON, surfacing any parse error inline
-  const getParsedJson = () => {
-    const parsed = parseJsonSafe(jsonText);
-    setParseError(parsed.error);
-    return parsed;
-  };
-
-  // Server-side validation of the editor JSON without saving anything
-  const handlePreview = () => {
-    const parsed = getParsedJson();
-    if (parsed.error || !isValidSectorId(sector)) return;
-    previewMap({
-      sector,
-      name,
-      tiledJson: parsed.data,
-    });
-  };
-
-  // Save the editor JSON as a new draft version, or publish it directly
-  const handleSave = (publish: boolean) => {
-    const parsed = getParsedJson();
-    if (parsed.error || !isValidSectorId(sector)) return;
-    saveMap({
-      sector,
-      name,
-      publish,
-      tiledJson: parsed.data,
-    });
-  };
-
-  // Load an uploaded .json file into the editor (map name from the filename)
-  const handleUpload = async (file?: File) => {
-    if (!file) return;
-    const text = await file.text();
-    // Pin the auto-load guard: without this, an upload done before the History
-    // query first resolves would be silently overwritten by the auto-loaded
-    // current version
-    autoLoadedSectorRef.current = sector;
-    setJsonText(text);
-    setName(file.name.replace(/\.json$/i, ""));
-    setSourceLabel({ kind: "upload", fileName: file.name });
-    setPreview(null);
-    setParseError("");
-  };
-
-  // Persist a confirmed structure relocation, then refresh everything that
-  // renders structures (the preview's village query and the game scene)
-  const { mutate: moveStructure, isPending: isMoving } =
-    api.worldMap.moveStructure.useMutation({
-      onMutate: prepareUserUpdate,
-      onSuccess: async (data, _variables, revision) => {
-        if (data.success) await updateUser(data, { revision });
-        showMutationToast(data, { hideSuccess: true });
-        setPendingMove(null);
-        await Promise.all([
-          utils.travel.getVillageInSector.invalidate(),
-          utils.travel.getSectorData.invalidate(),
-          utils.worldMap.getPackedSectorWindow.invalidate(),
-        ]);
-      },
-    });
-
-  // Package the current map as a Tiled-editable .zip (terrain image, the
-  // decoration sprite library, .tiled-project). Lossless: the JSON re-imports
-  // unchanged after editing.
-  const handleDownload = async () => {
-    const parsed = getParsedJson();
-    if (parsed.error || parsed.data === undefined) return;
-    // Never export the empty template (or any map without complete terrain
-    // data) - the kit would be unusable in Tiled
-    const candidate = parsed.data as {
-      width?: number;
-      height?: number;
-      layers?: { type?: string; data?: unknown[] }[];
-    };
-    const terrainLayer = candidate.layers?.find((l) => l.type === "tilelayer");
-    const expectedTiles = (candidate.width ?? 0) * (candidate.height ?? 0);
-    if (
-      !terrainLayer?.data ||
-      expectedTiles === 0 ||
-      terrainLayer.data.length !== expectedTiles
-    ) {
-      setParseError(
-        "The editor does not contain a complete map (the terrain layer is empty). Load a version from the History list below, then download again.",
-      );
-      return;
-    }
-    try {
-      const [dbAssets, dbTerrains] = await Promise.all([
-        utils.mapAsset.getAll.fetch(),
-        utils.mapTerrain.getAll.fetch(),
-      ]);
-      const mergedAssets = [...mergeDecorationAssets(dbAssets).values()];
-      const { missingSprites } = await downloadSectorForTiled(
-        parsed.data,
-        sector,
-        mergedAssets,
-        mergeTerrainSpecs(dbTerrains),
-      );
-      if (missingSprites.length > 0) {
-        setParseError(
-          `The kit is missing ${missingSprites.length} decoration sprite(s) the CDN failed to serve (${missingSprites.join(", ")}). Please download again to get a complete kit.`,
-        );
-      }
-    } catch (error) {
-      setParseError(
-        error instanceof Error ? error.message : "Could not build the download",
-      );
-    }
-  };
-
-  // Unsaved changes: the editor differs from what it was seeded with. Drives
-  // the status line, which action buttons are shown and the leave confirmation.
-  const isDirty =
-    baseline !== null && (jsonText !== baseline.json || name !== baseline.name);
-  const unsavedGuard = useUnsavedChangesGuard(isDirty);
-
-  if (!userData) return <Loader explanation="Loading userdata" />;
-
-  if (!canEdit) {
-    return (
-      <ContentBox
-        title="Sector Maps"
-        subtitle="Content"
-        defaultBackHref="/manual/world"
-      >
-        You do not have access to edit sector maps.
-      </ContentBox>
-    );
-  }
-
-  const busy = isPreviewing || isSaving || isPublishing || isArchiving;
-  // The live map, when the History filter includes it, named in publish confirmations.
-  const publishedMap = maps?.find((map) => map.status === "PUBLISHED");
-  const replacesLiveMap = publishedMap
-    ? `, replacing the live v${publishedMap.version}`
-    : ", replacing its current live map";
-  const statusText = (() => {
-    if (!sourceLabel) return "";
-    if (sourceLabel.kind === "upload") {
-      return isDirty
-        ? `Uploaded "${sourceLabel.fileName}" — not saved yet`
-        : `Uploaded "${sourceLabel.fileName}"`;
-    }
-    if (sourceLabel.kind === "version") {
-      return isDirty
-        ? `Editing v${sourceLabel.version} (${sourceLabel.status.toLowerCase()}) — unsaved changes`
-        : `Viewing v${sourceLabel.version} (${sourceLabel.status.toLowerCase()}) — no unsaved changes`;
-    }
-    return isDirty
-      ? "New map — not saved yet"
-      : "Empty template — upload a map or edit the JSON to begin";
-  })();
-
+  const params = useSearchParams();
+  const { data: user } = useUserDataSelector((profile) => ({
+    role: profile.role,
+    sector: profile.sector,
+  }));
+  const requested = Number(params.get("sector") ?? user?.sector);
+  const [chosen, setChosen] = useState<number>();
+  const sector = chosen ?? (isValidSectorId(requested) ? requested : 0);
+  if (!user) return <Loader explanation="Loading account" />;
   return (
-    <>
-      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
-      {unsavedGuard.dialog}
-      <ContentBox
-        title="Sector Maps"
-        subtitle="Tiled imports"
-        defaultBackHref="/manual/world"
+    <ContentBox title="Sector Maps" defaultBackHref="/manual/world">
+      {canChangeContent(user.role) ? (
+        <SectorLoader key={sector} sector={sector} changeSector={setChosen} />
+      ) : (
+        "You do not have access to edit sector maps."
+      )}
+    </ContentBox>
+  );
+}
+
+function SectorLoader({ sector, changeSector }: SectorProps) {
+  const versions = api.worldMap.listSectorMaps.useQuery({ sector });
+  const village = api.travel.getVillageInSector.useQuery({ sector, isOutlaw: false });
+  const assets = api.mapAsset.getAll.useQuery();
+  const terrains = api.mapTerrain.getAll.useQuery();
+  const decorations = useMemo(
+    () => mergeDecorationAssets(assets.data ?? []),
+    [assets.data],
+  );
+  const registry = useMemo(
+    () => mergeTerrainSpecs(terrains.data ?? []),
+    [terrains.data],
+  );
+  const [revision, open] = useState<{ id: string; latest: number; view?: number }>();
+  const rows = versions.data;
+  // Pin the chosen base. Refetching history must never replace a working copy.
+  useEffect(() => {
+    if (!rows || revision) return;
+    const source = rows.find((row) => row.status === "PUBLISHED") ?? rows[0];
+    open({ id: source?.id ?? "", latest: rows[0]?.version ?? 0 });
+  }, [rows, revision]);
+  const saved = api.worldMap.getSectorMapById.useQuery(
+    { id: revision?.id ?? "" },
+    { enabled: !!revision?.id, staleTime: Infinity },
+  );
+  const failed = [versions, village, terrains, assets, saved].filter(
+    (query) => query.isError && query.data === undefined,
+  );
+  if (failed.length)
+    return (
+      <div role="alert">
+        Could not load sector {sector}.{" "}
+        <Button
+          onClick={() => {
+            for (const query of failed) void query.refetch();
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  if (
+    !rows ||
+    !revision ||
+    village.isPending ||
+    !terrains.data ||
+    !assets.data ||
+    (revision.id && !saved.data)
+  )
+    return <Loader explanation={`Opening sector ${sector}`} />;
+  return (
+    <Workspace
+      key={revision.view ?? 0}
+      sector={sector}
+      changeSector={changeSector}
+      versions={rows}
+      initial={saved.data?.normalizedJson}
+      version={saved.data?.version ?? 0}
+      latest={revision.latest}
+      open={(id) =>
+        open({ id, latest: rows[0]?.version ?? 0, view: (revision.view ?? 0) + 1 })
+      }
+      village={village.data}
+      decorations={decorations}
+      registry={registry}
+    />
+  );
+}
+
+const tools = [
+  {
+    key: "inspect",
+    name: "Inspect",
+    icon: MousePointer2,
+    hint: "Select a hex · Drag to orbit",
+  },
+  { key: "paint", name: "Terrain", icon: Brush, hint: "Drag to paint" },
+  { key: "place", name: "Scenery", icon: Trees, hint: "Click or drag to plant" },
+  { key: "erase", name: "Erase", icon: Eraser, hint: "Drag to clear scenery" },
+] as const;
+const field =
+  "h-9 w-full min-w-0 rounded-md border border-white/15 bg-[#0e1b2b] px-2 text-sm text-slate-50 outline-none focus:border-[#ffcd80]";
+const control =
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2 font-semibold text-sm transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-50 disabled:pointer-events-none aria-pressed:bg-[#ffd28d] aria-pressed:text-[#281907] [&_svg]:size-4.5";
+const label = "text-xs font-bold uppercase tracking-widest text-slate-400";
+const pretty = (s: string) => s.replace(/[._-]/g, " ");
+
+/** Terrain and village edits share one undo history and one publication boundary. */
+function Workspace({
+  sector,
+  changeSector,
+  versions: revisions,
+  open,
+  initial,
+  version,
+  latest,
+  village,
+  decorations,
+  registry,
+}: WorkspaceProps) {
+  const utils = api.useUtils();
+  const parentPortal = usePortalContainer();
+  const { setStageElement, element, isFullscreen, toggle } = useFullscreenStage(true);
+  const [preview, compare] = useState<string>();
+  const reference = api.worldMap.getSectorMapById.useQuery(
+    { id: preview ?? "" },
+    { enabled: !!preview, staleTime: Infinity },
+  );
+  const { updateUser, prepareUserUpdate } = useUserDataSelector(
+    (profile) => profile.role,
+  );
+  const [base, setBase] = useState(() => ({
+    map: withVillageBuildings(
+      initial ?? generateSectorMap(sector, !!village),
+      village?.structures ?? [],
+    ),
+    version,
+    latest,
+  }));
+  const [name, setName] = useState(base.map.name);
+  const [timeline, setTimeline] = useState(() => ({
+    past: [] as NormalizedSectorMap[],
+    map: base.map,
+    future: [] as NormalizedSectorMap[],
+  }));
+  const { map, past, future } = timeline;
+  const displayMap = reference.data?.normalizedJson ?? map;
+  const structures = useMemo(
+    () => village && placeVillageBuildings(village.structures, displayMap),
+    [village, displayMap],
+  );
+  const [checked, markChecked] = useState<{
+    map: NormalizedSectorMap;
+    problem?: string;
+  }>();
+  const postProblem = checked?.map === map ? checked.problem : undefined;
+  const [facings, onFacings] = useState(() => new Map<string, number>());
+  const dirty = map !== base.map || name !== base.map.name;
+  const guard = useUnsavedChangesGuard(dirty);
+  const [tool, setTool] = useState<SectorTool>("inspect");
+  const [history, setHistory] = useState(false);
+  const [grid, setGrid] = useState(false);
+  const [wide, setWide] = useState(false);
+  const [ground, setGround] = useState("ground");
+  const [asset, setAsset] = useState("tree.green.round");
+
+  const [selected, select] = useState<SectorCoordinate>();
+  const huntingSign = useHuntingSign();
+  const [hover, onHover] = useState<SectorCoordinate>();
+  const [moving, move] = useState<MoveTarget>();
+  const [confirm, setConfirm] = useState<Confirmation>();
+  const [error, setError] = useState("");
+  // History is newest first. Publication can commit before older rows are archived.
+  const live = revisions.find((row) => row.status === "PUBLISHED");
+  const versions = useMemo(
+    () =>
+      revisions.map((row) =>
+        row.status === "PUBLISHED" && row.version !== live?.version
+          ? { ...row, status: "ARCHIVED" as const }
+          : row,
+      ),
+    [revisions, live],
+  );
+  const current = versions.find((row) => row.version === base.version);
+  const validation = useMemo(() => {
+    const result = validateNormalizedSectorMap(map, registry);
+    const problem =
+      result.success && (resourcePinProblem(map) ?? huntingSignProblem(map));
+    return problem ? { success: false, errors: [problem] } : result;
+  }, [map, registry]);
+
+  const terrain = registry.get(ground);
+  const refresh = () => utils.worldMap.listSectorMaps.invalidate({ sector });
+  const refreshWorld = () => {
+    const windows = utils.worldMap.getPackedSectorWindow;
+    return Promise.all([
+      // Published moves also freeze the starting layout on revisions without a snapshot.
+      utils.worldMap.getSectorMapById.invalidate(),
+      utils.travel.getSectorData.invalidate(),
+      utils.travel.getSectorVillage.invalidate({ sector }),
+      utils.travel.getVillageInSector.invalidate({ sector, isOutlaw: false }),
+      // Invalidation alone reuses a first read that started before publication.
+      windows.cancel().then(() => windows.invalidate()),
+      // Never reuse a warm-up still in flight against the previous publication.
+      utils.worldMap.getPackedSectorEntries.reset(),
+      utils.worldMap.encounterPosts.invalidate(),
+      // Field claims include the published map ID, even when their tiles stay put.
+      utils.gathering.sources.reset({ sector }),
+      utils.hunting.getTrails.reset({ sector }),
+    ]);
+  };
+  const save = api.worldMap.saveSectorMap.useMutation({
+    onMutate: prepareUserUpdate,
+    onSuccess: async (data, input, revision) => {
+      setConfirm(undefined);
+      if (data.success && "version" in data) {
+        const savedMap = { ...map, name: input.map.name };
+        setBase({ map: savedMap, version: data.version, latest: data.version });
+        setName(input.map.name);
+        setTimeline({ ...timeline, map: savedMap });
+        if (data.userDelta.village) await updateUser(data, { revision });
+        showMutationToast(data);
+      } else setError(data.message);
+      await Promise.all([refresh(), data.success && input.publish && refreshWorld()]);
+    },
+    onError: async (_error, input) => {
+      setConfirm(undefined);
+      setError("Save could not be confirmed. Check History before trying again.");
+      // Publication can commit before archiving or logging fails.
+      await Promise.all([refresh(), input.publish && refreshWorld()]);
+    },
+  });
+  const archive = api.worldMap.archiveSectorMap.useMutation({
+    onSuccess: async (data) => {
+      setConfirm(undefined);
+      showMutationToast(data);
+      await refresh();
+    },
+  });
+  const busy = save.isPending || archive.isPending;
+  const invalid = busy || !name.trim() || !validation.success;
+  const commit = (next: NormalizedSectorMap) => {
+    if (next === map || busy) return;
+    setTimeline({ past: [...past.slice(-49), map], map: next, future: [] });
+    setError("");
+  };
+  const choose = (next: SectorTool, target?: MoveTarget) => {
+    compare(undefined);
+    setHistory(false);
+    setTool(next);
+    move(target);
+    setError("");
+  };
+  const step = (redo: boolean) => {
+    const next = redo ? future[0] : past.at(-1);
+    if (!next || busy || preview) return;
+    choose("inspect");
+    setTimeline(
+      redo
+        ? { past: [...past, map], map: next, future: future.slice(1) }
+        : { past: past.slice(0, -1), map: next, future: [map, ...future] },
+    );
+  };
+  const blocksShortcut = (event: KeyboardEvent) =>
+    !!confirm ||
+    (event.target instanceof Element &&
+      !!event.target.closest("input,textarea,select,[contenteditable]")) ||
+    // The editor can be inside a dialog. Only layers above it own the keyboard.
+    Array.from(
+      document.querySelectorAll(
+        ":is([role=dialog],[role=alertdialog],[role=listbox],[role=menu])[data-state=open]",
+      ),
+    ).some((layer) => !layer.contains(element));
+  useEscapeKey((event) => {
+    if (blocksShortcut(event)) return false;
+    choose("inspect");
+    return true;
+  }, !!moving);
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "z" &&
+        !event.defaultPrevented &&
+        !blocksShortcut(event)
+      ) {
+        event.preventDefault();
+        step(event.shiftKey);
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
+  const stroke = (path: SectorCoordinate[]) => {
+    const cell = path.at(-1);
+    if (!cell || busy || preview) return;
+    setHistory(false);
+    setError("");
+    select(cell);
+    if (tool === "inspect") return;
+    if (tool === "move" && moving) {
+      if (moving.kind === "structure") {
+        const next = {
+          ...map,
+          buildings: map.buildings?.map((b) =>
+            b.id === moving.key ? { ...b, ...cell } : b,
+          ),
+        };
+        const problem = buildingProblem(
+          next,
+          villageBuildings(village?.structures ?? []),
+          village?.type,
+        );
+        if (problem) {
+          setError(problem);
+          return;
+        }
+        commit(next);
+      } else if (moving.kind === "anchor") commit(moveAnchor(map, moving.key, cell));
+      else
+        commit({
+          ...map,
+          objects: map.objects.map((item) =>
+            item.id === moving.key ? { ...item, ...cell } : item,
+          ),
+        });
+      choose("inspect");
+      return;
+    }
+    const cells = brushCells(map, path, wide && tool !== "place");
+    if (tool === "paint" && terrain) commit(applyBrush(map, cells, { tool, terrain }));
+    if (tool === "place") commit(applyBrush(map, cells, { tool, asset }));
+    if (tool === "erase") commit(applyBrush(map, cells, { tool }));
+  };
+  const persist = (publish: boolean) =>
+    save.mutate({
+      map: { ...map, formatVersion: SECTOR_MAP_VERSION, name: name.trim() },
+      latestVersion: base.latest,
+      publish,
+    });
+  const cursor = hover ?? selected;
+  return (
+    <div
+      ref={setStageElement}
+      className={cn(
+        "@container",
+        isFullscreen &&
+          "fixed inset-0 z-[100] h-dvh w-screen overflow-y-auto bg-[#101d2c]",
+      )}
+    >
+      <PortalContainerContext.Provider
+        value={isFullscreen ? element : (parentPortal ?? null)}
       >
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="space-y-3">
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="sector-map-sector">Sector</Label>
+        {guard.dialog}
+        <div className="overflow-hidden rounded-xl border border-[#42526a] bg-[#19283b] text-slate-100 [color-scheme:dark]">
+          <fieldset
+            disabled={busy || !!preview}
+            className="flex min-w-0 flex-wrap items-center gap-2 border-b border-white/10 p-2.5"
+          >
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const next = Number(new FormData(event.currentTarget).get("sector"));
+                event.currentTarget.reset();
+                if (isValidSectorId(next) && next !== sector)
+                  guard.confirmDiscard(() => changeSector(next));
+              }}
+            >
+              <label
+                htmlFor="sector-editor-id"
+                className="flex items-center gap-2 pl-1 text-sm font-medium text-slate-300"
+              >
+                Sector
                 <NumberInput
-                  id="sector-map-sector"
-                  min={0}
+                  id="sector-editor-id"
+                  name="sector"
+                  required
+                  defaultValue={sector}
+                  min={MAP_SECTOR_ID_MIN}
                   max={MAP_SECTOR_ID_MAX}
-                  value={sector}
-                  onValueChange={(nextSector) => {
-                    setSector(nextSector);
-                    if (Number.isFinite(nextSector))
-                      setName((current) =>
-                        current.startsWith("Sector ")
-                          ? `Sector ${nextSector}`
-                          : current,
-                      );
+                  className={cn(field, "w-[6rem]")}
+                />
+              </label>
+              <button
+                type="submit"
+                className={control}
+                aria-label="Open sector"
+                title="Open sector"
+              >
+                <ArrowRight />
+              </button>
+            </form>
+            <input
+              aria-label="Map name"
+              maxLength={191}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className={cn(field, "max-w-80 flex-1 basis-24")}
+            />
+            <span className="mr-auto px-1 text-sm font-medium text-amber-200">
+              {dirty
+                ? "Unsaved"
+                : base.version
+                  ? `${current?.status === "PUBLISHED" ? "Live" : current?.status === "ARCHIVED" ? "Archived" : "Draft"} v${base.version}`
+                  : "New"}
+            </span>
+            <button
+              type="button"
+              className={control}
+              aria-pressed={history}
+              onClick={() => {
+                choose("inspect");
+                setHistory(!history);
+              }}
+            >
+              <History />
+              History
+            </button>
+            <button
+              type="button"
+              disabled={
+                invalid ||
+                (!dirty && base.version > 0 && current?.status !== "ARCHIVED")
+              }
+              className={cn(control, "border border-white/20")}
+              onClick={() => persist(false)}
+            >
+              <Save />
+              Save draft
+            </button>
+            <button
+              type="button"
+              disabled={
+                invalid ||
+                !!postProblem ||
+                (map.anchors.some((a) => a.post) && checked?.map !== map) ||
+                (!dirty && current?.status === "PUBLISHED")
+              }
+              className={cn(
+                control,
+                "bg-[#ffd28d] px-3 text-[#281907] hover:bg-[#ffdfaa]",
+              )}
+              onClick={() => setConfirm({ kind: "publish" })}
+            >
+              <Send />
+              Publish
+            </button>
+          </fieldset>
+          {(error || validation.errors[0] || postProblem) && (
+            <div role="alert" className="bg-red-950 p-2 text-red-100">
+              {error || validation.errors[0] || postProblem}
+            </div>
+          )}
+          <div className="grid @min-[600px]:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="flex min-w-0 flex-col bg-[#101d2c]">
+              <div className="flex flex-wrap items-center gap-1 border-b border-white/10 bg-[#132134] p-2">
+                {tools.map(({ key, name, icon: Icon }) => (
+                  <button
+                    type="button"
+                    key={key}
+                    className={cn(
+                      control,
+                      "flex-1 flex-col gap-1 px-1 py-1 @min-[438px]:flex-none @min-[438px]:flex-row @min-[438px]:px-2",
+                    )}
+                    aria-pressed={!history && tool === key}
+                    onClick={() => choose(key)}
+                  >
+                    <Icon />
+                    <span className="text-xs @min-[438px]:text-sm">{name}</span>
+                  </button>
+                ))}
+                <div className="ml-auto flex gap-1 border-l border-white/10 pl-1">
+                  <button
+                    className={control}
+                    type="button"
+                    title="Hex grid"
+                    aria-label="Hex grid"
+                    aria-pressed={grid}
+                    onClick={() => setGrid(!grid)}
+                  >
+                    <Grid2X2 />
+                  </button>
+                  <button
+                    className={control}
+                    type="button"
+                    title="Undo"
+                    aria-label="Undo"
+                    disabled={!!preview || !past.length || busy}
+                    onClick={() => step(false)}
+                  >
+                    <Undo2 />
+                  </button>
+                  <button
+                    className={control}
+                    type="button"
+                    title="Redo"
+                    aria-label="Redo"
+                    disabled={!!preview || !future.length || busy}
+                    onClick={() => step(true)}
+                  >
+                    <Redo2 />
+                  </button>
+                  <button
+                    type="button"
+                    className={control}
+                    aria-label={isFullscreen ? "Exit full window" : "Full window"}
+                    title={isFullscreen ? "Exit full window" : "Full window"}
+                    onClick={toggle}
+                  >
+                    {isFullscreen ? <Minimize2 /> : <Maximize2 />}
+                  </button>
+                </div>
+              </div>
+              <div
+                className={cn(
+                  "relative h-[clamp(235px,34dvh,390px)]",
+                  isFullscreen
+                    ? "h-[47dvh] @min-[600px]:h-[calc(100dvh-10rem)]"
+                    : "@min-[600px]:h-[clamp(340px,53dvh,580px)]",
+                )}
+              >
+                <SectorPreview
+                  map={displayMap}
+                  sector={sector}
+                  decorationAssets={decorations}
+                  terrainRegistry={registry}
+                  structures={structures ?? undefined}
+                  villageType={village?.type ?? null}
+                  editing={{
+                    tool,
+                    grid,
+                    wide: wide && (tool === "paint" || tool === "erase"),
+                    selected: preview ? undefined : selected,
+                    onStroke: stroke,
+                    onFacings,
+                    onPostCheck: (map, problem) => markChecked({ map, problem }),
+                    onHover,
                   }}
                 />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="sector-map-name">Name</Label>
-                <Input
-                  id="sector-map-name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-baseline justify-between">
-                <Label>Sector preview</Label>
-                {sectorVillage && (
-                  <span className="text-muted-foreground text-xs">
-                    Drag a building to relocate it
-                  </span>
+                {preview && (
+                  <button
+                    type="button"
+                    className={cn(
+                      control,
+                      "absolute top-3 left-3 bg-[#101d2c] px-3 text-amber-200 shadow-lg hover:bg-slate-800",
+                    )}
+                    onClick={() => compare(undefined)}
+                  >
+                    <Eye />
+                    {reference.data
+                      ? `Viewing v${reference.data.version}`
+                      : reference.isError
+                        ? "Preview unavailable"
+                        : "Loading preview…"}
+                    <X />
+                  </button>
                 )}
               </div>
-              {normalized.map ? (
-                <div className="overflow-hidden rounded-md border">
-                  <SectorPreview
-                    map={normalized.map}
-                    sector={sector}
-                    decorationAssets={decorationAssets}
-                    terrainRegistry={terrainRegistry}
-                    structures={sectorVillage?.structures}
-                    villageType={sectorVillage?.type ?? null}
-                    onMoveStructure={(structure, target) =>
-                      setPendingMove({
-                        structureId: structure.id,
-                        name: structure.name,
-                        x: target.x,
-                        y: target.y,
-                      })
-                    }
+              <div className="flex items-center justify-between gap-2 border-t border-white/10 px-3 py-2 text-xs text-slate-300">
+                <span>
+                  {preview
+                    ? "Read-only · Drag to orbit"
+                    : moving
+                      ? `Select destination for ${moving.name}`
+                      : tools.find((t) => t.key === tool)?.hint}
+                  {tool !== "inspect" && !moving && " · Inspect to orbit"}
+                </span>
+                <span className="shrink-0 font-mono text-amber-200">
+                  {cursor
+                    ? `X ${cursor.x} · Y ${cursor.y}`
+                    : `${map.width} × ${map.height}`}
+                </span>
+              </div>
+            </div>
+
+            <aside className="relative min-w-0 border-t border-white/10 @min-[600px]:border-t-0 @min-[600px]:border-l">
+              <div
+                key={
+                  history
+                    ? "history"
+                    : tool === "inspect" && selected
+                      ? `hex-${selected.x}-${selected.y}`
+                      : tool
+                }
+                className="max-h-[30dvh] [scrollbar-width:thin] space-y-3 overflow-y-auto p-3 text-sm @min-[600px]:absolute @min-[600px]:inset-0 @min-[600px]:max-h-none"
+              >
+                {history ? (
+                  <VersionHistory
+                    versions={versions}
+                    current={base.version}
+                    preview={preview}
+                    compare={compare}
+                    close={() => choose("inspect")}
+                    archive={setConfirm}
+                    open={(id) => guard.confirmDiscard(() => open(id))}
+                    busy={busy}
                   />
-                </div>
-              ) : (
-                <div className="rounded-md border border-destructive/50 p-3 text-sm">
-                  <p className="font-semibold">The map cannot be rendered:</p>
-                  <ul className="list-disc pl-5">
-                    {normalized.errors.slice(0, 8).map((error) => (
-                      <li key={error}>{error}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {normalized.map && normalized.warnings.length > 0 && (
-                <ul className="list-disc pl-5 text-amber-500 text-sm">
-                  {normalized.warnings.slice(0, 4).map((warning) => (
-                    <li key={warning}>{warning}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <details className="rounded-md border p-2">
-              <summary className="cursor-pointer text-muted-foreground text-sm">
-                Tiled JSON (advanced)
-              </summary>
-              <textarea
-                id="sector-map-json"
-                className="mt-2 min-h-[18rem] w-full rounded-md border border-input bg-background p-3 font-mono text-sm shadow-xs"
-                spellCheck={false}
-                value={jsonText}
-                onChange={(event) => {
-                  // A manual edit must never be clobbered by the auto-load
-                  autoLoadedSectorRef.current = sector;
-                  setJsonText(event.target.value);
-                  setPreview(null);
-                  setParseError("");
-                }}
-              />
-            </details>
-
-            {statusText && (
-              <p
-                className={`text-sm ${isDirty ? "font-semibold text-amber-500" : "text-muted-foreground"}`}
-              >
-                {statusText}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="relative overflow-hidden"
-                disabled={busy}
-              >
-                <Upload className="mr-2 h-4 w-4" />
-                Upload
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  className="absolute inset-0 cursor-pointer opacity-0"
-                  onChange={(event) => void handleUpload(event.target.files?.[0])}
-                />
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => void handleDownload()}
-                disabled={busy}
-              >
-                <Download className="mr-2 h-4 w-4" />
-                Download
-              </Button>
-              {/* Validate/Save/Publish only exist to push unsaved changes, so
-                  they only appear when there are unsaved changes; Save/Publish
-                  stay disabled while the map fails client-side validation */}
-              {isDirty && (
-                <>
-                  <Button
-                    type="button"
-                    onClick={handlePreview}
-                    disabled={busy || !isValidSectorId(sector)}
-                  >
-                    <FileCheck className="mr-2 h-4 w-4" />
-                    Validate
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => handleSave(false)}
-                    disabled={busy || !isValidSectorId(sector) || !normalized.map}
-                    title={
-                      normalized.map
-                        ? undefined
-                        : "Fix the validation errors shown above first"
-                    }
-                  >
-                    <Save className="mr-2 h-4 w-4" />
-                    Save Draft
-                  </Button>
-                  <Confirm
-                    title="Publish sector map"
-                    disabled={busy || !isValidSectorId(sector) || !normalized.map}
-                    isLoading={isSaving}
-                    proceed_label="Publish"
-                    proceed_loading_label="Publishing"
-                    onAccept={() => handleSave(true)}
-                    button={
-                      <Button
-                        type="button"
-                        disabled={busy || !isValidSectorId(sector) || !normalized.map}
-                        title={
-                          normalized.map
-                            ? undefined
-                            : "Fix the validation errors shown above first"
-                        }
-                      >
-                        <Rocket className="mr-2 h-4 w-4" />
-                        Publish
-                      </Button>
-                    }
-                  >
-                    Publish these changes to Sector {sector}? Players see the map
-                    immediately{replacesLiveMap}.
-                  </Confirm>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-md border bg-muted/30 p-3">
-            <div className="flex items-center gap-2 font-semibold">
-              <FileJson className="h-5 w-5" />
-              Validation
-            </div>
-            {busy && <Loader explanation="Processing map" />}
-            {!busy && !parseError && !preview && (
-              <p className="text-muted-foreground text-sm">
-                {sourceLabel?.kind === "version" && !isDirty
-                  ? "This saved version passed validation when it was stored. Edit the JSON and press Validate to check changes."
-                  : "Upload or edit Tiled JSON, then press Validate to check it."}
-              </p>
-            )}
-            {parseError && <p className="text-red-500 text-sm">{parseError}</p>}
-            {preview?.map && (
-              <div className="space-y-1 text-sm">
-                <p>
-                  Size: {preview.map.width}x{preview.map.height}
-                </p>
-                <p>Tiles: {preview.map.tiles.length}</p>
-                <p>Anchors: {preview.map.anchors.length}</p>
-                <p>Exits: {preview.map.exits.length}</p>
+                ) : moving ? (
+                  <>
+                    <p className={label}>Move to hex</p>
+                    <p>{moving.name}</p>
+                    <p className="text-slate-300">Select a destination on the map.</p>
+                    <button
+                      type="button"
+                      className={cn(control, "border border-white/20")}
+                      onClick={() => choose("inspect")}
+                    >
+                      Cancel move
+                    </button>
+                  </>
+                ) : tool === "place" ? (
+                  <SceneryPalette {...{ decorations, asset, setAsset }} />
+                ) : tool === "paint" || tool === "erase" ? (
+                  <>
+                    <p className={label}>Brush size</p>
+                    <div className="flex gap-1 rounded-lg bg-black/20 p-1">
+                      {[false, true].map((big) => (
+                        <button
+                          type="button"
+                          key={String(big)}
+                          aria-pressed={wide === big}
+                          className={cn(control, "flex-1")}
+                          onClick={() => setWide(big)}
+                        >
+                          {big ? "7 hexes" : "1 hex"}
+                        </button>
+                      ))}
+                    </div>
+                    {tool === "paint" ? (
+                      <>
+                        <p className={label}>Terrain</p>
+                        <div className="grid grid-cols-2 gap-1.5 @min-[600px]:grid-cols-1">
+                          {Array.from(registry.values()).map((spec) => (
+                            <button
+                              type="button"
+                              key={spec.key}
+                              aria-pressed={ground === spec.key}
+                              className={cn(control, "justify-start gap-2 py-1.5")}
+                              onClick={() => setGround(spec.key)}
+                            >
+                              <span
+                                className="size-7 shrink-0 rounded-md border border-white/30"
+                                style={{
+                                  background: `linear-gradient(140deg,${spec.colors.join(",")})`,
+                                }}
+                              />
+                              {spec.name}
+                              {ground === spec.key && <Check className="ml-auto" />}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-slate-300">
+                        Clears scenery on painted hexes. Terrain, buildings and anchors
+                        stay in place.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <Inspector
+                    {...{
+                      map,
+                      registry,
+                      structures,
+                      villageName: village?.name,
+                      facings,
+                      huntingSign,
+                      selected,
+                      select,
+                      choose,
+                      commit,
+                      setGround,
+                    }}
+                  />
+                )}
               </div>
-            )}
-            {preview && preview.errors.length > 0 && (
-              <div>
-                <p className="font-semibold text-red-500">Errors</p>
-                <ul className="list-disc pl-5 text-red-500 text-sm">
-                  {preview.errors.map((error) => (
-                    <li key={error}>{error}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {preview && preview.warnings.length > 0 && (
-              <div>
-                <p className="font-semibold text-amber-500">Warnings</p>
-                <ul className="list-disc pl-5 text-amber-500 text-sm">
-                  {preview.warnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            </aside>
           </div>
         </div>
-      </ContentBox>
-
-      <br />
-
-      <ContentBox
-        title="History"
-        subtitle={`Sector ${sector}`}
-        topRightContent={
-          <Select
-            value={statusFilter}
-            onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}
+        {confirm && (
+          <Modal
+            isOpen
+            setIsOpen={(open) => {
+              if (!open) setConfirm(undefined);
+            }}
+            isLoading={busy}
+            title={confirm.kind === "archive" ? "Archive draft" : "Publish sector"}
+            proceed_label={confirm.kind === "archive" ? "Archive" : "Publish"}
+            onAccept={() => {
+              if (confirm.kind === "publish") persist(true);
+              if (confirm.kind === "archive") archive.mutate({ id: confirm.id });
+            }}
           >
-            <SelectTrigger aria-label="Map status" className="w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All</SelectItem>
-              <SelectItem value="DRAFT">Draft</SelectItem>
-              <SelectItem value="PUBLISHED">Published</SelectItem>
-              <SelectItem value="ARCHIVED">Archived</SelectItem>
-            </SelectContent>
-          </Select>
-        }
-      >
-        {isFetching && <Loader explanation="Loading maps" />}
-        {!isFetching && maps?.length === 0 && (
-          <p className="text-muted-foreground text-sm">
-            No saved maps for this filter.
-          </p>
+            {confirm.kind === "archive"
+              ? `Archive v${confirm.version}? You can still open it from History.`
+              : `Publish ${name} as v${base.latest + 1} in sector ${sector} for all players?${map.buildings?.length ? " This includes building positions and rotations." : ""} ${live ? `The current live version v${live.version} will remain in History.` : ""}`}
+          </Modal>
         )}
-        <div className="space-y-2">
-          {maps?.map((map) => (
-            <div
-              key={map.id}
-              className="grid gap-2 rounded-md border p-3 md:grid-cols-[1fr_auto]"
+      </PortalContainerContext.Provider>
+    </div>
+  );
+}
+
+/** Compare a saved landscape at the working camera angle before replacing any edits. */
+function VersionHistory({
+  preview,
+  compare,
+  versions,
+  current,
+  close,
+  open,
+  archive,
+  busy,
+}: Pick<WorkspaceProps, "versions" | "open"> & {
+  preview?: string;
+  compare: (id?: string) => void;
+  current: number;
+  close: () => void;
+  archive: (action: Confirmation) => void;
+  busy: boolean;
+}) {
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        <h3 className="font-bold">Version history</h3>
+        <button
+          type="button"
+          className={control}
+          aria-label="Close history"
+          onClick={() => close()}
+        >
+          <X />
+        </button>
+      </div>
+      <p className="text-xs text-slate-300">
+        Use the eye to preview. Select a version to edit a copy.
+      </p>
+      {!versions.length && <p>No versions saved yet.</p>}
+      {versions.map((row) => (
+        <div
+          key={row.id}
+          className="flex items-center gap-1 border-b border-white/10 pb-2"
+        >
+          <button
+            className="min-w-0 flex-1 rounded p-1 text-left hover:bg-white/10 aria-current:text-amber-200"
+            aria-current={current === row.version}
+            type="button"
+            disabled={busy}
+            onClick={() => open(row.id)}
+          >
+            <span className="flex items-center gap-2 font-semibold">
+              v{row.version}{" "}
+              <span
+                className={
+                  row.status === "PUBLISHED" ? "text-emerald-300" : "text-slate-300"
+                }
+              >
+                {row.status === "PUBLISHED"
+                  ? "Live"
+                  : row.status === "DRAFT"
+                    ? "Draft"
+                    : "Archived"}
+              </span>
+              {current === row.version && <Check className="size-4" />}
+            </span>
+            <span className="block truncate">{row.name}</span>
+            <span className="text-xs text-slate-400">
+              {row.createdAt.toLocaleDateString()} {row.publishedBy?.username}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={control}
+            title={`Preview v${row.version}`}
+            aria-label={`Preview v${row.version}`}
+            aria-pressed={preview === row.id}
+            onClick={() => compare(preview === row.id ? undefined : row.id)}
+          >
+            <Eye />
+          </button>
+          {row.status === "DRAFT" && (
+            <button
+              type="button"
+              className={control}
+              aria-label={`Archive v${row.version}`}
+              title="Archive draft"
+              onClick={() =>
+                archive({
+                  kind: "archive",
+                  id: row.id,
+                  version: row.version,
+                })
+              }
             >
-              <div className="text-sm">
-                <div className="font-semibold">
-                  {map.name} v{map.version}
+              <Archive />
+            </button>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function SceneryPalette({
+  decorations,
+  asset,
+  setAsset,
+}: Pick<WorkspaceProps, "decorations"> & {
+  asset: string;
+  setAsset: (value: string) => void;
+}) {
+  const [search, filter] = useState("");
+  return (
+    <>
+      <p className={label}>Scenery</p>
+      <input
+        aria-label="Find scenery"
+        placeholder="Find scenery…"
+        className={field}
+        value={search}
+        onChange={(event) => filter(event.target.value)}
+      />
+      <div className="grid grid-cols-2 gap-1 @min-[600px]:grid-cols-1">
+        {Array.from(decorations.keys())
+          .filter((key) =>
+            pretty(key).toLowerCase().includes(search.trim().toLowerCase()),
+          )
+          .map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={cn(control, "justify-start text-left capitalize")}
+              aria-pressed={key === asset}
+              onClick={() => setAsset(key)}
+            >
+              {pretty(key)}
+              {asset === key && <Check className="ml-auto" />}
+            </button>
+          ))}
+      </div>
+    </>
+  );
+}
+
+function Inspector({
+  huntingSign,
+  map,
+  registry,
+  structures,
+  villageName,
+  facings,
+  selected,
+  select,
+  choose,
+  commit,
+  setGround,
+}: Pick<WorkspaceProps, "registry"> & {
+  huntingSign: ReturnType<typeof useHuntingSign>;
+  structures?: NonNullable<WorkspaceProps["village"]>["structures"] | null;
+  villageName?: string;
+  facings: Map<string, number>;
+  map: NormalizedSectorMap;
+  selected?: SectorCoordinate;
+  select: (cell?: SectorCoordinate) => void;
+  choose: (tool: SectorTool, target?: MoveTarget) => void;
+  commit: (map: NormalizedSectorMap) => void;
+  setGround: (value: string) => void;
+}) {
+  const tile = selected && getSectorTile(map, selected);
+  const atTile = (point: SectorCoordinate) =>
+    point.x === selected?.x && point.y === selected?.y;
+  const objects = map.objects.filter(
+    (item) => item.type === "decoration" && atTile(item),
+  );
+  const buildings =
+    structures?.filter(
+      (s) =>
+        s.hasPage &&
+        s.longitude >= 0 &&
+        s.latitude >= 0 &&
+        (!tile || (s.longitude === tile.x && s.latitude === tile.y)),
+    ) ?? [];
+  return (
+    <>
+      {tile && !!map.buildings?.length && (
+        <button
+          type="button"
+          className={cn(control, "w-full justify-start text-[#ffd28d]")}
+          onClick={() => select(undefined)}
+        >
+          <ArrowLeft />
+          All buildings
+        </button>
+      )}
+      {!!buildings.length && (
+        <div className="space-y-1">
+          {!tile && (
+            <p className={label}>
+              {villageName ?? "Village"} · {buildings.length} buildings
+            </p>
+          )}
+          {buildings.map((s) => {
+            const placement = map.buildings?.find((b) => b.id === s.id);
+            if (!placement) return null;
+            const degrees = placement.rotation ?? facings.get(s.id) ?? 0;
+            const rotate = (rotation?: number) =>
+              commit({
+                ...map,
+                buildings: map.buildings?.map((b) =>
+                  b === placement ? { id: b.id, x: b.x, y: b.y, rotation } : b,
+                ),
+              });
+            return (
+              <div
+                key={s.id}
+                className={
+                  tile
+                    ? "space-y-2 rounded-lg border border-[#ffd28d]/40 bg-[#0e1b2b] p-2"
+                    : ""
+                }
+              >
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    className={cn(control, "min-w-0 flex-1 justify-start text-left")}
+                    onClick={() => select(placement)}
+                  >
+                    {s.name}
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(control, "text-[#ffd28d]")}
+                    title={`Move ${s.name}`}
+                    aria-label={`Move ${s.name}`}
+                    onClick={() =>
+                      choose("move", { kind: "structure", key: s.id, name: s.name })
+                    }
+                  >
+                    <Move />
+                    {tile && "Move"}
+                  </button>
                 </div>
-                <div className="text-muted-foreground">
-                  Sector {map.sector} - {map.width}x{map.height} - {map.status}
-                  {map.publishedBy?.username ? ` by ${map.publishedBy.username}` : ""}
-                </div>
+                {tile && (
+                  <>
+                    <div className="flex items-center justify-between gap-1">
+                      <button
+                        type="button"
+                        className={control}
+                        aria-label="Rotate left 15 degrees"
+                        title="Rotate left 15°"
+                        onClick={() => rotate((degrees + 15) % 360)}
+                      >
+                        <RotateCcw />
+                      </button>
+                      <select
+                        className={cn(field, "min-w-16 text-center")}
+                        aria-label="Building rotation"
+                        value={placement.rotation ?? "auto"}
+                        onChange={(event) =>
+                          rotate(
+                            event.target.value === "auto"
+                              ? undefined
+                              : Number(event.target.value),
+                          )
+                        }
+                      >
+                        <option value="auto">
+                          {placement.rotation === undefined
+                            ? `Auto · ${degrees}°`
+                            : "Automatic"}
+                        </option>
+                        {Array.from({ length: 24 }, (_, i) => (
+                          <option key={i} value={i * 15}>
+                            {i * 15}°
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className={control}
+                        aria-label="Rotate right 15 degrees"
+                        title="Rotate right 15°"
+                        onClick={() => rotate((degrees + 345) % 360)}
+                      >
+                        <RotateCw />
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-300">
+                      Rotates around the entrance. Changes go live on publish.
+                    </p>
+                  </>
+                )}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() =>
-                    unsavedGuard.confirmDiscard(() => void handleLoadMap(map.id))
+            );
+          })}
+        </div>
+      )}
+      {tile ? (
+        <>
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold">
+              Hex {tile.x}, {tile.y}
+            </h3>
+            <button
+              type="button"
+              className={control}
+              aria-label="Clear selection"
+              onClick={() => select(undefined)}
+            >
+              <X />
+            </button>
+          </div>
+          <button
+            type="button"
+            className={cn(control, "w-full justify-start border border-white/15")}
+            onClick={() => {
+              setGround(tile.terrain);
+              choose("paint");
+            }}
+          >
+            <span
+              className="size-4 rounded"
+              style={{
+                background: registry.get(tile.terrain)?.swatchColor,
+              }}
+            />
+            {registry.get(tile.terrain)?.name}
+            <Brush className="ml-auto" />
+          </button>
+          <div className="grid grid-cols-2 gap-2 @min-[600px]:grid-cols-1">
+            <label>
+              Zone
+              <select
+                className={field}
+                value={tile.zone}
+                onChange={(event) =>
+                  commit({
+                    ...map,
+                    tiles: map.tiles.map((t) =>
+                      t === tile
+                        ? {
+                            ...tile,
+                            zone: event.target.value as typeof tile.zone,
+                          }
+                        : t,
+                    ),
+                  })
+                }
+              >
+                {SECTOR_MAP_ZONES.map((zone) => (
+                  <option key={zone}>{zone}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Battle biome
+              <select
+                className={field}
+                value={tile.battleBiome}
+                onChange={(event) =>
+                  commit({
+                    ...map,
+                    tiles: map.tiles.map((t) =>
+                      t === tile
+                        ? {
+                            ...tile,
+                            battleBiome: event.target.value as typeof tile.battleBiome,
+                          }
+                        : t,
+                    ),
+                  })
+                }
+              >
+                {COMBAT_BIOMES.map((b) => (
+                  <option key={b}>{b}</option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="sector-editor-cost">
+              Walk cost
+              <NumberInput
+                id="sector-editor-cost"
+                className={field}
+                step="any"
+                min={0}
+                key={`${tile.x},${tile.y},${tile.walkCost}`}
+                defaultValue={tile.walkCost}
+                onBlur={(event) => {
+                  const input = event.currentTarget;
+                  if (!input.value || !input.validity.valid) {
+                    input.value = String(tile.walkCost);
+                    return;
                   }
-                  disabled={busy}
+                  if (tile.walkCost !== input.valueAsNumber)
+                    commit({
+                      ...map,
+                      tiles: map.tiles.map((t) =>
+                        t === tile ? { ...tile, walkCost: input.valueAsNumber } : t,
+                      ),
+                    });
+                }}
+              />
+            </label>
+          </div>
+          {objects.map((item) => (
+            <div key={item.id} className="space-y-1 border-t border-white/10 pt-2">
+              <div className="flex items-center">
+                <span className="mr-auto capitalize">
+                  {pretty(item.assetKey ?? "Scenery")}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Move scenery"
+                  className={control}
+                  onClick={() =>
+                    choose("move", {
+                      kind: "object",
+                      key: item.id,
+                      name: item.assetKey ?? "Scenery",
+                    })
+                  }
                 >
-                  <FileJson className="mr-1 h-4 w-4" />
-                  Load JSON
-                </Button>
-                {map.status !== "PUBLISHED" && (
-                  <Confirm
-                    title="Publish sector map"
-                    disabled={busy}
-                    isLoading={isPublishing}
-                    proceed_label="Publish"
-                    proceed_loading_label="Publishing"
-                    onAccept={() => publishMap({ id: map.id })}
-                    button={
-                      <Button type="button" size="sm" disabled={busy}>
-                        <Rocket className="mr-1 h-4 w-4" />
-                        Publish
-                      </Button>
-                    }
+                  <Move />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Remove scenery"
+                  className={control}
+                  onClick={() =>
+                    commit({
+                      ...map,
+                      objects: map.objects.filter((obj) => obj !== item),
+                    })
+                  }
+                >
+                  <Trash2 />
+                </button>
+              </div>
+              <div className="flex gap-1">
+                {(["scale", "offsetX", "offsetY"] as const).map((prop) => (
+                  <label
+                    htmlFor={`prop-${item.id}-${prop}`}
+                    key={prop}
+                    className="min-w-0 flex-1 text-xs text-slate-300"
                   >
-                    Publish v{map.version} of Sector {map.sector}? Players see it
-                    immediately{replacesLiveMap}.
-                  </Confirm>
-                )}
-                {map.status !== "ARCHIVED" && (
-                  <Confirm
-                    title="Archive sector map"
-                    disabled={busy}
-                    isLoading={isArchiving}
-                    proceed_label="Archive"
-                    proceed_loading_label="Archiving"
-                    onAccept={() => archiveMap({ id: map.id })}
-                    button={
-                      <Button type="button" size="sm" variant="outline" disabled={busy}>
-                        <Archive className="mr-1 h-4 w-4" />
-                        Archive
-                      </Button>
-                    }
-                  >
-                    Archive v{map.version} of Sector {map.sector}?
-                    {map.status === "PUBLISHED"
-                      ? " This is the live map: players lose it immediately."
-                      : " The draft stays in the History under Archived."}
-                  </Confirm>
-                )}
+                    {prop === "scale"
+                      ? "Scale"
+                      : prop === "offsetX"
+                        ? "Shift X"
+                        : "Shift Y"}
+                    <NumberInput
+                      id={`prop-${item.id}-${prop}`}
+                      optional
+                      className={cn(field, "px-1")}
+                      min={prop === "scale" ? 0.01 : -1}
+                      max={prop === "scale" ? 10 : 1}
+                      step="any"
+                      key={item[prop]}
+                      defaultValue={item[prop]}
+                      placeholder="Auto"
+                      onBlur={(event) => {
+                        const input = event.currentTarget;
+                        if (!input.validity.valid) {
+                          input.value = String(item[prop] ?? "");
+                          return;
+                        }
+                        const value = input.value ? input.valueAsNumber : undefined;
+                        if (item[prop] !== value)
+                          commit({
+                            ...map,
+                            objects: map.objects.map((obj) =>
+                              obj === item ? { ...item, [prop]: value } : obj,
+                            ),
+                          });
+                      }}
+                    />
+                  </label>
+                ))}
               </div>
             </div>
           ))}
-        </div>
-      </ContentBox>
-      {pendingMove && (
-        <Modal
-          title="Relocate structure"
-          isOpen={!!pendingMove}
-          setIsOpen={(open) => {
-            if (!open) setPendingMove(null);
-          }}
-          proceed_label="Move it"
-          isLoading={isMoving}
-          onAccept={() =>
-            moveStructure({
-              structureId: pendingMove.structureId,
-              longitude: pendingMove.x,
-              latitude: pendingMove.y,
-            })
-          }
-        >
-          Move <b>{pendingMove.name}</b> to tile ({pendingMove.x}, {pendingMove.y}) in
-          sector {sector}? This changes where every player finds the building.
-        </Modal>
+        </>
+      ) : (
+        <>
+          <p className={label}>Overview</p>
+          <div className="space-y-1">
+            <h3 className="text-lg font-bold">{villageName ?? map.name}</h3>
+            <p className="text-slate-300">
+              {map.tiles.length} hexes ·{" "}
+              {map.objects.filter((o) => o.type === "decoration").length} props
+            </p>
+          </div>
+          <p className="text-slate-300">
+            Select a hex to edit its properties or choose a brush above.
+          </p>
+        </>
+      )}
+      {(!tile || map.anchors.some(atTile)) && <p className={label}>Anchors</p>}
+      {map.anchors
+        .filter((a) => !tile || atTile(a))
+        .map((anchor) => (
+          <div key={anchor.key} className="flex items-center gap-1">
+            <button
+              type="button"
+              className={cn(control, "min-w-0 flex-1 justify-start")}
+              onClick={() => select({ x: anchor.x, y: anchor.y })}
+            >
+              <MapPin />
+              <span className="truncate">{anchor.key}</span>
+            </button>
+            <button
+              type="button"
+              className={control}
+              title={`Move ${anchor.key}`}
+              aria-label={`Move ${anchor.key}`}
+              onClick={() =>
+                choose("move", {
+                  kind: "anchor",
+                  key: anchor.key,
+                  name: anchor.key,
+                })
+              }
+            >
+              <Move />
+            </button>
+          </div>
+        ))}
+      {tile && (
+        <HuntingSignEditor {...huntingSign} map={map} cell={tile} commit={commit} />
+      )}
+      {tile && (
+        <AnchorEditor
+          key={`${tile.x},${tile.y}`}
+          map={map}
+          cell={tile}
+          commit={commit}
+        />
       )}
     </>
+  );
+}
+/** Edit travel links at their source. An anchor with an outgoing link must be unlinked first. */
+function AnchorEditor({
+  map,
+  cell: { x, y },
+  commit,
+}: {
+  map: NormalizedSectorMap;
+  cell: SectorCoordinate;
+  commit: (map: NormalizedSectorMap) => void;
+}) {
+  const anchors = map.anchors.filter((a) => a.x === x && a.y === y);
+  return (
+    <div className="space-y-2">
+      <form
+        className="flex items-center"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const key = String(new FormData(form).get("anchor")).trim();
+          if (!key || map.anchors.some((a) => a.key === key)) {
+            form
+              .querySelector("input")
+              ?.setCustomValidity("Choose a unique anchor name.");
+            form.reportValidity();
+            return;
+          }
+          commit({ ...map, anchors: [...map.anchors, { x, y, key }] });
+          form.reset();
+        }}
+      >
+        <input
+          className={field}
+          required
+          maxLength={191}
+          name="anchor"
+          aria-label="New anchor"
+          placeholder="New anchor"
+          onChange={(event) => event.target.setCustomValidity("")}
+        />
+        <button className={control} type="submit" aria-label="Add anchor">
+          <Check />
+        </button>
+      </form>
+      <ResourceAnchorEditor map={map} cell={{ x, y }} commit={commit} />
+      {anchors.map(({ key, post }) => {
+        const links = map.exits.filter((exit) => exit.fromAnchor === key);
+        return (
+          <details key={key}>
+            <summary className="cursor-pointer break-all text-amber-200">
+              {key} ·{" "}
+              {postResident(post, map.anchors)?.name ??
+                (post ? "Quest post" : `${links.length} exits`)}
+            </summary>
+            {key !== "spawn.default" && (
+              <VillagePostEditor
+                key={JSON.stringify([key, post])}
+                anchor={key}
+                anchors={map.anchors}
+                post={post}
+                save={(value) =>
+                  commit({
+                    ...map,
+                    anchors: map.anchors.map((a) =>
+                      a.key === key ? { ...a, post: value } : a,
+                    ),
+                  })
+                }
+              />
+            )}
+            {links.map((exit) => (
+              <div
+                key={JSON.stringify(exit)}
+                className="flex items-center justify-between"
+              >
+                {exit.targetSector} · {exit.targetAnchor}
+                <button
+                  type="button"
+                  className={control}
+                  aria-label="Remove exit"
+                  onClick={() =>
+                    commit({ ...map, exits: map.exits.filter((e) => e !== exit) })
+                  }
+                >
+                  <X />
+                </button>
+              </div>
+            ))}
+            <form
+              className="my-1 space-y-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const data = new FormData(form);
+                const targetSector = Number(data.get("target")),
+                  targetAnchor = String(data.get("dest")).trim(),
+                  cost = data.get("cost");
+                if (
+                  !targetAnchor ||
+                  links.some(
+                    (exit) =>
+                      exit.targetSector === targetSector &&
+                      exit.targetAnchor === targetAnchor,
+                  )
+                )
+                  return;
+                commit({
+                  ...map,
+                  exits: [
+                    ...map.exits,
+                    {
+                      fromAnchor: key,
+                      targetSector,
+                      targetAnchor,
+                      travelCost: cost ? Number(cost) : undefined,
+                    },
+                  ],
+                });
+                form.reset();
+              }}
+            >
+              <NumberInput
+                className={field}
+                name="target"
+                aria-label="Target sector"
+                placeholder="Target sector"
+                min={MAP_SECTOR_ID_MIN}
+                max={MAP_SECTOR_ID_MAX}
+                required
+              />
+              <input
+                className={field}
+                name="dest"
+                aria-label="Target anchor"
+                placeholder="Target anchor"
+                maxLength={191}
+                required
+              />
+              <NumberInput
+                optional
+                className={field}
+                name="cost"
+                aria-label="Travel cost"
+                placeholder="Travel cost"
+                min={0}
+                step="any"
+              />
+              <button className={control} type="submit">
+                Add exit
+                <ChevronRight />
+              </button>
+            </form>
+            {key !== "spawn.default" && !links.length && (
+              <button
+                type="button"
+                className={control}
+                onClick={() =>
+                  commit({
+                    ...map,
+                    anchors: map.anchors.filter((a) => a.key !== key),
+                    objects: map.objects.filter(
+                      (item) => item.type === "decoration" || item.anchorKey !== key,
+                    ),
+                  })
+                }
+              >
+                <Trash2 />
+                Remove anchor
+              </button>
+            )}
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+type SectorProps = { sector: number; changeSector: (sector: number) => void };
+type WorkspaceProps = SectorProps & {
+  versions: RouterOutputs["worldMap"]["listSectorMaps"];
+  initial?: NormalizedSectorMap;
+  version: number;
+  latest: number;
+  open: (id: string) => void;
+  village: RouterOutputs["travel"]["getVillageInSector"] | undefined;
+  decorations: ReturnType<typeof mergeDecorationAssets>;
+  registry: ReturnType<typeof mergeTerrainSpecs>;
+};
+type MoveTarget = {
+  kind: "structure" | "object" | "anchor";
+  key: string;
+  name: string;
+};
+type Confirmation =
+  | { kind: "publish" }
+  | { kind: "archive"; id: string; version: number };
+
+/** Apply one post edit as a single undoable map change, without rebuilding the scene per keystroke. */
+export function VillagePostEditor({
+  post,
+  anchor,
+  anchors = [],
+  save,
+}: {
+  post?: VillagePost;
+  anchors?: NormalizedSectorMap["anchors"];
+  anchor: string;
+  save: (post?: VillagePost) => void;
+}) {
+  const [person, enablePerson] = useState(!!post?.resident);
+  const [tasks, enableTasks] = useState(!!post?.companion);
+  const [tower, enableTower] = useState(!!post?.pyramid);
+  const [problem, report] = useState("");
+  const { data } = api.worldMap.encounterPosts.useQuery();
+  const dependencies = data?.routes
+    .filter((r) => r.anchors.includes(anchor))
+    .map((r) => r.name);
+  const resident = post?.resident;
+  const visitors = anchors.filter((a) => a.key !== anchor && a.post?.resident?.onVisit);
+  return (
+    <form
+      className="my-2 space-y-2 border-y border-white/15 py-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const values = new FormData(e.currentTarget);
+        const read = (key: string) => String(values.get(key) ?? "").trim();
+        const conversation = (part: string) => ({
+          label: read(`${part}-label`),
+          line: read(`${part}-line`),
+          prompt: read(`${part}-prompt`),
+          answer: read(`${part}-answer`),
+        });
+        const parsed = villagePost.safeParse({
+          side: Number(read("side")),
+          prop: read("prop") || undefined,
+          propOnVisit: read("prop") && read("propOnVisit") ? true : undefined,
+          visitorFrom: read("visitorFrom") || undefined,
+          pyramid:
+            person && tower
+              ? {
+                  questId: read("tower"),
+                  briefing: conversation("briefing"),
+                  ending: conversation("ending"),
+                }
+              : undefined,
+          companion:
+            person && tasks
+              ? {
+                  questId: read("questId"),
+                  questType: read("questType"),
+                  prompt: read("prompt"),
+                  assignment: read("assignment"),
+                  searching: read("searching"),
+                  returned: read("returned"),
+                }
+              : undefined,
+          resident: person
+            ? {
+                name: read("name"),
+                role: read("role"),
+                isDutyOfficer: read("isDutyOfficer") ? true : undefined,
+                onVisit: read("onVisit") ? true : undefined,
+                npcPortrait: read("npcPortrait") || undefined,
+                gender: read("gender"),
+                greeting: read("greeting"),
+                attributes: read("attributes")
+                  .split(",")
+                  .map((a) => a.trim())
+                  .filter(Boolean),
+                clothing: {
+                  top: read("top"),
+                  trousers: read("trousers"),
+                  footwear: read("footwear"),
+                },
+              }
+            : undefined,
+        });
+        if (!parsed.success) {
+          report(parsed.error.issues[0]?.message ?? "Check the resident details.");
+          return;
+        }
+        report("");
+        save(parsed.data);
+      }}
+    >
+      <p className={label}>Quest post</p>
+      <p className="text-xs text-slate-300">
+        Players stand on the anchor. Place the resident and scenery beside it.
+      </p>
+      {!!dependencies?.length && (
+        <p className="text-xs text-amber-200">Used by {dependencies.join(", ")}</p>
+      )}
+      <label>
+        Position
+        <select className={field} name="side" defaultValue={post?.side ?? 1}>
+          {sectorNeighborDirections.map((direction, i) => (
+            <option key={direction} value={i}>
+              {direction}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Scenery
+        <select name="prop" className={field} defaultValue={post?.prop ?? ""}>
+          <option value="">None</option>
+          {Object.entries(villageScenery).map(([key, { label }]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="propOnVisit" defaultChecked={post?.propOnVisit} />
+        Show scenery only during a quest stop
+      </label>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={person}
+          onChange={(e) => enablePerson(e.target.checked)}
+        />
+        Resident
+      </label>
+      {!person && (!!visitors.length || post?.visitorFrom) && (
+        <label className="block">
+          Visiting resident
+          <select
+            className={field}
+            name="visitorFrom"
+            defaultValue={post?.visitorFrom ?? ""}
+          >
+            <option value="">None</option>
+            {post?.visitorFrom && !visitors.some((a) => a.key === post.visitorFrom) && (
+              <option value={post.visitorFrom}>
+                {post.visitorFrom} (missing visitor)
+              </option>
+            )}
+            {visitors.map((a) => (
+              <option key={a.key} value={a.key}>
+                {a.post?.resident?.name} · {a.key}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-slate-300">
+            Shares the character from another post during this stop.
+          </span>
+        </label>
+      )}
+      {person && (
+        <>
+          <label>
+            Name
+            <input
+              name="name"
+              className={field}
+              defaultValue={resident?.name}
+              maxLength={100}
+              required
+            />
+          </label>
+          <label>
+            Role
+            <input
+              name="role"
+              className={field}
+              defaultValue={resident?.role}
+              maxLength={100}
+              required
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="isDutyOfficer"
+              defaultChecked={resident?.isDutyOfficer}
+            />
+            Mission Hall officer
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="onVisit" defaultChecked={resident?.onVisit} />
+            Show resident only during a quest stop
+          </label>
+          <label>
+            Greeting
+            <textarea
+              name="greeting"
+              className={cn(field, "h-20")}
+              defaultValue={resident?.greeting}
+              maxLength={1200}
+              required
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={tasks}
+              onChange={(e) => enableTasks(e.target.checked)}
+            />
+            Offer a companion task
+          </label>
+          {tasks && <CompanionTaskEditor task={post?.companion} />}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={tower}
+              onChange={(e) => enableTower(e.target.checked)}
+            />
+            Introduce a Battle Pyramid
+          </label>
+          {tower && <PyramidVisitEditor visit={post?.pyramid} />}
+          <ResidentOutfit
+            portrait={resident?.npcPortrait}
+            field={field}
+            control={control}
+          />
+          <label>
+            Gender
+            <select name="gender" className={field} defaultValue={resident?.gender}>
+              <option>Female</option>
+              <option>Male</option>
+            </select>
+          </label>
+          <label>
+            Appearance
+            <textarea
+              name="attributes"
+              className={cn(field, "h-16")}
+              placeholder="Ponytail, Black hair, Amber eyes"
+              defaultValue={resident?.attributes.join(", ")}
+            />
+          </label>
+          {(["top", "trousers", "footwear"] as const).map((slot) => (
+            <label key={slot} className="capitalize">
+              {slot}
+              <select
+                className={field}
+                name={slot}
+                defaultValue={resident?.clothing[slot] ?? defaultStarterClothing[slot]}
+              >
+                {characterColors.map((color) => (
+                  <option key={color} value={color}>
+                    {color}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </>
+      )}
+      {problem && <p role="alert">{problem}</p>}
+      <button type="submit" className={cn(control, "bg-amber-200/15 text-amber-200")}>
+        {post ? "Apply changes" : "Create post"}
+      </button>
+      {post && (
+        <button type="button" className={control} onClick={() => save()}>
+          Remove post
+        </button>
+      )}
+    </form>
+  );
+}
+
+/** Keep an unavailable assignment visible so editing a greeting cannot silently replace it. */
+function PyramidVisitEditor({ visit }: { visit?: VillagePost["pyramid"] }) {
+  const [id, choose] = useState(visit?.questId ?? "");
+  const names = api.quests.getAllNames.useQuery();
+  const choices = names.data?.filter((q) => q.questType === "battlepyramid");
+  return (
+    <fieldset className="space-y-2 border border-white/15 p-2">
+      <legend>Optional tower visit</legend>
+      <p className="text-xs text-slate-300">
+        Village posts give directions from Battle Pyramid. The return story requires a
+        completed climb.
+      </p>
+      <label>
+        Tower
+        <select
+          required
+          name="tower"
+          value={id}
+          onChange={(e) => choose(e.target.value)}
+          className={field}
+        >
+          <option value="">Choose a tower</option>
+          {visit && !choices?.some((q) => q.id === visit.questId) && (
+            <option value={visit.questId}>{visit.questId}</option>
+          )}
+          {choices?.map((q) => (
+            <option key={q.id} value={q.id}>
+              {q.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {names.isError && <p role="alert">Could not load the towers.</p>}
+      {(["briefing", "ending"] as const).map((part) => (
+        <fieldset key={part}>
+          <legend>
+            {part === "briefing" ? "Introduction" : "After a successful climb"}
+          </legend>
+          {(
+            [
+              ["label", "Topic"],
+              ["line", "Resident’s words"],
+              ["prompt", "Player’s question"],
+              ["answer", "Resident’s answer"],
+            ] as const
+          ).map(([name, label]) => (
+            <label key={name}>
+              {label}
+              <textarea
+                name={`${part}-${name}`}
+                className={field}
+                defaultValue={visit?.[part][name]}
+                required
+                maxLength={name === "prompt" || name === "label" ? 100 : 1200}
+              />
+            </label>
+          ))}
+        </fieldset>
+      ))}
+    </fieldset>
+  );
+}
+
+function CompanionTaskEditor({ task }: { task?: VillagePost["companion"] }) {
+  const [id, choose] = useState(task?.questId ?? "");
+  const names = api.quests.getAllNames.useQuery();
+  const choices = names.data?.filter((q) => isPetTaskQuestType(q.questType));
+  const selected = choices?.find((q) => q.id === id);
+  return (
+    <fieldset className="space-y-2 border border-white/15 p-2">
+      <legend>Companion assignment</legend>
+      <p className="text-xs text-slate-300">
+        Enable companion tasks on the chosen quest. Only its final rewards apply.
+      </p>
+      <input
+        type="hidden"
+        name="questType"
+        value={selected?.questType ?? task?.questType ?? ""}
+      />
+      <label>
+        Contract
+        <select
+          required
+          className={field}
+          name="questId"
+          value={id}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">Choose a contract</option>
+          {id && !selected && <option value={id}>{id}</option>}
+          {choices?.map((q) => (
+            <option key={q.id} value={q.id}>
+              {q.name} · {q.questType}
+            </option>
+          ))}
+        </select>
+      </label>
+      {names.isError && <p role="alert">Could not load the contracts.</p>}
+      {(
+        [
+          ["prompt", "Question about the task"],
+          ["assignment", "Resident’s answer"],
+          ["searching", "While the companion is away"],
+          ["returned", "After a successful return"],
+        ] as const
+      ).map(([name, text]) => (
+        <label key={name}>
+          {text}
+          <textarea
+            name={name}
+            className={cn(field, "h-20")}
+            defaultValue={task?.[name]}
+            required
+            maxLength={name === "prompt" ? 100 : 1200}
+          />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Keep a selected contract while inspecting neighbouring hexes. Only an expanded
+ * staff control needs the habitat catalogue, including unpublished contracts. */
+function useHuntingSign() {
+  const [open, setOpen] = useState(false);
+  const [id, setId] = useState("");
+  const habitats = api.hunting.getAll.useQuery(undefined, { enabled: open });
+  return { open, setOpen, id, setId, habitats };
+}
+
+function HuntingSignEditor({
+  map,
+  cell,
+  commit,
+  open,
+  setOpen,
+  id,
+  setId,
+  habitats,
+}: ReturnType<typeof useHuntingSign> & {
+  map: NormalizedSectorMap;
+  cell: SectorCoordinate;
+  commit: (map: NormalizedSectorMap) => void;
+}) {
+  const choices = useMemo(
+    () =>
+      habitats.data?.flatMap(({ content }) =>
+        content.contracts
+          .filter((c) => c.sectors.includes(map.sector))
+          .map((contract) => ({
+            contract,
+            disabled: !contract.enabled || !content.enabled,
+          })),
+      ),
+    [habitats.data, map.sector],
+  );
+  const selected = choices?.find((c) => c.contract.id === id)?.contract;
+  const preview = useMemo(
+    () => (open && selected ? previewHuntingSign(map, cell, selected) : undefined),
+    [open, selected, map, cell],
+  );
+  return (
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer">Hunting sign</summary>
+      <p className="py-2 text-xs text-slate-300">
+        The first pin replaces this creature’s natural trails. Add up to four signs to
+        rotate after wins. Pinning does not enable a contract.
+      </p>
+      {habitats.isError ? (
+        <Button size="sm" onClick={() => void habitats.refetch()}>
+          Retry loading habitats
+        </Button>
+      ) : choices?.length === 0 ? (
+        <p>No hunting contracts in this sector.</p>
+      ) : (
+        <div className="flex items-center gap-1">
+          <select
+            className={field}
+            aria-label="Hunting contract"
+            value={selected?.id ?? ""}
+            onChange={(e) => setId(e.target.value)}
+          >
+            <option value="">
+              {habitats.isLoading ? "Loading contracts…" : "Choose a contract"}
+            </option>
+            {choices?.map(({ contract, disabled }) => (
+              <option key={contract.id} value={contract.id}>
+                {contract.name}
+                {disabled ? " (disabled)" : ""}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={control}
+            disabled={!preview?.anchor}
+            title={preview?.error ?? "Pin hunting sign"}
+            aria-label="Pin hunting sign"
+            onClick={() => {
+              if (preview?.anchor)
+                commit({ ...map, anchors: [...map.anchors, preview.anchor] });
+            }}
+          >
+            <MapPin />
+          </button>
+        </div>
+      )}
+      {preview && (
+        <div className="space-y-1 py-2 text-xs" role="status">
+          {preview.provisional && (
+            <p>
+              Preview assumes flight. After publishing, turn on Customize tracks in the
+              hunting editor and choose a reaction.
+            </p>
+          )}
+          <p>Sign → Approach → Quarry</p>
+          <TrailPositions label="Current" trails={preview.before} />
+          {preview.after && <TrailPositions label="With pin" trails={preview.after} />}
+          {preview.error && <p className="text-amber-300">{preview.error}</p>}
+        </div>
+      )}
+    </details>
+  );
+}
+
+function TrailPositions({ label, trails }: { label: string; trails: HuntTrail[] }) {
+  return (
+    <div>
+      <strong>{label}</strong>
+      {trails.length === 0
+        ? " · No signs"
+        : trails.map((route) => (
+            <p key={`${route.track.x},${route.track.y}`}>
+              {[route.track, route.approach, route.target]
+                .map((p) => `${p.x},${p.y}`)
+                .join(" → ")}
+            </p>
+          ))}
+    </div>
+  );
+}
+
+/** Resource pins share the map's normal anchor publishing, selection, movement and undo. */
+function ResourceAnchorEditor({
+  map,
+  cell,
+  commit,
+}: {
+  map: NormalizedSectorMap;
+  cell: SectorCoordinate;
+  commit: (map: NormalizedSectorMap) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [questId, setQuestId] = useState("");
+  const names = api.gathering.pinOptions.useQuery(
+    { sector: map.sector },
+    { enabled: open },
+  );
+  const selected = names.data?.find((option) => option.id === questId);
+  const pinned =
+    open &&
+    names.data?.find((option) =>
+      map.anchors.some(
+        (anchor) =>
+          anchor.x === cell.x &&
+          anchor.y === cell.y &&
+          anchor.key.startsWith(`resource.${option.id}.`),
+      ),
+    );
+  const pin =
+    open && selected && !pinned ? resourcePin(map, cell, selected.id) : undefined;
+  return (
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer">Gathering site</summary>
+      <p className="py-2 text-xs text-slate-300">
+        Pin a timed collection to dry ground away from buildings and exits. Up to four
+        pins rotate after each harvest. Sector and character requirements still apply.
+        Leave unpinned for natural placement.
+      </p>
+      {names.isError ? (
+        <Button size="sm" onClick={() => void names.refetch()}>
+          Retry loading contracts
+        </Button>
+      ) : pinned ? (
+        <p role="status" className="flex items-center gap-1 text-lime-200">
+          <MapPin aria-hidden className="size-4" /> {pinned.name} is pinned here.
+        </p>
+      ) : (
+        <div className="flex items-center gap-1">
+          <select
+            className={field}
+            aria-label="Gathering contract"
+            value={questId}
+            onChange={(event) => setQuestId(event.target.value)}
+          >
+            <option value="">
+              {names.isLoading ? "Loading contracts…" : "Choose a contract"}
+            </option>
+            {names.data?.map((quest) => (
+              <option key={quest.id} value={quest.id}>
+                {quest.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={control}
+            disabled={!pin?.anchor}
+            title={pin?.error ?? "Pin gathering site"}
+            aria-label="Pin gathering site"
+            onClick={() => {
+              if (pin?.anchor)
+                commit({ ...map, anchors: [...map.anchors, pin.anchor] });
+            }}
+          >
+            <MapPin />
+          </button>
+        </div>
+      )}
+      {pin?.error && (
+        <p className="text-xs text-amber-300" role="status">
+          {pin.error}
+        </p>
+      )}
+    </details>
   );
 }

@@ -26,8 +26,6 @@ import type { CombatAction } from "./combat/types";
  * Custom hex used by honeycomb.js
  */
 export class TerrainHex extends Hex {
-  /** Terrain key of the tile (open registry key, e.g. "ground", "swamp") */
-  asset?: string;
   /** Combat arena background for battles started on this tile */
   battleBiome?: CombatBiome;
   name?: string;
@@ -47,6 +45,8 @@ export class TerrainHex extends Hex {
   frozen?: boolean;
   /** Integer terrain step from the terrain field: land rises 0..3, stock seabeds sink -1..-5 */
   terrace?: number;
+  /** Height of a single land step in world units on a combat board. */
+  terraceRise?: number;
   // A hex never moves once created, so its derived geometry is computed once. Honeycomb
   // otherwise rebuilds these points on every access, which dominates sector builds.
   #corners?: Point[];
@@ -147,23 +147,6 @@ export const stackedHexWidths = (columns: number) =>
 /** Height to width ratio of a hex map, including its two border rows. */
 export const hexGridHeightRatio = (columns: number, rows: number) =>
   ((rows + 2) * HEX_ASPECT_RATIO) / stackedHexWidths(columns);
-
-/** Keys of the given tiles and their direct neighbors. */
-export const tileKeysNear = (
-  grid: Grid<TerrainHex>,
-  positions: { col: number; row: number }[],
-) => {
-  const keys = new Set<string>();
-  for (const position of positions) {
-    const tile = grid.getHex(position);
-    if (!tile) continue;
-    keys.add(`${tile.col},${tile.row}`);
-    for (const neighbor of grid.traverse(ring({ radius: 1, center: tile }))) {
-      keys.add(`${neighbor.col},${neighbor.row}`);
-    }
-  }
-  return keys;
-};
 
 /** Cube coordinates of a flat-top odd-q offset position, as honeycomb-grid lays them out. */
 export const oddQToCube = (col: number, row: number) => {
@@ -330,16 +313,23 @@ export class PathCalculator {
   /**
    * A* shortest path between two hexes. Returns undefined (unreachable) if
    * origin or target is blocked; blocked tiles are also excluded from
-   * neighbour expansion. Results are memoized per origin/target key, so the
-   * cache assumes tile blocked/cost state does not change within this
-   * calculator's lifetime.
+   * neighbour expansion. Only unrestricted routes are memoized per origin
+   * and target. A cost limit applies to the sum of step costs, including
+   * both endpoints of each step.
    */
-  getShortestPath = (origin: TerrainHex, target: TerrainHex) => {
+  getShortestPath = (
+    origin: TerrainHex,
+    target: TerrainHex,
+    // Dynamic scenery depends on the loaded scene and the starting offset.
+    canTraverse?: (from: TerrainHex, to: TerrainHex) => boolean,
+    maxCost = Infinity,
+  ) => {
     if (origin.blocked || target.blocked) return undefined;
-    const key = `${origin.col},${origin.row},${target.col},${target.row}`;
-    if (this.cache.has(key)) {
-      return this.cache.get(key);
-    }
+    const key =
+      !canTraverse && maxCost === Infinity
+        ? `${origin.col},${origin.row},${target.col},${target.row}`
+        : undefined;
+    if (key && this.cache.has(key)) return this.cache.get(key);
     const shortestPath = findShortestPath({
       start: origin,
       goal: target,
@@ -355,9 +345,11 @@ export class PathCalculator {
         }
         return tiles;
       },
+      canTraverse,
+      maxCost,
       stepCost: (from, to) => to.cost + from.cost,
     });
-    this.cache.set(key, shortestPath);
+    if (key) this.cache.set(key, shortestPath);
     return shortestPath;
   };
 }
@@ -379,12 +371,16 @@ const findShortestPath = ({
   estimate,
   neighbors,
   stepCost,
+  canTraverse,
+  maxCost,
 }: {
   start: TerrainHex;
   goal: TerrainHex;
   estimate: (tile: TerrainHex) => number;
   neighbors: (tile: TerrainHex) => TerrainHex[];
   stepCost: (from: TerrainHex, to: TerrainHex) => number;
+  canTraverse?: (from: TerrainHex, to: TerrainHex) => boolean;
+  maxCost: number;
 }) => {
   const cheapestTo = new Map<TerrainHex, number>([[start, 0]]);
   const cameFrom = new Map<TerrainHex, TerrainHex>();
@@ -423,8 +419,11 @@ const findShortestPath = ({
   };
   while (frontier.length > 0) {
     const top = frontier[0];
+    // The heap minimum bounds every remaining route. Test it here so pruning
+    // individual pushes cannot reorder equally cheap paths.
+    if (!top || top.score > maxCost) break;
     const last = frontier.pop();
-    if (top === undefined || last === undefined) break;
+    if (!last) break;
     if (frontier.length > 0) {
       frontier[0] = last;
       siftDown(0);
@@ -446,6 +445,8 @@ const findShortestPath = ({
     for (const next of neighbors(current)) {
       const candidate = costToCurrent + stepCost(current, next);
       if (candidate < (cheapestTo.get(next) ?? Number.POSITIVE_INFINITY)) {
+        // Scene collision checks are only needed for edges that can improve the route.
+        if (canTraverse && !canTraverse(current, next)) continue;
         cheapestTo.set(next, candidate);
         cameFrom.set(next, current);
         frontier.push({ tile: next, score: candidate + estimate(next) });

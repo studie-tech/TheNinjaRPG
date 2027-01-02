@@ -3,20 +3,20 @@ import { runInNewContext } from "node:vm";
 import {
   GAME_LAYOUTS,
   type GameLayoutId,
+  getFrameLayout,
   getGameLayoutScript,
-  getInitialGameLayout,
   getWelcomeLayout,
   toGameLayoutId,
 } from "@/libs/gameLayouts";
 import { storedValueToLayout } from "@/libs/layoutPreference";
 
 describe("unified game layout identity", () => {
-  it("normalizes saved Sector Layout preferences to its canonical identity", () => {
+  it("normalizes saved World Centric preferences to its canonical identity", () => {
     expect(toGameLayoutId("experimental")).toBe("sector");
     expect(storedValueToLayout("experimental")).toBe("sector");
     expect(storedValueToLayout('"experimental"')).toBe("sector");
     expect(GAME_LAYOUTS.find((layout) => layout.id === "sector")?.name).toBe(
-      "Sector Layout",
+      "World Centric",
     );
   });
 
@@ -79,6 +79,7 @@ describe("layout before first paint", () => {
   it.each(["default", "sector"] as const)(
     "honors %s saved color mode without changing layout identity",
     (id) => {
+      expect(run(id, () => "light").dark).toBe(false);
       expect(run(id, () => "dark")).toEqual({
         id,
         frame: id === "default" ? "classic" : "sector",
@@ -97,8 +98,9 @@ describe("layout before first paint", () => {
 });
 
 it.each([...GAME_LAYOUTS])(
-  "prerenders $name without assuming a created character",
+  "preserves $name on signed-in refresh and keeps the world private",
   ({ id }) => {
-    expect(getInitialGameLayout(id)).toBe(id === "sector" ? "default" : id);
+    expect(getFrameLayout(id, true)).toBe(id);
+    expect(getFrameLayout(id, false)).toBe(id === "sector" ? "default" : id);
   },
 );

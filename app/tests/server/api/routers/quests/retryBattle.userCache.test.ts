@@ -143,8 +143,6 @@ describeWithDatabase("quest retry admission cache", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -203,8 +201,6 @@ describeWithDatabase("quest retry admission cache", () => {
       if (scenario === "consumed feedback") {
         const content = {
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         };
         await insertQuests([
           {

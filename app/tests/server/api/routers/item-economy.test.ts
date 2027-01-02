@@ -78,8 +78,6 @@ describeWithDatabase("item purchase quotas", () => {
             },
           ],
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);

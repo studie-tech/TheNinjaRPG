@@ -10,7 +10,7 @@ export type QueryUpdateOptions = {
 export type QueryCacheUpdate<T> = (current: T) => T | undefined;
 
 /** Age below which a read makes a socket subscription's catch-up read redundant. */
-const SUBSCRIPTION_RECOVERY_FRESH_MS = 30_000;
+export const SUBSCRIPTION_RECOVERY_FRESH_MS = 30_000;
 
 /**
  * Whether a query is being read or was read recently enough that a socket

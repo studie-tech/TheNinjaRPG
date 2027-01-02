@@ -2,7 +2,6 @@ import alea from "alea";
 import { type Grid, ring } from "honeycomb-grid";
 import { createNoise3D } from "simplex-noise";
 import type { TerrainHex } from "@/libs/hexgrid";
-import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import {
   globalElevation,
   sectorGeometry,
@@ -44,17 +43,13 @@ export type TerrainCell = {
   relief?: number;
 };
 
-export type WaterSample = { depth: number; frozen: number };
-
 /**
- * Integer terraces and shared-vertex water samples for one grid. Land terraces
+ * Integer terraces and shared-vertex frost fractions for one grid. Land terraces
  * are 0..MAX_LAND_TERRACE; stock water reports its seabed as -1..-MAX_SEABED_DEPTH.
  */
 export type TerrainField = {
   level: (tile: TerrainHex) => number;
-  sample: (point: { x: number; y: number }) => WaterSample;
-  /** The cell containing a point, which may lie in a neighbouring sector; null past the field's edge. */
-  at: (point: { x: number; y: number }) => { water: boolean; level: number } | null;
+  frostAt: (point: { x: number; y: number }) => number;
 };
 
 /**
@@ -66,8 +61,8 @@ export type TerrainField = {
  * as the window moves.
  */
 export const createTerrainField = (
-  grid: Grid<TerrainHex>,
   cells: ReadonlyMap<TerrainHex, TerrainCell>,
+  options?: { singleStep?: boolean },
 ): TerrainField => {
   // Every flood and the smoothing pass walk the same neighbours, so each ring is found once.
   // Neighbours come from an axial index of the field's own tiles, never from grid lookups.
@@ -167,48 +162,39 @@ export const createTerrainField = (
     else if (level < lowest) smoothed.set(tile, Math.min(lowest, caps.get(tile) ?? 0));
   }
   for (const [tile, level] of smoothed) levels.set(tile, level);
-  const vertices = new Map<number, { depth: number; frozen: number; count: number }>();
+  // A combatant can step directly between any two neighbouring cells.
+  // Limit the rise outwards from each lower band, including newly lowered
+  // neighbours in the next pass. Coast and seabed levels stay unchanged.
+  if (options?.singleStep) {
+    for (let level = 0; level < MAX_LAND_TERRACE - 1; level++) {
+      for (const tile of land) {
+        if (levels.get(tile) !== level) continue;
+        for (const neighbour of around(tile)) {
+          if ((levels.get(neighbour) ?? 0) > level + 1)
+            levels.set(neighbour, level + 1);
+        }
+      }
+    }
+  }
+  const vertices = new Map<number, { frozen: number; count: number }>();
   for (const tile of cells.keys()) {
-    const value = offshore.get(tile);
-    const depth = Math.min(SHORE_REACH, value?.distance ?? SHORE_REACH);
+    const frozen = offshore.get(tile)?.frozen ?? 0;
     for (const point of tile.corners) {
       const key = vertexKey(point);
-      const sample = vertices.get(key) ?? { depth: 0, frozen: 0, count: 0 };
-      sample.depth += depth;
-      sample.frozen += value?.frozen ?? 0;
+      const sample = vertices.get(key) ?? { frozen: 0, count: 0 };
+      sample.frozen += frozen;
       sample.count++;
       vertices.set(key, sample);
     }
   }
   return {
     level: (tile) => levels.get(tile) ?? 0,
-    at: (point) => {
-      const tile = grid.pointToHex(point, { allowOutside: false });
-      const cell = tile && cells.get(tile);
-      return tile && cell
-        ? { water: !!cell.isWater, level: levels.get(tile) ?? 0 }
-        : null;
-    },
-    sample: (point) => {
+    frostAt: (point) => {
       const sample = vertices.get(vertexKey(point));
-      return sample
-        ? {
-            depth: Math.min(1, sample.depth / sample.count / SHORE_REACH),
-            frozen: sample.frozen / sample.count,
-          }
-        : { depth: 1, frozen: 0 };
+      return sample ? sample.frozen / sample.count : 0;
     },
   };
 };
-
-/**
- * Exact key of a corner sample. Corners average the integer shore distances and frost of at
- * most three tiles, so depth and frost are whole multiples of these steps.
- */
-export const waterSampleKey = (sample: WaterSample) =>
-  String.fromCharCode(
-    97 + Math.round(sample.depth * SHORE_REACH * 6) * 7 + Math.round(sample.frozen * 6),
-  );
 
 /** Records each tile's terrace and whether its stock water is frozen over. */
 export const applyTerrainField = (
@@ -221,35 +207,17 @@ export const applyTerrainField = (
     tile.terrace = water
       ? Math.min(-1, field.level(tile))
       : Math.max(0, field.level(tile));
-    tile.frozen =
-      water &&
-      tile.corners.reduce((sum, point) => sum + field.sample(point).frozen, 0) /
-        tile.corners.length >=
-        0.5;
+    if (water) {
+      const corners = tile.corners;
+      const frost = corners.reduce((sum, point) => sum + field.frostAt(point), 0);
+      tile.frozen = frost / corners.length >= 0.5;
+    } else tile.frozen = false;
   }
 };
 
 /** World-unit lift of whatever stands on a tile: raised land carries it, water and seabed do not. */
 export const standingOffset = (tile: TerrainHex) =>
   Math.max(0, tile.terrace ?? 0) * LAND_STEP * tile.height;
-
-/** Raises scenery with the terrace beneath its ground contact, keeping its depth order consistent. */
-export const liftSpritesToTerrain = (
-  descriptions: WorldSpriteDescription[],
-  grid: Grid<TerrainHex>,
-) => {
-  for (const description of descriptions) {
-    const tile = grid.pointToHex(
-      { x: description.x, y: description.groundY },
-      { allowOutside: false },
-    );
-    const lift = tile ? standingOffset(tile) : 0;
-    if (!lift) continue;
-    description.y += lift;
-    description.groundY += lift;
-  }
-  return descriptions;
-};
 
 const plateauNoise = createNoise3D(alea("terrain-plateaus-v1"));
 

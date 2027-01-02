@@ -113,8 +113,6 @@ describeWithDatabase(
                 entryItems: [],
                 objectives: [],
                 reward: ObjectiveReward.parse({}),
-                sceneBackground: "",
-                sceneCharacters: [],
               },
             },
           ]);
@@ -227,8 +225,6 @@ describeWithDatabase(
               entryItems: [],
               objectives: [],
               reward: ObjectiveReward.parse({}),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           },
         ]);
@@ -468,8 +464,6 @@ describeWithDatabase(
             content: {
               isolated: true,
               entryItems: [],
-              sceneBackground: "",
-              sceneCharacters: [],
               reward: ObjectiveReward.parse({}),
               objectives: [
                 DialogObjective.parse({

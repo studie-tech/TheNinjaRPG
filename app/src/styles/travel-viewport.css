@@ -1,0 +1,64 @@
+/* Both the world layout and the Mission Hall dialog size the canvas from this viewport. */
+.sector-travel {
+  --sector-corner-bottom: calc(var(--sector-bottom-nav-space) + var(--sector-chat-space, 0px) + 1rem);
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+.sector-travel > [data-content-box] {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  flex-direction: column;
+}
+.sector-travel > [data-content-box] > [data-content-box-header] {
+  flex: none;
+  border: 0;
+  padding: 0;
+}
+.sector-travel > [data-content-box] > [data-content-box-inner] {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+}
+.sector-travel [data-travel-viewport] {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Every sector wrapper must inherit height so the observed scene mount follows it. */
+.sector-travel [data-travel-viewport] div:has(#tutorial-travel-sector),
+.sector-travel [data-travel-viewport] > div:has(#tutorial-global-map),
+.sector-travel #tutorial-travel-sector,
+.sector-travel #tutorial-global-map {
+  height: 100%;
+}
+/* When actions follow the map, the dock and chat sit beside or below those
+   actions. The map controls then only need their inset from the scene edge. */
+.sector-travel:has(> [data-travel-actions]):not(:has([data-mission-scene])) {
+  padding-bottom: var(--sector-bottom-nav-space);
+  --sector-chat-space: 0px;
+  --sector-corner-bottom: 1rem;
+  --sector-map-bottom: var(--sector-map-inset);
+
+  & [data-travel-viewport] {
+    --sector-bottom-nav-space: 0px;
+  }
+}
+/* Keep travel actions mounted while a conversation uses the entire viewport. */
+.sector-travel:has([data-mission-scene]) > [data-travel-actions] {
+  display: none;
+}
+.sector-travel > [data-travel-actions] {
+  flex: none;
+  max-height: 22dvh;
+  overflow-y: auto;
+  padding-inline: 1rem;
+}
+/* A lone auto-attack notice must also clear the chat launcher above the dock. */
+.sector-travel > [data-travel-actions]:last-child {
+  min-height: calc(44px + 1rem);
+}

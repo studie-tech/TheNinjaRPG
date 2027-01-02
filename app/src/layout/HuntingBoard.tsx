@@ -1,20 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HUNTING_RANKS } from "@/drizzle/constants";
-import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
+import { useHuntingActions } from "@/hooks/useHuntingActions";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { HuntingRewards } from "@/layout/CombatRewards";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { SearchSelect } from "@/layout/SearchSelect";
-import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { actionStatusMessage, canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { getHuntingRank, getHuntingRankProgress } from "@/libs/hunting";
 import {
@@ -23,11 +22,12 @@ import {
   huntingRefetchInterval,
   huntingSessionStage,
 } from "@/libs/hunting/contracts";
+import { nativeTracking } from "@/libs/hunting/quarry";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { getScrollBehavior } from "@/utils/dom";
-import { pushToCombat } from "@/utils/routing";
-import { useUserInfo } from "@/utils/UserContext";
-import type { HuntingReceipt } from "@/validators/hunting";
-import type { UserDeltaResponse } from "@/validators/userCache";
+import { useUserDataSelector } from "@/utils/UserContext";
+import type { HuntingContract, HuntingReceipt } from "@/validators/hunting";
+import { getTravelHref } from "@/validators/travel";
 
 /**
  * Browse and manage the same personal session from the occupation or combat result.
@@ -38,97 +38,38 @@ import type { UserDeltaResponse } from "@/validators/userCache";
 export function HuntingBoard({
   victory,
   onStarted,
+  adventures,
   sessionOnly = false,
 }: {
   victory?: HuntingReceipt;
   onStarted?: () => void;
+  adventures?: ReactNode;
   sessionOnly?: boolean;
 }) {
   const router = useRouter();
-  const { prepareCombatEntry, loadBattle } = useCombatEntry();
-  const utils = api.useUtils();
-  const { updateUser, prepareUserUpdate, pusher, timeDiff } = useUserInfo();
+  const { data: fieldEnabled } = useUserDataSelector(
+    (profile) => profile.occupation === "HUNTER" && !isTutorialActive(profile),
+  );
+  const { message, accept, action, start, pending, pusher, timeDiff } =
+    useHuntingActions(onStarted);
   const [habitatId, setHabitatId] = useState("");
   const [creature, setCreature] = useState("");
   const [rank, setRank] = useState("");
   const [material, setMaterial] = useState("");
   const [showSelector, setShowSelector] = useState(!victory);
   const selector = useRef<HTMLDivElement>(null);
-  const [message, setMessage] = useState("");
   const board = api.hunting.getBoard.useQuery(undefined, {
     refetchInterval: (q) => huntingRefetchInterval(q.state.data),
     refetchOnMount: "always",
   });
-  /** Keep expected rejections beside the action and refetch authoritative state after success. */
-  const refresh = async (
-    result: UserDeltaResponse,
-    _variables: unknown,
-    revision: number | undefined,
-  ) => {
-    showActionReadinessToast(result);
-    if (
-      result.success ||
-      result.userPatch ||
-      result.actionNotice ||
-      result.userRecovery
-    )
-      await updateUser(result, {
-        revision,
-        refetch: !!(result.success || result.userPatch),
-      });
-    setMessage(result.message);
-    if (result.success)
-      await Promise.all([board.refetch(), utils.hunting.getSession.invalidate()]);
-  };
-  const accept = api.hunting.accept.useMutation({
-    onSuccess: refresh,
-    onMutate: prepareUserUpdate,
-    onError: (e) => setMessage(e.message),
-  });
-  const action = api.hunting.sessionAction.useMutation({
-    onSuccess: refresh,
-    onMutate: prepareUserUpdate,
-    onError: (e) => setMessage(e.message),
-  });
-  const start = api.hunting.start.useMutation({
-    onMutate: () => {
-      if (!onStarted) prepareCombatEntry();
-      return prepareUserUpdate();
-    },
-    onSuccess: async (result, _variables, revision) => {
-      showActionReadinessToast(result);
-      setMessage(result.message);
-      if (result.success && "battleId" in result && result.battleId) {
-        if (!onStarted) loadBattle(result.battleId, result.battle);
-        // Clear the previous result before publishing the new battle, as arena starts do.
-        onStarted?.();
-        await updateUser(result, { revision });
-        if (onStarted) {
-          // Embedded hunts stay on this page, which shows the battle and the board.
-          await Promise.all([
-            utils.hunting.getBoard.invalidate(),
-            utils.hunting.getSession.invalidate(),
-            utils.combat.getBattle.invalidate(),
-          ]);
-        } else {
-          pushToCombat(router, result.battleId);
-          // The board refetches when the player returns to it; the battle keeps its prefetch.
-          void utils.hunting.getBoard.invalidate(undefined, { refetchType: "none" });
-          void utils.hunting.getSession.invalidate(undefined, { refetchType: "none" });
-        }
-      } else {
-        if (result.userRecovery) await updateUser(result, { revision, refetch: false });
-        await board.refetch();
-      }
-    },
-    onError: (e) => {
-      setMessage(e.message);
-    },
-  });
-  const pending = accept.isPending || action.isPending || start.isPending;
   const data = board.data;
   const session = data?.session;
   const user = data?.user;
+  const showTrails =
+    fieldEnabled &&
+    !session &&
+    user?.status === "AWAKE" &&
+    user.occupation === "HUNTER";
   const activeHabitat = session?.content;
   const active = activeHabitat?.contracts.find((c) => c.id === session?.contractId);
   const progress = data?.progress.find((p) => p.contractId === active?.id);
@@ -144,8 +85,12 @@ export function HuntingBoard({
     : null;
   const now = data?.serverTime.getTime() ?? Date.now();
   const preparing = !!session?.readyAt && session.readyAt.getTime() > now;
-  const receipt = session?.lastResult ?? victory;
-  const experience = user?.huntingExperience ?? receipt?.totalExperience ?? 0;
+  // A cached session can still show the previous battle while the board refreshes.
+  const receipt = victory ?? session?.lastResult;
+  const experience = Math.max(
+    victory?.totalExperience ?? 0,
+    user?.huntingExperience ?? receipt?.totalExperience ?? 0,
+  );
   const rankProgress = getHuntingRankProgress(experience);
   const creatureById = new Map(data?.creatures.map((ai) => [ai.userId, ai]));
   const materialNameById = new Map(data?.materials.map((m) => [m.id, m.name]));
@@ -180,7 +125,7 @@ export function HuntingBoard({
     }))
     .filter((h) => h.content.contracts.length > 0);
   if (board.isLoading) return <Loader explanation="Loading hunting contracts" />;
-  return (
+  const contracts = (
     <ContentBox
       title="Hunting contracts"
       subtitle="Choose a target, travel, prepare and fight"
@@ -208,8 +153,8 @@ export function HuntingBoard({
           <p>
             Hunting rank: <strong>{getHuntingRank(experience)}</strong> ·{" "}
             {experience.toLocaleString()} experience ·{" "}
-            {rankProgress.nextRank
-              ? `${rankProgress.progress.toFixed(1)}% to next rank`
+            {rankProgress.nextRankExperience !== null
+              ? `${(rankProgress.nextRankExperience - experience).toLocaleString()} XP to ${rankProgress.nextRank}`
               : "Maximum rank reached"}
           </p>
         )}
@@ -217,7 +162,12 @@ export function HuntingBoard({
           <p>Select the Hunter occupation to accept contracts.</p>
         )}
         {!sessionOnly && receipt && (
-          <BoardReceipt key={receipt.battleId} receipt={receipt} board={data} />
+          <BoardReceipt
+            key={receipt.battleId}
+            receipt={receipt}
+            board={data}
+            inBattleResult={!!victory}
+          />
         )}
         {session && (
           <div className="space-y-3 rounded border bg-muted/30 p-4">
@@ -236,6 +186,12 @@ export function HuntingBoard({
             )}
             {progress?.cooldownUntil && allowance?.cooling && (
               <p>Available again: {progress.cooldownUntil.toLocaleString()}</p>
+            )}
+            {activeHabitat?.fieldHunt && !session.battleId && (
+              <p>
+                Look for paw prints on the sector map. Follow the tracks and approach
+                your quarry to fight.
+              </p>
             )}
             {!active && (
               <p>
@@ -257,7 +213,16 @@ export function HuntingBoard({
                 </Button>
               ) : (
                 <>
-                  {!session.readyAt && active && (
+                  {activeHabitat?.fieldHunt &&
+                    active &&
+                    user?.sector === session.sector && (
+                      <Button asChild>
+                        <Link href="/travel">
+                          {session.readyAt ? "Follow the trail" : "Find tracks"}
+                        </Link>
+                      </Button>
+                    )}
+                  {!activeHabitat?.fieldHunt && !session.readyAt && active && (
                     <Button
                       disabled={
                         pending ||
@@ -275,7 +240,7 @@ export function HuntingBoard({
                       Prepare ({active.preparationSeconds}s)
                     </Button>
                   )}
-                  {session.readyAt && active && (
+                  {!activeHabitat?.fieldHunt && session.readyAt && active && (
                     <Button
                       loading={start.isPending}
                       disabled={
@@ -353,6 +318,18 @@ export function HuntingBoard({
         {!sessionOnly && (showSelector || !session) && (
           <>
             <div ref={selector} tabIndex={-1} className="space-y-2">
+              {showTrails &&
+                filteredHabitats.some((h) =>
+                  h.content.contracts.some((c) =>
+                    singleNativeTrail(c, h.content.sectors),
+                  ),
+                ) && (
+                  <p className="text-sm">
+                    If several trails are nearby, tap the arrow to change targets. Use
+                    Find tracks, then Track. Follow the paw prints with Approach and
+                    choose Hunt.
+                  </p>
+                )}
               <fieldset
                 className="flex flex-wrap items-center gap-2"
                 aria-label="Hunting rank filter"
@@ -430,6 +407,40 @@ export function HuntingBoard({
                           c,
                         );
                         const ai = creatureById.get(c.aiId);
+                        const canStart =
+                          eligible &&
+                          !pending &&
+                          !available.cooling &&
+                          available.remaining > 0;
+                        const trail =
+                          showTrails && canStart
+                            ? singleNativeTrail(c, h.content.sectors)
+                            : undefined;
+                        const contractAction = (
+                          <Button
+                            className="min-h-11 w-full sm:min-h-9"
+                            disabled={
+                              !canStart ||
+                              !!session?.battleId ||
+                              !canAttemptAwakeAction(user) ||
+                              session?.contractId === c.id
+                            }
+                            onClick={() =>
+                              accept.mutate({
+                                habitatId: h.id,
+                                contractId: c.id,
+                                version: session?.version ?? null,
+                                sessionId: session?.id,
+                              })
+                            }
+                          >
+                            {session?.contractId === c.id
+                              ? "Active contract"
+                              : session
+                                ? "Switch contract"
+                                : "Accept contract"}
+                          </Button>
+                        );
                         return (
                           <article
                             key={c.id}
@@ -437,6 +448,7 @@ export function HuntingBoard({
                           >
                             <div className="min-w-0 space-y-1">
                               <h4 className="font-semibold">{c.name}</h4>
+                              {trail && <p className="italic">{trail.sign}</p>}
                               <p>
                                 {ai?.username ?? "Creature unavailable"} · Level{" "}
                                 {ai?.level} · {c.rank} · {c.difficulty}
@@ -480,31 +492,33 @@ export function HuntingBoard({
                                 <p>Requires Hunter occupation and {c.rank}.</p>
                               )}
                             </div>
-                            <Button
-                              className="sm:col-start-3 sm:row-span-2 sm:row-start-1"
-                              disabled={
-                                pending ||
-                                !eligible ||
-                                available.cooling ||
-                                !available.remaining ||
-                                !!session?.battleId ||
-                                !canAttemptAwakeAction(user) ||
-                                session?.contractId === c.id
-                              }
-                              onClick={() =>
-                                accept.mutate({
-                                  habitatId: h.id,
-                                  contractId: c.id,
-                                  version: session?.version ?? null,
-                                })
-                              }
-                            >
-                              {session?.contractId === c.id
-                                ? "Active contract"
-                                : session
-                                  ? "Switch contract"
-                                  : "Accept contract"}
-                            </Button>
+                            <div className="grid gap-1 sm:col-start-3 sm:row-span-2 sm:row-start-1">
+                              {trail ? (
+                                <>
+                                  <Button asChild className="min-h-11 sm:min-h-9">
+                                    <Link
+                                      href={
+                                        user?.sector === trail.sector
+                                          ? "/travel"
+                                          : getTravelHref({ sector: trail.sector })
+                                      }
+                                    >
+                                      {user?.sector === trail.sector
+                                        ? "Find tracks"
+                                        : `Go to sector ${trail.sector}`}
+                                    </Link>
+                                  </Button>
+                                  <details>
+                                    <summary className="cursor-pointer py-2 text-center underline any-pointer-coarse:min-h-[44px]">
+                                      Contract options
+                                    </summary>
+                                    {contractAction}
+                                  </details>
+                                </>
+                              ) : (
+                                contractAction
+                              )}
+                            </div>
                           </article>
                         );
                       })}
@@ -517,14 +531,22 @@ export function HuntingBoard({
       </div>
     </ContentBox>
   );
+  return (
+    <>
+      {contracts}
+      {user?.occupation === "HUNTER" && user.hasAdventure && adventures}
+    </>
+  );
 }
 
 /** The combat receipt can stay visible after finishing or switching its session. */
 function BoardReceipt({
   receipt,
   board,
+  inBattleResult,
 }: {
   receipt: HuntingReceipt;
+  inBattleResult: boolean;
   board?: RouterOutputs["hunting"]["getBoard"];
 }) {
   const session = board?.session;
@@ -538,5 +560,24 @@ function BoardReceipt({
   ) {
     setSource({ sessionId: session.id, art });
   }
-  return <HuntingRewards receipt={receipt} materialArt={source.art} />;
+  return (
+    <HuntingRewards
+      receipt={receipt}
+      materialArt={source.art}
+      inBattleResult={inBattleResult}
+    />
+  );
 }
+
+/** A single native range can be visited directly. Custom tracking and
+ * multi-sector assignments need the contract's own destination. */
+const singleNativeTrail = (contract: HuntingContract, sectors: readonly number[]) => {
+  if (contract.tracking || contract.sectors.length !== 1) return;
+  const native = nativeTracking(contract);
+  if (
+    native &&
+    native.sector === contract.sectors[0] &&
+    sectors.includes(native.sector)
+  )
+    return native;
+};

@@ -179,7 +179,7 @@ describe("isAvailableUserQuests rejection messages", () => {
     });
   });
 
-  it("names the authored cap of a legacy quest whose required level is also unmet", () => {
+  it("reports only the unmet minimum within an extended quest level range", () => {
     const level = MAX_EXPERIENCE_LEVEL + 1;
     expect(
       available(
@@ -188,15 +188,15 @@ describe("isAvailableUserQuests rejection messages", () => {
       ),
     ).toEqual({
       check: false,
-      message: `Quest requires level ${level + 1}\nQuest is only available up to level ${MAX_EXPERIENCE_LEVEL}\n`,
+      message: `Quest requires level ${level + 1}\n`,
     });
   });
 
   it("extends a legacy cap without a message when the required level is met", () => {
     expect(
       available(
-        { maxLevel: MAX_EXPERIENCE_LEVEL },
-        { level: MAX_EXPERIENCE_LEVEL + 1 },
+        { requiredLevel: MAX_EXPERIENCE_LEVEL + 2, maxLevel: MAX_EXPERIENCE_LEVEL },
+        { level: MAX_EXPERIENCE_LEVEL + 2 },
       ),
     ).toEqual({ check: true, message: "" });
   });

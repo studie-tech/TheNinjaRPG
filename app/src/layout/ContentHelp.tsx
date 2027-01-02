@@ -3,6 +3,7 @@
 import { ExternalLink, HelpCircle, Info } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { type Control, useWatch } from "react-hook-form";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type {
   ZodAllTags,
   ZodBloodlineType,
+  ZodItemInput,
   ZodItemType,
   ZodJutsuType,
   ZodSkillTreeType,
@@ -43,7 +45,7 @@ export interface QuestHelperProps {
 }
 
 export interface ItemHelperProps {
-  item: DeepPartial<ZodItemType>;
+  control: Control<ZodItemInput, unknown, ZodItemType>;
 }
 
 export interface JutsuHelperProps {
@@ -83,7 +85,7 @@ export const QuestHelper: React.FC<QuestHelperProps> = (props) => {
 };
 
 export const ItemHelper: React.FC<ItemHelperProps> = (props) => {
-  const { item } = props;
+  const item = useWatch({ control: props.control }) as DeepPartial<ZodItemType>;
   const itemId = (item as { id?: string })?.id ?? "";
   const { data: itemRelations } = api.item.getItemRelations.useQuery(
     { itemId },
@@ -224,6 +226,7 @@ const HelperSheet: React.FC<HelperSheetProps> = (props) => {
       <Sheet open={isOpen} onOpenChange={setIsOpen} modal={false}>
         <SheetTrigger asChild>
           <Button
+            aria-label={title}
             className="flex items-center gap-2"
             variant={isOpen ? "default" : "outline"}
           >
@@ -493,12 +496,8 @@ const renderWarnings = (warnings: { title: string; msg: string }[]) => {
   );
 };
 
-/**
- * Renders the tips for hunting quests
- * @param quest - The quest to render the tips for
- * @returns The tips for hunting quests
- */
-const renderHuntingTips = (quest: DeepPartial<ZodQuestFormType>) => {
+/** Distinguish wildlife habitats from authored adventures and unattended tasks. */
+const renderHuntingTips = () => {
   return (
     <div className="space-y-4">
       <Alert>
@@ -510,10 +509,11 @@ const renderHuntingTips = (quest: DeepPartial<ZodQuestFormType>) => {
 
       <div className="space-y-3 text-sm">
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
-          <h4 className="mb-2 font-medium text-blue-900">Availability</h4>
+          <h4 className="mb-2 font-medium text-blue-900">Hunting adventures</h4>
           <p className="text-blue-800">
-            This quest will only be available to hunters with the appropriate hunting
-            rank.
+            Set up ordinary wildlife in hunting habitats. For a solo adventure, use
+            consecutive objectives, a dialogue choice and a private map speaker.
+            Eligible Hunters can start it from Jobs while it is published and open.
           </p>
         </div>
 
@@ -530,19 +530,17 @@ const renderHuntingTips = (quest: DeepPartial<ZodQuestFormType>) => {
             <code className="rounded bg-green-100 px-1">reward_hunter_items_ids</code>{" "}
             to reward randomly from a list of specific items. If{" "}
             <code className="rounded bg-green-100 px-1">reward_hunter_items_ids</code>{" "}
-            is not set, items will be selected from all hunter materials.
+            is empty, every Hunting material enters the roll, including hidden items.
+            Rank and rarity determine the chance of each drop.
           </p>
         </div>
 
         <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
-          <h4 className="mb-2 font-medium text-purple-900">Location Encounters</h4>
+          <h4 className="mb-2 font-medium text-purple-900">Companion tasks</h4>
           <p className="text-purple-800">
-            Use the{" "}
-            <code className="rounded bg-purple-100 px-1">
-              win_encounter_at_location
-            </code>{" "}
-            objective to send off the user to win random encounters at specific
-            locations.
+            When you enable companion tasks, put the unattended payout in the quest
+            reward. Companions skip battles and choices, including rewards attached to
+            individual endings.
           </p>
         </div>
 
@@ -559,12 +557,8 @@ const renderHuntingTips = (quest: DeepPartial<ZodQuestFormType>) => {
   );
 };
 
-/**
- * Renders the tips for gathering quests
- * @param quest - The quest to render the tips for
- * @returns The tips for gathering quests
- */
-const renderGatheringTips = (quest: DeepPartial<ZodQuestFormType>) => {
+/** Explain which objectives can become physical resources on the map. */
+const renderGatheringTips = () => {
   return (
     <div className="space-y-4">
       <Alert>
@@ -576,10 +570,12 @@ const renderGatheringTips = (quest: DeepPartial<ZodQuestFormType>) => {
 
       <div className="space-y-3 text-sm">
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
-          <h4 className="mb-2 font-medium text-blue-900">Objective Type</h4>
+          <h4 className="mb-2 font-medium text-blue-900">World sources</h4>
           <p className="text-blue-800">
-            Use the <code className="rounded bg-blue-100 px-1">collect_item</code>{" "}
-            objective to set up gathering requirements.
+            Start with a solo quest and one timed collect_item objective. Pick the
+            items, set a random location and choose a plant, ore or crystal under World
+            source. Preferred ground guides placement. For random sectors, Globe terrain
+            and Source frequency control distribution.
           </p>
         </div>
 
@@ -600,25 +596,25 @@ const renderGatheringTips = (quest: DeepPartial<ZodQuestFormType>) => {
             <code className="rounded bg-green-100 px-1">
               reward_gathering_items_ids
             </code>{" "}
-            is not set, items will be selected from all gathering materials.
+            is empty, every Gathering material enters the roll, including hidden items.
+            Rank and rarity determine the chance of each drop.
           </p>
         </div>
 
         <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
-          <h4 className="mb-2 font-medium text-purple-900">Random Drops</h4>
+          <h4 className="mb-2 font-medium text-purple-900">Companion tasks</h4>
           <p className="text-purple-800">
-            Do not set{" "}
-            <code className="rounded bg-purple-100 px-1">collectItemIds</code> if you
-            only want random drops from gathering activities.
+            Put the unattended payout in the quest reward. Companions skip objective
+            rewards, including bonuses for gathering a material in person.
           </p>
         </div>
 
         <div className="rounded-lg border border-orange-200 bg-orange-50 p-3">
-          <h4 className="mb-2 font-medium text-orange-900">Collection Time</h4>
+          <h4 className="mb-2 font-medium text-orange-900">Adventures</h4>
           <p className="text-orange-800">
-            Set the{" "}
-            <code className="rounded bg-orange-100 px-1">collect_time_minutes</code> to
-            configure how long each collection action takes.
+            Use a separate adventure for an ambush, a fixed tile or a sequence of
+            objectives. Solo adventures with consecutive objectives and a dialogue
+            choice can include a private map speaker.
           </p>
         </div>
       </div>
@@ -1041,18 +1037,42 @@ const renderRaidTips = (quest: DeepPartial<ZodQuestFormType>) => {
 const renderItemTips = (item: DeepPartial<ZodItemType>) => {
   const warnings = [];
 
-  // Craftable or gatherable items should usually be tradeable
-  if ((item.canBeCrafted || item.canBeGathered) && !item.canBeTraded) {
+  if (item.canBeHunted || item.canBeGathered) {
     warnings.push({
-      type: "warning",
-      title: "Trading Recommendation",
-      message:
-        "Items that can be crafted or gathered should typically also be tradeable. Consider enabling 'canBeTraded' for better item economy.",
+      title: "Field materials",
+      message: [
+        "Material flags let rank rewards roll this item, even when hidden. Set the reward’s item list to limit the pool.",
+        item.canBeHunted &&
+          "For a hunt, add the drop to a contract in a hunting habitat.",
+        item.canBeGathered &&
+          "For a plant or deposit, create a solo gathering quest with one timed collect_item objective and choose a World source.",
+      ]
+        .filter(Boolean)
+        .join(" "),
       color: "orange",
     });
   }
 
-  // Warning for inShop with other acquisition methods
+  const hasIngredients = item.craftingRequirements?.some((entry) => entry?.ids?.length);
+  if (item.canBeCrafted) {
+    warnings.push({
+      title: "Ingredient sources",
+      message: hasIngredients
+        ? "Check that players can obtain every ingredient before publishing."
+        : "Add at least one ingredient so players can make this recipe.",
+      color: "yellow",
+    });
+  } else if (hasIngredients) {
+    warnings.push({
+      title: "Saved ingredients",
+      message:
+        item.itemType === "MEAL"
+          ? "Cooking is off. Check that players can obtain every recipe ingredient before enabling this meal."
+          : "Crafting is off. Select Can Be Crafted to review Crafting Requirements. Check that players can obtain every ingredient before saving an active recipe.",
+      color: "orange",
+    });
+  }
+
   if (
     item.inShop &&
     (item.isEventItem ||
@@ -1061,17 +1081,10 @@ const renderItemTips = (item: DeepPartial<ZodItemType>) => {
       item.canBeCrafted ||
       item.canBeTraded)
   ) {
-    const enabledMethods = [];
-    if (item.isEventItem) enabledMethods.push("Event Item");
-    if (item.canBeHunted) enabledMethods.push("Hunting");
-    if (item.canBeGathered) enabledMethods.push("Gathering");
-    if (item.canBeCrafted) enabledMethods.push("Crafting");
-    if (item.canBeTraded) enabledMethods.push("Trading");
-
     warnings.push({
-      type: "warning",
-      title: "Shop Availability Question",
-      message: `This item is available in the shop but also obtainable through: ${enabledMethods.join(", ")}. Consider if shop availability is necessary when other acquisition methods exist.`,
+      title: "Shop availability",
+      message:
+        "Check that the shop price and purchase limits fit any other ways players can obtain this item.",
       color: "yellow",
     });
   }
@@ -1080,7 +1093,7 @@ const renderItemTips = (item: DeepPartial<ZodItemType>) => {
     return (
       <div className="rounded-lg border bg-muted p-3 text-center">
         <p className="text-muted-foreground text-sm">
-          No configuration warnings detected. Item settings look good!
+          No configuration warnings detected.
         </p>
       </div>
     );
@@ -1268,13 +1281,7 @@ const renderJutsuRelations = (
 const renderBossFightStatus = (aiId: string, boss?: AiBossFight) => {
   if (!boss || boss.forms.length < 2) return null;
   const position = boss.forms.findIndex((form) => form.userId === aiId) + 1;
-  const missing = boss.forms.flatMap((form, index) => [
-    ...(form.jutsuCount === 0 ? [`${form.username} has no jutsu`] : []),
-    ...(form.hasIdle ? [] : [`${form.username} has no Idle sprite`]),
-    ...(index > 0 && !form.hasArrivalClip
-      ? [`${form.username} has no Boss arrival sprite, so it arrives without a morph`]
-      : []),
-  ]);
+  const missingJutsu = boss.forms.filter((form) => form.jutsuCount === 0);
   return (
     <div className="space-y-2">
       <h4 className="font-medium text-foreground">This boss</h4>
@@ -1284,12 +1291,12 @@ const renderBossFightStatus = (aiId: string, boss?: AiBossFight) => {
           {position > 1 && " Content should use the first form, not this one."}
         </p>
       </div>
-      {missing.length > 0 ? (
+      {missingJutsu.length > 0 ? (
         <Alert className="border-yellow-300 bg-yellow-50">
           <AlertDescription>
             <ul className="list-disc space-y-1 pl-4 text-sm">
-              {missing.map((entry) => (
-                <li key={entry}>{entry}</li>
+              {missingJutsu.map((form) => (
+                <li key={form.userId}>{form.username} has no jutsu</li>
               ))}
             </ul>
           </AlertDescription>
@@ -1316,10 +1323,6 @@ const renderBossFightGuide = () => (
         form. Set its banner, battle log line, intensity and colours.
       </li>
       <li>
-        On every form except the first, bind a Boss arrival sprite under Sprite
-        Animations: a clip that morphs the previous form into this one.
-      </li>
-      <li>
         Use only the first form in your content. It must be the only enemy, in a quest,
         arena, hunt, encounter, map NPC or a dungeon wave.
       </li>
@@ -1329,6 +1332,11 @@ const renderBossFightGuide = () => (
       <li>
         Up to {BOSS_FIGHT_MAX_FORMS} forms. Raids, wars, events and fights with allies
         or several enemies ignore transformations.
+      </li>
+      <li>
+        Each transformation has a default build-up time. To change it, assign a Boss
+        arrival sheet under Sprite animations on the incoming form. The 3D effect uses
+        only the sheet’s duration.
       </li>
       <li>Save the highest intensity for the final form, so each arrival escalates.</li>
       <li>

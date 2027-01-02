@@ -7,10 +7,6 @@ import { CombatActivityTasks } from "@/validators/objectives";
 /** Tasks emitted by combat settlement; the emitters use this union to keep preload complete. */
 export const COMBAT_QUEST_TASKS = [
   ...CombatActivityTasks,
-  "pvp_kills",
-  "arena_kills",
-  "random_encounter_wins",
-  "spars_won",
   "defeat_opponents",
   "start_battle",
   "protect_ally",
@@ -18,7 +14,6 @@ export const COMBAT_QUEST_TASKS = [
   "use_specific_jutsu_combat",
   "use_specific_item_combat",
   "damage_dealt",
-  "creatures_hunted",
   "tag_usage_win",
   "hunting_experience_gained",
 ] as const satisfies readonly ObjectiveTrackerTaskInput["task"][];

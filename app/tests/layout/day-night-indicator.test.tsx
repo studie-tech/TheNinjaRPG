@@ -9,7 +9,7 @@ import {
 } from "@/drizzle/constants";
 import { DayNightIndicator } from "@/layout/DayNightIndicator";
 import { getWorldCyclePosition } from "@/libs/dayNight";
-import type { WorldWeather } from "@/libs/rendering/worldWeather";
+import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import type { UserWithRelations } from "@/routers/profile";
 import * as userContext from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -28,11 +28,13 @@ const UserContext = createContext<{ timeDiff: number; data: UserWithRelations }>
 const PreviewMap = ({
   role = "OWNER",
   editable = true,
+  isWorldHud = false,
   initialDate = null,
   initialWeather = null,
 }: {
   role?: UserRole | null;
   editable?: boolean;
+  isWorldHud?: boolean;
   initialDate?: Date | null;
   initialWeather?: WorldWeather | null;
 }) => {
@@ -48,6 +50,7 @@ const PreviewMap = ({
       }}
     >
       <DayNightIndicator
+        isWorldHud={isWorldHud}
         previewDate={date}
         onPreviewDateChange={
           editable
@@ -93,6 +96,13 @@ afterEach(() => {
   cleanup();
   restoreBrowserGlobals();
   vi.restoreAllMocks();
+});
+
+it("shows a compact server-corrected countdown on the read-only world HUD", () => {
+  now = cycleStart + WORLD_DAY_SECONDS * 1000 - 65_000 + timeDiff;
+  const view = render(<PreviewMap role="USER" isWorldHud />);
+  expect(view.container.textContent).toContain("Night in 01:05");
+  expect(view.queryByRole("button")).toBeNull();
 });
 
 describe("staff lighting preview", () => {

@@ -152,6 +152,24 @@ describe("instant Jutsu tags", () => {
     expect(hp(newBattle, "attacker")).toBe(1000);
   });
 
+  it("reports only the actual healing in history and replay", () => {
+    const battle = scenario();
+    const actor = battle.usersState[0]!;
+    actor.curHealth = actor.maxHealth - 84;
+    const { actionEffects, newBattle } = cast(battle, [
+      makeTag("heal", { target: "SELF", power: 30, calculation: "static", rounds: 0 }),
+    ]);
+    expect(hp(newBattle, "attacker")).toBe(actor.maxHealth);
+    const gains = actionEffects.filter(({ txt }) => txt.includes(" heals "));
+    expect(gains).toHaveLength(1);
+    expect(gains[0]?.txt).toEndWith("heals 84 HP");
+    expect(gains[0]?.hp).toEqual({ userId: "attacker", amount: 84 });
+    const full = cast(newBattle, [
+      makeTag("heal", { target: "SELF", power: 10, rounds: 3, instant: true }),
+    ]);
+    expect(full.actionEffects.some(({ hp }) => hp)).toBe(false);
+  });
+
   it("starts healing immediately without repeating it on other actors' actions", () => {
     const { newBattle } = cast(scenario(), [
       makeTag("heal", { target: "SELF", power: 10, rounds: 3, instant: true }),

@@ -11,7 +11,6 @@ import {
   MapPin,
   RotateCcw,
   Sprout,
-  Swords,
 } from "lucide-react";
 import type React from "react";
 import { createContext, useContext, useState } from "react";
@@ -28,6 +27,7 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Modal from "@/layout/Modal";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
+import { QuestChallengeAction } from "@/layout/QuestChallengeAction";
 import StatusBar from "@/layout/StatusBar";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { curriculum, lessonRecaps } from "@/libs/combat/curriculum";
@@ -36,37 +36,42 @@ import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   canRetryQuestBattle,
+  fieldDestination,
+  fieldJourneySector,
   getObjectiveActionGuide,
   getObjectiveImage,
+  getRewardArray,
   getRewardClaimLabel,
   isObjectiveComplete,
 } from "@/libs/objectives";
+import {
+  encounterJourney,
+  getVillageEncounter,
+  isPostedLesson,
+} from "@/libs/quest/encounter";
+import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
-import { formatRewardChoicePreview } from "@/libs/rewardChoice";
+import { buildRewardChoiceCards, formatRewardChoicePreview } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
+import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { cn } from "@/libs/shadui";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { getCollectDeadline, hasEndDatePassed } from "@/utils/time";
-import { useRequiredUserDataSelector, useUserDataSelector } from "@/utils/UserContext";
-import type {
-  AllObjectivesType,
-  QuestTrackerType,
-  WinChakraStormType,
-  WinKessenChallengeType,
-  WinSilentBladeType,
-  WinTowerDefenseType,
-} from "@/validators/objectives";
+import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { isParallelRecord } from "@/validators/encounter";
+import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
 import { getObjectiveSchema } from "@/validators/objectives";
 import type { QuestRewardType } from "@/validators/rewardPackages";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasReward } from "@/validators/rewards";
-import { getTravelHref } from "@/validators/travel";
+import { getTravelHref, sectorMapCoordinateSchema } from "@/validators/travel";
 
 /**
- * Called as an objective's travel link is followed, so a dialog holding the objective can
- * close and leave the map's walk to the destination in view.
+ * Release a covering quest dialog or mobile dock when following an objective link.
  */
 export const ObjectiveTravelContext = createContext<(() => void) | undefined>(
   undefined,
@@ -75,6 +80,7 @@ export const ObjectiveTravelContext = createContext<(() => void) | undefined>(
 interface ObjectiveProps {
   titlePrefix?: string | number;
   objective: AllObjectivesType;
+  placementSector?: number;
   tracker: QuestTrackerType;
   /** Type of the quest the objective belongs to, which decides where PvP wins count. */
   questType?: Quest["questType"];
@@ -82,30 +88,67 @@ interface ObjectiveProps {
   checkRewards: () => void;
   tier?: number;
   grayedOut?: boolean;
+  /** The parent shows a single claim for the quest and its remaining objectives. */
+  claimWithQuest?: boolean;
   hideIfNoRewards?: boolean | null;
   /** The narrow dock: a finished objective with nothing to claim takes one line. */
   compact?: boolean;
 }
 export const Objective: React.FC<ObjectiveProps> = (props) => {
+  const { objective, tier, tracker, titlePrefix, checkRewards } = props;
+  const fieldPickup = objective.task === "collect_item" && !!tracker.fieldWork;
   const [modalOpen, setModalOpen] = useState(false);
-  const onTravel = useContext(ObjectiveTravelContext);
+  const leaveDialog = useContext(ObjectiveTravelContext);
+  const focus = useSetAtom(selectMissionAtom);
+  const world = useActiveLayout() === "sector";
+  const onTravel = () => {
+    if (fieldWalk) focus(tracker.id, onFoot ? "fieldWalk" : null, objective.id);
+    else if (userData?.liveStop) focus(props.tracker.id, onFoot ? "resume" : null);
+    leaveDialog?.();
+  };
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
+    currentSector: !isTutorialActive(u) ? u.sector : undefined,
     role: getContentRole(u),
+    atFight:
+      objective.task === "defeat_opponents" &&
+      u.sector === objective.sector &&
+      u.longitude === objective.longitude &&
+      u.latitude === objective.latitude &&
+      u.status === "AWAKE",
+    searchSector:
+      objective.task === "move_to_location" &&
+      objective.hideLocation &&
+      u.status === "AWAKE" &&
+      !isTutorialActive(u)
+        ? u.sector
+        : undefined,
+    isOutlaw: u.isOutlaw,
     status: u.status,
     minigameRunId: u.minigameRunId,
     minigameProtectionUntil: u.minigameProtectionUntil,
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
     userQuests: u.userQuests,
-    teachesTravel: isTutorialTeachingTravel(u),
+    liveStop: u.userQuests?.some(
+      (q) =>
+        q.questId === props.tracker.id && q.quest && getVillageEncounter(q.quest, u),
+    ),
+    // Ordinary trips resume in the closing lessons. Field sites need the third-person
+    // map, which is unavailable until the entire tutorial ends.
+    blocksTrip: fieldPickup ? isTutorialActive(u) : isTutorialTeachingTravel(u),
+    needsGathering: fieldPickup && u.occupation !== "GATHERING",
   }));
-  const { objective, tier, tracker, titlePrefix, checkRewards } = props;
-  // The tutorial teaches the way there by hand; its lesson offers a shortcut only to an
-  // idle player. Its closing lessons teach no trips, so objectives offer travel again.
-  const offersTravel = !userData?.teachesTravel;
+  const offersTravel = !userData?.blocksTrip && !userData?.needsGathering;
   const { image, title: defaultTitle } = getObjectiveImage(objective);
-  const actionGuide = getObjectiveActionGuide(objective);
+  const actionGuide =
+    userData?.needsGathering && !userData.blocksTrip
+      ? {
+          href: "/occupation",
+          label: "Open Jobs",
+          hint: "Switch back to Gathering when your next job change is available.",
+        }
+      : getObjectiveActionGuide(objective, userData?.isOutlaw);
 
   // Parse objective - fall back to raw objective if validation fails (allows admin to see invalid data)
   const objectiveSchema = getObjectiveSchema(objective.task as string);
@@ -116,66 +159,145 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const { done, value, canCollect, status } = isObjectiveComplete(tracker, parsed);
 
   const lesson = parsed.task === "start_battle" ? parsed.combatLesson : undefined;
-  const title = lesson ? (done ? "Lesson complete" : "Combat practice") : defaultTitle;
+  // Event logs may have several goals of the same kind. Keep the resident’s
+  // name for each one beside its progress on the card.
+  const assignment = userData?.userQuests?.find((q) => q.questId === tracker.id)?.quest;
+  const event = props.questType === "event" ? assignment : undefined;
+  const topic =
+    event?.content.postDialogue?.briefing && isParallelRecord(event)
+      ? event.content.postDialogue.topics.find((t) => t.objectiveId === objective.id)
+      : undefined;
+  const title = lesson
+    ? done
+      ? "Lesson complete"
+      : "Combat practice"
+    : topic && "label" in topic
+      ? topic.label
+      : defaultTitle;
   // The quest update can open before the goal tracker settles. Keep puzzle solutions
   // hidden until the server confirms the win.
   const plan = lesson && curriculum[lesson];
   const lessonText =
     lesson &&
     plan &&
-    (done ? lessonRecaps[lesson] : plan.choices ? plan.goal : plan.tip);
+    (done
+      ? lessonRecaps[lesson]
+      : (plan.challenge ??
+        (plan.choices ? plan.goal : (plan.practiceTip ?? plan.tip))));
 
   // Where this player finds the objective: the position rolled onto their tracker, else
   // the authored one, as the server resolves it.
+  const resultOnly = parsed.task === "defeat_opponents" && parsed.battleResultOnly;
+  // Entering the right sector reveals the rolled search tile. Never route to
+  // authored placeholders, a moving resident, or a stale tile after departure.
+  const localSearch =
+    parsed.task === "move_to_location" &&
+    parsed.hideLocation &&
+    !parsed.overworldPlacementId &&
+    !props.grayedOut &&
+    !done &&
+    status?.sector !== undefined &&
+    status.sector === userData?.searchSector &&
+    sectorMapCoordinateSchema.safeParse(status.longitude).success &&
+    sectorMapCoordinateSchema.safeParse(status.latitude).success;
+  const hiddenLocation =
+    "hideLocation" in parsed && parsed.hideLocation && !localSearch;
+  const fieldWalk =
+    world &&
+    userData?.currentSector !== undefined &&
+    !!parsed.journey &&
+    !done &&
+    !hiddenLocation &&
+    !props.grayedOut &&
+    offersTravel;
+  const approach = fieldWalk
+    ? fieldDestination(parsed, tracker, userData?.currentSector)
+    : undefined;
+  // A live NPC takes precedence over its pickup. Its tile remains a walking target.
+  const boundWalk = fieldWalk && !!parsed.overworldPlacementId;
   const located =
-    "sector" in parsed
+    approach ??
+    ("sector" in parsed || boundWalk
       ? {
-          sector: status?.sector ?? parsed.sector,
+          sector: boundWalk
+            ? (props.placementSector ?? fieldJourneySector(parsed, status))
+            : (status?.sector ?? parsed.sector),
           longitude: status?.longitude ?? parsed.longitude,
           latitude: status?.latitude ?? parsed.latitude,
         }
-      : null;
-  const travelHref = located ? getTravelHref(located) : "/travel";
+      : null);
+  const unknownSector = boundWalk && located?.sector === undefined;
+  const journey =
+    world && located && !done && userData?.liveStop && assignment
+      ? encounterJourney(assignment, tracker)
+      : undefined;
+  const onFoot =
+    (journey?.onFoot && journey.step.objectiveId === objective.id) ||
+    (fieldWalk && located?.sector === userData?.currentSector);
+  const travelHref =
+    located && !onFoot
+      ? getTravelHref(fieldWalk ? { sector: located.sector } : located)
+      : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
   // Offer a retry only when the loss leaves the battle objective open.
+  const canRetryHere = userData?.atFight && canRetryQuestBattle(status);
   const canRetryBattle =
-    (objective.task === "start_battle" || objective.task === "protect_ally") &&
-    canRetryQuestBattle(status) &&
+    (objective.task === "start_battle" ||
+      objective.task === "protect_ally" ||
+      canRetryHere) &&
+    !userData?.liveStop &&
+    (canRetryQuestBattle(status) ||
+      (!done && status?.sector !== undefined && isPostedLesson(assignment))) &&
     !props.grayedOut;
 
   const { retryBattle, isRetrying } = useRetryQuestBattle();
 
-  // Extract collect_time_minutes safely for countdown
+  // The encounter owns its countdown and confirms it at the post, never through checkRewards.
   const collectTimeMinutes =
     "collect_time_minutes" in parsed && typeof parsed.collect_time_minutes === "number"
       ? parsed.collect_time_minutes
       : 0;
 
-  const isTimeEventCountdown =
-    collectTimeMinutes > 0 && status?.timestamp ? (
-      <Countdown
-        timeDiff={timeDiff}
-        targetDate={getCollectDeadline(status, collectTimeMinutes)!}
-        onFinish={async () => {
-          if (
-            (userData?.status === "AWAKE" &&
-              !hasLiveMinigameProtection(userData, Date.now() - timeDiff)) ||
-            (isBetweenPyramidBattles(userData) &&
-              getIsolatedPyramid(userData)?.questId === tracker.id)
-          )
-            checkRewards();
-        }}
-      />
-    ) : null;
+  // Walking can cancel a timer without a profile refresh. Only the map can confirm
+  // whether the player needs to restart work or collect the finished pickup.
+  const deadline =
+    !fieldPickup &&
+    !userData?.liveStop &&
+    status &&
+    getCollectDeadline(status, collectTimeMinutes);
+  const isTimeEventCountdown = deadline ? (
+    <Countdown
+      timeDiff={timeDiff}
+      targetDate={deadline}
+      onFinish={async () => {
+        if (
+          (userData?.status === "AWAKE" &&
+            // The shared field timer runs even with this card folded away.
+            !(
+              parsed.task === "collect_item" &&
+              parsed.collectProp &&
+              !parsed.overworldPlacementId &&
+              status?.collectDeadline
+            ) &&
+            !hasLiveMinigameProtection(userData, Date.now() - timeDiff)) ||
+          (isBetweenPyramidBattles(userData) &&
+            getIsolatedPyramid(userData)?.questId === tracker.id)
+        )
+          checkRewards();
+      }}
+    />
+  ) : null;
 
   // A failed defense counts as done to advance its branch, but earns no reward.
   const defense = parsed.task === "protect_ally" ? parsed : undefined;
   const defenseDone = defense && done;
   const failedDefense = defenseDone && status?.recentlyDied;
-  const hasObjectiveReward = done && !failedDefense && hasReward(parsed);
+  const hasObjectiveReward =
+    done && !failedDefense && rewardPayloads(parsed).some(hasReward);
   const hasRewardWaiting = hasObjectiveReward && canCollect;
   const canClaim =
     hasRewardWaiting &&
+    !props.claimWithQuest &&
     !props.grayedOut &&
     (canAttemptAwakeAction(userData) ||
       (isBetweenPyramidBattles(userData) &&
@@ -230,10 +352,27 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     </div>
   );
 
-  // If future objectives are hidden, hide future objectives
-  if (props.hideIfNoRewards && !canCollect) return null;
+  // Keep the dock’s one-line recap. A full card needs a claim or a lesson to review.
+  if (
+    props.hideIfNoRewards &&
+    (!canCollect || (!isCompact && !hasRewardWaiting && !lessonText))
+  )
+    return null;
 
   if (isCompact) {
+    // Recap the visited sector, which can differ from a revised encounter site.
+    const clearedFight =
+      (props.questType === "story" || props.questType === "event") &&
+      !topic &&
+      parsed.task === "defeat_opponents" &&
+      parsed.completionOutcome === "Win" &&
+      parsed.sectorType === "specific" &&
+      parsed.locationType === "specific" &&
+      !parsed.overworldPlacementId &&
+      !resultOnly &&
+      !hiddenLocation &&
+      status?.sector !== undefined &&
+      isValidSectorId(status.sector);
     return (
       <p
         className={cn(
@@ -245,6 +384,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
         <span className="min-w-0">
           {titlePrefix}
           {title}
+          {clearedFight && ` · Sector ${status.sector}`}
         </span>
       </p>
     );
@@ -273,9 +413,9 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
         <div className="flex flex-row items-center gap-2 pr-3">
           <p className="grow pl-2 font-bold">
             {titlePrefix}
-            {title}
+            {fieldPickup ? "Collect on map" : title}
           </p>
-          {objective.description && objective.description !== "" && (
+          {!resultOnly && objective.description && (
             <>
               <button
                 type="button"
@@ -340,48 +480,67 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           {located && (
             <div className="flex flex-row items-center gap-2 pr-3">
               <div className="grow">
-                {!("hideLocation" in parsed && parsed.hideLocation) && (
+                {resultOnly && (
+                  <div data-reading-text>{parseHtml(parsed.description)}</div>
+                )}
+                {!resultOnly && !hiddenLocation && (
                   <>
-                    <div>
-                      <b>Sector: </b>{" "}
-                      {offersTravel ? (
-                        <Link
-                          className="text-orange-600 underline dark:text-orange-400"
-                          href={travelHref}
-                          onNavigate={onTravel}
-                          aria-label={
-                            located.longitude !== undefined &&
-                            located.latitude !== undefined
-                              ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
-                              : `Auto travel to sector ${located.sector}`
-                          }
-                        >
-                          {located.sector}
-                        </Link>
-                      ) : (
-                        located.sector
-                      )}
-                    </div>
-                    <div>
-                      <b>Position:</b> [{located.longitude}, {located.latitude}]
-                    </div>
-                    {!done && !props.grayedOut && offersTravel && (
+                    {!unknownSector && (
+                      <div>
+                        <b>Sector: </b>{" "}
+                        {offersTravel && !canRetryHere ? (
+                          <Link
+                            className="text-orange-600 underline dark:text-orange-400"
+                            href={travelHref}
+                            onNavigate={onTravel}
+                            aria-label={
+                              onFoot
+                                ? "Follow the route on foot"
+                                : !fieldWalk &&
+                                    located.longitude !== undefined &&
+                                    located.latitude !== undefined
+                                  ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
+                                  : `Auto travel to sector ${located.sector}`
+                            }
+                          >
+                            {located.sector}
+                          </Link>
+                        ) : (
+                          located.sector
+                        )}
+                      </div>
+                    )}
+                    {!boundWalk && (
+                      <div>
+                        <b>Position:</b> [{located.longitude}, {located.latitude}]
+                      </div>
+                    )}
+                    {!done && !props.grayedOut && offersTravel && !canRetryHere && (
                       <Button asChild size="sm" className="my-1">
                         <Link
                           href={travelHref}
                           onNavigate={() => {
-                            setConfirmedTravelHref(travelHref);
-                            onTravel?.();
+                            if (!onFoot && !unknownSector)
+                              setConfirmedTravelHref(travelHref);
+                            onTravel();
                           }}
                         >
                           <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Take me there
+                          {unknownSector
+                            ? "Open travel map"
+                            : onFoot
+                              ? "Show walking route"
+                              : fieldWalk
+                                ? "Travel to sector"
+                                : fieldPickup
+                                  ? "Return to site"
+                                  : "Take me there"}
                         </Link>
                       </Button>
                     )}
                   </>
                 )}
-                {"hideLocation" in parsed && parsed.hideLocation && (
+                {!resultOnly && !topic && hiddenLocation && (
                   <div>
                     <b>Location:</b> hidden
                   </div>
@@ -393,9 +552,19 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                   </div>
                 )}
               </div>
-              {!defenseDone && <div>{indicatorIcons}</div>}
+              {!fieldPickup && !defenseDone && <div>{indicatorIcons}</div>}
             </div>
           )}
+          {props.claimWithQuest &&
+            props.questType === "special" &&
+            hasRewardWaiting && (
+              <p className="text-sm">
+                {getRewardArray(parsed, {
+                  showRequirements: true,
+                  countItemUnits: true,
+                }).join(", ")}
+              </p>
+            )}
           {canClaim && (
             <div className="mt-2 pr-3">
               <Button
@@ -428,7 +597,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
                 {actionGuide.hint && <p className="grow text-sm">{actionGuide.hint}</p>}
                 <Button asChild size="sm" className="shrink-0">
-                  <Link href={actionGuide.href}>
+                  <Link href={actionGuide.href} onNavigate={leaveDialog}>
                     <Sprout className="mr-2 h-4 w-4" aria-hidden="true" />
                     {actionGuide.label}
                   </Link>
@@ -440,8 +609,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <QuestChallengeAction
               questId={tracker.id}
               objective={{ ...parsed, ...located }}
-              page="/towerDefense"
-              label="Take position"
+              onNavigate={leaveDialog}
             >
               Hold your ground through {parsed.waves === 1 ? "wave" : "waves"}{" "}
               {parsed.startWave}
@@ -454,8 +622,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <QuestChallengeAction
               questId={tracker.id}
               objective={{ ...parsed, ...located }}
-              page="/chakraStorm"
-              label="Enter the storm"
+              onNavigate={leaveDialog}
             >
               Survive {parsed.surviveMinutes}{" "}
               {parsed.surviveMinutes === 1 ? "minute" : "minutes"} of the Chakra Storm
@@ -466,8 +633,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <QuestChallengeAction
               questId={tracker.id}
               objective={{ ...parsed, ...located }}
-              page="/silentBlade"
-              label="Infiltrate"
+              onNavigate={leaveDialog}
             >
               Clear contract {parsed.contract} of{" "}
               {SILENT_BLADE_REGION_NAMES[parsed.region]}
@@ -478,8 +644,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <QuestChallengeAction
               questId={tracker.id}
               objective={{ ...parsed, ...located }}
-              page="/kessen"
-              label="Take a seat"
+              onNavigate={leaveDialog}
             >
               Win a Kessen match against {KESSEN_NPC_NAMES[parsed.npcKey]}, played at{" "}
               {parsed.tier.charAt(0) + parsed.tier.slice(1).toLowerCase()} difficulty.
@@ -497,7 +662,11 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                 className="flex items-center gap-2"
               >
                 <RotateCcw className="h-4 w-4" />
-                {isRetrying ? "Retrying..." : "Retry Battle"}
+                {isRetrying
+                  ? "Starting..."
+                  : status?.recentlyDied
+                    ? "Retry Battle"
+                    : "Start lesson"}
               </Button>
             </div>
           )}
@@ -512,50 +681,6 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
  * its location. A hidden location cannot be checked here, so the server decides.
  * Subscribes to a single boolean so movement re-renders it only when arriving or leaving.
  */
-const QuestChallengeAction = (props: {
-  questId: string;
-  objective: Pick<
-    | WinTowerDefenseType
-    | WinChakraStormType
-    | WinSilentBladeType
-    | WinKessenChallengeType,
-    "id" | "sector" | "longitude" | "latitude" | "hideLocation"
-  >;
-  /** The minigame page the challenge is played on. */
-  page: "/towerDefense" | "/chakraStorm" | "/silentBlade" | "/kessen";
-  label: string;
-  children: React.ReactNode;
-}) => {
-  const { objective } = props;
-  const { data: isHere } = useUserDataSelector(
-    (u) =>
-      objective.hideLocation ||
-      (u.sector === objective.sector &&
-        u.longitude === objective.longitude &&
-        u.latitude === objective.latitude),
-  );
-  return (
-    <div className="@container mt-2 pr-3">
-      <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
-        <p className="grow text-sm">
-          {props.children}
-          {!isHere && " Travel to the position above to start."}
-        </p>
-        {isHere && (
-          <Button asChild size="sm" className="shrink-0">
-            <Link
-              href={`${props.page}?quest=${encodeURIComponent(props.questId)}&objective=${encodeURIComponent(objective.id)}`}
-            >
-              <Swords className="mr-2 h-4 w-4" aria-hidden="true" />
-              {props.label}
-            </Link>
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-};
-
 interface RewardProps {
   info?: AllObjectivesType | QuestRewardType | null;
   rewardMultiplier?: number;
@@ -573,6 +698,19 @@ export const Reward: React.FC<RewardProps> = (props) => {
       }
     : props.info;
   let rewards = `${info?.reward_money ? `${info.reward_money} Ryo` : ""}`;
+  if (
+    pickCount &&
+    (props.info?.reward_items?.length || props.info?.reward_jutsus?.length)
+  ) {
+    // Count direct alternatives only. Bundled rewards stay in their package.
+    const cards = buildRewardChoiceCards(props.info);
+    const items = cards.filter((c) => c.field === "reward_items").length;
+    const jutsus = cards.filter((c) => c.field === "reward_jutsus").length;
+    if (items)
+      rewards += `${rewards ? ", " : ""}${items} item option${items === 1 ? "" : "s"}`;
+    if (jutsus)
+      rewards += `${rewards ? ", " : ""}${jutsus} jutsu option${jutsus === 1 ? "" : "s"}`;
+  }
   if (info?.reward_tokens) {
     rewards += `${rewards ? ", " : ""} ${info.reward_tokens} Tokens`;
   }
@@ -594,6 +732,14 @@ export const Reward: React.FC<RewardProps> = (props) => {
   }
   if (info?.reward_prestige) {
     rewards += `${rewards ? ", " : ""} ${info.reward_prestige} Prestige`;
+  }
+  if (info?.reward_badges?.length) {
+    const count = new Set(info.reward_badges).size;
+    rewards += `${rewards ? ", " : ""} ${count} ${count === 1 ? "Badge" : "Badges"}`;
+  }
+  if (info?.reward_titles?.length) {
+    const count = new Set(info.reward_titles).size;
+    rewards += `${rewards ? ", " : ""} ${count} ${count === 1 ? "Title" : "Titles"}`;
   }
   if (info?.reward_reputation) {
     rewards += `${rewards ? ", " : ""} ${info.reward_reputation} Reputation Points`;
@@ -654,14 +800,11 @@ export const Reward: React.FC<RewardProps> = (props) => {
 };
 
 interface EventTimerProps {
-  quest: Quest;
+  quest: Pick<Quest, "startsAt" | "endsAt">;
 }
 
 export const EventTimer: React.FC<EventTimerProps> = (props) => {
   const { quest } = props;
-
-  // If the quest is permanent
-  if (!quest.endsAt && !quest.startsAt) return null;
 
   const now = new Date();
   const startDate = quest.startsAt ? new Date(quest.startsAt) : null;
@@ -676,8 +819,9 @@ export const EventTimer: React.FC<EventTimerProps> = (props) => {
     );
   }
 
-  // If event has started but not ended
-  if (endDate && !hasEndDatePassed(quest.endsAt, now)) {
+  // An event with a start date alone stays open indefinitely.
+  if (!endDate) return null;
+  if (!hasEndDatePassed(quest.endsAt, now)) {
     return (
       <div>
         <b>Time Left: </b> <Countdown targetDate={endDate} />

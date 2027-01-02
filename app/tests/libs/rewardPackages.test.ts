@@ -4,7 +4,7 @@ import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
   QuestRewardMetrics,
 } from "@/drizzle/constants";
-import { getRewardArray } from "@/libs/objectives";
+import { getRewardArray, getRewardClaimLabel } from "@/libs/objectives";
 import { getReward, postProcessRewards } from "@/libs/quest/rewards";
 import {
   buildRewardChoiceCards,
@@ -115,8 +115,6 @@ describe("reward packages", () => {
       rewardMode: "choose",
       rewardPickCount: 1,
       objectives: [],
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     expect(verifyRewardChoiceForSave(content).check).toBe(true);
     expect(
@@ -433,8 +431,6 @@ describe("reward packages", () => {
     const content = {
       reward: QuestReward.parse({ reward_packages: [pack] }),
       objectives: [],
-      sceneBackground: "",
-      sceneCharacters: [],
     } satisfies QuestContentType;
     const source = [
       {
@@ -642,8 +638,6 @@ describe("reward packages", () => {
     const existing = {
       reward: QuestReward.parse({}),
       objectives: [objective],
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     const content = { ...existing, objectives: copied.objectives };
     const sources = objective.reward_packages!.map((pack) => ({
@@ -690,8 +684,6 @@ describe("reward packages", () => {
       const existing = {
         reward: QuestReward.parse({}),
         objectives: [objective],
-        sceneBackground: "",
-        sceneCharacters: [],
       };
       const content = {
         ...existing,
@@ -757,8 +749,6 @@ describe("reward packages", () => {
     const existing = {
       reward: QuestReward.parse({}),
       objectives: [objective],
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     const content = {
       ...existing,
@@ -1014,4 +1004,12 @@ describe("hasMasteryPromotion", () => {
     ]);
     expect(collapsed.reward_mastery_rank).toBe("ADEPT");
   });
+});
+
+it("distinguishes conditional companion XP on a floor and a final claim", () => {
+  const reward = { reward_pet_experience: 300 };
+  const pet = "300 pet XP if your active companion is ready for battle";
+  expect(getRewardClaimLabel(reward)).toBe(`Claim ${pet}`);
+  expect(getRewardClaimLabel({ ...reward, reward_exp: 1 })).toBe(`Claim 1 XP + ${pet}`);
+  expect(getRewardClaimLabel({ reward_pet_experience: 0 })).toBe("Claim reward");
 });

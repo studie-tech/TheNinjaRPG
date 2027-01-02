@@ -1,13 +1,13 @@
 "use client";
 
-import { CircleAlert, X } from "lucide-react";
+import { CircleAlert, MapPin, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { QuestType } from "@/drizzle/constants";
+import { LOCAL_GREETING_QUEST_TYPES, type QuestType } from "@/drizzle/constants";
 import { useTutorialStep } from "@/hooks/tutorial";
-import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
+import { useQuestStartReconciliation } from "@/hooks/useQuestStartCacheUpdate";
 import Accordion from "@/layout/Accordion";
 import ContentBox from "@/layout/ContentBox";
 import ItemWithEffects from "@/layout/ItemWithEffects";
@@ -17,17 +17,21 @@ import { LogbookEntry } from "@/layout/Logbook";
 import { PetTaskDispatch } from "@/layout/PetTasks";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { QuestEntryStock, TakeQuestButton } from "@/layout/TakeQuestButton";
+import { useVillageMeeting } from "@/layout/VillageMeeting";
 import { isPetTaskContract } from "@/libs/pets/tasks";
+import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
 import {
   blockingQuestsMessage,
   questTypeConcurrentBlockMessage,
   starterQuestSlot,
 } from "@/libs/quest/missionHall";
+import { residentStory, residentVillage } from "@/libs/quest/residentStory";
 import { nameQuestEntryStock } from "@/libs/questRun";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialHighlightedQuestId } from "@/libs/tutorial";
 import { getContentRole } from "@/utils/permissions";
 import { useRequiredUserData } from "@/utils/UserContext";
+import { getTravelHref } from "@/validators/travel";
 
 interface QuestPickerProps {
   questType: QuestType;
@@ -38,12 +42,14 @@ interface QuestPickerProps {
   completed?: boolean;
   defaultBackHref?: string;
   introduction?: string;
+  /** A board with a fixed home can be read anywhere. Only a new assignment needs a visit. */
+  startAt?: { sector: number; name: string };
   unavailableText?: string;
   initialBreak?: boolean;
   activeQuestId?: string;
   setActiveQuestId?: React.Dispatch<React.SetStateAction<string>>;
   /** Keep only quests this accepts, e.g. the Academy's Leads or ANBU HQ without them. */
-  filterQuest?: (quest: { id: string }) => boolean;
+  filterQuest?: (quest: { id: string; huntingAdventure?: boolean }) => boolean;
   /** Quests listed first, in this order, such as the current story chapter. */
   pinnedQuestIds?: readonly string[];
   /** Render nothing when no quest is available instead of the unavailable text. */
@@ -55,7 +61,7 @@ interface QuestPickerProps {
 /** Start a selected quest and reconcile its profile, entry costs and discovery lists. */
 const QuestPicker: React.FC<QuestPickerProps> = (props) => {
   // Utils
-  const { prepareQuestStartUpdate, updateQuestStart } = useQuestStartCacheUpdate();
+  const { prepareStart, reconcileStart, onSettled } = useQuestStartReconciliation();
 
   // State
   const [startError, setStartError] = useState<{
@@ -65,7 +71,11 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
     concurrent: boolean;
   } | null>(null);
   const [localActiveElement, setLocalActiveElement] = useState<string>("");
-  const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
+  const { data: userData } = useRequiredUserData();
+  const { openMeeting, openVisit, viewport, isMeetingOpen } = useVillageMeeting(
+    props.title,
+  );
+  const [accepted, setAccepted] = useState<string>();
 
   // State management
   const activeElement = props.activeQuestId || localActiveElement;
@@ -111,12 +121,10 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
   const { mutate: startQuest, isPending } = api.quests.startQuest.useMutation({
     onMutate: () => {
       setStartError(null);
-      return {
-        userRevision: prepareUserUpdate(),
-        quests: prepareQuestStartUpdate(),
-      };
+      return prepareStart();
     },
-    onSuccess: async (data, variables, context) => {
+    onSettled,
+    onSuccess: async (data, variables, snapshot) => {
       // Failures are shown in the notice above the list, which stays put and can point
       // at the blocking run, so only successes get a toast. Announcements still go out.
       showMutationToast(data.success ? data : { ...data, message: "" }, {
@@ -134,12 +142,37 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
             data.message === questTypeConcurrentBlockMessage(quest, userData),
         });
       }
-      const profileApplied = await updateUser(data, {
-        revision: context?.userRevision,
-      });
-      await updateQuestStart(data, context.quests, profileApplied);
+      await reconcileStart(data, snapshot);
+      if (
+        data.success &&
+        !variables.replayLesson &&
+        LOCAL_GREETING_QUEST_TYPES.includes(props.questType)
+      )
+        setAccepted(variables.questId);
     },
   });
+
+  // Wait for the accepted attempt and its published village destination before framing the speaker.
+  useEffect(() => {
+    if (!accepted || !userData) return;
+    const run = userData.userQuests.find((u) => u.questId === accepted && !u.endAt);
+    const tracker = userData.questData?.find((t) => t.id === accepted);
+    if (!run || !tracker) return;
+    setAccepted(undefined);
+    if (
+      userData.status === "AWAKE" &&
+      getVillageEncounter(run.quest, userData) &&
+      encounterJourney(run.quest, tracker)?.villageSector === userData.sector
+    )
+      openMeeting(accepted, "briefing");
+    else if (!isMeetingOpen) {
+      const home = residentVillage(userData, run.quest);
+      if (home?.sector !== userData.sector) return;
+      const story = residentStory(home, run.quest, run, tracker);
+      if (story && (story.letter || run.quest.questType === "anbu"))
+        openVisit({ post: story.post, selection: story.selection });
+    }
+  }, [accepted, userData, openMeeting, openVisit, isMeetingOpen]);
 
   // Default active tab
   useEffect(() => {
@@ -215,6 +248,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
       padding={false}
       defaultBackHref={props.defaultBackHref}
     >
+      {viewport}
       {startError && (
         <div className="p-3">
           <Alert className="border-destructive/30 bg-destructive/5 [&>svg]:text-destructive pr-12">
@@ -287,6 +321,10 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
             );
             const currentTracker = userData?.questData?.find((q) => q.id === quest.id);
             const active = currentQuest && currentTracker;
+            const isFieldVisit =
+              quest.fieldDestination !== undefined &&
+              !!quest.fieldResource &&
+              userData.status === "AWAKE";
             const replayLesson = !!quest.combatLesson && quest.completed === 1;
             const entryStock = nameQuestEntryStock(quest.entryRequirements, itemNames);
 
@@ -319,13 +357,15 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                         userQuest={currentQuest}
                         tracker={currentTracker}
                         hideTitle
-                        showScene
+                        showNarrative
+                        onMeet={openMeeting}
                       />
-                      {isPetTaskContract(quest) && (
+                      {!currentTracker.fieldWork && isPetTaskContract(quest) && (
                         <PetTaskDispatch
                           questId={quest.id}
                           questName={quest.name}
                           minutes={quest.petTaskMinutes}
+                          reward={quest.content.reward}
                           entryRequirements={quest.entryRequirements}
                         />
                       )}
@@ -344,23 +384,72 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                               completion or abandonment.
                             </p>
                           )}
+                          {quest.fieldGatheringExperience !== undefined &&
+                            quest.fieldGatheringExperience > 0 &&
+                            quest.content.reward.reward_gathering_experience > 0 && (
+                              <p className="text-sm">
+                                Collect in person for an extra{" "}
+                                {quest.fieldGatheringExperience.toLocaleString()} base
+                                Gathering XP.
+                                {isPetTaskContract(quest) &&
+                                  " Companions earn the listed XP."}
+                              </p>
+                            )}
+                          {quest.fieldResource && (
+                            <p className="text-sm">
+                              {isFieldVisit ? "Look for" : "When awake, look for"}{" "}
+                              <strong>{quest.fieldResource}</strong> in sector{" "}
+                              {quest.fieldDestination}.
+                            </p>
+                          )}
                           <div className="flex flex-wrap items-center gap-2">
-                            <TakeQuestButton
-                              quest={quest}
-                              replayLesson={replayLesson}
-                              entryCost={entryStock}
-                              disabled={entryStock.some(
-                                (required) => required.owned < required.quantity,
+                            {quest.fieldDestination !== undefined &&
+                              userData.status === "AWAKE" && (
+                                <Button asChild className="min-h-[44px] sm:min-h-9">
+                                  <Link
+                                    href={
+                                      quest.fieldDestination === userData.sector
+                                        ? "/travel"
+                                        : getTravelHref({
+                                            sector: quest.fieldDestination,
+                                          })
+                                    }
+                                  >
+                                    <MapPin className="size-4" aria-hidden />
+                                    {quest.fieldDestination === userData.sector
+                                      ? "Find on this map"
+                                      : `Find in sector ${quest.fieldDestination}`}
+                                  </Link>
+                                </Button>
                               )}
-                              onStart={() =>
-                                startQuest({
-                                  questId: quest.id,
-                                  ...(replayLesson ? { replayLesson } : {}),
-                                  userSector: userData.sector,
-                                  supportsAnnouncements: true,
-                                })
-                              }
-                            />
+                            {props.startAt &&
+                            userData.sector !== props.startAt.sector ? (
+                              <Button asChild className="min-h-[44px] sm:min-h-9">
+                                <Link href={getTravelHref(props.startAt)}>
+                                  <MapPin className="size-4" aria-hidden />
+                                  Travel to {props.startAt.name}
+                                </Link>
+                              </Button>
+                            ) : (
+                              !isFieldVisit && (
+                                <TakeQuestButton
+                                  quest={quest}
+                                  replayLesson={replayLesson}
+                                  entryCost={entryStock}
+                                  disabled={entryStock.some(
+                                    (required) => required.owned < required.quantity,
+                                  )}
+                                  onStart={() =>
+                                    startQuest({
+                                      questId: quest.id,
+                                      ...(replayLesson ? { replayLesson } : {}),
+                                      userSector: userData.sector,
+                                      supportsAnnouncements: true,
+                                    })
+                                  }
+                                />
+                              )
+                            )}
                             <QuestTeams
                               questId={quest.id}
                               teamEnabled={quest.teamEnabled}
@@ -373,6 +462,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                               questId={quest.id}
                               questName={quest.name}
                               minutes={quest.petTaskMinutes}
+                              reward={quest.content.reward}
                               entryRequirements={quest.entryRequirements}
                             />
                           )}

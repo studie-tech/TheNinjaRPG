@@ -6,7 +6,7 @@ import {
   type UserQuest,
   userItem,
 } from "@/drizzle/schema";
-import { getQuestEntryRequirements } from "@/libs/questRun";
+import { getQuestEntryRequirements, hasQuestContentChanged } from "@/libs/questRun";
 import {
   type listCarriedQuestItems,
   selectQuestForQuestAttemptWhere,
@@ -30,7 +30,11 @@ const questAttemptWhere = (client: DrizzleClient, attempt: UserQuest, role: User
     attempt.startedAt ? eq(questHistory.startedAt, attempt.startedAt) : sql`FALSE`,
     isNull(questHistory.endAt),
     eq(questHistory.completed, 0),
-    exists(selectQuestForQuestAttemptWhere(client, attempt, role)),
+    // Only pinned runs must match the starting revision. Every claim still checks
+    // that the definition used for this action is current at write time.
+    hasQuestContentChanged(attempt)
+      ? sql`FALSE`
+      : exists(selectQuestForQuestAttemptWhere(client, attempt, role)),
   );
 
 /** Embed attempt/version/visibility validation in the battle participant claim without a fetch. */

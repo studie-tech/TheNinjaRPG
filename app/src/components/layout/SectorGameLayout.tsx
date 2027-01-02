@@ -1,200 +1,226 @@
 "use client";
 
+import { Bell, MessageCircle, PanelsTopLeft, Settings, X } from "lucide-react";
+import { memo, Suspense, useRef } from "react";
 import {
-  MessageCircle,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-} from "lucide-react";
-import { Suspense, useMemo, useState } from "react";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { useActivityDock } from "@/hooks/useActivityDock";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
-import Footer from "@/layout/Footer";
-import Loader from "@/layout/Loader";
+import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
+import { useSelectGameLayout } from "@/hooks/useGameLayout";
+import { useGameLocation } from "@/hooks/useGameMenu";
+import Link from "@/layout/Link";
+import Loader, { WorldLoader } from "@/layout/Loader";
 import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
 import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
 import { isTutorialActive } from "@/libs/tutorialStatus";
-import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import { isAwayFromSanctuary } from "@/libs/tutorialWay";
+import {
+  TravelNavigationContext,
+  useTravelNavigation,
+} from "@/screens/travel/TravelNavigationContext";
+import { useUserDataSelector } from "@/utils/UserContext";
 import { type GameFrameProps, GameLayout } from "./GameLayout";
+import { SectorDock, SectorMenu } from "./SectorDock";
 import { SectorPlayerStatus } from "./SectorPlayerStatus";
 import { SectorTravelHost } from "./SectorTravelHost";
-import { CHAT_BUTTON_LAYER, MobileSidebarStack } from "./shared/LayoutChrome";
+import { CHAT_BUTTON_LAYER } from "./shared/LayoutChrome";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
-import {
-  isClerkElement,
-  keepSheetOpenForClerk,
-  SIDEBAR_COLUMNS_SHOWN_QUERY,
-} from "./shared/layoutUtils";
-import { MobileGameNav } from "./shared/MobileGameNav";
-import { TravelCompass } from "./shared/TravelCompass";
+import { keepSheetOpenForClerk } from "./shared/layoutUtils";
+import { WorldShortcutsProvider } from "./WorldShortcuts";
+
 import "../../styles/layout-sector.css";
+import "../../styles/world-playfield.css";
 
 /** Keep the sector behind route-backed screens, with shared player and game controls. */
 export function SectorGameLayout(props: GameLayoutRenderProps) {
   const {
     children,
     gameMenuNotificationCount,
-    handleRightSidebarClick,
-    isCombatPage,
     leftSideBar,
-    leftSideBarMainMenu,
+    signedInIcons,
     leftSideBarOpen,
     onLeftSideBarOpenChange,
     onRightSideBarOpenChange,
     rightSideBar,
     rightSideBarOpen,
     rightSideBarRef,
-    mobileNavConfig,
     location,
-    variantClasses,
     userData,
   } = props;
 
-  const isDesktop = useMediaQuery(SIDEBAR_COLUMNS_SHOWN_QUERY);
+  const mainRef = useRef<HTMLElement>(null);
   const { swapSides } = useActivityDock();
+  const selectLayout = useSelectGameLayout();
   const isGuidedTutorial = isTutorialActive(userData);
-  const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null);
-  const [viewTarget, setViewTarget] = useState<HTMLDivElement | null>(null);
-  const travelNavigation = useMemo(
-    () => ({ controls: controlsTarget, view: viewTarget, menuAtEnd: !isDesktop }),
-    [controlsTarget, viewTarget, isDesktop],
+  const lesson =
+    isGuidedTutorial && userData?.status === "AWAKE"
+      ? TUTORIAL_STEPS[userData.tutorialStep]
+      : undefined;
+  const { data: storyPage } = useUserDataSelector((user) =>
+    lesson?.worldVisit && !isAwayFromSanctuary(lesson.page, user.sector)
+      ? lesson.worldVisit.page
+      : undefined,
   );
+  const travelNavigation = useTravelNavigation(!!location, userData);
 
-  const playerMenu = (
-    <Sheet
-      open={leftSideBarOpen}
-      onOpenChange={onLeftSideBarOpenChange}
-      modal={!isDesktop}
+  const closeAlerts = () => onRightSideBarOpenChange(false);
+  const closeSettings = () => onLeftSideBarOpenChange(false);
+  const handleEscape = (event: KeyboardEvent) =>
+    dismissFullscreenStageOnEscape(event, mainRef.current);
+  const community = props.navbarMenuItems.map((link) => (
+    <Link
+      key={link.href}
+      aria-label={link.name}
+      href={link.href}
+      onClick={closeSettings}
     >
-      <SheetTrigger
-        className="sector-tool sector-sidebar-toggle"
-        hidden={leftSideBarOpen}
-        aria-label="Open player menu"
-        title="Player menu"
-        data-sector-travel-link
-      >
-        <PanelLeftOpen aria-hidden="true" />
-        <span className="sector-menu-label">Player</span>
-      </SheetTrigger>
-      <SheetContent
-        side="left"
-        className="sector-drawer"
-        showCloseButton={false}
-        data-sector-sidebar="player"
-        data-reading-surface
-        onInteractOutside={(event) => {
-          if (isDesktop) event.preventDefault();
-          else keepSheetOpenForClerk(event);
-        }}
-      >
-        <SheetHeader className="sector-drawer-header flex-row items-center space-y-0 text-left">
-          <SheetClose className="sector-drawer-close" aria-label="Close player menu">
-            <PanelLeftClose aria-hidden="true" />
-          </SheetClose>
-          <SheetTitle>Player menu</SheetTitle>
-        </SheetHeader>
-        <MobileSidebarStack
-          isCombat={isCombatPage}
-          leftSideBar={leftSideBar}
-          mainMenu={leftSideBarMainMenu}
-        />
-        <Footer compact />
-      </SheetContent>
-    </Sheet>
-  );
-  const gameMenu = (
-    <Sheet
-      open={rightSideBarOpen}
-      onOpenChange={onRightSideBarOpenChange}
-      modal={!isDesktop && !isGuidedTutorial}
-    >
-      <SheetTrigger
-        className="sector-tool sector-sidebar-toggle relative"
-        hidden={rightSideBarOpen}
-        aria-label={
-          gameMenuNotificationCount > 0
-            ? `Open game menu (${gameMenuNotificationCount} ${gameMenuNotificationCount === 1 ? "notification" : "notifications"})`
-            : "Open game menu"
-        }
-        title="Game menu"
-        id="tutorial-gameBtn"
-      >
-        <PanelRightOpen aria-hidden="true" />
-        <span className="sector-menu-label">Game</span>
-        {gameMenuNotificationCount > 0 && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] leading-none font-bold text-white shadow-md shadow-black/40"
-          >
-            {gameMenuNotificationCount > 99 ? "99+" : gameMenuNotificationCount}
-          </span>
-        )}
-      </SheetTrigger>
-      <SheetContent
-        className="sector-drawer"
-        showCloseButton={false}
-        data-sector-sidebar="game"
-        data-reading-surface
-        onInteractOutside={(event) => {
-          if (isDesktop || isGuidedTutorial || isClerkElement(event.target))
-            event.preventDefault();
-        }}
-      >
-        <SheetHeader className="sector-drawer-header flex-row-reverse items-center space-y-0 text-right">
-          <SheetClose className="sector-drawer-close" aria-label="Close game menu">
-            <PanelRightClose aria-hidden="true" />
-          </SheetClose>
-          <SheetTitle>Game menu</SheetTitle>
-        </SheetHeader>
-        <Suspense fallback={<Loader explanation="Loading game menu" />}>
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: Sheet owns keyboard interaction. */}
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: delegated navigation dismissal. */}
-          <div ref={rightSideBarRef} onClick={handleRightSidebarClick}>
-            {rightSideBar}
-          </div>
-        </Suspense>
-      </SheetContent>
-    </Sheet>
-  );
+      {link.icon}
+      <span>{link.name}</span>
+      {!!link.notificationCount && (
+        <b className="world-count">{link.notificationCount}</b>
+      )}
+    </Link>
+  ));
+  const alertsLabel = gameMenuNotificationCount
+    ? `Notifications (${gameMenuNotificationCount})`
+    : "Notifications";
 
-  return (
+  const frame = (
     <TravelNavigationContext value={travelNavigation}>
-      <div
-        data-world-page
-        className="sector-game sector-game-map"
-        data-player-menu-open={leftSideBarOpen || undefined}
-        data-game-menu-open={rightSideBarOpen || undefined}
-      >
+      <div className="sector-game sector-game-map">
         <a href="#game-content" className="theme-skip-link">
           Skip to game content
         </a>
-        <header className="sector-header">
-          <div className="sector-header-menu" hidden={leftSideBarOpen}>
-            {playerMenu}
-          </div>
-          {userData && <SectorPlayerStatus hasLocation={!!location} />}
-          <div className="sector-header-menu" hidden={rightSideBarOpen}>
-            {gameMenu}
+        <header
+          className="sector-header"
+          data-guided-tutorial={isGuidedTutorial || undefined}
+        >
+          {userData && (
+            <SectorPlayerStatus
+              hasLocation={!!location}
+              isPlayerMenuOpen={leftSideBarOpen}
+              onClosePlayerMenu={() => onLeftSideBarOpenChange(false)}
+            />
+          )}
+          <div className="world-actions world-glass" data-map-hud data-spotlight-panel>
+            {community}
+            {userData && (
+              <button
+                type="button"
+                className="sector-tool"
+                aria-label="Switch to Management Centric"
+                title="Switch to Management Centric"
+                onClick={() => selectLayout("default")}
+              >
+                <PanelsTopLeft aria-hidden="true" />
+                <span>Manage</span>
+              </button>
+            )}
+            <Popover
+              open={rightSideBarOpen}
+              onOpenChange={(open) => {
+                if (open && leftSideBarOpen) closeSettings();
+                onRightSideBarOpenChange(open);
+              }}
+            >
+              <PopoverTrigger
+                className="sector-tool"
+                aria-label={alertsLabel}
+                title="Notifications and search (M)"
+                id="tutorial-gameBtn"
+              >
+                <Bell aria-hidden />
+                <span>Alerts</span>
+                {gameMenuNotificationCount > 0 && (
+                  <b aria-hidden className="world-count">
+                    {gameMenuNotificationCount > 99 ? "99+" : gameMenuNotificationCount}
+                  </b>
+                )}
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                sideOffset={10}
+                collisionPadding={8}
+                className="sector-drawer world-glass"
+                aria-label="Notifications"
+                onOpenAutoFocus={(event) => {
+                  // Keyboard search opens directly into the field without raising a phone keyboard on a bell tap.
+                  if (
+                    !isGuidedTutorial &&
+                    window.matchMedia?.("(pointer: fine)").matches
+                  ) {
+                    event.preventDefault();
+                    rightSideBarRef.current?.querySelector("input")?.focus();
+                  }
+                }}
+                data-sector-sidebar="game"
+                data-reading-surface
+                onEscapeKeyDown={handleEscape}
+              >
+                <PopupHeading title="Notifications" />
+                <Suspense fallback={<Loader explanation="Loading notifications" />}>
+                  <div ref={rightSideBarRef}>
+                    <SectorMenu
+                      links={[...(props.systems ?? []), ...props.navbarMenuItems]}
+                      notifications={props.shownNotifications}
+                      onSelect={closeAlerts}
+                    >
+                      {rightSideBar}
+                    </SectorMenu>
+                  </div>
+                </Suspense>
+              </PopoverContent>
+            </Popover>
+            <Popover
+              open={leftSideBarOpen}
+              onOpenChange={(open) => {
+                if (open && rightSideBarOpen) closeAlerts();
+                onLeftSideBarOpenChange(open);
+              }}
+            >
+              <PopoverTrigger
+                className="sector-tool sector-settings"
+                aria-label="Settings and account"
+                title="Settings and account"
+                data-sector-travel-link
+              >
+                <Settings aria-hidden />
+                <span>Settings</span>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                sideOffset={10}
+                collisionPadding={8}
+                className="sector-drawer world-glass"
+                aria-label="Settings and account"
+                data-sector-sidebar="player"
+                data-reading-surface
+                onEscapeKeyDown={handleEscape}
+                onInteractOutside={keepSheetOpenForClerk}
+              >
+                <PopupHeading title="Settings" />
+                <div className="world-community">{community}</div>
+                {signedInIcons}
+                {leftSideBar}
+              </PopoverContent>
+            </Popover>
           </div>
         </header>
-        <QueueNotice className="flex-none rounded-none border-x-0 border-t-0" />
+        <QueueNotice className="sector-queue flex-none rounded-none border-x-0" />
 
-        <main id="game-content" tabIndex={-1} className="sector-map-main">
-          <SectorTravelHost isGuidedTutorial={isGuidedTutorial}>
+        <main ref={mainRef} id="game-content" tabIndex={-1} className="sector-map-main">
+          <SectorTravelHost isGuidedTutorial={isGuidedTutorial} storyPage={storyPage}>
             {children}
           </SectorTravelHost>
         </main>
         <div
+          data-battle-focus-layer
           className={cn(
             "sector-chat-launcher",
             CHAT_BUTTON_LAYER,
@@ -206,28 +232,53 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
             <span className="sr-only">Chat</span>
           </LowerRightHelpBtn>
         </div>
-        {userData && (
-          <MobileGameNav
-            status={isDesktop ? undefined : userData.status}
-            mobileNavConfig={mobileNavConfig}
-            location={location}
-            yellowButtonClassName={variantClasses.yellowButton}
-            mobileNavbarButtonClassName={variantClasses.mobileNavbarButton}
-            className="sector-mobile-nav"
-            centerControl={location ? undefined : <TravelCompass />}
-            travelControls={{
-              menuAtEnd: travelNavigation.menuAtEnd,
-              menu: <div ref={setControlsTarget} className="sector-nav-map-controls" />,
-              view: <div ref={setViewTarget} className="sector-nav-view" />,
-            }}
-          />
-        )}
+        {userData && <SectorDock {...props} />}
       </div>
     </TravelNavigationContext>
   );
+  return userData ? (
+    <WorldShortcutsProvider
+      key={userData.userId}
+      userId={userData.userId}
+      config={props.mobileNavConfig}
+    >
+      {frame}
+    </WorldShortcutsProvider>
+  ) : (
+    frame
+  );
 }
 
-/** Load the sector frame only for an explicit layout selection. */
-export const SectorGame = (props: GameFrameProps) => (
-  <GameLayout renderer={SectorGameLayout} {...props} />
-);
+function PopupHeading({ title }: { title: string }) {
+  return (
+    <div className="sector-drawer-header">
+      <h2>{title}</h2>
+      <PopoverClose
+        className="sector-drawer-close"
+        aria-label={`Close ${title.toLowerCase()}`}
+      >
+        <X aria-hidden />
+      </PopoverClose>
+    </div>
+  );
+}
+
+// Keep the shell out of sector query notifications until its village button changes.
+const WorldFrame = memo(SectorGameLayout);
+function SectorLocation(props: GameLayoutRenderProps) {
+  const location = useGameLocation("village");
+  return <WorldFrame {...props} location={location} />;
+}
+
+/** Only mount the travel host and route after the signed-in character is available. */
+export const SectorGame = ({
+  isLoadingWorld,
+  ...props
+}: GameFrameProps & { isLoadingWorld?: boolean }) =>
+  isLoadingWorld ? (
+    <main className="sector-game grid place-items-center">
+      <WorldLoader />
+    </main>
+  ) : (
+    <GameLayout renderer={SectorLocation} {...props} />
+  );

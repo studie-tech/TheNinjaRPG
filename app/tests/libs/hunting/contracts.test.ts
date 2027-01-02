@@ -4,6 +4,7 @@ import { isBotIdProtectedProcedure } from "@/libs/botid";
 import {
   finishesHuntingContract,
   huntingAllowance,
+  huntingAllowanceLabel,
   huntingEligibility,
   huntingRefetchInterval,
   huntingVictoryReceipt,
@@ -79,6 +80,11 @@ describe("Hunting contract rules", () => {
     expect(
       huntingAllowance(c, { used: 3, cooldownUntil: new Date(1000) }, 1000),
     ).toEqual({ used: 0, cooling: false, remaining: 3 });
+  });
+  it("names the quarry rank and remaining hunts before combat", () => {
+    expect(huntingAllowanceLabel("S RANK", 10)).toBe("S rank · 10 hunts left");
+    expect(huntingAllowanceLabel("C RANK", 1)).toBe("C rank · 1 hunt left");
+    expect(huntingAllowanceLabel("NONE", 0)).toBe("Unranked · 0 hunts left");
   });
   it("guarantees materials, rolls independent bonuses and starts cooldown on the final victory", () => {
     const state = { ...huntingBattleState(), used: 2 };

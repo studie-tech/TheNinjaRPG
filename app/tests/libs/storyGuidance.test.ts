@@ -7,6 +7,7 @@ import {
 import { calcLevelRequirements } from "@/libs/profile";
 import {
   getChapterReward,
+  getChapterTeaser,
   getChapterUnlocks,
   getDockAttentionKey,
   getLevelLockedChapter,
@@ -71,13 +72,13 @@ describe("getStoryDockItem", () => {
     expect(getStoryDockItem(genin({ rank: "CHUNIN" }))).toBeNull();
   });
 
-  it("offers a waiting level-up when the next chapter needs a higher level", () => {
+  it("shows chapter progress without a manual level-up when the next chapter needs a higher level", () => {
     const user = genin({
       level: 6,
       experience: calcLevelRequirements(6),
       completedQuests: done(chapter(8).questId),
     });
-    expect(getStoryDockItem(user)).toEqual({ kind: "levelUp", level: 7 });
+    expect(getStoryDockItem(user)).toMatchObject({ kind: "nextChapter" });
   });
 
   it("points at unassigned experience that would cover the next level", () => {
@@ -135,11 +136,12 @@ describe("getStoryDockItem", () => {
     });
     const assigned = calcLevelRequirements(4) + 17_500;
     for (const level of [5, 6])
-      expect(getStoryDockItem(graduate({ level, experience: assigned }))).toEqual({
-        kind: "levelUp",
-        level: level + 1,
-        chapter: chapter(8),
-      });
+      expect(getStoryDockItem(graduate({ level, experience: assigned }))).toMatchObject(
+        {
+          kind: "chapterActive",
+          chapter: chapter(8),
+        },
+      );
     // The next chapter's level is reached: the rest is the player's to spend when they like.
     expect(
       getStoryDockItem(graduate({ level: 7, experience: assigned + 5_000 })),
@@ -271,6 +273,7 @@ describe("getStoryDockItem", () => {
     expect(getStoryDockItem(atPyramid, [BLACKSTEEL_DEBRIEF_QUEST_ID])).toMatchObject({
       kind: "chapterReady",
       questId: BLACKSTEEL_DEBRIEF_QUEST_ID,
+      followUpTitle: "Debrief",
     });
     // A chapter under way stays on the dock whatever the Academy lists.
     const active = genin({
@@ -278,7 +281,10 @@ describe("getStoryDockItem", () => {
       completedQuests: done(...before, chapter(16).questId),
       userQuests: [{ questId: BLACKSTEEL_DEBRIEF_QUEST_ID, completed: 0 }],
     });
-    expect(getStoryDockItem(active, [])?.kind).toBe("chapterActive");
+    expect(getStoryDockItem(active, [])).toMatchObject({
+      kind: "chapterActive",
+      followUpTitle: "Debrief",
+    });
     expect(getStoryDockItem(active, null)?.kind).toBe("chapterActive");
   });
 
@@ -364,6 +370,37 @@ describe("hasLeadsToShow", () => {
 });
 
 describe("payoff helpers", () => {
+  const teaser = (user: StoryUser, chapterNumber = 17) =>
+    getChapterTeaser(chapterNumber, user.level, getStoryProgress(user));
+
+  it("only sends eligible Genin to the Chunin Exams from the chapter card and dock", () => {
+    expect(teaser(genin({ level: 26 }))).toContain("at level 27");
+    for (const level of [27, 30]) {
+      const user = genin({ level });
+      expect(teaser(user)).toContain("ready now at the Academy");
+      expect(getStoryDockItem(user)?.kind).toBe("exam");
+    }
+    for (const user of [
+      genin({ level: 31 }),
+      genin({ level: 29, rank: "CHUNIN" }),
+      genin({ level: 50, rank: "JONIN" }),
+      genin({ level: 28, completedQuests: done(CHUNIN_EXAM_QUEST_ID) }),
+    ]) {
+      expect(teaser(user, 16)).toBeNull();
+      expect(teaser(user)).toBeNull();
+      expect(getStoryDockItem(user)?.kind).not.toBe("exam");
+    }
+  });
+
+  it("points back to an active exam and preserves earlier chapter handoffs", () => {
+    const user = genin({
+      level: 27,
+      userQuests: [{ questId: CHUNIN_EXAM_QUEST_ID, completed: 0 }],
+    });
+    expect(teaser(user)).toContain("logbook");
+    expect(teaser(user, 15)).toContain("Chapter 16, Deployment");
+  });
+
   it("rounds chapter rewards to whole numbers", () => {
     expect(getChapterReward({ reward_exp: 39.99, reward_money: 8000 })).toEqual([
       "+40 XP",
@@ -392,12 +429,9 @@ describe("getDockAttentionKey", () => {
   });
 
   it("opens the dock once for the levels that come before the chapter under way", () => {
-    const keys = [
-      { kind: "assignXp" as const, experience: 17_500, chapter: chapter(8) },
-      { kind: "levelUp" as const, level: 6, chapter: chapter(8) },
-      { kind: "levelUp" as const, level: 7, chapter: chapter(8) },
-    ].map(getDockAttentionKey);
-    expect(keys).toEqual(["chapter-8-level", "chapter-8-level", "chapter-8-level"]);
+    expect(
+      getDockAttentionKey({ kind: "assignXp", experience: 17500, chapter: chapter(8) }),
+    ).toBe("chapter-8-level");
     expect(
       getDockAttentionKey({
         kind: "chapterActive",
@@ -410,7 +444,7 @@ describe("getDockAttentionKey", () => {
 
   it("opens the dock for the Chunin Exams and for no other level or daily goal", () => {
     expect(getDockAttentionKey({ kind: "exam" })).toBe("exam");
-    expect(getDockAttentionKey({ kind: "levelUp", level: 12 })).toBeUndefined();
+    expect(getDockAttentionKey({ kind: "assignXp", experience: 500 })).toBeUndefined();
     expect(getDockAttentionKey({ kind: "daily", sources: [] })).toBeUndefined();
     expect(getDockAttentionKey(null)).toBeUndefined();
   });

@@ -4,28 +4,37 @@ import { Maximize, Music2, Volume2, VolumeX, ZoomIn, ZoomOut } from "lucide-reac
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { TRAVEL_SFX_URL } from "@/drizzle/constants";
 import type { BattleAction } from "@/drizzle/schema";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLightLayout } from "@/hooks/light-layout";
+import { useBattleCameraKeys } from "@/hooks/useBattleCameraKeys";
+import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { type GameSettingsUser, useGameSettings } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
 import { replayActionDetails, replayFieldBattle } from "@/libs/combat/replayView";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
-import {
-  type CombatCameraView,
-  type CombatSceneSnapshot,
-  createCombatScene,
+import type {
+  CombatCameraView,
+  CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
+import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
+import { completedReplayFighters } from "@/libs/rendering/world3d/fittedFighters";
 import { cn } from "@/libs/shadui";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 
 /** Read-only combat playback with camera gestures, without combat drivers or tutorial effects. */
 export default function BattleReplayField({
   battle,
+  dockInset,
+  completedFrames,
+  recordedPrevious,
+  entries,
+  isActive = true,
   animate,
   seek,
   actorId,
@@ -36,6 +45,11 @@ export default function BattleReplayField({
   userData,
 }: {
   battle: ReturnedBattle;
+  dockInset?: number;
+  completedFrames?: readonly ReturnedBattle[];
+  recordedPrevious?: CombatSceneSnapshot["recordedPrevious"];
+  entries?: readonly Pick<BattleAction, "replay">[];
+  isActive?: boolean;
   animate: boolean;
   seek: number;
   actorId?: string;
@@ -53,15 +67,26 @@ export default function BattleReplayField({
     useGameSettings(userData);
   const sound = useRef(sfxOn);
   const fieldBattle = useMemo(() => replayFieldBattle(battle), [battle]);
+  // The last page may arrive mid-strike. Make the full history available
+  // for scrubbing without replacing the grip currently on screen.
+  const completedFighters = useMemo(
+    () =>
+      completedFrames ? completedReplayFighters(completedFrames, entries) : undefined,
+    [completedFrames, entries],
+  );
+  const [fittedFighters] = useState(completedFighters ?? ("live" as const));
   const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
-  const audioControls = useRef<HTMLFieldSetElement>(null);
-  const audioInset = useRef(0);
+  const expanded = dockInset !== undefined;
+  const { controlRef, inset: audioInset } = useBattlefieldInset("top");
+  const { controlRef: cameraRef, inset: cameraInset } = useBattlefieldInset("bottom");
+  // In window view the shared dock measurement includes camera, sound and resource rows.
+  const topInset = expanded ? 56 : audioInset;
+  const bottomInset = dockInset ?? cameraInset;
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
   const invalidatePending = useRef<(() => void) | null>(null);
-  const loadCatalog = useCharacterCatalogLoader({ preload: true });
   const ids = assetIds;
   const assets = api.misc.getAllGameAssetNames.useQuery(
     { ids },
@@ -75,14 +100,15 @@ export default function BattleReplayField({
   });
   // The target stored in the actor's public cue uses the combat board's own coordinates.
   const actor = battle.usersState.find((user) => user.userId === actorId);
-  const cue = actor?.spriteAction;
+  const visibleActor = actor && !actor.hidden ? actor : undefined;
+  const cue = visibleActor?.spriteAction;
   const target =
     cue && getBattleGrid(1, battle).getHex({ col: cue.longitude, row: cue.latitude });
   useEffect(() => {
     const urls = loadedAssets
       ?.filter((asset) => asset.type === "SFX")
       .map((asset) => asset.url);
-    if (urls?.length) void preloadAudioBuffers(urls);
+    void preloadAudioBuffers([TRAVEL_SFX_URL, ...(urls ?? [])]);
   }, [loadedAssets]);
   useLayoutEffect(() => {
     presented.current = onPresent;
@@ -98,7 +124,16 @@ export default function BattleReplayField({
       };
     snapshot.current = {
       battle: fieldBattle,
+      presentationTopInset: topInset,
+      presentationBottomInset: bottomInset || undefined,
       recordedVersion: actionEntry?.battleVersion,
+      recordedPrevious,
+      completedFighters,
+      replayActorId: visibleActor?.userId,
+      recordedHits:
+        visibleActor && actionEntry?.replay?.kind === "step"
+          ? actionEntry.replay.hits
+          : undefined,
       userId: "",
       actions: [],
       timeDiff: 0,
@@ -124,22 +159,23 @@ export default function BattleReplayField({
           : undefined,
     };
   });
+  const sources = useCharacterModelSources();
   const scene = useGameScene(
     "combat",
     mount,
     async (element, signal, onError) =>
-      createCombatScene({
+      createWorldCombatScene({
+        sources,
+        fittedFighters,
         mount: element,
         signal,
         onError,
-        characterCatalog: await loadCatalog(),
         getSnapshot: () => {
           if (!snapshot.current) throw new Error("Replay snapshot unavailable");
           return {
             ...snapshot.current,
             sound: sound.current,
             volume: savedSfxVolume(),
-            presentationTopInset: audioInset.current,
           };
         },
         onInvalidateReady: (invalidate) => {
@@ -150,30 +186,17 @@ export default function BattleReplayField({
         onPresent: ({ logVersion }) => presented.current(logVersion),
         onTap: () => {},
         onHover: () => {},
-        onZoom: () => {},
         onCameraChange: setCamera,
-        play: (url, volume) => {
-          void playPreloadedAudio(url, volume);
-        },
-        initialZoom: 1,
+        play: playPreloadedAudio,
+        initialZoom: null,
+        fillViewport: true,
         lightLayout,
         interactive: true,
         showInitialAppearance: false,
       }),
     `${battle.id}:${lightLayout}`,
   );
-  useLayoutEffect(() => {
-    const element = audioControls.current;
-    if (!scene.isReady || !element) return;
-    const update = () => {
-      audioInset.current = element.offsetTop * 2 + element.offsetHeight;
-      scene.scene.current?.refresh();
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [scene.isReady]);
+  useBattleCameraKeys(scene.scene, isActive && scene.isReady);
   useLayoutEffect(() => {
     if (scene.isReady) presented.current();
   }, [scene.isReady]);
@@ -189,6 +212,8 @@ export default function BattleReplayField({
   }, [
     battle,
     animate,
+    topInset,
+    bottomInset,
     loadedAssets,
     assets.isError,
     scene.isReady,
@@ -196,14 +221,24 @@ export default function BattleReplayField({
     config.showHexOutlines,
   ]);
   return (
-    <div className="relative w-full overflow-hidden rounded-md border">
-      <div ref={mount} />
+    <div
+      className={
+        expanded
+          ? "contents"
+          : "relative h-full w-full overflow-hidden rounded-md border"
+      }
+    >
+      <div ref={mount} className="absolute inset-0" />
       {scene.isReady && (
         <fieldset
-          ref={audioControls}
+          ref={expanded ? undefined : controlRef}
           aria-label="Battlefield audio"
           data-map-hud
-          className="absolute top-2 right-2 z-10 flex gap-1"
+          className={
+            expanded
+              ? "replay-audio world-glass z-10 flex"
+              : "absolute top-2 right-2 z-10 flex gap-1"
+          }
         >
           <Button
             type="button"
@@ -257,73 +292,98 @@ export default function BattleReplayField({
         />
       )}
       {scene.isReady && (
-        <fieldset
-          aria-label="Battlefield camera"
-          title="Scroll or pinch to zoom. Drag to pan."
-          className={cn(
-            "bg-background/95 absolute right-2 z-10 flex items-center overflow-hidden rounded-md border shadow-sm",
-            config.resourceBarsVisibility === "on"
-              ? "bottom-10"
-              : config.resourceBarsVisibility === "mobile-only"
-                ? "bottom-10 md:bottom-2"
-                : "bottom-2",
-          )}
+        // Include the responsive clearance above the gauges in the observed height.
+        <div
+          ref={expanded ? undefined : cameraRef}
+          className={
+            expanded
+              ? "replay-camera z-10 flex"
+              : "pointer-events-none absolute right-2 bottom-2 z-10 flex"
+          }
         >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-none focus-visible:ring-inset"
-            aria-label="Zoom out"
-            title="Zoom out"
-            disabled={!camera || camera.zoom <= camera.minimumZoom}
-            onClick={() => scene.scene.current?.zoomBy(1 / 1.25)}
+          <fieldset
+            data-map-hud
+            aria-label="Battlefield camera"
+            title="Drag or use Q/E to rotate. Right-drag to pan. Scroll or pinch to zoom."
+            className={cn(
+              "pointer-events-auto flex items-center overflow-hidden",
+              expanded ? "world-glass" : "bg-background/95 rounded-md border shadow-sm",
+              !expanded && config.resourceBarsVisibility !== "off" && "mb-8",
+              !expanded && config.resourceBarsVisibility === "mobile-only" && "md:mb-0",
+            )}
           >
-            <ZoomOut aria-hidden className="size-5" />
-          </Button>
-          <output
-            aria-label="Battlefield zoom"
-            className="min-w-12 text-center text-xs tabular-nums"
-          >
-            {Math.round(camera ? (camera.zoom / camera.minimumZoom) * 100 : 100)}%
-          </output>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-none focus-visible:ring-inset"
-            aria-label="Zoom in"
-            title="Zoom in"
-            disabled={!camera || camera.zoom >= camera.maximumZoom}
-            onClick={() => scene.scene.current?.zoomBy(1.25)}
-          >
-            <ZoomIn aria-hidden className="size-5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-none border-l focus-visible:ring-inset"
-            aria-label="Fit battlefield"
-            title="Fit battlefield"
-            onClick={() => scene.scene.current?.resetCamera()}
-          >
-            <Maximize aria-hidden className="size-5" />
-          </Button>
-        </fieldset>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-none focus-visible:ring-inset"
+              aria-label="Zoom out"
+              title="Zoom out"
+              disabled={!camera || camera.zoom <= camera.minimumZoom}
+              onClick={() => scene.scene.current?.zoomBy(1 / 1.25)}
+            >
+              <ZoomOut aria-hidden className="size-5" />
+            </Button>
+            <output
+              aria-label="Battlefield zoom"
+              className="min-w-12 text-center text-xs tabular-nums"
+            >
+              {Math.round(camera ? camera.zoom * 100 : 100)}%
+            </output>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-none focus-visible:ring-inset"
+              aria-label="Zoom in"
+              title="Zoom in"
+              disabled={!camera || camera.zoom >= camera.maximumZoom}
+              onClick={() => scene.scene.current?.zoomBy(1.25)}
+            >
+              <ZoomIn aria-hidden className="size-5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-none border-l focus-visible:ring-inset"
+              aria-label="Fit battlefield"
+              title="Recenter on fighters"
+              onClick={() => scene.scene.current?.resetCamera()}
+            >
+              <Maximize aria-hidden className="size-5" />
+            </Button>
+          </fieldset>
+        </div>
       )}
       {assets.isError ? (
-        <div role="alert" className="p-3">
+        <div
+          role="alert"
+          className={cn(
+            "bg-background/95 relative p-3",
+            expanded && "absolute inset-x-0 top-1/3 z-20",
+          )}
+        >
           Could not load replay artwork.{" "}
           <Button onClick={() => void assets.refetch()}>Retry</Button>
         </div>
       ) : scene.error ? (
-        <p role="alert" className="p-3">
+        <p
+          role="alert"
+          className={cn(
+            "bg-background/95 relative p-3",
+            expanded && "absolute inset-x-0 top-1/3 z-20",
+          )}
+        >
           The battlefield could not be displayed. The recorded HP, effects and action
-          text remain available below.
+          text remain available.
         </p>
       ) : (
-        !scene.isReady && <Loader explanation="Loading Battlefield" />
+        !scene.isReady && (
+          <div className="absolute inset-0 grid place-items-center">
+            <Loader explanation="Loading Battlefield" />
+          </div>
+        )
       )}
     </div>
   );

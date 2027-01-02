@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import * as nextServer from "next/server";
 import superjson from "superjson";
 import { captureCombatCacheSnapshot } from "@/deltas/combat";
-import { BALANCE_MIN_ROUNDS } from "@/drizzle/constants";
+import { BALANCE_MIN_ROUNDS, REGEN_SECONDS } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
@@ -13,6 +13,8 @@ import {
   item,
   jutsu,
   logBattleLengths,
+  quest,
+  raidParticipation,
   userData,
   userItem,
   userItemImbuement,
@@ -35,6 +37,7 @@ import { alignBattle } from "@/libs/combat/turn";
 import type { CompleteBattle } from "@/libs/combat/types";
 import { getPreparedHealingStacks } from "@/libs/itemHealing";
 import { Pusher, type PusherClient } from "@/libs/pusher";
+import * as stealth from "@/libs/stealth";
 import { fetchBattle, updateUserDataForFinishBattle } from "@/queries/combat";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import type { UserWithRelations } from "@/server/api/routers/profile";
@@ -56,6 +59,7 @@ import {
   insertDefaultAiProfile,
   insertItems,
   insertJutsus,
+  insertQuests,
   insertUserItems,
   insertUsers,
 } from "../../setup/factories";
@@ -643,6 +647,157 @@ describeWithDatabase("CAS combat settlement", () => {
     },
   );
 
+  const prepareTemporaryPools = async () => {
+    await insertDefaultAiProfile();
+    await insertUsers([
+      {
+        userId: "hero",
+        username: "Hero",
+        sector: 100,
+        status: "AWAKE",
+        rank: "JONIN",
+        level: 50,
+        curHealth: 33,
+        curStamina: 70,
+        curChakra: 100,
+        regeneration: 5,
+        regenAt: new Date(Date.now() - (2 * REGEN_SECONDS + 5) * 1000),
+      },
+      { userId: "foe", username: "Foe", isAi: true },
+    ]);
+    return {
+      client: await getTestDatabase(),
+      userIds: ["hero"],
+      targetIds: ["foe"],
+      sector: 100,
+      forceKeepPools: true,
+      givePools: 80,
+    };
+  };
+
+  it.each(["QUEST", "OVERWORLD", "RANDOM_ENCOUNTER"] as const)(
+    "preserves recovery earned before temporary pools in %s",
+    async (battleType) => {
+      const info = await prepareTemporaryPools();
+      const admitted = await initiateBattle(info, battleType);
+      expect(admitted.success).toBe(true);
+      const snapshot = (await fetchBattle(info.client, admitted.battleId!))!;
+      const actor = snapshot.usersState.find((u) => u.userId === "hero")!;
+      expect(actor.curHealth).toBe(80);
+      snapshot.usersState.find((u) => u.isAi)!.curHealth = 0;
+      const result = soloPveResult(snapshot, "hero");
+      await updateUser(info.client, pusher, snapshot, result, "hero");
+      const saved = await info.client.query.userData.findFirst({
+        where: eq(userData.userId, "hero"),
+      });
+      const profile = await fetchUpdatedUser({
+        client: info.client,
+        userId: "hero",
+        forceRegen: true,
+      });
+      // Two ticks of five before admission, capped at the player's real maximum.
+      const expected = {
+        curHealth: 43,
+        curStamina: 80,
+        curChakra: 100,
+        status: "AWAKE",
+        battleId: null,
+        pveFights: 1,
+      };
+      expect(saved).toMatchObject(expected);
+      expect(profile.user).toMatchObject(expected);
+    },
+  );
+
+  it("preserves a concurrent spend and payout when quest battle admission loses its claim", async () => {
+    const info = await prepareTemporaryPools();
+    const client = beforeStatements(
+      info.client,
+      userData,
+      [
+        () =>
+          info.client
+            .update(userData)
+            .set({ curChakra: 55, money: 456 })
+            .where(eq(userData.userId, "hero")),
+      ],
+      { when: (values) => values.status === "BATTLE" },
+    );
+    const admission = await initiateBattle({ ...info, client }, "QUEST");
+    expect(admission.success).toBe(false);
+    expect(
+      await info.client.query.userData.findFirst({
+        where: eq(userData.userId, "hero"),
+      }),
+    ).toMatchObject({
+      status: "AWAKE",
+      curChakra: 55,
+      money: 456,
+      pveFights: 0,
+      battleId: null,
+    });
+  });
+
+  it.each([
+    { outcome: "Won", keep: true },
+    { outcome: "Fled", keep: true },
+    { outcome: "Lost", keep: true },
+    { outcome: "Lost", keep: false },
+  ] as const)(
+    "applies quest pool policy to the saved character and profile after %s",
+    async ({ outcome, keep }) => {
+      const database = await getTestDatabase();
+      const snapshot = scenario(outcome === "Won");
+      snapshot.battleType = "QUEST";
+      snapshot.forceKeepPools = keep;
+      const enemy = snapshot.usersState[1]!;
+      enemy.isAi = true;
+      if (outcome !== "Won") enemy.curHealth = 100;
+      const player = snapshot.usersState[0]!;
+      player.fledBattle = outcome === "Fled";
+      player.curHealth = outcome === "Lost" ? 0 : 11;
+      player.curStamina = 19;
+      player.curChakra = 23;
+      const pools = { curHealth: 79, curStamina: 42, curChakra: 58 };
+      await database
+        .update(userData)
+        .set(pools)
+        .where(eq(userData.userId, player.userId));
+      const readPlayer = () =>
+        database.query.userData.findFirst({
+          where: eq(userData.userId, player.userId),
+        });
+      const original = (await readPlayer())!;
+      snapshot.extraState.profileCacheSnapshots = {
+        winner: captureCombatCacheSnapshot({ ...original, items: [] }),
+      };
+      snapshot.extraState.energyCapacity = { winner: 100 };
+      snapshot.extraState.energyRegeneration = { winner: 0 };
+      const result = soloPveResult(snapshot, player.userId);
+      expect(result.outcome).toBe(outcome);
+      const { statements } = await recordQueries(() =>
+        updateUser(database, pusher, snapshot, result, player.userId),
+      );
+      expect(statements.some((s) => /^select\b/i.test(s))).toBe(false);
+      expect(await readPlayer()).toMatchObject({
+        ...(keep ? pools : { curHealth: 0, curStamina: 19, curChakra: 23 }),
+        status: keep ? "AWAKE" : "HOSPITALIZED",
+        battleId: null,
+      });
+      if (keep)
+        expect(trigger).toHaveBeenCalledWith(
+          player.sector.toString(),
+          "event",
+          expect.not.objectContaining({ curHealth: expect.any(Number) }),
+        );
+      if (outcome !== "Lost") {
+        expect(result.profileUpdate?.userPatch.status).toBe("AWAKE");
+        for (const field of Object.keys(pools))
+          expect(result.profileUpdate?.userPatch).not.toHaveProperty(field);
+      }
+    },
+  );
+
   it("returns confirmed compact PvE progression only for the player whose battle guard commits", async () => {
     const database = await getTestDatabase();
     const snapshot = scenario(true);
@@ -928,11 +1083,18 @@ describeWithDatabase("CAS combat settlement", () => {
       const db = await getTestDatabase();
       await db
         .update(userData)
-        .set({ regenAt: new Date(Date.now() - 120_000), regeneration: 3 })
+        .set({ regenAt: sql`NOW(3) - INTERVAL 120 SECOND`, regeneration: 3 })
         .where(eq(userData.userId, "loser"));
-      const snapshot = scenario(true);
+      await resetTables(raidParticipation, quest);
+      await insertQuests([
+        { id: "raid", questType: "raid", raidBossCurrentHealth: 1000 },
+      ]);
+      const snapshot = scenario(false);
       snapshot.battleType = "RAID";
       snapshot.rewardScaling = 0;
+      snapshot.extraState.raidQuestId = "raid";
+      snapshot.extraState.raidInitialBossHp = 1000;
+      snapshot.usersState[0]!.damageDealt = 600;
       if (wipe) snapshot.usersState[0]!.curHealth = 0;
       const definitions = await insertJutsus([
         { id: "used" },
@@ -1020,6 +1182,11 @@ describeWithDatabase("CAS combat settlement", () => {
         (await db.query.userData.findFirst({ where: eq(userData.userId, "loser") }))
           ?.curEnergy,
       ).toBe(after.curEnergy);
+      // The deleted battle cannot be polled by the other player for their share.
+      expect(await db.query.raidParticipation.findMany()).toMatchObject([
+        { userId: "loser", questId: "raid", damageDealt: 300, battleCount: 1 },
+      ]);
+      expect((await db.query.quest.findFirst())?.raidBossCurrentHealth).toBe(700);
       expect(await db.query.userJutsu.findMany()).toEqual(awards);
     },
   );
@@ -1119,7 +1286,7 @@ describeWithDatabase("CAS combat settlement", () => {
       .update(userData)
       .set({
         regeneration: 3,
-        regenAt: new Date(Date.now() - 120_000),
+        regenAt: sql`NOW(3) - INTERVAL 120 SECOND`,
         curHealth: 5,
         curChakra: 6,
         curStamina: 7,
@@ -1311,6 +1478,52 @@ describeWithDatabase("CAS combat settlement", () => {
       expect(await storedBattle(database)).toBeUndefined();
     },
   );
+
+  it("publishes the committed stealth state on admission and settlement", async () => {
+    const database = await getTestDatabase();
+    await database.update(userData).set({
+      status: "AWAKE",
+      battleId: null,
+      rank: "JONIN",
+      isOutlaw: true,
+      stealthActive: true,
+      stealthActivatedAt: new Date(),
+    });
+    await insertDefaultAiProfile();
+    vi.spyOn(stealth, "rollStealthKeep").mockReturnValue(true);
+    const events = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    const started = await initiateBattle(
+      { client: database, userIds: ["winner"], targetIds: ["loser"] },
+      "COMBAT",
+    );
+    expect(started.success, started.message).toBe(true);
+    for (const {
+      userId,
+      sector,
+      stealthActive,
+    } of await database.query.userData.findMany()) {
+      expect(stealthActive).toBe(userId === "winner");
+      expect(events).toHaveBeenCalledWith(
+        String(sector),
+        "event",
+        expect.objectContaining({ userId, status: "BATTLE", stealthActive }),
+      );
+    }
+    const snapshot = await storedBattle(database);
+    const defender = snapshot?.usersState.find((user) => user.userId === "loser");
+    if (!snapshot || !defender) throw new Error("Missing defender in stored battle");
+    defender.curHealth = 0;
+    await settle(snapshot);
+    expect(trigger).toHaveBeenCalledWith(
+      expect.any(String),
+      "event",
+      expect.objectContaining({
+        userId: "winner",
+        status: "AWAKE",
+        stealthActive: false,
+      }),
+    );
+  });
 
   it("preserves equipped PvE-only heals as private result references in open-world combat", async () => {
     const database = await getTestDatabase();

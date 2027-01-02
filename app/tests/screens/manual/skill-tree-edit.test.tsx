@@ -69,7 +69,7 @@ beforeEach(() => {
       getAllFolders: { useQuery: () => ({ data: [], isPending: false }) },
       getNameTags: { useQuery: () => ({ data: undefined }) },
       getAll: { useQuery: () => ({ data: { data: [] } }) },
-      getSceneAssets: { useQuery: () => ({ data: [] }) },
+      getByIds: { useQuery: () => ({ data: [] }) },
     },
     skillTree: {
       get: { useQuery: () => ({ data: skill, isPending: false, refetch }) },
@@ -114,7 +114,7 @@ it("updates passive advice and friendly-only warnings immediately when the draft
   const view = render(<SkillTreeEditScreen params={{ skillid: skill.id }} />);
   const target = view.getByRole("combobox", { name: "Target" });
   const openHelper = async () => {
-    fireEvent.click(view.getByRole("button", { name: "" }));
+    fireEvent.click(view.getByRole("button", { name: "SkillTree Helper" }));
     return within(await view.findByRole("dialog", { name: "SkillTree Helper" }));
   };
   const closeHelper = async () => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
@@ -6,16 +7,19 @@ import * as client from "@/app/_trpc/client";
 import { TUTORIAL_ITEM_ID, TUTORIAL_STEPS_FINGERPRINT } from "@/drizzle/constants";
 import type * as TutorialHooks from "@/hooks/tutorial";
 import { getFightPointer } from "@/hooks/tutorialFightNudge";
-import { getTutorialFightNudge } from "@/libs/tutorial";
+import { getTutorialFightNudge, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import * as LayoutContext from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
+import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import {
   makeBattleUser,
   makeBattleUserItem,
   makeCompleteBattle,
   makeWeapon,
 } from "../setup/combat";
+import { deferred } from "../setup/deferred";
 
 // An assistant suite replaces these modules with one synthetic step, and Bun keeps
 // module mocks across files. Query-suffixed imports load the real definitions again.
@@ -32,6 +36,7 @@ let pathname = "/profile";
 let status = "AWAKE";
 let place: Record<string, unknown> = {};
 let updateUser = vi.fn();
+let prepareProfile = vi.fn();
 let push = vi.fn();
 let replace = vi.fn();
 let mutationOptions: StepMutationOptions | undefined;
@@ -43,6 +48,7 @@ beforeEach(() => {
   status = "AWAKE";
   place = { sector: 301, villageName: "Horizon", villageSector: 301 };
   updateUser = vi.fn();
+  prepareProfile = vi.fn();
   push = vi.fn();
   replace = vi.fn();
   mutationOptions = undefined;
@@ -52,6 +58,7 @@ beforeEach(() => {
       ({
         data: { userId: "u1", tutorialOn: true, tutorialStep, status, ...place },
         updateUser,
+        prepareUserUpdate: prepareProfile,
         timeDiff: 0,
       }) as never,
   );
@@ -174,7 +181,7 @@ describe("useTutorialStep combat subscriptions", () => {
     );
     expect(result.current.currentStep?.title).toBe("Your call");
     expect(result.current.currentStep?.action).toBe(
-      "70 AP · Select Basic Attack, then tap your opponent.",
+      "1 tile away · Basic Attack is in reach.",
     );
     expect(result.current.currentStep?.elementIds).toEqual([]);
     expect(result.current.combatTarget).toBeUndefined();
@@ -326,7 +333,7 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.title).toBe(TUTORIAL_STEPS[tutorialStep]?.title);
     expect(result.current.currentStep?.description).toContain("<b>reward</b>");
     expect(result.current.currentStep?.action).toBe(
-      "Tap Continue to collect your reward.",
+      "Continue to your logbook to claim it.",
     );
     // The result screen's own claim comes first; Continue is the way while it is not there.
     expect(result.current.currentStep?.elementIds).toEqual([
@@ -344,6 +351,35 @@ describe("useTutorialStep after a fight", () => {
     expect(profile?.elementIds?.[0]).toBe("tutorial-objective-claim");
   });
 
+  it("keeps the first reward and its follow-up with Lemu on a world return", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    pathname = "/travel";
+    for (const [id, offers] of [
+      ["combat-claim-reward", "claim"],
+      ["combat-assign-notice", "continue"],
+    ]) {
+      tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const { result, unmount } = renderHook(() => useTutorialStep());
+      const step = result.current.currentStep;
+      expect(step?.mapScene).toMatchObject({ cast: ["lemu"], offers });
+      expect(step?.advanceOn).toEqual(TUTORIAL_STEPS[tutorialStep]?.advanceOn);
+      unmount();
+    }
+  });
+
+  it("points at Close after claiming a world battle reward", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    tutorialStep = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-assign-notice",
+    );
+    pathname = "/combat";
+    const { result } = renderHook(() => useTutorialStep());
+    expect(result.current.currentStep?.action).toBe(
+      "Tap Close to return to the world.",
+    );
+    expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+  });
+
   it("guides the player to Continue on the result screen after claiming the first win's reward", () => {
     tutorialStep = TUTORIAL_STEPS.findIndex(
       (step) => step.id === "combat-assign-notice",
@@ -352,7 +388,7 @@ describe("useTutorialStep after a fight", () => {
     const { result } = renderHook(() => useTutorialStep());
     expect(result.current.currentStep?.title).toBe("Unassigned experience");
     expect(result.current.currentStep?.description).toBe(
-      "Your new experience is ready to put into your stats.",
+      "Let’s use the experience you earned to improve your stats.",
     );
     expect(result.current.currentStep?.action).toBe("Tap Continue.");
     expect(result.current.currentStep?.elementIds).toEqual(["return"]);
@@ -401,7 +437,7 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.elementActions).toBeUndefined();
     act(() => store.set(UserContext.combatHeldResultAtom, undefined));
     expect(result.current.currentStep?.action).toBe(
-      "Tap Continue to collect your reward.",
+      "Continue to your logbook to claim it.",
     );
     expect(result.current.currentStep?.elementIds).toEqual([
       "tutorial-fight-claim",
@@ -435,7 +471,7 @@ describe("useTutorialStep after a fight", () => {
     status = "BATTLE";
     act(() => store.set(UserContext.userBattleAtom, examBattle(false)));
     const { result } = renderHook(() => useTutorialStep());
-    expect(result.current.currentStep).toBe(TUTORIAL_STEPS[tutorialStep]);
+    expect(result.current.currentStep).toEqual(TUTORIAL_STEPS[tutorialStep]);
   });
 });
 
@@ -504,8 +540,8 @@ describe("useTutorialStep combat coaching", () => {
   });
 
   it.each([
-    [1, "100 AP · Select Basic Attack, then tap your opponent."],
-    [3, "100 AP · Select Move to get closer, then attack your opponent."],
+    [1, "1 tile away · Basic Attack is in reach."],
+    [3, "3 tiles away · Select Move to get closer."],
   ] as const)(
     "gives a next action with the opponent %d tiles away",
     (distance, action) => {
@@ -541,6 +577,66 @@ describe("useTutorialStep step saving", () => {
     expect(context.previousStep).toBe(tutorialStep);
   });
 
+  const saveLevelLesson = async () => {
+    tutorialStep = stepIndex("combat-assign-form");
+    const step = stepIndex("combat-level-up");
+    const profile = new QueryClient();
+    const key = [["profile", "getUser"], { type: "query" }];
+    profile.setQueryData(key, { userData: { userId: "u1", tutorialStep, level: 1 } });
+    updateUser.mockImplementation(updateUserCache.bind(null, profile, key));
+    prepareProfile.mockImplementation(() => prepareUserUpdate(profile, key));
+    const { options, context } = await saveStep(step);
+    const confirm = () =>
+      options.onSuccess(
+        { success: true, userPatch: { tutorialStep: step } },
+        { step },
+        context,
+      );
+    return { profile, key, step, confirm };
+  };
+
+  it("keeps a pending level grant's profile revision when the XP lesson is confirmed", async () => {
+    const { profile, key, step, confirm } = await saveLevelLesson();
+    const revision = prepareUserUpdate(profile, key);
+    await confirm();
+    expect(await updateUserCache(profile, key, { level: 2 }, { revision })).toBe(true);
+    expect(profile.getQueryData(key)).toMatchObject({
+      userData: { tutorialStep: step, level: 2 },
+    });
+    profile.clear();
+  });
+
+  it("keeps a confirmed lesson when an older profile read finishes after the save", async () => {
+    const { profile, key, step, confirm } = await saveLevelLesson();
+    const pending = deferred();
+    const read = profile.prefetchQuery({
+      queryKey: key,
+      queryFn: async () => {
+        await pending.promise;
+        return { userData: { userId: "u1", tutorialStep, level: 1 } };
+      },
+    });
+    await confirm();
+    pending.resolve();
+    await read;
+    expect(profile.getQueryData(key)).toMatchObject({
+      userData: { tutorialStep: step },
+    });
+    profile.clear();
+  });
+
+  it("restores a step displaced by a stale read but leaves a later lesson alone", async () => {
+    for (const offset of [-1, 1]) {
+      const { profile, key, step, confirm } = await saveLevelLesson();
+      await updateUserCache(profile, key, { tutorialStep: step + offset });
+      await confirm();
+      expect(profile.getQueryData(key)).toMatchObject({
+        userData: { tutorialStep: offset < 0 ? step : step + 1 },
+      });
+      profile.clear();
+    }
+  });
+
   it("puts the step back when the save fails, and keeps a confirmed one", async () => {
     tutorialStep = stepIndex("tools-itemshop-building");
     pathname = "/village";
@@ -569,10 +665,164 @@ describe("useTutorialStep on the way to a step's page", () => {
     tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
     pathname = path;
     const { result, unmount } = renderHook(() => useTutorialStep());
-    const { currentStep, stepNumber, arrivedStep } = result.current;
+    const { currentStep, stepNumber, arrivedStep, waySector } = result.current;
     unmount();
-    return { currentStep, stepNumber, arrivedStep };
+    return { currentStep, stepNumber, arrivedStep, waySector };
   };
+
+  it.each(["academy-accept-trials", "mission-brief"])(
+    "stages %s with Lemu only in the live Academy visit",
+    (id) => {
+      const page = at(id, "/academy").currentStep;
+      expect(page?.mapScene).toBeUndefined();
+      expect(page?.elementIds).toContain("tutorial-dialog-options");
+      vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+      expect(at(id, "/village").currentStep?.mapScene).toBeUndefined();
+      expect(at(id, "/academy").currentStep).toMatchObject({
+        objectiveId: page?.objectiveId,
+        advanceOn: "questDialog",
+        mapScene: {
+          cast: ["lemu"],
+          offers: "answer",
+          says: id === "mission-brief" ? { from: "lesson" } : expect.any(String),
+        },
+      });
+    },
+  );
+
+  it("keeps all four XP checkpoints independent of the current layout and page", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of [
+      "combat-level-up",
+      "tools-level-up",
+      "mission-level-up",
+      "genin-level-up",
+    ]) {
+      for (const page of ["/profile/experience", "/travel"]) {
+        const lesson = at(id, page).currentStep;
+        expect(lesson?.advanceOn).toBe("levelUp");
+        expect(lesson?.page).toBe("*");
+        expect(lesson?.elementIds ?? []).not.toContain("tutorial-level-up-experience");
+      }
+    }
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("teaches closing the hosted page to reach the sector", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of ["mission-open-travel", "exam-walk"]) {
+      expect(at(id, "/academy").currentStep).toMatchObject({
+        elementIds: ["tutorial-return-to-sector"],
+        requiresGameMenu: false,
+      });
+    }
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps the rescue on foot only in the world layout", () => {
+    const ids = ["mission-travel-to-pup", "bond-travel-wake"];
+    for (const id of ids)
+      expect(at(id, "/travel").currentStep?.elementIds).toContain("tutorial-Global");
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of ids) {
+      const step = at(id, "/travel").currentStep;
+      expect(step?.advanceOn).toBe("travelArrive");
+      expect(step?.autoTravelLabel).toBeUndefined();
+      expect(step?.companions).toContain("lemu");
+      expect(step?.elementIds).toEqual([]);
+    }
+  });
+
+  it("stages the sanctuary conversations around the companion picker only in World Centric", () => {
+    place.sector = TUTORIAL_WAKE_SECTOR;
+    expect(at("bond-return-pup", "/pets").currentStep?.mapScene).toBeUndefined();
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    expect(at("bond-return-pup", "/pets").currentStep?.mapScene?.cast).toEqual([
+      "elder",
+      "pup",
+      "lemu",
+    ]);
+    expect(at("bond-adopt", "/pets").currentStep?.mapScene).toBeUndefined();
+    expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual([
+      "lemu",
+      "elder",
+    ]);
+    expect(at("genin-debrief", "/travel").currentStep?.mapScene).toBeUndefined();
+  });
+
+  it("guides a World Centric player on /pets back to Wake for the handoff while preserving debrief", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const handoff = at("bond-return-pup", "/pets").currentStep;
+    expect(handoff?.mapScene).toBeUndefined();
+    expect(handoff?.advanceOn).toBeUndefined();
+    expect(handoff?.elementIds).toEqual(["tutorial-return-to-sector"]);
+    const trip = at("bond-return-pup", "/travel");
+    expect(trip.waySector).toBe(TUTORIAL_WAKE_SECTOR);
+    expect(trip.currentStep?.wayHref).toBe(`/travel?sector=${TUTORIAL_WAKE_SECTOR}`);
+    expect(at("genin-debrief", "/pets").currentStep?.mapScene?.cast).toEqual(["lemu"]);
+  });
+
+  it("marks local doors in the world and keeps a directory fallback without opening them", () => {
+    expect(
+      at("academy-building", "/travel").currentStep?.buildingRoute,
+    ).toBeUndefined();
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const [id, route] of [
+      ["academy-building", "/academy"],
+      ["tools-training-building", "/traininggrounds"],
+      ["tools-itemshop-building", "/itemshop"],
+      ["arena-building", "/battlearena"],
+      ["tools-ramen", "/ramenshop"],
+      ["mission-brief", "/academy"],
+    ] as const) {
+      expect(at(id, "/profile").currentStep?.elementIds).toEqual([
+        "tutorial-return-to-sector",
+      ]);
+      const approach = at(id, "/travel");
+      expect(approach.currentStep?.walkLead).toBe(
+        TUTORIAL_STEPS[approach.stepNumber]?.wayLead,
+      );
+      expect(approach.currentStep).toMatchObject({
+        buildingRoute: route,
+        requiresGameMenu: false,
+        elementIds: ["tutorial-village"],
+        wayHref: "/village",
+      });
+      expect(at(id, "/village").currentStep?.elementIds).toContain(
+        `tutorial-${route.slice(1)}`,
+      );
+    }
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps indoor instructions out of the walk back to a resumed lesson", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of [
+      "tools-train-stat",
+      "tools-queue-energy",
+      "tools-train-jutsu",
+      "tools-buy-shuriken",
+      "arena-enter",
+    ] as const) {
+      const door = at(id, "/travel").currentStep;
+      expect(door?.buildingRoute).toBeTruthy();
+      expect(door?.walkLead).toBeUndefined();
+    }
+  });
+
+  it("keeps the rescue party from shore to the sanctuary, even on a saved village step", () => {
+    place.sector = TUTORIAL_WAKE_SECTOR;
+    expect(at("bond-open-village", "/travel").currentStep?.arrivesAt).toBe("/village");
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const shore = at("bond-open-village", "/travel");
+    expect(shore.currentStep).toMatchObject({
+      companions: ["lemu", "pup"],
+      buildingRoute: "/pets",
+    });
+    const visit = at("bond-open-village", "/pets");
+    expect(visit.arrivedStep).toBe(shore.stepNumber + 1);
+    expect(visit.currentStep?.mapScene?.cast[0]).toBe("elder");
+  });
 
   it("points at the next control and keeps the lesson's own words for its page", () => {
     const lesson = TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward")!;
@@ -582,16 +832,16 @@ describe("useTutorialStep on the way to a step's page", () => {
     expect(way?.description).toBe(lesson.wayLead!);
     expect(way?.page).toBe("*");
     expect(way?.advanceOn).toBeUndefined();
-    expect(at("combat-claim-reward", "/profile").currentStep).toBe(lesson);
+    expect(at("combat-claim-reward", "/profile").currentStep).toEqual(lesson);
     expect(push).not.toHaveBeenCalled();
   });
 
   it("shows no way to a player held by a fight or the hospital", () => {
     const lesson = TUTORIAL_STEPS.find((step) => step.id === "academy-building")!;
     status = "BATTLE";
-    expect(at("academy-building", "/travel").currentStep).toBe(lesson);
+    expect(at("academy-building", "/travel").currentStep).toEqual(lesson);
     status = "HOSPITALIZED";
-    expect(at("academy-building", "/hospital").currentStep).toBe(lesson);
+    expect(at("academy-building", "/hospital").currentStep).toEqual(lesson);
   });
 
   it("completes a step on reaching the page its control leads to, by any way", () => {
@@ -600,7 +850,7 @@ describe("useTutorialStep on the way to a step's page", () => {
     const arrived = at("academy-building", "/academy");
     expect(arrived.arrivedStep).toBe(academy + 1);
     expect(arrived.stepNumber).toBe(academy + 1);
-    expect(arrived.currentStep).toBe(TUTORIAL_STEPS[academy + 1]!);
+    expect(arrived.currentStep).toEqual(TUTORIAL_STEPS[academy + 1]!);
   });
 });
 
@@ -673,6 +923,11 @@ type StepMutationContext = {
 
 type StepMutationOptions = {
   onMutate: (variables: { step: number }) => Promise<StepMutationContext>;
+  onSuccess: (
+    data: { success: boolean; userPatch: { tutorialStep: number } },
+    variables: { step: number },
+    context: StepMutationContext,
+  ) => Promise<void>;
   onSettled: (
     data: { success: boolean; userPatch?: { tutorialStep: number } } | undefined,
     error: Error | null,

@@ -2,21 +2,12 @@
 
 import { useClerk } from "@clerk/nextjs";
 import { zodResolver } from "@hookform/resolvers/zod";
-import AutoHeight from "embla-carousel-auto-height";
-import { ArrowRight, MonitorPlay } from "lucide-react";
-import React, { startTransition, useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import React, { useEffect, useState } from "react";
 import { type UseFormReturn, useForm, useFormState, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import type { CarouselApi } from "@/components/ui/carousel";
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
-} from "@/components/ui/carousel";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
@@ -35,16 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  IMG_REGISTRATIN_STEP1,
-  IMG_REGISTRATIN_STEP2,
-  IMG_REGISTRATIN_STEP8,
-  IMG_REGISTRATIN_STEP9,
-} from "@/drizzle/constants";
+import { IMG_WALLPAPER_HORIZON } from "@/drizzle/constants";
 import { useCharacterFeatureOptions } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { resetCharacterPresentation } from "@/hooks/useActivityDock";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useApplyLayoutChoice } from "@/hooks/useGameLayout";
 import { CharacterFeatureFields } from "@/layout/CharacterFeatureFields";
 import { CharacterPreview } from "@/layout/CharacterPreview";
 import { ActionSelector } from "@/layout/CombatActions";
@@ -60,6 +47,7 @@ import {
   readStoredAdClick,
 } from "@/libs/campaignSource";
 import { trackConversion } from "@/libs/conversionTracking";
+import { effectRows, effectText } from "@/libs/itemStats";
 import { readMetaTracking } from "@/libs/metaTracking";
 import {
   firstInvalidRegistrationStep,
@@ -105,7 +93,7 @@ export function RegisterScreen() {
     if (isClerkLoaded && !isSignedIn) {
       void router.replace("/login");
     } else if (userStatus === "success" && userData) {
-      void router.push("/");
+      void router.replace("/travel");
     }
   }, [router, userStatus, userData, isClerkLoaded, isSignedIn]);
 
@@ -127,41 +115,18 @@ export function RegisterScreen() {
     );
   }
 
-  // The loading state is the form's own first step with a loader in place of its fields,
-  // so the step banner, the page's largest image, is one element from the prerendered HTML
-  // to the filled-in form: it paints without waiting for clerk-js and the user query, and
-  // is neither replaced nor shifted when the fields arrive.
   return <RegisterForm isLoading={isLoading} />;
 }
 
-const REGISTER_BOX = {
-  title: "Create your Ninja",
-  subtitle: "And unlock the mysteries of Seichi",
-  padding: false,
-} as const;
-
-const REGISTER_CAROUSEL_OPTIONS: React.ComponentProps<typeof Carousel>["opts"] = {
-  watchResize: (api, entries) => {
-    const slides = api.slideNodes();
-    const { slideRects } = api.internalEngine();
-    // AutoHeight caches step heights. Refresh for async content and form feedback;
-    // container height changes come from the plugin itself.
-    const hasHeightChange = entries.some(({ target }) => {
-      const index = slides.findIndex((slide) => slide === target);
-      return index !== -1 && slides[index]?.offsetHeight !== slideRects[index]?.height;
-    });
-    if (!hasHeightChange) return true;
-    api.reInit();
-    return false;
-  },
-};
+const stages = ["Identity", "Appearance", "Bloodline", "Arrival"] as const;
 
 /**
  * The registration form component.
  * Holds the form and its mutations; each step subscribes only to the fields it shows, so a
- * change re-renders that step rather than the whole carousel.
+ * change re-renders that step rather than the whole form.
  */
 const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
+  const applyLayout = useApplyLayoutChoice();
   // tRPC utility
   const utils = api.useUtils();
 
@@ -205,6 +170,7 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
           if (userId) resetCharacterPresentation(userId);
           // Started beside the profile read rather than after it.
           createAvatar.mutate();
+          applyLayout("sector");
           await utils.profile.getUser.invalidate();
         } else {
           showMutationToast(data, { hideSuccess: true, hideError: true });
@@ -261,8 +227,7 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
     }
   }, [form]);
 
-  // Carousel holding the current step, owned here so an invalid submit can return to it
-  const [cApi, setCApi] = useState<CarouselApi>();
+  const [step, setStep] = useState(0);
 
   // Handle form submission. An invalid submit returns to the first step with an error,
   // where each field shows its message inline.
@@ -277,7 +242,7 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
     (errors) => {
       const invalid = firstInvalidRegistrationStep(Object.keys(errors));
       if (!invalid) return;
-      cApi?.scrollTo(invalid.step);
+      setStep(invalid.step);
       form.setError("root.validation", {
         message: `Step ${invalid.step + 1}: please check ${invalid.labels.join(", ")}`,
       });
@@ -287,9 +252,8 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
   /** Enter advances the current step; only the agreement step submits the whole form. */
   const handleStepSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!cApi || isLoading || isPending) return;
-    const step = cApi.selectedScrollSnap();
-    if (step === cApi.scrollSnapList().length - 1) {
+    if (isLoading || isPending) return;
+    if (step === stages.length - 1) {
       void handleCreateCharacter(event);
       return;
     }
@@ -297,23 +261,39 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
     const invalidFields = (Object.keys(values) as (keyof typeof values)[]).filter(
       (field) => form.getFieldState(field).error,
     );
-    if (registrationStepReadiness(values, invalidFields)[step]) cApi.scrollNext();
+    if (registrationStepReadiness(values, invalidFields)[step]) setStep(step + 1);
   };
 
-  // The steps stay mounted while creating, only hidden, because the carousel holds the
-  // current step: a rejected submission has to come back to the step it was sent from.
+  // A rejected submission keeps the agreements and the player's selections.
   return (
-    <ContentBox {...REGISTER_BOX}>
-      <div className="relative">
+    <main className="dark relative isolate flex h-dvh overflow-y-auto bg-slate-950 px-4 py-6 text-amber-50">
+      <Image
+        src={IMG_WALLPAPER_HORIZON}
+        alt=""
+        fill
+        priority
+        className="-z-20 object-cover object-center"
+      />
+      <div className="absolute inset-0 -z-10 bg-linear-to-t from-slate-950 via-slate-950/60 to-slate-900/35" />
+      <div className="relative m-auto w-full max-w-[960px]">
         <Form {...form}>
           <FormErrorSummary form={form} />
           <form
             onSubmit={handleStepSubmit}
-            className={cn("relative", isPending && "invisible")}
+            className={cn(
+              "grid items-center gap-4 md:grid-cols-[2fr_3fr] md:gap-10",
+              isPending && "invisible",
+            )}
           >
+            <div className="flex flex-col items-center gap-3 text-center">
+              <h1 className="font-serif text-3xl font-bold text-shadow-lg md:text-5xl">
+                Create your ninja
+              </h1>
+              {!isLoading && <RegistrationPreview form={form} />}
+            </div>
             <RegisterSteps
-              cApi={cApi}
-              setCApi={setCApi}
+              current={step + 1}
+              setStep={setStep}
               form={form}
               isLoading={isLoading}
               failureMessage={failureMessage}
@@ -326,100 +306,79 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
           </div>
         )}
       </div>
-    </ContentBox>
+    </main>
   );
 };
 
-/** Carousel of registration steps; while loading, the first step's banner and a loader */
+/** Keep the preview mounted while fields change and the player moves between steps. */
 const RegisterSteps: React.FC<{
-  cApi: CarouselApi | undefined;
-  setCApi: (api: CarouselApi) => void;
+  current: number;
+  setStep: (step: number) => void;
   form: RegisterFormApi;
   isLoading: boolean;
   failureMessage: string | undefined;
-}> = ({ cApi, setCApi, form, isLoading, failureMessage }) => {
-  // Carousel state
-  const [current, setCurrent] = useState(0);
-  const [count, setCount] = useState(0);
-  // Size each step to its content instead of reserving space for the tallest step.
-  const plugins = React.useMemo(() => [AutoHeight()], []);
-
-  // Carousel control. The step counter renders in a transition so the slide animation
-  // starts without waiting for it; reInit fires when the steps after the first mount.
-  useEffect(() => {
-    if (!cApi) return;
-    const onSelect = () => {
-      startTransition(() => {
-        setCount(cApi.scrollSnapList().length);
-        setCurrent(cApi.selectedScrollSnap() + 1);
-      });
-    };
-    onSelect();
-    cApi.on("select", onSelect);
-    cApi.on("reInit", onSelect);
-    return () => {
-      cApi.off("select", onSelect);
-      cApi.off("reInit", onSelect);
-    };
-  }, [cApi]);
-
+}> = ({ current, setStep, form, isLoading, failureMessage }) => {
+  const options = useStarterBloodlines();
   return (
-    <>
-      <Carousel setApi={setCApi} plugins={plugins} opts={REGISTER_CAROUSEL_OPTIONS}>
-        <CarouselContent className="items-start">
-          <CarouselItem className="flex flex-col gap-4">
-            <StepBanner alt="step1" src={IMG_REGISTRATIN_STEP1} />
-            {isLoading ? (
-              <Loader explanation="Loading page..." />
-            ) : (
-              <IdentityStep form={form} />
+    <section className="world-glass min-w-0 p-4 sm:p-7 [&_[role=checkbox]]:size-6 [&_[role=combobox]]:min-h-12 [&_label]:text-base [&_p]:text-base">
+      <ol
+        aria-label="Character creation"
+        className="mb-4 flex border-b border-amber-200/20"
+      >
+        {stages.map((label, index) => (
+          <li
+            key={label}
+            aria-current={index + 1 === current ? "step" : undefined}
+            className={cn(
+              "flex-1 border-b-2 py-3 text-center text-sm font-semibold sm:text-base",
+              index + 1 === current
+                ? "border-amber-300 text-amber-200"
+                : "border-transparent text-slate-300",
             )}
-          </CarouselItem>
-          {!isLoading && (
-            <>
-              <CarouselItem className="relative flex flex-col gap-4">
-                <StepBanner alt="step2" src={IMG_REGISTRATIN_STEP2} />
-                <AppearanceStep form={form} />
-              </CarouselItem>
-              <CarouselItem className="flex flex-col gap-4">
-                <StepBanner alt="step3" src={IMG_REGISTRATIN_STEP8} />
-                <BloodlineStep form={form} />
-              </CarouselItem>
-              <CarouselItem className="flex flex-col items-center gap-4">
-                <StepBanner alt="step4" src={IMG_REGISTRATIN_STEP9} />
-                <AgreementStep form={form} failureMessage={failureMessage} />
-              </CarouselItem>
-            </>
-          )}
-        </CarouselContent>
-        <CarouselPrevious className="animate-[wiggle_1s_ease-in-out_infinite]" />
-        <StepGatedCarouselNext form={form} current={current} />
-      </Carousel>
-      {!isLoading && (
+          >
+            {index + 1 < current && <Check className="mr-1 inline size-4" />}
+            {label}
+          </li>
+        ))}
+      </ol>
+      {isLoading ? (
+        <Loader explanation="Loading page..." />
+      ) : (
         <>
-          <NextStepButton
-            form={form}
-            current={current}
-            count={count}
-            onNext={() => cApi?.scrollNext()}
-          />
-          <p className="m-2 text-center font-bold text-lg italic opacity-30">
-            Step {current} / {count}
-          </p>
+          <div hidden={current !== 1} className="flex flex-col gap-4">
+            <IdentityStep form={form} />
+          </div>
+          <div hidden={current !== 2}>
+            <AppearanceStep form={form} />
+          </div>
+          <div hidden={current !== 3}>
+            <BloodlineStep form={form} options={options} />
+          </div>
+          <div hidden={current !== 4} className="flex flex-col items-center gap-4">
+            <ArrivalSummary form={form} options={options} />
+            <AgreementStep form={form} failureMessage={failureMessage} />
+          </div>
         </>
       )}
-    </>
+      {!isLoading && (
+        <div className="mt-5 flex items-center justify-between gap-3">
+          {current > 1 && (
+            <Button variant="ghost" type="button" onClick={() => setStep(current - 2)}>
+              <ArrowLeft /> Back
+            </Button>
+          )}
+          {current < stages.length && (
+            <NextStepButton
+              form={form}
+              current={current}
+              onNext={() => setStep(current)}
+            />
+          )}
+        </div>
+      )}
+    </section>
   );
 };
-
-/** Banner heading one step of the registration carousel */
-const StepBanner: React.FC<{ alt: string; src: string }> = ({ alt, src }) => (
-  <div className="flex w-full justify-center">
-    <div className="relative aspect-[491/89] w-full">
-      <Image alt={alt} src={src} fill className="object-contain" priority={true} />
-    </div>
-  </div>
-);
 
 /** Step 1: username and gender */
 const IdentityStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
@@ -454,9 +413,9 @@ const IdentityStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
   }, [watchUsername, debouncedUsername, databaseUsername, form]);
 
   return (
-    <div className="flex w-full flex-wrap items-center gap-4 px-10">
+    <div className="flex w-full flex-wrap items-center gap-4">
       <p className="w-full basis-full text-center font-bold">
-        You can only have two accounts per person.
+        Choose the name other players will see.
       </p>
       <FormField
         control={form.control}
@@ -468,7 +427,9 @@ const IdentityStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
               <Input className="h-14 text-3xl" {...field} placeholder="ninja name" />
             </FormControl>
             <div className="flex flex-row">
-              <FormDescription className="grow">Public display name.</FormDescription>
+              <FormDescription className="grow">
+                Limit of two accounts per person.
+              </FormDescription>
               <FormMessage />
             </div>
           </FormItem>
@@ -496,7 +457,6 @@ const IdentityStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
                 </SelectContent>
               </Select>
               <div className="flex flex-row">
-                <FormDescription className="grow">Gender of your ninja</FormDescription>
                 <FormMessage />
               </div>
             </FormItem>
@@ -508,7 +468,7 @@ const IdentityStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
 };
 
 /** Preview unsaved gender, colour and trait choices through the same resolver as saved characters. */
-const AppearanceStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
+const RegistrationPreview: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
   const [gender, hair, eyes, skin] = useWatch({
     control: form.control,
     name: ["gender", "hair_color", "eye_color", "skin_color"],
@@ -519,30 +479,40 @@ const AppearanceStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
   });
 
   return (
-    <div className="@container px-3">
-      {/* At the default font scale, 336px fits a 132px portrait; 432px fits a 168px one. */}
-      <div className="grid grid-cols-1 items-start gap-4 @md:grid-cols-[11rem_minmax(0,1fr)] @xl:grid-cols-[14rem_minmax(0,1fr)]">
-        <CharacterPreview
-          className="w-48 @md:w-full @xl:row-span-2"
-          allowHeadZoom
-          user={{
-            gender,
-            spriteWardrobe: {
-              clothing: starterClothing,
-              accessories: defaultSpriteAccessories,
-            },
-            attributes: [
-              face,
-              hairstyle,
-              ...(facialHair === "None" ? [] : [facialHair]),
-              ...(scar ? ["Scar"] : []),
-              ...(tattoo ? ["Tattoo"] : []),
-              `${hair} hair`,
-              `${eyes} eyes`,
-              `${skin} skin`,
-            ].filter((value): value is string => !!value),
-          }}
-        />
+    <CharacterPreview
+      className="w-[min(51vw,23dvh)] md:w-[min(28vw,39vh)] max-w-[340px] [&_button]:min-h-12 [&_button]:min-w-12 [&_button]:text-base [&_button]:text-amber-100 [&_figcaption]:text-base [&_figcaption]:text-amber-50 [&_[role=img]]:bg-transparent"
+      allowHeadZoom
+      initialFocus="head"
+      user={{
+        gender,
+        spriteWardrobe: {
+          clothing: starterClothing,
+          accessories: defaultSpriteAccessories,
+        },
+        attributes: [
+          face,
+          hairstyle,
+          ...(facialHair === "None" ? [] : [facialHair]),
+          ...(scar ? ["Scar"] : []),
+          ...(tattoo ? ["Tattoo"] : []),
+          `${hair} hair`,
+          `${eyes} eyes`,
+          `${skin} skin`,
+        ].filter((value): value is string => !!value),
+      }}
+    />
+  );
+};
+
+/** Edit traits on the same live model used for identity and final review. */
+const AppearanceStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
+  const [face, hairstyle, facialHair, scar, tattoo, starterClothing] = useWatch({
+    control: form.control,
+    name: ["face", "hairstyle", "facialHair", "scar", "tattoo", "starterClothing"],
+  });
+  return (
+    <div className="@container">
+      <div className="grid gap-4">
         <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 @xl:grid-cols-3">
           {(
             [
@@ -591,7 +561,7 @@ const AppearanceStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
             />
           </div>
         </div>
-        <div className="min-w-0 border-t pt-3 @md:col-span-2 @xl:col-span-1">
+        <div className="min-w-0 border-t pt-3">
           <StarterClothingFields
             value={starterClothing}
             onChange={(value) =>
@@ -608,9 +578,14 @@ const AppearanceStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
 };
 
 /** Step 3: starting bloodline */
-const BloodlineStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
+const useStarterBloodlines = () => {
   // Fetch D-ranked bloodlines
-  const { data: bloodlines } = api.bloodline.getAll.useInfiniteQuery(
+  const {
+    data: bloodlines,
+    isPending,
+    refetch,
+    isFetching,
+  } = api.bloodline.getAll.useInfiniteQuery(
     { rank: "D", hidden: false, limit: 500 },
     { getNextPageParam: (lastPage) => lastPage.nextCursor },
   );
@@ -621,13 +596,25 @@ const BloodlineStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
       .map((bloodline) => ({
         ...bloodline,
         type: "bloodline" as const,
-        description: "",
       }));
   }, [bloodlines]);
 
+  return { allBloodlines, isPending, isFetching, refetch };
+};
+
+const BloodlineStep: React.FC<{
+  form: RegisterFormApi;
+  options: ReturnType<typeof useStarterBloodlines>;
+}> = ({ form, options }) => {
+  const selectedId = useWatch({ control: form.control, name: "bloodlineId" });
+  const { allBloodlines, isPending, isFetching, refetch } = options;
+  const selected = allBloodlines?.find((item) => item.id === selectedId);
   return (
-    <div className="flex flex-col gap-4 px-10">
-      <div className="font-semibold text-lg">Pick a starting bloodline</div>
+    <div className="flex flex-col gap-4">
+      <div className="font-semibold text-lg">Choose a bloodline</div>
+      <p className="text-slate-200">
+        Select a crest to see its effects. You can switch after graduation.
+      </p>
       <FormField
         control={form.control}
         name="bloodlineId"
@@ -645,10 +632,18 @@ const BloodlineStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
                     showLabels
                     emptyText="No D-ranked bloodlines available"
                     showInfoIcon
-                    gridClassNameOverwrite="grid grid-cols-4"
+                    gridClassNameOverwrite="grid grid-cols-4 gap-2 text-base font-semibold sm:gap-3"
                   />
+                ) : isPending || isFetching ? (
+                  <Loader explanation="Loading bloodlines..." />
                 ) : (
-                  <div className="py-4 text-center">Loading bloodlines...</div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void refetch()}
+                  >
+                    Bloodlines unavailable. Try again
+                  </Button>
                 )}
               </div>
             </FormControl>
@@ -656,9 +651,40 @@ const BloodlineStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
           </FormItem>
         )}
       />
+      {selected && (
+        <p role="status" className="text-center font-semibold text-amber-100">
+          {selected.name} ·{" "}
+          {effectRows(selected.effects, 1)
+            .map((row) => effectText(row).title)
+            .join(" · ")}
+        </p>
+      )}
     </div>
   );
 };
+
+/** Review the actual choices without moving back through the form. */
+function ArrivalSummary({
+  form,
+  options,
+}: {
+  form: RegisterFormApi;
+  options: ReturnType<typeof useStarterBloodlines>;
+}) {
+  const [username, id] = useWatch({
+    control: form.control,
+    name: ["username", "bloodlineId"],
+  });
+  const bloodline = options.allBloodlines?.find((item) => item.id === id);
+  return (
+    <div className="text-center">
+      <p className="font-serif font-bold text-xl text-amber-200">
+        {username} · {bloodline?.name}
+      </p>
+      <p>Meet Lemu at the Ninja Academy in Horizon.</p>
+    </div>
+  );
+}
 
 /** Step 4: agreements and submit */
 const AgreementStep: React.FC<{
@@ -666,12 +692,12 @@ const AgreementStep: React.FC<{
   failureMessage: string | undefined;
 }> = ({ form, failureMessage }) => (
   <>
-    <div className="px-10">
+    <div className="w-full">
       <FormField
         control={form.control}
         name="read_tos"
         render={({ field }) => (
-          <FormItem className="flex flex-row space-x-3 space-y-0 p-4">
+          <FormItem className="flex flex-row space-x-3 space-y-0 py-3">
             <FormControl>
               <Checkbox checked={field.value} onCheckedChange={field.onChange} />
             </FormControl>
@@ -696,7 +722,7 @@ const AgreementStep: React.FC<{
         control={form.control}
         name="read_privacy"
         render={({ field }) => (
-          <FormItem className="flex flex-row space-x-3 space-y-0 p-4">
+          <FormItem className="flex flex-row space-x-3 space-y-0 py-3">
             <FormControl>
               <Checkbox checked={field.value} onCheckedChange={field.onChange} />
             </FormControl>
@@ -720,7 +746,7 @@ const AgreementStep: React.FC<{
         control={form.control}
         name="read_earlyaccess"
         render={({ field }) => (
-          <FormItem className="flex flex-row space-x-3 space-y-0 p-4">
+          <FormItem className="flex flex-row space-x-3 space-y-0 py-3">
             <FormControl>
               <Checkbox checked={field.value} onCheckedChange={field.onChange} />
             </FormControl>
@@ -741,7 +767,7 @@ const AgreementStep: React.FC<{
         control={form.control}
         name="playedBefore"
         render={({ field }) => (
-          <FormItem className="flex flex-row space-x-3 space-y-0 p-4">
+          <FormItem className="border-t border-amber-200/30 flex flex-row space-x-3 space-y-0 py-3">
             <FormControl>
               <Checkbox checked={!!field.value} onCheckedChange={field.onChange} />
             </FormControl>
@@ -757,7 +783,7 @@ const AgreementStep: React.FC<{
         )}
       />
     </div>
-    <div className="flex w-full flex-col gap-4 px-10">
+    <div className="flex w-full flex-col gap-4">
       {failureMessage && (
         <p
           role="alert"
@@ -766,55 +792,30 @@ const AgreementStep: React.FC<{
           {failureMessage}
         </p>
       )}
-      <Button
-        id="create"
-        type="submit"
-        className="w-full animate-[wiggle_1s_ease-in-out_infinite]"
-        decoration="gold"
-        size="xl"
-        animation="pulse"
-      >
-        <MonitorPlay className="mr-2 h-7 w-7" />
-        Create & Start
+      <Button id="create" type="submit" className="w-full" decoration="gold" size="xl">
+        Enter Horizon <ArrowRight />
       </Button>
     </div>
   </>
 );
 
-/** Carousel arrow to the next step, enabled once the current step's fields are valid */
-const StepGatedCarouselNext: React.FC<{ form: RegisterFormApi; current: number }> = ({
-  form,
-  current,
-}) => {
-  const isReady = useIsStepReady(form, current);
-  return (
-    <CarouselNext
-      disabled={!isReady}
-      className={cn(isReady && "animate-[wiggle_1s_ease-in-out_infinite]")}
-    />
-  );
-};
-
-/** Button to the next step, shown once the current step's fields are valid */
+/** Explain the next choice even when the current step is incomplete. */
 const NextStepButton: React.FC<{
   form: RegisterFormApi;
   current: number;
-  count: number;
   onNext: () => void;
-}> = ({ form, current, count, onNext }) => {
+}> = ({ form, current, onNext }) => {
   const isReady = useIsStepReady(form, current);
-  if (!isReady || current >= count) return null;
   return (
-    <div className="flex justify-end p-3 sm:p-4">
-      <Button
-        type="button"
-        onClick={onNext}
-        className="bg-green-700 shadow-md hover:bg-green-800"
-      >
-        Next
-        <ArrowRight className="ml-2 h-5 w-5" />
-      </Button>
-    </div>
+    <Button
+      className="min-h-14 w-full text-lg sm:w-auto sm:ml-auto"
+      type="button"
+      disabled={!isReady}
+      onClick={onNext}
+    >
+      {["Customize appearance", "Choose bloodline", "Review character"][current - 1]}{" "}
+      <ArrowRight />
+    </Button>
   );
 };
 

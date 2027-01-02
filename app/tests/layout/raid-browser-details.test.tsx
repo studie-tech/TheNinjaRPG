@@ -11,15 +11,17 @@ import { mockUserContextValue } from "../setup/userContext";
 const settled = async (): Promise<void> => undefined;
 const claim = vi.fn();
 let claimPending = false;
+let bossHealth = 900;
 let participation:
   | { damageDealt: number; battleCount: number; rewardsClaimed: string[] }
   | undefined;
 
-const thresholds = [
+const baseThresholds = [
   { id: "t1", damageRequired: 100, rewards: { reward_money: 50 } },
   { id: "t2", damageRequired: 500, rewards: { reward_money: 100 } },
   { id: "t3", damageRequired: 2000, rewards: {} },
 ];
+let thresholds: unknown[];
 const participations = [
   {
     id: "p1",
@@ -32,7 +34,9 @@ const participations = [
 
 beforeEach(() => {
   claim.mockClear();
+  thresholds = baseThresholds;
   claimPending = false;
+  bossHealth = 900;
   participation = { damageDealt: 600, battleCount: 3, rewardsClaimed: ["t1"] };
   vi.spyOn(ContentBox, "default").mockImplementation(({ title, children }) => (
     <section>
@@ -56,7 +60,18 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({ raids: {}, profile: {} }),
     raids: {
-      getAvailableRaids: query({ raids: [{ id: "raid-1", name: "Boss Raid" }] }),
+      getAvailableRaids: query({
+        raids: [
+          {
+            id: "raid-1",
+            name: "Boss Raid",
+            get raidBossCurrentHealth() {
+              return bossHealth;
+            },
+            raidBossMaxHealth: 100_000_000,
+          },
+        ],
+      }),
       getCompletedRaids: query({ raids: [] }),
       getUserRaidQueue: query({ inQueue: false }),
       getRaidDetails: {
@@ -65,12 +80,15 @@ beforeEach(() => {
             raid: {
               name: "Boss Raid",
               raidType: "open",
-              raidBossCurrentHealth: 900,
+              description: "<p>Watch the pass.</p>",
+              successDescription: "The pass is clear.",
+              raidBossCurrentHealth: bossHealth,
               raidBossMaxHealth: 1000,
               raidEndsAt: null,
               raidSector: 5,
               raidChatConversationId: null,
             },
+            rewardItems: [{ id: "apple", name: "Golden Apple" }],
             participation,
             thresholds,
           },
@@ -98,6 +116,79 @@ const section = (view: ReturnType<typeof render>, heading: string) =>
   view.getByText(heading).closest("div.rounded-lg") as HTMLElement;
 
 describe("raid details", () => {
+  it("distinguishes a surviving boss from zero health and reports one battle", () => {
+    bossHealth = 180;
+    participation = { damageDealt: 210, battleCount: 1, rewardsClaimed: [] };
+    const view = render(<RaidBrowser />);
+    expect(view.getByText("<0.1%")).toBeTruthy();
+    fireEvent.click(view.getByText("Boss Raid"));
+    expect(view.getByText(/damage dealt in 1 battle$/)).toBeTruthy();
+    bossHealth = 0;
+    view.rerender(<RaidBrowser />);
+    expect(view.getByText("0.0%")).toBeTruthy();
+  });
+
+  it("routes an active briefing to the field and keeps the ending for defeated bosses", () => {
+    const view = render(<RaidBrowser sectorFilter={5} viewOnly />);
+    expect(view.getByText("Watch the pass.")).toBeTruthy();
+    expect(view.queryByText(/The pass is clear/)).toBeNull();
+    expect(view.getByRole("link", { name: "Open sector 5" }).getAttribute("href")).toBe(
+      "/travel",
+    );
+
+    bossHealth = 0;
+    view.rerender(<RaidBrowser sectorFilter={5} viewOnly />);
+    expect(view.getByText(/The pass is clear/)).toBeTruthy();
+    expect(view.queryByText("Watch the pass.")).toBeNull();
+    expect(view.queryByRole("link", { name: "Open sector 5" })).toBeNull();
+  });
+
+  it("shows timed effects with scope alongside payouts and on effects-only tiers", () => {
+    const damage = {
+      type: "increasedamagegiven",
+      calculation: "percentage",
+      power: 10,
+      elements: ["Fire"],
+      rounds: 2,
+    };
+    thresholds = [
+      { ...baseThresholds[1], effects: [damage, damage], effectDurationMinutes: 400 },
+      {
+        ...baseThresholds[2],
+        effects: [{ type: "debuffprevent", power: 100, rounds: 1 }],
+        effectDurationMinutes: 60,
+      },
+    ];
+    const view = render(<RaidBrowser sectorFilter={5} />);
+    expect(view.getByText("100 ryo")).toBeTruthy();
+    expect(view.getByText("Increase damage given 10% (Fire) for 6h 40m")).toBeTruthy();
+    expect(view.getByText("Debuff prevention for 1h")).toBeTruthy();
+    expect(view.queryByText(/rounds/)).toBeNull();
+    expect(view.getByRole("button", { name: "Claim" })).toBeTruthy();
+  });
+
+  it("shows grouped odds, exact quantities and a fallback without exposing item IDs", () => {
+    thresholds = [
+      {
+        ...baseThresholds[1],
+        rewards: {
+          reward_items: [
+            { ids: ["apple"], quantity: 10, number: 100 },
+            { ids: ["apple", "missing-id"], number: 30 },
+          ],
+        },
+      },
+      { ...baseThresholds[2], rewards: { reward_badges: "invalid" } },
+    ];
+    const view = render(<RaidBrowser sectorFilter={5} />);
+    const panel = section(view, "Damage Thresholds");
+    expect(panel.textContent).toContain("10 × Golden Apple");
+    expect(panel.textContent).toContain("30% chance of Golden Apple + Item");
+    expect(panel.textContent).not.toContain("missing-id");
+    expect(panel.textContent).toContain("Reward needs correction");
+    expect(view.getByRole("button", { name: "Claim" })).toBeTruthy();
+  });
+
   it("lists damage thresholds by claim state and claims a met tier", () => {
     const view = render(<RaidBrowser sectorFilter={5} />);
     const tiers = [

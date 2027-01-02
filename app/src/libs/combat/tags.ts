@@ -1624,7 +1624,7 @@ export const heal = (
       heal_cp: poolHeal("Chakra"),
     });
   }
-  return getInfo(target, effect, "will heal");
+  return getInfo(target, effect, "can heal");
 };
 
 export const pooladjust = (effect: UserEffect, target: BattleUserState) => {
@@ -2047,10 +2047,14 @@ export const registerShieldConversion = (
       `will siphon ${qualifier} of damage taken into shields`,
     );
   }
-  return undefined;
+  return getInfo(
+    target,
+    effect,
+    `will consume ${qualifier} of direct damage dealt to create shields`,
+  );
 };
 
-/** Drain target's Chakra and Stamina over time */
+/** Drain the selected resource pools over time. */
 export const drain = (
   effect: UserEffect,
   usersEffects: UserEffect[],
@@ -2098,11 +2102,7 @@ export const drain = (
     consequences.set(consequenceKey, consequence);
   }
 
-  return getInfo(
-    target,
-    effect,
-    `will be drained ${qualifier} of ${pools.join(", ")} for ${effect.rounds} rounds`,
-  );
+  return getInfo(target, effect, `will lose ${qualifier} of ${pools.join(", ")}`);
 };
 
 /**
@@ -3135,10 +3135,9 @@ const getInfo = (
 ): ActionEffect | undefined => {
   if (e.isNew && e.rounds) {
     const infoColor = getEffectInfoColor(e.type);
+    const start = isInstantJutsuEffect(e) ? "this round and " : "";
     return {
-      txt: isInstantJutsuEffect(e)
-        ? `${target.username} ${msg} this round and for the next ${e.rounds} round${e.rounds === 1 ? "" : "s"}`
-        : `${target.username} ${msg} for the next ${e.rounds} rounds`,
+      txt: `${target.username} ${msg} ${start}for the next ${e.rounds} round${e.rounds === 1 ? "" : "s"}`,
       color: infoColor,
     };
   }

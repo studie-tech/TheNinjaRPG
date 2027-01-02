@@ -269,8 +269,6 @@ const assignTableChallenge = async (rules: object, omit: readonly string[] = [])
           ) as ReturnType<typeof WinKessenChallenge.parse>,
         ],
         reward: ObjectiveReward.parse({}),
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     },
   ]);
@@ -1310,8 +1308,6 @@ describeWithDatabase("kessen router", () => {
             objective("kage", { tier: "KAGE" }),
           ],
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);
@@ -1648,8 +1644,6 @@ describeWithDatabase("kessen router", () => {
         content: QuestValidatorRawSchema.shape.content.parse({
           objectives: [{ id: "any", task: "win_card_duel", value: 1 }],
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);
@@ -1750,6 +1744,8 @@ describeWithDatabase("kessen router", () => {
   });
 
   it("lets one round complete a quest duel after the day's lost matches", async () => {
+    // Reseeding fixes the shuffle, but the loaner deck itself depends on the UTC day.
+    setSystemTime(new Date("2026-12-17T12:00:00Z"));
     await assignTableChallenge({
       npcKey: "lemu",
       tier: "GENIN",

@@ -1,11 +1,14 @@
+import { TUTORIAL_GENIN_EXAM_QUEST_ID } from "@/drizzle/constants";
 import { useCheckRewards } from "@/layout/Logbook";
+import type { VillageChoiceOption } from "@/layout/VillageChooser";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
   dialogChoiceContentId,
   getActiveObjective,
   getQuestClaim,
+  hasUnclaimedPredecessorReward,
 } from "@/libs/objectives";
-import { toObjectiveIds } from "@/libs/tutorial";
+import { GENIN_QUEST_OBJECTIVES, toObjectiveIds } from "@/libs/tutorial";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -16,11 +19,15 @@ export type StoryAnswer = { text: string; choose: () => void };
 export type StoryOffer = {
   questId: string;
   isPending: boolean;
-  claim?: { label: string; claim: () => void };
+  claim?: { label: string; parts?: string[]; claim: () => void };
   dialog?: {
     id: string;
     description: string;
     answers: StoryAnswer[];
+    villageChoice?: {
+      options: readonly VillageChoiceOption[];
+      checkRewards: ReturnType<typeof useCheckRewards>["checkRewards"];
+    };
   };
 };
 
@@ -40,7 +47,7 @@ export const useStoryOffer = (
   }));
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   const userQuest = user?.userQuests?.find(
-    (entry) => entry.questId === step?.relatedValue && !entry.endAt,
+    (entry) => entry.questId === step?.relatedValue && !entry.endAt && !entry.completed,
   );
   const tracker = user?.questData?.find((entry) => entry.id === userQuest?.questId);
   if (!step?.objectiveId || !userQuest || !tracker || !canAttemptAwakeAction(user))
@@ -53,7 +60,11 @@ export const useStoryOffer = (
     return claim?.isReady
       ? {
           ...base,
-          claim: { label: claim.label, claim: () => checkRewards({ questId }) },
+          claim: {
+            label: claim.label,
+            parts: claim.parts,
+            claim: () => checkRewards({ questId }),
+          },
         }
       : undefined;
   }
@@ -62,27 +73,36 @@ export const useStoryOffer = (
     step.advanceOn !== "questDialog" ||
     objective?.task !== "dialog" ||
     objective.overworldPlacementId ||
-    !objectiveIds.includes(objective.id)
+    !objectiveIds.includes(objective.id) ||
+    hasUnclaimedPredecessorReward(quest, tracker, objective.id)
   )
     return undefined;
+  const villageChoice =
+    questId === TUTORIAL_GENIN_EXAM_QUEST_ID &&
+    objective.id === GENIN_QUEST_OBJECTIVES.choose
+      ? { options: objective.nextObjectiveId, checkRewards }
+      : undefined;
   return {
     ...base,
     dialog: {
       id: objective.id,
       description: objective.description,
-      answers: objective.nextObjectiveId.map(
-        (entry): StoryAnswer => ({
-          text: entry.text,
-          choose: () =>
-            checkRewards({
-              questId,
-              nextObjectiveId: dialogChoiceContentId(
-                entry.nextObjectiveId,
-                objective.id,
-              ),
+      villageChoice,
+      answers: villageChoice
+        ? []
+        : objective.nextObjectiveId.map(
+            (entry): StoryAnswer => ({
+              text: entry.text,
+              choose: () =>
+                checkRewards({
+                  questId,
+                  nextObjectiveId: dialogChoiceContentId(
+                    entry.nextObjectiveId,
+                    objective.id,
+                  ),
+                }),
             }),
-        }),
-      ),
+          ),
     },
   };
 };

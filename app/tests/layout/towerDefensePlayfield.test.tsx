@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, act as reactAct, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { WorldStageContext } from "@/hooks/useWorldStage";
 import { tdToggledMode } from "@/layout/TowerDefenseHud";
 import { TowerDefensePlayfield } from "@/layout/TowerDefensePlayfield";
 import { TD_COORD_SCALE } from "@/libs/towerDefense/balance";
@@ -23,10 +24,16 @@ const newState = () =>
   createRun({ seed: "modes", startWave: 1, bestWave: 0, level: 1, dojo: {} });
 
 /** A playing run around `state`, with an arena that only hands back its tap handler. */
-const renderPlayfield = (state: TdState) => {
+const renderPlayfield = (
+  state: TdState,
+  sources?: PlayfieldProps["sources"],
+  world = false,
+) => {
+  let arenaSources: ArenaProps["sources"];
   const act = vi.fn(() => true);
   let onTap: ArenaProps["onTap"] | undefined;
   const Arena = (props: ArenaProps) => {
+    arenaSources = props.sources;
     onTap = props.onTap;
     return null;
   };
@@ -48,22 +55,47 @@ const renderPlayfield = (state: TdState) => {
     retryClaim: () => undefined,
   } as unknown as PlayfieldProps["run"];
   const view = render(
-    <TowerDefensePlayfield
-      run={run}
-      Arena={Arena}
-      appearance={{} as PlayfieldProps["appearance"]}
-      roster={{} as PlayfieldProps["roster"]}
-      sfxOn={false}
-      playSound={() => undefined}
-      isGuest
-    />,
+    <WorldStageContext value={world ? () => undefined : null}>
+      <TowerDefensePlayfield
+        run={run}
+        Arena={Arena}
+        sources={sources}
+        appearance={{} as PlayfieldProps["appearance"]}
+        sfxOn={false}
+        playSound={() => undefined}
+        isGuest
+      />
+    </WorldStageContext>,
   );
   const tap = (x: number, y: number) =>
     reactAct(() => {
       onTap?.({ x, y }, {});
     });
-  return { view, act, tap };
+  return { view, act, tap, arenaSources };
 };
+
+it("passes the live model directory to the arena when provided", () => {
+  const sources = async () => ({});
+  expect(renderPlayfield(newState(), sources).arenaSources).toBe(sources);
+});
+
+it("leaves standalone runs on the bundled character index", () => {
+  expect(renderPlayfield(newState()).arenaSources).toBeUndefined();
+});
+
+it("keeps single, maximum and distributed purchases on the world playfield", () => {
+  const state = newState();
+  state.ryo = 100;
+  const { view, act } = renderPlayfield(state, undefined, true);
+  const damage = view.getByRole("button", { name: /^Damage/ });
+  fireEvent.click(damage);
+  expect(act).toHaveBeenLastCalledWith(["buy", "damage"]);
+  fireEvent.click(view.getByRole("button", { name: "Buy ×1" }));
+  fireEvent.click(damage);
+  expect(act).toHaveBeenLastCalledWith(["max", "damage"]);
+  fireEvent.click(view.getByRole("button", { name: "Spend all" }));
+  expect(act).toHaveBeenLastCalledWith(["spend"]);
+});
 
 const pressKey = (key: string) => fireEvent.keyDown(window, { key });
 

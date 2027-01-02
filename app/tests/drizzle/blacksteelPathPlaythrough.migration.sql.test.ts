@@ -96,7 +96,7 @@ describeWithDatabase("Blacksteel Path play-through", () => {
         const objective = content.objectives[next]!;
         const goal = tracker.goals.find((entry) => entry.id === objective.id);
         played.push(objective.id);
-        ({ updates, position } = act(objective, goal, position));
+        ({ updates, position } = act(row.id, objective, goal, position));
         Object.assign(state, stateAfter(objective));
       }
       const tracker = questData.find((entry) => entry.id === row.id);
@@ -150,6 +150,7 @@ const stateAfter = (objective: Objective): Record<string, unknown> => {
 
 /** The progress event the game sends when the player does what this objective asks. */
 const act = (
+  questId: string,
   objective: Objective,
   goal: { sector?: number; longitude?: number; latitude?: number } | undefined,
   position: { longitude: number; latitude: number; sector: number },
@@ -160,7 +161,7 @@ const act = (
       : [];
     const contentId =
       answers[0]?.nextObjectiveId ?? `${TERMINAL_DIALOG_PREFIX}${objective.id}`;
-    return { updates: [{ task: "dialog", contentId }], position };
+    return { updates: [{ task: "dialog", text: questId, contentId }], position };
   }
   if (objective.task === "defeat_opponents" || objective.task === "start_battle") {
     const opponents = (objective.opponentAIs ?? []).flatMap((entry) => entry.ids);

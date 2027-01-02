@@ -645,7 +645,7 @@ it("coalesces a retired account's late batch while every query and mutation sett
     () => trpc.war.getWarCampNotices.query(),
     () => trpc.profile.getDashboard.query(),
     () => trpc.bank.getPendingInterest.query(),
-    () => trpc.gameAsset.getSceneAssets.query({ assetIds: [] }),
+    () => trpc.gameAsset.getByIds.query({ assetIds: [] }),
   ];
   const pendingQueries = queries.map((queryFn, i) =>
     queryClient.fetchQuery({
@@ -1218,6 +1218,50 @@ it.each([true, false])(
       transport ? "Refresh your inventory to check the result." : "Server failed",
     ]);
     expect(capture).toHaveBeenCalledTimes(transport ? 0 : 1);
+  },
+);
+
+it.each([
+  { failure: "non-JSON 503", local: true },
+  { failure: "non-JSON 503", local: false },
+  { failure: "TypeError", local: true },
+  { failure: "structured", local: true },
+])(
+  "reports $failure while respecting local retry feedback ($local)",
+  async ({ failure, local }) => {
+    const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      if (failure === "TypeError") throw new TypeError("Connection interrupted");
+      if (failure === "structured")
+        return Response.json(
+          [
+            {
+              error: superjson.serialize({
+                message: "Server failed",
+                code: -32603,
+                data: { code: "INTERNAL_SERVER_ERROR" },
+              }),
+            },
+          ],
+          { status: 500 },
+        );
+      return new Response("Service unavailable", { status: 503 });
+    });
+    const { trpc } = mountProvider(session("a"));
+    const mutation = queryClient.getMutationCache().build(queryClient, {
+      mutationKey: [["profile", "updateTutorialStep"]],
+      meta: { handlesTransportError: true, handlesUnstructuredError: local },
+      mutationFn: () =>
+        trpc.profile.updateTutorialStep.mutate({ step: 1, fingerprint: "order" }),
+    });
+    await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(TRPCClientError);
+    expect(capture).toHaveBeenCalledTimes(1);
+    const { error } = mutation.state;
+    if (!(error instanceof Error)) throw error;
+    expect(toastMessages()).toEqual(
+      local && failure !== "structured" ? [] : [error.message],
+    );
   },
 );
 

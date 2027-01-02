@@ -45,12 +45,13 @@ import {
   dashboardContentPrioritySchema,
 } from "@/validators/dashboard";
 import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
+import { getTravelHref } from "@/validators/travel";
 
 type DashboardAvailability = "available" | "travel" | "blocked";
 
 export const dashboardLevelProgress = (user: Parameters<typeof levelUpBlock>[0]) => {
   const block = levelUpBlock(user);
-  if (!block) return { label: "Ready to level up", reason: null };
+  if (!block) return { label: "Level earned", reason: null };
   switch (block.kind) {
     case "cap":
       return { label: "Rank level cap reached", reason: block.message };
@@ -365,12 +366,12 @@ const occupationLines = {
   GATHERING: {
     label: "Gathering",
     questType: "gathering",
-    emptyTitle: "No gathering quest",
+    emptyTitle: "Gather plants and mine ore",
   },
   HUNTER: {
     label: "Hunter",
     questType: "hunting",
-    emptyTitle: "No hunting quest",
+    emptyTitle: "Track wildlife",
   },
   CRAFTING: {
     label: "Crafting",
@@ -386,7 +387,8 @@ export type OccupationAction =
   | "View"
   | "Start crafting"
   | "View contract"
-  | "Pick a quest"
+  | "Open Jobs"
+  | "Return to site"
   | "Open quest";
 
 type OccupationProgressLine = {
@@ -396,6 +398,7 @@ type OccupationProgressLine = {
   /** 0–100 when the current objective has a numeric target. */
   progress: number | null;
   action: OccupationAction;
+  travelHref?: string;
   /** The crafting countdown belongs on this row, not on a second crafting row. */
   craftTimer: boolean;
 };
@@ -419,6 +422,7 @@ export const describeOccupationLine = ({
   occupation,
   quests,
   trackers,
+  canReturnToSite,
   craftingItemName,
   craftingUser,
   now = new Date(),
@@ -426,6 +430,7 @@ export const describeOccupationLine = ({
 }: {
   occupation: string | null | undefined;
   quests: OccupationQuestEntry[];
+  canReturnToSite?: boolean;
   trackers: QuestTrackerType[] | null | undefined;
   /** Undefined while the crafting timer is still loading. */
   craftingItemName?: string | null;
@@ -529,12 +534,13 @@ export const describeOccupationLine = ({
       title: meta.emptyTitle,
       detail: null,
       progress: null,
-      action: "Pick a quest",
+      action: "Open Jobs",
       craftTimer: false,
     };
   }
 
-  const objective = currentObjective(chosen.quest, trackerFor(chosen.questId));
+  const tracker = trackerFor(chosen.questId);
+  const objective = currentObjective(chosen.quest, tracker);
   if (!objective) {
     return {
       label: meta.label,
@@ -546,7 +552,41 @@ export const describeOccupationLine = ({
     };
   }
 
-  const progress = objectiveProgress(objective, trackerFor(chosen.questId));
+  if (
+    occupation === "GATHERING" &&
+    tracker?.fieldWork &&
+    objective.task === "collect_item"
+  ) {
+    // The tracker holds the personal deposit, which can differ from the authored sector.
+    const site = tracker.goals.find((goal) => goal.id === objective.id);
+    if (
+      canReturnToSite &&
+      !objective.hideLocation &&
+      site?.sector !== undefined &&
+      site.longitude !== undefined &&
+      site.latitude !== undefined
+    ) {
+      return {
+        label: meta.label,
+        title: chosen.quest.name,
+        detail: `Sector ${site.sector} · ${site.longitude},${site.latitude}`,
+        progress: null,
+        action: "Return to site",
+        travelHref: getTravelHref(site),
+        craftTimer: false,
+      };
+    }
+    return {
+      label: meta.label,
+      title: chosen.quest.name,
+      detail: objectiveLabel(objective),
+      progress: null,
+      action: "Open Jobs",
+      craftTimer: false,
+    };
+  }
+
+  const progress = objectiveProgress(objective, tracker);
   return {
     label: meta.label,
     title: chosen.quest.name,

@@ -1,0 +1,30 @@
+{
+  "male": {
+    "travel": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDyrsgCHzEwoh0WXMnscL279N8ayVQUCbRzS3",
+      "sha256": "ee93aaa7150bf791fee0caabb7521ca1aff57bcd686b1d8e07bbdaba24a5546a",
+      "bytes": 160032,
+      "decodedBytes": 296060
+    },
+    "guard": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqgtRt4dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+      "sha256": "9224f8b690b0ec32452ced5c89a3b62646064aba44be9111f78d58d3e1121213",
+      "bytes": 42134,
+      "decodedBytes": 66804
+    }
+  },
+  "female": {
+    "travel": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVoDr25F2veAXohUuE59nTQHRJIYjtiG18aF4",
+      "sha256": "84d3a12b494689e2eeb7f0f007f7b46742f4d9b0a2e6c1b97327763e4304a689",
+      "bytes": 154257,
+      "decodedBytes": 276396
+    },
+    "guard": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ55bQi797jl4ubX8xrRqTZasyMp2WA5eLGUPO",
+      "sha256": "f625fe3875cbecc7326d2d692c98e6b3284e7fcb12720346cd851f45b4fc790b",
+      "bytes": 42697,
+      "decodedBytes": 66908
+    }
+  }
+}

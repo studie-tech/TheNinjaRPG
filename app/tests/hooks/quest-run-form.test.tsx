@@ -12,6 +12,7 @@ import {
   RaidObjective,
   SimpleObjective,
 } from "@/validators/objectives";
+import { letterQuest } from "../setup/quest";
 import { mockUserContextValue } from "../setup/userContext";
 
 const tickets = [{ ids: ["ticket"], number: 2 }];
@@ -130,6 +131,27 @@ describe("quest run editor validation and payload", () => {
       result.current.setObjectives([{ ...floor, id: "copy" }]);
     });
     expect(result.current.getSuggestionData()?.content.nodePositions).toEqual({});
+  });
+
+  it("undoes a deletion without reviving a greeting cleared on another objective", async () => {
+    const quest = {
+      ...savedQuest,
+      ...QuestValidator.parse({ ...savedQuest, ...letterQuest() }),
+    } as Quest;
+    const { result } = renderHook(() => useQuestEditForm(quest, async () => undefined));
+    // The undo toast holds the setter from the render that removed the opening.
+    const { objectives, setObjectives } = result.current;
+    await act(async () => setObjectives(objectives.slice(1)));
+    expect(result.current.currentValues.content.postDialogue?.topics).toMatchObject([
+      { objectiveId: "read" },
+    ]);
+    await act(async () => {
+      result.current.form.setValue("content.postDialogue", { topics: [] });
+    });
+    await act(async () => setObjectives(objectives));
+    expect(result.current.getSuggestionData()?.content.postDialogue?.topics).toEqual(
+      quest.content.postDialogue?.topics.slice(0, 1),
+    );
   });
 
   it.each(["raid", "village_mission", "achievement", "story"] as const)(
@@ -281,8 +303,6 @@ describe("quest reward saves on an event saved before newer reward fields", () =
     content: {
       objectives: [{ ...route, nextObjectiveId: "win" }, win],
       reward: {},
-      sceneCharacters: ["guide"],
-      sceneBackground: "beach",
     },
   });
   // The stored row lacks the optional reward keys that the editor now sends as undefined.

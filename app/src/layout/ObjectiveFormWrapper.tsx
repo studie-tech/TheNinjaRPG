@@ -21,6 +21,7 @@ import {
   rewardCatalogFormEntry,
   unwrapFieldSchema,
 } from "@/layout/EditContent";
+import { FieldJourneyEditor } from "@/layout/FieldJourneyEditor";
 import { MapLocationPreview } from "@/layout/MapLocationPreview";
 import { RewardEditor } from "@/layout/RewardEditor";
 import {
@@ -33,16 +34,22 @@ import type { DeepPartial } from "@/utils/typeutils";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { ZodAllTags } from "@/validators/combat";
 import { getTagSchema, questBuffTypes, questDebuffTypes } from "@/validators/combat";
+import { villageScenery } from "@/validators/encounter";
 import { supportsMapStructure } from "@/validators/mapLocation";
 import type { AllObjectivesType } from "@/validators/objectives";
 import {
+  arrivalProps,
+  collectionProps,
+  deliveryProps,
   getObjectiveSchema,
   InstantTasks,
+  needsJourneyDestination,
   ProtectAllyObjective,
   type RaidTask,
   RaidTasks,
   type SimpleTask,
   SimpleTasks,
+  supportsFieldJourney,
 } from "@/validators/objectives";
 
 /**
@@ -100,16 +107,6 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       fields.includes("useItemIds"),
   });
 
-  const { data: sceneBackgrounds } = api.gameAsset.getAllNames.useQuery(
-    { type: "SCENE_BACKGROUND", folderPrefix: true },
-    { enabled: fields.includes("sceneBackground") },
-  );
-
-  const { data: sceneCharacters } = api.gameAsset.getAllNames.useQuery(
-    { type: "SCENE_CHARACTER", folderPrefix: true },
-    { enabled: fields.includes("sceneCharacters") },
-  );
-
   const { data: quests } = api.quests.getAllNames.useQuery(undefined, {
     enabled: fields.includes("newQuestIds") || fields.includes("completeQuestIds"),
   });
@@ -144,6 +141,11 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   const watchAll = useWatch({ control: form.control });
   const watchTask = watchAll.task;
   const watchPlacementId = watchAll.overworldPlacementId;
+  const canGuide = supportsFieldJourney({
+    task: watchTask,
+    hideLocation: watchAll.hideLocation,
+    battleResultOnly: watchAll.battleResultOnly,
+  });
   const watchOpponentAis = watchAll.opponentAIs;
   const [showStructureDraftFields, setShowStructureDraftFields] = useState(false);
 
@@ -228,6 +230,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   // Attributes on this tag, each of which we should show a form field for
   type Attribute = keyof AllObjectivesType;
   const attributes = fields as Attribute[];
+  const resultOnly = watchTask === "defeat_opponents" && watchAll.battleResultOnly;
 
   const sectorType = "sectorType" in watchAll ? watchAll.sectorType : undefined;
   const locationType = "locationType" in watchAll ? watchAll.locationType : undefined;
@@ -249,6 +252,12 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
         name: `lvl ${ai.level}: ${ai.username}`,
       }))
     : undefined;
+  const resourceLabels: Record<string, string> = {
+    resourceKind: "World source",
+    resourceHabitat: "Preferred ground",
+    resourceBiome: "Globe terrain",
+    resourceSpread: "Source frequency",
+  };
   const formData: FormEntry<Attribute>[] = attributes
     .filter(
       (value) =>
@@ -257,7 +266,21 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           (String(value) !== "survivalRounds" ||
             watchAll.victoryCondition === "Survive rounds")),
     )
-    .filter((value) => value !== "reward_packages")
+    .filter((value) => value !== "reward_packages" && value !== "journey")
+    .filter(
+      (value) =>
+        !value.startsWith("resource") ||
+        (props.quest.questType === "gathering" &&
+          locationType === "random" &&
+          (sectorType === "random" ||
+            !["resourceBiome", "resourceSpread"].includes(value))),
+    )
+    .filter(
+      (value) =>
+        String(value) !== "allowOutlawCrimes" ||
+        props.quest.questType === "starter" ||
+        watchAll.allowOutlawCrimes,
+    )
     .filter(
       (value) =>
         ![
@@ -289,13 +312,19 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           "task",
           "id",
           "image",
-          "item_name",
           "reward",
           "completed",
           // Mastery promotions are claimed only with the quest's final reward.
           "reward_mastery_stat",
           "reward_mastery_rank",
         ].includes(value),
+    )
+    .filter(
+      (value) =>
+        String(value) !== "item_name" ||
+        (watchTask === "collect_item" &&
+          ((watchAll.collectProp !== undefined && !watchAll.collectItemIds?.length) ||
+            !objectiveSchema.shape[value].safeParse(watchAll[value]).success)),
     )
     .filter((value) => {
       return (
@@ -305,6 +334,21 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       );
     })
     .filter((value) => {
+      if (String(value) === "battleResultOnly")
+        return props.quest.questType === "achievement";
+      if (
+        resultOnly &&
+        [
+          "sectorType",
+          "locationType",
+          "sector",
+          "latitude",
+          "longitude",
+          "sectorList",
+          "hideLocation",
+        ].includes(value)
+      )
+        return false;
       return (
         !sectorType ||
         (sectorType === "specific" && !["sectorList"].includes(value)) ||
@@ -368,6 +412,48 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       const innerType = unwrapFieldSchema(objectiveSchema.shape[value]);
       const rewardCatalogEntry = rewardCatalogFormEntry(value, rewardCatalogs);
       if (rewardCatalogEntry) return rewardCatalogEntry;
+      if (String(value) === "battleResultOnly")
+        return {
+          id: value,
+          type: "boolean",
+          label: "Count battle results without starting a fight on the map",
+        };
+      if (String(value) === "liveSpeaker")
+        return {
+          id: value,
+          type: "boolean",
+          label:
+            props.quest.questType === "overworld" &&
+            props.idx === 0 &&
+            !watchPlacementId
+              ? "Let the quest giver ask this on the map (also in the Logbook)"
+              : "Talk to the placed NPC on the map",
+        };
+      const field = String(value);
+      if (
+        field === "deliveryProp" ||
+        field === "collectProp" ||
+        field === "arrivalProp"
+      ) {
+        const marker = {
+          deliveryProp: ["Delivery marker", deliveryProps],
+          collectProp: ["Collection prop", collectionProps],
+          arrivalProp: ["Arrival marker", arrivalProps],
+        } as const;
+        const [label, choices] = marker[field];
+        return {
+          id: value,
+          type: "db_values",
+          label: `${label} (optional)`,
+          values: choices.map((id) => ({
+            id,
+            name: villageScenery[id].label,
+          })),
+          resetButton: true,
+        };
+      }
+      if (String(value) === "item_name")
+        return { id: value, type: "text", label: "Collection item name" };
       if (value === "structureAssetId")
         return {
           id: value,
@@ -430,21 +516,6 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
         return {
           id: value,
           values: jutsuData,
-          multiple: true,
-          label: FORM_LABEL_MAP[value] ?? value,
-          type: "db_values",
-        };
-      } else if (["sceneBackground"].includes(value) && sceneBackgrounds) {
-        return {
-          id: value,
-          values: sceneBackgrounds,
-          label: FORM_LABEL_MAP[value] ?? value,
-          type: "db_values",
-        };
-      } else if (["sceneCharacters"].includes(value) && sceneCharacters) {
-        return {
-          id: value,
-          values: sceneCharacters,
           multiple: true,
           label: FORM_LABEL_MAP[value] ?? value,
           type: "db_values",
@@ -542,7 +613,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           id: value,
           type: "str_array",
           values: innerType.options as string[],
-          label: FORM_LABEL_MAP[value] ?? value,
+          label: resourceLabels[value] ?? FORM_LABEL_MAP[value] ?? value,
         };
       } else if (
         innerType instanceof z.ZodArray &&
@@ -594,6 +665,15 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
           PROTECTED_ALLY in an attacker’s AI rules to focus on the protected allies.
           {watchAll.victoryCondition === "Survive rounds" &&
             " Defeating all attackers also ends the battle early."}
+        </p>
+      )}
+      {watchTask === "collect_item" && props.quest.questType === "gathering" && (
+        <p className="text-muted-foreground text-sm">
+          A single timed collection with random tile placement can grow or surface on
+          the map. Choose a world source to enable a new material. Auto uses the
+          material’s standard appearance, if available. Off keeps a Logbook collection.
+          Terrain and frequency apply to random sectors. A published map can pin the
+          source with a resource anchor.
         </p>
       )}
       {"applyBuffs" in shownTag && (
@@ -650,6 +730,32 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
         showSubmit={false}
         submitLoading={props.submitLoading}
       >
+        {(watchAll.journey || canGuide) && (
+          <FieldJourneyEditor
+            journey={watchAll.journey}
+            issues={parsedTag.error?.issues.filter(
+              (issue) => issue.path[0] === "journey",
+            )}
+            supported={canGuide}
+            needsDestination={needsJourneyDestination(
+              {
+                task: watchTask,
+                overworldPlacementId: watchPlacementId,
+                liveSpeaker: watchAll.liveSpeaker,
+              },
+              idx,
+              !!props.quest.content?.postDialogue?.meeting,
+            )}
+            task={watchTask}
+            disabled={props.submitLoading}
+            change={(journey) =>
+              form.setValue("journey", journey, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        )}
         <RewardEditor
           form={form}
           formData={formData}

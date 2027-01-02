@@ -34,13 +34,9 @@ import {
 
 const globalMap = globalMapData as unknown as GlobalMapData;
 
-/**
- * sha256 hex digest of the JSON.stringify'd upload, stored as the row's
- * sourceHash. Not canonicalized, so the same logical document with different
- * key ordering hashes differently.
- */
-export const hashTiledJson = (json: unknown) =>
-  createHash("sha256").update(JSON.stringify(json)).digest("hex");
+/** Record the exact map contents used for a saved revision. */
+export const hashSectorMap = (map: NormalizedSectorMap) =>
+  createHash("sha256").update(JSON.stringify(map)).digest("hex");
 
 // A published row never changes: publishing writes a new version and archives the old
 // one. Each instance keeps decoded maps and, after a short TTL, compares the highest
@@ -312,46 +308,62 @@ export const buildSectorWindowLayout = (sector: number): SectorWindowEntry[] => 
   ].filter((entry) => entry.sector >= 0);
 };
 
+/** Capture the cache guard before awaiting a published-row query, including filtered listings. */
+export const probePublishedSectorMaps = async (
+  read: () => PromiseLike<(PublishedMapRevision & { sector: number })[]>,
+) => {
+  const generation = cacheGeneration;
+  // A slow probe must not extend the lifetime of its older snapshot.
+  const checkedAt = Date.now();
+  const published = new Map<number, PublishedMapRevision>();
+  for (const row of await read()) {
+    if (row.version > (published.get(row.sector)?.version ?? 0)) {
+      published.set(row.sector, row);
+    }
+  }
+  return { generation, checkedAt, published };
+};
+
 /** Serve held maps, then shared entries, and download only blobs neither cache holds. */
 export const fetchPublishedSectorMaps = async (
   client: DrizzleClient,
   sectors: number[],
-  {
-    revalidate = false,
-  }: {
-    /** Probe even fresh held maps, for checks that must see an unpublish at once. */
-    revalidate?: boolean;
-  } = {},
+  options?: PublishedMapOptions,
 ): Promise<Map<number, NormalizedSectorMap>> => {
-  const result = new Map<number, NormalizedSectorMap>();
+  const entries = await fetchPublishedMapEntries(client, sectors, options);
+  return new Map([...entries].map(([sector, entry]) => [sector, entry.map]));
+};
+
+/** Keep immutable row identity with the decoded map even if the cache cannot retain it. */
+const fetchPublishedMapEntries = async (
+  client: DrizzleClient,
+  sectors: number[],
+  { revalidate, probe }: PublishedMapOptions = {},
+) => {
+  const result = new Map<number, PublishedMap>();
   const missing: number[] = [];
   const expired = new Map<number, PublishedMapCacheEntry>();
   for (const sector of new Set(sectors)) {
     const cached = getCachedPublishedMap(sector);
     if (!cached) missing.push(sector);
-    else if (!revalidate && Date.now() - cached.at < PUBLISHED_MAP_TTL_MS) {
-      result.set(sector, cached.map);
+    else if (!probe && !revalidate && Date.now() - cached.at < PUBLISHED_MAP_TTL_MS) {
+      result.set(sector, cached);
     } else expired.set(sector, cached);
   }
   if (missing.length === 0 && expired.size === 0) return result;
 
-  const generation = cacheGeneration;
-  // A slow probe must not extend the lifetime of its older snapshot.
-  const checkedAt = Date.now();
-  // The metadata probe names each sector's highest PUBLISHED row, never an archived
-  // one, while shared entries load beside it; only unmatched sectors need a blob.
-  const [rows, shared] = await Promise.all([
-    listSectorMapForFetchPublishedSectorMaps(client, [...missing, ...expired.keys()]),
+  const [{ generation, checkedAt, published }, shared] = await Promise.all([
+    probe ??
+      probePublishedSectorMaps(() =>
+        listSectorMapForFetchPublishedSectorMaps(client, [
+          ...missing,
+          ...expired.keys(),
+        ]),
+      ),
     missing.length > 0
       ? publishedSectorMaps.read(missing.map(String))
       : Promise.resolve(new Map<string, PublishedMap>()),
   ]);
-  const published = new Map<number, PublishedMapRevision>();
-  for (const row of rows) {
-    if (row.version > (published.get(row.sector)?.version ?? 0)) {
-      published.set(row.sector, row);
-    }
-  }
   const changed: number[] = [];
   for (const sector of missing) {
     const latest = published.get(sector);
@@ -359,14 +371,14 @@ export const fetchPublishedSectorMaps = async (
     const entry = shared.get(String(sector));
     if (entry && holdsRevision(entry, latest)) {
       setCachedPublishedMap(sector, entry, generation, checkedAt);
-      result.set(sector, entry.map);
+      result.set(sector, entry);
     } else changed.push(sector);
   }
   for (const [sector, entry] of expired) {
     const latest = published.get(sector);
     if (latest && holdsRevision(entry, latest)) {
       setCachedPublishedMap(sector, entry, generation, checkedAt);
-      result.set(sector, entry.map);
+      result.set(sector, entry);
     } else if (latest) changed.push(sector);
     else if (
       generation === cacheGeneration &&
@@ -376,8 +388,20 @@ export const fetchPublishedSectorMaps = async (
     }
   }
   const loaded = await fetchUncachedPublishedMaps(client, changed, generation);
-  for (const [sector, map] of loaded) result.set(sector, map);
+  for (const [sector, entry] of loaded) result.set(sector, entry);
   return result;
+};
+
+/** Pair a validated map with its exact immutable row for actions that span a publication. */
+export const fetchPublishedMapRevision = async (
+  client: DrizzleClient,
+  sector: number,
+) => {
+  const entries = await fetchPublishedMapEntries(client, [sector], {
+    revalidate: true,
+  });
+  const entry = entries.get(sector);
+  return entry && { id: entry.id, map: entry.map };
 };
 
 /** Download and share the blobs of unmatched sectors; empty sets need no query. */
@@ -385,9 +409,9 @@ const fetchUncachedPublishedMaps = async (
   client: DrizzleClient,
   sectors: number[],
   generation: number,
-): Promise<Map<number, NormalizedSectorMap>> => {
-  const result = new Map<number, NormalizedSectorMap>();
-  if (sectors.length === 0) return result;
+) => {
+  const bySector = new Map<number, PublishedMap>();
+  if (sectors.length === 0) return bySector;
   const checkedAt = Date.now();
   const columns = {
     id: true,
@@ -405,7 +429,6 @@ const fetchUncachedPublishedMaps = async (
           await findSectorMapForFetchUncachedPublishedMaps(client, columns, where),
         ].filter((row) => row !== undefined)
       : await listSectorMapForFetchUncachedPublishedMaps(client, columns, where);
-  const bySector = new Map<number, PublishedMap>();
   rows.forEach((row) => {
     if (row.version > (bySector.get(row.sector)?.version ?? 0)) {
       bySector.set(row.sector, {
@@ -417,7 +440,6 @@ const fetchUncachedPublishedMaps = async (
   });
   for (const [sector, entry] of bySector) {
     setCachedPublishedMap(sector, entry, generation, checkedAt);
-    result.set(sector, entry.map);
   }
   // An entry names the row it holds, so sharing it needs no generation guard.
   const share = () =>
@@ -432,7 +454,7 @@ const fetchUncachedPublishedMaps = async (
     // Outside a request scope (scripts, tests) there is nothing to defer to.
     void share();
   }
-  return result;
+  return bySector;
 };
 
 /**
@@ -451,14 +473,14 @@ export const fetchPublishedSectorMap = async (
     );
   }
 
-  const published = (await fetchPublishedSectorMaps(client, [sector])).get(sector);
+  const published = (await fetchPublishedMapEntries(client, [sector])).get(sector);
   if (!published) {
     throw new Error(
-      `No published sector map for sector ${sector}; run scripts/publish-sector-maps.ts`,
+      `No published sector map for sector ${sector}; publish it in Sector Maps`,
     );
   }
 
-  return published;
+  return published.map;
 };
 
 /**
@@ -470,9 +492,10 @@ export const fetchPublishedSectorMap = async (
 export const fetchSectorWindowEntries = async (
   client: DrizzleClient,
   sectors: number[],
+  options?: PublishedMapOptions,
 ) => {
   const [maps, villages] = await Promise.all([
-    fetchPublishedSectorMaps(client, sectors),
+    fetchPublishedSectorMaps(client, sectors, options),
     listVillagesForSectorWindow(client, sectors),
   ]);
   const entries = new Map<
@@ -502,3 +525,10 @@ export const fetchSectorWindowEntries = async (
 
 /** A held map and when its published row was last confirmed. */
 type PublishedMapCacheEntry = PublishedMap & { at: number };
+
+type PublishedMapOptions = {
+  /** Probe even fresh held maps, for reads that must see publication changes at once. */
+  revalidate?: boolean;
+  /** Reuse a published-row probe from this request, including for fresh held maps. */
+  probe?: Awaited<ReturnType<typeof probePublishedSectorMaps>>;
+};

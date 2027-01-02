@@ -38,8 +38,6 @@ const raid = (
       }),
     ],
     reward: ObjectiveReward.parse({}),
-    sceneBackground: "",
-    sceneCharacters: [],
   } satisfies QuestContentType,
 });
 

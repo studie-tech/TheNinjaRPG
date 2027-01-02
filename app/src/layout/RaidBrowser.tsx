@@ -27,15 +27,26 @@ import { ActiveTimedBuffs } from "@/layout/ActiveTimedBuffs";
 import AvatarImage from "@/layout/Avatar";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { TeamChatPanel } from "@/layout/TeamChatPanel";
+import {
+  fighterEffectLabel,
+  fighterEffectScope,
+  STATUS_WITHOUT_AMOUNT,
+} from "@/libs/combat/fighterEffects";
+import { humanizeTagNames } from "@/libs/combat/tagLabels";
 import { getRewardArray } from "@/libs/objectives";
 import { cn } from "@/libs/shadui";
 import { subscribeSharedChannel } from "@/libs/sharedChannel";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
 import { calculatePercent } from "@/utils/math";
-import { secondsFromDate } from "@/utils/time";
+import { formatPercent, stripHtmlPreview } from "@/utils/string";
+import { formatHoursMinutes, secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { getPotencyTagSelection, type ZodAllTags } from "@/validators/combat";
+import { ObjectiveReward } from "@/validators/rewards";
+import { getTravelHref } from "@/validators/travel";
 
 interface RaidBrowserProps {
   title?: string;
@@ -286,7 +297,12 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
 
   // Check if viewing a completed raid (from history)
   const selectedCompletedRaid = completedRaids.find((r) => r.id === selectedRaidId);
-  const isViewingCompletedRaid = viewMode === "history" || !!selectedCompletedRaid;
+  // A party can finish the last hit while the active raid is still selected.
+  const defeated = (raidDetails?.raidBossCurrentHealth ?? 1) <= 0;
+  const isViewingCompletedRaid =
+    defeated || viewMode === "history" || !!selectedCompletedRaid;
+  const showTeams = !viewOnly && (userInSelectedRaidQueue || isReadyToQueue);
+  const onSite = raidDetails?.raidSector === userData.sector;
 
   // Hide raid selector when there's only one raid in sector-filtered mode
   const hideSelectorCard =
@@ -394,7 +410,11 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                       <div className="space-y-2">
                         <div className="flex justify-between text-muted-foreground text-sm">
                           <span>Boss HP</span>
-                          <span>{healthPercent.toFixed(1)}%</span>
+                          <span>
+                            {healthPercent > 0 && healthPercent < 0.1
+                              ? "<0.1%"
+                              : formatPercent(healthPercent)}
+                          </span>
                         </div>
                         <Progress value={healthPercent} className="h-2" />
                       </div>
@@ -459,9 +479,9 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
             {/* Completed Raid Banner */}
             {isViewingCompletedRaid && (
               <div
-                className={`flex items-center gap-2 rounded-lg p-3 ${(raidDetails.raidBossCurrentHealth ?? 0) <= 0 ? "border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950" : "border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950"}`}
+                className={`flex items-center gap-2 rounded-lg p-3 ${defeated ? "border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950" : "border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950"}`}
               >
-                {(raidDetails.raidBossCurrentHealth ?? 0) <= 0 ? (
+                {defeated ? (
                   <>
                     <Skull className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                     <div>
@@ -469,8 +489,9 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                         Raid Completed - Boss Defeated!
                       </p>
                       <p className="text-emerald-700 text-sm dark:text-emerald-300">
-                        The raid boss was successfully defeated. Claim your rewards
-                        below!
+                        {stripHtmlPreview(raidDetails.successDescription) ||
+                          "The raid boss was successfully defeated."}{" "}
+                        Claim earned rewards below.
                       </p>
                     </div>
                   </>
@@ -489,6 +510,10 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                   </>
                 )}
               </div>
+            )}
+
+            {!isViewingCompletedRaid && raidDetails.description && (
+              <p className="text-sm">{stripHtmlPreview(raidDetails.description)}</p>
             )}
 
             {/* Boss Health Bar */}
@@ -511,7 +536,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
 
             {/* Raid Info */}
             <div className="grid grid-cols-2 gap-4 text-sm">
-              {!isViewingCompletedRaid && (
+              {!isViewingCompletedRaid && !showTeams && (
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4" />
                   <span>
@@ -558,7 +583,8 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
                 <p className="text-sm">
                   <strong>Your stats:</strong>{" "}
                   {participation.damageDealt.toLocaleString()} damage dealt in{" "}
-                  {participation.battleCount} battles
+                  {participation.battleCount}{" "}
+                  {participation.battleCount === 1 ? "battle" : "battles"}
                 </p>
               </div>
             )}
@@ -566,17 +592,25 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
             {/* Raid Teams Display - Shows all active teams (only for active raids) */}
             {!isViewingCompletedRaid &&
               (viewOnly ? (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950">
-                  <div className="flex items-center gap-2 text-blue-900 dark:text-blue-100">
-                    <MapPin className="h-5 w-5" />
-                    <p className="text-sm">
-                      {raidDetails.raidSector !== null
-                        ? `Travel to sector ${raidDetails.raidSector} to join this raid.`
-                        : "This raid requires you to be in a specific sector to join."}
-                    </p>
-                  </div>
-                </div>
-              ) : userInSelectedRaidQueue || isReadyToQueue ? (
+                raidDetails.raidSector !== null ? (
+                  <Button asChild size="sm">
+                    <Link
+                      href={
+                        onSite
+                          ? "/travel"
+                          : getTravelHref({ sector: raidDetails.raidSector })
+                      }
+                    >
+                      <MapPin className="h-4 w-4" />
+                      {onSite ? "Open" : "Travel to"} sector {raidDetails.raidSector}
+                    </Link>
+                  </Button>
+                ) : (
+                  <p className="text-sm">
+                    This raid requires you to be in a specific sector to join.
+                  </p>
+                )
+              ) : showTeams ? (
                 <RaidTeamsDisplay
                   activeTeams={activeTeams}
                   maxTeams={maxTeams}
@@ -600,8 +634,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
               ) : (
                 <div className="rounded-lg border bg-card p-4 text-center">
                   <p className="mb-3 text-muted-foreground text-sm">
-                    Click the button below to prepare for battle. This will clear any
-                    stuck status before joining the queue.
+                    Prepare to create a team or join one in this sector.
                   </p>
                   <Button
                     onClick={() => readyToQueue()}
@@ -622,6 +655,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
             {thresholds.length > 0 && (
               <RaidThresholds
                 thresholds={thresholds}
+                rewardItems={raidDetailsData?.rewardItems}
                 participation={participation}
                 claimPending={claimPending}
                 onClaim={handleClaimReward}
@@ -651,6 +685,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
 
 interface RaidThresholdsProps {
   thresholds: RaidDetails["thresholds"];
+  rewardItems: RaidDetails["rewardItems"];
   participation: RaidDetails["participation"];
   claimPending: boolean;
   onClaim: (thresholdId: string) => void;
@@ -659,10 +694,12 @@ interface RaidThresholdsProps {
 /** Show damage-reward progress and forward claims through the raid controller. */
 const RaidThresholds: React.FC<RaidThresholdsProps> = ({
   thresholds,
+  rewardItems,
   participation,
   claimPending,
   onClaim,
 }) => {
+  const names = new Map(rewardItems?.map((item) => [item.id, item.name]));
   return (
     <div className="rounded-lg border p-3">
       <h4 className="mb-2 flex items-center gap-2 font-medium">
@@ -675,7 +712,23 @@ const RaidThresholds: React.FC<RaidThresholdsProps> = ({
           const hasMetThreshold = userDamage >= threshold.damageRequired;
           const rewardsClaimed = participation?.rewardsClaimed ?? [];
           const alreadyClaimed = rewardsClaimed.includes(threshold.id);
-          const rewardList = getRewardArray(threshold.rewards);
+          const reward = ObjectiveReward.safeParse(threshold.rewards);
+          const rewardList = reward.success
+            ? getRewardArray({ ...reward.data, reward_items: [] })
+            : ["Reward needs correction"];
+          if (reward.success)
+            for (const { ids, quantity, number } of reward.data.reward_items) {
+              if (!ids.length || number <= 0) continue;
+              // Each group rolls once, then grants every listed item in that quantity.
+              const items = ids.map(
+                (id) =>
+                  (quantity > 1 ? `${quantity} × ` : "") + (names.get(id) ?? "Item"),
+              );
+              rewardList.push(
+                (number < 100 ? `${number}% chance of ` : "") + items.join(" + "),
+              );
+            }
+          const effects = [...new Set(threshold.effects?.map(raidEffectLabel))];
 
           return (
             <div
@@ -696,6 +749,12 @@ const RaidThresholds: React.FC<RaidThresholdsProps> = ({
                       {rewardList.join(" • ")}
                     </p>
                   )}
+                  {effects.length > 0 && (
+                    <p className="text-muted-foreground text-xs">
+                      {effects.join(" • ")} for{" "}
+                      {formatHoursMinutes(threshold.effectDurationMinutes * 60)}
+                    </p>
+                  )}
                 </div>
                 <div className="ml-2 flex items-center gap-2">
                   {alreadyClaimed ? (
@@ -703,6 +762,8 @@ const RaidThresholds: React.FC<RaidThresholdsProps> = ({
                       <Check className="h-4 w-4" />
                       Claimed
                     </span>
+                  ) : hasMetThreshold && !reward.success ? (
+                    <span>Unavailable</span>
                   ) : hasMetThreshold ? (
                     <Button
                       size="sm"
@@ -729,6 +790,26 @@ const RaidThresholds: React.FC<RaidThresholdsProps> = ({
       </div>
     </div>
   );
+};
+
+/** Timed raid effects use the claim duration, independent of the authored combat rounds. */
+const raidEffectLabel = (effect: ZodAllTags) => {
+  const label = fighterEffectLabel(effect);
+  const scope = [fighterEffectScope(effect)];
+  if (effect.type === "immunity" && effect.blocks)
+    scope.push(humanizeTagNames(effect.blocks));
+  if (effect.type === "increasepotency" || effect.type === "decreasepotency") {
+    scope.push(
+      ...getPotencyTagSelection(effect.affectedTag).map(humanizeTagNames),
+      ...(effect.affectedElements ?? []),
+    );
+  }
+  const limits = scope.filter(Boolean).join(", ");
+  const amount =
+    STATUS_WITHOUT_AMOUNT.has(effect.type) || typeof effect.power !== "number"
+      ? ""
+      : ` ${effect.power}${effect.calculation === "percentage" ? "%" : ""}`;
+  return label + amount + (limits ? ` (${limits})` : "");
 };
 
 // --- RaidLeaderboard Component ---
@@ -851,21 +932,9 @@ const RaidTeamsDisplay: React.FC<RaidTeamsDisplayProps> = ({
 
       {/* Teams List */}
       {activeTeams.length === 0 ? (
-        <div className="rounded-lg border bg-card p-4 text-center">
-          <p className="mb-3 text-muted-foreground text-sm">
-            No active teams. Create a team to start fighting the raid boss!
-          </p>
-          {!userInQueue && (
-            <Button
-              onClick={onCreateTeam}
-              disabled={isJoining || isBanned}
-              title={banTooltip}
-            >
-              <Swords className="mr-2 h-4 w-4" />
-              {isCreating ? "Creating..." : "Create Team"}
-            </Button>
-          )}
-        </div>
+        <p className="text-muted-foreground text-sm">
+          {userInQueue ? "Loading your team…" : "No teams have formed yet."}
+        </p>
       ) : (
         <div className="grid gap-3">
           {activeTeams.map((team) => {

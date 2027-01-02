@@ -20,8 +20,10 @@ import {
   IMG_HOME_KITCHEN,
   MAP_WAKE_ISLAND_SECTOR,
 } from "@/drizzle/constants";
+import * as gameScene from "@/hooks/game-scene";
 import * as sleep from "@/hooks/sleep";
 import * as ContentBox from "@/layout/ContentBox";
+import * as globalAudio from "@/layout/GlobalAudioProvider";
 import * as Image from "@/layout/Image";
 import * as Kitchen from "@/layout/Kitchen";
 import * as Link from "@/layout/Link";
@@ -146,6 +148,13 @@ beforeEach(() => {
   });
   // The page is under test, not its one-time intro banner and its profile mutation.
   vi.spyOn(SystemIntroBanner, "SystemIntroBanner").mockImplementation(() => null);
+  // Exercise the accessible furniture controls without requesting a WebGL context.
+  vi.spyOn(gameScene, "useGameScene").mockReturnValue({
+    scene: { current: null },
+    error: true,
+    isReady: false,
+  });
+  vi.spyOn(globalAudio, "useGlobalAudio").mockReturnValue({ sfxOn: false } as never);
   vi.spyOn(navigation, "useRouter").mockReturnValue({ replace: replaceRoute } as never);
   vi.spyOn(navigation, "useSearchParams").mockImplementation(
     () => searchParams as never,

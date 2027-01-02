@@ -44,7 +44,7 @@ import {
   UserRoles,
   VOTE_REWARD_REPUTATION,
 } from "@/drizzle/constants";
-import type { Quest } from "@/drizzle/schema";
+import type { Quest, UserItem } from "@/drizzle/schema";
 import {
   abEvent,
   actionLog,
@@ -969,15 +969,17 @@ export const insertRecruitmentRewardsForLevelUp = (
   client: Pick<DrizzleClient, "insert">,
   user: { recruiterId: string },
   ctx: { userId: string },
-  amount: number,
+  amounts: number[],
 ) =>
-  client.insert(recruitmentRewards).values({
-    id: nanoid(),
-    userId: user.recruiterId,
-    recruitedUserId: ctx.userId,
-    amount: amount,
-    type: "MONEY",
-  });
+  client.insert(recruitmentRewards).values(
+    amounts.map((amount) => ({
+      id: nanoid(),
+      userId: user.recruiterId,
+      recruitedUserId: ctx.userId,
+      amount,
+      type: "MONEY" as const,
+    })),
+  );
 
 /**
  * Build the `questParty` listing of the caller's invitations for `getUser`, with the
@@ -1137,7 +1139,7 @@ export const insertUserJutsuForCloneAi = (
 /** Build the `userItem` insert for `cloneAi`. */
 export const insertUserItemForCloneAi = (
   client: Pick<DrizzleClient, "insert">,
-  itemData: import("@/drizzle/schema").UserItem[],
+  itemData: Pick<UserItem, "itemId" | "quantity">[],
   aiData: { userId: string },
 ) =>
   client.insert(userItem).values(
@@ -2444,11 +2446,11 @@ const alertCountsSql = (
 };
 
 /**
- * `fetchIsolatedPyramid` as a profile column: whether persisted history holds an open
+ * `fetchIsolatedPyramid` as a player column: whether persisted history holds an open
  * isolated run, including runs whose quest is hidden or whose tracker was discarded.
  * Relational extras return the raw 0 or 1, as a number or a string.
  */
-const isolatedPyramidSql = (userIdColumn: AnyMySqlColumn) =>
+export const isolatedPyramidSql = (userIdColumn: AnyMySqlColumn) =>
   sql<number | string>`EXISTS (SELECT 1 FROM QuestHistory isolated_run
     WHERE isolated_run.userId = ${outerColumn(userIdColumn)}
       AND isolated_run.isolated = TRUE

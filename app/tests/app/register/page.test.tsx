@@ -4,9 +4,8 @@ import * as resolvers from "@hookform/resolvers/zod";
 import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as navigation from "next/navigation";
-import { type ComponentProps, type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
-import * as carousel from "@/components/ui/carousel";
 import * as selects from "@/components/ui/select";
 import * as characterPreview from "@/layout/CharacterPreview";
 import { BOTID_BLOCKED_MESSAGE } from "@/libs/botid";
@@ -18,6 +17,8 @@ import {
 } from "@/libs/campaignSource";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { characterFeatureProfiles } from "@/libs/characterSprites/features";
+import { LAYOUT_PREFERENCE_COOKIE } from "@/libs/layoutPreference";
+import * as registration from "@/libs/registration";
 import {
   DEVICE_PLAYED_STORAGE_KEY,
   FIRST_SESSION_REPLAY_STORAGE_KEY,
@@ -40,9 +41,6 @@ type Outcome = {
 };
 
 const clients: QueryClient[] = [];
-
-/** jsdom has no layout, so the carousel's position cannot be read; the steps staying mounted preserves it. */
-const Passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 
 afterEach(() => {
   cleanup();
@@ -73,31 +71,13 @@ const mount = (
   });
   clients.push(queryClient);
   installBrowserGlobals({ events: [], resizeObserver: true });
-  for (const part of ["CarouselContent", "CarouselItem"] as const) {
-    vi.spyOn(carousel, part).mockImplementation(Passthrough as never);
-  }
-  let step = initialStep;
-  const carouselApi = {
-    selectedScrollSnap: () => step,
-    scrollSnapList: () => [0, 1, 2, 3],
-    scrollNext: vi.fn(() => {
-      step = Math.min(step + 1, 3);
-    }),
-    on: vi.fn(),
-    off: vi.fn(),
-  };
-  vi.spyOn(carousel, "Carousel").mockImplementation(
-    Object.assign(
-      ({ children, setApi }: ComponentProps<typeof carousel.Carousel>) => {
-        useEffect(() => setApi?.(carouselApi as never), [setApi]);
-        return <Passthrough>{children}</Passthrough>;
-      },
-      { displayName: "TestCarousel" },
-    ),
-  );
-  for (const part of ["CarouselNext", "CarouselPrevious"] as const) {
-    vi.spyOn(carousel, part).mockReturnValue(null as never);
-  }
+  if (initialStep > 0)
+    vi.spyOn(registration, "registrationStepReadiness").mockReturnValue([
+      true,
+      true,
+      true,
+      false,
+    ]);
   const mutationToast = vi
     .spyOn(toast, "showMutationToast")
     .mockImplementation(() => undefined);
@@ -114,6 +94,7 @@ const mount = (
   } as never);
   vi.spyOn(navigation, "useRouter").mockReturnValue({
     push: vi.fn(),
+    refresh: vi.fn(),
     replace: vi.fn(),
   } as never);
   mockUserContextValue({
@@ -156,13 +137,14 @@ const mount = (
   );
   const createButton = view.container.querySelector("#create");
   if (!createButton?.closest("form")) throw new Error("The final step did not render");
+  for (let i = 0; i < initialStep; i++) fireEvent.submit(createButton.closest("form")!);
   return {
     view,
     createButton,
     form: createButton.closest("form")!,
     globalOnError,
     mutationToast,
-    carouselApi,
+
     createAvatar,
     updateUser,
   };
@@ -170,7 +152,7 @@ const mount = (
 
 it("advances only one step on an implicit submit without creating the character", async () => {
   const createCharacter = vi.fn(async () => ({ success: true, message: "Created" }));
-  const { view, form, carouselApi } = mount(createCharacter, 0);
+  const { view, form } = mount(createCharacter, 0);
   await act(async () => {
     fireEvent.change(view.getByLabelText("Select username"), {
       target: { value: "KeyboardNinja" },
@@ -180,28 +162,35 @@ it("advances only one step on an implicit submit without creating the character"
   await act(async () => {
     fireEvent.submit(form);
   });
-  await waitFor(() => expect(carouselApi.selectedScrollSnap()).toBe(1));
-  expect(carouselApi.scrollNext).toHaveBeenCalledTimes(1);
+  expect(view.container.querySelector("[aria-current=step]")?.textContent).toBe(
+    "Appearance",
+  );
   expect(createCharacter).not.toHaveBeenCalled();
 
   await act(async () => {
     fireEvent.submit(form);
   });
-  expect(carouselApi.selectedScrollSnap()).toBe(2);
+  expect(view.container.querySelector("[aria-current=step]")?.textContent).toBe(
+    "Bloodline",
+  );
   await act(async () => {
     fireEvent.submit(form);
   });
-  expect(carouselApi.selectedScrollSnap()).toBe(2);
+  expect(view.container.querySelector("[aria-current=step]")?.textContent).toBe(
+    "Bloodline",
+  );
   expect(createCharacter).not.toHaveBeenCalled();
 });
 
 it("does not advance an incomplete identity step on an implicit submit", async () => {
   const createCharacter = vi.fn(async () => ({ success: true, message: "Created" }));
-  const { form, carouselApi } = mount(createCharacter, 0);
+  const { form, view } = mount(createCharacter, 0);
   await act(async () => {
     fireEvent.submit(form);
   });
-  expect(carouselApi.scrollNext).not.toHaveBeenCalled();
+  expect(view.container.querySelector("[aria-current=step]")?.textContent).toBe(
+    "Identity",
+  );
   expect(createCharacter).not.toHaveBeenCalled();
 });
 
@@ -348,6 +337,9 @@ it("sends the device's ad click and consent, and marks the click linked", async 
   try {
     fireEvent.submit(form);
     await waitFor(() => expect(readStoredAdClick()).toBeUndefined());
+    expect(localStorage.getItem(LAYOUT_PREFERENCE_COOKIE)).toBe(
+      JSON.stringify("sector"),
+    );
     expect(createCharacter.mock.calls[0]?.[0]).toMatchObject({
       marketingConsent: "granted",
       adClickId: "Cj0KCQiA-device-click",
@@ -400,7 +392,7 @@ it("claims no replay when a character already played in this browser", async () 
 });
 
 it("renders named feature pickers and keeps wearable equipment out of creation traits", () => {
-  const { view } = mount(async () => ({ success: true, message: "OK" }));
+  const { view } = mount(async () => ({ success: true, message: "OK" }), 1);
   const pickers = ["Face shape", "Hairstyle", "Facial hair"].map((name) => {
     const label = view.getByText(name);
     const trigger = label
@@ -459,7 +451,7 @@ it("follows gender without offering a separate body override or replacing appear
       { displayName: "SelectItem" },
     ),
   );
-  const { view } = mount(async () => ({ success: true, message: "OK" }));
+  const { view } = mount(async () => ({ success: true, message: "OK" }), 1);
   const preview = vi.spyOn(characterPreview, "CharacterPreview");
   const current = () => preview.mock.calls.at(-1)![0].user;
   const traits = current().attributes;

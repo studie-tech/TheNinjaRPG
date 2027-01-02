@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import {
   ArrowLeftRight,
   BookOpen,
@@ -16,6 +16,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -33,6 +34,7 @@ import { storyDockPulseAtom, useStoryGuidance } from "@/hooks/useStoryGuidance";
 import { SETTINGS_HREF } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import { LogbookEntry } from "@/layout/Logbook";
+import { ObjectiveTravelContext } from "@/layout/Objective";
 import { DockHighlight } from "@/layout/tutorial/DockHighlight";
 import {
   isSameBox,
@@ -45,19 +47,27 @@ import {
   activityDockRequestAtom,
   activityDockStateAtom,
   collapsedLessonWordsAtom,
+  minigameRunningAtom,
 } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
+import {
+  missionEncounterAtom,
+  pendingResidentVisitAtom,
+} from "@/libs/quest/missionEncounter";
 import { getQuestsTabLesson, type QuestsTabLesson } from "@/libs/questsTabLesson";
 import { cn } from "@/libs/shadui";
 import { getDockAttentionKey } from "@/libs/storyGuidance";
+import { isTravelKeyBlocked } from "@/libs/travel";
 import {
   isUsableHighlightRect,
+  playableLesson,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_LAYOUT_EVENT,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { usePublicPathname } from "@/utils/routing";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -92,6 +102,10 @@ export function ActivityDock({
   guidedLesson?: { id: string; awaitsAnswer: boolean };
 }) {
   const { data: user } = useUserDataSelector(selectActivityUser);
+  const world = useActiveLayout() === "sector";
+  const store = useStore();
+  const [encounter, setEncounter] = useAtom(missionEncounterAtom);
+  const visit = typeof encounter === "object" ? encounter : null;
   const [chat, setChat] = useAtom(chatPanelAtom);
   const { swapSides, isSideFixed, setSwapSides } = useActivityDock();
   // Students and Genin are still following the story, so the lesson tab leads for them.
@@ -135,11 +149,41 @@ export function ActivityDock({
       : storedTab === "tutorial"
         ? "tutorial"
         : "quests";
+  const isTutorialRunning = isTutorialActive(user);
+  const savedStep = user?.tutorialStep ?? 0;
+  const tutorialStep =
+    world && isTutorialRunning ? playableLesson(TUTORIAL_STEPS, savedStep) : savedStep;
+  const pathname = usePublicPathname();
+  // Back can cover the world map without unmounting it. Only release the visit that
+  // actually reached Travel, leaving an incoming handoff or a panel's own visit alone.
+  const travelVisit = pathname === "/travel" ? visit : null;
+  useEffect(() => {
+    if (!travelVisit) return;
+    const leave = () =>
+      setEncounter((current) => (current === travelVisit ? null : current));
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.repeat || isTravelKeyBlocked(event)) return;
+      event.preventDefault();
+      if (store.get(pendingResidentVisitAtom) !== travelVisit) leave();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      leave();
+    };
+  }, [travelVisit, setEncounter, store]);
+  // Leave the playfield clear without changing the player's usual dock preference.
+  const inMinigame = useAtomValue(minigameRunningAtom);
+  const playing =
+    (inMinigame || pathname === "/combat") && !isTutorialRunning && !guided;
+  const [playOpen, setPlayOpen] = useState(false);
+  useEffect(() => {
+    if (!playing) setPlayOpen(false);
+  }, [playing]);
   const open =
     awaitsAnswer ||
-    ((guided ? guided.open : storedOpen === true) && chat.owner === null);
-  const tutorialStep = user?.tutorialStep ?? 0;
-  const isTutorialRunning = isTutorialActive(user);
+    ((guided ? guided.open : playing ? playOpen : storedOpen === true) &&
+      chat.owner === null);
   // The player collapsed the dock on a running lesson, rather than chat taking its place.
   const isLessonCollapsed =
     !open &&
@@ -149,11 +193,18 @@ export function ActivityDock({
     !!collapsedLessonPointer;
   const storedLessonWords = useAtomValue(collapsedLessonWordsAtom);
   const lessonWords = isLessonCollapsed ? storedLessonWords : undefined;
+  // Guided lessons have no collapsed words, but still need a way back over the battle.
+  const showLessonLauncher =
+    !!lessonWords || (!!guided && !open && chat.owner === null);
   const lessonStep = isTutorialRunning ? TUTORIAL_STEPS[tutorialStep] : undefined;
   const mainLessonId = guided ? undefined : lessonStep?.id;
   const changeOpen = (next: boolean) => {
     if (guided) {
       setGuidedView({ ...guided, open: next });
+      return;
+    }
+    if (playing) {
+      setPlayOpen(next);
       return;
     }
     setOpen(next);
@@ -221,11 +272,9 @@ export function ActivityDock({
     focusRequested.current = request.open;
     if (request.open) {
       setChat((current) => ({ ...current, owner: null, openRequested: false }));
-      // Opened for its news, it shows the news.
-      if (hasStoryNews && attentionKey) {
-        setSeenAttention(attentionKey);
+      if (hasStoryNews && attentionKey) setSeenAttention(attentionKey);
+      if (request.tab === "tutorial" || (hasStoryNews && attentionKey))
         changeTab("tutorial");
-      }
     }
     changeOpen(request.open);
   }, [request, user, changeOpen, setChat, hasStoryNews, attentionKey]);
@@ -250,7 +299,7 @@ export function ActivityDock({
   }, [user?.tutorialOn, setOpen, setTab]);
   // A lesson waiting on the Quests tab: the tab leads with its quest, marks as much as
   // the lesson asks, and hands back to the lesson once that quest moves on.
-  const questsLesson = getQuestsTabLesson(user);
+  const questsLesson = getQuestsTabLesson(lessonStep);
   const lessonQuest = questsLesson
     ? user?.userQuests?.find((entry) => entry.questId === questsLesson.questId)
     : undefined;
@@ -294,9 +343,8 @@ export function ActivityDock({
   // A lesson sits above the page's dim, the battle focus view and the dialogs it teaches,
   // but below any other modal; the Story tab after the tutorial stays with the page.
   const dockRef = useRef<HTMLElement>(null);
-  const pathname = usePublicPathname();
   const isOpenLessonRaised = lessonShown && (!!guided || isTutorialRunning);
-  const isLessonRaised = isOpenLessonRaised || !!lessonWords;
+  const isLessonRaised = isOpenLessonRaised || showLessonLauncher;
   // A lesson on the Quests tab leads there from its own page: a fight's close, the
   // hospital and the way to that page each point at controls of their own.
   const leadsToQuests =
@@ -331,13 +379,15 @@ export function ActivityDock({
     return () => observer.disconnect();
   }, [isOpenLessonRaised]);
   if (!user && !guided) return null;
+  // A live letter owns its replies. Do not mount a second copy in the log or fetch portraits.
+  if ((world || travelVisit) && visit?.selection?.letter) return null;
 
   return (
     <aside
       ref={dockRef}
       data-activity-dock
       data-dock-side={swapSides ? "right" : "left"}
-      data-battle-focus-layer={lessonShown || lessonWords ? "" : undefined}
+      data-battle-focus-layer={lessonShown || showLessonLauncher ? "" : undefined}
       aria-label="Activity"
       className={cn(
         // The lesson's scroll height leaves room for the portrait above the dock. A dock
@@ -429,6 +479,7 @@ export function ActivityDock({
                 "@max-[34rem]/dock:[&_.text-sm]:text-lg @max-[34rem]/dock:[&_.text-xs]:text-sm",
                 // A short lesson still leaves the list room to read.
                 lessonHeight !== null &&
+                  !(world && questsLesson) &&
                   isTutorialRunning &&
                   "max-md:h-[max(var(--activity-dock-lesson-height),16rem)]",
               )}
@@ -440,13 +491,21 @@ export function ActivityDock({
                     } as CSSProperties)
               }
             >
-              <ActivityQuests
-                key={user.userId}
-                user={user}
-                lesson={questsLesson}
-                isControlMarked={leadsToQuests && tab === "quests" && !isUnderModal}
-                scrollerRef={questsPanelRef}
-              />
+              <ObjectiveTravelContext
+                value={() => {
+                  // On phones the open quest list covers the destination and its controls.
+                  if (document.documentElement.dataset.mobileActivityNav === "true")
+                    changeOpen(false);
+                }}
+              >
+                <ActivityQuests
+                  key={user.userId}
+                  user={user}
+                  lesson={questsLesson}
+                  isControlMarked={leadsToQuests && tab === "quests" && !isUnderModal}
+                  scrollerRef={questsPanelRef}
+                />
+              </ObjectiveTravelContext>
             </TabsContent>
           ) : null}
           <TabsContent ref={lessonPanelRef} value="tutorial" className="mt-0">
@@ -469,7 +528,7 @@ export function ActivityDock({
       ) : (
         <Button
           variant="outline"
-          data-lesson-launcher={lessonWords ? "" : undefined}
+          data-lesson-launcher={showLessonLauncher ? "" : undefined}
           className={cn(
             "bg-card pointer-events-auto h-11 gap-2 rounded-full shadow-lg",
             (isPulsing || hasStoryNews) && ATTENTION_PULSE,
@@ -477,7 +536,9 @@ export function ActivityDock({
             // otherwise guests and compact frames without a visible mobile bar keep a launcher.
             lessonWords
               ? "border-primary/60 h-auto min-h-11 max-w-[min(30rem,calc(100vw-2rem))] justify-start rounded-xl border-2 py-1.5 pr-3 text-left text-base whitespace-normal"
-              : user && "[[data-mobile-activity-nav=true]_&]:hidden",
+              : user &&
+                  !showLessonLauncher &&
+                  "[[data-mobile-activity-nav=true]_&]:hidden",
           )}
           aria-expanded={false}
           aria-controls={panelId}
@@ -527,6 +588,7 @@ function ActivityQuests({
   isControlMarked: boolean;
   scrollerRef: RefObject<HTMLDivElement | null>;
 }) {
+  const onNavigate = useContext(ObjectiveTravelContext);
   const spotlight = useQuestControlBox(scrollerRef, isControlMarked);
   const [storedPins, setPins] = useLocalStorage<string[]>(
     characterStorageKey("activityPinnedQuests", user.userId),
@@ -544,7 +606,13 @@ function ActivityQuests({
   const ordered = [...quests].sort((a, b) => rank(b) - rank(a));
   return (
     <div className="space-y-2 p-3">
-      {spotlight && <Spotlight box={spotlight.control} marks={spotlight.lit} />}
+      {spotlight && (
+        <Spotlight
+          box={spotlight.control}
+          marks={spotlight.lit}
+          scene={spotlight.quest}
+        />
+      )}
       {lesson ? (
         <p
           data-quests-prompt=""
@@ -593,6 +661,7 @@ function ActivityQuests({
       )}
       <Link
         href="/profile"
+        onNavigate={onNavigate}
         className="text-primary inline-block py-2 text-sm underline dark:text-amber-300"
       >
         Profile &amp; logbook
@@ -612,6 +681,7 @@ const useQuestControlBox = (
 ) => {
   const [spotlight, setSpotlight] = useState<{
     control: SpotlightBox;
+    quest: SpotlightBox | null;
     lit: SpotlightMark[];
   } | null>(null);
   useEffect(() => {
@@ -637,6 +707,8 @@ const useQuestControlBox = (
       }
       const prompt = scroller.querySelector("[data-quests-prompt]");
       const box = getVisibleBox(control, view);
+      const card = control.closest("[data-lesson-quest]");
+      const quest = card && getVisibleBox(card, view);
       const promptBox = prompt && getVisibleBox(prompt, view);
       setSpotlight((prev) => {
         const lit = promptBox ? [{ key: "prompt", label: "", box: promptBox }] : [];
@@ -644,12 +716,13 @@ const useQuestControlBox = (
         const isUnmoved =
           prev &&
           isSameBox(prev.control, box) &&
+          (prev.quest && quest ? isSameBox(prev.quest, quest) : prev.quest === quest) &&
           prev.lit.length === lit.length &&
           prev.lit.every((mark, i) => {
             const other = lit[i];
             return !!other && isSameBox(mark.box, other.box);
           });
-        return isUnmoved ? prev : { control: box, lit };
+        return isUnmoved ? prev : { control: box, lit, quest };
       });
       return control;
     });

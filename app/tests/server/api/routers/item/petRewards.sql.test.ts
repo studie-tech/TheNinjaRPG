@@ -116,6 +116,58 @@ describeWithDatabase("consumable companion rewards", () => {
     ]);
   });
 
+  it.each([true, false])(
+    "rejects a stale ration stack after one debit (active pet: %s)",
+    async (active) => {
+      const db = await getTestDatabase();
+      await db
+        .update(item)
+        .set({
+          effects: [NonCombatConsumeRewardTag.parse({ reward_pet_experience: 2000 })],
+        })
+        .where(eq(item.id, "pet-gift"));
+      await insertUserPets([
+        {
+          id: "helper",
+          userId: USER,
+          speciesId: "gift-species",
+          rank: 1,
+          generationStatus: "READY",
+          artRank: 1,
+          battleEnabled: true,
+          avatar: "fox.webp",
+        },
+      ]);
+      await db
+        .update(userData)
+        .set({ activePetId: active ? "helper" : null, petExperience: 7 })
+        .where(eq(userData.userId, USER));
+      const caller = callerForDatabase(itemRouter, USER, db);
+      const consume = () => caller.consume({ ...input, expectedQuantity: 2 });
+      expect((await consume()).success).toBe(true);
+      expect(await consume()).toMatchObject({
+        success: false,
+        message: expect.stringContaining("quantity changed"),
+      });
+      expect((await db.query.userItem.findFirst())?.quantity).toBe(1);
+      expect((await db.query.userData.findFirst())?.petExperience).toBe(
+        active ? 2007 : 7,
+      );
+      expect(await db.query.actionLog.findMany()).toHaveLength(0);
+
+      const next = await caller.consume({
+        ...input,
+        requestId: "next-ration",
+        expectedQuantity: 1,
+      });
+      expect(next.success, next.message).toBe(true);
+      expect((await db.query.userItem.findFirst())?.quantity ?? 0).toBe(0);
+      expect((await db.query.userData.findFirst())?.petExperience).toBe(
+        active ? 4007 : 7,
+      );
+    },
+  );
+
   it("commits a pending individual with species defaults and replays its exact ID", async () => {
     const db = await getTestDatabase();
     const caller = callerForDatabase(itemRouter, USER, db);

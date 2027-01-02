@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import * as popover from "@/components/ui/popover";
 import type { QuestType, UserRole } from "@/drizzle/constants";
-import { QuestTypes } from "@/drizzle/constants";
+import { QUEST_LIMIT_UNLIMITED, QuestTypes } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
@@ -37,6 +37,7 @@ const renderEntry = (
     userId: "viewer",
     role,
     playsAsPlayer: false,
+    level: 51,
     status: "AWAKE",
     dailyMissions: 0,
   };
@@ -85,6 +86,7 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => router(),
     gameAsset: router(),
+    travel: router(),
     quests: router(),
   });
   vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
@@ -183,6 +185,123 @@ describe("logbook abandon control", () => {
     renderEntry("starter", "USER", { compact: true });
     expect(lockedReason()).toBeNull();
   });
+
+  it("keeps a below-level climb paused with its abandon control", () => {
+    renderEntry("battlepyramid", "USER", {
+      userQuest: {
+        id: "paused",
+        questId: "tower",
+        questType: "battlepyramid",
+        startedAt: new Date(),
+        completed: 0,
+        quest: {
+          id: "tower",
+          name: "Contract",
+          questType: "battlepyramid",
+          requiredLevel: 70,
+          consecutiveObjectives: true,
+          content: {
+            objectives: [
+              {
+                id: "start",
+                task: "dialog",
+                nextObjectiveId: [{ text: "Climb", nextObjectiveId: "floor" }],
+              },
+            ],
+            reward: {},
+          },
+        },
+      } as never,
+    });
+    expect(screen.getByText(/Reach level 70 to continue/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Climb" })).toBeNull();
+    expect(abandonButton()).toBeDefined();
+  });
+
+  it.each([
+    { attempts: 1, limit: 1, warning: "last" },
+    { attempts: 2, limit: 2, warning: "last" },
+    { attempts: 2, limit: 1, warning: "last" },
+    { attempts: 1, limit: 2, warning: "counted" },
+    { attempts: 0, limit: 1, warning: "none" },
+    { attempts: 1, limit: QUEST_LIMIT_UNLIMITED, warning: "none" },
+  ])(
+    "warns before abandoning an event with $attempts of $limit attempts used",
+    ({ attempts, limit, warning }) => {
+      renderEntry("event", "USER", {
+        userQuest: {
+          id: "run",
+          questId: "patrol",
+          startedAt: new Date(),
+          completed: 0,
+          questType: "event",
+          previousAttempts: attempts,
+          quest: {
+            id: "patrol",
+            name: "Contract",
+            questType: "event",
+            maxAttempts: limit,
+            retryDelay: "none",
+            content: { objectives: [], reward: {} },
+          },
+        } as never,
+      });
+      fireEvent.click(abandonButton() as HTMLElement);
+      expect(screen.queryByText(/daily limit/)).toBeNull();
+      expect(!!screen.queryByText(/cannot take this quest again/)).toBe(
+        warning === "last",
+      );
+      expect(!!screen.queryByText(/toward your attempt limit/)).toBe(
+        warning === "counted",
+      );
+      expect(abandon).not.toHaveBeenCalled();
+    },
+  );
+
+  it("omits a daily penalty on an unlimited tower", () => {
+    renderEntry("battlepyramid", "USER", {
+      userQuest: {
+        id: "climb",
+        questId: "tower",
+        startedAt: new Date(),
+        completed: 0,
+        questType: "battlepyramid",
+        quest: {
+          id: "tower",
+          name: "Contract",
+          questType: "battlepyramid",
+          maxLevel: 50,
+          maxAttempts: QUEST_LIMIT_UNLIMITED,
+          retryDelay: "daily",
+          content: { objectives: [], reward: {} },
+        },
+      } as never,
+    });
+    fireEvent.click(abandonButton() as HTMLElement);
+    expect(screen.getByRole("button", { name: "Abandon quest" })).toBeDefined();
+    expect(screen.queryByText(/counts toward/)).toBeNull();
+    expect(screen.getByText(/cannot restart it at your current level/)).toBeDefined();
+  });
+
+  it.each(["gathering", "hunting"] as const)(
+    "releases the corresponding field state after an uncapped %s assignment",
+    async (type) => {
+      const reset = vi.fn(async () => {});
+      Object.assign(vi.spyOn(client, "api" as never), {
+        useUtils: () => ({
+          quests: { allianceBuilding: { invalidate: vi.fn() } },
+          gathering: { sources: { reset } },
+        }),
+      });
+      renderEntry(type);
+      fireEvent.click(abandonButton() as HTMLElement);
+      expect(screen.queryByText(/daily limit/)).toBeNull();
+      expect(reset).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Abandon quest" }));
+      await waitFor(() => expect(abandonButton()).toBeNull());
+      expect(reset).toHaveBeenCalledTimes(type === "gathering" ? 1 : 0);
+    },
+  );
 
   it("confirms before abandoning, then removes the control", async () => {
     renderEntry("mission");

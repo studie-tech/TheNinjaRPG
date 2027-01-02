@@ -12,7 +12,7 @@ import { type ReactNode, useState } from "react";
 import * as pools from "@/hooks/useEffectivePools";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as avatar from "@/layout/Avatar";
-import { BattleFocusView } from "@/layout/BattleFocusView";
+import { BattleFocusView, BattleSides } from "@/layout/BattleFocusView";
 import * as statusBar from "@/layout/StatusBar";
 import type { BattleState } from "@/libs/combat/types";
 import * as userContext from "@/utils/UserContext";
@@ -106,6 +106,30 @@ const renderView = (
       ),
     },
   );
+
+it("shows a piloted summon in the world while keeping sides relative to the viewer", () => {
+  const sides = (id: string) => (
+    <BattleSides live={battle!} viewerId="me" controlledActorId={id} />
+  );
+  const view = render(sides("summon"));
+  const allies = within(screen.getByRole("complementary", { name: "Allies" }));
+  expect(allies.getByText("summon")).toBeTruthy();
+  expect(allies.getByText("me")).toBeTruthy();
+  view.rerender(sides("foe"));
+  expect(allies.queryByText("summon")).toBeNull();
+  expect(allies.getByText("me")).toBeTruthy();
+  expect(allies.queryByText("foe")).toBeNull();
+});
+
+it("exposes the active opponent's pools and marks a fled opponent without meters", () => {
+  render(<BattleSides live={battle!} viewerId="me" />);
+  const foes = within(screen.getByRole("complementary", { name: "Opponents" }));
+  expect(foes.getByText("Fled")).toBeTruthy();
+  for (const name of ["Health", "Chakra", "Stamina"]) {
+    const pool = foes.getByRole("progressbar", { name });
+    expect(pool.getAttribute("aria-valuetext")).toBe("10 / 10");
+  }
+});
 
 describe("BattleFocusView", () => {
   it("offers only characters in the presented snapshot during playback", () => {

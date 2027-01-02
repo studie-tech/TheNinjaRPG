@@ -14,6 +14,16 @@ it("follows the small-icon setting in the game layout", () => {
   });
 });
 
+it("makes room for the larger lesson loadouts above the timeline", () => {
+  const layout = { focus: false, lessonActions: 10 };
+  expect(battleActionGrid({ ...layout, small: false }).grid).toContain(
+    "minmax(5.25rem",
+  );
+  expect(battleActionGrid({ ...layout, small: true }).grid).toContain(
+    "md:grid-cols-10",
+  );
+});
+
 it("follows the small-icon setting in battle focus, including action names", () => {
   expect(battleActionGrid({ focus: true, small: true })).toEqual({
     grid: "grid grid-cols-[repeat(auto-fill,minmax(52px,1fr))] gap-1",

@@ -5,7 +5,7 @@ import { getEffectMagnitude, getEffectPower } from "@/libs/combat/power";
 import { applyEffects } from "@/libs/combat/process";
 import { invertPower } from "@/libs/combat/tags";
 import type { GroundEffect, UserEffect } from "@/libs/combat/types";
-import { calcPoolCost } from "@/libs/combat/util";
+import { calcPoolCost, remainingEffectRounds } from "@/libs/combat/util";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import {
   makeBattleUser,
@@ -60,6 +60,21 @@ describe("combat active effects", () => {
     expect(view.container.textContent).not.toContain("109");
   });
 
+  it("counts only usable rounds for protection against a later cast", () => {
+    const shield = makeEffect(
+      "stunprevent",
+      { instant: true, rounds: 1 },
+      { ...runtime, isNew: false, castThisRound: true },
+    );
+    const lock = makeEffect(
+      "moveprevent",
+      { instant: true, rounds: 1 },
+      { ...runtime, isNew: false, castThisRound: true },
+    );
+    expect(remainingEffectRounds(shield)).toBe(1);
+    expect(remainingEffectRounds(lock)).toBe(2);
+  });
+
   it("labels an active stun without its completed success-roll chance", () => {
     const effect = makeEffect(
       "stun",
@@ -69,6 +84,23 @@ describe("combat active effects", () => {
     const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
     expectEffectRow(view, "Stunned", "2 rounds");
     expect(view.container.textContent).not.toContain("80");
+  });
+
+  it("includes the current round in the duration of a newly cast instant Bind", () => {
+    const bind = makeEffect(
+      "stun",
+      { power: 100, rounds: 1, instant: true, apReduction: 100 },
+      { ...runtime, isNew: false, castThisRound: true },
+    );
+    const view = render(<VisualizeEffects effects={[bind]} userId={userId} />);
+    expectEffectRow(view, "Stunned", "2 rounds");
+    view.rerender(
+      <VisualizeEffects
+        effects={[{ ...bind, castThisRound: false }]}
+        userId={userId}
+      />,
+    );
+    expectEffectRow(view, "Stunned", "1 round");
   });
 
   it("distinguishes Absorb conversions and their real damage scope and rounds", () => {

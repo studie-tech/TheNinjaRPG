@@ -42,6 +42,22 @@ export const trackQuestDiscoveryReads = (client: QueryClient) => {
   });
 };
 
+/** Invalidation alone can reuse a first read opened before the quest change settled. */
+export const refreshQuestView = async (query: {
+  cancel: () => Promise<void>;
+  invalidate: () => Promise<void>;
+}) => {
+  await query.cancel();
+  await query.invalidate();
+};
+
+/** Field payouts and NPC interactions can change both the Logbook and dashboard counters. */
+export const refreshQuestProgress = (utils: ReturnType<typeof api.useUtils>) =>
+  Promise.all([
+    refreshQuestView(utils.quests.getQuestHistory),
+    refreshQuestView(utils.profile.getDashboard),
+  ]);
+
 /** Listings filtered by the player's quest availability, across all of their inputs. */
 const discoveryProcedures = [
   "missionHall",

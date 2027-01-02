@@ -296,19 +296,17 @@ export const insertGameAssetIfAbsent = (
     .values(asset)
     .onDuplicateKeyUpdate({ set: { id: asset.id } });
 
-/**
- * Build the `contentProposalChange` update for `applyProposal`, setting `applied` and
- * `entityId`, using predicates on `id`.
- */
+/** Store the applied fields and any extra pre-save values needed to undo derived changes. */
 export const updateContentProposalChangeForApplyProposal = (
   client: Pick<DrizzleClient, "update">,
   applied: { [k: string]: unknown },
   entityId: string,
   plan: { change: { id: string } },
+  before?: Record<string, unknown>,
 ) =>
   client
     .update(contentProposalChange)
-    .set({ applied, entityId })
+    .set({ applied, entityId, before })
     .where(eq(contentProposalChange.id, plan.change.id));
 
 /** Build the `contentProposalMedia` update for `applyProposal`, setting `chosen`, using predicates on `id`. */
@@ -589,6 +587,7 @@ export const listUserDataForLoad = (
       eq(userData.isAi, true),
     ),
     with: {
+      cosmeticSlots: { columns: { slot: true, itemId: true, variantId: true } },
       spriteAnimationBindings: { with: { animation: true } },
       jutsus: { with: { jutsu: { columns: { id: true } } } },
       items: { with: { item: { columns: { id: true } } } },
@@ -737,7 +736,7 @@ export const updateContentProposalForMarkOutdated = (
 export const selectGameAssetForBuildAuditSnapshot = (
   client: Pick<DrizzleClient, "select">,
   view: {
-    assets: ("STATIC" | "ANIMATION" | "SCENE_BACKGROUND" | "SCENE_CHARACTER" | "SFX")[];
+    assets: ("STATIC" | "ANIMATION" | "SFX")[];
   },
 ) =>
   client

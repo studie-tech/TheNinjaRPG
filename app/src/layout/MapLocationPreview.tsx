@@ -7,6 +7,7 @@ import SectorPreview from "@/layout/SectorPreview";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
+import { withSectorShrine } from "@/libs/sector-map/structures";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { MapLocation } from "@/validators/mapLocation";
 
@@ -23,7 +24,7 @@ export const MapLocationPreview = ({
 }) => {
   const validSector = isValidSectorId(location.sector);
   const { data, isPending, error } = api.worldMap.getPackedSectorWindow.useQuery(
-    { sector: validSector ? location.sector : 0 },
+    { sector: validSector ? location.sector : 0, revalidate: true },
     { enabled: validSector && !isDynamic, retry: false },
   );
   const { data: publicLocations = [] } = api.quests.getPublicLocations.useQuery(
@@ -49,13 +50,19 @@ export const MapLocationPreview = ({
     () => (center ? unpackSectorMap(center.map) : undefined),
     [center],
   );
+  const structures = useMemo(
+    () =>
+      center && map
+        ? withSectorShrine(center.structures, map, center.globalTileType)
+        : [],
+    [center, map],
+  );
   const asset = assets.find((entry) => entry.id === location.assetId);
-  const collisions =
-    center?.structures.filter(
-      (structure) =>
-        structure.longitude === location.longitude &&
-        structure.latitude === location.latitude,
-    ) ?? [];
+  const collisions = structures.filter(
+    (structure) =>
+      structure.longitude === location.longitude &&
+      structure.latitude === location.latitude,
+  );
   const overlappingLocations = publicLocations.filter(
     (entry) =>
       entry.sector === location.sector &&
@@ -111,7 +118,7 @@ export const MapLocationPreview = ({
           sector={location.sector}
           decorationAssets={decorationAssets}
           terrainRegistry={terrainRegistry}
-          structures={center.structures}
+          structures={structures}
           villageType={center.villageType}
           locations={locations}
           mapAssets={assets}

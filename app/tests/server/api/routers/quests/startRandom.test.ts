@@ -48,7 +48,7 @@ const candidate = {
   maxAttempts: 1,
   maxCompletes: 1,
   retryDelay: "none",
-  content: { objectives: [], reward: {}, sceneBackground: "", sceneCharacters: [] },
+  content: { objectives: [], reward: {} },
 } as unknown as Quest;
 
 const makeClient = (rows: Quest[] = []) => {

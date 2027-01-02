@@ -36,13 +36,12 @@ import {
 } from "@/libs/contentReview/outdate";
 import {
   getAtPath,
-  isSceneCharacterPath,
-  questSceneAssetIds,
+  isMediaPath,
   setAtPath,
   topLevelField,
 } from "@/libs/contentReview/paths";
 import { buildReviewStats } from "@/libs/contentReview/stats";
-import { createStaffProposal, validationError } from "@/libs/contentReview/submit";
+import { createStaffProposal, parseProposalChange } from "@/libs/contentReview/submit";
 import { sameValue } from "@/libs/contentReview/version";
 import {
   deleteGameAssetForRollback,
@@ -64,7 +63,7 @@ import {
 } from "@/queries/contentReview";
 import { fetchUser } from "@/queries/profile";
 import { deleteSplashEntry } from "@/queries/splash";
-import { gameAssetRouter } from "@/routers/asset";
+import { gameAssetRouter, type ModelReview } from "@/routers/asset";
 import { badgeRouter } from "@/routers/badge";
 import { bloodlineRouter } from "@/routers/bloodline";
 import { itemRouter } from "@/routers/item";
@@ -255,26 +254,14 @@ export const contentReviewRouter = createTRPCRouter({
         const value = entity ? getAtPath(entity.editable, path) : undefined;
         return typeof value === "string" && value ? value : null;
       };
-      // Resolve catalog media and both versions of scene pictures in one asset query.
       const assetIds = new Set(
         proposal.media.flatMap((media) => [
           ...(media.source === "CATALOG" && media.externalId ? [media.externalId] : []),
-          ...(media.kind !== "IMAGE" || isSceneCharacterPath(media.path)
+          ...(media.kind !== "IMAGE"
             ? [currentAt(media.changeId, media.path) ?? ""]
             : []),
         ]),
       );
-      for (const change of proposal.changes) {
-        const entity = entityOfChange(entities, change);
-        for (const fields of [
-          entity?.payload,
-          change.before,
-          change.after,
-          change.applied,
-        ]) {
-          for (const id of questSceneAssetIds(fields)) assetIds.add(id);
-        }
-      }
       assetIds.delete("");
       const assets = assetIds.size
         ? await selectGameAssetForGetProposal(ctx.drizzle, assetIds)
@@ -518,6 +505,18 @@ export const contentReviewRouter = createTRPCRouter({
         );
       const undone: typeof changes = [];
       let current: (typeof changes)[number] | undefined;
+      const revertedPayload = (
+        entity: ContentEntity,
+        change: (typeof changes)[number],
+      ) => ({
+        ...entity.payload,
+        ...Object.fromEntries(
+          Object.keys(change.applied ?? {}).map((field) => [
+            field,
+            change.before[field] ?? null,
+          ]),
+        ),
+      });
       // Put the applied values back on what was already reverted, then the APPLIED
       // status, and return the suggestions the reverted writes outdated to the queue.
       const restore = async (reverted: typeof changes) => {
@@ -535,8 +534,10 @@ export const contentReviewRouter = createTRPCRouter({
               ctx,
               change.entityType,
               entity.id,
+              revertedPayload(entity, change),
               entity.payload,
               `Restore reviewed suggestion after a failed revert: ${proposal.title}`,
+              "restore",
             ),
           );
           if (!outcome.success) {
@@ -566,16 +567,10 @@ export const contentReviewRouter = createTRPCRouter({
                   ctx,
                   change.entityType,
                   entity.id,
-                  {
-                    ...entity.payload,
-                    ...Object.fromEntries(
-                      Object.keys(change.applied ?? {}).map((field) => [
-                        field,
-                        change.before[field] ?? null,
-                      ]),
-                    ),
-                  },
+                  entity.payload,
+                  revertedPayload(entity, change),
                   `Revert reviewed suggestion: ${proposal.title}`,
+                  "restore",
                 );
           if (!outcome.success) {
             await restore(undone);
@@ -695,7 +690,6 @@ const applyProposal = async (
   const assets: (typeof gameAsset.$inferInsert)[] = [];
   const chosenMedia: string[] = [];
   for (const change of proposal.changes) {
-    const config = ENTITY_CONFIG[change.entityType];
     const entity = entityOfChange(entities, change);
     if (change.operation === "UPDATE" && !entity) {
       return errorResponse(
@@ -727,6 +721,11 @@ const applyProposal = async (
       const field = topLevelField(path);
       const pick = candidates.find((media) => chosen.has(media.id)) ?? candidates[0];
       if (!(field in fields) || !pick) continue;
+      // Pending suggestions can outlive the fields they were submitted for.
+      if (!isMediaPath(pick.kind, path))
+        return errorResponse(
+          `${path} no longer accepts ${pick.kind.toLowerCase()} media.`,
+        );
       const { value, asset } = materializeChoice(pick, ctx.userId);
       fields = {
         ...fields,
@@ -740,13 +739,10 @@ const applyProposal = async (
       ...(entity?.editable ?? {}),
       ...fields,
     });
-    const invalid = validationError(
-      config.validator,
-      entity ? { ...entity.payload, ...editable } : editable,
-    );
-    if (invalid)
+    const parsed = parseProposalChange(change.entityType, entity?.payload, editable);
+    if (!parsed.success)
       return errorResponse(
-        `${ENTITY_LABELS[change.entityType]} would be invalid: ${invalid}`,
+        `${ENTITY_LABELS[change.entityType]} would be invalid: ${parsed.reason}`,
       );
     plans.push({ change, entity, fields, editable });
   }
@@ -776,19 +772,22 @@ const applyProposal = async (
     for (const plan of plans) {
       current = plan;
       const type = plan.change.entityType;
-      // The payload was read before the claim, so an editor save landing in between is
-      // overwritten, as two editor saves overwrite each other. The ActionLog keeps both, and
-      // the freshness check above has already refused anything edited earlier.
+      // Preserve the read snapshot separately from the draft for guarded updates.
       const outcome: Outcome & { id?: string } = plan.entity
         ? await updateEntity(
             ctx,
             type,
             plan.entity.id,
+            plan.entity.payload,
             {
               ...plan.entity.payload,
               ...plan.editable,
             },
             `${proposal.title}: ${proposal.rationale}`,
+            (image) => {
+              // Rollback must expect the verified poster, even on a manifest-only suggestion.
+              plan.editable.image = image;
+            },
           )
         : await createEntity(
             ctx,
@@ -822,11 +821,24 @@ const applyProposal = async (
             stored && field in stored ? stored[field] : plan.fields[field],
           ]),
         );
+        // Record the guarded model write itself so the reload cannot adopt another editor's image.
+        let before: Record<string, unknown> | undefined;
+        if (
+          plan.entity &&
+          plan.change.entityType === "GAME_ASSET" &&
+          plan.editable.characterManifest
+        ) {
+          before = { ...plan.change.before, image: plan.entity.payload.image };
+          applied.image = plan.editable.image;
+          if ("characterManifest" in applied)
+            applied.characterManifest = plan.editable.characterManifest;
+        }
         return updateContentProposalChangeForApplyProposal(
           ctx.drizzle,
           applied,
           entityId,
           plan,
+          before,
         );
       }),
       chosenMedia.length
@@ -854,7 +866,11 @@ const rollback = async (
   ctx: CallerContext & { userId: string },
   proposalId: string,
   done: {
-    plan: { change: { entityType: ContentProposalEntityType }; entity?: ContentEntity };
+    plan: {
+      change: { entityType: ContentProposalEntityType };
+      entity?: ContentEntity;
+      editable: Record<string, unknown>;
+    };
     entityId: string;
   }[],
   assets: (typeof gameAsset.$inferInsert)[],
@@ -868,8 +884,10 @@ const rollback = async (
             ctx,
             type,
             entityId,
+            plan.editable,
             plan.entity.payload,
             `Restore content after failed suggestion ${proposalId}`,
+            "restore",
           )
         : type === "SPLASH"
           ? deleteSplashEntry(ctx.drizzle, entityId).then(() => ({
@@ -918,8 +936,10 @@ const updateEntity = (
   ctx: CallerContext,
   type: ContentProposalEntityType,
   id: string,
+  baseline: Record<string, unknown>,
   data: Record<string, unknown>,
   publicNote: string,
+  modelImage?: "restore" | ((image: string) => void),
 ): Promise<Outcome> => {
   // The length guard counts UTF-16 units; discard an emoji's first half if the cut splits it.
   const changeNote = ["JUTSU", "ITEM", "BLOODLINE"].includes(type)
@@ -954,10 +974,21 @@ const updateEntity = (
       return titleRouter
         .createCaller(ctx)
         .update({ id, data: data as z.input<typeof TitleValidator> });
-    case "GAME_ASSET":
-      return gameAssetRouter
-        .createCaller(ctx)
-        .update({ id, data: data as z.input<typeof gameAssetValidator> });
+    case "GAME_ASSET": {
+      const expected = baseline as typeof gameAsset.$inferSelect;
+      const asset = data as z.input<typeof gameAssetValidator>;
+      const modelReview: ModelReview = {
+        expectedImage: expected.image,
+        restoreImage: modelImage === "restore" ? asset.image : undefined,
+        onSaved: typeof modelImage === "function" ? modelImage : undefined,
+      };
+      const context = { ...ctx, modelReview };
+      return gameAssetRouter.createCaller(context).update({
+        id,
+        expectedManifestSha256: expected.characterManifest?.sha256 ?? null,
+        data: asset,
+      });
+    }
     case "AI":
       return profileRouter
         .createCaller(ctx)
@@ -1020,6 +1051,7 @@ const createEntity = async (
     ctx,
     type,
     id,
+    entity.payload,
     {
       ...entity.payload,
       ...editable,

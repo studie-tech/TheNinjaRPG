@@ -2,6 +2,8 @@ import { z } from "zod";
 import { AdClickConsents, IMG_DEFAULT_PROFILE_PICTURE } from "@/drizzle/constants";
 import type { userData } from "@/drizzle/schema";
 import { characterFeatureProfile } from "@/libs/characterSprites/features";
+import { tutorialEntrance } from "@/libs/sector-map/village-walls";
+import { TUTORIAL_HOME_SECTOR } from "@/libs/tutorial";
 import {
   findLatestUnlinkedAdClickByIp,
   findUnlinkedAdClickByClickId,
@@ -60,6 +62,7 @@ import {
   matchSanctionTombstones,
   reapplySanctions,
 } from "@/server/utils/sanctionTombstone";
+import { fetchPublishedSectorMap } from "@/server/utils/sectorMap";
 import { settleStripePayments } from "@/server/utils/stripe/fulfillment";
 import { checkForBadWords } from "@/utils/profanity";
 import { secondsFromNow } from "@/utils/time";
@@ -156,6 +159,7 @@ export const registerRouter = createTRPCRouter({
         storedAdClick,
         ipAdClick,
         publishedFeatures,
+        arrivalMap,
       ] = await Promise.all([
         findVillageForCreateCharacter(ctx.drizzle),
         findUserById(ctx.drizzle, ctx.userId),
@@ -179,6 +183,8 @@ export const registerRouter = createTRPCRouter({
           ? findLatestUnlinkedAdClickByIp(ctx.drizzle, ctx.userIp)
           : null,
         selectCharacterLibrary(ctx.drizzle, requiredProfiles),
+        // A village without a published wall still supports the default spawn.
+        fetchPublishedSectorMap(ctx.drizzle, TUTORIAL_HOME_SECTOR).catch(() => null),
       ]);
       // A registrant cannot recruit themselves.
       const recruiterUserId =
@@ -290,6 +296,7 @@ export const registerRouter = createTRPCRouter({
         sanctionIdentity,
         ctx.userIp,
       );
+      const entrance = arrivalMap && tutorialEntrance(arrivalMap);
       const values = {
         userId: ctx.userId,
         lastIp: ctx.userIp,
@@ -307,6 +314,7 @@ export const registerRouter = createTRPCRouter({
         bloodlineId: selectedBloodline.id,
         approvedTos: true,
         sector: villageData.sector,
+        ...(entrance && { longitude: entrance.x, latitude: entrance.y }),
         extraJutsuSlots: 0,
         immunityUntil: secondsFromNow(24 * 3600),
         musicOn: input.musicOn ?? true,

@@ -25,6 +25,7 @@ import {
 } from "@/drizzle/constants";
 import { usePetGenerationPoll } from "@/hooks/usePetGenerationPoll";
 import { usePetMutationFeedback } from "@/hooks/usePetMutationFeedback";
+import { useStoryOffer } from "@/hooks/useStoryOffer";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
@@ -33,6 +34,8 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { PetAppearanceButton } from "@/layout/PetAppearanceButton";
 import { QueryError } from "@/layout/QueryError";
+import { StoryAnswers } from "@/layout/StoryAnswers";
+import { StoryMeeting } from "@/layout/VillageMeeting";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
   type PetAppearanceOption,
@@ -52,8 +55,11 @@ import {
   getStarterQuestProgress,
   isStarterObjectiveSatisfied,
   STARTER_QUEST_OBJECTIVES,
+  TUTORIAL_WAKE_SECTOR,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { BONDKEEPER_SIGNAL, TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import { parseHtml } from "@/utils/parse";
 import { useRequiredUserData } from "@/utils/UserContext";
 import { acquirePetSchema } from "@/validators/pets";
 
@@ -375,6 +381,18 @@ export function PetAcquisition() {
   const canOfferPup =
     !isReplacement && data.pets.length === 0 && data.canAdoptSanctuaryPup;
   const isPupOffered = canOfferPup && isPupHandedOver;
+  const lesson = isTutorialActive(userData)
+    ? TUTORIAL_STEPS[userData.tutorialStep]
+    : undefined;
+  const inSanctuary =
+    userData.sector === TUTORIAL_WAKE_SECTOR &&
+    !isTutorialActive(userData) &&
+    starterProgress &&
+    !starterProgress.finished;
+  const isReturningPup =
+    inSanctuary &&
+    isCarryingPup &&
+    isStarterObjectiveSatisfied(STARTER_QUEST_OBJECTIVES.pup, starterProgress, true);
   // The one control the tutorial points at: the pup's until the player designs their own.
   const isDesigning =
     !isPupOffered || prefersDesign || stage > 0 || selectedTraits.some(Boolean);
@@ -432,7 +450,7 @@ export function PetAcquisition() {
           {isFetching ? "Checking collection..." : "Refresh collection"}
         </Button>
       )}
-      {!acquiredPetId && (
+      {!acquiredPetId && !isPupOffered && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium">
@@ -455,12 +473,38 @@ export function PetAcquisition() {
           )}
         </div>
       )}
+      {lesson?.worldVisit?.page === "/pets" &&
+        (userData.sector === TUTORIAL_WAKE_SECTOR || lesson.id === "genin-debrief") && (
+          <SanctuaryConversation
+            key={lesson.id}
+            id={lesson.id}
+            sector={userData.sector}
+          />
+        )}
+      {inSanctuary && (isReturningPup || isPupHandedOver) && (
+        <SanctuaryConversation
+          sector={userData.sector}
+          id={
+            isReturningPup
+              ? "bond-return-pup"
+              : isPupOffered && !acquiredPetId
+                ? "bond-adopt"
+                : "genin-debrief"
+          }
+        />
+      )}
       {!acquiredPetId &&
         canOfferPup &&
         (isPupHandedOver ? (
           <FirstCompanionChoice
             name={name}
             onNameChange={setName}
+            hasRescuedPup={
+              starterProgress?.finished === false &&
+              starterProgress.goals.some(
+                (goal) => goal.id === STARTER_QUEST_OBJECTIVES.pup && goal.done,
+              )
+            }
             isGuided={!isDesigning}
             isBusy={isBusy}
             onAdopt={() => void adoptPup()}
@@ -474,7 +518,8 @@ export function PetAcquisition() {
             }}
           />
         ) : (
-          isCarryingPup && (
+          isCarryingPup &&
+          !isReturningPup && (
             <p
               className="mb-4 rounded-lg border-2 border-dashed border-violet-500/50 bg-violet-500/5 p-3 text-sm"
               role="status"
@@ -932,6 +977,37 @@ export function PetAcquisition() {
   );
 }
 
+/** The same speakers and quest replies as the lesson, in the Sanctuary itself. */
+function SanctuaryConversation({ id, sector }: { id: string; sector: number }) {
+  const step = TUTORIAL_STEPS.find((entry) => entry.id === id);
+  const offer = useStoryOffer(step);
+  if (!step || (!offer && id !== "bond-adopt")) return null;
+  const speaker = step.speaker ?? "Lemu";
+  const lines = [{ speaker, description: step.description, offer }];
+  // Keep the elder's explanation beside Lemu regardless of when the player adopted.
+  if (id === "genin-debrief") {
+    lines.unshift({ ...BONDKEEPER_SIGNAL, offer: undefined });
+  }
+  const copy = lines.map(({ speaker, description, offer }) => (
+    <section
+      key={speaker}
+      aria-label={speaker}
+      className="mb-4 space-y-2 rounded-lg border p-3"
+    >
+      <h3 className="font-bold">{speaker}</h3>
+      <p>{typeof description === "string" ? parseHtml(description) : description}</p>
+      {offer && <StoryAnswers offer={offer} />}
+    </section>
+  ));
+  return step.worldVisit ? (
+    <StoryMeeting key={id} step={step} sector={sector}>
+      {copy}
+    </StoryMeeting>
+  ) : (
+    copy
+  );
+}
+
 /** Accessible single-choice controls whose values remain the catalogue's persisted trait IDs. */
 function PetTraitChoices({
   id,
@@ -1098,6 +1174,8 @@ const PetPaintingProgress: React.FC<{ petName: string; startedAt: number | null 
 const FirstCompanionChoice: React.FC<{
   name: string;
   onNameChange: (name: string) => void;
+  /** Express graduates can adopt without a rescue on their record. */
+  hasRescuedPup: boolean;
   /** The tutorial points at the choice. */
   isGuided: boolean;
   isBusy: boolean;
@@ -1105,25 +1183,33 @@ const FirstCompanionChoice: React.FC<{
   onDesign: () => void;
   /** Where focus lands when the player picks the designer from the pup's confirmation. */
   designFocusRef: React.RefObject<HTMLElement | null>;
-}> = ({ name, onNameChange, isGuided, isBusy, onAdopt, onDesign, designFocusRef }) => {
+}> = ({
+  name,
+  onNameChange,
+  hasRescuedPup,
+  isGuided,
+  isBusy,
+  onAdopt,
+  onDesign,
+  designFocusRef,
+}) => {
   // Choosing the designer from the dialog hands focus to its first step, not the trigger.
   const [isLeavingForDesign, setIsLeavingForDesign] = useState(false);
   const pupName = name.trim() || SANCTUARY_PUP.name;
   return (
     <section aria-labelledby="first-companion-title" className="@container mb-4">
-      <h3 id="first-companion-title" className="text-lg font-bold">
+      <h3 id="first-companion-title" className="sr-only">
         Choose your first companion
       </h3>
-      <p className="mb-3 text-sm">
-        Either path is free. You get one free companion; each one after it costs{" "}
-        {PET_REPLACEMENT_COST} reputation or {PET_SEICHI_SILVER_COST} Seichi Silver.
-      </p>
       {/* Side by side in the classic centre column (about 650px), stacked on a phone. */}
       <div
         id={isGuided ? "tutorial-sanctuary-pup" : undefined}
         data-spotlight-panel=""
-        className="grid gap-3 @xl:grid-cols-2"
+        className="grid gap-3 text-base @xl:grid-cols-2 [&_button]:min-h-14 [&_button]:text-base [&_input]:min-h-12"
       >
+        <p className="text-center font-semibold @xl:col-span-2">
+          You get one free companion.
+        </p>
         <div className="flex flex-col gap-3 rounded-lg border-2 border-violet-500/50 bg-violet-500/10 p-4">
           <div className="grow">
             <p className="flex items-center gap-2 font-bold">
@@ -1131,9 +1217,10 @@ const FirstCompanionChoice: React.FC<{
               Adopt the Sanctuary pup
             </p>
             <p className="text-sm">
-              The pup you rescued won&apos;t leave your side. Its collar still carries a
-              faint violet scorch. Keep the name the Bondkeepers chose, or give it your
-              own.
+              {hasRescuedPup
+                ? "The pup you rescued won't leave your side."
+                : "The Sanctuary pup noses your hand."}{" "}
+              In battle, its collar sparks violet and its coat turns black.
             </p>
           </div>
           <div className="space-y-1">
@@ -1227,6 +1314,10 @@ const FirstCompanionChoice: React.FC<{
           </Button>
         </div>
       </div>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Each additional companion costs {PET_REPLACEMENT_COST} reputation or{" "}
+        {PET_SEICHI_SILVER_COST} Seichi Silver.
+      </p>
     </section>
   );
 };

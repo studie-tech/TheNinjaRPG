@@ -9,21 +9,21 @@ import { CharacterColorSwatches } from "@/layout/CharacterColorSwatches";
 import { CharacterThumbnail } from "@/layout/CharacterThumbnail";
 import {
   characterDesignColors,
-  characterDesignDyeZones,
+  characterDesignDyeChannels,
+  characterDesignEyes,
   characterMaterialLabel,
   characterDesignName as wardrobeName,
 } from "@/libs/characterSprites/designs";
 import { characterWardrobeCategory } from "@/libs/characterSprites/playground";
 import { cn } from "@/libs/shadui";
-import type { CharacterConfig } from "@/validators/characterAsset";
+import type { CharacterModelDesign } from "@/validators/characterModel";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
-import { characterMaterials } from "@/validators/characterSprites";
 
 type Design = {
   id: string;
   name: string;
   hidden: boolean;
-  characterConfig: CharacterConfig | null;
+  characterConfig: CharacterModelDesign;
 };
 type Layer = CharacterPlaygroundRecipe["layers"][number];
 
@@ -31,6 +31,7 @@ type Layer = CharacterPlaygroundRecipe["layers"][number];
 export function CharacterWardrobe({
   designs,
   recipe,
+  coveredSlots,
   selected,
   onSelect,
   onWear,
@@ -39,12 +40,10 @@ export function CharacterWardrobe({
 }: {
   designs: Design[];
   recipe: CharacterPlaygroundRecipe;
+  coveredSlots: readonly string[];
   selected: string;
   onSelect: (slot: string) => void;
-  onWear: (
-    design: Design & { characterConfig: CharacterConfig },
-    hand: "left" | "right",
-  ) => void;
+  onWear: (design: Design, hand: "left" | "right") => void;
   onPatch: (slot: string, patch: Partial<Layer>) => void;
   onRemove: (slot: string) => void;
 }) {
@@ -69,37 +68,17 @@ export function CharacterWardrobe({
       (category !== "weapons" || !!layer.mirror === (hand === "left"))
     );
   });
-  const categoryLayers = ["tops", "bottoms", "footwear", "outfits", "arms"].includes(
-    category,
-  )
-    ? allCategoryLayers.filter(
-        (layer) =>
-          !recipe.layers.some(
-            (other) =>
-              other.enabled &&
-              other.slot !== layer.slot &&
-              configsReplace(other.profile, layer.slot),
-          ),
-      )
-    : allCategoryLayers;
-  function configsReplace(profile: string, slot: string) {
-    return designs
-      .find((design) => design.id === profile)
-      ?.characterConfig?.replacementSlots.includes(
-        slot as CharacterConfig["replacementSlots"][number],
-      );
-  }
+  const categoryLayers =
+    section === "clothing"
+      ? allCategoryLayers.filter((layer) => !coveredSlots.includes(layer.slot))
+      : allCategoryLayers;
   const active =
     categoryLayers.find((layer) => layer.slot === selected) ?? categoryLayers.at(-1);
   const activeDesign = designs.find((design) => design.id === active?.profile);
   const matches = designs.filter(
     (design) =>
-      design.characterConfig &&
       !design.hidden &&
       characterWardrobeCategory(design.characterConfig) === category &&
-      !!design.characterConfig.variants[
-        `${recipe.body}/${design.characterConfig.defaultColor}/${design.characterConfig.defaultEyes}`
-      ] &&
       `${design.name} ${design.id}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
   const removable = !["body", "head"].includes(category);
@@ -199,7 +178,7 @@ export function CharacterWardrobe({
                 ))}
               </div>
             )}
-            {active && activeDesign?.characterConfig && (
+            {active && activeDesign && (
               <WardrobeColors
                 layer={active}
                 config={activeDesign.characterConfig}
@@ -219,22 +198,12 @@ export function CharacterWardrobe({
                 </button>
               </p>
             )}
-            {active &&
-              recipe.layers.some(
-                (layer) =>
-                  layer.enabled &&
-                  layer.slot !== active.slot &&
-                  designs
-                    .find((design) => design.id === layer.profile)
-                    ?.characterConfig?.replacementSlots.includes(
-                      active.slot as CharacterConfig["replacementSlots"][number],
-                    ),
-              ) && (
-                <p className="mt-2 text-muted-foreground text-xs">
-                  Covered by your outfit or headwear. Remove that piece to see this
-                  choice.
-                </p>
-              )}
+            {active && coveredSlots.includes(active.slot) && (
+              <p className="text-muted-foreground mt-2 text-xs">
+                Covered by your outfit or headwear. Remove that piece to see this
+                choice.
+              </p>
+            )}
           </div>
           <div className="relative">
             <Search
@@ -285,25 +254,20 @@ export function CharacterWardrobe({
             {matches
               .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
               .map((design) => {
-                const worn = categoryLayers.some(
+                const worn = categoryLayers.find(
                   (layer) => layer.enabled && layer.profile === design.id,
                 );
                 return (
                   <button
                     key={design.id}
                     type="button"
-                    aria-pressed={worn}
+                    aria-pressed={!!worn}
                     aria-label={`Wear ${wardrobeName(design.name)}`}
                     className={cn(
                       cardClass,
                       worn && "border-primary bg-accent ring-1 ring-primary",
                     )}
-                    onClick={() =>
-                      onWear(
-                        design as Design & { characterConfig: CharacterConfig },
-                        hand,
-                      )
-                    }
+                    onClick={() => (worn ? onSelect(worn.slot) : onWear(design, hand))}
                   >
                     {worn && (
                       <Check
@@ -312,7 +276,7 @@ export function CharacterWardrobe({
                       />
                     )}
                     <CharacterThumbnail
-                      config={design.characterConfig!}
+                      config={design.characterConfig}
                       body={recipe.body}
                       label={wardrobeName(design.name)}
                       className="mx-auto h-20 w-full"
@@ -380,25 +344,13 @@ function WardrobeColors({
   onChange,
 }: {
   layer: Layer;
-  config: CharacterConfig;
+  config: CharacterModelDesign;
   body: CharacterPlaygroundRecipe["body"];
   onChange: (patch: Partial<Layer>) => void;
 }) {
   const palettes = characterDesignColors(config, [body]);
-  const eyes = [
-    ...new Set(
-      Object.keys(config.variants)
-        .filter((key) => key.startsWith(`${body}/${layer.color}/`))
-        .map((key) => key.split("/")[2]!),
-    ),
-  ];
-  const zones = characterDesignDyeZones(config);
-  const channels = [
-    ...characterMaterials.filter(
-      (material) => characterDesignColors(config, [body], material).length > 0,
-    ),
-    ...zones,
-  ];
+  const eyes = characterDesignEyes(config, body, layer.color);
+  const channels = characterDesignDyeChannels(config, [body]);
   const skin = ["body", "head"].includes(config.category);
   return (
     <div className="mt-3 space-y-3">
@@ -413,6 +365,11 @@ function WardrobeColors({
         value={layer.color}
         values={palettes}
         skin={skin}
+        palette={
+          ["body", "head", "hair", "beard"].includes(config.category)
+            ? undefined
+            : config.materialPalette
+        }
         onChange={(color) => onChange({ color })}
       />
       {eyes.length > 1 && (
@@ -427,33 +384,21 @@ function WardrobeColors({
         <details>
           <summary className="cursor-pointer text-sm">Individual colors</summary>
           <div className="mt-3 space-y-3">
-            {channels.map((channel) => (
+            {channels.map(({ channel, colors, isMaterial }) => (
               <CharacterColorSwatches
                 key={channel}
                 label={
-                  config.materialLabels?.[
-                    channel as (typeof characterMaterials)[number]
-                  ] ??
-                  channelLabels[channel] ??
-                  characterMaterialLabel(config, channel)
+                  channel === "cloth"
+                    ? (config.materialLabels?.cloth ?? "Fabric")
+                    : characterMaterialLabel(config, channel)
                 }
                 value={layer.materialColors?.[channel] ?? "AUTO"}
-                values={[
-                  "AUTO",
-                  ...characterDesignColors(
-                    config,
-                    [body],
-                    characterMaterials.includes(
-                      channel as (typeof characterMaterials)[number],
-                    )
-                      ? (channel as (typeof characterMaterials)[number])
-                      : undefined,
-                  ),
-                ]}
+                palette={config.materialPalette}
+                values={["AUTO", ...colors]}
+                automaticLabel={isMaterial ? undefined : "Match cloth color"}
                 onChange={(color) =>
                   onChange({
                     materialColors: {
-                      ...layer.materialColors,
                       [channel]: color === "AUTO" ? null : color,
                     },
                   })
@@ -490,14 +435,4 @@ const wardrobeSections: Record<string, [string, string][]> = {
     ["headwear", "Headwear"],
     ["accessories", "Accessories"],
   ],
-};
-const channelLabels: Record<string, string> = {
-  cloth: "Fabric",
-  metal: "Metal",
-  wood: "Wood",
-  trim: "Trim",
-  top: "Top",
-  trousers: "Trousers",
-  wraps: "Wraps",
-  footwear: "Footwear",
 };

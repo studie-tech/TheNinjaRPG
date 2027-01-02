@@ -1,6 +1,5 @@
 import { expect, it } from "bun:test";
 import sharp from "sharp";
-import { type CharacterCatalog, characterFrame } from "@/libs/characterSprites/catalog";
 import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import {
   packCharacterTravel,
@@ -84,10 +83,8 @@ it("samples independently cropped native portrait poses and rejects missing or o
   ).toBe(false);
 });
 
-it("samples animation-specific atlas crops, local frame indices and a correctly located neutral fallback", () => {
-  const catalog: CharacterCatalog = { entries: {}, designs: {}, layouts: [layout] };
-  const sheet = { image: "https://example.com/sprites.png", layout: 0, z: 0 };
-  expect(characterFrame(catalog, sheet, "walk", 2, 0)).toMatchObject({
+it("locates animation-specific atlas crops by local frame index and rejects invalid regions", () => {
+  expect(characterAtlasFrame(layout, "walk", 0)).toMatchObject({
     x: 13,
     y: 1,
     width: 2,
@@ -95,9 +92,8 @@ it("samples animation-specific atlas crops, local frame indices and a correctly 
     trim: { x: 10, y: 20, width: 2, height: 1 },
     ground: { x: 32, y: 60 },
   });
-  expect(characterFrame(catalog, sheet, "walk", 2, 40)?.x).toBe(17);
-  expect(characterFrame(catalog, sheet, "walk", 2, 80)?.x).toBe(13);
-  expect(characterFrame(catalog, sheet, "slash", 2, 1000)).toMatchObject({
+  expect(characterAtlasFrame(layout, "walk", 1).x).toBe(17);
+  expect(characterAtlasFrame(layout, "stand", 0)).toMatchObject({
     x: 1,
     y: 1,
     width: 1,

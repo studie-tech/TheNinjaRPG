@@ -89,10 +89,43 @@ describeWithDatabase("war mission completion", () => {
           }),
         ],
         reward: ObjectiveReward.parse({}),
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     });
+  });
+
+  it("uses the accepted mission text after an edit and reports only a successful receipt", async () => {
+    const db = await getTestDatabase();
+    const original = (await db.query.quest.findFirst())!;
+    const content = original.content;
+    await db
+      .update(quest)
+      .set({
+        content: {
+          ...content,
+          objectives: content.objectives.map((o) => ({
+            ...o,
+            description: "<p>Watch the bell.</p>",
+            successDescription: "The <b>cart</b> turned.",
+          })),
+        },
+      })
+      .where(eq(quest.id, original.id));
+    const { spy, attempt } = await startEspionage();
+    expect(attempt.fieldNote).toBe("Watch the bell.");
+    await db
+      .update(quest)
+      .set({ content, hidden: true })
+      .where(eq(quest.id, original.id));
+    const stale = await spy.completeWarMission({ attemptId: "another-attempt" });
+    expect(stale.success).toBe(false);
+    expect(stale.message).not.toContain("cart");
+    const result = await spy.completeWarMission({ attemptId: attempt.id });
+    expect(result.success).toBe(true);
+    expect(result.message).toBe("The cart turned.");
+    const repeated = await spy.completeWarMission({ attemptId: attempt.id });
+    expect(repeated.success).toBe(false);
+    expect(repeated.message).not.toContain("cart");
+    expect(await db.query.warActionReceipt.findMany()).toHaveLength(1);
   });
 
   it("reads the mission's war beside the actor before the claim", async () => {
@@ -101,6 +134,7 @@ describeWithDatabase("war mission completion", () => {
       spy.completeWarMission({ attemptId: attempt.id }),
     );
     expect(measured.result.success, measured.result.message).toBe(true);
+    expect(measured.result.message).toBe("War objective completed");
     // Actor, settings, war and contract reads share the first wave; the rest is the claim.
     expect(measured.roundTrips).toBe(8);
     expect((await db.query.war.findFirst())?.objectiveState?.attackerEspionage).toBe(

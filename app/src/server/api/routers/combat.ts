@@ -89,8 +89,9 @@ import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
   resolveSpriteEquipment,
-  withSpriteEquipment,
+  withCapturedSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
+import { captureNpcOutfit } from "@/libs/characterSprites/npcEquipment";
 import { prepareCombatLesson } from "@/libs/combat/academy";
 import {
   availableUserActions,
@@ -239,6 +240,7 @@ import { getPvpBoost } from "@/libs/pvpExperience";
 import type { QuestConsequence } from "@/libs/quest";
 import {
   controlShownQuestLocationInformation,
+  includeTrainingAchievements,
   mockAchievementHistoryEntries,
 } from "@/libs/quest/projection";
 import {
@@ -247,6 +249,8 @@ import {
   isBetweenPyramidBattles,
 } from "@/libs/questRun";
 import { hasTrainingInProgress } from "@/libs/queue";
+import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
+import { getSectorTile } from "@/libs/sector-map/validation";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import { snapshotSpriteAnimations } from "@/libs/spriteAnimations";
@@ -361,7 +365,7 @@ import {
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
 import { jutsuDefinitions } from "@/server/utils/caches/jutsuDefinitions";
-import { announcePvpBattle } from "@/server/utils/challengeMatch";
+import { announcePvpBattle, canAnnounceBattle } from "@/server/utils/challengeMatch";
 import { combatCompletionStore } from "@/server/utils/combatCompletion";
 import { settleCookingExperience } from "@/server/utils/cooking";
 import {
@@ -1194,6 +1198,7 @@ export const combatRouter = createTRPCRouter({
               newBattle,
               newBattle.version + nActions,
               replayAction,
+              actionEffects,
             ),
             battleRound: actionRound,
             appliedEffects: actionEffects,
@@ -2584,6 +2589,8 @@ export const initiateBattle = async (
     startingEffects?: ZodAllTags[];
     /** Open run whose version, receipt and inventory are guarded at battle creation. */
     questAttempt?: UserQuest;
+    /** Account snapshot on which the village post and active goal were verified. */
+    questPostUpdatedAt?: Date;
     /** Every boss link, once read: each lone enemy then fights with its later forms. */
     aiTransformations?: AiTransformation[];
     /** The attacked creator, whom a win credits and whose name the first form takes. */
@@ -2632,6 +2639,7 @@ export const initiateBattle = async (
 ): Promise<
   BaseServerResponse & {
     battleId?: string;
+    battle?: ReturnedBattle;
     requiresUserRefresh?: boolean;
     userPatch?: UserCachePatch;
     userDelta?: UserDelta;
@@ -2749,6 +2757,7 @@ export const initiateBattle = async (
     dungeonEntryData,
     aiTransformations,
     patrolHome,
+    postMap,
     bloodrightJutsuIdentities,
     bloodrightJutsus,
     [cypherHuntRow],
@@ -2836,6 +2845,11 @@ export const initiateBattle = async (
     battleType === "COMBAT" && sector !== undefined
       ? fetchVillageDutyHome(client, sector)
       : undefined,
+    // A village can span several biomes. Use the same cached map that located the
+    // quest post and snapshot its battle terrain once for combat and replay.
+    info.questPostUpdatedAt && sector !== undefined
+      ? fetchPublishedSectorMap(client, sector).catch(() => null)
+      : null,
     // Bloodright inheritance is resolved during initiation, including injected and lobby jutsu.
     !RankedBattleTypes.includes(battleType)
       ? listBloodrightJutsuIdentities(client)
@@ -2994,9 +3008,19 @@ export const initiateBattle = async (
     return { success: false, message: "The trial is unavailable" };
   }
 
-  // Start due jutsu levels and crafts before the participants are read for the fight,
-  // e.g. an offline opponent's queued jutsu level. Rare, so the participants are read
-  // again after due settlement.
+  // A failed settlement may already have written the account. Wait for every owner
+  // before reloading the snapshots that guard admission, even on partial failure.
+  const reloadAfterSettlement = async (
+    source: "battleQueueSettlement" | "battleCookingSettlement",
+    settlements: Promise<unknown>[],
+  ) => {
+    for (const result of await Promise.allSettled(settlements)) {
+      if (result.status === "rejected") {
+        Sentry.captureException(result.reason, { level: "warning", tags: { source } });
+      }
+    }
+    return queryBattleUsers();
+  };
   let fetchedUsers = preloadedUsers;
   const queueOwners = fetchedUsers.filter(
     (user) => !user.isAi && hasDueTimedJob(user.queue),
@@ -3008,39 +3032,28 @@ export const initiateBattle = async (
     !!info.requiresUserRefresh ||
     !!info.actionReadiness?.userRecovery?.requiresUserRefresh;
   if (queueOwners.length > 0) {
-    try {
-      await settleDueTimedQueues(client, queueOwners);
-      // Dropped jobs also change balances, items and queue rows.
-      fetchedUsers = await queryBattleUsers();
-    } catch (error) {
-      // The fight goes ahead; the queues settle on the next refresh.
-      Sentry.captureException(error, {
-        level: "warning",
-        tags: { source: "battleQueueSettlement" },
-      });
-    }
+    const now = new Date();
+    fetchedUsers = await reloadAfterSettlement(
+      "battleQueueSettlement",
+      queueOwners.map((user) =>
+        settleDueTimedQueues(client, [user], now, achievements),
+      ),
+    );
   }
 
+  // A backdated queued meal can create an already-due cooking receipt.
   const cookingOwners = fetchedUsers.filter(
     (user) =>
       !user.isAi && user.cookingJobs.some((job) => job.finishesAt <= new Date()),
   );
   if (cookingOwners.length) {
     requiresUserRefresh = true;
-    try {
-      await Promise.all(
-        cookingOwners.map((user) =>
-          settleCookingExperience(client, user.userId, user.cookingJobs),
-        ),
-      );
-      fetchedUsers = await queryBattleUsers();
-    } catch (error) {
-      // Completion receipts remain retryable; Cooking XP does not block combat.
-      Sentry.captureException(error, {
-        level: "warning",
-        tags: { source: "battleCookingSettlement" },
-      });
-    }
+    fetchedUsers = await reloadAfterSettlement(
+      "battleCookingSettlement",
+      cookingOwners.map((user) =>
+        settleCookingExperience(client, user.userId, user.cookingJobs),
+      ),
+    );
   }
 
   // Check the final participant snapshot so settlement reloads cannot admit a hidden visitor.
@@ -3200,19 +3213,6 @@ export const initiateBattle = async (
       }))
     : [];
 
-  // Personal team receipts and solo detachment must survive until the battle claim.
-  // Capture before projection/training mutates the preloaded trackers in memory.
-  const partyQuestSnapshots = fetchedUsers
-    .filter(
-      (user) =>
-        !user.isAi &&
-        (user.questPartyId ||
-          user.questData?.some((tracker) =>
-            tracker.goals.some((goal) => goal.partyEffectsApplied !== undefined),
-          )),
-    )
-    .map(({ userId, updatedAt }) => ({ userId, updatedAt }));
-
   if (questEncounter) {
     const failure = projectQuestParty(
       fetchedUsers.filter((user) => userIds.includes(user.userId)),
@@ -3220,6 +3220,16 @@ export const initiateBattle = async (
       { sector, longitude, latitude },
     );
     if (failure) return errorResponse(failure);
+  }
+
+  // Auto-wake and admission can both settle training before battle quests are projected.
+  for (const participant of fetchedUsers) {
+    if (
+      !participant.isAi &&
+      (participant.currentlyTrainingMastery || participant.currentlyTrainingElement)
+    ) {
+      includeTrainingAchievements(participant, achievements);
+    }
   }
 
   // Recovery is explicit to the requesting actor; opponents and scheduled participants retain strict status checks.
@@ -3264,13 +3274,20 @@ export const initiateBattle = async (
   // Settle authorized pre-combat training from the already loaded participant snapshots.
   // Battle claims commit these gains with status; ordinary partial claims retain earned training.
   // The same settlement as an account refresh (`settleQueuedTraining`), written back in
-  // bulk with the battle claim below. Exhibitions also preserve real pool recovery here,
-  // before loadout/stat normalization, since their settlement discards battle pools.
+  // bulk with the battle claim below. Temporary combat pools are discarded on release,
+  // so store any recovery earned before admission without applying the encounter's effects.
+  const recoverQuestPools =
+    !!info.forceKeepPools &&
+    !info.combatLesson &&
+    ["QUEST", "OVERWORLD", "RANDOM_ENCOUNTER"].includes(battleType) &&
+    fetchedUsers.some((user) => !user.isAi && regenTicksSince(user.regenAt) > 0);
+  const settlePoolRecovery =
+    !!info.tournamentGame || !!info.combatLesson || recoverQuestPools;
   const queuedTraining = settleQueuedBattleTraining(
     fetchedUsers,
     settings,
     energyCapacity,
-    !!info.tournamentGame || !!info.combatLesson,
+    settlePoolRecovery,
   );
 
   if (actionActor && actionReadiness?.notice) {
@@ -3281,7 +3298,7 @@ export const initiateBattle = async (
     if (queued?.energy) actionReadiness.set.curEnergy = queued.energy.curEnergy;
     if (queued && actionReadiness.initial.status === "HOSPITALIZED") {
       // Hospital recovery preserves the queue gains committed by the participant claim.
-      if (queued.energy || info.tournamentGame || info.combatLesson) {
+      if (queued.energy || settlePoolRecovery) {
         for (const pool of PoolTypes) {
           const { cur, max } = getPoolKeys(pool);
           actionActor[cur] = Math.round(
@@ -3350,8 +3367,16 @@ export const initiateBattle = async (
     );
   }
 
-  // Get background for the battle
   let background: CombatBiome = info.biome ?? "default";
+  if (
+    background === "default" &&
+    postMap &&
+    longitude !== undefined &&
+    latitude !== undefined
+  ) {
+    background =
+      getSectorTile(postMap, { x: longitude, y: latitude })?.battleBiome ?? "default";
+  }
 
   // If background is default and we have a sector, determine biome from the global tile
   if (background === "default" && sector !== undefined) {
@@ -3471,6 +3496,34 @@ export const initiateBattle = async (
   const leftSideUserCount = [...userIds, ...allyAiIds].filter((id) =>
     fetchedUsers.some((u) => u.userId === id),
   ).length;
+
+  // Dress only the cloned defender’s opening form. Keep the AI identity for loadout and
+  // quest credit. The encounter snapshot also gives replay the same look without a map read.
+  const source = info.questBattleSource;
+  if (
+    source &&
+    battleType === "QUEST" &&
+    !info.creatorTrial &&
+    info.targetIds.length === 1
+  ) {
+    const opponent = users[leftSideUserCount];
+    const encounter = users[0]?.userQuests.find((q) => q.questId === source.questId)
+      ?.quest?.content.encounter;
+    const step = encounter?.steps.find((s) => s.objectiveId === source.objectiveId);
+    if (opponent?.isAi && step?.opponentName) {
+      opponent.username = step.opponentName;
+      const avatar = step.opponentPortrait;
+      const outfit = avatar && resolveNpcOutfit({ avatar });
+      // Template cosmetics could cover the resident’s clothes. Snapshot the map outfit
+      // itself, falling back to the template if the portrait is no longer registered.
+      if (outfit) {
+        Object.assign(opponent, {
+          avatar,
+          spriteAppearance: { ...outfit.appearance, npcOutfit: true },
+        } satisfies Pick<BattleUserState, "avatar" | "spriteAppearance">);
+      }
+    }
+  }
 
   // Check if the villageData is in a pvp enabled zone
   const sectorData = villages.find((v) => v.sector === sector);
@@ -4141,7 +4194,7 @@ export const initiateBattle = async (
   const queueUpdate = buildQueuedTrainingClaim(
     queuedParticipants,
     energyCapacity,
-    !!info.tournamentGame || !!info.combatLesson,
+    settlePoolRecovery,
   );
 
   if (actionReadiness?.notice && actionActor) {
@@ -4295,6 +4348,7 @@ export const initiateBattle = async (
           initialDurability,
           hunting: info.hunting,
           questBattleSource: info.questBattleSource,
+          lessonAtPost: info.combatLesson && info.questPostUpdatedAt ? true : undefined,
           warCamp: info.warCamp,
           privateWarCampUserId,
           aiEncounter: info.warCamp ? true : undefined,
@@ -4342,7 +4396,6 @@ export const initiateBattle = async (
           fetchedUsers,
           sector,
           huntingEquipment,
-          partyQuestSnapshots,
           users,
           queuedParticipants,
           questEncounter,
@@ -4587,13 +4640,16 @@ export const initiateBattle = async (
     const admitted = startedBattle;
     runAfterResponse(() => recordOpening(client, admitted, -1));
   }
-  announcePvpBattle(client, {
-    battleId,
+  const announcement = {
     battleType,
-    users: usersState,
-    playerIds: fetchedUsers.filter((user) => !user.isAi).map((user) => user.userId),
     spar: info.sparAnnouncement,
     tournament: !!info.tournamentGame,
+  };
+  announcePvpBattle(client, {
+    ...announcement,
+    battleId,
+    users: usersState,
+    playerIds: fetchedUsers.filter((user) => !user.isAi).map((user) => user.userId),
   });
   // Push websockets message to target
   notifyBattleDefenders(client, {
@@ -4632,8 +4688,14 @@ export const initiateBattle = async (
                 }),
                 updateUserOnMap(pusher, user.sector, {
                   ...user,
+                  stealthActive:
+                    user.stealthActive && !stealthBreakUserIds.includes(user.userId),
                   status: "BATTLE",
-                  battleId,
+                  // Remove the traveller without offering a private fight to bystanders.
+                  battleId:
+                    !privateWarCampUserId && canAnnounceBattle(announcement)
+                      ? battleId
+                      : null,
                 }),
               ]);
             }),
@@ -4869,6 +4931,11 @@ export const processUsersForBattle = async (
     // Build the processing user object with all required fields
     const user: ProcessingBattleUser = {
       ...inputUser,
+      // Only avatar reaches public battle state. Preserve a light-only NPC portrait
+      // before masking, without exposing extra player fields or changing template matching.
+      avatar: usesPlayerLoadout
+        ? inputUser.avatar
+        : inputUser.avatar || inputUser.avatarLight,
       // Capture existence before use gates remove unavailable replacements. Reprocessing
       // retains the snapshot even when its equipped record was filtered out.
       hasBasicAttackReplacement:
@@ -5425,10 +5492,19 @@ export const processUsersForBattle = async (
         user.items,
         inputUser.cosmeticSlots,
       );
-      user.spriteAppearance = withSpriteEquipment(
+      user.spriteAppearance = withCapturedSpriteEquipment(
         user.spriteBaseAppearance,
-        Object.values(user.spriteEquipment),
+        user.items,
+        user.spriteEquipment,
       );
+    } else if (
+      !usesPlayerLoadout &&
+      !user.spriteAppearance &&
+      !user.isMasked &&
+      user.username !== "ANBU Member"
+    ) {
+      const costume = captureNpcOutfit(inputUser);
+      if (costume) user.spriteAppearance = costume;
     }
     return user;
   });

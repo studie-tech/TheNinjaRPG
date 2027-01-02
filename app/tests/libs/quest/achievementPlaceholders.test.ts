@@ -75,6 +75,39 @@ describe("achievement placeholders", () => {
     }
   });
 
+  it("keeps a completed Kage term claimable after a change of leadership", () => {
+    setSystemTime(NOW);
+    const office = achievement("office", [
+      SimpleObjective.parse({ id: "term", task: "days_as_kage", value: 7 }),
+    ]);
+    const user = trackerUser([], [], {
+      village: {
+        id: "v1",
+        kageId: "u1",
+        leaderUpdatedAt: new Date("2026-11-25T00:00:00.000Z"),
+      },
+    });
+    user.userQuests.push(...mockAchievementHistoryEntries([office], user));
+    const partial = getNewTrackers(user, [{ task: "any" }]);
+    expect(trackerGoal(partial, "office", "term")?.value).toBe(6);
+    expect(filterQuestTrackersForDbPersist(partial.trackers, user)).toEqual([]);
+    setSystemTime(new Date(NOW.getTime() + 86_400_000));
+    const earned = getNewTrackers(user, [{ task: "any" }]);
+    expect(earned.consequences).toContainEqual({
+      type: "update_user",
+      ids: ["activity_completion"],
+    });
+    const saved = filterQuestTrackersForDbPersist(earned.trackers, user);
+    const former = trackerUser([], saved);
+    former.userQuests.push(...mockAchievementHistoryEntries([office], former));
+    const later = getNewTrackers(former, [{ task: "any" }]);
+    expect(trackerGoal(later, "office", "term")).toMatchObject({
+      value: 7,
+      done: true,
+    });
+    expect(later.consequences).toEqual([]);
+  });
+
   it("starts a placeholder tracker's clock when it is first persisted", () => {
     setSystemTime(NOW);
     const located = achievement("located", [

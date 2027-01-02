@@ -23,9 +23,12 @@ import {
 } from "@/components/ui/select";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { SectorIdField } from "@/layout/FindSectorPopover";
+import { mapToolClassName } from "@/layout/travel/styles";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import {
   type CompassDestination,
+  type CompassVillage,
+  getCompassTarget,
   getSectorCompassBearing,
   parseCompassDestination,
 } from "@/libs/travelCompass";
@@ -70,12 +73,7 @@ function CharacterTravelCompass({ user }: { user: CompassUser }) {
     mode: "onSubmit",
   });
   const sector = useWatch({ control: form.control, name: "sector" });
-  const target =
-    destination.type === "home"
-      ? user.home
-      : destination.type === "village"
-        ? villages?.find((village) => village.id === destination.villageId)
-        : { name: `Sector ${destination.sector}`, sector: destination.sector };
+  const target = getCompassTarget(destination, user.home, villages);
   const bearing = target ? getSectorCompassBearing(user.sector, target.sector) : null;
   const destinationName =
     target?.name ??
@@ -101,41 +99,20 @@ function CharacterTravelCompass({ user }: { user: CompassUser }) {
           type="button"
           aria-label={`Compass: ${destination.type === "home" ? "Home · " : ""}${destinationName}. ${description}`}
           title={`${destinationName} · ${description}`}
-          className="focus-visible:outline-ring relative -top-8 flex min-h-[44px] min-w-[44px] justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={mapToolClassName}
         >
-          <span className="rounded-full bg-linear-to-b from-black/5 to-black/50 p-3">
-            <span className="bg-background text-foreground relative flex size-12 items-center justify-center rounded-full border border-current shadow-sm">
-              <span
-                className="absolute top-0.5 text-[8px] leading-none opacity-65"
-                aria-hidden
-              >
-                N
-              </span>
-              {bearing?.arrived ? (
-                <Check className="size-6" aria-hidden />
-              ) : bearing ? (
-                <Navigation2
-                  className="size-7 fill-current/20"
-                  style={{ transform: `rotate(${bearing.angle}deg)` }}
-                  aria-hidden
-                />
-              ) : (
-                <Compass className="size-7" aria-hidden />
-              )}
-              <span
-                className="absolute right-1 size-0.5 rounded-full bg-current opacity-40"
-                aria-hidden
-              />
-              <span
-                className="absolute bottom-1 size-0.5 rounded-full bg-current opacity-40"
-                aria-hidden
-              />
-              <span
-                className="absolute left-1 size-0.5 rounded-full bg-current opacity-40"
-                aria-hidden
-              />
-            </span>
-          </span>
+          {bearing?.arrived ? (
+            <Check className="size-7" aria-hidden />
+          ) : bearing ? (
+            <Navigation2
+              className="size-7 fill-current/20"
+              style={{ transform: `rotate(${bearing.angle}deg)` }}
+              aria-hidden
+            />
+          ) : (
+            <Compass className="size-7" aria-hidden />
+          )}
+          <span>Compass · {destinationName}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -248,5 +225,5 @@ function CharacterTravelCompass({ user }: { user: CompassUser }) {
 type CompassUser = {
   userId: string;
   sector: number;
-  home: { id: string; name: string; sector: number } | null;
+  home: CompassVillage | null;
 };

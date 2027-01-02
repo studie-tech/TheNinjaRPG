@@ -26,6 +26,10 @@ import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { findNearestWalkableCoordinate } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
+
+/** A held talk keeps the original server time through all its replies. */
+export const NPC_VISIT_MS = 120_000;
+
 import { isInArray } from "@/utils/array";
 
 const RESERVED_SECTORS = new Set<number>([
@@ -338,7 +342,7 @@ type TemplateForRender = {
   maxHealth: number;
   level: number;
   rank: SectorUser["rank"];
-  sheets?: SectorUser["npcSheets"];
+  spriteAppearance?: SectorUser["spriteAppearance"];
 };
 
 /**
@@ -373,6 +377,7 @@ export const placementToSectorUser = (
   status: "AWAKE",
   battleId: null,
   isNpc: true,
+  ...(template.spriteAppearance ? { spriteAppearance: template.spriteAppearance } : {}),
   npcPlacementId: placement.id,
   npcInteractionType: placement.interactionType,
   npcPositionVersion: placement.positionVersion,
@@ -390,9 +395,6 @@ export const placementToSectorUser = (
           wildOnly: placement.wildOnly,
         },
       }
-    : {}),
-  ...(template.sheets?.idle || template.sheets?.move
-    ? { npcSheets: template.sheets }
     : {}),
 });
 
@@ -636,6 +638,7 @@ export const earlierBoundObjectivesComplete = (
 };
 
 export interface ArrivalPromptCta {
+  targetQuest?: string;
   question: string;
   action: string;
   dismiss: string;
@@ -651,9 +654,17 @@ export const resolveArrivalPromptCta = (
     npcInteractionType?: OverworldInteractionType | null;
   },
   boundTask: string | null | undefined,
+  questName?: string,
 ): ArrivalPromptCta => {
   if (npc.npcInteractionType === "HOSTILE") {
-    return { question: `Attack ${npc.username}?`, action: "Attack", dismiss: "Leave" };
+    // Several roaming placements can share a name and a portrait. Only the matched
+    // placement counts, even when another enemy stands at the same coordinates.
+    return {
+      ...(boundTask === "defeat_opponents" && questName && { targetQuest: questName }),
+      question: `Attack ${npc.username}?`,
+      action: "Attack",
+      dismiss: "Leave",
+    };
   }
   switch (boundTask) {
     case "defeat_opponents":

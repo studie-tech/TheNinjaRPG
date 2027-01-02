@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import * as client from "@/app/_trpc/client";
 import {
   LayoutLeftSidebar,
-  LayoutMainMenu,
   LayoutRightSidebarContent,
 } from "@/components/layout/shared/LayoutSidebars";
 import { DISCORD_INVITE_URL } from "@/drizzle/constants";
@@ -154,39 +153,61 @@ describe("sidebars before character creation", () => {
   });
 });
 
-it("uses distinct Sector navigation sections and preserves the location tutorial target", () => {
-  const navigate = vi.fn();
-  const view = render(
-    <>
-      <LayoutMainMenu
-        variant="sector"
-        navbarMenuItems={[{ href: "/news", name: "News" }]}
-        signedInIcons={<button type="button">Account controls</button>}
-        onNavigate={navigate}
-      />
-      <LayoutRightSidebarContent
-        variant="sector"
-        isSignedInLayout
-        accountState={null}
-        userData={{ userId: "actor", username: "Actor", status: "AWAKE" }}
-        systems={[{ href: "/profile", name: "Profile", id: "tutorial-profile" }]}
-        location={{
-          href: "/village",
-          name: "Village",
-          id: "tutorial-village",
-          icon: <span>Horizon Village</span>,
-        }}
-        isCombatPage={false}
-      />
-    </>,
+it("leaves village access to the dock in World Centric", () => {
+  const sidebar = (variant: "sector" | "default", tutorialOn = false) => (
+    <LayoutRightSidebarContent
+      variant={variant}
+      isSignedInLayout
+      accountState={null}
+      userData={{
+        userId: "actor",
+        username: "Actor",
+        status: "AWAKE",
+        tutorialOn,
+        tutorialStep: 0,
+      }}
+      systems={[{ href: "/profile", name: "Profile", id: "tutorial-profile" }]}
+      location={{
+        href: "/village",
+        name: "Village",
+        id: "tutorial-village",
+        icon: <span>Horizon Village</span>,
+      }}
+      isCombatPage={false}
+    />
   );
-  expect(view.getByText("Community")).toBeTruthy();
-  expect(view.getByText("Account")).toBeTruthy();
-  expect(view.queryByText("Main Menu")).toBeNull();
-  fireEvent.click(view.getByRole("link", { name: "News" }));
-  expect(navigate).toHaveBeenCalledTimes(1);
+  const view = render(sidebar("sector"));
+  expect(view.getByText("No notifications")).toBeTruthy();
+  expect(view.queryByRole("link", { name: "Profile" })).toBeNull();
+  view.rerender(sidebar("sector", true));
   expect(view.getByRole("link", { name: "Profile" }).id).toBe("tutorial-profile");
+  expect(view.queryByText("Location")).toBeNull();
+  expect(view.queryByText("Horizon Village")).toBeNull();
+  view.rerender(sidebar("default"));
+  expect(view.getByText("Location Menu")).toBeTruthy();
   expect(view.getByRole("link", { name: "Horizon Village" }).id).toBe(
     "tutorial-village",
   );
+});
+
+it("opens World Centric alerts first and keeps battle details accessible", () => {
+  const view = render(
+    <LayoutRightSidebarContent
+      variant="sector"
+      isSignedInLayout
+      accountState={null}
+      userData={{
+        userId: "actor",
+        username: "Actor",
+        status: "BATTLE",
+        tutorialOn: false,
+        tutorialStep: 0,
+      }}
+      systems={[]}
+      notifications={[{ href: "/inbox", name: "New mail" }]}
+      isCombatPage
+    />,
+  );
+  expect(view.getByRole("link", { name: "New mail" })).toBeTruthy();
+  expect(view.getByRole("tab", { name: "Battle" })).toBeTruthy();
 });

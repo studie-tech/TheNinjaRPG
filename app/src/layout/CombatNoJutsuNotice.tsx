@@ -1,4 +1,6 @@
+import { TriangleAlert } from "lucide-react";
 import Link from "@/layout/Link";
+import { ScenePanel } from "@/layout/ScenePanel";
 import type { ReturnedBattle } from "@/libs/combat/types";
 
 /**
@@ -8,9 +10,11 @@ import type { ReturnedBattle } from "@/libs/combat/types";
 export const CombatNoJutsuNotice = ({
   battle,
   userId,
+  compact,
 }: {
   battle: ReturnedBattle;
   userId: string | undefined;
+  compact?: boolean;
 }) => {
   const sessionUser = battle.usersState.find(
     (user) => user.userId === userId && user.isOriginal,
@@ -18,10 +22,14 @@ export const CombatNoJutsuNotice = ({
   if (!sessionUser || sessionUser.isAi || !sessionUser.jutsus) return null;
   if (sessionUser.jutsus.length > 0) return null;
 
-  return (
+  const message = (
     <p
       role="status"
-      className="rounded-md border border-red-600 bg-red-600/10 px-3 py-2 text-sm"
+      className={
+        compact
+          ? "text-base"
+          : "rounded-md border border-red-600 bg-red-600/10 px-3 py-2 text-sm"
+      }
     >
       <strong>You have no jutsu equipped.</strong> Only basic actions are available in
       this battle. Equip jutsu on the{" "}
@@ -30,5 +38,12 @@ export const CombatNoJutsuNotice = ({
       </Link>{" "}
       before your next fight.
     </p>
+  );
+  return compact ? (
+    <ScenePanel icon={TriangleAlert} label="No jutsu equipped" iconOnly>
+      {message}
+    </ScenePanel>
+  ) : (
+    message
   );
 };

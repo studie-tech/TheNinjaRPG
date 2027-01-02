@@ -20,11 +20,11 @@ export const buildTutorialReminderEmail = (input: {
       : "/profile";
   const resumeUrl = new URL(resumePage, input.siteUrl).toString();
   const where = input.chapterTitle ? ` You stopped at "${input.chapterTitle}".` : "";
-  const subject = "Lemu: the pup is still out there";
+  const subject = "Lemu: your next Academy lesson";
   const lines = [
     `${name},`,
-    `Your training finished while you were away, and the Academy Trials are waiting.${where} The violet flash on the eastern ridge hasn't gone unnoticed, and the Bondkeepers still need someone they can trust.`,
-    "Pick up right where you left off. I'll be at your side for every step.",
+    `Ready to continue your training?${where}`,
+    "Open your tutorial and we’ll pick up where you left off.",
     "Lemu, Academy instructor in Horizon",
   ];
   const text = `${lines.join("\n\n")}\n\nContinue: ${resumeUrl}\n\nStop these emails: ${input.unsubscribeUrl}`;

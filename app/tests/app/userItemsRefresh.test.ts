@@ -509,7 +509,7 @@ describe("item-granting flows", () => {
     "location checks refresh observed inventory only when itemsChanged is %s",
     async (itemsChanged) => {
       const callbacks = read("layout/Sector.tsx").match(
-        /api\.quests\.checkLocationQuest\.useMutation\((\{[\s\S]*?\n {2}\})\);/,
+        /const checkQuest = useSceneMutation\(\{[^}]*?quests\.checkLocationQuest\.mutate\(\),\s+(onMutate:[\s\S]*?)\n {2}\}\);/,
       )?.[1];
       if (!callbacks) throw new Error("Location quest callbacks were not found");
       const client = new QueryClient({
@@ -533,7 +533,7 @@ describe("item-granting flows", () => {
         "getInventoryQuantities",
         "prepareUserUpdate",
         "reportableQuestNotifications",
-        `return (${callbacks});`,
+        `return ({${callbacks}});`,
       )(
         {
           item: {

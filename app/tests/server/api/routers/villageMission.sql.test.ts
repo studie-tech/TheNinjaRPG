@@ -113,14 +113,12 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
         content: {
           reward: ObjectiveReward.parse({ reward_tokens: 100_000 }),
           objectives: [SimpleObjective.parse(objective)],
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })),
     );
   });
 
-  it("saves a Village Mission without scenes while retaining ordinary quest scene validation", async () => {
+  it("saves both village and ordinary missions without scene artwork", async () => {
     const db = await getTestDatabase();
     await db
       .update(userData)
@@ -154,8 +152,7 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
           },
         },
       });
-      expect(result.success).toBe(false);
-      expect(result.message).toContain("sceneCharacters");
+      expect(result.success).toBe(true);
     } finally {
       discord.mockRestore();
     }
@@ -489,6 +486,40 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
     );
   });
 
+  it("keeps the assigned ending through edits and confirms it only on a winning claim", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(quest)
+      .set({ successDescription: "<p>The page is <b>full.</b></p>" })
+      .where(eq(quest.questType, "village_mission"));
+    const caller = await leader();
+    await caller.select({ villageId: "v1" });
+    const missionId = (await state())!.activeMission!.id;
+    const input = { villageId: "v1", missionId };
+    await db
+      .update(quest)
+      .set({ successDescription: "A new page." })
+      .where(eq(quest.questType, "village_mission"));
+    expect((await caller.claim(input)).message).not.toContain("page");
+    await recordVillageMissionProgress(db, "v1", "member", {
+      combined_mission_effort: 14,
+    });
+    const member = await callerFor(villageMissionRouter, "member");
+    const shared = (await member.get({ id: "v1" }))?.mission;
+    expect(shared?.completed).toBe(true);
+    expect(shared?.successDescription).toBe("The page is full.");
+    const denied = await member.claim(input);
+    expect(denied.success).toBe(false);
+    expect(denied.message).not.toContain("page");
+    const results = await Promise.all([caller.claim(input), caller.claim(input)]);
+    expect(results.filter((r) => r.success)).toHaveLength(1);
+    expect(results.find((r) => r.success)?.message).toBe(
+      `The page is full. ${(100_000).toLocaleString()} tokens awarded to the village`,
+    );
+    expect(results.find((r) => !r.success)?.message).not.toContain("page");
+    expect((await state())?.tokens).toBe(600_000);
+  });
+
   it("aggregates villagers atomically, denies early claims and grants a concurrent reward once", async () => {
     const db = await getTestDatabase();
     const caller = await leader();
@@ -560,8 +591,6 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
           content: {
             reward: ObjectiveReward.parse({ reward_tokens: rewardTokens }),
             objectives: [SimpleObjective.parse(objective)],
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         })
         .where(eq(quest.questType, "village_mission"));

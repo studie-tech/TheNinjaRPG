@@ -238,7 +238,8 @@ import {
   canTriggerWorldWar,
   getContentRole,
 } from "@/utils/permissions";
-import { capitalizeFirstLetter } from "@/utils/string";
+import { htmlToPlainText } from "@/utils/sanitize";
+import { capitalizeFirstLetter, truncateString } from "@/utils/string";
 import {
   getUtcDayKey,
   nextUtcDayAt,
@@ -270,6 +271,10 @@ const startWarMissionSchema = warIdSchema.extend({
   questId: z.string().min(1),
   objectiveId: z.string().min(1),
 });
+
+/** Keep rich editor text short and plain in the frequently refreshed panel and saved attempt. */
+const missionLine = (text: string | null | undefined) =>
+  text ? truncateString(htmlToPlainText(text), 480) || undefined : undefined;
 
 const completeWarMissionSchema = z.object({ attemptId: z.string().min(1) });
 
@@ -626,7 +631,7 @@ export const warRouter = createTRPCRouter({
                     true,
                   ).check,
               )
-              .flatMap(({ mission: { id: questId, name, content } }) =>
+              .flatMap(({ mission: { id: questId, name, description, content } }) =>
                 content.objectives.flatMap((objective) => {
                   if (
                     objective.task !== missionTask ||
@@ -638,6 +643,7 @@ export const warRouter = createTRPCRouter({
                     {
                       questId,
                       name,
+                      briefing: missionLine(description),
                       objective: { id, task: missionTask, value, durationSeconds },
                     },
                   ];
@@ -750,6 +756,8 @@ export const warRouter = createTRPCRouter({
         villageId: user.villageId,
         sector: user.sector,
         task: objective.task,
+        fieldNote: missionLine(objective.description),
+        report: missionLine(objective.successDescription),
         value: objective.value,
         endsAt: secondsFromNow(objective.durationSeconds).toISOString(),
       };
@@ -856,7 +864,7 @@ export const warRouter = createTRPCRouter({
         ? actionReadinessResponse(
             {
               success: true,
-              message: "War objective completed",
+              message: attempt.report || "War objective completed",
               ...getCompleteWarMissionUserUpdate(),
             },
             readiness,

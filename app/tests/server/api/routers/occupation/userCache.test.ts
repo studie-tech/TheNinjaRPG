@@ -106,8 +106,6 @@ describeWithDatabase("crafting user cache quest progress", () => {
                 }),
               ],
               reward: ObjectiveReward.parse({}),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           },
         ]);
@@ -214,8 +212,6 @@ describeWithDatabase("crafting user cache quest progress", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -381,8 +377,6 @@ describeWithDatabase("crafting user cache quest progress", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -508,8 +502,6 @@ describeWithDatabase("crafting user cache quest progress", () => {
               AllObjectives.parse({ id: "make-one", task: "items_crafted", value: 1 }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -618,8 +610,6 @@ describeWithDatabase("crafting user cache quest progress", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -722,8 +712,6 @@ describeWithDatabase("crafting user cache quest progress", () => {
               AllObjectives.parse({ id: "make-one", task: "items_crafted", value: 1 }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);

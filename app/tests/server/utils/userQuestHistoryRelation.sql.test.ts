@@ -7,6 +7,7 @@ import * as schema from "@/drizzle/schema";
 import { quest, questHistory, userData } from "@/drizzle/schema";
 import { userQuestHistoryRelation } from "@/server/utils/achievementObjectives";
 import { canPlayHiddenQuests } from "@/utils/permissions";
+import { SimpleObjective } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
 import { insertQuestHistory, insertQuests, insertUsers } from "../../setup/factories";
 import {
@@ -120,10 +121,14 @@ describeWithDatabase("user quest definition visibility", () => {
       .update(quest)
       .set({
         content: {
-          objectives: [],
+          objectives: [
+            SimpleObjective.parse({
+              id: "large",
+              task: "pvp_kills",
+              description: "x".repeat(100_000),
+            }),
+          ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "x".repeat(100_000),
-          sceneCharacters: [],
         },
       })
       .where(eq(quest.id, "hidden"));

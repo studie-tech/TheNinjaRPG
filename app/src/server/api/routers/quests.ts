@@ -6,7 +6,11 @@ import {
   getCancelPetTaskUserUpdate,
   getClaimedRewardChoiceUserUpdate,
   getCollectPetTaskUserUpdate,
+  getPostUserUpdate,
+  getQuestRewardCacheUpdate,
   getQuestRewardProjectionUpdate,
+  getQuestRouteChangeUserUpdate,
+  getQuestSettlementChanges,
   getQuestStartUserUpdate,
   getRetryBattleUserUpdate,
   getRewardUserDelta,
@@ -39,8 +43,14 @@ import {
   editedReason,
   outdateProposalsFor,
 } from "@/libs/contentReview/outdate";
+import { standardResourceName } from "@/libs/fieldResources";
 import { isQuestPresentationOnlyChange } from "@/libs/mapLocations";
-import { canRetryQuestBattle, isQuestComplete } from "@/libs/objectives";
+import {
+  canRetryQuestBattle,
+  getPyramidClimb,
+  hasUnclaimedPredecessorReward,
+  isQuestComplete,
+} from "@/libs/objectives";
 import {
   deriveOverworldOpponents,
   validateFriendlyPlacementBindings,
@@ -55,10 +65,20 @@ import {
 import { eliteJoninExamBlockMessage } from "@/libs/profile";
 import {
   filterQuestTrackersForDbPersist,
+  getActiveObjectives,
   getNewTrackers,
   getQuestTargetSectorsToCheck,
+  getUserQuests,
+  isLocationObjective,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
+import {
+  atHandIn,
+  canFinishInteraction,
+  farmLessonRewardProblem,
+  getVillageEncounter,
+  isPostedLesson,
+} from "@/libs/quest/encounter";
 import { eventAssignmentOnSave } from "@/libs/quest/eventAssignment";
 import { toQuestListing } from "@/libs/quest/listing";
 import {
@@ -83,6 +103,7 @@ import {
   getReward,
   postProcessRewards,
 } from "@/libs/quest/rewards";
+import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import { verifyQuestContentForSave } from "@/libs/quest/validation";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
@@ -100,7 +121,9 @@ import {
 } from "@/libs/reservedContent";
 import {
   buildRewardChoiceCards,
+  getRewardPickCount,
   getUnavailableRewardCards,
+  isRewardChoiceQuest,
   REWARD_CHOICE_AMOUNT_LABELS,
   REWARD_CHOICE_PENDING_MESSAGE,
   REWARD_CHOICE_READY_MESSAGE,
@@ -112,6 +135,8 @@ import {
 } from "@/libs/rewardChoice";
 import { collapseRewards, type RewardItemRoll } from "@/libs/rewards";
 import { callDiscordContent } from "@/libs/socials";
+import { pupHandoverBlockMessage } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { listAiUserIds } from "@/queries/ai";
 import {
   fetchContentViewerRole,
@@ -168,15 +193,14 @@ import {
   selectSageModeForResolveRewardChoiceDisplays,
   selectTitleForResolveRewardChoiceDisplays,
   updateQuestForUpdate,
-  updateQuestHistoryForAbandon,
   updateQuestHistoryForClaimRewardChoice,
   updateQuestHistoryForClaimRewardChoice2,
   updateQuestHistoryForUpdate,
   updateQuestHistoryForUpdate2,
-  updateUserDataForAbandon,
   updateUserQuestData,
 } from "@/queries/quests";
 import { fetchSectorVillage } from "@/queries/village";
+import { listPyramidContacts } from "@/queries/worldMap";
 import { fetchUserItems } from "@/routers/item";
 import {
   fetchPublishedAchievements,
@@ -203,6 +227,7 @@ import { invalidateAchievementCatalogue } from "@/server/utils/caches/achievemen
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
+import { findResourceDestinations } from "@/server/utils/fieldResources";
 import {
   fetchPublicQuestLocations,
   notifyMapLocationsChanged,
@@ -225,10 +250,13 @@ import {
   commitQuestObjectiveRewards,
   handleQuestConsequences,
   petTaskContentCondition,
+  startSoloQuestBattle,
 } from "@/server/utils/questConsequences";
+import { questAttemptIsActive } from "@/server/utils/questEntry";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { getVillageChoiceBlock } from "@/server/utils/villageChoice";
+import { publishedVillagePosts } from "@/server/utils/villageEncounters";
 import { calculateContentDiff } from "@/utils/diff";
 import {
   canAbandonQuestType,
@@ -241,8 +269,25 @@ import {
   getContentRole,
   isRestrictedToSelf,
 } from "@/utils/permissions";
-import { getNextUserSnapshotAt, secondsFromDate, secondsFromNow } from "@/utils/time";
+import {
+  getNextUserSnapshotAt,
+  hasEndDatePassed,
+  secondsFromDate,
+  secondsFromNow,
+} from "@/utils/time";
 import { canAccessStructure } from "@/utils/village";
+import {
+  encounterSectorProblem,
+  fieldBattles,
+  homeGreetings,
+  isFarmLesson,
+  isHuntingAdventure,
+  isVillageStop,
+  missingFieldPost,
+  missingPost,
+  postPickupSeconds,
+  usesEncounterPosts,
+} from "@/validators/encounter";
 import { inventoryQuantityChangeSchema } from "@/validators/inventory";
 import { idSchema } from "@/validators/misc";
 import {
@@ -351,7 +396,7 @@ export const questsRouter = createTRPCRouter({
     }),
   get: publicProcedure
     .meta({ mcp: { description: "Get a single quest by ID" } })
-    .input(idSchema)
+    .input(idSchema.extend({ forEditing: z.literal(true).optional() }))
     .query(async ({ ctx, input }) => {
       const [result, user] = await Promise.all([
         fetchQuest(ctx.drizzle, input.id),
@@ -368,9 +413,35 @@ export const questsRouter = createTRPCRouter({
       ) {
         return null;
       }
-      controlShownQuestLocationInformation(result, user);
+      // A staff member's current post belongs to the attempt, never the saved definition.
+      const editing =
+        input.forEditing &&
+        canChangeContent(viewerRole) &&
+        (result.questType !== "starter" || canEditStarterQuests(viewerRole));
+      if (!editing) controlShownQuestLocationInformation(result, user);
       return result;
     }),
+  /** Item effects hold only the quest id. Quote the entry cost without sending the story. */
+  specialEntry: protectedProcedure.input(idSchema).query(async ({ ctx, input }) => {
+    const quest = await fetchQuest(ctx.drizzle, input.id);
+    if (
+      quest?.questType !== "special" ||
+      (quest.startsAt && quest.startsAt > new Date().toISOString()) ||
+      hasEndDatePassed(quest.endsAt) ||
+      (quest.hidden &&
+        !canPlayHiddenQuests(await fetchContentViewerRole(ctx.drizzle, ctx.userId)))
+    )
+      return null;
+    const named = await listUncarriedQuestEntryItemNames(ctx.drizzle, [quest], []);
+    const extra = getQuestEntryStock(quest.content, [], named);
+    if (extra.length !== named.length) return null;
+    return {
+      name: quest.name,
+      revision: quest.revision,
+      isolated: !!quest.content.isolated,
+      extra: extra.map(({ name, quantity }) => ({ name, quantity })),
+    };
+  }),
   allianceBuilding: protectedProcedure
     .meta({
       mcp: {
@@ -442,19 +513,31 @@ export const questsRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Get quests filtered by type and level" },
     })
-    .input(z.object({ level: z.number(), questType: z.enum(QuestTypes) }))
+    .input(
+      z.object({
+        level: z.number(),
+        questType: z.enum(QuestTypes),
+        includeFieldDirections: z.boolean().optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       if (isRestrictedQuestType(input.questType)) {
         return [];
       }
-      // Query
-      const [user, quests, inventory] = await Promise.all([
+      const includeFieldDirections =
+        input.questType === "gathering" && input.includeFieldDirections !== false;
+      const [user, quests, inventory, contacts] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchQuestDiscoveryCandidates(ctx.drizzle, ctx.userId, {
           questTypes: [input.questType],
-          level: input.level,
+          // All species reserve ground, including those outside the player's level.
+          // Availability below still checks the player's level for the listing.
+          level: includeFieldDirections ? undefined : input.level,
         }),
         listCarriedItemsForQuestEntry(ctx.drizzle, ctx),
+        input.questType === "battlepyramid"
+          ? listPyramidContacts(ctx.drizzle)
+          : undefined,
       ]);
       const available = quests.filter((entry) => {
         const first = entry.content.objectives[0];
@@ -470,12 +553,45 @@ export const questsRouter = createTRPCRouter({
           true,
         ).check;
       });
-      const named = await listUncarriedQuestEntryItemNames(
-        ctx.drizzle,
-        available,
-        inventory,
-      );
+      const [named, destinations] = await Promise.all([
+        listUncarriedQuestEntryItemNames(ctx.drizzle, available, inventory),
+        includeFieldDirections &&
+        user.occupation === "GATHERING" &&
+        !isTutorialActive(user)
+          ? findResourceDestinations(
+              ctx.drizzle,
+              user,
+              available.filter((entry) => isQuestRankAllowed(entry, user)),
+              quests,
+            )
+          : undefined,
+      ]);
       return available.map((entry) => ({
+        ...(user.occupation === "HUNTER" &&
+          isHuntingAdventure(entry) &&
+          isQuestRankAllowed(entry, user) && { huntingAdventure: true }),
+        ...(destinations?.has(entry.id)
+          ? {
+              fieldDestination: destinations.get(entry.id),
+              fieldResource: standardResourceName(entry, user.village?.sector),
+              // The listing omits objectives. Only a personal pickup earns this XP.
+              fieldGatheringExperience:
+                entry.content.objectives[0] &&
+                rewardPayloads(entry.content.objectives[0]).reduce(
+                  (xp, reward) => xp + (reward.reward_gathering_experience ?? 0),
+                  0,
+                ),
+            }
+          : {}),
+        ...(entry.questType === "battlepyramid" && {
+          climb: getPyramidClimb(entry),
+          pyramidPicks: isRewardChoiceQuest(entry.content)
+            ? getRewardPickCount(entry.content)
+            : undefined,
+          pyramidContact: !isTutorialActive(user)
+            ? contacts?.find((contact) => contact.questId === entry.id)
+            : undefined,
+        }),
         ...toQuestListing(entry),
         entryRequirements: getQuestEntryStock(entry.content, inventory, named),
       }));
@@ -775,7 +891,7 @@ export const questsRouter = createTRPCRouter({
       if (!current) {
         return {
           success: true,
-          message: `Quest already abandoned`,
+          message: "This quest is no longer active.",
           ...(snapshot.requiresProgressionRefresh === false
             ? getUserProgressionUpdate(user, snapshot.publishedAchievementIds)
             : {}),
@@ -793,45 +909,16 @@ export const questsRouter = createTRPCRouter({
         return errorResponse(
           "Finish or flee your current battle before abandoning this run.",
         );
-      // Derived
+      // Every abandonment replaces the full tracker list. Guard the account and close
+      // the attempt together so a concurrent field timer cannot be lost or restored.
       const trackers = user.questData?.filter((q) => q.id !== input.id) ?? [];
       const questData = filterQuestTrackersForDbPersist(trackers, user);
-      // Hunting, gathering and isolated attempts also hold account state, so abandoning
-      // them takes the same joined release as a managed run.
-      const managedRun =
-        isManagedQuestRun({
-          questType: current.questType,
-          content: current.quest.content,
-        }) ||
-        current.questType === "hunting" ||
-        current.questType === "gathering" ||
-        current.isolated;
       const now = new Date();
-      if (managedRun) {
-        // Drizzle has no multi-table UPDATE builder. One joined write releases the run
-        // and its account/NPC state together; a combat or snapshot race changes neither.
-        const result = await retryOnDeadlock(() =>
-          executeResultForAbandon(
-            ctx.drizzle,
-            user,
-            now,
-            questData,
-            input,
-            ctx,
-            current,
-          ),
-        );
-        // MySQL counts both changed tables, so a successful joined claim can affect two rows.
-        if (result.rowsAffected === 0)
-          return errorResponse(
-            "The run changed or entered combat. Finish or flee the battle, then try again.",
-          );
-      } else {
-        await Promise.all([
-          updateQuestHistoryForAbandon(ctx.drizzle, current, now),
-          updateUserDataForAbandon(ctx.drizzle, questData, input, ctx, now),
-        ]);
-      }
+      const result = await retryOnDeadlock(() =>
+        executeResultForAbandon(ctx.drizzle, user, now, questData, input, ctx, current),
+      );
+      if (result.rowsAffected === 0)
+        return errorResponse("Your quest or status changed. Please try again.");
       const canProject =
         snapshot.requiresProgressionRefresh === false &&
         !current.quest.teamEnabled &&
@@ -840,9 +927,7 @@ export const questsRouter = createTRPCRouter({
       Object.assign(user, {
         questData: trackers,
         questFinishAt: now,
-        ...(managedRun
-          ? { updatedAt: getNextUserSnapshotAt(user.updatedAt, now) }
-          : {}),
+        updatedAt: getNextUserSnapshotAt(user.updatedAt, now),
         ...(user.activeNpcQuestId === input.id ? { activeNpcQuestId: null } : {}),
         userQuests: user.userQuests.filter((entry) => entry.id !== current.id),
       });
@@ -887,6 +972,12 @@ export const questsRouter = createTRPCRouter({
       // tierLevel is unique and only meaningful for tier quests; anything else stores NULL
       // so a stray 0 can never block creating or copying other quests.
       if (input.data.questType !== "tier") input.data.tierLevel = null;
+      const encounter = input.data.content.encounter ?? input.data.content.postDialogue;
+      const fields =
+        input.data.content.encounter && !input.data.hidden
+          ? fieldBattles(input.data.content.objectives)
+          : [];
+      const sectors = [...new Set(fields.flatMap((f) => f.sectors))];
       // Query
       const [
         user,
@@ -896,6 +987,7 @@ export const questsRouter = createTRPCRouter({
         titleError,
         structureError,
         protectionError,
+        posts,
       ] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchQuest(ctx.drizzle, input.id),
@@ -904,6 +996,9 @@ export const questsRouter = createTRPCRouter({
         validateTitleRewardIds(ctx.drizzle, input.data.content),
         validateQuestStructures(ctx.drizzle, input.data),
         validateProtectionRosters(ctx.drizzle, input.data.content.objectives),
+        encounter && !input.data.hidden && !input.data.content.postDialogue?.meeting
+          ? publishedVillagePosts(ctx.drizzle, sectors)
+          : undefined,
       ]);
       // Guards
       if (titleError) return errorResponse(titleError);
@@ -957,28 +1052,40 @@ export const questsRouter = createTRPCRouter({
       if (!check) {
         return { success: false, message: `Objective flow invalid: ${message}` };
       }
-      // Shared Village Missions and concurrent war missions progress outside quest scenes.
-      const isConcurrentWarMission =
-        input.data.questType === "war" &&
-        input.data.content.objectives.some(
-          (objective) =>
-            objective.task === "espionage" || objective.task === "sabotage",
+      if (encounter && posts) {
+        const eligible = posts.villages.filter((v) =>
+          usesEncounterPosts(input.data.requiredVillage, encounter, v),
         );
-      const hasMainSceneCharacters = input.data.content.sceneCharacters.length > 0;
-      const allObjectivesHaveSceneCharacters = input.data.content.objectives.every(
-        (objective) =>
-          objective.sceneCharacters && objective.sceneCharacters.length > 0,
-      );
-      if (
-        !input.data.hidden &&
-        input.data.questType !== "village_mission" &&
-        !isConcurrentWarMission &&
-        !hasMainSceneCharacters &&
-        !allObjectivesHaveSceneCharacters
-      ) {
-        return errorResponse(
-          "Quest must have either main sceneCharacters set or all objectives must have sceneCharacters defined",
-        );
+        if (!eligible.length) return errorResponse("Choose a playable home village.");
+        if (
+          encounter.briefing?.boardAnchor &&
+          !eligible.some((v) => v.id === VILLAGE_SYNDICATE_ID)
+        )
+          return errorResponse("The Crimes Board needs a published Syndicate map.");
+        if (
+          "topics" in encounter &&
+          homeGreetings(encounter).some(
+            (g) => !eligible.some((v) => v.id === g.villageId),
+          )
+        )
+          return errorResponse("Choose a playable home village for each greeting.");
+        for (const village of eligible) {
+          const problem =
+            (input.data.content.encounter &&
+              encounterSectorProblem(input.data.content.objectives, village.sector)) ??
+            missingPost(encounter, village.anchors, village.id, fields);
+          if (problem) return errorResponse(`${village.name}: ${problem}`);
+        }
+        for (const sector of sectors) {
+          const map = posts.fields.find((m) => m.sector === sector);
+          const problem = missingFieldPost(
+            encounter,
+            map?.anchors ?? [],
+            sector,
+            fields,
+          );
+          if (problem) return errorResponse(`Sector ${sector}: ${problem}`);
+        }
       }
       // Prepare data for insertion into database
       const data = input.data;
@@ -1085,7 +1192,12 @@ export const questsRouter = createTRPCRouter({
           eventAssignment,
         );
       }
-      await notifyMapLocationsChanged({ kind: "quest", questId: entry.id });
+      await notifyMapLocationsChanged({
+        kind: "quest",
+        questId: entry.id,
+        affectsGathering:
+          entry.questType === "gathering" || data.questType === "gathering",
+      });
       await outdateProposalsFor(
         ctx.drizzle,
         "QUEST",
@@ -1183,7 +1295,11 @@ export const questsRouter = createTRPCRouter({
       questData.content.objectives = preparedBindings.objectives;
       await insertQuestForClone(ctx.drizzle, questData);
       await invalidateAchievementCatalogue();
-      await notifyMapLocationsChanged({ kind: "quest", questId: questData.id });
+      await notifyMapLocationsChanged({
+        kind: "quest",
+        questId: questData.id,
+        affectsGathering: questData.questType === "gathering",
+      });
 
       return { success: true, message: questData.id };
     }),
@@ -1229,7 +1345,11 @@ export const questsRouter = createTRPCRouter({
           [entry.id],
           deletedReason("QUEST", entry.name, user.username),
         );
-        await notifyMapLocationsChanged({ kind: "quest", questId: entry.id });
+        await notifyMapLocationsChanged({
+          kind: "quest",
+          questId: entry.id,
+          affectsGathering: entry.questType === "gathering",
+        });
         return { success: true, message: `Quest deleted` };
       } else {
         return { success: false, message: `Not allowed to delete quest` };
@@ -1288,6 +1408,10 @@ export const questsRouter = createTRPCRouter({
       const readiness = prepareActionReadiness(initialUser, snapshot.settings);
       if (readiness.error) return errorResponse(readiness.error);
       const user = readiness.user;
+      if (user.questData?.some((t) => t.id === input.questId && t.fieldWork))
+        return errorResponse(
+          "Finish or abandon your field work before sending a companion.",
+        );
       const blocked = petTaskDispatchBlockMessage(user, pet);
       if (blocked || !pet) return errorResponse(blocked ?? "Companion not found");
       if (!contract || !isPetTaskContract(contract))
@@ -1557,11 +1681,20 @@ export const questsRouter = createTRPCRouter({
 
   checkRewards: protectedProcedure
     .meta({ mcp: { description: "Check and claim quest rewards" } })
-    .input(z.object({ questId: z.string(), nextObjectiveId: z.string().optional() }))
+    .input(
+      z.object({
+        questId: z.string(),
+        nextObjectiveId: z.string().optional(),
+        changeRoute: z.literal(true).optional(),
+      }),
+    )
     .output(
       userDeltaResponseSchema.extend({
+        retryHint: z.string().optional(),
         // Only a newly committed Genin graduation carries a conversion receipt.
         tutorialCompletionId: z.string().optional(),
+        // Failure is an outcome of a successful claim and may itself pay rewards.
+        failed: z.literal(true).optional(),
         // Confirmed counters are optional; absent projections retain the full refetch path.
         questCacheUpdate: z
           .object({
@@ -1584,18 +1717,7 @@ export const questsRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       // Reward payout follows the history/account claim; isolated runs publish both together.
-      const [
-        {
-          user: initialUser,
-          toastMessages,
-          settings,
-          requiresProgressionRefresh,
-          requiresUserRefresh,
-          publishedAchievementIds,
-          progressionQuestCandidates,
-        },
-        questHistoryPrefetch,
-      ] = await Promise.all([
+      const [snapshot, questHistoryPrefetch] = await Promise.all([
         fetchUpdatedUser({
           client: ctx.drizzle,
           userId: ctx.userId,
@@ -1603,6 +1725,15 @@ export const questsRouter = createTRPCRouter({
         findQuestHistoryForCheckRewards(ctx.drizzle, input, ctx),
       ]);
 
+      const {
+        user: initialUser,
+        toastMessages,
+        settings,
+        requiresProgressionRefresh,
+        requiresUserRefresh,
+        publishedAchievementIds,
+        progressionQuestCandidates,
+      } = snapshot;
       // Guards
       if (!initialUser) {
         return errorResponse("User does not exist");
@@ -1631,10 +1762,11 @@ export const questsRouter = createTRPCRouter({
       )
         return errorResponse("The quest team leader chooses dialog branches");
 
+      const loadedAttempt = [...user.userQuests, ...progressionQuestCandidates].find(
+        (entry) => entry.questId === input.questId && !entry.endAt,
+      );
       const activeAttempt =
-        [...user.userQuests, ...progressionQuestCandidates].find(
-          (entry) => entry.questId === input.questId && !entry.endAt,
-        ) ??
+        loadedAttempt ??
         (questHistoryPrefetch?.quest &&
         !questHistoryPrefetch.endAt &&
         (!questHistoryPrefetch.completed ||
@@ -1644,17 +1776,109 @@ export const questsRouter = createTRPCRouter({
       const attemptBlock =
         activeAttempt && questAttemptBlockMessage(activeAttempt, getContentRole(user));
       if (attemptBlock) return errorResponse(attemptBlock);
+      // The profile keeps unavailable runs visible for abandonment. History alone
+      // does not allow an attempt to advance or collect its rewards.
+      if (
+        activeAttempt &&
+        !activeAttempt.completed &&
+        (activeAttempt.questType === "battlepyramid" || activeAttempt.isolated)
+      ) {
+        // The parallel history read contains visibility and revision only.
+        if (!loadedAttempt)
+          return errorResponse("This quest is currently unavailable.");
+        const available = isAvailableUserQuests(
+          { ...loadedAttempt.quest, ...loadedAttempt },
+          user,
+          true,
+        );
+        if (!available.check) return errorResponse(available.message.trim());
+      }
+      const current = user.userQuests.find((entry) => entry.questId === input.questId);
+      const definition = current?.quest;
+      const tracker = user.questData?.find((t) => t.id === input.questId);
+      if (tracker?.fieldWork)
+        return errorResponse("Finish gathering at the resource on the map.");
+      if (definition && input.nextObjectiveId) {
+        const block = pupHandoverBlockMessage(definition, tracker, user.sector);
+        if (block) return errorResponse(block);
+      }
+      const encounter = definition && getVillageEncounter(definition, user);
+      if (encounter && definition) {
+        if (isFarmLesson(definition)) {
+          if (!activeAttempt || activeAttempt.completed)
+            return errorResponse("Reopen the active lesson.");
+          const problem = farmLessonRewardProblem(
+            definition,
+            encounter,
+            tracker,
+            user,
+            input.nextObjectiveId,
+          );
+          if (problem) return errorResponse(problem);
+        } else if (!atHandIn(user, encounter, tracker, isPostedLesson(definition)))
+          return errorResponse(encounter.handIn.label);
+      }
       const villageBlock = await getVillageChoiceBlock(
         ctx.drizzle,
-        user.userQuests.find((entry) => entry.questId === input.questId)?.quest
-          ?.content,
+        definition?.content,
         input.nextObjectiveId,
       );
       if (villageBlock) return errorResponse(villageBlock);
 
+      if (input.changeRoute) {
+        const choice = getQuestRouteChange(current, tracker, user);
+        if (
+          !current ||
+          !choice ||
+          !readiness ||
+          input.nextObjectiveId !== undefined ||
+          user.questParty?.questId === input.questId
+        )
+          return errorResponse("You can't change your choice at this step.");
+        // Only the saved reply changes. A route change has no objective effects or payout.
+        choice.answer.selectedNextObjectiveId = choice.nextObjectiveId;
+        const claim = await claimUserSnapshot({
+          client: ctx.drizzle,
+          userId: ctx.userId,
+          updatedAt: user.updatedAt,
+          readiness,
+          where: [
+            questAttemptIsActive(ctx.drizzle, current, getContentRole(user)),
+            // Rejoining a village need not advance the profile revision.
+            choice.medical ? eq(userData.isOutlaw, true) : undefined,
+            choice.medical ? eq(userData.missionsC, user.missionsC) : undefined,
+          ],
+          set: {
+            questData: filterQuestTrackersForDbPersist(user.questData ?? [], user),
+          },
+        });
+        if (!claim.success)
+          return errorResponse("Quest state changed, please try again");
+        user.updatedAt = claim.claimedAt;
+        const rewards = PostProcessedRewardSchema.parse({});
+        return actionReadinessResponse(
+          {
+            success: true,
+            message: "Quest progress updated",
+            notifications: toastMessages,
+            rewards,
+            resolved: false,
+            questCacheUpdate: getQuestRewardCacheUpdate(
+              current,
+              null,
+              rewards,
+              requiresUserRefresh,
+            ),
+            ...getQuestRouteChangeUserUpdate(snapshot, user),
+          },
+          readiness,
+          ctx.drizzle,
+        );
+      }
+
       // Figure out if any finished quests & get rewards
       const reward = getReward(user, input.questId, input.nextObjectiveId, settings);
-      const { resolved, userQuest } = reward;
+      const { resolved, userQuest, rewardChoice, retryHint, consequences } = reward;
 
       // Share completion claims and reward effects with overworld objective interactions.
       const claim = await commitQuestObjectiveRewards({
@@ -1675,22 +1899,27 @@ export const questsRouter = createTRPCRouter({
           : {}),
       });
 
+      // The picker already displays the ending. A second copy covers its controls,
+      // including when two tabs submit the same claim.
+      const rewardQuest = userQuest?.quest
+        ? {
+            questId: userQuest.questId,
+            quest: {
+              name: userQuest.quest.name,
+              successDescription: rewardChoice?.epilogue
+                ? ""
+                : userQuest.quest.successDescription,
+            },
+          }
+        : null;
+
       if (claim.outcome === "already_completed") {
-        const claimedQuest = user.userQuests.find((q) => q.questId === input.questId);
         return {
           success: true,
           message: "Quest already completed",
           notifications: [],
           rewards: PostProcessedRewardSchema.parse({}),
-          userQuest: claimedQuest?.quest
-            ? {
-                questId: input.questId,
-                quest: {
-                  name: claimedQuest.quest.name,
-                  successDescription: claimedQuest.quest.successDescription,
-                },
-              }
-            : null,
+          userQuest: rewardQuest,
           resolved: true,
           badges: [],
           rewardChoicePending: false,
@@ -1752,17 +1981,16 @@ export const questsRouter = createTRPCRouter({
           success: true,
           message: "Quest progress updated",
           notifications: finalNotifications,
+          ...(retryHint ? { retryHint } : {}),
           rewards: claim.rewards,
-          userQuest: userQuest
-            ? {
-                questId: userQuest.questId,
-                quest: {
-                  name: userQuest.quest.name,
-                  successDescription: userQuest.quest.successDescription,
-                },
-              }
-            : null,
+          userQuest: rewardQuest,
           resolved,
+          ...(!resolved &&
+          consequences.some(
+            (c) => c.type === "fail_quest" && c.ids.includes(input.questId),
+          )
+            ? { failed: true as const }
+            : {}),
           badges: claim.badges,
           ...(resolved && userQuest?.questId === TUTORIAL_GENIN_EXAM_QUEST_ID
             ? { tutorialCompletionId: userQuest.id }
@@ -1882,12 +2110,11 @@ export const questsRouter = createTRPCRouter({
         client: ctx.drizzle,
         user,
         rewards,
+        questId: input.questId,
         reason: "QUEST",
         itemRolls,
         itemRewardKind: "GRANT",
-        questId: input.questId,
         referenceId: offer.data.id,
-        persistQuestData: false,
       });
       nameGrantedRewards(rewards, granted);
       return {
@@ -1897,6 +2124,214 @@ export const questsRouter = createTRPCRouter({
         badges: granted.badges,
         ...getClaimedRewardChoiceUserUpdate({ user, rewards }),
       };
+    }),
+  /** Only the active goal at the player's actual tile may start or complete work.
+   * The tracker stores the server clock. Reward delivery stays in checkRewards. */
+  interactAtPost: protectedProcedure
+    .input(
+      z.object({
+        questId: z.string().min(1),
+        objectiveId: z.string().min(1),
+        action: z.enum(["start", "cancel", "finish"]),
+        nextObjectiveId: z.string().min(1).optional(),
+        start: z.iso.datetime().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const snapshot = await fetchUpdatedUser({
+        client: ctx.drizzle,
+        userId: ctx.userId,
+        hideInformation: false,
+        rejectIsolatedPyramid: true,
+      });
+      const { user: initial, settings, isPyramidIsolated } = snapshot;
+      if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
+      const settlement = getQuestSettlementChanges(snapshot);
+      const reject = (message: string) => ({
+        ...errorResponse(message),
+        ...settlement,
+      });
+      if (!initial || initial.isBanned || isTutorialActive(initial))
+        return reject("You cannot interact here right now.");
+      const readiness = prepareActionReadiness(initial, settings);
+      if (readiness.error) return reject(readiness.error);
+      const user = readiness.user;
+      const quest = getUserQuests(user).find((q) => q.id === input.questId);
+      const step =
+        quest &&
+        getVillageEncounter(quest, user)?.steps.find(
+          (s) => s.objectiveId === input.objectiveId,
+        );
+      const objective = getActiveObjectives(user).find(
+        (o) => o.questId === input.questId && o.id === input.objectiveId,
+      );
+      const tracker = user.questData?.find((t) => t.id === input.questId);
+      const goal = tracker?.goals.find((g) => g.id === input.objectiveId);
+      if (
+        !step ||
+        !goal ||
+        !objective ||
+        !isVillageStop(objective) ||
+        !isLocationObjective(user, objective)
+      )
+        return reject("Return to the active quest location and try again.");
+      // A patrol’s fallback coordinates alone cannot establish that the visitor is there.
+      if (
+        (objective.task === "start_battle" ||
+          (objective.task === "defeat_opponents" &&
+            objective.sectorType === "from_list")) &&
+        (!goal.locationChecked || goal.checkedPost !== step.anchor)
+      )
+        return reject("The field post is unavailable. Reopen the quest and try again.");
+      const now = new Date();
+      if (objective.task === "dialog") {
+        if (
+          quest &&
+          tracker &&
+          isFarmLesson(quest) &&
+          hasUnclaimedPredecessorReward(quest, tracker, objective.id)
+        )
+          return reject("Collect your supplies before continuing.");
+        if (
+          input.action !== "finish" ||
+          !input.nextObjectiveId ||
+          !goal.locationChecked ||
+          goal.checkedPost !== step.anchor
+        )
+          return reject("Return to the speaker and choose a reply.");
+      } else if (input.nextObjectiveId) return reject("This objective has no replies.");
+      const seconds = postPickupSeconds(objective) || step.seconds;
+      if (input.action === "start" && !seconds)
+        return reject("This action is instant.");
+      if (
+        input.action === "cancel"
+          ? !input.start || input.start !== goal.timestamp
+          : input.action === "finish" &&
+            seconds &&
+            (!input.start ||
+              !!goal.collectDeadline ||
+              !canFinishInteraction(
+                goal.timestamp,
+                input.start,
+                now.getTime(),
+                seconds,
+              ))
+      )
+        return reject("This action expired. Please start again.");
+      goal.timestamp = input.action === "start" ? now.toISOString() : undefined;
+      // The post owns this timer, including when a tile pickup was already underway.
+      delete goal.collectDeadline;
+      const where = [
+        eq(userData.sector, user.sector),
+        eq(userData.longitude, user.longitude),
+        eq(userData.latitude, user.latitude),
+      ];
+      if (input.action === "finish") {
+        const attempt = user.userQuests.find(
+          (q) => q.questId === input.questId && !q.endAt,
+        );
+        if (!attempt) return reject("The assignment has ended.");
+        const { consequences } = getNewTrackers({ ...user, userQuests: [attempt] }, [
+          {
+            task: objective.task,
+            contentId: input.objectiveId,
+            text: input.questId,
+            dialogNextObjectiveId: input.nextObjectiveId,
+          },
+        ]);
+        if (
+          objective.task === "defeat_opponents" ||
+          objective.task === "start_battle"
+        ) {
+          const opponent = consequences.find(
+            (c) =>
+              c.type === "combat" &&
+              c.questId === input.questId &&
+              c.objectiveId === input.objectiveId,
+          );
+          if (!opponent) return reject("The encounter changed. Reopen the quest.");
+          // Combat settles recovery on its own fresh participant snapshot.
+          const result = await startSoloQuestBattle(
+            ctx.drizzle,
+            user,
+            opponent,
+            attempt,
+          );
+          if (!result.success || !result.battleId) return reject(result.message);
+          return {
+            ...result,
+            ...settlement,
+            success: true as const,
+            battleId: result.battleId,
+            start: undefined,
+          };
+        }
+        if (!goal.done) return reject("The objective changed. Reopen the quest.");
+        if (objective.task === "dialog") {
+          const villageBlock = await getVillageChoiceBlock(
+            ctx.drizzle,
+            attempt.quest.content,
+            input.nextObjectiveId,
+          );
+          if (villageBlock) return reject(villageBlock);
+          // A branch belongs to the definition that offered the choice.
+          where.push(questAttemptIsActive(ctx.drizzle, attempt, getContentRole(user)));
+        }
+        if (objective.task === "collect_item") {
+          // The location-quest handler claims progress before granting inventory.
+          // Bind that claim to this attempt and the definition that supplied the items.
+          const { claimed } = await handleQuestConsequences(
+            ctx.drizzle,
+            user,
+            consequences,
+            [],
+            {
+              readiness,
+              alwaysClaimUserState: true,
+              claimConditions: [
+                ...where,
+                questAttemptIsActive(ctx.drizzle, attempt, getContentRole(user)),
+              ],
+            },
+          );
+          if (!claimed)
+            return reject("Your position or quest changed. Please try again.");
+          return actionReadinessResponse(
+            {
+              success: true as const,
+              message: "OK",
+              start: undefined,
+              ...getPostUserUpdate(snapshot, user, user.updatedAt),
+              itemsChanged:
+                settlement.itemsChanged ||
+                consequences.some((c) => c.type === "add_item" && c.ids.length > 0),
+            },
+            readiness,
+            ctx.drizzle,
+          );
+        }
+      }
+      const claim = await claimUserSnapshot({
+        client: ctx.drizzle,
+        userId: ctx.userId,
+        updatedAt: user.updatedAt,
+        readiness,
+        where,
+        set: { questData: filterQuestTrackersForDbPersist(user.questData ?? [], user) },
+      });
+      if (!claim.success)
+        return reject("Your position or quest changed. Please try again.");
+      return actionReadinessResponse(
+        {
+          success: true as const,
+          message: "OK",
+          start: goal.timestamp,
+          ...getPostUserUpdate(snapshot, user, claim.claimedAt),
+          itemsChanged: settlement.itemsChanged,
+        },
+        readiness,
+        ctx.drizzle,
+      );
     }),
   checkLocationQuest: protectedProcedure
     .meta({
@@ -2003,6 +2438,7 @@ export const questsRouter = createTRPCRouter({
       // Handle consequences
       const {
         notifications: finalNotification,
+        claimed,
         battleAttempted,
         inventoryChanges,
         failRewardsGranted: locationFailRewardsGranted,
@@ -2016,6 +2452,19 @@ export const questsRouter = createTRPCRouter({
           rollObjectiveAttackers: true,
         },
       );
+      // Another action may have handed in the parcel or changed its route. Neither
+      // the proposed tracker nor its delivery message describes that saved outcome.
+      if (
+        !claimed &&
+        consequences.some((entry) => entry.type === "remove_item" && entry.ids.length)
+      ) {
+        return {
+          success: true,
+          requiresUserRefresh: true,
+          itemsChanged: true,
+          notifications: [],
+        };
+      }
       const failRewardsGranted = Boolean(
         profileFailRewardsGranted || locationFailRewardsGranted,
       );
@@ -2131,11 +2580,17 @@ export const questsRouter = createTRPCRouter({
       if (readiness?.error) return errorResponse(readiness.error);
       const user = readiness?.user ?? initialUser;
       const tracker = user.questData?.find((t) => t.id === input.questId);
+      const activeAttempt = user.userQuests.find(
+        (entry) => entry.questId === input.questId && !entry.endAt,
+      );
       // Lesson controls can omit the objective when there is exactly one lost fight.
       const losses =
         tracker?.goals.filter(
           (goal) =>
-            canRetryQuestBattle(goal) &&
+            (canRetryQuestBattle(goal) ||
+              (!goal.done &&
+                goal.sector !== undefined &&
+                isPostedLesson(activeAttempt?.quest))) &&
             (input.objectiveId === undefined || goal.id === input.objectiveId),
         ) ?? [];
       if (losses.length > 1)
@@ -2150,15 +2605,27 @@ export const questsRouter = createTRPCRouter({
           getIsolatedPyramid(user)?.questId !== input.questId)
       )
         return errorResponse("Finish your current battle before retrying a quest");
-      const activeAttempt = user.userQuests.find(
-        (entry) => entry.questId === input.questId && !entry.endAt,
-      );
       const attemptBlock =
         activeAttempt && questAttemptBlockMessage(activeAttempt, getContentRole(user));
       if (attemptBlock) return errorResponse(attemptBlock);
+      if (activeAttempt?.quest && getVillageEncounter(activeAttempt.quest, user))
+        return errorResponse("Return to your instructor to retry the lesson.");
       const { trackers, notifications, consequences } = getNewTrackers(user, [
         { task: "retry_battle", questId: input.questId, objectiveId: goal.id },
       ]);
+      if (
+        activeAttempt?.quest?.content.objectives.some(
+          (objective) =>
+            objective.id === goal.id && objective.task === "defeat_opponents",
+        ) &&
+        !consequences.some(
+          (entry) =>
+            entry.type === "combat" &&
+            entry.questId === input.questId &&
+            entry.objectiveId === goal.id,
+        )
+      )
+        return errorResponse("Return to the marked location to retry this fight.");
       user.questData = trackers;
       // Handle consequences
       const {
@@ -2504,6 +2971,7 @@ const resolveRewardChoiceDisplays = async (
     return {
       questId: offer.questId,
       questName: offer.questName,
+      epilogue: offer.epilogue,
       choiceId: offer.id,
       pickCount: offer.pickCount,
       cards: offer.cards.map((card) => {

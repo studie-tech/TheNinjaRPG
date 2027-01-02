@@ -82,8 +82,6 @@ describeWithDatabase("quest entry items are paid at the start of a run", () => {
           entryItems: [{ ids: ["ticket"], number: 3 }],
           objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -240,8 +238,6 @@ describeWithDatabase("quest entry items are paid at the start of a run", () => {
             entryItems: ticketed ? [{ ids: ["ticket"], number: 2 }] : [],
             objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);

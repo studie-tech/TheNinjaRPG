@@ -1,5 +1,6 @@
 "use client";
 
+import "../../styles/travel-viewport.css";
 import { useStore } from "jotai";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useContext, useEffect, useRef } from "react";
@@ -12,7 +13,7 @@ import { showMutationToast } from "@/libs/toast";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { TravelView } from "@/screens/travel/TravelView";
 import { useAwake, usePublicPathname } from "@/utils/routing";
-import { getTravelHref, travelLocationSchema } from "@/validators/travel";
+import { getTravelHref, travelRequestSchema } from "@/validators/travel";
 
 /** Host the travel session in a route or retained map viewport with a loading boundary. */
 export function TravelScreen({
@@ -36,7 +37,7 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
   const router = useNavigationRouter();
   const store = useStore();
   const navigation = useContext(TravelNavigationContext);
-  const { setActiveTab, globalLink } = session;
+  const { setActiveTab, globalLink, sectorLink } = session;
 
   useEffect(() => {
     if (isInteractive && userData?.status === "BATTLE") {
@@ -57,7 +58,8 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
     const key = searchParams.toString();
     if (requestedLocationRef.current === key) return;
     requestedLocationRef.current = key;
-    const parsed = travelLocationSchema.safeParse({
+    const parsed = travelRequestSchema.safeParse({
+      readerQuestId: searchParams.get("reader") ?? undefined,
       sector: searchParams.get("sector"),
       longitude: searchParams.get("longitude") ?? undefined,
       latitude: searchParams.get("latitude") ?? undefined,
@@ -66,13 +68,32 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
     // Read once and cleared without subscribing: only the link just followed may skip asking.
     const confirmedHref = store.get(confirmedTravelHrefAtom);
     store.set(confirmedTravelHrefAtom, null);
-    if (parsed.success)
+    // The local talk control already targets the reader. Only a walk needs an arrival pin.
+    if (
+      parsed.success &&
+      userData.status === "AWAKE" &&
+      parsed.data.sector === userData.sector &&
+      parsed.data.longitude === userData.longitude &&
+      parsed.data.latitude === userData.latitude
+    ) {
+      setLocationRequest(null);
+      setActiveTab(sectorLink);
+    } else if (parsed.success)
       setLocationRequest({
         ...parsed.data,
         confirmed: confirmedHref === getTravelHref(parsed.data),
       });
     else showMutationToast({ success: false, message: "Invalid travel location" });
-  }, [pathname, searchParams, userData, router, setLocationRequest, store]);
+  }, [
+    pathname,
+    searchParams,
+    userData,
+    router,
+    setLocationRequest,
+    store,
+    setActiveTab,
+    sectorLink,
+  ]);
 
   useEffect(() => {
     if (

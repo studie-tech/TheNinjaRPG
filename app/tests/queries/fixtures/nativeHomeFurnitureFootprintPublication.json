@@ -1,0 +1,172 @@
+{
+  "id": "fJ70Qja34mW8AkOLDN-Bd",
+  "image": "https://ui0arpl8sm.ufs.sh/f/content--6E_8jdR-HP5GYEyvPtGB-0.webp",
+  "itemType": "FURNITURE",
+  "hidden": true,
+  "previous": {
+    "views": {
+      "90": {
+        "image": "https://ui0arpl8sm.ufs.sh/f/content-jrwO99fcXcGrpyPP2muNn-0.webp",
+        "width": 10.819753086419752,
+        "geometry": {
+          "footprint": {
+            "x": 27.34375,
+            "y": 70.3125,
+            "width": 52.34375,
+            "height": 21.09375
+          },
+          "aspectRatio": 0.6666666666666666,
+          "visibleBounds": {
+            "x": 27.34375,
+            "y": 7.03125,
+            "width": 52.34375,
+            "height": 84.375
+          }
+        },
+        "groundAnchor": 91.40625
+      },
+      "180": {
+        "image": "https://ui0arpl8sm.ufs.sh/f/content-yc54qISgt0o-2rDXATKdA-0.webp",
+        "width": 24.589198036006547,
+        "geometry": {
+          "footprint": {
+            "x": 9.505208333333332,
+            "y": 68.5546875,
+            "width": 79.55729166666666,
+            "height": 19.140625
+          },
+          "aspectRatio": 1.5,
+          "visibleBounds": {
+            "x": 9.505208333333332,
+            "y": 11.1328125,
+            "width": 79.55729166666666,
+            "height": 76.5625
+          }
+        },
+        "groundAnchor": 87.6953125
+      },
+      "270": {
+        "image": "https://ui0arpl8sm.ufs.sh/f/content-exx_WJTbI01dFQ3gTXdTI-0.webp",
+        "width": 10.044699140401145,
+        "geometry": {
+          "footprint": {
+            "x": 18.5546875,
+            "y": 72.72135416666667,
+            "width": 69.3359375,
+            "height": 22.721354166666664
+          },
+          "aspectRatio": 0.6666666666666666,
+          "visibleBounds": {
+            "x": 18.5546875,
+            "y": 4.557291666666666,
+            "width": 69.3359375,
+            "height": 90.88541666666666
+          }
+        },
+        "groundAnchor": 95.44270833333331
+      }
+    },
+    "width": 24,
+    "action": null,
+    "isFloor": false,
+    "geometry": {
+      "footprint": {
+        "x": 11.067708333333332,
+        "y": 73.681640625,
+        "width": 81.51041666666666,
+        "height": 22.607421875
+      },
+      "aspectRatio": 1.5,
+      "visibleBounds": {
+        "x": 11.067708333333332,
+        "y": 5.859375,
+        "width": 81.51041666666666,
+        "height": 90.4296875
+      }
+    },
+    "groundAnchor": 96.2890625
+  },
+  "next": {
+    "views": {
+      "90": {
+        "image": "https://ui0arpl8sm.ufs.sh/f/content-jrwO99fcXcGrpyPP2muNn-0.webp",
+        "width": 10.819753086419752,
+        "geometry": {
+          "footprint": {
+            "x": 27.34375,
+            "y": 18.901232895465924,
+            "width": 52.34375,
+            "height": 72.50501710453408
+          },
+          "aspectRatio": 0.6666666666666666,
+          "visibleBounds": {
+            "x": 27.34375,
+            "y": 7.03125,
+            "width": 52.34375,
+            "height": 84.375
+          }
+        },
+        "groundAnchor": 91.40625
+      },
+      "180": {
+        "image": "https://ui0arpl8sm.ufs.sh/f/content-yc54qISgt0o-2rDXATKdA-0.webp",
+        "width": 24.589198036006547,
+        "geometry": {
+          "footprint": {
+            "x": 9.505208333333332,
+            "y": 59.394845840638354,
+            "width": 79.55729166666666,
+            "height": 28.30046665936165
+          },
+          "aspectRatio": 1.5,
+          "visibleBounds": {
+            "x": 9.505208333333332,
+            "y": 11.1328125,
+            "width": 79.55729166666666,
+            "height": 76.5625
+          }
+        },
+        "groundAnchor": 87.6953125
+      },
+      "270": {
+        "image": "https://ui0arpl8sm.ufs.sh/f/content-exx_WJTbI01dFQ3gTXdTI-0.webp",
+        "width": 10.044699140401145,
+        "geometry": {
+          "footprint": {
+            "x": 18.5546875,
+            "y": 17.34316830406668,
+            "width": 69.3359375,
+            "height": 78.09954002926666
+          },
+          "aspectRatio": 0.6666666666666666,
+          "visibleBounds": {
+            "x": 18.5546875,
+            "y": 4.557291666666666,
+            "width": 69.3359375,
+            "height": 90.88541666666666
+          }
+        },
+        "groundAnchor": 95.44270833333331
+      }
+    },
+    "width": 24,
+    "action": null,
+    "isFloor": false,
+    "geometry": {
+      "footprint": {
+        "x": 11.067708333333332,
+        "y": 67.29382170006484,
+        "width": 81.51041666666666,
+        "height": 28.995240799935157
+      },
+      "aspectRatio": 1.5,
+      "visibleBounds": {
+        "x": 11.067708333333332,
+        "y": 5.859375,
+        "width": 81.51041666666666,
+        "height": 90.4296875
+      }
+    },
+    "groundAnchor": 96.2890625
+  }
+}

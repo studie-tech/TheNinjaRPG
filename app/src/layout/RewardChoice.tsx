@@ -16,6 +16,7 @@ import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { ItemRarities } from "@/drizzle/constants";
+import { refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { ItemArt, rarityLabel } from "@/layout/items/ItemArt";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Modal from "@/layout/Modal";
@@ -147,6 +148,11 @@ export const RewardChoiceModal: React.FC = () => {
       <div className="space-y-3">
         <div className="text-center">
           <p className="font-semibold">{current.questName}</p>
+          {current.epilogue && (
+            <div className="mx-auto my-3 max-w-prose text-left leading-relaxed">
+              <LazyParsedHtml html={current.epilogue} />
+            </div>
+          )}
           <p className="text-muted-foreground text-sm">
             {required === 0
               ? "You already have every reward offered here"
@@ -298,7 +304,12 @@ const RewardChoiceCard: React.FC<{
         </ul>
       )}
       {card.description && (
-        <div className="line-clamp-2 text-muted-foreground text-xs sm:line-clamp-3">
+        <div
+          className={cn(
+            "text-muted-foreground text-xs",
+            !isSelected && "line-clamp-2 sm:line-clamp-3",
+          )}
+        >
           <LazyParsedHtml html={card.description} />
         </div>
       )}
@@ -343,7 +354,7 @@ export const useOpenRewardChoice = () => {
   const utils = api.useUtils();
   const setOpen = useSetAtom(rewardChoiceOpenAtom);
   return async () => {
-    await utils.quests.getPendingRewardChoices.invalidate();
+    await refreshQuestView(utils.quests.getPendingRewardChoices);
     setOpen(true);
   };
 };

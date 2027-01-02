@@ -1,4 +1,29 @@
 import { getTutorialStepPath, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
+import type { TutorialStepConfig } from "@/libs/tutorialSteps";
+
+/** Stage the same building visit in either layout. Only the instructor travels outside Wake. */
+export function visitScene(
+  step: TutorialStepConfig,
+  visit: NonNullable<TutorialStepConfig["worldVisit"]>,
+  sector: number | undefined,
+): TutorialStepConfig {
+  return {
+    ...step,
+    mapScene: {
+      cast: isAwayFromSanctuary(visit.page, sector)
+        ? visit.cast.slice(0, 1)
+        : visit.cast,
+      offers: "answer",
+      says: visit.says ?? { from: "lesson" },
+    },
+  };
+}
+
+export const WORLD_VILLAGE_ACTION = "Tap Village on the bottom bar.";
+
+/** The pets page can open anywhere, but sanctuary lessons take place on Wake. */
+export const isAwayFromSanctuary = (page: string, sector: number | undefined) =>
+  !!BUILDINGS[page]?.isOnWakeIsland && sector !== TUTORIAL_WAKE_SECTOR;
 
 /** The next move towards a lesson's page: the control to press, and what Lemu says of it. */
 export type TutorialWay = {
@@ -10,6 +35,8 @@ export type TutorialWay = {
   isInGameMenu: boolean;
   /** Where the control leads, for a player who cannot find it. */
   href: string;
+  /** A trip back to the lesson's building when the player is away. */
+  sector?: number;
 };
 
 /**
@@ -26,10 +53,13 @@ export const getTutorialWay = (info: {
   sector: number | undefined;
   village: { name: string; sector: number } | null | undefined;
   hasUnassignedExperience: boolean;
+  isWorldCentric?: boolean;
+  isOutlaw?: boolean;
 }): TutorialWay | undefined => {
   const { pathname, sector, village, hasUnassignedExperience } = info;
   const path = getTutorialStepPath(info.page);
-  if (path === pathname && path !== "/village") return undefined;
+  if (path === pathname && path !== "/village" && !isAwayFromSanctuary(path, sector))
+    return undefined;
   if (path === "/travel")
     return menuWay("travel", "Travel", "The map will show us where to go.");
   if (path === "/profile")
@@ -45,17 +75,12 @@ export const getTutorialWay = (info: {
         isInGameMenu: true,
         href: path,
       };
-    return pathname === "/profile"
-      ? {
-          elementIds: ["tutorial-level-up-btn", "tutorial-level-up-dashboard"],
-          action: "Tap Level up!",
-          lead: "You have earned a level, and your profile says so.",
-          isInGameMenu: false,
-          href: path,
-        }
-      : menuWay("profile", "Profile", "You have earned a level. Let's take it.");
+    return undefined;
   }
-  const building = BUILDINGS[path];
+  const building: (typeof BUILDINGS)[string] =
+    path === "/missionhall" && info.isOutlaw
+      ? { name: "Crimes Board" }
+      : BUILDINGS[path];
   if (!building && path !== "/village") return undefined;
   // Only the Bondkeepers' sanctuary stands on Wake Island; the rest are in the village.
   const place = (building ?? BUILDINGS[info.arrivesAt ?? ""])?.isOnWakeIsland
@@ -69,6 +94,7 @@ export const getTutorialWay = (info: {
           action: `Travel to ${place.name} on the Global map.`,
           lead: `We are far from <b>${place.name}</b>. The <b>Global</b> map takes us there.`,
           isInGameMenu: false,
+          sector: place.sector,
           href: `/travel?sector=${place.sector}`,
         }
       : menuWay(
@@ -86,11 +112,13 @@ export const getTutorialWay = (info: {
     };
   return {
     elementIds: ["tutorial-village"],
-    action: `Tap ${place.name} in the location menu.`,
+    action: info.isWorldCentric
+      ? WORLD_VILLAGE_ACTION
+      : `Tap ${place.name} in the location menu.`,
     lead: building
-      ? `Next stop: the <b>${building.name}</b>. The <b>location menu</b> leads to every building around you.`
-      : "The <b>location menu</b> leads to every building around you.",
-    isInGameMenu: true,
+      ? `Next stop: the <b>${building.name}</b>.`
+      : `Let's explore the buildings in <b>${place.name}</b>.`,
+    isInGameMenu: !info.isWorldCentric,
     href: "/village",
   };
 };

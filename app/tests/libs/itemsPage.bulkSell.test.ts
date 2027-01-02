@@ -183,3 +183,35 @@ describe("bulkSellVerb", () => {
     expect(bulkSellVerb({ sellCount: 0, dropCount: 1 })).toBe("Drop");
   });
 });
+
+it("uses the field stack's rounded quote including village discounts", () => {
+  const hall = [
+    {
+      level: 5,
+      temporaryLevelBonus: 0,
+      temporaryLevelBonusExpiresAt: null,
+      raidBoostExpiresAt: null,
+      itemDiscountPerLvl: 3,
+    },
+  ] as unknown as NonNullable<Parameters<typeof bulkSellTotals>[2]>;
+  const herbs = row(
+    "Sunroot",
+    { quantity: 5 },
+    { itemType: "MATERIAL", canBeGathered: true, inShop: false, cost: 1 },
+  );
+  expect(bulkSellTotals([herbs], user, undefined).sellCount).toBe(1);
+  expect(bulkSellTotals([herbs], user, hall).dropCount).toBe(1);
+  const stack = { ...herbs, quantity: 20 };
+  expect(bulkSellTotals([herbs, stack], user, hall)).toEqual({
+    ryo: 1,
+    sellCount: 1,
+    dropCount: 1,
+  });
+  expect(
+    bulkSellTotals(
+      [{ ...stack, item: { ...stack.item, isEventItem: true } }],
+      user,
+      hall,
+    ).dropCount,
+  ).toBe(1);
+});

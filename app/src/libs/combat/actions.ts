@@ -2,6 +2,7 @@ import type { Grid } from "honeycomb-grid";
 import { nanoid } from "nanoid";
 import type { AttackTarget, ElementName, UserRank } from "@/drizzle/constants";
 import {
+  BASIC_MOVE_AP_COST,
   ELEMENTAL_SEAL_AP_COST,
   ID_ANIMATION_HEAL,
   ID_ANIMATION_HIT,
@@ -9,7 +10,6 @@ import {
   ID_SFX_CLEAR,
   ID_SFX_HEAL,
   ID_SFX_HIT,
-  ID_SFX_MOVE,
   IMG_BASIC_ATTACK,
   IMG_BASIC_CLEANSE,
   IMG_BASIC_CLEAR,
@@ -32,7 +32,8 @@ import {
 import type { Jutsu } from "@/drizzle/schema";
 import { applyBloodrightChanges } from "@/libs/bloodrightEffects";
 import { spriteActionAnimation } from "@/libs/characterSprites/actions";
-import { withSpriteEquipment } from "@/libs/characterSprites/appearance";
+import { capturedActorAppearance } from "@/libs/characterSprites/actor";
+import { withCapturedSpriteEquipment } from "@/libs/characterSprites/appearance";
 import type { BattleJutsu } from "@/libs/combat/catalog";
 import { BARRIER_DAMAGE_TAG_TYPES, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { resolveElementalDamage } from "@/libs/combat/elementalDamage";
@@ -121,6 +122,40 @@ import { lessonActions, recordLessonMove } from "./lessonActions";
 export const getActionSelectionId = (action: Pick<CombatAction, "id" | "userItemId">) =>
   action.userItemId ?? action.id;
 
+/** History needs the wait icon and label even after the actor has spent their AP. */
+const waitAction = (
+  availableActionPoints: number,
+  isPuppeted: boolean,
+): CombatAction => ({
+  id: "wait",
+  name: isPuppeted ? "End Puppet Control" : "End Turn",
+  image: IMG_BASIC_WAIT,
+  battleDescription: isPuppeted
+    ? "%user is released from puppet control"
+    : "%user stands and does nothing",
+  type: "basic",
+  target: "SELF",
+  method: "SINGLE",
+  healthCost: 0,
+  chakraCost: 0,
+  staminaCost: 0,
+  actionCostPerc: isPuppeted ? 0 : availableActionPoints,
+  range: 0,
+  updatedAt: Date.now(),
+  cooldown: 0,
+  originalCooldown: 0,
+  effects: [],
+});
+
+const releaseText = " releases puppet control of ";
+
+/**
+ * Both end-turn and release are logged as wait. Only the public description
+ * identifies an early release after control has returned to the player.
+ */
+export const recordedWait = (description: string) =>
+  waitAction(0, description.includes(releaseText));
+
 /**
  * Given a user, return a list of actions that the user can perform
  */
@@ -205,28 +240,7 @@ export const availableUserActions = (
       ? [basicActions.basicFlee]
       : []),
     ...(availableActionPoints && availableActionPoints > 0
-      ? [
-          {
-            id: "wait",
-            name: isPuppeted ? "End Puppet Control" : "End Turn",
-            image: IMG_BASIC_WAIT,
-            battleDescription: isPuppeted
-              ? "%user is released from puppet control"
-              : "%user stands and does nothing",
-            type: "basic" as const,
-            target: "SELF" as const,
-            method: "SINGLE" as const,
-            healthCost: 0,
-            chakraCost: 0,
-            staminaCost: 0,
-            actionCostPerc: isPuppeted ? 0 : availableActionPoints,
-            range: 0,
-            updatedAt: Date.now(),
-            cooldown: 0,
-            originalCooldown: 0,
-            effects: [],
-          },
-        ]
+      ? [waitAction(availableActionPoints, isPuppeted)]
       : []),
     ...(user?.jutsus && battle
       ? user.jutsus
@@ -570,7 +584,7 @@ export const getDefaultBasicActions = (
       id: "basicAttack",
       name: "Basic Attack",
       image: IMG_BASIC_ATTACK,
-      battleDescription: "%user perform a basic physical strike against %target",
+      battleDescription: "%user performs a basic physical strike against %target",
       type: "basic" as const,
       target: "OTHER_USER" as const,
       method: "SINGLE" as const,
@@ -654,7 +668,7 @@ export const getDefaultBasicActions = (
       id: "basicHeal",
       name: "Basic Heal",
       image: IMG_BASIC_HEAL,
-      battleDescription: "%user perform basic healing of %target",
+      battleDescription: "%user uses Basic Heal",
       type: "basic" as const,
       target: "SELF" as const,
       method: "SINGLE" as const,
@@ -726,8 +740,8 @@ export const getDefaultBasicActions = (
       healthCost: 0,
       chakraCost: 0,
       staminaCost: 0,
-      actionCostPerc: 10,
-      effects: [MoveTag.parse({ power: 100, appearSfx: ID_SFX_MOVE })],
+      actionCostPerc: BASIC_MOVE_AP_COST,
+      effects: [MoveTag.parse({ power: 100 })],
     },
     basicReplacementTechnique: {
       id: "replacementTechnique",
@@ -747,7 +761,7 @@ export const getDefaultBasicActions = (
       chakraCost: 0,
       staminaCost: 0,
       actionCostPerc: 20,
-      effects: [MoveTag.parse({ power: 100, appearSfx: ID_SFX_MOVE })],
+      effects: [MoveTag.parse({ power: 100 })],
     },
     basicCleanse: {
       id: "cleanse",
@@ -1099,7 +1113,7 @@ export const insertAction = (info: {
     const now = new Date();
     user.updatedAt = now;
     battle.roundStartAt = now;
-    action.battleDescription = `${activePuppet.controller.username} releases puppet control of ${user.username}`;
+    action.battleDescription = `${activePuppet.controller.username}${releaseText}${user.username}`;
     return true;
   }
   // Get the possible action squares
@@ -1542,6 +1556,17 @@ export const performBattleAction = (props: {
     );
   }
 
+  // Read the public grip before durability or consumption removes the attacking item.
+  const animation = spriteActionAnimation(
+    action,
+    action.id === "basicAttack"
+      ? capturedActorAppearance(user)?.layers.find((layer) => layer.slot === "HAND_1")
+          ?.profile
+      : "userItemId" in action && typeof action.userItemId === "string"
+        ? user.spriteEquipment?.[action.userItemId]?.profile
+        : undefined,
+  );
+
   // Track weapon durability usage
   if (action.type === "item") {
     const used = user.items.find((i) => i.id === action.userItemId);
@@ -1556,7 +1581,7 @@ export const performBattleAction = (props: {
   // Apply relevant effects, and get back new state + active effects
   const { newBattle, actionEffects } = applyEffects(battle, actorId, action);
   if (newBattle.extraState.combatLesson)
-    recordLessonMove(newBattle, actorId, action, longitude, latitude);
+    recordLessonMove(newBattle, actorId, action, longitude, latitude, actionEffects);
 
   // Recompose from captured layers so consumed/broken gear restores clothing without a database read.
   for (const wearer of newBattle.usersState) {
@@ -1566,25 +1591,14 @@ export const performBattleAction = (props: {
       !wearer.isMasked &&
       wearer.username !== "ANBU Member"
     ) {
-      wearer.spriteAppearance = withSpriteEquipment(
+      wearer.spriteAppearance = withCapturedSpriteEquipment(
         wearer.spriteBaseAppearance,
-        wearer.items
-          .filter((owned) => owned.equipped !== "NONE" && owned.quantity > 0)
-          .flatMap((owned) =>
-            wearer.spriteEquipment?.[owned.id]
-              ? [wearer.spriteEquipment[owned.id]!]
-              : [],
-          ),
+        wearer.items,
+        wearer.spriteEquipment,
       );
     }
   }
   const animated = newBattle.usersState.find((entry) => entry.userId === actorId);
-  const animation = spriteActionAnimation(
-    action,
-    "userItemId" in action && typeof action.userItemId === "string"
-      ? animated?.spriteEquipment?.[action.userItemId]?.profile
-      : undefined,
-  );
   // Batched auto turns can end with wait/stance bookkeeping after the visible attack.
   if (animated && animation !== "idle")
     animated.spriteAction = {

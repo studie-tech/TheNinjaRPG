@@ -1,6 +1,6 @@
 import type React from "react";
 import { cloneElement, isValidElement } from "react";
-import { toast as sonnerToast } from "sonner";
+import { toast as sonnerToast, type ToastClassnames } from "sonner";
 
 // ---------------------------------------------------------------------------
 // Types ---------------------------------------------------------------------
@@ -11,10 +11,12 @@ export type ToastVariant = "default" | "destructive";
 export interface ToastOptions {
   /** Used as the main headline of the toast */
   title?: React.ReactNode;
+  classNames?: ToastClassnames;
   /** Additional details rendered under the title */
   description?: React.ReactNode;
   /** Visual intent: "destructive" renders sonner's error style */
   variant?: ToastVariant;
+  icon?: React.ReactNode;
   /** Optional action element or configuration passed straight to sonner */
   action?: React.ReactNode;
   /** Display duration in milliseconds; omitted values use the toaster default. */

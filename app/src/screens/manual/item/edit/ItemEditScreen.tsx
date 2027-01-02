@@ -214,9 +214,7 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
         title={heading}
         subtitle="Item Management"
         defaultBackHref="/manual/item"
-        topRightContent={
-          <ItemHelper item={form.getValues() as unknown as ZodItemType} />
-        }
+        topRightContent={<ItemHelper control={form.control} />}
       >
         {props.canSave && <PublicChangeNote {...changeNote} disabled={isUpdating} />}
         <EditContent
@@ -791,7 +789,8 @@ const ItemVariantsEditor: React.FC<ItemVariantsEditorProps> = ({
                       >
                         <p>
                           Delete this variant? Players who have already unlocked it will
-                          lose access.
+                          lose access. AI outfits using this variant will switch to the
+                          base item.
                         </p>
                       </Confirm>
                       {isDeleting && (

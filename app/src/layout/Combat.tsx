@@ -9,10 +9,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { combatProfilePatch, getCombatInventoryUpdate } from "@/deltas/combat";
-import { AutoBattleTypes } from "@/drizzle/constants";
+import {
+  AutoBattleTypes,
+  TRAVEL_SFX_URL,
+  TUTORIAL_GENIN_EXAM_QUEST_ID,
+  TUTORIAL_STARTER_QUEST_ID,
+} from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import {
   type CombatPreferences,
   useBattleMaps,
@@ -21,6 +28,8 @@ import {
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { refreshSettledRaid } from "@/hooks/useBattleCacheUpdate";
+import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
 import { useCombatLesson } from "@/hooks/useCombatLesson";
 import { useCombatResultHold } from "@/hooks/useCombatResultHold";
@@ -29,17 +38,16 @@ import { usePageActive } from "@/hooks/usePageActive";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { CombatAggro } from "@/layout/CombatAggro";
+import { CombatLoading } from "@/layout/CombatLoading";
 import { CombatLobby } from "@/layout/CombatLobby";
 import { type CombatReachMiss, CombatReachNotice } from "@/layout/CombatReachNotice";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { CombatResultScreen } from "@/layout/CombatResultScreen";
-import Loader from "@/layout/Loader";
 import { QuestUpdateModal } from "@/layout/Logbook";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
 import WebGlError from "@/layout/WebGLError";
 import { getAudioPreference } from "@/libs/audioPreferences";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
   availableUserActions,
   calcActiveUser,
@@ -48,7 +56,11 @@ import {
 import { getAggroDisplay } from "@/libs/combat/aggroDisplay";
 import { findAwayDefender } from "@/libs/combat/awayTakeover";
 import { shouldInvalidateEndedBattleCaches } from "@/libs/combat/battleMaps";
-import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
+import {
+  COMBAT_LOBBY_SECONDS,
+  COMBAT_SECONDS,
+  isCombatSfx,
+} from "@/libs/combat/constants";
 import { isLiveDisplayEffect } from "@/libs/combat/fighterEffects";
 import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { stillInBattle } from "@/libs/combat/inBattle";
@@ -67,15 +79,21 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
 import { createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { haptics } from "@/libs/native";
+import { isVillageAssignment } from "@/libs/quest/missionEncounter";
 import { findConsecutiveQuestId } from "@/libs/questRun";
-import {
-  type CombatHover,
-  type CombatPresented,
-  type CombatSceneSnapshot,
-  createCombatScene,
+import type {
+  CombatHover,
+  CombatPresented,
+  CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
+import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 import { showMutationToast } from "@/libs/toast";
-import { announceTutorialLayout, TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
+import {
+  announceTutorialLayout,
+  isGeninExamVictory,
+  isTrialsRescue,
+  TUTORIAL_COMBAT_TILE_ID,
+} from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
@@ -95,10 +113,17 @@ const AUTONOMOUS_ACTION_MS = 1100;
 const DRIVER_TICK_MS = 200;
 const BATTLE_CHECK_MS = 1000;
 
-export type CombatHandle = { endTurn: () => void };
+export type CombatHandle = {
+  endTurn: () => void;
+  resetCamera: () => void;
+  setCameraTurn: (direction: number) => void;
+};
 
 interface CombatProps {
   ref?: React.Ref<CombatHandle>;
+  presentationTopInset?: number;
+  actionInset?: number;
+  fillViewport?: boolean;
   action?: CombatAction | undefined;
   battleState: BattleState;
   userId: string;
@@ -108,8 +133,6 @@ interface CombatProps {
   endTurnKey?: string;
   /** Arena retries are owned by the page so layout remounts retain paid actions. */
   arenaActions?: React.ReactNode;
-  /** Pages start the artwork catalog request alongside their battle query. */
-  loadCharacterCatalog: () => Promise<CharacterCatalog>;
 }
 
 /** Coordinate battle controls and snapshots with the owned battlefield renderer. */
@@ -134,11 +157,11 @@ const Combat: React.FC<CombatProps> = (props) => {
   // Hover tooltip state for effects (can include both user and ground effects)
   const [hoveredEffect, setHoveredEffect] = useState<CombatHover | null>(null);
   const [aggroTarget, setAggroTarget] = useState<CombatHover | null>(null);
+  const { controlRef: resourceRef, inset: bottomInset } = useBattlefieldInset("bottom");
   const hoverTooltipRef = useRef<HTMLDivElement | null>(null);
 
   // Light layout preference state
   const [lightLayout] = useLocalStorage<boolean>(LIGHT_LAYOUT_STORAGE_KEY, false);
-  const [storedZoom, setStoredZoom] = useLocalStorage<number>("combatZoom", 1.5);
 
   // References which shouldn't update
   const isPageActive = usePageActive();
@@ -309,9 +332,26 @@ const Combat: React.FC<CombatProps> = (props) => {
     if (!tooltip || !detailsTarget) return;
     const { width, height } = tooltip.getBoundingClientRect();
     const { x, y } = detailsTarget.position;
-    const above = y - height - 10;
-    tooltip.style.left = `${Math.max(8, Math.min(x + 15, window.innerWidth - width - 8))}px`;
-    tooltip.style.top = `${Math.max(8, Math.min(above >= 8 ? above : y + 15, window.innerHeight - height - 8))}px`;
+    const field = mountRef.current?.getBoundingClientRect();
+    const rightEdge = window.innerWidth - width - 8;
+    const bottomEdge = window.innerHeight - height - 8;
+    let left = x + 15 <= rightEdge ? x + 15 : x - width - 15;
+    let top = y - height - 10 >= 8 ? y - height - 10 : y + 15;
+    // Keep neighboring fighters visible. Use the nearest free margin before
+    // falling back to the pointer in a fullscreen or tightly cropped field.
+    if (field && field.width > 0) {
+      const roomLeft = field.left >= width + 16;
+      const roomRight = field.right + 8 <= rightEdge;
+      if (roomLeft || roomRight) {
+        left =
+          roomLeft && (!roomRight || x < field.left + field.width / 2)
+            ? field.left - width - 8
+            : field.right + 8;
+      } else if (field.top >= height + 16) top = field.top - height - 8;
+      else if (field.bottom + 8 <= bottomEdge) top = field.bottom + 8;
+    }
+    tooltip.style.left = `${Math.max(8, Math.min(left, rightEdge))}px`;
+    tooltip.style.top = `${Math.max(8, Math.min(top, bottomEdge))}px`;
   }, [detailsTarget, detailsEffects]);
 
   const lastHoverKeyRef = useRef<string | null>(null);
@@ -324,7 +364,10 @@ const Combat: React.FC<CombatProps> = (props) => {
 
   // Asset IDs to fetch
   const textureAssets = battleState.battle?.extraState.textureAssets || [];
-  const sfxAssets = battleState.battle?.extraState.sfxAssets || [];
+  const sfxAssets = useMemo(
+    () => battleState.battle?.extraState.sfxAssets?.filter(isCombatSfx) ?? [],
+    [battleState.battle?.extraState.sfxAssets],
+  );
   const allAssets = [...textureAssets, ...sfxAssets];
 
   // Query data
@@ -350,26 +393,23 @@ const Combat: React.FC<CombatProps> = (props) => {
     }
   }, [gameAssets, hasPreviousGameAssets, allAssets]);
 
-  // Preload combat-related SFX (AudioBuffers via Web Audio API) once assets list is ready
+  // Footsteps are shared with travel and available independently of the battle catalogue.
   useEffect(() => {
-    if (!gameAssets || gameAssets.length === 0) return;
-    const sfxIds = battleRef.current?.extraState.sfxAssets || [];
-    if (!sfxIds || sfxIds.length === 0) return;
-    const urls = gameAssets
-      .filter((a) => sfxIds.includes(a.id))
+    const urls = (gameAssets ?? [])
+      .filter((a) => sfxAssets.includes(a.id))
       .map((a) => a.url)
       .filter(Boolean);
-    void preloadAudioBuffers(urls);
-  }, [battleState.battle?.id, battleState.battle?.version, gameAssets]);
+    void preloadAudioBuffers([TRAVEL_SFX_URL, ...urls]);
+  }, [gameAssets, sfxAssets]);
 
-  // Settlement marks the winner as having left before the final strike lands.
+  // Settlement marks the player as having left before the final strike lands.
   // Only the field replays that strike with the participants still in place.
   const fieldBattle = useMemo(
     () =>
-      battleState.battle && settledResult?.outcome === "Won"
+      battleState.battle && settledResult && settledResult.outcome !== "Fled"
         ? replayFieldBattle(battleState.battle)
         : battleState.battle,
-    [battleState.battle, settledResult?.outcome],
+    [battleState.battle, settledResult],
   );
   // Scene callbacks and its snapshot follow each committed render through these refs.
   const sceneSnapshot = useRef<CombatSceneSnapshot | null>(null);
@@ -377,19 +417,20 @@ const Combat: React.FC<CombatProps> = (props) => {
     onTap: (_tile: TerrainHex | undefined, _character?: CombatHover) => {},
     onPresent: (_presented: CombatPresented) => {},
   });
+  const sources = useCharacterModelSources();
   const combat = useGameScene(
     "combat",
     mountRef,
     async (mount, signal, onError) =>
-      createCombatScene({
-        // Keep one artwork snapshot for this scene; later scene loads pick up saved edits.
-        characterCatalog: await props.loadCharacterCatalog(),
+      createWorldCombatScene({
+        fittedFighters: "live",
+        fillViewport: props.fillViewport,
+        sources,
         mount,
         signal,
         onError,
         lightLayout,
-        initialZoom: storedZoom,
-        onZoom: setStoredZoom,
+        initialZoom: null,
         anchors: fieldAnchors,
         getSnapshot: () => {
           const snapshot = sceneSnapshot.current;
@@ -404,9 +445,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         },
         onTap: (tile, character) => combatCallbacks.current.onTap(tile, character),
         onPresent: (presented) => combatCallbacks.current.onPresent(presented),
-        play: (url, volume) => {
-          void playPreloadedAudio(url, volume);
-        },
+        play: playPreloadedAudio,
         onHover: (hover) => {
           const key = hover ? `${hover.tileKey}-${hover.userId ?? ""}` : null;
           if (key !== lastHoverKeyRef.current) {
@@ -415,7 +454,7 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
         },
       }),
-    `${battleId}:${lightLayout}`,
+    `${battleId}:${lightLayout}:${!!props.fillViewport}`,
     hasScene,
   );
   const webglError = combat.error;
@@ -551,9 +590,21 @@ const Combat: React.FC<CombatProps> = (props) => {
       // Check for quest updates
       // The tutorial claims its own quest rewards from the assistant panel
       if (data.updatedQuestIds?.length && !isTutorialActive(userData)) {
-        // Show popup for consecutive quests
+        // Lemu hands out the ridge reward on the map. Opening the next
+        // dialog here would cover the result and skip the rescue scene.
+        const rescuedPup = isTrialsRescue(data.battleUpdate, data.result?.outcome);
+        const passedExam = isGeninExamVictory(
+          data.battleUpdate,
+          data.result?.outcome,
+          data.updatedQuestIds,
+        );
         const questId = findConsecutiveQuestId(
-          userData?.userQuests,
+          userData?.userQuests.filter(
+            ({ quest }) =>
+              !isVillageAssignment(quest, userData) &&
+              !(rescuedPup && quest.id === TUTORIAL_STARTER_QUEST_ID) &&
+              !(passedExam && quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID),
+          ),
           data.updatedQuestIds,
         );
         if (questId) setQuestUpdate({ battleId: data.battleUpdate.id, questId });
@@ -630,7 +681,11 @@ const Combat: React.FC<CombatProps> = (props) => {
       latitude: actor.latitude,
     });
   };
-  useImperativeHandle(ref, () => ({ endTurn }));
+  useImperativeHandle(ref, () => ({
+    endTurn,
+    resetCamera: () => combat.scene.current?.resetCamera(),
+    setCameraTurn: (direction) => combat.scene.current?.setCameraTurn(direction),
+  }));
 
   // Handle key-presses
   const onDocumentKeyDown = (event: KeyboardEvent) => {
@@ -715,15 +770,11 @@ const Combat: React.FC<CombatProps> = (props) => {
         !combat.scene.current?.isPresenting()
       ) {
         const now = Date.now();
-        const { actor, changedActor, puppetPhaseExpired } = calcActiveUser(
-          battleRef.current,
-          suid,
-          timeDiff,
-          {
+        const { actor, changedActor, puppetPhaseExpired, isUntimedTurn } =
+          calcActiveUser(battleRef.current, suid, timeDiff, {
             precomputedUserId: controlledActorId,
             precomputedActions: precomputedActionsRef.current,
-          },
-        );
+          });
         // Scenario 1: a pure AI's turn -> auto-act. Gate on the SAME predicate the
         // server authorizes with (getTurnControl.isAITurn = isAi && !isPiloted), so
         // we never auto-fire for a piloted summon or human-controlled puppet — mine
@@ -765,14 +816,18 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
         } else if (now - lastBattleCheckRef.current >= BATTLE_CHECK_MS) {
           lastBattleCheckRef.current = now;
-          // Scenario 2: the round timer (COMBAT_SECONDS) elapsed after the lobby, the active actor changed, or a puppet phase expired - refetch
+          // Untimed tutorial turns need no timeout read; handoffs still reconcile.
           const updatePassed =
             Date.now() - timeDiff - battleRef.current.roundStartAt.getTime();
           const createPassed =
             Date.now() - timeDiff - battleRef.current.createdAt.getTime();
           const check1 = updatePassed > COMBAT_SECONDS * 1000;
           const check2 = createPassed > (COMBAT_LOBBY_SECONDS + COMBAT_SECONDS) * 1000;
-          if ((check1 && check2) || changedActor || puppetPhaseExpired) {
+          if (
+            (!isUntimedTurn && check1 && check2) ||
+            changedActor ||
+            puppetPhaseExpired
+          ) {
             battleRef.current.roundStartAt = new Date();
             void utils.combat.getBattle.invalidate();
           } else if (
@@ -871,22 +926,9 @@ const Combat: React.FC<CombatProps> = (props) => {
             utils.clan.invalidate(),
           ]
         : []),
-      // RAID also covers Cypher bosses. The hunt ID stays private, so refresh
-      // cached notices and lobbies on their next visit.
-      ...(props.battleState.battle?.battleType === "RAID"
-        ? [
-            utils.profile.getDashboard.invalidate(),
-            utils.raids.getRaidDetails.invalidate(),
-            utils.raids.getAvailableRaids.invalidate(),
-            utils.raids.getRaidLeaderboard.invalidate(),
-            utils.war.getWarCypherNotices.invalidate(undefined, {
-              refetchType: "none",
-            }),
-            utils.war.getObjectiveWarInfo.invalidate(undefined, {
-              refetchType: "none",
-            }),
-          ]
-        : []),
+      props.battleState.battle?.battleType === "RAID"
+        ? refreshSettledRaid(utils)
+        : undefined,
     ]);
   }, [result, props.battleState.battle?.id]);
 
@@ -989,7 +1031,10 @@ const Combat: React.FC<CombatProps> = (props) => {
     sceneSnapshot.current = fieldBattle
       ? {
           battle: fieldBattle,
+          presentationTopInset: props.presentationTopInset,
+          presentationBottomInset: (props.actionInset ?? 0) + bottomInset || undefined,
           action: settledResult ? undefined : props.action,
+          guidedTile,
           settled: !!settledResult,
           actions: precomputedActions,
           userId: props.userId,
@@ -1085,6 +1130,9 @@ const Combat: React.FC<CombatProps> = (props) => {
     settledResult,
     props.action,
     props.userId,
+    props.presentationTopInset,
+    props.actionInset,
+    bottomInset,
     gameAssets,
     userData,
     isPageActive,
@@ -1130,8 +1178,17 @@ const Combat: React.FC<CombatProps> = (props) => {
   return (
     <>
       {/* The field stays lit around a tile a lesson marks on it. */}
-      <div className="relative" data-spotlight-scene hidden={!!result}>
-        <div id="tutorial-combat-field" ref={mountRef} hidden={!!result}></div>
+      <div
+        className={props.fillViewport ? "absolute inset-0" : "relative"}
+        data-spotlight-scene
+        hidden={!!result}
+      >
+        <div
+          className={props.fillViewport ? "h-full" : undefined}
+          id="tutorial-combat-field"
+          ref={mountRef}
+          hidden={!!result}
+        ></div>
         <MapAnchored
           anchors={fieldAnchors}
           anchor={
@@ -1161,7 +1218,14 @@ const Combat: React.FC<CombatProps> = (props) => {
         (!hasGameAssets || !combat.isReady) &&
         !webglError &&
         (hasGameAssetsError ? (
-          <div className="p-3 text-center" role="alert">
+          <div
+            className={
+              props.fillViewport
+                ? "world-glass absolute top-1/2 left-1/2 z-20 -translate-1/2 space-y-2 rounded-lg p-3 text-center"
+                : "p-3 text-center"
+            }
+            role="alert"
+          >
             <p>Unable to load battlefield assets.</p>
             <Button
               onClick={() => void refetchGameAssets()}
@@ -1171,40 +1235,59 @@ const Combat: React.FC<CombatProps> = (props) => {
             </Button>
           </div>
         ) : (
-          <Loader explanation="Loading Battlefield" />
+          <div className="absolute inset-0">
+            <CombatLoading explanation="Loading Battlefield" />
+          </div>
         ))}
 
       {!result && !isInLobby && !webglError && battleState.battle && (
-        <CombatResourceBars
-          battle={presentedBattle ?? battleState.battle}
-          userId={controlledActorId}
-          sessionUserId={suid}
-          visibility={config.resourceBarsVisibility}
-        />
-      )}
-
-      {/* Character clicks reveal aggro; hover and long-press reveal effects. */}
-      {!settledResult && detailsTarget && detailsEffects && (
         <div
-          role="tooltip"
-          ref={hoverTooltipRef}
-          className="pointer-events-none fixed z-50 flex max-h-[calc(100dvh-1rem)] w-64 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto rounded-lg bg-black/90 p-3 text-white shadow-xl"
+          className="pointer-events-none absolute inset-0"
+          style={{ bottom: props.actionInset }}
         >
-          {showAggro && detailsEffects.userId && (
-            <CombatAggro aggro={aggro} userId={detailsEffects.userId} />
-          )}
-          {detailsEffects.userId && (
-            <VisualizeEffects
-              effects={detailsEffects.userEffects}
-              userId={detailsEffects.userId}
-              diffuseDamage={detailsEffects.diffuseDamage}
-            />
-          )}
-          {detailsEffects.groundEffects.length > 0 && (
-            <VisualizeGroundEffects effects={detailsEffects.groundEffects} />
-          )}
+          <CombatResourceBars
+            ref={resourceRef}
+            battle={presentedBattle ?? battleState.battle}
+            userId={controlledActorId}
+            sessionUserId={suid}
+            visibility={
+              props.fillViewport &&
+              controlledActorId === suid &&
+              config.resourceBarsVisibility === "mobile-only"
+                ? "off"
+                : config.resourceBarsVisibility
+            }
+          />
         </div>
       )}
+
+      {/* Viewport coordinates must clear translated battle dialogs and the z-50 drawers. */}
+      {!settledResult &&
+        detailsTarget &&
+        detailsEffects &&
+        createPortal(
+          <div
+            role="tooltip"
+            data-battle-focus-layer
+            ref={hoverTooltipRef}
+            className="pointer-events-none fixed z-[51] flex max-h-[calc(100dvh-1rem)] w-64 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto rounded-lg bg-black/90 p-3 text-white shadow-xl"
+          >
+            {showAggro && detailsEffects.userId && (
+              <CombatAggro aggro={aggro} userId={detailsEffects.userId} />
+            )}
+            {detailsEffects.userId && (
+              <VisualizeEffects
+                effects={detailsEffects.userEffects}
+                userId={detailsEffects.userId}
+                diffuseDamage={detailsEffects.diffuseDamage}
+              />
+            )}
+            {detailsEffects.groundEffects.length > 0 && (
+              <VisualizeGroundEffects effects={detailsEffects.groundEffects} />
+            )}
+          </div>,
+          document.fullscreenElement ?? document.body,
+        )}
 
       {webglError && <WebGlError />}
       {/* BATTLE LOBBY SCREEN */}
@@ -1223,12 +1306,16 @@ const Combat: React.FC<CombatProps> = (props) => {
           currentStep={currentStep}
           setBattleState={setBattleState}
           arenaActions={props.arenaActions}
-        />
-      )}
-      {result && questUpdate && questUpdate.battleId === battleState.battle?.id && (
-        <QuestUpdateModal
-          questId={questUpdate.questId}
-          onClose={() => setQuestUpdate(null)}
+          questUpdate={
+            questUpdate &&
+            questUpdate.battleId === battleId && (
+              <QuestUpdateModal
+                questId={questUpdate.questId}
+                onClose={() => setQuestUpdate(null)}
+                battleWon={result.outcome === "Won"}
+              />
+            )
+          }
         />
       )}
     </>
@@ -1262,6 +1349,8 @@ const selectCombatViewer = (user: NonNullable<UserWithRelations>) => ({
   avatar: user.avatar,
   avatarLight: user.avatarLight,
   sector: user.sector,
+  villageId: user.villageId,
+  isOutlaw: user.isOutlaw,
   sfxOn: user.sfxOn,
   tutorialOn: user.tutorialOn,
   tutorialStep: user.tutorialStep,

@@ -1,14 +1,7 @@
 import type { CombatBiome } from "@/drizzle/constants";
 import type { TerrainHex } from "@/libs/hexgrid";
-import {
-  decorationShadowShape,
-  type WorldSpriteDescription,
-} from "@/libs/rendering/sectorSprites";
-import {
-  resolveWorldDecoration,
-  resolveWorldTerrain,
-  WORLD_UNDERSTORY,
-} from "@/libs/rendering/worldArt";
+import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
+import { resolveWorldDecoration, WORLD_UNDERSTORY } from "@/libs/rendering/worldArt";
 import type { DecorationAsset } from "@/libs/sector-map/decorations";
 import { DECORATION_ASSETS_BY_KEY } from "@/libs/sector-map/decorations";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
@@ -20,103 +13,51 @@ const decorationArt = (key: string, biome?: CombatBiome) => {
   const art = resolveWorldDecoration(asset, biome);
   return {
     filepath: art.filepath,
+    rock: key.startsWith("rock."),
     frame: art.frame,
-    shadow: art.shadow,
-    shadowCaster:
-      art.shadow || art.windAffected ? decorationShadowShape(art.key) : undefined,
     heightScale: art.heightScale,
   };
 };
-const terrain = (key: string, variant: number) => {
+
+const terrain = (key: string) => {
   const spec = BUILTIN_TERRAINS_BY_KEY.get(key);
   if (!spec) throw new Error(`Unknown built-in terrain ${key}`);
-  return { spec: resolveWorldTerrain(spec), variant };
+  return spec;
 };
 
-/** A terrain and shade: the look of one level band. */
-type TerrainLook = [key: string, variant: number];
-
-/** A biome's looks by rising level: each `below` band, then `top` for everything higher. */
-type LevelBands = { below: [limit: number, ...TerrainLook][]; top: TerrainLook };
-
-const LOWLAND_BANDS: LevelBands = {
-  below: [
-    [0.05, "ocean", 0],
-    [0.1, "ocean", 1],
-    [0.15, "ocean", 2],
-    [0.2, "ground", 2],
-    [0.5, "ground", 1],
-    [0.8, "ground", 0],
-    [0.9, "dessert", 0],
-    [0.95, "dessert", 1],
-  ],
-  top: ["dessert", 2],
-};
-
-const FROZEN_BANDS: LevelBands = {
-  below: [
-    [0.05, "ocean", 2],
-    [0.1, "ice", 0],
-    [0.2, "ice", 1],
-    [0.25, "ice", 2],
-    [0.3, "snow", 0],
-    [0.6, "snow", 1],
-  ],
-  top: ["snow", 2],
-};
-
-const BIOME_LEVEL_BANDS: Record<CombatBiome, LevelBands> = {
-  ocean: {
-    below: [
-      [0.3, "ocean", 0],
-      [0.6, "ocean", 1],
-      [0.8, "ocean", 2],
-      [0.85, "dessert", 0],
-      [0.9, "dessert", 1],
-      [0.95, "dessert", 2],
-    ],
-    top: ["ground", 2],
-  },
-  ground: LOWLAND_BANDS,
-  default: LOWLAND_BANDS,
-  arena: LOWLAND_BANDS,
-  dessert: {
-    below: [
-      [0.05, "ocean", 2],
-      [0.1, "ground", 2],
-      [0.3, "dessert", 0],
-      [0.6, "dessert", 1],
-    ],
-    top: ["dessert", 2],
-  },
-  ice: FROZEN_BANDS,
-  snow: FROZEN_BANDS,
-};
-
-/** Retained procedural biome bands shared by combat and tower-defense renderers. */
+/** Resolve the terrain at a sampled level for combat and arena fields. */
 export const getProceduralTerrain = (
-  hex: Pick<TerrainHex, "level">,
+  { level }: Pick<TerrainHex, "level">,
   biome: CombatBiome,
 ) => {
-  // A battle without a biome renders as the default.
-  const { below, top } = BIOME_LEVEL_BANDS[biome] ?? BIOME_LEVEL_BANDS.default;
-  const band = below.find(([limit]) => hex.level < limit);
-  const [key, variant] = band ? [band[1], band[2]] : top;
-  return terrain(key, variant);
+  switch (biome) {
+    case "ocean":
+      if (level < 0.8) return terrain("ocean");
+      return terrain(level < 0.95 ? "dessert" : "ground");
+    case "dessert":
+      if (level < 0.05) return terrain("ocean");
+      return terrain(level < 0.1 ? "ground" : "dessert");
+    case "ice":
+    case "snow":
+      if (level < 0.05) return terrain("ocean");
+      return terrain(level < 0.25 ? "ice" : "snow");
+    default:
+      // Ground, arena and battles without a biome share the lowland bands.
+      if (level < 0.15) return terrain("ocean");
+      return terrain(level < 0.8 ? "ground" : "dessert");
+  }
 };
 
 type AssetType = {
   filepath: string;
   frame?: DecorationAsset["frame"];
-  shadow?: number;
-  shadowCaster?: WorldSpriteDescription["shadowCaster"];
   heightScale?: number;
   chance: number;
   scale: number;
   scaleVariation?: number;
   posVariation?: number;
-  windAffected?: boolean;
   small?: true;
+  rock?: boolean;
   randomRotation?: boolean;
 };
 
@@ -131,8 +72,6 @@ const groundDetailProps = (assets: DecorationAsset[], chance: number): AssetType
     scaleVariation: 0.15,
     posVariation: 0.3,
     small: true,
-    windAffected: asset.windAffected,
-    shadowCaster: asset.windAffected ? "canopy" : undefined,
   }));
 
 // Ground assets settings default
@@ -148,7 +87,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: true,
     small: true,
   },
   {
@@ -157,7 +95,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: true,
     small: true,
   },
   {
@@ -166,7 +103,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 0.7,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: true,
     small: true,
   },
   {
@@ -175,7 +111,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: false,
     small: true,
   },
   // Green Trees
@@ -185,7 +120,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 2,
     scaleVariation: 0.7,
     posVariation: 0.25,
-    windAffected: true,
   },
   {
     ...decorationArt("tree.green.tall"),
@@ -193,7 +127,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 2,
     scaleVariation: 0.7,
     posVariation: 0.25,
-    windAffected: true,
   },
   {
     ...decorationArt("tree.green.wide"),
@@ -201,7 +134,6 @@ const GROUND_ASSETS_PROPS: AssetType[] = [
     scale: 2,
     scaleVariation: 0.7,
     posVariation: 0.25,
-    windAffected: true,
   },
 ];
 
@@ -215,7 +147,6 @@ const DESSERT_ASSET_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: false,
   },
   {
     ...decorationArt("cactus.barrel"),
@@ -223,7 +154,6 @@ const DESSERT_ASSET_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: false,
   },
   {
     ...decorationArt("cactus.cluster"),
@@ -231,7 +161,6 @@ const DESSERT_ASSET_PROPS: AssetType[] = [
     scale: 1,
     scaleVariation: 0.2,
     posVariation: 0.25,
-    windAffected: false,
   },
   // Stones
   {
@@ -300,7 +229,6 @@ const SNOW_ASSET_PROPS: AssetType[] = [
     scale: 2,
     scaleVariation: 0.7,
     posVariation: 0.25,
-    windAffected: true,
   },
 ];
 
@@ -328,7 +256,10 @@ export const proceduralDecoration = (
             : OCEAN_ASSET_PROPS;
   // Sample each score once: random comparator calls depend on the browser's sort algorithm.
   const selected = choices
-    .filter((choice) => rand < choice.chance && (!smallOnly || choice.small))
+    .filter(
+      (choice) =>
+        rand < choice.chance && (!smallOnly || (choice.small && !choice.rock)),
+    )
     .map((choice) => ({
       choice,
       score: Math.abs(choice.scale / 2 - hex.assetStrength + prng() / 10),
@@ -353,18 +284,11 @@ export const proceduralDecoration = (
     kind: "decoration",
     image: selected.filepath,
     frame: selected.frame,
-    shadow: selected.shadow,
-    shadowCaster: selected.shadowCaster,
-    preserveAspect: !!selected.frame,
     size: size * hex.height,
     x,
     y,
     groundY: y - (size * hex.height) / 2,
     small: selected.small === true,
-    // Keep enlarged pixel-art scenery crisp without increasing canvas resolution.
-    rendition: selected.small ? 50 : 128,
-    nearest: true,
-    wind: selected.windAffected ? (Math.floor(rand * 4) * Math.PI) / 2 : null,
     rotation: !selected.frame && selected.randomRotation ? rand * Math.PI * 2 : 0,
   };
   return { cost, description };
@@ -431,23 +355,16 @@ export const fieldObstacleDescription = (
   if (!choice) throw new Error(`No ${kind} art for ${biome}`);
   const art = decorationArt(choice.key, choice.biome);
   const size = choice.scale * (0.85 + roll * 0.3) * (art.heightScale ?? 1);
-  const asset = DECORATION_ASSETS_BY_KEY.get(choice.key);
   return {
     id,
     kind: "decoration",
     image: art.filepath,
     frame: art.frame,
-    shadow: art.shadow,
-    shadowCaster: art.shadowCaster,
-    preserveAspect: !!art.frame,
     size: size * hexHeight,
     x,
     y: groundY + (size * hexHeight) / 2,
     groundY,
     small: false,
-    rendition: 128,
-    nearest: true,
-    wind: kind === "tree" && asset?.windAffected ? 0 : null,
     rotation: 0,
   };
 };

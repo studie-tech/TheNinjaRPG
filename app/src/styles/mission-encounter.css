@@ -1,0 +1,99 @@
+/* Conversation keeps the running map behind its choices and gives input back on exit. */
+/* During lessons, keep the player and settings available through dialogue and walks. */
+.sector-game:has([data-guided-walk], [data-mission-scene])
+  .sector-header[data-guided-tutorial] .world-actions > :not(.sector-settings) {
+  display: none;
+}
+/* Leave room for the character panel and the longest guide warning. */
+@media (max-width: 1000px) {
+  .sector-game [data-map-hud="guide"] {
+    top: var(--sector-header-height);
+  }
+}
+/* The dock disappears on the open trail. Leave the bearing clear above the player. */
+.sector-game:has([data-guided-walk]) [data-map-hud="subtitle"] {
+  top: auto;
+  bottom: 5rem;
+}
+/* The guide replaces lesson panels while the player walks. Keep the stick live. */
+.sector-game:has([data-guided-walk]) :is(.sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-travel-actions]),
+html[data-game-layout="sector"] body:has(#tutorial-screen-continue) > [data-activity-dock],
+body:has([data-mission-scene], [data-guided-walk], [data-guided-door], [data-guided-result]) > :is([data-activity-dock], [data-tutorial-spotlight]),
+.sector-game:has([data-mission-scene]) :is(.sector-header:not([data-guided-tutorial]), .sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-sector-touch-controls]),
+[data-map-root]:has([data-mission-scene]) :is(.mission-prompt, [data-map-hud="navigation"], [data-travel-minimap], [data-sector-touch-controls]) {
+  visibility: hidden;
+}
+/* Management maps and the Mission Hall dialog share the bottom row with movement.
+   Allow 9rem for the inset, 6rem stick, compass marker and a gap on either side. */
+html:not([data-game-layout="sector"]) [data-map-root]:has([data-sector-touch-controls]) {
+  container: missionMap / inline-size;
+  --mission-control-space: 9rem;
+
+  & .mission-prompt {
+    max-width: calc(100% - 2 * var(--mission-control-space));
+    overflow-wrap: anywhere;
+
+    /* If less than 20rem remains for the prompt, give it a row above the controls. */
+    @container missionMap (width < 38rem) {
+      max-width: 90%;
+      bottom: var(--mission-control-space);
+      scroll-margin-bottom: var(--mission-control-space);
+    }
+  }
+}
+.mission-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 1rem;
+  min-height: 46px;
+  text-align: left;
+  background: linear-gradient(90deg, #09121ee6, #09121e92);
+  border-left: 2px solid #e6c27b77;
+  cursor: pointer;
+}
+.mission-choice:first-child, .mission-choice:hover, .mission-choice:focus-visible {
+  border-color: #ffd489;
+  background: linear-gradient(90deg, #784319ed, #483322ab);
+  color: #fff1cf;
+}
+.mission-choice:disabled { cursor: wait; }
+@keyframes mission-sweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.mission-viewport {
+  --sector-bottom-nav-space: 0px;
+  --sector-header-height: 0px;
+  & > button:last-child {
+    z-index: 35;
+    border-radius: 50%;
+    padding: 0.8rem;
+    color: #ffe4ad;
+    background: #0e1929;
+    border: 1px solid #cfa86f;
+    opacity: 1;
+  }
+  & [data-content-box], & [data-content-box-inner] {
+    background: transparent;
+    color: white;
+    border: 0;
+  }
+  & [data-travel-minimap] { display: none; }
+}
+
+/* A borrowed map keeps its renderer, controls and observed mount together. */
+.conversation-surface > div,
+.conversation-surface #tutorial-travel-sector,
+.story-visit #tutorial-travel-sector {
+  height: 100%;
+}
+
+/* Keep navigation and the initial camera position out of a building conversation. */
+.story-visit:not(:has(section[data-mission-scene])) #tutorial-travel-sector {
+  visibility: hidden;
+}
+.story-visit:has(section[data-mission-scene], [role="alert"]) > div:first-child {
+  display: none;
+}

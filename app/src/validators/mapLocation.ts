@@ -32,7 +32,7 @@ export const MAP_LOCATION_REFRESH_MS = 10_000;
  * A quest edit names the quest, so only players running it reload their profile.
  */
 export type MapContentChange =
-  | { kind: "quest"; questId: string }
+  | { kind: "quest"; questId: string; affectsGathering?: boolean }
   | { kind: "dungeon" }
   | { kind: "mapAsset" };
 

@@ -59,8 +59,8 @@ const battleTasks = (
 };
 
 describe("achievement activity objectives", () => {
-  it("supplies numeric authoring schemas and display metadata for all eleven types", () => {
-    expect(tasks).toHaveLength(11);
+  it("supplies numeric authoring schemas and display metadata for all activity types", () => {
+    expect(new Set(tasks).size).toBe(tasks.length);
     for (const task of tasks) {
       expect(getObjectiveSchema(task).parse({ id: task, task, value: 10 }).task).toBe(
         task,

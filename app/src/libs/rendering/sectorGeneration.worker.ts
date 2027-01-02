@@ -11,7 +11,7 @@ const scope = self as unknown as {
   postMessage: (message: SectorWorkerReply, transfer: Transferable[]) => void;
 };
 
-scope.onmessage = ({ data }) => {
-  const { reply, transfer } = handle(data);
+scope.onmessage = async ({ data }) => {
+  const { reply, transfer } = await handle(data);
   scope.postMessage(reply, transfer);
 };

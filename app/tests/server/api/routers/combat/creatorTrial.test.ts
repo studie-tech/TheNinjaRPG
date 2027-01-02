@@ -248,8 +248,6 @@ describeWithDatabase("creator trial admission", () => {
               reward_badges: ["creator-badge"],
             },
           ],
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       } as never);
       await start();
@@ -309,8 +307,6 @@ describeWithDatabase("creator trial admission", () => {
               reward_badges: ["original-badge", "creator-trial-badge"],
             },
           ],
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       } as never);
       if (hasOriginal) {

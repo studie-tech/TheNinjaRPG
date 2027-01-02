@@ -1,22 +1,25 @@
 "use client";
 
-import { ChevronDown, Loader2, MousePointerClick } from "lucide-react";
+import { ChevronDown, CircleHelp, Loader2, MousePointerClick } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DialogueVoice } from "@/layout/DialogueVoice";
 import { getSpotlightKeepRects } from "@/layout/tutorial/Spotlight";
 import { cn } from "@/libs/shadui";
 
+export type WorldLessonCue =
+  | "marker"
+  | "hint"
+  | { speaker: string; line: string; lessonId: string };
+
 /**
- * A tutorial lesson card: an eyebrow and title, a step progress bar, scrolling text
- * above the call to action and the controls that answer it, beside an optional
- * portrait column for the coach. The Activity dock shows every tutorial step in it,
- * the main tutorial's and a guided lesson's alike. On a narrow dock the text folds to two
- * lines when the player turns to the page while the open lesson stands in its way (see
- * `isLeadInTheWay`), leaving the call to action and more of the page in view; "Show all"
- * opens it again.
+ * The Activity dock shows one lesson at a time. When the card obscures the
+ * highlighted control, fold the explanation and keep the action visible.
  */
 export const CoachCard = ({
   title,
+  compact,
+  worldCue,
   eyebrow,
   progress,
   action,
@@ -27,13 +30,15 @@ export const CoachCard = ({
   footer,
   onDismiss,
   dismissLabel = "Skip tutorial",
-  portrait,
   isBusy = false,
   errorMessage,
   foldKey,
   startFolded = false,
 }: {
   title: string;
+  /** Keep chapter details and exit controls in reach without covering the world. */
+  compact?: "world" | "combat";
+  worldCue?: WorldLessonCue;
   eyebrow?: string;
   progress?: { position: number; total: number };
   /** The call to action, in the amber callout. */
@@ -54,8 +59,6 @@ export const CoachCard = ({
   onDismiss?: () => void;
   /** The text of that button. */
   dismissLabel?: string;
-  /** The coach's column down the card's left side; the text stays above it. */
-  portrait?: ReactNode;
   isBusy?: boolean;
   errorMessage?: string;
   /**
@@ -67,11 +70,18 @@ export const CoachCard = ({
   /** Opens with the lead folded, for a target the open lesson would cover. */
   startFolded?: boolean;
 }) => {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const condensed = compact && (!!worldCue || (!!progress && !!action));
+  const showDetails = !condensed || detailsOpen;
+  // A highlighted combat action needs only its prompt. Help reveals the
+  // explanation, and a missed input immediately brings the guidance back.
+  const showLead = showDetails || compact !== "combat" || !!nudge;
   const cardRef = useRef<HTMLDivElement>(null);
   const leadRef = useRef<HTMLDivElement>(null);
   const [foldedKey, setFoldedKey] = useState<string | null>(null);
   // Only a card whose callout keeps the instruction in view may fold its text.
-  const canFold = foldKey !== undefined && !!action && !!lead;
+  const canFold =
+    (!worldCue || detailsOpen) && foldKey !== undefined && !!action && !!lead;
   // The lesson whose lead the player unfolded again.
   const [openedKey, setOpenedKey] = useState<string | null>(null);
   const isFolded =
@@ -88,6 +98,41 @@ export const CoachCard = ({
     document.addEventListener("pointerdown", fold, true);
     return () => document.removeEventListener("pointerdown", fold, true);
   }, [canFold, foldKey, isFolded]);
+  if (worldCue && !detailsOpen && !isBusy && !errorMessage) {
+    const guidance = !nudge && typeof worldCue === "object" ? worldCue : undefined;
+    const hint =
+      nudge?.text ?? guidance?.line ?? (worldCue === "hint" ? action : undefined);
+    return (
+      <button
+        type="button"
+        data-world-lesson
+        aria-label={`Tutorial help and options: ${hint || action || title}`}
+        aria-expanded={false}
+        onClick={() => setDetailsOpen(true)}
+        className={cn(
+          "world-glass flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full hover:brightness-125 focus-visible:outline-2 focus-visible:outline-amber-300",
+          hint &&
+            "max-w-[min(24rem,75vw)] rounded-xl px-3 py-2 text-left text-sm font-medium",
+        )}
+      >
+        <CircleHelp className="size-6 shrink-0" aria-hidden="true" />
+        <span className={hint ? undefined : "sr-only"}>
+          {guidance && (
+            <>
+              <DialogueVoice
+                layer="lesson"
+                lessonId={guidance.lessonId}
+                line={guidance.line}
+                delayMs={300}
+              />
+              <strong className="text-amber-200">{guidance.speaker} · </strong>
+            </>
+          )}
+          {hint || action || title}
+        </span>
+      </button>
+    );
+  }
   // Named in words rather than a close cross, which under the dock's own collapse control
   // would read as "hide this card" and end the guidance by mistake. It sits at the end of
   // the progress bar, away from the step's own controls, and in the header without one.
@@ -119,12 +164,10 @@ export const CoachCard = ({
       className="bg-card relative z-10 flex rounded-b-xl"
       aria-busy={isBusy}
     >
-      {portrait}
-      {/* Above the portrait, whose hand reaches under the lesson text. */}
-      <div className="relative z-[1] min-w-0 flex-1">
-        <header className="flex items-start gap-2 px-4 pt-3 md:px-5 @max-[34rem]/dock:pt-2">
+      <div className="min-w-0 flex-1">
+        <header className="flex items-center gap-2 px-4 pt-3 md:px-5 @max-[34rem]/dock:pt-2">
           <div className="min-w-0 flex-1">
-            {eyebrow && (
+            {showDetails && eyebrow && (
               <p
                 className={cn(
                   "text-muted-foreground truncate text-xs font-semibold tracking-wider uppercase @max-[34rem]/dock:text-sm @max-[34rem]/dock:tracking-normal @max-[34rem]/dock:whitespace-normal",
@@ -140,9 +183,21 @@ export const CoachCard = ({
               {title}
             </h2>
           </div>
+          {condensed && (
+            <button
+              type="button"
+              aria-label="Tutorial help and options"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen(!detailsOpen)}
+              className="text-primary hover:bg-muted -my-2 flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-medium dark:text-amber-100 dark:hover:bg-white/10"
+            >
+              <CircleHelp className="size-5" aria-hidden="true" />
+              {detailsOpen ? "Less" : "Help"}
+            </button>
+          )}
           {!progress && dismissButton}
         </header>
-        {progress && (
+        {progress && showDetails && (
           <div className="flex items-center gap-3 px-4 pt-2 md:px-5 @max-[34rem]/dock:pt-1.5">
             <div
               className="flex flex-1 gap-1"
@@ -174,6 +229,7 @@ export const CoachCard = ({
         dock is a phone held at reading distance, where it reads a step larger. */}
           <div
             className={cn(
+              !showLead && !isBusy && !errorMessage && "has-[>fieldset:empty]:hidden",
               "min-w-0 flex-1 max-h-[min(40dvh,420px,calc(100dvh-22rem))] space-y-3 overflow-y-auto overscroll-contain px-4 py-3 md:px-5 @max-[34rem]/dock:max-h-[min(30dvh,420px,calc(100dvh-22rem))] @max-[34rem]/dock:space-y-2 @max-[34rem]/dock:py-2",
               "@max-[34rem]/dock:[&_.text-base]:text-lg @max-[34rem]/dock:[&_.text-base]:leading-normal @max-[34rem]/dock:[&_.text-sm]:text-base",
             )}
@@ -194,7 +250,7 @@ export const CoachCard = ({
               </p>
             )}
             <fieldset disabled={isBusy} className="contents">
-              {lead && (
+              {lead && showLead && (
                 <div
                   ref={leadRef}
                   data-lead-folded={isFolded || undefined}
@@ -208,7 +264,7 @@ export const CoachCard = ({
                   {lead}
                 </div>
               )}
-              {isFolded && (
+              {isFolded && showLead && (
                 <button
                   type="button"
                   aria-expanded={false}
@@ -228,7 +284,10 @@ export const CoachCard = ({
           {(action || nudge || footer) && (
             <fieldset
               disabled={isBusy}
-              className="border-border bg-card space-y-3 rounded-b-xl border-t px-4 py-3 md:px-5 @max-[34rem]/dock:space-y-2 @max-[34rem]/dock:py-2 @min-[44rem]/dock:max-w-72 @min-[44rem]/dock:shrink-0 @min-[44rem]/dock:self-end @min-[44rem]/dock:border-t-0"
+              className={cn(
+                !compact && "border-t border-border",
+                "bg-card space-y-3 rounded-b-xl px-4 py-3 md:px-5 @max-[34rem]/dock:space-y-2 @max-[34rem]/dock:py-2 @min-[44rem]/dock:max-w-72 @min-[44rem]/dock:shrink-0 @min-[44rem]/dock:self-end @min-[44rem]/dock:border-t-0",
+              )}
             >
               {(action || nudge) &&
                 (action && onAction ? (
@@ -240,7 +299,7 @@ export const CoachCard = ({
                     onClick={onAction}
                     className={cn(
                       ACTION_CALLOUT,
-                      "w-full cursor-default text-left",
+                      "w-full cursor-pointer items-center text-left hover:bg-amber-500/25",
                       nudge && NUDGED_CALLOUT,
                     )}
                   >
@@ -249,6 +308,12 @@ export const CoachCard = ({
                       nudge={nudge?.text}
                       showsControl
                     />
+                    <span
+                      aria-hidden="true"
+                      className="ml-auto shrink-0 rounded border border-amber-500/40 px-2 py-1 text-sm"
+                    >
+                      Show me
+                    </span>
                   </button>
                 ) : (
                   <p

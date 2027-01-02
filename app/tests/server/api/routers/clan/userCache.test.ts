@@ -55,8 +55,6 @@ const key = [["profile", "getUser"], { type: "query" }];
 const content = {
   objectives: [SimpleObjective.parse({ id: "arena", task: "arena_kills", value: 100 })],
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 const isWrite = (sql: string) => /^\s*(insert|update|delete)\b/i.test(sql);

@@ -350,8 +350,8 @@ export const useItemEditForm = (
     },
   ];
   const crafting: FormEntry<Path<ZodItemType>>[] = [
-    { id: "canBeHunted", type: "boolean" },
-    { id: "canBeGathered", type: "boolean" },
+    { id: "canBeHunted", type: "boolean", label: "Hunting material" },
+    { id: "canBeGathered", type: "boolean", label: "Gathering material" },
     {
       id: "canBeCrafted",
       type: "boolean",

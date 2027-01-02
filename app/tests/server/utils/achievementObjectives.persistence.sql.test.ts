@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "bun:test";
 import { eq, sql } from "drizzle-orm";
+import { JUTSU_TRAIN_LEVEL_CAP } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
@@ -8,6 +9,7 @@ import {
   item,
   itemPurchaseCounter,
   jutsu,
+  jutsuLoadout,
   quest,
   questHistory,
   trainingLog,
@@ -22,6 +24,7 @@ import { mockAchievementHistoryEntries } from "@/libs/quest/projection";
 import { initiateBattle } from "@/server/api/routers/combat";
 import { farmingRouter } from "@/server/api/routers/farming";
 import { itemRouter } from "@/server/api/routers/item";
+import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { settleJutsuTrainingQueue } from "@/server/utils/userQueue";
 import { secondsFromNow } from "@/utils/time";
@@ -32,6 +35,7 @@ import {
   QuestTracker,
   QuestValidatorRawSchema,
 } from "@/validators/objectives";
+import { withAfterTasks } from "../../setup/after";
 import { storedBattle } from "../../setup/battles";
 import {
   insertDefaultAiProfile,
@@ -70,6 +74,7 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
       itemPurchaseCounter,
       userQueue,
       userJutsu,
+      jutsuLoadout,
       userItem,
       item,
       jutsu,
@@ -112,8 +117,6 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
             getObjectiveSchema(task).parse({ id: task, task, value: 10 }),
           ),
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
       {
@@ -150,8 +153,6 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
             }),
           ],
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);
@@ -190,8 +191,6 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
               }),
             ],
             reward: {},
-            sceneBackground: "",
-            sceneCharacters: [],
           }),
         })
         .where(eq(quest.id, "active-quest"));
@@ -304,6 +303,73 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
     },
   );
 
+  it("remembers learned techniques by class after forgetting and evolving", async () => {
+    const db = await getTestDatabase();
+    const id = "learned-techniques";
+    await insertQuests([
+      {
+        id,
+        questType: "achievement",
+        hidden: false,
+        consecutiveObjectives: false,
+        content: QuestValidatorRawSchema.shape.content.parse({
+          objectives: ["None", "Bukijutsu", "Ninjutsu"].map((offenseClassification) =>
+            getObjectiveSchema("jutsus_mastered").parse({
+              id: offenseClassification,
+              task: "jutsus_mastered",
+              offenseClassification,
+              value: 10,
+            }),
+          ),
+          reward: {},
+        }),
+      },
+    ]);
+    await insertJutsus([
+      { id: "blade", statClassification: "Bukijutsu" },
+      { id: "flame", parentJutsuId: "blade", statClassification: "Ninjutsu" },
+    ]);
+    const api = await callerFor(jutsuRouter, userId);
+    const learn = () => api.startTraining({ jutsuId: "blade" });
+    const read = async () => {
+      const { user } = await fetchUpdatedUser({ client: db, userId });
+      return user?.questData
+        ?.find((tracker) => tracker.id === id)
+        ?.goals.map((goal) => goal.value);
+    };
+    const current = async () => {
+      const row = await db.query.userJutsu.findFirst({
+        where: eq(userJutsu.userId, userId),
+      });
+      return row!.id;
+    };
+    expect((await learn()).success).toBe(true);
+    expect(await read()).toEqual([1, 1, 0]);
+    await db
+      .update(userJutsu)
+      .set({ finishTraining: null })
+      .where(eq(userJutsu.userId, userId));
+    expect((await learn()).success).toBe(true);
+    expect(await read()).toEqual([1, 1, 0]);
+    expect((await api.forget({ id: await current() })).success).toBe(true);
+    expect(await read()).toEqual([1, 1, 0]);
+    expect((await learn()).success).toBe(true);
+    expect(await read()).toEqual([2, 2, 0]);
+    await db
+      .update(userJutsu)
+      .set({ finishTraining: null, level: JUTSU_TRAIN_LEVEL_CAP })
+      .where(eq(userJutsu.userId, userId));
+    expect(
+      (
+        await api.evolveJutsu({
+          userJutsuId: await current(),
+          evolutionJutsuId: "flame",
+        })
+      ).success,
+    ).toBe(true);
+    expect(await read()).toEqual([3, 2, 1]);
+  });
+
   it.each([
     ["jutsu", "jutsu", 1],
     ["buy", "buy", 1],
@@ -316,6 +382,29 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
     "retains unclaimed counters and earned completions through %s updates",
     async (action, goalId, expectedProgress) => {
       const db = await getTestDatabase();
+      const isTraining =
+        action === "mastery" || action === "element" || action === "jutsu";
+      if (isTraining) {
+        const task = action === "jutsu" ? "jutsus_mastered" : "minutes_training";
+        await insertQuests([
+          {
+            id: "training-achievement",
+            questType: "achievement",
+            hidden: false,
+            consecutiveObjectives: false,
+            content: QuestValidatorRawSchema.shape.content.parse({
+              objectives: [
+                getObjectiveSchema(task).parse({
+                  id: goalId,
+                  task,
+                  value: 1000,
+                }),
+              ],
+              reward: {},
+            }),
+          },
+        ]);
+      }
       const before = await db.query.userData.findFirst({
         where: eq(userData.userId, userId),
       });
@@ -363,6 +452,8 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
             regenAt: new Date(now.getTime() - 195000),
             ...(action === "mastery"
               ? {
+                  status: "ASLEEP" as const,
+                  autoWakeUp: true,
                   currentlyTrainingMastery: "ninjutsuMastery" as const,
                   masteryTrainingStartedAt: new Date(now.getTime() - 20 * 60000),
                   trainingSpeed: "15min" as const,
@@ -394,8 +485,13 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
           .spyOn(getServerPusher(), "trigger")
           .mockResolvedValue({} as never);
         try {
-          const result = await initiateBattle(
-            { client: db, userIds: [userId], targetIds: ["enemy"] },
+          const result = await withAfterTasks(initiateBattle)(
+            {
+              client: db,
+              userIds: [userId],
+              targetIds: ["enemy"],
+              actionUserId: userId,
+            },
             "ARENA",
           );
           expect(result.success).toBe(true);
@@ -406,6 +502,13 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
               (tracker) => tracker.id === achievementId,
             ),
           ).toEqual(before?.questData?.[0]);
+          if (action === "mastery" || action === "element") {
+            expect(
+              state?.extraState.questData[userId]?.find(
+                (t) => t.id === "training-achievement",
+              )?.goals[0]?.value,
+            ).toBe(15);
+          }
         } finally {
           trigger.mockRestore();
         }
@@ -422,6 +525,12 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
           ?.find((tracker) => tracker.id === "active-quest")
           ?.goals.find((goal) => goal.id === goalId)?.value,
       ).toBe(expectedProgress);
+      if (isTraining) {
+        expect(
+          after?.questData?.find((t) => t.id === "training-achievement")?.goals[0]
+            ?.value,
+        ).toBe(expectedProgress);
+      }
       if (action !== "none") {
         expect(
           after?.questData?.some((tracker) => tracker.id === "deleted-quest"),

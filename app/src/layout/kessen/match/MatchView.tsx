@@ -564,7 +564,7 @@ const useFrameChrome = (frame: HTMLElement | null) => {
 const FRAME_BORDER_BELOW = 2;
 
 /** Mirrors the docked container queries of kessenMatch.css. */
-const DOCKED_MAX_HEIGHT = 500;
+const DOCKED_MAX_HEIGHT = 666;
 
 /** Session storage key (plus the match id) of a lesson whose opening words were read. */
 const INTRO_KEY_PREFIX = "kessen:lessonIntro:";

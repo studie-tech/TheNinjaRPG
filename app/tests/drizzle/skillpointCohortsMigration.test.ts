@@ -28,8 +28,6 @@ describeWithDatabase("skill-point cohort migration", () => {
         content: {
           objectives: [],
           reward: ObjectiveReward.parse({ reward_rank: "CHUNIN" }),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -82,8 +80,6 @@ describeWithDatabase("skill-point cohort migration", () => {
         content: {
           objectives: [],
           reward: ObjectiveReward.parse({ reward_rank: "GENIN" }),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
       {
@@ -92,8 +88,6 @@ describeWithDatabase("skill-point cohort migration", () => {
         content: {
           objectives: [],
           reward: ObjectiveReward.parse({ reward_rank: "CHUNIN" }),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

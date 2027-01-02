@@ -1,18 +1,17 @@
-import { CheckCircle, XOctagon } from "lucide-react";
+import { Bell, CheckCircle, Gift, XOctagon } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useEffect, useRef } from "react";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
 import { remeasureToast, toast } from "@/components/ui/use-toast";
-import { CONFETTI_SFX_URL, CONFETTI_SFX_VOLUME } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { useBloodlineReward } from "@/hooks/useBloodlineReward";
 import Image from "@/layout/Image";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Link from "@/layout/Link";
 import { actionStatusMessage } from "@/libs/actionReadiness";
-import { getAudioPreference } from "@/libs/audioPreferences";
 import { BLOODLINE_SWAP_HREF, describeBloodlineSwap } from "@/libs/bloodline";
+import { isWorldFrame } from "@/libs/gameLayouts";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { haptics } from "@/libs/native";
 import {
@@ -27,9 +26,9 @@ import {
 } from "@/libs/rewardChoice";
 import { getSessionErrorToastId } from "@/libs/trpcSession";
 import { countNames } from "@/utils/array";
-import { playPreloadedAudio, savedSfxVolume } from "@/utils/audio";
 import { formatAmount } from "@/utils/string";
 import type { PostProcessedRewards } from "@/validators/rewards";
+import type { UserDeltaResponse } from "@/validators/userCache";
 import type { CacheRewardDisplay } from "@/validators/weightedCache";
 
 type FireConfetti = (options: {
@@ -78,22 +77,9 @@ const REWARD_CHOICE_NOTICES = new Set<string>([
   REWARD_CHOICE_NO_DROPS_MESSAGE,
 ]);
 
-/**
- * Trigger a confetti animation
- * @param fanfare - also play the celebration fanfare; a level-up is the only moment that does
- * @returns Promise that resolves once the confetti engine has loaded and the bursts are
- * scheduled (immediately when no canvas is available), before the animation finishes
- */
-export const triggerConfetti = async ({ fanfare = false } = {}): Promise<void> => {
-  // Start the celebration sound before particle imports can delay playback.
-  // Autoplay restrictions are handled by the shared player without blocking confetti.
-  if (fanfare && CONFETTI_SFX_URL && getAudioPreference("sfxOn")) {
-    void playPreloadedAudio(
-      CONFETTI_SFX_URL,
-      savedSfxVolume() * CONFETTI_SFX_VOLUME,
-    ).catch(() => undefined);
-  }
-
+/** Schedule the bursts once the particle engine loads, if a canvas is available. */
+export const triggerConfetti = async (): Promise<void> => {
+  if (isWorldFrame()) return;
   const fire = await loadConfetti();
   if (!fire) {
     return;
@@ -115,7 +101,7 @@ export const triggerConfetti = async ({ fanfare = false } = {}): Promise<void> =
   const interval = setInterval(() => {
     const timeLeft = animationEnd - Date.now();
 
-    if (timeLeft <= 0) {
+    if (timeLeft <= 0 || isWorldFrame()) {
       return clearInterval(interval);
     }
 
@@ -149,9 +135,13 @@ export const showMutationToast = (
     /** Confirmed feedback that a later profile read cannot redeliver. */
     announcements?: string[];
     title?: string;
+    /** Keep an essential heading when compact management notices hide titles. */
+    showTitleOnMobile?: boolean;
     action?: ToastActionElement;
+    /** A contextual glyph for the compact world notice. */
+    icon?: React.ReactNode;
     variant?: "destructive" | "default";
-    /** Display duration in milliseconds; omitted values use the toaster default. */
+    /** Override the reading time for this notice, in milliseconds. */
     duration?: number;
     /** Stable toast id: repeating the same id replaces the visible toast instead of stacking. */
     id?: string;
@@ -203,25 +193,27 @@ export const showMutationToast = (
   if (data.message && data.message !== "OK") {
     if (!hasOutcome) void haptics.notify(data.success ? "SUCCESS" : "ERROR");
     const { success } = data;
-    toast({
-      title: data.title ?? (success ? "Success" : "Error"),
+    const world = isWorldFrame();
+    const error = !success || data.variant === "destructive";
+    const announcement = data.title === "Notification!";
+    const title = data.title ?? (success ? "Success" : "Error");
+    const showHeading = !world || (data.title && !announcement);
+    const needsTime = error || data.action || typeof data.message !== "string";
+    const toastId = toast({
+      title: showHeading ? title : <span className="sr-only">{title}</span>,
+      classNames: data.showTitleOnMobile ? { title: "block!" } : undefined,
+      icon:
+        world && !error
+          ? (data.icon ??
+            (announcement ? <Bell aria-hidden /> : <CheckCircle aria-hidden />))
+          : undefined,
       description: data.message,
-      duration: data.duration,
+      duration: data.duration ?? (world && needsTime ? 8000 : undefined),
       id: data.id ?? (success ? undefined : getSessionErrorToastId(data.message)),
-      variant: data.variant ?? "default",
-      action: data.action ?? (
-        <ToastAction
-          altText="OK"
-          className={success ? "h-5 bg-green-600 md:h-10" : "h-5 bg-red-600 md:h-10"}
-          onClick={() => toast.dismiss()}
-        >
-          {success ? (
-            <CheckCircle className="my-4 h-4 w-4 text-white md:h-6 md:w-6" />
-          ) : (
-            <XOctagon className="my-4 h-4 w-4 text-white md:h-6 md:w-6" />
-          )}
-        </ToastAction>
-      ),
+      variant: world && error ? "destructive" : (data.variant ?? "default"),
+      action:
+        data.action ??
+        (world ? undefined : dismissAction(success, () => toast.dismiss(toastId))),
     });
   }
   // Deliver consumed feedback before any caller awaits profile reconciliation.
@@ -236,6 +228,73 @@ export const showMutationToast = (
       title: "Notification!",
     });
   });
+};
+
+/** Offer manual and reconnect retries until the calling effect cleans up. */
+export const showRetryToast = (options: {
+  message: string;
+  altText: string;
+  onRetry: () => void;
+}) => {
+  // A quick failure must not update a toast already animating out.
+  const id = nanoid();
+  // A dismissed toast can still receive a click during its exit animation.
+  let active = true;
+  const retry = () => {
+    if (active) options.onRetry();
+  };
+  showMutationToast({
+    id,
+    duration: Infinity,
+    success: false,
+    message: options.message,
+    action: (
+      <ToastAction altText={options.altText} onClick={retry}>
+        Retry
+      </ToastAction>
+    ),
+  });
+  window.addEventListener("online", retry);
+  return () => {
+    active = false;
+    window.removeEventListener("online", retry);
+    toast.dismiss(id);
+  };
+};
+
+/** Management layouts acknowledge the outcome with a colored button. */
+const dismissAction = (success: boolean, dismiss: () => void) => {
+  const Icon = success ? CheckCircle : XOctagon;
+  return (
+    <ToastAction
+      altText="OK"
+      className={success ? "h-5 bg-green-600 md:h-10" : "h-5 bg-red-600 md:h-10"}
+      onClick={dismiss}
+    >
+      <Icon className="my-4 h-4 w-4 text-white md:h-6 md:w-6" />
+    </ToastAction>
+  );
+};
+
+/** Show a completed NPC conversation once, leaving ordinary intermediate replies quiet. */
+export const showOverworldInteractionToast = (data: UserDeltaResponse) => {
+  if (data.success && data.resolved && data.userQuest && data.rewards) {
+    const { quest } = data.userQuest;
+    showRewardToast(
+      [
+        ...(data.notifications ?? []),
+        ...(data.actionNotice ? [data.actionNotice] : []),
+        ...(data.announcements ?? []),
+      ],
+      data.rewards,
+      `Finished: ${quest.name}`,
+      true,
+      quest,
+      data.badges,
+    );
+  } else {
+    showMutationToast(data, { hideSuccess: data.message === "Interaction complete" });
+  }
 };
 
 /**
@@ -293,12 +352,12 @@ const BloodlineHistoryNotice = ({
 };
 
 /**
- * Show a success toast listing collected rewards, then trigger confetti
+ * Display earned rewards, including consolation rewards on a failed quest.
  * @param notifications - Objective descriptions and reward-choice notices to show
  * @param rewards - The rewards that were collected
  * @param title - The toast title
  * @param resolved - Whether the quest was resolved, which shows its success description
- * @param quest - The quest that was completed
+ * @param quest - The confirmed quest outcome and its completion text
  * @param badges - Badges to show with their images
  * @param cacheRewards - Cache rewards to show
  * @param petRewards - Pets with a link to generate their appearance
@@ -308,12 +367,22 @@ export const showRewardToast = (
   rewards: PostProcessedRewards,
   title: string,
   resolved?: boolean,
-  quest?: Pick<Quest, "successDescription">,
+  quest?: Pick<Quest, "successDescription"> & { failed?: boolean },
   badges?: { id: string; name: string; image: string }[],
   cacheRewards?: CacheRewardDisplay[],
   petRewards?: { id: string; name: string }[],
 ) => {
+  const world = isWorldFrame();
   const bloodlineToastId = rewards.reward_bloodlines.length > 0 ? nanoid() : undefined;
+  // A final objective may use the same farewell as the quest completion.
+  const objectives =
+    resolved && !quest?.failed && quest?.successDescription
+      ? notifications.filter((line) => line !== quest.successDescription)
+      : notifications;
+  // A finished quest combines the story beats and their bonuses in one receipt.
+  const firstObjective = objectives.findIndex(
+    (line) => !REWARD_CHOICE_NOTICES.has(line),
+  );
   const message = (
     <div className="flex flex-col gap-2">
       {petRewards?.map((pet) => (
@@ -325,9 +394,10 @@ export const showRewardToast = (
           Generate {pet.name}'s appearance
         </Link>
       ))}
-      {notifications.length > 0 && (
+      {quest?.failed && <b>Quest failed</b>}
+      {objectives.length > 0 && (
         <div className="flex flex-col gap-2">
-          {notifications.map((description, notificationIndex) =>
+          {objectives.map((description, notificationIndex) =>
             REWARD_CHOICE_NOTICES.has(description) ? (
               <p
                 key={`reward-choice-notice-${notificationIndex}-${description.slice(0, 20)}`}
@@ -338,8 +408,13 @@ export const showRewardToast = (
               <div
                 key={`objective-success-${notificationIndex}-${description.slice(0, 20)}`}
               >
-                <b>Objective complete</b>
-                <br />
+                {!quest?.failed &&
+                  (!resolved || notificationIndex === firstObjective) && (
+                    <>
+                      <b>Objective complete</b>
+                      <br />
+                    </>
+                  )}
                 <i>
                   <LazyParsedHtml html={description} />
                 </i>
@@ -358,10 +433,17 @@ export const showRewardToast = (
         </div>
       )}
       <div className="flex flex-row items-center">
-        <div className="flex grow basis-2/3 flex-col">
+        <div className="reward-values flex grow basis-2/3 flex-col">
           {rewards.reward_money > 0 && (
             <span className="whitespace-nowrap">
-              <b>Money:</b> {formatAmount(rewards.reward_money)} ryo
+              {world ? (
+                "+"
+              ) : (
+                <>
+                  <b>Money:</b>{" "}
+                </>
+              )}
+              {formatAmount(rewards.reward_money)} ryo
             </span>
           )}
           {rewards.reward_seichi_silver > 0 && (
@@ -381,12 +463,19 @@ export const showRewardToast = (
           )}
           {(rewards.reward_pet_experience ?? 0) > 0 && (
             <p>
-              <b>Pet experience:</b> {formatAmount(rewards.reward_pet_experience ?? 0)}
+              <b>{formatAmount(rewards.reward_pet_experience ?? 0)} pet XP</b> if your
+              active companion was ready for battle.
             </p>
           )}
           {rewards.reward_exp > 0 && (
             <span className="whitespace-nowrap">
-              <b>Experience:</b> {formatAmount(rewards.reward_exp)}
+              {world ? (
+                `+${formatAmount(rewards.reward_exp)} XP`
+              ) : (
+                <>
+                  <b>Experience:</b> {formatAmount(rewards.reward_exp)}
+                </>
+              )}
             </span>
           )}
           {rewards.reward_tokens > 0 && (
@@ -514,14 +603,15 @@ export const showRewardToast = (
   );
   // Show the toast
   showMutationToast({
-    success: true,
+    success: !quest?.failed,
     message: message,
     title: title,
+    icon: <Gift aria-hidden className="world-reward-icon" />,
     id: bloodlineToastId,
     // Leave time to read the swap details even when the status query retries.
     duration: bloodlineToastId ? 15_000 : undefined,
   });
 
   // Trigger confetti animation (intentionally not awaited; ignore unavailable canvas)
-  void triggerConfetti().catch(() => undefined);
+  if (!quest?.failed) void triggerConfetti().catch(() => undefined);
 };

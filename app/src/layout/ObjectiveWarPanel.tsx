@@ -5,7 +5,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { WAR_CAMP_SCORE_PER_WIN, WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
+import {
+  BRACKET_IMMUNITY_LIFT_SECS,
+  WAR_CAMP_SCORE_PER_WIN,
+  WAR_ESPIONAGE_TARGET,
+  WAR_PARTICIPANT_SECS,
+} from "@/drizzle/constants";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useWarPanelActions, useWarPanelInfo } from "@/hooks/useWarPanelActions";
 import Countdown from "@/layout/Countdown";
@@ -22,7 +27,7 @@ import {
   getWarSide,
   isObjectiveWarOpen,
 } from "@/libs/objectiveWar";
-import { formatSecondsToTimeDisplay } from "@/utils/time";
+import { formatHoursMinutes, formatSecondsToTimeDisplay } from "@/utils/time";
 import { resolveWarRules, type WarRules } from "@/validators/war";
 
 /** Present masked objectives and war actions using the shared game surfaces and controls. */
@@ -59,7 +64,6 @@ export const ObjectiveWarPanel = ({
     data?.war.combatStartedAt && resolvedRules
       ? new Date(getObjectiveWarDeadline(data.war.combatStartedAt, resolvedRules))
       : undefined;
-  // Boundary refreshes unlock actions on server time, without waiting for the next poll.
   useRefreshAt(
     [
       data?.war.combatStartedAt,
@@ -172,6 +176,7 @@ export const ObjectiveWarPanel = ({
             <h3 className="font-semibold">
               {attempt.task === "espionage" ? "Espionage" : "Sabotage"} in progress
             </h3>
+            {attempt.fieldNote && <p className="text-sm">{attempt.fieldNote}</p>}
             <p className="text-muted-foreground text-sm">
               Sector {attempt.sector} ·{" "}
               {isReady ? (
@@ -384,13 +389,22 @@ export const ObjectiveWarPanel = ({
           {!data.missions.length && (
             <EmptyNote>No war missions are currently available to you.</EmptyNote>
           )}
+          {!!data.missions.length && !data.attempt && !hasEnded && (
+            <p className="text-sm">
+              Starting ends PvP immunity, lifts bracket protection for at least{" "}
+              {formatHoursMinutes(BRACKET_IMMUNITY_LIFT_SECS)} and marks you as a war
+              participant for {formatHoursMinutes(WAR_PARTICIPANT_SECS)}. Leaving the
+              sector cancels the mission.
+            </p>
+          )}
           {data.missions.map((mission) => (
             <div
               key={`${mission.questId}:${mission.objective.id}`}
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-popover p-3"
             >
-              <div>
+              <div className="min-w-0 flex-1 basis-64">
                 <h3 className="font-semibold">{mission.name}</h3>
+                {mission.briefing && <p className="text-sm">{mission.briefing}</p>}
                 <p className="text-muted-foreground text-sm">
                   {formatSecondsToTimeDisplay(mission.objective.durationSeconds)} ·{" "}
                   {mission.objective.value.toLocaleString()}{" "}

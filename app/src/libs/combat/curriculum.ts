@@ -64,10 +64,14 @@ export interface LessonPlan {
   title: string;
   goal: string;
   tip: string;
+  /** Guidance for attempts where the closing tip assumes a demonstration already happened. */
+  practiceTip?: string;
   steps: readonly LessonStep[];
   challenge?: string;
   choices?: readonly LessonMove[];
   rounds: number;
+  /** The finishing strike must land during the stance, optionally while the rival is exposed. */
+  stanceFinish?: "boost" | "overlap";
   replayApproach?: boolean;
   second?: boolean;
   /** Starting health measured in unmodified basic hits from the sparring partner. */
@@ -159,7 +163,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "basicAttack",
-        "That last step put me within reach. You spent AP on two moves and still have enough for a strike. Land it to finish this movement drill.",
+        "That last step put me within reach. Check that you have enough AP for a strike. Land it to finish this movement drill.",
       ],
     ],
     { distance: 7 },
@@ -190,7 +194,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "wait",
-        "Your guard is ready for next round. End your turn so it activates before my next hit. Compare the damage from my two attacks in History.",
+        "Your guard is ready for next round. End your turn so it activates before my next hit. Compare my two hits on the action timeline.",
       ],
       [
         "basicAttack",
@@ -242,6 +246,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
         "The boost is active now. Hit me while it lasts. In a real fight, prepare your stance one turn before your strongest attack.",
       ],
     ],
+    { stanceFinish: "boost" },
   ),
   Layering: genin(
     "After the Clear",
@@ -269,6 +274,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
         "Check both rows. Your boost increases what you deal and Exposed increases what I take. Strike before I clear your boost again.",
       ],
     ],
+    { stanceFinish: "overlap" },
   ),
   Offense: genin(
     "Make Every Hit Count",
@@ -285,14 +291,14 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "wait",
-        "Your stance starts next round. End this turn while my weakness still has time left.",
+        "Wait for your stance. Even a knockout won’t count until both effects are active. Choose End Turn.",
       ],
       [
         "basicAttack",
         "This is your last round. Look for Attack boost on you and Exposed on me. Use the overlap to finish with one strike.",
       ],
     ],
-    { rounds: 2, knockout: true },
+    { rounds: 2, knockout: true, stanceFinish: "overlap" },
   ),
   Defense: genin(
     "Enough Armor",
@@ -301,15 +307,15 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     [
       [
         "clear",
-        "My attack boost is large enough to knock you out through a guard. Clear targets me and removes the source of the danger.",
+        "My attack boost makes each hit harder. Use Clear on me to take it away.",
       ],
       [
         "defensiveStance",
-        "The big boost is gone. You still have AP to reduce the ordinary hit that’s coming. Put Defensive Stance on yourself.",
+        "The boost is gone. Take Defensive Stance on yourself. Your guard starts next round.",
       ],
       [
         "wait",
-        "End your turn and watch your health. I’ll attack without my boost, into your prepared guard.",
+        "End your turn. Watch my punch land without the boost, then check your guard.",
       ],
       [
         "basicAttack",
@@ -329,7 +335,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "renew",
-        "You have some breathing room. Add Regeneration so your health can keep recovering while you spend AP on movement.",
+        "Use Regeneration on yourself even if your health bar is full. It can heal you after my next hit.",
       ],
       [
         "move",
@@ -337,11 +343,11 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "wait",
-        "Watch the gap and your health bar. Ending the turn gives your healing time to work while I chase you.",
+        "Choose End Turn. Watch how much AP I spend closing the gap. Check your health after my hit, then again after your counter.",
       ],
       [
         "wave",
-        "You survived the chase. Chakra Wave reaches several hexes, so you can counter from here without paying for another move.",
+        "You survived my attack. Chakra Wave reaches several hexes, so you can counter from here without paying for another move.",
       ],
     ],
     { startingHealthInHits: 0.7 },
@@ -410,7 +416,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
         "Your boost is active despite my stun protection. Attack directly to finish the drill.",
       ],
     ],
-    { choices: ["bind"] },
+    { choices: ["bind"], stanceFinish: "boost" },
   ),
   Instant: genin(
     "In the Same Turn",
@@ -439,9 +445,13 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "pierce",
-        "Guard is still there. Pierce goes through it for this hit. Compare the two damage numbers in History to see when bypassing a defense pays off.",
+        "Guard is still there. Pierce goes through it for this hit. Afterward, compare the damage from both hits in History.",
       ],
     ],
+    {
+      practiceTip:
+        "Land Basic Attack first, then Pierce. Pierce bypasses damage reduction for its own hit and leaves Guard in place.",
+    },
   ),
   Conversion: genin(
     "Turn Damage into Sustain",
@@ -474,7 +484,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "wait",
-        "Watch both red bars as you end the turn. If my health falls during my own attack, that’s your Reflect at work.",
+        "Stay beside me and choose End Turn. Watch both red bars. If my health falls during my own attack, that’s your Reflect at work.",
       ],
       [
         "strike",
@@ -508,20 +518,24 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     [
       [
         "clear",
-        "Your health is low. My Reflect can send back more damage than you deal. Take it off me before risking an attack.",
+        "Your health is low. My Reflect sends part of your damage back to you. Take it off me before risking an attack.",
       ],
       [
         "basicAttack",
-        "Reflect is gone. Look at your red bar as you hit me. You can deal damage now without paying for it in health.",
+        "Reflect is gone. Watch your red bar on your next hit. The attack itself won’t cost you any health.",
       ],
     ],
-    { startingHealthInHits: 1.55 },
+    {
+      startingHealthInHits: 1.55,
+      practiceTip:
+        "Reflect sends part of your own damage back to you. Use Clear on Lemu before attacking.",
+    },
   ),
   Tinman: puzzle(
     "Tinman Defense Drill",
     "Break through Lemu's defense and defeat her.",
     "Clear strips a benefit from Lemu. Cleanse removes a penalty from you.",
-    "I have very little health, but my Guard can stop almost an entire hit. Which fighter carries the effect you need to remove?",
+    "I started with very little health and a Guard that stops almost an entire hit. Check the effects still in play. Can you finish the fight?",
     [
       [
         "clear",
@@ -569,7 +583,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "Dauntless Mirror Drill",
     "Remove Reflect and Absorb. Finish with a safe strike, avoiding recoil.",
     "Clear the counter effects first. Reckless Strike carries recoil even after the mirror is gone.",
-    "Read both effects on me before you attack. Can you remove them and land a hit without losing health to my mirror or your own move?",
+    "I started with Reflect and Absorb. Check the effects still on us both. Can you finish with a plain punch that adds no recoil of its own?",
     [
       [
         "clear",
@@ -577,30 +591,31 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "basicAttack",
-        "My mirror is gone, but Reckless Strike still costs you health. Close the gap if needed and choose a hit without recoil.",
+        "My mirror is gone. Close the gap if needed and use Basic Attack. It adds no recoil, but check for any left over from Reckless Strike.",
       ],
     ],
     ["strike", "pierce", "cleanse"],
-    { replayApproach: true },
+    {
+      replayApproach: true,
+      practiceTip:
+        "Check for Reflect and Absorb before you punch. Reckless Strike adds its own recoil, even without the mirror.",
+    },
   ),
   Interruption: puzzle(
     "Wait Out the Guard",
     "Stun the rival after Stun Prevent expires, then punish the opening.",
     "Defend through the protected turn. Bind after prevention wears off.",
-    "Notice how long my Stun Prevent lasts. Can you survive the protected turn, then take away my chance to reply and strike me?",
+    "I started with Stun Prevent. Can you set up your defense, then land a punch I can’t answer?",
     [
       [
         "defensiveStance",
-        "Read the duration of my Stun Prevent. An early Bind will fail. Protect yourself for the one hit you need to wait through.",
+        "Check my Stun Prevent. Bind won’t work while it’s active. Use Defensive Stance to set up Guard for next round.",
       ],
       [
         "wait",
-        "Give up the rest of this turn. Watch the protection on me expire while your stance softens the hit.",
+        "End your turn. I can still hit at full strength before your Guard takes effect. Check my protection when you get the turn back.",
       ],
-      [
-        "bind",
-        "My protection is gone. Bind can now take my next turn away. Target me while the opening lasts.",
-      ],
+      ["bind", "My protection is gone. Once Bind is ready, use it to stop my reply."],
       [
         "basicAttack",
         "You’ve earned time to attack. Land your strike before I can act again.",
@@ -612,7 +627,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "A Narrow Window",
     "Remove your weakness before the second volley. Restore health and counter.",
     "Cleanse yourself first. A tonic is fast enough to fit alongside it.",
-    "Your damage is reduced and your health is low. Remove the penalty, recover and hit me at range. Consider how much AP each heal leaves.",
+    "You started hurt and weakened. Shake off the damage penalty, recover and hit me at range. How much AP does each heal leave?",
     [
       [
         "cleanse",
@@ -634,7 +649,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "Order of Operations",
     "Break the guard and deliver an instantly boosted attack in one turn.",
     "Clear, Flash Focus and a basic strike use the entire AP budget. Avoid the delayed stance.",
-    "One turn, three jobs. Strip my guard, boost your damage and land a hit. Which boost will actually be working when you strike?",
+    "The order matters. Strip my Guard first, then boost your damage, then punch. You have one turn. Which boost starts in time?",
     [
       [
         "clear",
@@ -682,7 +697,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "The Final Examination",
     "Cross the gap, survive the return hit and strip the late guard before finishing.",
     "Use Replacement Technique to close. Defend while the rival changes tactics. Clear the new guard, then close with a basic strike.",
-    "Get beside me and protect yourself from the reply. I change my defense when I attack. Can you remove it and land a clean hit?",
+    "Reach me in one leap and prepare your defense. I change mine when I attack. Can you remove it and finish with an ordinary punch?",
     [
       [
         "replacementTechnique",
@@ -690,7 +705,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
       ],
       [
         "defensiveStance",
-        "You’re in reach now, and so am I. Prepare a guard against my reply. Save Clear until I actually have a benefit to lose.",
+        "Use Defensive Stance after the leap. It adds Guard for the next round. Save Clear for my defense.",
       ],
       [
         "wait",
@@ -731,7 +746,7 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Defense:
     "You stripped your rival’s damage boost before taking a defensive stance. Removing a large threat can save more health than stacking another defense.",
   Recovery:
-    "Healing gave you room to retreat. Regeneration kept working while your rival spent AP catching up.",
+    "Healing gave you room to retreat. Regeneration can restore health while you counter with Chakra Wave.",
   Control:
     "Bind took away your rival’s AP. That gave you an opening to attack without taking an immediate hit in return.",
   Removal:
@@ -741,22 +756,22 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Instant:
     "Flash Focus took effect immediately. Using it before your strike let you benefit from the bonus in the same turn.",
   Pierce:
-    "Your first hit met heavy damage reduction. Pierce bypassed that reduction while leaving the guard in place.",
+    "Guard softened your Basic Attack. Pierce bypassed the reduction and left Guard in place.",
   Conversion:
     "Feast let your damage restore health and build a shield. Ember Fang added healing on the hit and afterburn on the target.",
   Counters:
     "The incoming hit triggered Siphon, Absorb and Reflect. Reckless Strike showed the separate cost of recoil on your own attack.",
   Attrition:
-    "The field stayed on the tile. Drain affected your rival’s pools, and the wound carried damage from the hit into later rounds.",
+    "The fire stayed on the tile. Pool Drain affected all three of Lemu’s pools. In a longer fight, the wound would keep hurting her even if she moved.",
   Patience:
     "You removed Reflect before striking. That kept your own attack from costing you health.",
   Tinman:
     "Clear stripped Lemu’s defense and opened the way for your finishing blow. Cleanse would only have helped your own fighter.",
   Nanu: "You gave Heal Prevent time to take effect. Blocking recovery between your two strikes kept Lemu from undoing the first hit.",
   Dauntless:
-    "You stripped Reflect and Absorb, then used a basic strike to avoid paying the recoil cost of Reckless Strike.",
+    "You stripped Reflect and Absorb. Basic Attack adds no recoil of its own, though earlier recoil can still hurt you.",
   Interruption:
-    "You waited for Stun Prevent to expire. That let Bind take away your rival’s AP when it mattered.",
+    "You used Bind once Stun Prevent was gone. That took away Lemu’s AP and gave you an opening to strike.",
   Purify:
     "You cleansed the damage penalty and used the tonic. Its low AP cost left enough time to counter with Chakra Wave.",
   Sequence:
@@ -764,5 +779,5 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Raccoon:
     "The tonic helped you survive the opening exchange. Heal Prevent blocked Lemu’s recovery before your counterattack.",
   Adaptation:
-    "You closed the gap, defended against the reply and saved Clear for the new guard. Timing each counter left an opening for your last strike.",
+    "You closed the gap in one leap, took Defensive Stance and saved Clear for the new guard. Timing each counter left an opening for your last strike.",
 };

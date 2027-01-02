@@ -8,6 +8,8 @@ import {
   craftingRequirement,
   item,
   itemHistory,
+  quest,
+  questHistory,
   userCookingJob,
   userData,
   userItem,
@@ -29,9 +31,11 @@ import {
   IncreaseStatTag,
 } from "@/validators/combat";
 import { MEAL_ITEM_DEFAULTS } from "@/validators/cooking";
+import { SimpleObjective } from "@/validators/objectives";
 import { makeCompleteBattle } from "../../../setup/combat";
 import {
   insertItems,
+  insertQuests,
   insertUserItems,
   insertUsers,
   insertUserVotes,
@@ -78,6 +82,8 @@ describeWithDatabase("Cooking production and consumption", () => {
       itemHistory,
       userCookingJob,
       userRaidBuff,
+      questHistory,
+      quest,
       userQueue,
       userItem,
       craftingRequirement,
@@ -137,6 +143,41 @@ describeWithDatabase("Cooking production and consumption", () => {
     await insertUserItems([{ id: "rice-stack", userId, itemId: "rice", quantity: 20 }]);
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it("counts a cooking start once regardless of portions and skips cancelled jobs", async () => {
+    const db = await getTestDatabase();
+    const questId = "meal-tally";
+    const objectives = [2, 4].map((value) =>
+      SimpleObjective.parse({ id: `meal-${value}`, task: "cook_meal", value }),
+    );
+    await insertQuests([
+      {
+        id: questId,
+        questType: "achievement",
+        hidden: false,
+        consecutiveObjectives: false,
+        content: { objectives },
+      },
+    ]);
+    const caller = await callerFor(occupationRouter, userId);
+    const count = async () =>
+      (await db.query.userData.findFirst())?.questData
+        ?.find((t) => t.id === questId)
+        ?.goals.map((g) => g.value);
+    expect((await caller.craftItem({ itemId: "meal", quantity: 2 })).success).toBe(
+      true,
+    );
+    expect(await count()).toEqual([1, 1]);
+    expect((await caller.craftItem({ itemId: "meal", quantity: 1 })).success).toBe(
+      true,
+    );
+    expect(await count()).toEqual([1, 1]);
+    const queued = await db.query.userQueue.findFirst();
+    expect((await caller.cancelQueuedCraft({ queueId: queued!.id })).success).toBe(
+      true,
+    );
+    expect(await count()).toEqual([1, 1]);
+  });
 
   it.each([20, 2])(
     "rejects a direct craft when its %d-unit material stack is listed mid-request",

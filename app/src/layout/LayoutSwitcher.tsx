@@ -14,8 +14,8 @@ import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
 import {
   type GameLayout,
   type GameLayoutId,
+  getFrameLayout,
   getGameLayout,
-  getInitialGameLayout,
 } from "@/libs/gameLayouts";
 import {
   applyFontScaleCookie,
@@ -94,7 +94,7 @@ const LayoutSwitcher: React.FC<LayoutSwitcherProps> = ({
   // Error reporting and consent load in every frame, signed in or not.
   ReactDOM.prefetchDNS("https://o4507797256601600.ingest.de.sentry.io");
   const pathname = usePublicPathname();
-  const { isClerkLoaded, isSignedIn } = useUserInfo();
+  const { isClerkLoaded, isSignedIn, status } = useUserInfo();
   const canUseSectorLayout = useCanUseSectorLayout();
   // Explicit choices replace only the presentation; remounting the root shell would
   // also restart Clerk and could activate another saved account after sign-out.
@@ -142,19 +142,14 @@ const LayoutSwitcher: React.FC<LayoutSwitcherProps> = ({
 
   // A sign-in, sign-out or layout choice can need a frame that has not downloaded yet.
   // Deferred, the current frame stays on screen until the next one can render.
-  const isKnownAnonymous = useDeferredValue(
-    isClerkLoaded ? !isSignedIn : !initialIsSignedIn,
-  );
-  const eligibleLayout =
-    displayedLayout === "sector" && !canUseSectorLayout
-      ? getInitialGameLayout(displayedLayout)
-      : displayedLayout;
-  const deferredLayout = useDeferredValue(eligibleLayout);
+  const signedIn = isClerkLoaded ? isSignedIn : initialIsSignedIn;
+  const isKnownAnonymous = useDeferredValue(!signedIn);
+  // Download the world frame during sign-in, but keep the map gated on a matching character.
+  const waitingForCharacter = signedIn && (!isClerkLoaded || status === "pending");
+  const allowWorld = canUseSectorLayout || waitingForCharacter;
+  const deferredLayout = useDeferredValue(getFrameLayout(displayedLayout, allowWorld));
   // Authentication loss must withdraw the frame immediately, even during a deferred swap.
-  const shownLayout =
-    deferredLayout === "sector" && !canUseSectorLayout
-      ? getInitialGameLayout(deferredLayout)
-      : deferredLayout;
+  const shownLayout = getFrameLayout(deferredLayout, allowWorld);
   useEffect(() => {
     applyGameLayout(shownLayout);
     // A change of shell variant mid-session remounts everything under <html>, and React
@@ -175,11 +170,20 @@ const LayoutSwitcher: React.FC<LayoutSwitcherProps> = ({
     isKnownAnonymous &&
     PublicFrame &&
     (isPixelLanding || definition.publicFrame === "page");
-  const content = showsPublicFrame ? (
-    <PublicFrame>{children}</PublicFrame>
-  ) : (
-    <GameFrame initialIsSignedIn={initialIsSignedIn}>{children}</GameFrame>
-  );
+  // Registration has no player yet. It supplies its own frame and live preview.
+  const content =
+    pathname === "/register" ? (
+      <GlobalAudioProvider userData={undefined}>{children}</GlobalAudioProvider>
+    ) : showsPublicFrame ? (
+      <PublicFrame>{children}</PublicFrame>
+    ) : (
+      <GameFrame
+        initialIsSignedIn={initialIsSignedIn}
+        isLoadingWorld={shownLayout === "sector" && !canUseSectorLayout}
+      >
+        {children}
+      </GameFrame>
+    );
 
   return (
     <LayoutContextProvider

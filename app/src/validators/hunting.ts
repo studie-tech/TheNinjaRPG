@@ -23,6 +23,12 @@ export const huntingContractSchema = z
     difficulty: z.string().trim().min(1).max(100),
     enabled: z.boolean(),
     sectors: z.array(sectorSchema).min(1).max(100),
+    tracking: z
+      .object({
+        sign: z.string().trim().min(1).max(100),
+        behavior: z.enum(["flee", "guard", "ambush"]),
+      })
+      .optional(),
     preparationSeconds: z.number().int().min(0).max(86400),
     hunts: z.number().int().min(1).max(1000),
     cooldownSeconds: z.number().int().min(1).max(2592000),
@@ -63,7 +69,10 @@ export const huntingHabitatSchema = z
 export type HuntingHabitatContent = z.infer<typeof huntingHabitatSchema>;
 /** Legacy sessions can retain a captured contract without the removed habitat's metadata. */
 export type HuntingSessionContent = Pick<HuntingHabitatContent, "contracts"> &
-  Partial<HuntingHabitatContent>;
+  Partial<HuntingHabitatContent> & {
+    /** Only sessions admitted to a physical trail require its approach for combat. */
+    fieldHunt?: boolean;
+  };
 export type HuntingContract = z.infer<typeof huntingContractSchema>;
 /** Committed encounter outcome shared by the persisted session and combat result screen. */
 export type HuntingReceipt = {
@@ -80,6 +89,8 @@ export type HuntingReceipt = {
 export type HuntingBattleState = {
   /** Absent in older battle snapshots; those award configured quantities. */
   huntingBonusQuantity?: number;
+  /** Immutable publication on which a physical hunt was approached. */
+  mapId?: string;
   userId: string;
   sessionId: string;
   sessionVersion: number;

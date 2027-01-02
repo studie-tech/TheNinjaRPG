@@ -8,6 +8,7 @@ import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserInfo } from "@/utils/UserContext";
@@ -70,8 +71,16 @@ export const ProfessionTask = ({ navigation }: { navigation: React.ReactNode }) 
                       ? "Craft this item in the Occupation tab."
                       : task.occupation === "HUNTER"
                         ? `Hunting contract · ${task.source}`
-                        : `Gathering quest · ${task.source}`}
+                        : `Gathering · ${task.source}`}
                   </p>
+                  {task.occupation !== "CRAFTING" && (
+                    <Link
+                      href={`/manual/item/${task.itemId}`}
+                      className="font-medium underline"
+                    >
+                      Where to find {task.name}
+                    </Link>
+                  )}
                 </div>
               </div>
               <div className="space-y-1">

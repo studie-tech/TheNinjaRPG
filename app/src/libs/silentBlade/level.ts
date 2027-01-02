@@ -28,6 +28,7 @@ import {
   sbStarMarks,
 } from "@/libs/silentBlade/content";
 import {
+  blockExtents,
   buildNav,
   cellAt,
   cellCentre,
@@ -261,13 +262,9 @@ const tryLevel = (
   const startClearing = { ...start, radius: START_CLEAR };
   const nearStart = (x: number, y: number, margin: number) =>
     inCircle(startClearing, x, y, margin);
-  /** Whether a new block keeps a walking gap from every other block. */
-  const spaced = (block: SbBlock, gap: number) =>
-    blocks.every((other) => {
-      const ex = block.hw + other.hw + gap,
-        ey = block.hh + other.hh + gap;
-      return Math.abs(block.x - other.x) >= ex || Math.abs(block.y - other.y) >= ey;
-    });
+  // Reserve the rotated corners as well as a walkable lane between props.
+  const rotations = createRng(`silentBlade:cover:${key}`);
+  const occupied: { x: number; y: number; ex: number; ey: number }[] = [];
 
   // Ponds first: water outlaws walk around and the infiltrator wades through.
   for (let i = 0; i < camp.ponds; i++)
@@ -293,12 +290,22 @@ const tryLevel = (
     for (let i = 0; i < count; i++)
       for (let attempt = 0; attempt < 40; attempt++) {
         const { hw, hh, round } = size();
-        const x = within(hw + 0.6),
-          y = within(hh + 0.6);
-        const block: SbBlock = { kind, x, y, hw, hh, round };
-        if (nearStart(x, y, Math.max(hw, hh))) continue;
-        if (!dry(x, y, Math.max(hw, hh) + 0.9)) continue;
-        if (!spaced(block, gap)) continue;
+        const axis = round ? undefined : rotations.pick(SB_DIRECTIONS);
+        const { x: ex, y: ey } = blockExtents({ hw, hh, axis });
+        const x = within(ex + 0.6),
+          y = within(ey + 0.6);
+        const block: SbBlock = { kind, x, y, hw, hh, round, axis };
+        if (nearBlock(block, start.x, start.y, START_CLEAR)) continue;
+        if (ponds.some((p) => nearBlock(block, p.x, p.y, p.radius + 0.9))) continue;
+        if (
+          occupied.some(
+            (b) =>
+              Math.abs(x - b.x) < ex + b.ex + gap &&
+              Math.abs(y - b.y) < ey + b.ey + gap,
+          )
+        )
+          continue;
+        occupied.push({ x, y, ex, ey });
         blocks.push(block);
         break;
       }

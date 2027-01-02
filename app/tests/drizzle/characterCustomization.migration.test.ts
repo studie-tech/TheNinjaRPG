@@ -3,10 +3,10 @@ import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { gameAsset, item, itemVariant } from "@/drizzle/schema";
 import { resolveItemSprite } from "@/libs/characterSprites/appearance";
-import { spriteLayerSheets } from "@/libs/characterSprites/catalog";
+import { characterDesignColors } from "@/libs/characterSprites/designs";
 import { characterConfigValidator } from "@/validators/characterAsset";
 import { runHistoricalCharacterMigration } from "../setup/characterMigration";
-import { characterCatalog } from "../setup/characterSprites";
+import { characterAssets } from "../setup/characterSprites";
 import { insertItems } from "../setup/factories";
 import {
   describeWithDatabase,
@@ -108,26 +108,14 @@ describeWithDatabase("adult character customization migration", () => {
       color: "white",
       materialColors: { metal: "white" },
     });
-    for (const body of ["male", "female"] as const) {
-      const sheets = spriteLayerSheets(
-        characterCatalog,
-        { version: 1, body, layers: [] },
-        visual,
-      );
-      expect(sheets.map((sheet) => sheet.image)).toEqual(
-        characterCatalog.entries[`wide-hat/${body}/white/blue`]!.map(
-          (sheet) => sheet.image,
-        ),
-      );
-      const metal = sheets.flatMap((sheet) =>
-        sheet.fourTone?.tints?.metal ? [sheet.fourTone.tints.metal] : [],
-      );
-      expect(metal.length).toBeGreaterThan(0);
-      for (const tint of metal)
-        expect(tint).toEqual(
-          characterCatalog.designs["wide-hat"]!.materialPalette!.white!,
-        );
-    }
+    const config = characterAssets.find(
+      ({ id }) => id === visual.profile,
+    )!.characterConfig;
+    expect(characterDesignColors(config)).toContain(visual.color);
+    expect(characterDesignColors(config, ["male", "female"], "metal")).toContain(
+      "white",
+    );
+    expect(config.materialPalette!.white).not.toEqual(config.materialPalette!.gold);
   }, 30_000);
 
   it("upgrades published designs, composes multi-garment recipes and applies audited appearances idempotently", async () => {

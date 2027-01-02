@@ -1,5 +1,6 @@
 "use client";
 
+import { Swords } from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -11,12 +12,15 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { PortalContainerContext } from "@/components/ui/portal-container";
-import { useFullscreenStage } from "@/hooks/useFullscreenStage";
+import type { MinigameProtection } from "@/hooks/useMinigameProtection";
+import { useMinigameStage } from "@/hooks/useMinigameStage";
 import type {
   TowerDefenseOutcome,
   useTowerDefenseSession,
 } from "@/hooks/useTowerDefenseSession";
 import Loader from "@/layout/Loader";
+import { getPlayfieldProtection } from "@/layout/MinigameProtection";
+import { ScenePanel } from "@/layout/ScenePanel";
 import type { TowerDefenseArena } from "@/layout/TowerDefense";
 import {
   SEAL_HOTKEYS,
@@ -25,6 +29,7 @@ import {
   type TowerDefenseInputMode,
   TowerDefenseOverlay,
   TowerDefensePanel,
+  TowerDefenseShop,
   tdToggledMode,
 } from "@/layout/TowerDefenseHud";
 import type { TowerDefenseSceneView } from "@/libs/rendering/scenes/towerDefense";
@@ -43,14 +48,11 @@ type ArenaProps = ComponentProps<typeof TowerDefenseArena>;
  * applies in full screen, and a standalone build always uses it.
  */
 export const TowerDefensePlayfield = (props: {
-  run: ReturnType<typeof useTowerDefenseSession>;
+  run: ReturnType<typeof useTowerDefenseSession> & { protection?: MinigameProtection };
   /** The arena, loaded however the host loads its renderer. */
   Arena: ComponentType<ArenaProps>;
   appearance: ArenaProps["appearance"];
-  /** Enemy artwork, undefined while it loads. */
-  roster: ArenaProps["roster"] | undefined;
-  hitAsset?: ArenaProps["hitAsset"];
-  smokeAsset?: ArenaProps["smokeAsset"];
+  sources?: ArenaProps["sources"];
   sfxOn: boolean;
   /** Absent where the host owns sound, as YouTube does with its own mute. */
   onSound?: (enabled: boolean) => void;
@@ -65,8 +67,6 @@ export const TowerDefensePlayfield = (props: {
   guardDialog?: ReactNode;
   /** Leave the run, after any confirmation the host needs. */
   confirmLeave?: (leave: () => void) => void;
-  /** Host controls that remain above the arena in full screen. */
-  stageHeader?: ReactNode;
   /** Shown under a guest's results, such as an invitation to sign in. */
   guestNote?: ReactNode;
   /** Extra content at the bottom of the results, such as a link to the full game. */
@@ -175,12 +175,9 @@ export const TowerDefensePlayfield = (props: {
     element: stageElement,
     isFullscreen,
     toggle: toggleFullscreen,
-    exit: exitFullscreen,
-  } = useFullscreenStage();
-  // The lobby is a page, not a stage: back there, the screen is handed back.
-  useEffect(() => {
-    if (run.phase === "lobby") exitFullscreen();
-  }, [exitFullscreen, run.phase]);
+    fill,
+    isWorld,
+  } = useMinigameStage();
 
   // A run this device holds no save of is lost with the tab until its claim succeeds.
   const isOnlyInTab =
@@ -190,11 +187,24 @@ export const TowerDefensePlayfield = (props: {
     (!run.outcome || (!run.outcome.claimed && run.outcome.retryable));
   const state = run.hud;
   const playing = run.phase === "playing" && state;
-  const stage = isFullscreen || !!props.standalone;
+  const stage = fill || !!props.standalone;
   const leave = () =>
     props.confirmLeave ? props.confirmLeave(run.leave) : run.leave();
+  const protection = getPlayfieldProtection(run.protection, isWorld);
   const { Arena } = props;
 
+  const actions = playing && (
+    <TowerDefenseActionBar
+      state={playing}
+      mode={mode}
+      onMode={setMode}
+      act={act}
+      aim={aim}
+      layout={isWorld ? "world" : stage ? "grid" : "bar"}
+    />
+  );
+  const shop = playing && { state: playing, act, buyMax, onBuyMax: setBuyMax };
+  const panel = shop && <TowerDefensePanel {...shop} toolsOnly={isWorld} />;
   return (
     // Full screen keeps the arena at the same place in the tree, so it never reloads.
     // When the controls need more height than a tall screen leaves, the arena keeps a
@@ -206,13 +216,13 @@ export const TowerDefensePlayfield = (props: {
         stage &&
           "pt-[max(0.375rem,env(safe-area-inset-top))] pb-[max(0.375rem,env(safe-area-inset-bottom))]",
         isFullscreen && "fixed inset-0 z-[100]",
-        !isFullscreen && props.standalone && "h-full",
+        !isFullscreen && stage && "h-full",
         !stage && "space-y-1.5 p-1.5",
       )}
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
         {props.guardDialog}
-        {props.stageHeader}
+        {protection.header}
         <div
           className={
             stage
@@ -221,6 +231,7 @@ export const TowerDefensePlayfield = (props: {
           }
         >
           <div
+            data-arena
             className={cn(
               "relative overflow-hidden rounded-lg",
               stage && "min-h-0 min-w-0 flex-1 basis-0",
@@ -231,18 +242,12 @@ export const TowerDefensePlayfield = (props: {
               <div className="flex h-full min-h-[320px] items-center justify-center bg-black/80 text-white">
                 Paused
               </div>
-            ) : !props.roster ? (
-              <div className="flex h-[400px] items-center justify-center">
-                <Loader explanation="Gathering enemies..." />
-              </div>
             ) : (
               run.runId && (
                 <Arena
                   runId={run.runId}
                   appearance={props.appearance}
-                  roster={props.roster}
-                  hitAsset={props.hitAsset}
-                  smokeAsset={props.smokeAsset}
+                  sources={props.sources}
                   fill={stage}
                   onFrame={run.advance}
                   playSound={props.playSound}
@@ -254,6 +259,7 @@ export const TowerDefensePlayfield = (props: {
             )}
             {playing && (
               <TowerDefenseOverlay
+                world={isWorld}
                 state={playing}
                 speed={run.speed}
                 soundOn={props.sfxOn}
@@ -262,7 +268,9 @@ export const TowerDefensePlayfield = (props: {
                 pausedByPlayer={pausedByPlayer}
                 onSpeed={run.setSpeed}
                 onSound={props.onSound}
-                onFullscreen={props.hostControlsFrame ? undefined : toggleFullscreen}
+                onFullscreen={
+                  isWorld || props.hostControlsFrame ? undefined : toggleFullscreen
+                }
                 onPause={(paused) => setPaused("player", paused)}
                 onPanel={(open) => setPaused("panel", open)}
                 act={act}
@@ -283,42 +291,36 @@ export const TowerDefensePlayfield = (props: {
               />
             )}
           </div>
-          {stage && playing && (
+          {stage && !isWorld && playing && (
             <aside className="flex min-h-0 min-w-0 flex-initial [scrollbar-width:thin] flex-col gap-2 overflow-y-auto overscroll-contain landscape:w-[clamp(17rem,40vw,30rem)] landscape:flex-none">
-              <TowerDefenseActionBar
-                state={playing}
-                mode={mode}
-                onMode={setMode}
-                act={act}
-                aim={aim}
-                layout="grid"
-              />
+              {actions}
               {run.unsaved && <UnsavedNotice />}
-              <TowerDefensePanel
-                state={playing}
-                act={act}
-                buyMax={buyMax}
-                onBuyMax={setBuyMax}
-              />
+              {panel}
             </aside>
+          )}
+          {isWorld && playing && !playing.offer && (
+            <>
+              <div className="scene-utilities" data-map-hud>
+                <ScenePanel icon={Swords} label="Tactics">
+                  {protection.panel}
+                  {panel}
+                </ScenePanel>
+              </div>
+              <div className="tower-dock" data-map-hud>
+                {shop && <TowerDefenseShop {...shop} compact />}
+                <div className="scene-abilities">
+                  {run.unsaved && <UnsavedNotice />}
+                  {actions}
+                </div>
+              </div>
+            </>
           )}
         </div>
         {!stage && playing && (
           <>
-            <TowerDefenseActionBar
-              state={playing}
-              mode={mode}
-              onMode={setMode}
-              act={act}
-              aim={aim}
-            />
+            {actions}
             {run.unsaved && <UnsavedNotice />}
-            <TowerDefensePanel
-              state={playing}
-              act={act}
-              buyMax={buyMax}
-              onBuyMax={setBuyMax}
-            />
+            {panel}
           </>
         )}
       </PortalContainerContext.Provider>
@@ -351,8 +353,11 @@ const Results = (props: {
     props.outcome.retryable &&
     !props.isGuest;
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-2">
-      <div className="bg-background w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl">
+    <div className="absolute inset-0 z-20 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
+      <div
+        data-run-summary
+        className="bg-background w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl"
+      >
         {props.phase === "claiming" || !props.outcome ? (
           <Loader explanation="Verifying your run..." />
         ) : (

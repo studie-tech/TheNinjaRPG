@@ -21,7 +21,11 @@ import {
   getVillageWallFoundationKeys,
 } from "@/libs/sector-map/village-walls";
 
-const fixture = (biome: "ground" | "snow" | "dessert" = "ground", size = 32) => {
+const fixture = (
+  biome: "ground" | "snow" | "dessert" = "ground",
+  size = 32,
+  walled = true,
+) => {
   const map: NormalizedSectorMap = {
     formatVersion: SECTOR_MAP_VERSION,
     sector: 887,
@@ -57,7 +61,6 @@ const fixture = (biome: "ground" | "snow" | "dessert" = "ground", size = 32) => 
     })),
     anchors: [],
     exits: [],
-    metadata: { importedAt: "2026-01-01T00:00:00Z", source: "tiled" },
   };
   const structures = [
     {
@@ -76,7 +79,7 @@ const fixture = (biome: "ground" | "snow" | "dessert" = "ground", size = 32) => 
     structures,
     map,
     mergeTerrainSpecs([]),
-    "VILLAGE",
+    walled ? "VILLAGE" : null,
   );
   const roads = new Set(Array.from({ length: size }, (_, col) => `${col},8`));
   const render = (lightLayout = false, decorations = DECORATION_ASSETS_BY_KEY) =>
@@ -116,21 +119,9 @@ describe("small world ground details", () => {
         expect(frames).toContainEqual(detail.frame);
         expect(detail).toMatchObject({
           image: "/world-art/ground-details.webp",
-          nearest: true,
           small: true,
           anchorY: 1,
         });
-        const asset = WORLD_UNDERSTORY[biome].find(
-          (asset) => JSON.stringify(asset.frame) === JSON.stringify(detail.frame),
-        )!;
-        if (asset.windAffected) {
-          expect(detail.wind).toBeGreaterThanOrEqual(0);
-          expect(detail.wind).toBeLessThan(2 * Math.PI);
-          expect(detail.shadowCaster).toBe("canopy");
-        } else {
-          expect(detail.wind).toBeNull();
-          expect(detail.shadowCaster).toBeUndefined();
-        }
         expect(detail.size).toBeLessThanOrEqual(grid.toArray()[0]!.height * 0.4);
       }
       expect(
@@ -146,6 +137,28 @@ describe("small world ground details", () => {
       expect(render(true).some((sprite) => sprite.id.startsWith("ground:"))).toBe(
         false,
       );
+    },
+  );
+
+  it.each(["ground", "dessert"] as const)(
+    "spreads %s cover across open cells while banking patches against terrace steps",
+    (biome) => {
+      const { grid, render, map } = fixture(biome, 26, false);
+      map.objects = [];
+      for (const tile of grid) tile.terrace = tile.col === 6 ? 1 : 0;
+      const details = render().filter((s) => s.id.startsWith("ground:"));
+      expect(details.length).toBeLessThanOrEqual(MAX_SECTOR_GROUND_DETAILS);
+      const occupied = new Set<string>();
+      const beds = new Set<string>();
+      for (const sprite of details) {
+        const parts = sprite.id.split(":");
+        if (parts[1] !== "patch") continue;
+        const key = parts[2]!;
+        occupied.add(key);
+        if (parts[3] === "2" && /^[57],/.test(key)) beds.add(key);
+      }
+      expect(occupied.size).toBeGreaterThan(320);
+      expect(beds.size).toBeGreaterThan(10);
     },
   );
 

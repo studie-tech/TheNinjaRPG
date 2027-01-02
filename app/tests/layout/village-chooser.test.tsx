@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import { TUTORIAL_GENIN_EXAM_QUEST_ID } from "@/drizzle/constants";
 import * as Image from "@/layout/Image";
-import { VillageChooser } from "@/layout/VillageChooser";
+import { ExamVillageButton, VillageChooser } from "@/layout/VillageChooser";
+import { GENIN_QUEST_OBJECTIVES } from "@/libs/tutorial";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -132,11 +134,13 @@ it("offers Join only once a village is picked, and a new tap changes the pick", 
   render(chooser(onChoose));
   await act(flushRadixFocus);
   expect(document.getElementById("tutorial-village-confirm")).toBeNull();
-  expect(screen.getByText(/Tap a village to pick it, then join/)).toBeTruthy();
+  expect(screen.getByText(/Select a village to see the Join button/)).toBeTruthy();
 
   fireEvent.click(screen.getByText("Akikaze"));
   expect(screen.getByRole("button", { name: "Join Akikaze" })).toBeTruthy();
-  expect(screen.getByText(/This choice is permanent/)).toBeTruthy();
+  expect(
+    screen.getByText(/Once you confirm, you can’t change your choice during the exam/),
+  ).toBeTruthy();
 
   fireEvent.click(screen.getByText("Hyorin"));
   expect(screen.queryByRole("button", { name: "Join Akikaze" })).toBeNull();
@@ -163,4 +167,39 @@ it("draws each village's art from a card-sized rendition", async () => {
   expect(screen.getByAltText("Akikaze").getAttribute("src")).toBe(
     "https://uploadthing.b-cdn.net/f/aki.webp?width=512",
   );
+});
+
+it("takes the logbook through confirmation and keeps a refused branch open", async () => {
+  query = { data: villages, isPending: false, refetch };
+  const checkRewards = vi.fn(
+    (
+      _input: unknown,
+      callbacks?: { onSuccess: (data: { success: boolean }) => void },
+    ) => callbacks?.onSuccess({ success: false }),
+  );
+  const nextObjectiveId = GENIN_QUEST_OBJECTIVES.join[0];
+  render(
+    <ExamVillageButton
+      options={[{ text: "Akikaze", nextObjectiveId }]}
+      isPending={false}
+      checkRewards={checkRewards as never}
+    />,
+  );
+  const open = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Choose my village" }));
+  open();
+  await act(flushRadixFocus);
+  fireEvent.click(screen.getByText("Akikaze"));
+  fireEvent.click(screen.getByRole("button", { name: "Not yet, let me look around" }));
+  open();
+  expect(screen.queryByRole("button", { name: "Join Akikaze" })).toBeNull();
+  fireEvent.click(screen.getByText("Akikaze"));
+  expect(checkRewards).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Join Akikaze" }));
+  expect(checkRewards).toHaveBeenCalledWith(
+    { questId: TUTORIAL_GENIN_EXAM_QUEST_ID, nextObjectiveId },
+    expect.anything(),
+  );
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Join Akikaze" })).toBeNull();
 });

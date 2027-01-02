@@ -9,14 +9,12 @@ import {
 } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import {
-  MAP_WAR_TORN_BATTLEGROUND_SECTOR,
-  TUTORIAL_STARTER_QUEST_ID,
-} from "@/drizzle/constants";
+import { MAP_WAR_TORN_BATTLEGROUND_SECTOR } from "@/drizzle/constants";
 import type { Village } from "@/drizzle/schema";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useQuestPlacements } from "@/hooks/useQuestPlacements";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import WebGlError from "@/layout/WebGLError";
 import { type GlobeQuestGoal, getGlobeQuestGoals } from "@/libs/mapLocations";
@@ -28,7 +26,7 @@ import {
 } from "@/libs/rendering/scenes/globe";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import { calcGlobalTravelTime } from "@/libs/travel";
-import { TUTORIAL_LAYOUT_EVENT, toObjectiveIds } from "@/libs/tutorial";
+import { TUTORIAL_LAYOUT_EVENT, tutorialTravelDestination } from "@/libs/tutorial";
 import { getReadableVillageHexColor } from "@/utils/color";
 import { selectUserWithoutPosition, useUserDataSelector } from "@/utils/UserContext";
 import type { GlobeJourney } from "@/validators/travel";
@@ -51,6 +49,7 @@ interface MapProps {
   isActive?: boolean;
   actionExplanation?: string;
   focusSector?: number | null;
+  focusRevision?: number;
   /** Sector of a trip awaiting confirmation; the route arc keeps pointing at it. */
   routeTarget?: number | null;
   /** Confirmed journey whose marker follows the same deadline as the countdown. */
@@ -81,28 +80,11 @@ const GlobalMap: React.FC<MapProps> = (props) => {
     { enabled: showOwnership },
   );
   const isTravelStep = currentStep?.advanceOn === "travelArrive";
-  // A lesson's trip names where its objective is answered, which a dialog objective
-  // cannot place on the map itself.
-  const destinationSector =
-    isTravelStep && typeof currentStep.relatedValue === "number"
-      ? currentStep.relatedValue
-      : null;
-  const destinationObjective = isTravelStep ? currentStep.objectiveId : undefined;
-  // Only objectives still to do on the player's chosen path are marked, so a quest that
-  // visits several sectors points at where the player still has to go.
+  const placements = useQuestPlacements(props.userLocation ? userData : undefined);
   const questGoals = useMemo(
     () =>
-      getGlobeQuestGoals(
-        userData,
-        destinationSector !== null && destinationObjective
-          ? {
-              questId: TUTORIAL_STARTER_QUEST_ID,
-              objectiveIds: toObjectiveIds(destinationObjective),
-              sector: destinationSector,
-            }
-          : null,
-      ),
-    [userData, destinationSector, destinationObjective],
+      getGlobeQuestGoals(userData, tutorialTravelDestination(currentStep), placements),
+    [userData, currentStep, placements],
   );
   const questSectors = useMemo(
     () => questGoals.map((goal) => goal.sector),
@@ -125,6 +107,7 @@ const GlobalMap: React.FC<MapProps> = (props) => {
       autoRotate: props.autoRotate ?? true,
       isTravelStep,
       focusSector: props.focusSector,
+      focusRevision: props.focusRevision,
       questSectors,
       timeDiff,
       sky,
@@ -143,6 +126,7 @@ const GlobalMap: React.FC<MapProps> = (props) => {
       props.autoRotate,
       isTravelStep,
       props.focusSector,
+      props.focusRevision,
       questSectors,
       timeDiff,
       sky,
@@ -174,6 +158,7 @@ const GlobalMap: React.FC<MapProps> = (props) => {
           marker.style.display = at ? "" : "none";
           if (at) {
             marker.style.left = `${(at.x / at.width) * 100}%`;
+            marker.style.width = `${(at.size / at.width) * 100}%`;
             marker.style.top = `${(at.y / at.height) * 100}%`;
           }
           window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
@@ -203,12 +188,16 @@ const GlobalMap: React.FC<MapProps> = (props) => {
             ref={focusMarkerRef}
             id="tutorial-globe-target"
             aria-hidden="true"
-            className="pointer-events-none absolute h-10 w-10 -translate-x-1/2 -translate-y-1/2"
+            className="pointer-events-none absolute aspect-square min-w-10 -translate-x-1/2 -translate-y-1/2"
             style={{ display: "none" }}
           />
         )}
       {error && <WebGlError />}
-      <div className="pointer-events-none absolute top-0 left-0 m-5 text-white [text-shadow:0_1px_2px_rgb(0_0_0)]">
+      <div
+        data-map-hud
+        data-globe-owner
+        className="pointer-events-none absolute top-0 left-0 m-5 text-white [text-shadow:0_1px_2px_rgb(0_0_0)]"
+      >
         <ul>
           {showOwnership && (
             <OwnerCard
@@ -236,7 +225,11 @@ const GlobalMap: React.FC<MapProps> = (props) => {
           explanation={actionExplanation}
         />
       )}
-      <div className="absolute bottom-0 left-0 m-3 flex flex-col gap-2">
+      <div
+        data-map-hud
+        data-globe-controls
+        className="absolute bottom-0 left-0 m-3 flex flex-col gap-2"
+      >
         {LAYER_TOGGLES.filter(
           (toggle) => toggle.key !== "quests" || props.userLocation,
         ).map(({ key, label, Icon }) => (
@@ -255,7 +248,11 @@ const GlobalMap: React.FC<MapProps> = (props) => {
           </Button>
         ))}
       </div>
-      <div className="absolute right-0 bottom-0 m-3 flex flex-col gap-2">
+      <div
+        data-map-hud
+        data-globe-controls
+        className="absolute right-0 bottom-0 m-3 flex flex-col gap-2"
+      >
         <Button
           type="button"
           variant="secondary"
@@ -348,10 +345,7 @@ const SectorCard: React.FC<{
         </span>
       )}
       {here.map((goal) => (
-        <span
-          key={`${goal.quest}-${goal.goal}`}
-          className="flex flex-col border-l-2 border-amber-400 pl-2"
-        >
+        <span key={goal.id} className="flex flex-col border-l-2 border-amber-400 pl-2">
           <span className="text-sm font-semibold text-amber-300">{goal.quest}</span>
           <span className="text-xs">{goal.goal}</span>
           {goal.details && (

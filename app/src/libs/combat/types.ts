@@ -290,6 +290,8 @@ export type CombatUserFields = {
   fledBattle: boolean;
   /** This participant reserved the village/side's PvP mission credit at settlement. */
   villageMissionPvpCredited?: boolean;
+  /** Damage reserved on an early raid exit. Zero also removes this fighter from later splits. */
+  raidDamageShare?: number;
   moneyStolen: number;
   allyVillage: boolean;
   /** One entry per successful action, including repeated casts; serialized for end-of-battle quest progress. */
@@ -561,6 +563,8 @@ export type ExtraState = {
   /** A fight the tutorial teaches by hand: the player's turns have no time limit. */
   tutorialGuided?: boolean;
   combatLesson?: CombatLesson;
+  /** Return to the instructor for posted lessons. Replays always return to the Academy. */
+  lessonAtPost?: boolean;
   lessonProgress?: { step: number; feedback?: string };
   /** Battle IDs distinguish protected NPCs from copies, summons and opponents. */
   protection?: {
@@ -780,6 +784,8 @@ export type CombatResult = {
 
 export type CombatAction = {
   id: string;
+  /** Tooltip for a borrowed move without a catalog entry. */
+  description?: string;
   /** Owned copy selected for item effects, consumption and durability. */
   userItemId?: string;
   name: string;
@@ -1005,7 +1011,7 @@ export type ActionEffect = {
   txt: string;
   color: "red" | "green" | "blue" | "yellow" | "purple" | "orange" | "pink" | "gray";
   types?: (GeneralType | StatType | ElementName | PoolType | ZodAllTags["type"])[];
-  /** Health this line reports, negative for damage; feeds the replay's numbers, never stored. */
+  /** Health this line reports, negative for damage; only visible whole points enter the public recording. */
   hp?: LoggedHealth;
 };
 

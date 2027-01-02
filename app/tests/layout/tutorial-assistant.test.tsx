@@ -30,7 +30,10 @@ import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as objective from "@/layout/Objective";
 import TutorialAssistant from "@/layout/TutorialAssistant";
-import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
+import {
+  COMBAT_TIMELINE_SELECTOR,
+  guidedLessonAtom,
+} from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/server/api/routers/profile";
@@ -126,7 +129,8 @@ function mockApi() {
         },
       },
     },
-    gameAsset: { getSceneAssets: { useQuery: () => ({ data: [] }) } },
+    travel: { getSectorData: { useQuery: () => ({ data: undefined }) } },
+    gameAsset: { getByIds: { useQuery: () => ({ data: [] }) } },
     activityStreak: { getUserStreaks: { useQuery: () => ({ data: undefined }) } },
     quests: {
       retryBattle: {
@@ -169,10 +173,11 @@ beforeAll(async () => {
   }));
 });
 afterAll(async () => {
-  await mock.module("@/libs/tutorialSteps", () => realSteps);
+  await mock.module("@/libs/tutorialSteps", () => ({ ...realSteps }));
 });
 vi.mock("@/hooks/tutorial", () => {
   return {
+    useIsTutorialStepSaving: () => false,
     useTutorialStep: () => ({
       currentStep: testMocks().step,
       stepNumber: testMocks().stepNumber,
@@ -408,6 +413,120 @@ describe("TutorialAssistant highlight activation", () => {
     }
     expect(phone.scrollIntoView).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(phone);
+  });
+
+  it.each([false, true])("fits the dock with hints %s", async (guided) => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+    getDefaultStore().set(guidedLessonAtom, {
+      id: "puzzle",
+      step: {
+        id: "puzzle-step",
+        title: "Tinman Defense Drill",
+        target: guided ? "#tutorial-combat-action-basicAttack" : undefined,
+      },
+    });
+    const view = render(
+      <>
+        <div id="tutorial-combat-field" />
+        <div id="tutorial-combat-action-basicAttack" />
+        <div data-spotlight-panel>
+          <div
+            data-combat-timeline
+            ref={(el) => {
+              if (el) el.getBoundingClientRect = () => new DOMRect(330, 615, 660, 120);
+            }}
+          />
+        </div>
+        {assistantElement()}
+      </>,
+    );
+    const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]");
+    const field = document.getElementById("tutorial-combat-field");
+    const action = document.getElementById("tutorial-combat-action-basicAttack");
+    if (!dock || !field || !action) throw new Error("Missing puzzle controls");
+    dock.getBoundingClientRect = () => new DOMRect(12, 510, 420, 200);
+    field.getBoundingClientRect = () => new DOMRect(380, 40, 560, 470);
+    action.getBoundingClientRect = () => new DOMRect(350, 520, 80, 90);
+    act(() => window.dispatchEvent(new Event("resize")));
+    await waitFor(() =>
+      expect(
+        document.documentElement.style.getPropertyValue("--activity-dock-width"),
+      ).toBe("302px"),
+    );
+    if (!guided) expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
+    view.unmount();
+    expect(
+      document.documentElement.style.getPropertyValue("--activity-dock-width"),
+    ).toBe("");
+  });
+
+  it("labels History beside the button on a narrow battlefield", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+    const restoreWidth = swapProperty(window, "innerWidth", 390);
+    try {
+      getDefaultStore().set(guidedLessonAtom, {
+        id: "lesson",
+        step: {
+          id: "compare",
+          title: "Compare hits",
+          target: "#lesson-control",
+          marks: [{ selector: COMBAT_TIMELINE_SELECTOR, label: "Timeline" }],
+        },
+      });
+      render(
+        <>
+          <button
+            type="button"
+            id="combat-history"
+            data-state="closed"
+            ref={(el) => {
+              if (el) el.getBoundingClientRect = () => new DOMRect(8, 580, 40, 38);
+            }}
+          >
+            History
+          </button>
+          {highlightedAssistant()}
+        </>,
+      );
+      const label = document.querySelector("[data-spotlight-keep].border-dashed span");
+      expect(label?.textContent).toBe("Timeline");
+      expect(label?.classList.contains("left-full")).toBe(true);
+    } finally {
+      restoreWidth();
+    }
+  });
+
+  it("reveals the requested battle action once and leaves subsequent swipes alone", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+    const move = "tutorial-combat-action-move";
+    const reveal = vi.fn();
+    getDefaultStore().set(guidedLessonAtom, {
+      id: "lesson",
+      step: { id: "choose", title: "Choose Move", target: `#${move}` },
+    });
+    render(
+      <>
+        <div
+          className="battle-action-strip"
+          ref={(strip) => {
+            if (strip) Object.defineProperty(strip, "scrollWidth", { value: 700 });
+          }}
+        >
+          <div
+            id={move}
+            ref={(tile) => {
+              if (!tile) return;
+              tile.scrollIntoView = reveal;
+              tile.getBoundingClientRect = () => new DOMRect(635, 500, 60, 60);
+            }}
+          />
+        </div>
+        {assistantElement()}
+      </>,
+    );
+    window.dispatchEvent(new Event("scroll"));
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(reveal).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
   });
 
   it.each(["main", "guided"])(
@@ -687,7 +806,7 @@ describe("TutorialAssistant account boundary", () => {
       const view = renderAssistant();
       expect(view.container.innerHTML).toBe("");
       expect(mocks.rewardHook).not.toHaveBeenCalled();
-      route.mockRestore();
+      route.mockReturnValue("/profile");
       view.rerender(assistantElement());
       expect(view.getByRole("button", { name: "Skip tutorial" })).toBeTruthy();
       expect(mocks.rewardHook).toHaveBeenCalled();
@@ -1016,7 +1135,7 @@ describe("TutorialAssistant collapsed lesson", () => {
     );
     expect(
       view.getByRole("button", {
-        name: "Open lesson: Tap the highlighted menu button.",
+        name: "Open lesson: Open Alerts to assign XP.",
       }),
     ).toBeTruthy();
     expect(ringedAt()).toBe(CONTROL_RING);
@@ -1450,7 +1569,7 @@ it("shows a completed tutorial state and still presents available quest guidance
         questType: "starter",
         description: "Follow your quest",
         consecutiveObjectives: false,
-        content: { objectives: [], sceneCharacters: [] },
+        content: { objectives: [] },
       },
     },
   ] as never;

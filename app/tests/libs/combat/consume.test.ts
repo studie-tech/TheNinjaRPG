@@ -88,6 +88,23 @@ const healthLostBy = (before: BattleUserState, battle: CompleteBattle) =>
   (battle.usersState.find((u) => u.userId === before.userId)?.curHealth ?? 0);
 
 describe("applyEffects — consume", () => {
+  it("announces the caster's Consume before dealing damage or creating a shield", () => {
+    const caster = makeAttacker();
+    const effect = makeConsume(25);
+    effect.targetId = "defender";
+    const { actionEffects, newBattle } = applyEffects(
+      makeBattle([caster, makeDefender()], [effect]),
+      "attacker",
+      makeCombatAction(),
+    );
+    expect(
+      actionEffects.filter((e) =>
+        e.txt.includes(`${caster.username} will consume 25%`),
+      ),
+    ).toHaveLength(1);
+    expect(consumeShields(newBattle.usersEffects)).toHaveLength(0);
+  });
+
   it("converts a percentage of damage dealt into a shield on the attacker", () => {
     const attacker = makeAttacker();
     const defender = makeDefender();

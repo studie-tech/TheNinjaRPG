@@ -79,12 +79,14 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
             height={256}
           />
           <p className="font-bold">{setting.name}</p>
-          <p>[Select out of {missions.length} available]</p>
+          <p>
+            {missions.length} available{missions.length > 0 && " · choose"}
+          </p>
         </button>
       </PopoverTrigger>
       <PopoverContent>
         {(missions.length === 0 || disabled) && emptyContent}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid max-h-[50dvh] grid-cols-3 gap-2 overflow-y-auto p-1">
           {missions.map((mission) => {
             const isStartingMission = pendingMissionId === mission.id;
             const isMissionDisabled =

@@ -34,6 +34,9 @@ export const userQuestHistoryRelation = {
     or(
       eq(questHistory.isolated, true),
       eq(questHistory.questType, "battlepyramid"),
+      // A hidden deposit can still own a paused field receipt. Tracker recovery
+      // checks its history id and start time before keeping it.
+      eq(questHistory.questType, "gathering"),
       // Load orphan history so sparse updates can remove its persisted tracker.
       sql`NOT EXISTS (SELECT 1 FROM Quest hidden_quest
         WHERE hidden_quest.id = ${questHistory.questId}

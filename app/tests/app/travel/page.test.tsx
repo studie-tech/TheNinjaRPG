@@ -1,13 +1,23 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  render as renderUi,
+} from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
-import { type ReactNode, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
+import TravelPage from "@/app/[shell]/travel/page";
+import { SectorDock } from "@/components/layout/SectorDock";
+import { WorldShortcutsProvider } from "@/components/layout/WorldShortcuts";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
-import * as character from "@/hooks/characterSprites";
+import { BLACKSTEEL_CHAPTERS, TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
+import * as gameScene from "@/hooks/game-scene";
 import * as map from "@/hooks/map";
 import * as tutorial from "@/hooks/tutorial";
 import { useGameMenu } from "@/hooks/useGameMenu";
@@ -19,10 +29,23 @@ import { useTravelSession } from "@/hooks/useTravelSession";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
+import { TravelMinimap } from "@/layout/map/TravelMinimap";
+import type * as StoryDock from "@/layout/StoryDock";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
-import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
+import { missionEncounterAtom, selectMissionAtom } from "@/libs/quest/missionEncounter";
+import { packSectorMap } from "@/libs/sector-map/packing";
+import { getStoryDockItem } from "@/libs/storyGuidance";
+import { getStoryGuides } from "@/libs/storyObjectiveGuide";
+import {
+  TravelNavigationContext,
+  useTravelNavigation,
+} from "@/screens/travel/TravelNavigationContext";
+import { TravelScreen } from "@/screens/travel/TravelScreen";
+import { TravelView } from "@/screens/travel/TravelView";
 import type { UserWithRelations } from "@/server/api/routers/profile";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as UserContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import type { BaseServerResponse } from "@/validators/base";
@@ -31,13 +54,32 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { sectorMap } from "../../setup/sectorMap";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 
-const dynamicSpy = vi.spyOn(dynamic, "default").mockReturnValue((() => null) as never);
-const { default: TravelPage } = await import("@/app/[shell]/travel/page");
-const { TravelScreen } = await import("@/screens/travel/TravelScreen");
-const { TravelView } = await import("@/screens/travel/TravelView");
-dynamicSpy.mockRestore();
+let cache: QueryClient;
 let actor: NonNullable<UserWithRelations>;
+
+const render = (ui: ReactNode) => {
+  const trpcClient = fakeTrpcClient((path, input) => {
+    if (path !== "worldMap.getPackedSectorWindow") throw new Error(path);
+    const { sector } = input as { sector: number };
+    const map = packSectorMap(sectorMap(11, 11, undefined, { sector }));
+    return {
+      center: sector,
+      windowLayouts: [{ center: sector, entries: [{ sector, dx: 0, dy: 0 }] }],
+      sectors: [{ sector, dx: 0, dy: 0, map }],
+    };
+  });
+  return renderUi(ui, {
+    wrapper: ({ children }) => (
+      <TrpcTestProviders client={trpcClient} queryClient={cache}>
+        {children}
+      </TrpcTestProviders>
+    ),
+  });
+};
+
 const query = { data: undefined, isLoading: false, isFetching: false };
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 const stableUtils = new Proxy(
@@ -46,7 +88,14 @@ const stableUtils = new Proxy(
     get: () =>
       new Proxy(
         {},
-        { get: () => ({ fetch: async () => ({}), invalidate: async () => {} }) },
+        {
+          get: () => ({
+            fetch: async () => ({}),
+            getData: () => undefined,
+            prefetch: async () => {},
+            invalidate: async () => {},
+          }),
+        },
       ),
   },
 );
@@ -64,9 +113,15 @@ const userRef = { current: undefined as NonNullable<UserWithRelations> | undefin
 const push = vi.fn();
 const RealContentBox = ContentBox.default;
 beforeEach(() => {
+  cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mutation.mutate.mockClear();
   mutation.isPending = false;
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true });
+  vi.spyOn(gameScene, "useGameScene").mockReturnValue({
+    scene: { current: null },
+    error: false,
+    isReady: false,
+  });
   actor = {
     userId: "actor",
     status: "AWAKE",
@@ -121,7 +176,6 @@ beforeEach(() => {
     globe: { tiles: {} },
     mapError: undefined,
   } as never);
-  vi.spyOn(character, "useCharacterCatalogLoader").mockReturnValue(vi.fn() as never);
   vi.spyOn(assetLibrary, "useMapAssetLibrary").mockReturnValue(query as never);
   vi.spyOn(sectorCache, "useSectorCacheUpdate").mockReturnValue({
     prepareSectorUpdate: () => 1,
@@ -166,7 +220,7 @@ beforeEach(() => {
     ),
     travel: router,
     mapTerrain: router,
-    worldMap: router,
+    worldMap: testApi.worldMap,
     bounty: router,
     item: router,
     combat: router,
@@ -178,6 +232,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   cleanup();
+  cache.clear();
+  getDefaultStore().set(selectMissionAtom, undefined);
   await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -251,6 +307,55 @@ it("keeps the standard Sector and Global tabs visible during the tutorial", () =
   ).toBe("0");
 });
 
+it("keeps a single guided globe shortcut as the minimap hides and reopens", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+      <TravelMinimap
+        userId={actor.userId}
+        sector={actor.sector}
+        goals={[]}
+        attach={vi.fn()}
+        onOpenWorldMap={vi.fn()}
+      />
+    </TravelNavigationHarness>,
+  );
+  const target = () => view.container.querySelectorAll("#tutorial-Global");
+  const dockGlobe = () => view.queryByRole("button", { name: "Show global map" });
+  expect(dockGlobe()).toBeNull();
+  expect(target()).toHaveLength(1);
+  expect(
+    view.getByRole("button", { name: /Open world map/ }).contains(target()[0]!),
+  ).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Hide map" }));
+  expect(target()).toHaveLength(1);
+  expect(view.getByRole("button", { name: "Show global map" }).id).toBe(
+    "tutorial-Global",
+  );
+  fireEvent.click(view.getByRole("button", { name: "Show minimap" }));
+  expect(dockGlobe()).toBeNull();
+});
+
+it("keeps the map controls beside both dock buttons on narrow phones", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+    </TravelNavigationHarness>,
+  );
+  const controls = view.getByRole("button", { name: "Map controls" });
+  expect(controls.classList.contains("size-[44px]")).toBe(true);
+  expect(controls.closest(".world-tools > .sector-nav-map-controls")).toBeTruthy();
+  const css = readFileSync(
+    new URL("../../../src/styles/layout-sector.css", import.meta.url),
+    "utf8",
+  );
+  const grid = css.match(
+    /@media \(max-width: 365px\)\s*\{\s*\.world-tools:has\(> \.sector-nav-view:not\(:empty\)\)\s*\{([^}]*)/,
+  );
+  expect(grid?.[1]).toContain("grid-template-columns: 44px 32px;");
+  expect(grid?.[1]).toMatch(/> \.sector-nav-map-controls\s*\{\s*grid-row: span 2;/);
+});
+
 it("switches the retained tutorial map from the bottom bar and pauses its controls with a building", async () => {
   actor = { ...actor, tutorialOn: true, tutorialStep: 0 } as never;
   userRef.current = actor;
@@ -264,6 +369,7 @@ it("switches the retained tutorial map from the bottom bar and pauses its contro
   const toggle = view.getByRole("button", { name: "Show global map" });
   fireEvent.click(toggle);
   expect(view.getByRole("button", { name: "Show sector map" })).toBe(toggle);
+  expect(view.getByRole("link", { name: "Village" }).id).toBe("tutorial-village");
   fireEvent.click(toggle);
   expect(view.getByRole("button", { name: "Show global map" })).toBe(toggle);
   expect(view.getByRole("button", { name: "Map controls" })).toBe(menu);
@@ -276,6 +382,208 @@ it("switches the retained tutorial map from the bottom bar and pauses its contro
   expect(mutation.mutate).not.toHaveBeenCalled();
 });
 
+it.each(["Shortcut wheel", "R"])(
+  "returns focus to the opener after cancelling %s",
+  async (name) => {
+    const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
+    const opener =
+      name === "R"
+        ? view.getByRole("link", { name: "Village" })
+        : view.getByRole("button", { name });
+    opener.focus();
+    if (name === "R") fireEvent.keyDown(opener, { key: "r" });
+    else fireEvent.click(opener);
+    fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
+    await flushRadixFocus();
+    expect(document.activeElement === opener).toBe(true);
+  },
+);
+
+it.each(["bank", "profile"])("keeps focus on Shortcut 8 when assigning %s", (value) => {
+  const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
+  fireEvent.click(view.getByRole("button", { name: "Shortcut wheel" }));
+  fireEvent.click(view.getByRole("button", { name: "Edit pins" }));
+  const slot = view.getByLabelText("Shortcut 8");
+  slot.focus();
+  fireEvent.change(slot, { target: { value } });
+  const updated = view.getByLabelText("Shortcut 8") as HTMLSelectElement;
+  expect(document.activeElement === updated).toBe(true);
+  expect(updated.value).toBe(value);
+});
+
+it("leaves focus with the destination when the wheel opens search", async () => {
+  const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
+  const opener = view.getByRole("button", { name: "Shortcut wheel" });
+  opener.focus();
+  fireEvent.click(opener);
+  fireEvent.click(view.getByRole("button", { name: "Search" }));
+  await flushRadixFocus();
+  expect(document.activeElement === opener).toBe(false);
+});
+
+it.each(["errands_total", "bank_deposit"])(
+  "keeps Village and the map toggle available on the globe while guiding %s",
+  async (task) => {
+    // The tutorial assistant suite mocks StoryDock for the life of its Bun process.
+    const realStoryDockPath = "../../../src/layout/StoryDock.tsx?real";
+    const { StorySpotlight } = (await import(realStoryDockPath)) as typeof StoryDock;
+    const { questId, level } = BLACKSTEEL_CHAPTERS[0];
+    actor = {
+      ...actor,
+      rank: "GENIN",
+      level,
+      experience: 0,
+      tutorialStep: TUTORIAL_STEPS_COUNT,
+      userQuests: [
+        {
+          questId,
+          quest: {
+            id: questId,
+            questType: "starter",
+            content: { objectives: [{ id: "c1", task }] },
+          },
+        },
+      ],
+      questData: [{ id: questId, goals: [] }],
+    } as never;
+    userRef.current = actor;
+    const screen = () => (
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <TravelNavigationHarness>
+          <TravelScreen immersive />
+          {actor.tutorialOn && (
+            <StorySpotlight
+              {...getStoryGuides(actor, getStoryDockItem(actor), "/travel", {
+                isWorldCentric: true,
+              })}
+              isHidden={false}
+            />
+          )}
+        </TravelNavigationHarness>
+      </LayoutContextProvider>
+    );
+    const view = render(screen());
+    fireEvent.click(view.getByRole("button", { name: "Show global map" }));
+    expect(view.getByRole("button", { name: "Sector" })).toBeTruthy();
+    actor.tutorialOn = true;
+    view.rerender(screen());
+    expect(view.getByRole("link", { name: "Village" }).id).toBe("tutorial-village");
+    fireEvent.click(view.getByRole("button", { name: "Show sector map" }));
+    expect(view.getByRole("button", { name: "Show global map" })).toBeTruthy();
+  },
+);
+
+it.each(["ALLY", "ENEMY", "NEUTRAL"] as const)(
+  "keeps the globe shortcut in a visited %s village and restores the home gate",
+  (status) => {
+    actor.sector = 1539;
+    if (actor.village && status !== "NEUTRAL") {
+      actor.village.relationshipB = [
+        {
+          id: "pact",
+          villageIdA: "destination",
+          villageIdB: actor.village.id,
+          status,
+          createdAt: null,
+          updatedAt: null,
+        },
+      ];
+    }
+    const screen = () => (
+      <TravelNavigationHarness>
+        <TravelScreen immersive />
+      </TravelNavigationHarness>
+    );
+    const view = render(screen());
+    const globe = view.getByRole("link", { name: /Open global map/ });
+    expect(globe.getAttribute("href")).toBe("/travel?view=global");
+    expect(globe.getAttribute("data-relation")).toBe(status);
+    expect(globe.textContent?.toUpperCase()).toBe(status);
+    actor.sector = 1538;
+    view.rerender(screen());
+    expect(view.getByRole("link", { name: "Village" })).toBeTruthy();
+  },
+);
+
+it("returns from the globe with the center shortcut and restores Village without moving", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+    </TravelNavigationHarness>,
+  );
+  const globe = view.getByRole("button", { name: "Show global map" });
+  fireEvent.click(globe);
+  expect(view.queryByRole("link", { name: "Village" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Sector" }));
+  expect(view.getByRole("link", { name: "Village" }).id).toBe("tutorial-village");
+  fireEvent.click(globe);
+  fireEvent.keyDown(document.body, { key: "v" });
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+  expect(mutation.mutate).not.toHaveBeenCalled();
+});
+
+it("opens the sector to resume a route and allows the globe while walking", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+    </TravelNavigationHarness>,
+  );
+  const store = getDefaultStore();
+  const globe = view.getByRole("button", { name: "Show global map" });
+  fireEvent.click(globe);
+  act(() => store.set(missionEncounterAtom, "resume"));
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+  act(() => store.set(missionEncounterAtom, "walking"));
+  fireEvent.click(globe);
+  expect(view.getByRole("button", { name: "Show sector map" })).toBe(globe);
+  expect(store.get(missionEncounterAtom)).toBe("walking");
+  act(() => store.set(missionEncounterAtom, "interact"));
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+});
+
+it("reveals a resident walk once and returns to the sector for the conversation", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+    </TravelNavigationHarness>,
+  );
+  const store = getDefaultStore();
+  const globe = view.getByRole("button", { name: "Show global map" });
+  const visit = { post: "hall", selection: { questId: "quest", attempt: "ending" } };
+  const walk = { ...visit, walking: true } as const;
+  fireEvent.click(globe);
+  act(() => store.set(missionEncounterAtom, walk));
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+  fireEvent.click(globe);
+  expect(view.getByRole("button", { name: "Show sector map" })).toBe(globe);
+  expect(store.get(missionEncounterAtom)).toBe(walk);
+  act(() => store.set(missionEncounterAtom, visit));
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+});
+
+it("reveals each local field walk once when the logbook closes", () => {
+  const screen = (isInteractive: boolean) => (
+    <TravelNavigationHarness>
+      <TravelScreen immersive isInteractive={isInteractive} />
+    </TravelNavigationHarness>
+  );
+  const view = render(screen(true));
+  const store = getDefaultStore();
+  const globe = view.getByRole("button", { name: "Show global map" });
+  fireEvent.click(globe);
+  act(() => store.set(selectMissionAtom, "quest", null, "guard"));
+  expect(view.getByRole("button", { name: "Show sector map" })).toBe(globe);
+  for (let request = 0; request < 2; request++) {
+    view.rerender(screen(false));
+    act(() => store.set(selectMissionAtom, "quest", "fieldWalk", "guard"));
+    view.rerender(screen(true));
+    expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+    expect(store.get(missionEncounterAtom)).toBeNull();
+    fireEvent.click(globe);
+    expect(view.getByRole("button", { name: "Show sector map" })).toBe(globe);
+  }
+});
+
 it("keeps the global view during an active journey", () => {
   actor.status = "TRAVEL";
   actor.travelFinishAt = new Date(Date.now() + 60_000);
@@ -284,6 +592,7 @@ it("keeps the global view during an active journey", () => {
       <TravelScreen immersive />
     </TravelNavigationHarness>,
   );
+  expect(view.queryByRole("button", { name: "Sector" })).toBeNull();
   expect(
     view.getByRole("button", { name: "Show sector map" }).hasAttribute("disabled"),
   ).toBe(true);
@@ -331,9 +640,6 @@ for (const procedure of ["activateStealth", "useSensory"] as const)
   it.each([true, false])(
     `projects confirmed recovery for ${procedure} without action data (success=%p)`,
     async (success) => {
-      const cache = new QueryClient({
-        defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-      });
       const key = ["profile", "actor"];
       actor.status = "ASLEEP";
       const initial = {
@@ -409,7 +715,6 @@ for (const procedure of ["activateStealth", "useSensory"] as const)
         expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
       } finally {
         unsubscribe();
-        cache.clear();
       }
     },
   );
@@ -426,7 +731,6 @@ for (const outcome of ["transport error", "success", "rejected"] as const)
   ] as const)(
     `reconciles global journey ${outcome} from %s without leaving successful admission on a stale profile`,
     async (initialStatus) => {
-      const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const key = ["profile", "actor"];
       actor.status = initialStatus === "HOSPITALIZED" ? "HOSPITALIZED" : "ASLEEP";
       actor.travelFinishAt = null;
@@ -615,7 +919,6 @@ for (const outcome of ["transport error", "success", "rejected"] as const)
         expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
       } finally {
         unsubscribe();
-        cache.clear();
       }
     },
   );
@@ -681,6 +984,11 @@ it.each([
 
 it.each([
   ["a pasted link", "sector=1539&confirmed=1", null],
+  [
+    "a reader outside the confirmed route",
+    "sector=1539&longitude=5&latitude=2&reader=chart",
+    "/travel?sector=1539&longitude=5&latitude=2",
+  ],
   ["another place's confirmation", "sector=1539", "/travel?sector=1540"],
   ["the control that named it", "sector=1539", "/travel?sector=1539"],
 ] as const)(
@@ -703,6 +1011,28 @@ it.each([
   },
 );
 
+it.each([
+  [10, ""],
+  [11, ""],
+  [10, "&reader=chart"],
+  [11, "&reader=chart"],
+] as const)(
+  "asks for travel only when the visit requires a move (x=%i%s)",
+  async (x, reader) => {
+    vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+      new URLSearchParams(`sector=1538&longitude=${x}&latitude=10${reader}`) as never,
+    );
+    const view = render(
+      <TravelNavigationHarness>
+        <TravelScreen immersive />
+      </TravelNavigationHarness>,
+    );
+    await act(async () => {});
+    expect(!!view.queryByRole("dialog", { name: "Auto Travel" })).toBe(x !== 10);
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  },
+);
+
 it("pauses war discovery in the bottom bar while a building is open", () => {
   const screen = (isInteractive: boolean) => (
     <TravelNavigationHarness>
@@ -712,6 +1042,7 @@ it("pauses war discovery in the bottom bar while a building is open", () => {
   const view = render(screen(true));
   fireEvent.click(view.getByRole("button", { name: "Map controls" }));
   expect(view.getByRole("button", { name: "Quick Travel" })).toBeTruthy();
+  expect(view.getByRole("button", { name: /^Compass:/ })).toBeTruthy();
   expect(view.queryByRole("button", { name: "Expand world" })).toBeNull();
   expect(view.getByText("War")).toBeTruthy();
   view.rerender(screen(false));
@@ -758,7 +1089,7 @@ it.each([false, true])(
       expect(box?.nextElementSibling === null).toBe(true);
     } else {
       expect(view.queryByRole("button", { name: "Map controls" })).toBeNull();
-      expect(view.getByRole("button", { name: "Expand world" })).toBeTruthy();
+      expect(view.queryByRole("button", { name: "Expand world" })).toBeNull();
       loadouts = box?.nextElementSibling;
     }
     expect(
@@ -786,14 +1117,19 @@ it.each([false, true])(
 
 /** Render the same retained footer slots supplied by the sector frame. */
 function TravelNavigationHarness({ children }: { children: ReactNode }) {
-  const [controls, setControls] = useState<HTMLDivElement | null>(null);
-  const [view, setView] = useState<HTMLDivElement | null>(null);
-  const value = useMemo(() => ({ controls, view }), [controls, view]);
+  const value = useTravelNavigation(true, actor);
   return (
     <TravelNavigationContext value={value}>
       <div>{children}</div>
-      <div ref={setControls} />
-      <div ref={setView} />
+      <WorldShortcutsProvider config={DEFAULT_MOBILE_NAV_CONFIG} userId={actor.userId}>
+        <SectorDock
+          userData={actor}
+          location={{ id: "tutorial-village", name: "Horizon", href: "/village" }}
+          onRightSideBarOpenChange={vi.fn()}
+          leftSideBarOpen={false}
+          rightSideBarOpen={false}
+        />
+      </WorldShortcutsProvider>
     </TravelNavigationContext>
   );
 }

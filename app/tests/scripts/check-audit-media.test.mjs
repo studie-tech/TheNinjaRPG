@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isSceneCharacterPath } from "@/libs/contentReview/paths";
 
 const check = async (media) => {
   const dir = await mkdtemp(path.join(tmpdir(), "audit-media-"));
@@ -29,7 +28,7 @@ const check = async (media) => {
   }
 };
 
-test("automatic audits allow catalog and search sounds and inspected scene art", async () => {
+test("automatic audits allow catalog and search sounds and image generation", async () => {
   const result = await check([
     {
       kind: "SFX",
@@ -43,13 +42,6 @@ test("automatic audits allow catalog and search sounds and inspected scene art",
       path: "effects.1.appearSfx",
       catalogIds: [],
       search: "gentle cast",
-      generate: null,
-    },
-    {
-      kind: "IMAGE",
-      path: "content.sceneCharacters.0",
-      catalogIds: ["elder"],
-      search: null,
       generate: null,
     },
     {
@@ -72,37 +64,4 @@ test("automatic audits refuse generated sound before submission", async () => {
     result.stderr,
     /sound generation requires an explicit interactive request/,
   );
-});
-
-for (const mediaPath of [
-  "content.sceneCharacters.0",
-  "content.objectives.2.sceneCharacters.1",
-]) {
-  test(`automatic audits defer generation at ${mediaPath} to interactive inspection`, async () => {
-    const result = await check([
-      { kind: "IMAGE", path: mediaPath, generate: "A village elder" },
-    ]);
-    assert.notEqual(result.status, 0);
-    assert.match(
-      result.stderr,
-      /generated scene characters require interactive visual inspection/,
-    );
-  });
-}
-
-test("defers generation exactly at the paths the review desk treats as scene characters", {
-  timeout: 30_000,
-}, async () => {
-  const paths = [
-    "content.objectives.2.sceneCharacters.1",
-    "content.sceneCharacters.0.image",
-    "content.objectives.sceneCharacters.0",
-    "image",
-  ];
-  for (const mediaPath of paths) {
-    const result = await check([
-      { kind: "IMAGE", path: mediaPath, generate: "A village elder" },
-    ]);
-    assert.equal(result.status !== 0, isSceneCharacterPath(mediaPath), mediaPath);
-  }
 });

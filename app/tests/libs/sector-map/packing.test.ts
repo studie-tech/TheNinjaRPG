@@ -140,12 +140,6 @@ const publishedStyleMap = (): NormalizedSectorMap => {
       sector: 724,
       name: "Published Style Sector",
       anchors,
-      metadata: {
-        importedAt: "2026-07-22T08:19:01.346Z",
-        source: "tiled",
-        sourceHash: "54f994588986807c",
-        tiledVersion: "1.10",
-      },
       objects: [
         ...anchors.map(({ key, x, y }) => ({
           type: "anchor" as const,

@@ -460,3 +460,18 @@ it("long press opens the menu without selecting", () => {
   );
   expect(onSelect).not.toHaveBeenCalled();
 });
+
+it("offers Sell on a valuable stack of hunted pelts outside the shop", () => {
+  const material = userItem({
+    id: "Rust Ferret Pelt",
+    itemType: "MATERIAL",
+    quantity: 20,
+    cost: 1,
+  });
+  material.item.canBeHunted = true;
+  material.item.inShop = false;
+  renderMenu(material);
+  openMenu(material.item.name);
+  expect(menuItems()).toContain("Sell…");
+  expect(menuItems()).not.toContain("Drop…");
+});

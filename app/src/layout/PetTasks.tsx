@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { usePetTaskCacheUpdate } from "@/hooks/usePetTaskCacheUpdate";
 import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import Link from "@/layout/Link";
@@ -17,22 +18,28 @@ import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
 import { actionPrerequisiteUser } from "@/libs/actionReadiness";
+import { getRewardArray } from "@/libs/objectives";
 import {
   isPetTaskContract,
   PET_TASK_IN_PROGRESS_MESSAGE,
   petTaskDispatchBlockMessage,
   petTaskRequirementsText,
 } from "@/libs/pets/tasks";
+import { isQuestRankAllowed } from "@/libs/quest/missionHall";
 import { formatQuestEntryCost } from "@/libs/questRun";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
 import { formatSecondsToTimeDisplay } from "@/utils/time";
 import { useRequiredUserDataSelector, useRequiredUserInfo } from "@/utils/UserContext";
+import type { VillagePost } from "@/validators/encounter";
+import type { PetTask } from "@/validators/petTasks";
+import type { QuestRewardType } from "@/validators/rewardPackages";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
 /** Compact task management for the selected companion; the accepted task stays visible after job changes. */
-export const PetTasks = ({ petId }: { petId: string }) => {
+export const PetTasks = ({ petId, visit }: { petId: string; visit?: PetTask }) => {
   const { data: user, timeDiff } = useRequiredUserDataSelector((u) => ({
     occupation: u.occupation,
+    fieldAttempts: u.questData?.filter((q) => q.fieldWork).map((q) => q.id),
     level: u.level,
     rank: u.rank,
   }));
@@ -41,20 +48,25 @@ export const PetTasks = ({ petId }: { petId: string }) => {
   const task = api.quests.getPetTask.useQuery({ petId }, { enabled: !!user });
   const occupation = user?.occupation;
   const contracts = api.quests.specificQuests.useQuery(
-    {
-      level: user?.level ?? 0,
-      questType: occupation === "GATHERING" ? "gathering" : "hunting",
-    },
+    companionContracts(
+      user?.level ?? 0,
+      occupation === "GATHERING" ? "gathering" : "hunting",
+    ),
     {
       enabled:
-        !task.data?.task && (occupation === "HUNTER" || occupation === "GATHERING"),
+        !visit &&
+        !task.data?.task &&
+        (occupation === "HUNTER" || occupation === "GATHERING"),
     },
   );
   const start = api.quests.startPetTask.useMutation(feedback.handlers);
   const collect = api.quests.collectPetTask.useMutation(feedback.handlers);
   const cancel = api.quests.cancelPetTask.useMutation(feedback.handlers);
   const pending = start.isPending || collect.isPending || cancel.isPending;
-  const available = contracts.data?.filter(isPetTaskContract) ?? [];
+  const available =
+    contracts.data
+      ?.filter(isPetTaskContract)
+      .filter((entry) => !user?.fieldAttempts?.includes(entry.id)) ?? [];
   const selected = available.find((entry) => entry.id === questId) ?? available[0];
   const current = task.data?.task;
   const professionLabel = occupation === "GATHERING" ? "gathering" : "hunting";
@@ -68,6 +80,19 @@ export const PetTasks = ({ petId }: { petId: string }) => {
         retryVariant="link"
         onRetry={() => void task.refetch()}
       />
+    );
+
+  if (
+    visit &&
+    (current?.questId !== visit.questId ||
+      current.petId !== visit.petId ||
+      current.questHistoryId !== visit.questHistoryId ||
+      current.startedAt !== visit.startedAt)
+  )
+    return (
+      <Link href="/profile?tab=pet" className="underline">
+        Check companion status
+      </Link>
     );
 
   return (
@@ -105,31 +130,39 @@ export const PetTasks = ({ petId }: { petId: string }) => {
             >
               {collect.isPending ? "Collecting..." : "Collect results"}
             </Button>
-            <Confirm
-              title="Return your companion without rewards?"
-              disabled={pending}
-              tone="destructive"
-              proceed_label="Return without rewards"
-              proceed_loading_label="Returning"
-              isLoading={cancel.isPending}
-              button={
-                <Button variant="outline" disabled={pending}>
-                  Return without rewards
-                </Button>
-              }
-              onAccept={() => cancel.mutate(current)}
-            >
-              This ends the task without rewards. Entry items already consumed when
-              accepting the contract are not refunded.
-            </Confirm>
+            {!visit && (
+              <Confirm
+                title="Return your companion without rewards?"
+                disabled={pending}
+                tone="destructive"
+                proceed_label="Return without rewards"
+                proceed_loading_label="Returning"
+                isLoading={cancel.isPending}
+                button={
+                  <Button variant="outline" disabled={pending}>
+                    Return without rewards
+                  </Button>
+                }
+                onAccept={() => cancel.mutate(current)}
+              >
+                This ends the task without rewards. Entry items already consumed when
+                accepting the contract are not refunded.
+              </Confirm>
+            )}
+            {visit &&
+              task.data?.blockMessage &&
+              task.data.blockMessage !== PET_TASK_IN_PROGRESS_MESSAGE && (
+                <Link href="/profile?tab=pet" className="underline">
+                  Manage companion task
+                </Link>
+              )}
           </div>
         </>
       ) : (
         <>
           <p className="text-muted-foreground text-sm">
-            Send one companion on an enabled profession contract. The final quest reward
-            and usual profession drops are paid on return; objectives and intermediate
-            rewards are not simulated.
+            Send one companion on a profession contract. Companions collect the quest’s
+            completion reward and skip individual objectives.
           </p>
           <p className="text-muted-foreground text-sm">
             {petTaskRequirementsText(user.rank)}
@@ -169,7 +202,7 @@ export const PetTasks = ({ petId }: { petId: string }) => {
                 </SelectContent>
               </Select>
               <Confirm
-                title={`Send your companion on ${selected.name}?`}
+                title={`Send your companion on ${selected.name.trim()}?`}
                 disabled={pending}
                 button={
                   <Button disabled={pending}>
@@ -180,6 +213,7 @@ export const PetTasks = ({ petId }: { petId: string }) => {
               >
                 <PetTaskTerms
                   minutes={selected.petTaskMinutes}
+                  reward={selected.content.reward}
                   entryRequirements={selected.entryRequirements}
                 />
               </Confirm>
@@ -191,16 +225,81 @@ export const PetTasks = ({ petId }: { petId: string }) => {
   );
 };
 
+/** A resident offers one existing contract. Personal attempts stay on their original path. */
+export function CompanionPostTask({
+  assignment,
+}: {
+  assignment: NonNullable<VillagePost["companion"]>;
+}) {
+  const { questType, questId } = assignment;
+  const { data: user } = useRequiredUserDataSelector((u) => ({
+    level: u.level,
+    rank: u.rank,
+    occupation: u.occupation,
+    task: u.petTask,
+    active: u.userQuests?.some(
+      (q) => q.questId === questId && !q.completed && !q.endAt,
+    ),
+  }));
+  const eligible =
+    user?.occupation === (questType === "hunting" ? "HUNTER" : "GATHERING");
+  const contracts = api.quests.specificQuests.useQuery(
+    companionContracts(user?.level ?? 0, questType),
+    { enabled: eligible && !user?.task && !user?.active },
+  );
+  if (!user) return null;
+  if (user.task?.questId === questId)
+    return <PetTasks petId={user.task.petId} visit={user.task} />;
+  if (user.active) return <p>Your personal assignment is in the Logbook.</p>;
+  if (!eligible)
+    return (
+      <p>
+        Come back as {questType === "hunting" ? "a hunter" : "a gatherer"} to send a
+        companion.
+      </p>
+    );
+  if (user.task)
+    return (
+      <Link href="/profile?tab=pet" className="underline">
+        Manage companion task
+      </Link>
+    );
+  if (contracts.isPending) return <Loader explanation="Checking the assignment" />;
+  if (contracts.error)
+    return (
+      <QueryError
+        message={contracts.error.message}
+        retryLabel="Retry"
+        retryVariant="link"
+        onRetry={() => void contracts.refetch()}
+      />
+    );
+  const quest = contracts.data.find((q) => q.id === questId);
+  if (!quest || !isPetTaskContract(quest) || !isQuestRankAllowed(quest, user))
+    return <p>This companion task is currently unavailable.</p>;
+  return (
+    <PetTaskDispatch
+      questId={quest.id}
+      questName={quest.name}
+      minutes={quest.petTaskMinutes}
+      reward={quest.content.reward}
+      entryRequirements={quest.entryRequirements}
+    />
+  );
+}
+
 /** Existing profession cards can dispatch an eligible owned companion without leaving the contract. */
 export const PetTaskDispatch = ({
   questId,
   questName,
   minutes,
+  reward,
   entryRequirements,
 }: {
   questId: string;
   questName: string;
   minutes: number;
+  reward: QuestRewardType;
   entryRequirements: EntryRequirement[];
 }) => {
   const { data: user } = useRequiredUserDataSelector((u) => ({
@@ -287,7 +386,7 @@ export const PetTaskDispatch = ({
             </SelectContent>
           </Select>
           <Confirm
-            title={`Send ${selected.name} on ${questName}?`}
+            title={`Send ${selected.name} on ${questName.trim()}?`}
             disabled={start.isPending}
             button={
               <Button variant="outline" disabled={start.isPending}>
@@ -296,7 +395,11 @@ export const PetTaskDispatch = ({
             }
             onAccept={() => start.mutate({ petId: selected.id, questId })}
           >
-            <PetTaskTerms minutes={minutes} entryRequirements={entryRequirements} />
+            <PetTaskTerms
+              minutes={minutes}
+              reward={reward}
+              entryRequirements={entryRequirements}
+            />
           </Confirm>
         </div>
       )}
@@ -307,16 +410,27 @@ export const PetTaskDispatch = ({
 /** Both entry points explain the same unattended reward contract and any normal entry charge. */
 const PetTaskTerms = ({
   minutes,
+  reward,
   entryRequirements,
 }: {
   minutes: number;
+  reward: QuestRewardType;
   entryRequirements: EntryRequirement[];
 }) => (
   <p>
     Your companion will be unavailable for {formatSecondsToTimeDisplay(minutes * 60)}{" "}
-    and until you collect its results or return it without rewards. It receives only the
-    final quest reward and usual profession drops. Objectives and intermediate rewards
-    are not simulated.
+    and until you collect its results or return it without rewards.{" "}
+    {getRewardArray(reward).length ? (
+      <>
+        It receives only the final quest reward and any associated profession drops.
+        Objectives and intermediate rewards are not simulated.
+      </>
+    ) : (
+      <strong>
+        Collecting this task counts as completing the quest but pays no quest rewards.
+        Play it yourself to earn any objective rewards.
+      </strong>
+    )}
     {entryRequirements.length > 0 && (
       <>
         {" "}
@@ -333,16 +447,7 @@ const usePetTaskFeedback = () => {
   const utils = api.useUtils();
   const openRewardChoice = useOpenRewardChoice();
   const [message, setMessage] = useState("");
-  const refresh = () =>
-    Promise.all([
-      utils.quests.getPetTask.invalidate(),
-      utils.quests.specificQuests.invalidate(),
-      utils.quests.getQuestHistory.invalidate(),
-      utils.quests.getPendingRewardChoices.invalidate(),
-      utils.pets.getPet.invalidate(),
-      utils.pets.getCollection.invalidate(),
-      utils.item.getUserItems.invalidate(),
-    ]);
+  const refresh = usePetTaskCacheUpdate();
   return {
     message,
     handlers: {
@@ -357,7 +462,7 @@ const usePetTaskFeedback = () => {
           showRewardToast(data.notifications ?? [], data.rewards, data.message);
         else showMutationToast(data, { hideSuccess: true });
         if (data.rewardChoicePending) void openRewardChoice();
-        await Promise.all([refresh(), updateUser(data, { revision })]);
+        await Promise.all([refresh(data), updateUser(data, { revision })]);
       },
       onError: async (error: { message: string }) => {
         setMessage(error.message);
@@ -366,5 +471,12 @@ const usePetTaskFeedback = () => {
     },
   };
 };
+
+/** Companion dispatch uses the contract terms without routing the player to a field site. */
+const companionContracts = (level: number, questType: "gathering" | "hunting") => ({
+  level,
+  questType,
+  ...(questType === "gathering" && { includeFieldDirections: false }),
+});
 
 type EntryRequirement = { name: string; quantity: number };

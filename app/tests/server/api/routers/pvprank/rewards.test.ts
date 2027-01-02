@@ -59,7 +59,7 @@ const cachedProfile = async () => {
   );
   const callback = source
     .slice(source.indexOf("api.pvpRank.claimSeasonRewards.useMutation("))
-    .match(/useMutation\((\{[\s\S]*?\n  \})\);/)?.[1];
+    .match(/useMutation\((\{[\s\S]*?\n {2}\})\);/)?.[1];
   if (!callback) throw new Error("Season reward callbacks were not found");
   const options = new Function(
     "utils",
@@ -309,8 +309,6 @@ describeWithDatabase("ranked season reward loyalty", () => {
         SimpleObjective.parse({ id: "arena", task: "arena_kills", value: 100 }),
       ],
       reward: ObjectiveReward.parse({}),
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     await insertQuests([
       {

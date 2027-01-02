@@ -27,6 +27,8 @@ import * as SystemIntroBanner from "@/layout/SystemIntroBanner";
 import * as userContext from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
+import { trackerQuest, trackerUser } from "../setup/quest";
+import { mockUserContextValue } from "../setup/userContext";
 
 const save = vi.fn();
 const retry = vi.fn();
@@ -77,6 +79,7 @@ beforeEach(() => {
     updateCache: vi.fn(async () => {}),
   } as never);
   Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({}),
     occupation: {
       respondToServiceRequest: {
         useMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -876,6 +879,62 @@ it.each(["repaired", "equipped", "stored", "auctioned", "crafting"])(
     expect(screen.queryByText(/Service fee:/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Repair now" }));
     expect(save).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  { active: true, success: true, applied: true, reads: 1 },
+  { active: false, success: true, applied: true, reads: 0 },
+  { active: true, success: false, applied: false, reads: 0 },
+  { active: true, success: true, applied: false, reads: 0 },
+])(
+  "refreshes only an open job step after a confirmed choice %j",
+  async ({ active, success, applied, reads }) => {
+    const updateUser = vi.fn(async () => applied);
+    const refreshUser = vi.fn(async () => true);
+    mockUserContextValue({
+      data: { occupation: null, role: "USER" },
+      updateUser,
+      refreshUser,
+    } as never);
+    vi.spyOn(nextNavigation, "useSearchParams").mockReturnValue(
+      new URLSearchParams() as never,
+    );
+    const chapter = trackerQuest(
+      "job",
+      [{ id: "trade", task: "choose_occupation", value: 1 }],
+      "starter",
+      { consecutiveObjectives: true },
+    );
+    const profile = trackerUser(active ? [chapter] : [], [{ id: "job", goals: [] }], {
+      occupation: "GATHERING",
+      craftingExperience: 500,
+    });
+    const getProfile = vi.fn(() => ({ userData: profile }));
+    Object.assign(client.api, {
+      useUtils: () => ({ profile: { getUser: { getData: getProfile } } }),
+    });
+    let confirm!: (
+      data: { success: boolean },
+      input: { occupation: string },
+      revision: number,
+    ) => Promise<void>;
+    Object.assign(client.api.occupation, {
+      selectOccupation: {
+        useMutation: ({ onSuccess }: { onSuccess: typeof confirm }) => {
+          confirm = onSuccess;
+          return { mutate: vi.fn(), isPending: false };
+        },
+      },
+    });
+    vi.spyOn(contentBox, "default").mockImplementation(({ children }) => (
+      <section>{children}</section>
+    ));
+    render(<Occupations />);
+    await act(async () => confirm({ success }, { occupation: "GATHERING" }, 56));
+    expect(updateUser).toHaveBeenCalledWith({ success }, { revision: 56 });
+    expect(refreshUser).toHaveBeenCalledTimes(reads);
+    expect(getProfile).toHaveBeenCalledTimes(success && applied ? 1 : 0);
   },
 );
 

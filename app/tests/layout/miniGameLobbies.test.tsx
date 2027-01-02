@@ -6,6 +6,7 @@ import { SilentBladeLobby } from "@/layout/SilentBladeLobby";
 import { TowerDefenseLanding } from "@/layout/TowerDefenseLanding";
 import { TowerDefenseLobby } from "@/layout/TowerDefenseLobby";
 import { CS_EMPTY_PROGRESS } from "@/libs/chakraStorm/progress";
+import { dailyDutyReward } from "@/libs/dailyDutyExperience";
 import { SB_EMPTY_PROGRESS } from "@/libs/silentBlade/progress";
 
 afterEach(cleanup);
@@ -63,7 +64,7 @@ it("places a signed-in scout's duty before the scouting action", () => {
       progress={CS_EMPTY_PROGRESS}
       stage="horizon"
       isGuest={false}
-      daily={{ reward, done: false, hasVillage: true }}
+      daily={{ reward: dailyDutyReward("GENIN", 16), done: false, hasVillage: true }}
       onStage={() => {}}
       onStart={() => {}}
       onTrain={() => {}}
@@ -74,6 +75,7 @@ it("places a signed-in scout's duty before the scouting action", () => {
     screen.getByRole("region", { name: "Start scouting" }),
   );
   expect(screen.getByText("200 village tokens")).toBeTruthy();
+  expect(screen.getByText("800 XP")).toBeTruthy();
 });
 
 it("keeps the defense duty before the start action and uses the shared rewards", () => {
@@ -106,19 +108,20 @@ it("keeps the defense duty before the start action and uses the shared rewards",
   expect(screen.getByText("200 village tokens")).toBeTruthy();
 });
 
-it("omits village tokens when the player has no village", () => {
+it("omits village tokens without a village and XP for higher ranks", () => {
   render(
     <MiniGameDailyDuty
       id="daily"
       title="Daily duty"
       description="Complete a run today."
       done={false}
-      reward={reward}
+      reward={dailyDutyReward("CHUNIN", 11)}
       hasVillage={false}
     />,
   );
   expect(screen.getByText("2,750 ryo")).toBeTruthy();
   expect(screen.queryByText(/village tokens/)).toBeNull();
+  expect(screen.queryByText(/XP/)).toBeNull();
 });
 
 it("shows completion feedback without presenting the reward as still available", () => {

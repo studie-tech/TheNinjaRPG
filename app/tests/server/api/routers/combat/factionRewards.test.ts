@@ -266,8 +266,6 @@ describeWithDatabase("combat team faction rewards", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

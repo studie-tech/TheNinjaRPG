@@ -9,8 +9,10 @@ import {
   within,
 } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import * as navigation from "next/navigation";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
+import * as nativeEntry from "@/components/native/NativeSettingsEntry";
 import { IMG_BASIC_ATTACK, IMG_BASIC_CLEANSE } from "@/drizzle/constants";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import * as mediaQuery from "@/hooks/useMediaQuery";
@@ -52,8 +54,9 @@ const socketHandlers = new Map<
 >();
 
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true });
   window.location.hash = "";
+  window.localStorage.removeItem("combatLogDarkMode");
   socketHandlers.clear();
   queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
@@ -732,7 +735,7 @@ it("restores page scrolling when a private spar refuses a full-screen viewer", a
     readReplay: () => pendingReplay.promise,
     readHistory: () => pendingHistory.promise,
   });
-  fireEvent.click(view.getByRole("button", { name: "Full screen" }));
+  fireEvent.click(view.getByRole("button", { name: "Full window" }));
   expect(document.body.style.overflow).toBe("hidden");
   await act(async () => {
     pendingReplay.reject(new Error(PRIVATE_SPAR_MESSAGE));
@@ -1397,7 +1400,7 @@ it("labels the presented action and waits for the final presentation before anno
   expect(view.getByText("50 / 100 HP")).toBeTruthy();
 });
 
-it("keeps the replay frame mounted through full screen, tabs and Escape", async () => {
+it("keeps the replay frame mounted through full window, tabs and Escape", async () => {
   vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
   const { view } = setup({ readReplay: () => ({ entries: makeRecording(true) }) });
   await waitFor(() =>
@@ -1407,34 +1410,28 @@ it("keeps the replay frame mounted through full screen, tabs and Escape", async 
   const field = view.container.querySelector("canvas");
   expect(field).toBeTruthy();
   const position = selectedAction(view);
-  fireEvent.click(view.getByRole("button", { name: "Full screen" }));
+  fireEvent.click(view.getByRole("button", { name: "Full window" }));
   expect(document.body.style.overflow).toBe("hidden");
   expect(
-    view.getByRole("button", { name: "Exit full screen" }).getAttribute("aria-pressed"),
+    view.getByRole("button", { name: "Exit full window" }).getAttribute("aria-pressed"),
   ).toBe("true");
-  const detailViews = within(view.getByRole("navigation", { name: "Replay details" }));
-  expect(detailViews.queryByRole("button", { name: "Action log" })).toBeNull();
-  fireEvent.click(detailViews.getByRole("tab", { name: "Next round" }));
-  expect(view.queryByRole("tabpanel", { name: "Fighters" })).toBeNull();
+  expect(view.container.querySelector("[data-fullscreen-stage]")).toBeTruthy();
   expect(view.container.querySelector("canvas")).toBe(field);
-  expect(view.getByRole("region", { name: "Next round effects" })).toBeTruthy();
-  fireEvent.click(detailViews.getByRole("tab", { name: "Fighters" }));
-  expect(view.getByRole("tabpanel", { name: "Fighters" })).toBeTruthy();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Log" }));
   fireEvent.mouseDown(view.getByRole("tab", { name: "Replay" }));
   expect(view.container.querySelector("canvas")).toBe(field);
   expect(selectedAction(view)).toBe(position);
   fireEvent.keyDown(window, { key: "Escape" });
-  expect(view.getByRole("button", { name: "Full screen" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Full window" })).toBeTruthy();
   expect(document.body.style.overflow).toBe("");
   expect(view.container.querySelector("canvas")).toBe(field);
 });
 
-it("dismisses action details before leaving viewport full screen and closes them when reading Log", async () => {
+it("dismisses action details before leaving viewport full window and closes them when reading Log", async () => {
   vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
   const { view } = setup({ readReplay: () => ({ entries: makeRecording(true) }) });
   await view.findByRole("region", { name: "Action timeline" });
-  fireEvent.click(view.getByRole("button", { name: "Full screen" }));
+  fireEvent.click(view.getByRole("button", { name: "Full window" }));
   await act(async () => fireEvent.click(actionButton(view, 1)));
   await act(async () =>
     fireEvent.click(view.getByRole("button", { name: "Details for action 1" })),
@@ -1442,7 +1439,7 @@ it("dismisses action details before leaving viewport full screen and closes them
   expect(view.getByRole("dialog", { name: "Action 1 details" })).toBeTruthy();
   await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
   expect(view.queryByRole("dialog", { name: "Action 1 details" })).toBeNull();
-  expect(view.getByRole("button", { name: "Exit full screen" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Exit full window" })).toBeTruthy();
   await act(async () =>
     fireEvent.click(view.getByRole("button", { name: "Details for action 1" })),
   );
@@ -1453,52 +1450,39 @@ it("dismisses action details before leaving viewport full screen and closes them
   expect(selectedAction(view)).toBe("1");
 });
 
-it("keeps combat settings inside browser full screen and follows a system exit", async () => {
-  let fullscreenElement: Element | null = null;
-  restoreFullscreen.push(swapProperty(document, "fullscreenElement", null));
-  Object.defineProperty(document, "fullscreenElement", {
-    configurable: true,
-    get: () => fullscreenElement,
-  });
-  const request = vi.fn(function (this: HTMLElement) {
-    fullscreenElement = this;
-    document.dispatchEvent(new Event("fullscreenchange"));
-    return Promise.resolve();
-  });
+it("keeps combat settings inside the expanded stage without changing browser mode", async () => {
+  vi.spyOn(navigation, "useRouter").mockReturnValue({ refresh: vi.fn() } as never);
+  vi.spyOn(nativeEntry, "NativeSettingsEntry").mockReturnValue(null as never);
+  const request = vi.fn();
   restoreFullscreen.push(
     swapProperty(HTMLElement.prototype, "requestFullscreen", request),
   );
   const { view } = setup();
   await act(async () =>
-    fireEvent.click(view.getByRole("button", { name: "Full screen" })),
+    fireEvent.click(view.getByRole("button", { name: "Full window" })),
   );
-  expect(request).toHaveBeenCalledWith({ navigationUI: "hide" });
+  expect(request).not.toHaveBeenCalled();
   fireEvent.click(view.getByRole("button", { name: "Open combat settings" }));
   const settings = await view.findByRole("dialog", { name: "Combat settings" });
-  expect(document.fullscreenElement?.contains(settings)).toBe(true);
+  expect(settings.closest("[data-fullscreen-stage]")).toBeTruthy();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Battle" }));
   expect(view.getByRole("switch", { name: "Grid numbers" })).toBeTruthy();
   expect(view.getByRole("combobox", { name: "Resource bars" })).toBeTruthy();
   expect(view.queryByRole("switch", { name: "Small action icons" })).toBeNull();
-  fireEvent.mouseDown(view.getByRole("tab", { name: "Layout" }));
-  expect(view.getByRole("switch", { name: "Light layout" })).toBeTruthy();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Game layout" }));
+  expect(view.getByRole("switch", { name: "Lighter layout" })).toBeTruthy();
   expect(view.queryByRole("switch", { name: "Use tabs" })).toBeNull();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Visual effects" }));
   expect(view.getByRole("tabpanel", { name: "Visual effects" })).toBeTruthy();
-  act(() => {
-    fullscreenElement = null;
-    document.dispatchEvent(new Event("fullscreenchange"));
-  });
-  expect(view.getByRole("button", { name: "Full screen" })).toBeTruthy();
+  await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+  expect(view.getByRole("button", { name: "Exit full window" })).toBeTruthy();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(view.getByRole("button", { name: "Full window" })).toBeTruthy();
   expect(document.body.style.overflow).toBe("");
 });
 
-it("centers the field between each side's fighters and their recipient-specific next-round effects on wide screens", async () => {
-  let wide = true;
-  vi.spyOn(mediaQuery, "useMediaQuery").mockImplementation(
-    (query) => wide && query.includes("1600px"),
-  );
-  vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
+it("expands public fighter cards with recipient-specific next-round effects", async () => {
+  const replay = vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
   const entries = makeDuelRecording(true);
   const start = entries[0]!.replay;
   if (start.kind !== "start") throw new Error("Missing recording start");
@@ -1527,15 +1511,23 @@ it("centers the field between each side's fighters and their recipient-specific 
       },
     ),
   ];
-  const { view, screen } = setup({ readReplay: () => ({ entries }) });
+  const { view } = setup({ readReplay: () => ({ entries }) });
   await view.findByRole("region", { name: "Action timeline" });
   selectAction(view, 1);
   const field = view.container.querySelector("canvas");
-  fireEvent.click(view.getByRole("button", { name: "Full screen" }));
-  expect(view.queryByRole("navigation", { name: "Replay details" })).toBeNull();
-  const blue = view.getByRole("region", { name: "Blue side details" });
-  const red = view.getByRole("region", { name: "Red side details" });
-  expect(within(blue).getByRole("region", { name: "hero status" })).toBeTruthy();
+  // A short landscape window stacks turn, audio, resources and playback controls.
+  restoreFullscreen.push(swapProperty(HTMLElement.prototype, "offsetHeight", 184));
+  fireEvent.click(view.getByRole("button", { name: "Full window" }));
+  const blue = view.getByRole("complementary", { name: "Blue side" });
+  const red = view.getByRole("complementary", { name: "Red side" });
+  expect(replay.mock.calls.at(-1)?.[0].dockInset).toBe(184);
+  for (const team of [blue, red]) {
+    const card = team.querySelector("details")!;
+    expect(card.open).toBe(false);
+    card.open = true;
+    fireEvent(card, new window.Event("toggle"));
+  }
+  await within(blue).findByRole("region", { name: "hero status" });
   expect(within(blue).queryByRole("region", { name: "Opponent status" })).toBeNull();
   expect(within(red).getByRole("region", { name: "Opponent status" })).toBeTruthy();
   const blueNext = within(
@@ -1548,27 +1540,11 @@ it("centers the field between each side's fighters and their recipient-specific 
   expect(blueNext.queryByText("Increase damage given")).toBeNull();
   expect(redNext.getByText("Increase damage given")).toBeTruthy();
   expect(redNext.queryByText("Increase damage taken")).toBeNull();
-  expect(
-    blue.compareDocumentPosition(field!) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(
-    field!.compareDocumentPosition(red) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
   expect(selectedAction(view)).toBe("1");
-  wide = false;
-  view.rerender(screen());
-  expect(view.getByRole("navigation", { name: "Replay details" })).toBeTruthy();
-  expect(view.queryByRole("region", { name: "Blue side details" })).toBeNull();
-  expect(view.container.querySelector("canvas")).toBe(field);
-  expect(selectedAction(view)).toBe("1");
-  wide = true;
-  view.rerender(screen());
-  expect(view.getByRole("region", { name: "Blue side details" })).toBeTruthy();
-  expect(view.container.querySelector("canvas")).toBe(field);
-  fireEvent.click(view.getByRole("button", { name: "Exit full screen" }));
+  fireEvent.click(view.getByRole("button", { name: "Exit full window" }));
   expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
   expect(view.getByRole("region", { name: "Next round effects" })).toBeTruthy();
-  expect(view.queryByRole("region", { name: "Blue side details" })).toBeNull();
+  expect(view.queryByRole("complementary", { name: "Blue side" })).toBeNull();
   expect(view.container.querySelector("canvas")).toBe(field);
 });
 

@@ -1609,3 +1609,50 @@ it("hides its actions behind one message while an action is saved", () => {
   expect(screen.getByText("Equipping")).toBeDefined();
   expect(screen.queryByRole("button", { name: /^(Equip|Sell)/ })).toBeNull();
 });
+
+it("quotes a gathered stack with a positive resale value even outside the shop", () => {
+  const ui = userItem({ itemType: "MATERIAL", quantity: 20, inShop: false });
+  ui.item.canBeGathered = true;
+  renderInspector({ userItem: ui });
+  expect(nativeButton(/^Sell/)?.textContent).toContain("Sell for 120");
+});
+
+it("checks the entry cost before spending the stack and submits the quoted revision", () => {
+  stopClocks();
+  const revision = "c".repeat(64);
+  const refetch = vi.fn();
+  const { consume } = itemActions.useItemActions({} as never);
+  Object.assign(client.api, {
+    quests: {
+      specialEntry: {
+        useQuery: () => ({
+          data: { name: "Ridge", revision, extra: [{ name: "Pass", quantity: 2 }] },
+          refetch,
+        }),
+      },
+    },
+  });
+  renderInspector({
+    userItem: withItem({
+      itemType: "CONSUMABLE",
+      slot: "ITEM",
+      effects: [{ type: "noncombatquest", questId: "ridge" }],
+    }),
+  });
+  const button = nativeButton("Check entry cost")!;
+  expect(button).toBe(cardAction("consume")!);
+  fireEvent.click(button);
+  expect(refetch).not.toHaveBeenCalled();
+  waitOutSecondPress();
+  fireEvent.click(button);
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("2× Pass")).toBeDefined();
+  const start = nativeButton("Spend and start")!;
+  fireEvent.click(start);
+  expect(consume).not.toHaveBeenCalled();
+  waitOutSecondPress();
+  fireEvent.click(start);
+  expect(consume).toHaveBeenCalledWith(
+    expect.objectContaining({ userItemId: "ui-1", expectedQuestRevision: revision }),
+  );
+});

@@ -39,10 +39,10 @@ import BanInfo from "@/layout/BanInfo";
 import ContentBox from "@/layout/ContentBox";
 import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import GraphBankLedger from "@/layout/GraphBankLedger";
-import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
+import { PageBanner } from "@/layout/PageBanner";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import UserSearchSelect from "@/layout/UserSearchSelect";
@@ -225,20 +225,15 @@ export function BankScreen() {
     <>
       <ContentBox
         title="Bank"
+        contentClassName="@container"
         subtitle={`Save money & earn ${interest}% interest / day`}
         {...navigation}
         padding={false}
       >
         <SystemIntroBanner system="bank" className="m-3" />
-        <Image
-          alt="welcome"
-          src={IMG_BUILDING_BANK}
-          width={512}
-          height={195}
-          className="w-full"
-          priority={true}
-        />
-        <div className="my-4 grid grid-cols-2 text-center">
+        <PageBanner src={IMG_BUILDING_BANK} alt="welcome" />
+        {/* Two columns need 18rem each for the amount field and labelled button. */}
+        <div className="my-4 grid gap-y-4 text-center @xl:grid-cols-2">
           <div className="flex flex-col items-center">
             <Coins className="h-20 w-20" />
             <p className="text-lg">{money.toLocaleString()} ryo</p>

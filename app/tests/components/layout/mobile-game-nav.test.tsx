@@ -93,99 +93,14 @@ describe("mobile game navigation", () => {
       ]);
     },
   );
-  it("keeps the sector menu opposite Sleep on phones", () => {
-    vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
-      toggleSleep: vi.fn(),
-      isTogglingSleep: false,
-    });
-    const view = render(
-      <MobileGameNav
-        {...props}
-        status="AWAKE"
-        mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG}
-        travelControls={{
-          menuAtEnd: true,
-          menu: <button type="button" aria-label="Map controls" />,
-          view: <button type="button" aria-label="Show global map" />,
-        }}
-      />,
-    );
-    expect(
-      Array.from(view.container.querySelectorAll("a, button"), (control) =>
-        control.getAttribute("aria-label"),
-      ),
-    ).toEqual([
-      "Awake · Go to sleep",
-      "Profile",
-      "Activity",
-      "Show global map",
-      "Village",
-      "Inbox",
-      "Tavern",
-      "Settings",
-      "Map controls",
-    ]);
-  });
-  it.each([false, true, undefined])(
-    "keeps sector controls in order with the compass centered (native=%s)",
-    (native) => {
-      vi.spyOn(nativeShell, "useNativeShell").mockReturnValue(native);
-      const view = render(
-        <MobileGameNav
-          {...props}
-          mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG}
-          travelControls={{
-            menu: <button type="button" aria-label="Map controls" />,
-            view: <button type="button" aria-label="Show global map" />,
-          }}
-        />,
-      );
-      const names = Array.from(
-        view.container.querySelectorAll("a, button"),
-        (control) => control.getAttribute("aria-label"),
-      );
-      expect(names).toEqual([
-        "Map controls",
-        "Profile",
-        "Activity",
-        "Show global map",
-        "Village",
-        "Inbox",
-        "Tavern",
-        "Settings",
-        "Items",
-      ]);
-    },
-  );
-
-  it("publishes the raised center's inset without counting the open travel popup", () => {
+  it("publishes the raised center's inset", () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      const inset =
-        this.getAttribute("aria-label") === "Village"
-          ? 80
-          : this.textContent === "Quick Travel"
-            ? 500
-            : 60;
+      const inset = this.getAttribute("aria-label") === "Village" ? 80 : 60;
       return new window.DOMRect(0, window.innerHeight - inset, 320, 60);
     });
-    render(
-      <MobileGameNav
-        {...props}
-        travelControls={{
-          menu: (
-            <div>
-              <button type="button">Map controls</button>
-              <section>
-                <button type="button">Quick Travel</button>
-              </section>
-            </div>
-          ),
-          view: <button type="button">Show global map</button>,
-        }}
-      />,
-    );
+    render(<MobileGameNav {...props} />);
     expect(document.documentElement.style.getPropertyValue("--game-bottom-nav-h")).toBe(
       "80px",
     );
@@ -236,21 +151,6 @@ describe("mobile game navigation", () => {
     );
     expect(view.queryByRole("link", { name: "Village" })).toBeNull();
     expect(view.queryByRole("link", { name: /Cookie settings/ })).toBeNull();
-  });
-
-  it("keeps configured Travel reachable when a compass replaces the location link", () => {
-    const view = render(
-      <MobileGameNav
-        {...props}
-        location={undefined}
-        mobileNavConfig={{ ...shortcuts, left: ["travel"] }}
-        centerControl={<button type="button">Compass</button>}
-      />,
-    );
-    expect(view.getByRole("link", { name: "Travel" }).getAttribute("href")).toBe(
-      "/travel",
-    );
-    expect(view.getByRole("button", { name: "Compass" })).toBeTruthy();
   });
 });
 

@@ -6,6 +6,10 @@ import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import type * as StoryDock from "@/layout/StoryDock";
 import type { StoryDockItem } from "@/libs/storyGuidance";
 import { getStoryGuides } from "@/libs/storyObjectiveGuide";
+import {
+  TUTORIAL_LAYOUT_EVENT,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
+} from "@/libs/tutorial";
 import { getScrollBehavior } from "@/utils/dom";
 import {
   installBrowserGlobals,
@@ -40,6 +44,7 @@ const ringTarget = ({
   isHidden = false,
   box = new DOMRect(100, 100, 80, 40),
   parent = document.body,
+  target = document.createElement("div"),
   pathname = "/travel",
   item = null,
   user,
@@ -53,6 +58,7 @@ const ringTarget = ({
   isHidden?: boolean;
   box?: DOMRect;
   parent?: HTMLElement;
+  target?: HTMLElement;
   pathname?: string;
   item?: StoryDockItem | null;
   user?: Parameters<typeof getStoryGuides>[0];
@@ -60,12 +66,13 @@ const ringTarget = ({
   points?: "full" | "light";
   isInGameMenu?: boolean;
 } = {}) => {
-  const target = document.createElement("div");
   target.id = id;
   if (shape) target.setAttribute("data-spotlight-shape", shape);
   if (pin) target.setAttribute("data-spotlight-pin", pin);
-  target.getBoundingClientRect = () => box;
-  parent.append(target);
+  if (!target.isConnected) {
+    target.getBoundingClientRect = () => box;
+    parent.append(target);
+  }
   const guides = getStoryGuides(user, item, pathname);
   if (!item)
     guides.guidance = {
@@ -87,6 +94,40 @@ const ringTarget = ({
   };
 };
 
+/** Village is a page in a non-modal frame, with Activity over its lower rows. */
+const hostedTarget = (inDialog = false) => {
+  const view = render(
+    <>
+      <div role="dialog" className="sector-screen-frame">
+        <div className="sector-screen-dialog">
+          <div role={inDialog ? "dialog" : undefined}>
+            <div id="story-target" />
+          </div>
+        </div>
+      </div>
+      <aside data-activity-dock />
+    </>,
+  );
+  const page = view.container.querySelector<HTMLElement>(".sector-screen-dialog")!;
+  const dock = view.container.querySelector("aside")!;
+  const target = document.getElementById("story-target")!;
+  page.getBoundingClientRect = () => new DOMRect(6, 89, 378, 676);
+  dock.getBoundingClientRect = () => new DOMRect(12, 518, 366, 242);
+  target.getBoundingClientRect = () => new DOMRect(22, 464 - page.scrollTop, 114, 157);
+  const scroll = vi.fn((options?: ScrollToOptions | number) => {
+    if (typeof options === "object") page.scrollTop += options.top ?? 0;
+  });
+  page.scrollBy = scroll;
+  return { page, dock, target, scroll, showSpotlight: () => ringTarget({ target }) };
+};
+
+/** Let the spotlight follow one frame of the hosted page's layout. */
+const measure = () =>
+  act(async () => {
+    window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
+
 describe("story spotlight", () => {
   const layer = () => document.querySelector("[data-spotlight-keep]")?.parentElement;
 
@@ -104,6 +145,55 @@ describe("story spotlight", () => {
     document.body.append(actions);
     ringTarget({ targets: ["tutorial-first", "story-target", "tutorial-last"] });
     expect(revealed).toEqual(["tutorial-first"]);
+  });
+
+  it("brings a covered target above Activity once, then follows manual scrolling", async () => {
+    const { page, dock, target, scroll, showSpotlight } = hostedTarget();
+    const scrollWindow = vi.spyOn(window, "scrollBy");
+    // The opening frame scales in and lazy building rows grow above the target.
+    const settled = target.getBoundingClientRect;
+    target.getBoundingClientRect = () => new DOMRect(30, 382, 108, 149);
+    showSpotlight();
+    target.getBoundingClientRect = settled;
+    await measure();
+    await measure();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    const { top, bottom } = target.getBoundingClientRect();
+    expect(bottom + TUTORIAL_MAP_POINTER_CLEARANCE_PX).toBeLessThanOrEqual(
+      dock.getBoundingClientRect().top,
+    );
+    expect(top).toBeGreaterThanOrEqual(page.getBoundingClientRect().top);
+    const ring = document.querySelector<HTMLElement>("[data-spotlight-keep]")!;
+    const original = ring.style.transform;
+    page.scrollTop = 10;
+    page.dispatchEvent(new Event("scroll"));
+    await waitFor(() => expect(ring.style.transform).not.toBe(original));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scrollWindow).not.toHaveBeenCalled();
+  });
+
+  it("respects a player who scrolls while the page is settling", async () => {
+    const { page, scroll, showSpotlight } = hostedTarget();
+    showSpotlight();
+    page.scrollTop = 10;
+    await measure();
+    await measure();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("leaves a visible target beside Activity in place", async () => {
+    const { dock, scroll, showSpotlight } = hostedTarget();
+    dock.getBoundingClientRect = () => new DOMRect(480, 518, 420, 242);
+    showSpotlight();
+    await measure();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("does not scroll the page behind a dialog's target", async () => {
+    const { scroll, showSpotlight } = hostedTarget(true);
+    showSpotlight();
+    await measure();
+    expect(scroll).not.toHaveBeenCalled();
   });
 
   it("rings a map tile as its hex", async () => {
@@ -167,7 +257,7 @@ describe("story spotlight", () => {
     );
   });
 
-  it("rings Assign XP, then Level up's confirmation, for a level before the chapter", async () => {
+  it("rings Assign XP until a chapter's required experience has been spent", async () => {
     const chapter = BLACKSTEEL_CHAPTERS[0];
     ringTarget({
       item: { kind: "assignXp", chapter, experience: 17_500 },
@@ -179,15 +269,6 @@ describe("story spotlight", () => {
     cleanup();
     document.getElementById("tutorial-unassigned-stats")?.remove();
     expect(document.querySelector("[data-spotlight-keep]")).toBeNull();
-    // The confirmation stands in a dialog over the page.
-    ringTarget({
-      item: { kind: "levelUp", chapter, level: 6 },
-      id: "tutorial-level-up-modal-proceed",
-      isHidden: true,
-    });
-    await waitFor(() =>
-      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
-    );
   });
 
   it("leaves room above the dock for both rows of combat choices on a phone", () => {
@@ -209,6 +290,7 @@ describe("story spotlight", () => {
     page.className = "sector-screen-dialog";
     page.setAttribute("role", "dialog");
     page.scrollBy = vi.fn();
+    page.getBoundingClientRect = () => new DOMRect(0, 0, 390, 720);
     const dock = document.createElement("aside");
     dock.setAttribute("data-activity-dock", "");
     dock.getBoundingClientRect = () => new DOMRect(0, 500, 390, 220);
@@ -217,8 +299,12 @@ describe("story spotlight", () => {
     const restoreMedia = swapProperty(window, "matchMedia", () => ({ matches: true }));
     try {
       ringTarget({ parent: page, box });
+      await measure();
       expect(page.scrollBy).toHaveBeenCalledWith({
-        top: box.top - window.innerHeight * 0.2,
+        top:
+          box.bottom +
+          TUTORIAL_MAP_POINTER_CLEARANCE_PX -
+          dock.getBoundingClientRect().top,
         behavior: "auto",
       });
       await waitFor(() => expect(layer()?.className).toContain("z-[39]"));

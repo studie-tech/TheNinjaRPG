@@ -3,23 +3,31 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { getDefaultStore, useSetAtom } from "jotai";
-import { useEffect } from "react";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
+import { useContext, useEffect } from "react";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
+import * as navigation from "@/hooks/navigation";
 import { ROOMY_FIGHT_QUERY } from "@/hooks/useActivityDock";
 import * as storyGuidanceHook from "@/hooks/useStoryGuidance";
+import { WorldStageContext } from "@/hooks/useWorldStage";
 import { ActivityDock } from "@/layout/ActivityDock";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import * as logbook from "@/layout/Logbook";
+import { MinigameRun } from "@/layout/MinigameRun";
+import { ObjectiveTravelContext } from "@/layout/Objective";
 import { collapsedLessonWordsAtom } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { calcLevelRequirements } from "@/libs/profile";
+import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as storyGuidance from "@/libs/storyGuidance";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import * as layout from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import * as context from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { testRouter } from "../setup/router";
 
 // Another assistant suite replaces the steps with one synthetic step, and Bun keeps
 // module mocks across files. A query-suffixed import loads the real definitions again.
@@ -214,6 +222,142 @@ it("sits on the right in a tutorial fight on a small screen, beside the free end
   expect(
     view.queryByRole("button", { name: "Swap Chat and Activity sides" }),
   ).toBeNull();
+});
+
+it("gives a live letter the only reply and restores the open world dock on exit", () => {
+  user.tutorialOn = false;
+  vi.spyOn(layout, "useActiveLayout").mockReturnValue("sector");
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  const store = getDefaultStore();
+  try {
+    expect(view.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+    act(() =>
+      store.set(missionEncounterAtom, {
+        post: "academy.tutor",
+        selection: { questId: "letter", attempt: "1", letter: true },
+      }),
+    );
+    expect(view.queryByRole("complementary", { name: "Activity" })).toBeNull();
+  } finally {
+    act(() => store.set(missionEncounterAtom, null));
+  }
+  expect(view.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+});
+
+it.each(["default", "sector"] as const)(
+  "releases an inline letter only after leaving travel in %s",
+  (mode) => {
+    user.tutorialOn = false;
+    vi.spyOn(layout, "useActiveLayout").mockReturnValue(mode);
+    const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/academy");
+    const store = getDefaultStore();
+    const letter = {
+      post: "academy.tutor",
+      selection: { questId: "letter", attempt: "1", letter: true },
+    };
+    const view = render(<ActivityDock>Log</ActivityDock>);
+    try {
+      act(() => store.set(missionEncounterAtom, letter));
+      expect(store.get(missionEncounterAtom)).toBe(letter);
+      path.mockReturnValue("/travel");
+      view.rerender(<ActivityDock>Log</ActivityDock>);
+      expect(store.get(missionEncounterAtom)).toBe(letter);
+      path.mockReturnValue("/academy");
+      view.rerender(<ActivityDock>Log</ActivityDock>);
+      expect(store.get(missionEncounterAtom)).toBeNull();
+      expect(view.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+
+      // Back can also dismiss the tutor before the player selects the letter.
+      path.mockReturnValue("/travel");
+      view.rerender(<ActivityDock>Log</ActivityDock>);
+      act(() => store.set(missionEncounterAtom, { post: "academy.tutor" }));
+      path.mockReturnValue("/academy");
+      view.rerender(<ActivityDock>Log</ActivityDock>);
+      expect(store.get(missionEncounterAtom)).toBeNull();
+    } finally {
+      act(() => store.set(missionEncounterAtom, null));
+    }
+  },
+);
+
+it("restores management Activity after Escape without dismissing a newer visit or changing preferences", () => {
+  user.tutorialOn = false;
+  vi.spyOn(layout, "useActiveLayout").mockReturnValue("default");
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+  const key = `activityDockOpen:${user.userId}`;
+  localStorage.setItem(key, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  const store = getDefaultStore();
+  const first = {
+    post: "academy.tutor",
+    selection: { questId: "letter", attempt: "1", letter: true },
+  };
+  const next = { ...first, post: "rice.merchant" };
+  try {
+    act(() => store.set(missionEncounterAtom, first));
+    act(() => store.set(missionEncounterAtom, next));
+    expect(view.queryByRole("complementary", { name: "Activity" })).toBeNull();
+    const modal = document.createElement("dialog");
+    document.body.append(modal);
+    fireEvent.keyDown(modal, { key: "Escape" });
+    modal.remove();
+    expect(store.get(missionEncounterAtom)).toBe(next);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(store.get(missionEncounterAtom)).toBeNull();
+    expect(view.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+    expect(localStorage.getItem(key)).toBe("true");
+  } finally {
+    act(() => store.set(missionEncounterAtom, null));
+  }
+});
+
+it("leaves an open quest log behind during an unguided fight and restores it on return", () => {
+  user.tutorialOn = false;
+  const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+  path.mockReturnValue("/combat");
+  view.rerender(<ActivityDock>Log</ActivityDock>);
+  fireEvent.click(view.getByRole("button", { name: "Open Activity" }));
+  expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+  path.mockReturnValue("/travel");
+  view.rerender(<ActivityDock>Log</ActivityDock>);
+  expect(view.queryByRole("button", { name: "Open Activity" })).toBeNull();
+  path.mockReturnValue("/combat");
+  view.rerender(<ActivityDock>Log</ActivityDock>);
+  expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+});
+
+it("keeps the open story off game controls until the player returns to the lobby", () => {
+  user.tutorialOn = false;
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/towerDefense");
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  const launcher = () => view.queryByRole("button", { name: "Open Activity" });
+  expect(launcher()).toBeNull();
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+    testRouter("towerDefense") as never,
+  );
+  const run = render(
+    <WorldStageContext value={() => {}}>
+      <MinigameRun title="Tower Defense">
+        <div>Wave 1</div>
+      </MinigameRun>
+    </WorldStageContext>,
+  );
+  try {
+    expect(launcher()).toBeTruthy();
+    fireEvent.click(launcher()!);
+    expect(launcher()).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+  } finally {
+    run.unmount();
+  }
+  expect(launcher()).toBeNull();
 });
 
 it("keeps the player's own side in a fight outside the tutorial", () => {
@@ -411,13 +555,66 @@ const lessonQuest = (id: string, name: string) => ({
   quest: { id, name, questType: "starter" },
 });
 
+it("closes the mobile quest list when following Profile & logbook", () => {
+  user.tutorialOn = false;
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const router = testRouter("logbook");
+  const view = render(
+    <RouterContext.Provider value={router as never}>
+      <navigation.NavigationRouterContext.Provider value={router}>
+        <ActivityDock>Log</ActivityDock>
+      </navigation.NavigationRouterContext.Provider>
+    </RouterContext.Provider>,
+  );
+  const link = view.getByRole("link", { name: "Profile & logbook" });
+  fireEvent.click(link);
+  expect(view.queryByText("Profile & logbook")).toBeTruthy();
+  document.documentElement.dataset.mobileActivityNav = "true";
+  try {
+    fireEvent.click(link);
+    expect(view.queryByText("Profile & logbook")).toBeNull();
+    expect(router.push).toHaveBeenCalledTimes(2);
+  } finally {
+    delete document.documentElement.dataset.mobileActivityNav;
+  }
+});
+
+it("makes room for a quest destination when the mobile dock covers it", () => {
+  user.tutorialOn = false;
+  user.userQuests = [lessonQuest("duty", "Active Duty")];
+  user.questData = [{ id: "duty", goals: [] }];
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  vi.spyOn(logbook, "LogbookEntry").mockImplementation(function DutyLink() {
+    const follow = useContext(ObjectiveTravelContext);
+    return (
+      <button type="button" onClick={follow}>
+        Find medical missions
+      </button>
+    );
+  });
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  fireEvent.click(view.getByText("Active Duty"));
+  const link = view.getByText("Find medical missions");
+  fireEvent.click(link);
+  expect(view.queryByText("Find medical missions")).toBeTruthy();
+  document.documentElement.dataset.mobileActivityNav = "true";
+  try {
+    fireEvent.click(link);
+    expect(view.queryByText("Find medical missions")).toBeNull();
+  } finally {
+    delete document.documentElement.dataset.mobileActivityNav;
+  }
+});
+
 it("leads a lesson's answer or claim through the Quests tab and hands back after it", () => {
   const questId = onQuestsTabLesson();
   const view = render(<ActivityDock>Lesson</ActivityDock>);
   const questsTab = view.getByRole("tab", { name: "Quests" });
   expect(questsTab.closest("[data-tutorial-dock-highlight]")).toBeTruthy();
   fireEvent.mouseDown(questsTab, { button: 0, ctrlKey: false });
-  expect(view.getByText(getQuestsTabLesson(user)!.prompt)).toBeTruthy();
+  expect(
+    view.getByText(getQuestsTabLesson(TUTORIAL_STEPS[user.tutorialStep])!.prompt),
+  ).toBeTruthy();
   // The lesson's quest comes first, already open.
   const first = view.container.querySelector("article");
   expect(first?.textContent).toContain("The Trials");
@@ -448,7 +645,30 @@ it.each(
   fireEvent.mouseDown(questsTab, { button: 0, ctrlKey: false });
   expect(document.querySelector("[data-tutorial-dock-highlight]")).toBeNull();
   expect(dim()).toBeNull();
-  expect(view.getByText(getQuestsTabLesson(user)!.prompt)).toBeTruthy();
+  expect(view.getByText(getQuestsTabLesson(step)!.prompt)).toBeTruthy();
+});
+
+it("points to the jutsu claim when World Centric skips the saved queue explanation", () => {
+  onQuestsTabLesson(stepIndex("tools-claim-jutsu"));
+  user.tutorialStep = stepIndex("tools-jutsu-check");
+  vi.spyOn(layout, "useActiveLayout").mockReturnValue("sector");
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+  const view = render(<ActivityDock>Lesson</ActivityDock>);
+  const questsTab = view.getByRole("tab", { name: "Quests" });
+  expect(questsTab.closest("[data-tutorial-dock-highlight]")).toBeTruthy();
+  fireEvent.mouseDown(questsTab, { button: 0, ctrlKey: false });
+  expect(view.getByText("Claim your training XP.")).toBeTruthy();
+});
+
+it("omits a saved claim prompt when the tutorial is off", () => {
+  onQuestsTabLesson();
+  user.tutorialOn = false;
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "true");
+  const view = render(<ActivityDock>Log</ActivityDock>);
+  expect(
+    view.getByText("Pin the objectives you want to keep at the top."),
+  ).toBeTruthy();
+  expect(view.queryByText("Claim your training XP.")).toBeNull();
 });
 
 it("leaves the Quests tab unmarked where the lesson points elsewhere", () => {
@@ -480,8 +700,9 @@ it("spotlights the claim and its callout in the Quests tab", () => {
       ctrlKey: false,
     });
     expect(document.querySelector("[data-spotlight-keep]")).toBeTruthy();
-    // The callout is uncovered beside the claim, and wears no ring of its own.
-    expect(document.querySelectorAll('mask rect[fill="black"]').length).toBe(2);
+    // The callout and the quest explaining the claim stay lit without extra rings.
+    expect(document.querySelector("mask [data-spotlight-lit-scene]")).toBeTruthy();
+    expect(document.querySelectorAll('mask rect[fill="black"]').length).toBe(3);
     expect(document.querySelectorAll(".border-dashed").length).toBe(0);
   } finally {
     if (rect)
@@ -638,7 +859,9 @@ it("keeps Quests open on a new step answered there, showing that step's prompt",
   user.tutorialStep = index;
   view.rerender(<ActivityDock>Lesson</ActivityDock>);
   expect(view.queryByText("Lesson")).toBeNull();
-  expect(view.getByText(getQuestsTabLesson(user)!.prompt)).toBeTruthy();
+  expect(
+    view.getByText(getQuestsTabLesson(TUTORIAL_STEPS[index])!.prompt),
+  ).toBeTruthy();
 });
 
 /** A dock the player collapsed on the lesson `lessonId`, as a reload finds it. */
@@ -789,14 +1012,17 @@ it("keeps a collapsed lesson's words on its launcher beside a phone's bottom bar
   );
 });
 
-it("gives a guided lesson and a finished tutorial the plain launcher", () => {
+it("keeps a guided lesson launcher available over battle focus without the main tutorial words", () => {
+  document.documentElement.setAttribute("data-mobile-activity-nav", "true");
   collapseOn(TUTORIAL_STEPS.at(-1)!.id);
   user.tutorialStep = TUTORIAL_STEPS.length;
   const pointer = <LessonWords words="Tap the marked ground." />;
   const view = render(
     <ActivityDock collapsedLessonPointer={pointer}>Story</ActivityDock>,
   );
-  expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+  const plain = view.getByRole("button", { name: "Open Activity" });
+  expect(plain.hasAttribute("data-lesson-launcher")).toBe(false);
+  expect(plain.className).toContain("data-mobile-activity-nav");
   view.unmount();
   user.tutorialStep = 0;
   const guided = render(
@@ -808,7 +1034,14 @@ it("gives a guided lesson and a finished tutorial the plain launcher", () => {
     </ActivityDock>,
   );
   fireEvent.click(guided.getByRole("button", { name: "Collapse Activity" }));
-  expect(guided.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+  const launcher = guided.getByRole("button", { name: "Open Activity" });
+  expect(launcher.hasAttribute("data-lesson-launcher")).toBe(true);
+  expect(launcher.className).not.toContain("data-mobile-activity-nav");
+  const dock = guided.getByRole("complementary", { name: "Activity" });
+  expect(dock.hasAttribute("data-battle-focus-layer")).toBe(true);
+  expect(dock.className).toContain("z-[61]");
+  fireEvent.click(launcher);
+  expect(guided.getByText("Table lesson")).toBeTruthy();
 });
 
 it("keeps a collapsed lesson raised over battle focus and taught modals, and below untaught modals", async () => {
@@ -876,6 +1109,23 @@ it("keeps a collapsed lesson raised over battle focus and taught modals, and bel
   }
 });
 
+it("keeps History opposite a lesson and reserves both gutters on compact tablets", () => {
+  const css = readFileSync(
+    path.resolve(import.meta.dirname, "../../src/styles/world-playfield.css"),
+    "utf8",
+  );
+  const rule = css.match(
+    /@media\s*\(min-width: 768px\)\s*\{\s*body:has\(\[data-dock-side="left"\]\[data-battle-focus-layer\]\)\s*\.world-battle \.battle-history\s*\{([^}]*)\}/,
+  );
+  expect(rule?.[1]).toContain("left: auto;");
+  expect(rule?.[1]).toContain("right: max(env(safe-area-inset-right), 1rem);");
+  const tablet = css.match(
+    /@media\s*\(min-width: 768px\) and \(max-width: 870px\)\s*\{\s*body:has\(\[data-dock-side\]\[data-battle-focus-layer\]\)\s*\.world-battle \.battle-abilities\s*\{([^}]*)\}/,
+  );
+  expect(rule?.[1]).toContain("align-self: flex-end;");
+  expect(tablet?.[1]).toContain("max-width: 74%;");
+});
+
 it("reserves room beside the sector chat launcher for a collapsed lesson on phones", () => {
   const css = readFileSync(
     path.resolve(import.meta.dirname, "../../src/styles/layout-sector.css"),
@@ -885,4 +1135,7 @@ it("reserves room beside the sector chat launcher for a collapsed lesson on phon
     /@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*?body:has\(\.sector-chat-launcher \.sector-tool\)\s*\[data-lesson-launcher\]\s*\{([^}]*)\}/,
   );
   expect(block?.[1]).toContain("max-width: min(30rem, calc(100vw - 44px - 3rem));");
+  expect(block?.[0]).toMatch(
+    /:has\([^)]*#tutorial-activity-quests[^)]*\) \.sector-chat-launcher\s*\{\s*z-index: 30;/,
+  );
 });

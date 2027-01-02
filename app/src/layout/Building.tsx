@@ -23,6 +23,7 @@ import StatusBar from "@/layout/StatusBar";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
+import { useBuildingLink } from "@/screens/travel/TravelNavigationContext";
 import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
@@ -38,6 +39,7 @@ import {
 const Building: React.FC<BuildingProps> = (props) => {
   // Destructure
   const { structure, upgrade, showBar, now } = props;
+  const buildingLink = useBuildingLink();
 
   // State
   const { data: role } = useRequiredUserDataSelector(getContentRole);
@@ -105,8 +107,9 @@ const Building: React.FC<BuildingProps> = (props) => {
           />
         </div>
       )}
-      <div className="grid min-w-0 items-center">
-        <Link href={structure.route} className="group block">
+      {/* Reserve the square before lazy images load so the story pointer stays above the dock. */}
+      <div className="grid w-full max-w-[200px] min-w-0 items-center">
+        <Link {...buildingLink(structure.route, structure)} className="group block">
           <Image
             className={cn(
               "aspect-square w-full object-contain object-bottom",
@@ -117,7 +120,6 @@ const Building: React.FC<BuildingProps> = (props) => {
             width={200}
             height={200}
             loading={props.eager ? "eager" : "lazy"}
-            id={`tutorial${structure.route.replace("/", "-")}`}
           />
           <p className="flex min-h-8 items-center justify-center font-bold text-xs leading-tight group-hover:underline">
             {structure.name}

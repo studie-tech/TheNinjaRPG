@@ -3,17 +3,16 @@
 import { RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import { useSidewaysDrag } from "@/hooks/useSidewaysDrag";
-import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import {
   resolveSpriteAppearance,
   type SpriteUser,
 } from "@/libs/characterSprites/appearance";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { cn } from "@/libs/shadui";
+import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
 import type {
   CharacterAnimationName,
@@ -21,31 +20,32 @@ import type {
 } from "@/validators/characterSprites";
 
 /**
- * Preview drafts and saved appearances with the same renderer and atlas leases as the maps.
+ * Preview appearances with the native definitions used in gameplay.
  * One renderer serves the component's lifetime: a recipe change keeps the current figure on
  * screen until its replacement loads. Load failures leave the surrounding form usable.
  */
 export const CharacterPreview = ({
   user,
-  animation: requestedAnimation = "idle",
+  animation = "idle",
   className,
   label = "Your ninja",
-  catalog,
   appearance,
   allowHeadZoom = false,
-  resolution,
+  initialFocus = "body",
   inspection,
   bare,
+  onAnimationDuration,
+  modelDrafts,
 }: {
   user: SpriteUser;
-  catalog?: CharacterCatalog;
+  modelDrafts?: ReadonlyMap<string, CharacterModelProfile>;
   appearance?: SpriteAppearance;
   animation?: CharacterAnimationName;
   className?: string;
   label?: string;
   allowHeadZoom?: boolean;
-  /** Defaults to detailed artwork, or gameplay artwork on touch and low-memory devices. */
-  resolution?: "gameplay" | "preview";
+  /** Open on a portrait when identity comes before outfit selection. */
+  initialFocus?: "body" | "head";
   inspection?: CharacterPreviewInspection;
   /**
    * The figure alone, for placing among other controls: `className` then sizes the
@@ -53,13 +53,18 @@ export const CharacterPreview = ({
    * its feet, or as an icon at its shoulder where the figure is small.
    */
   bare?: "large" | "small";
+  onAnimationDuration?: (duration: number) => void;
 }) => {
-  const animation = characterPreviewAnimation(requestedAnimation);
-  const loadCharacterCatalog = useCharacterCatalogLoader({ preload: !catalog });
+  const sources = useCharacterModelSources();
+  const refreshSources = useRef(false);
+  const drafts = useRef(modelDrafts);
+  drafts.current = modelDrafts;
+  const animationDuration = useRef(onAnimationDuration);
+  animationDuration.current = onAnimationDuration;
   const mount = useRef<HTMLDivElement>(null);
   const [retry, setRetry] = useState(0);
   const [rendererAttempt, setRendererAttempt] = useState(0);
-  const [focus, setFocus] = useState<"body" | "head">("body");
+  const [focus, setFocus] = useState(initialFocus);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -68,17 +73,22 @@ export const CharacterPreview = ({
     "character-preview",
     mount,
     async (element, signal, onError) => {
-      const { createCharacterPreviewScene } = await import(
-        "@/libs/rendering/scenes/characterPreview"
+      const { createCharacterModelPreviewScene } = await import(
+        "@/libs/rendering/world3d/characterPreview"
       );
-      return createCharacterPreviewScene({
+      return createCharacterModelPreviewScene({
         mount: element,
         signal,
         onError,
-        characterResolution: resolution,
+        sources: () => {
+          const refresh = refreshSources.current;
+          refreshSources.current = false;
+          return sources(refresh);
+        },
+        getDrafts: () => drafts.current,
       });
     },
-    `${resolution ?? "device"}:${rendererAttempt}`,
+    rendererAttempt,
   );
   const { scene: sceneRef, isReady } = preview;
   useEffect(() => {
@@ -87,29 +97,23 @@ export const CharacterPreview = ({
     let isCurrent = true;
     setFailed(false);
     setUpdating(true);
-    // Catalog failures belong to this appearance, so another edit can retry on the same renderer.
-    scene
-      .show(
-        JSON.parse(signature),
-        animation,
-        catalog ?? loadCharacterCatalog(),
-        allowHeadZoom ? focus : "body",
-      )
-      .then(
-        () => {
-          if (isCurrent) {
-            setReady(true);
-            setUpdating(false);
-          }
-        },
-        (cause: unknown) => {
-          if (!isCurrent) return;
-          reportRendererFailure(cause, { surface: "character-preview", phase: "init" });
-          setFailed(true);
-          setReady(false);
+    // Loading failures belong to this appearance, so another edit can retry on the same renderer.
+    scene.show(JSON.parse(signature), animation, allowHeadZoom ? focus : "body").then(
+      (result) => {
+        if (isCurrent) {
+          setReady(true);
           setUpdating(false);
-        },
-      );
+          if (result) animationDuration.current?.(result.duration);
+        }
+      },
+      (cause: unknown) => {
+        if (!isCurrent) return;
+        reportRendererFailure(cause, { surface: "character-preview", phase: "init" });
+        setFailed(true);
+        setReady(false);
+        setUpdating(false);
+      },
+    );
     return () => {
       isCurrent = false;
     };
@@ -118,8 +122,7 @@ export const CharacterPreview = ({
     sceneRef,
     signature,
     animation,
-    catalog,
-    loadCharacterCatalog,
+    modelDrafts,
     focus,
     allowHeadZoom,
     retry,
@@ -129,8 +132,13 @@ export const CharacterPreview = ({
   }, [isReady, sceneRef, inspection]);
   const error = preview.error || failed;
   const retryPreview = () => {
-    if (preview.error) setRendererAttempt((value) => value + 1);
-    else setRetry((value) => value + 1);
+    // A restored design may still be missing from the cached directory.
+    refreshSources.current = true;
+    if (preview.error) {
+      // A failed renderer disposes its canvas, so there is no previous model to rotate.
+      setReady(false);
+      setRendererAttempt((value) => value + 1);
+    } else setRetry((value) => value + 1);
   };
   const turn = (steps: number) => sceneRef.current?.rotate(steps);
   const dragHandlers = useSidewaysDrag({
@@ -234,14 +242,14 @@ export const CharacterPreview = ({
       {/* The rotate control sits below the figure so it never covers the character. */}
       <div
         className={cn(
-          "mt-1 flex items-center justify-center gap-2",
+          "mt-1 flex flex-wrap items-center justify-center gap-2",
           error && "flex-col",
         )}
       >
         <figcaption
           className={cn(
             "text-muted-foreground flex min-h-6 min-w-0 items-center text-sm",
-            error && "w-full justify-center",
+            (error || !ready) && "w-full justify-center",
           )}
           role="status"
         >

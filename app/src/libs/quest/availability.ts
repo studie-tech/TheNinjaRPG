@@ -1,9 +1,12 @@
 import {
   BLACKSTEEL_CHAPTERS,
+  CHUNIN_EXAM_QUEST_ID,
   type GATHERING_RANK,
   GATHERING_RANKS,
   type HUNTING_RANK,
   HUNTING_RANKS,
+  JONIN_EXAM_ARCHIVE_ID,
+  JONIN_EXAM_QUEST_ID,
   MAX_EXPERIENCE_LEVEL,
   MAX_PLAYER_LEVEL,
   type MEDNIN_RANK,
@@ -80,6 +83,43 @@ export type QuestAvailabilityUser = Pick<
   keyof typeof questAvailabilityUserColumns
 >;
 
+/** Replaying a Special keeps its follow-ups open after the first completion. */
+export const satisfiesQuestPrerequisite = (entry: {
+  completed?: number;
+  questType?: QuestType;
+  previousCompletes?: number;
+}) =>
+  entry.completed === 1 ||
+  (entry.questType === "special" && (entry.previousCompletes ?? 0) > 0);
+
+export const promotionExam = (id: string | undefined) => {
+  if (id === CHUNIN_EXAM_QUEST_ID)
+    return {
+      from: "GENIN",
+      to: "CHUNIN",
+      message: "Only Genin can start the Chunin Exams.",
+    } as const;
+  if (id === JONIN_EXAM_QUEST_ID || id === JONIN_EXAM_ARCHIVE_ID)
+    return {
+      from: "CHUNIN",
+      to: "JONIN",
+      message: "Only Chunin can start the Jonin Exam.",
+    } as const;
+};
+
+/** A new attempt consumes a lifetime slot only on quests without a period reset. */
+export const hasQuestAttemptsLeft = (entry: {
+  retryDelay: RetryQuestDelay;
+  maxAttempts: number;
+  questType: QuestType;
+  previousAttempts?: number | null;
+}) =>
+  entry.retryDelay !== "none" ||
+  entry.maxAttempts === QUEST_LIMIT_UNLIMITED ||
+  !QuestTypesWithMaxAttempts.includes(entry.questType) ||
+  !entry.previousAttempts ||
+  entry.previousAttempts < entry.maxAttempts;
+
 /**
  * Checks whether a quest is currently available to a user, including sage mode
  * (`requiredSageModeId`) and minimum sage mastery rank (`requiredSageRank`).
@@ -91,6 +131,8 @@ export type QuestAvailabilityUser = Pick<
  */
 export const isAvailableUserQuests = (
   questAndUserQuestInfo: MasteryRequirementFields & {
+    id?: string;
+    questId?: string;
     content?: Pick<QuestContentType, "reward" | "rewardMode"> & {
       objectives?: readonly AvailabilityObjective[];
     };
@@ -120,11 +162,30 @@ export const isAvailableUserQuests = (
     maxLevel?: number | null;
   },
   user: QuestAvailabilityUser & {
-    completedQuests: { id: string; questId: string; completed?: number }[];
+    completedQuests: {
+      id: string;
+      questId: string;
+      completed?: number;
+      questType?: QuestType;
+      previousCompletes?: number;
+    }[];
   },
   ignorePreviousAttempts = false,
   isConcurrentWarMission = false,
 ) => {
+  // Discovery uses the definition id. A joined history can shadow it with its own id.
+  // Keep old entrants' trackers readable even if their rank changed during the exam.
+  const exam = promotionExam(questAndUserQuestInfo.questId ?? questAndUserQuestInfo.id);
+  if (
+    exam &&
+    user.rank !== exam.from &&
+    !(
+      ignorePreviousAttempts &&
+      questAndUserQuestInfo.completed === 0 &&
+      !questAndUserQuestInfo.endAt
+    )
+  )
+    return { check: false, message: exam.message };
   if (
     questAndUserQuestInfo.questType === "war" &&
     !hasRequiredRank(user.rank, WAR_MISSION_REQUIRED_RANK)
@@ -144,7 +205,6 @@ export const isAvailableUserQuests = (
       message: "Start this concurrent war mission from the townhall war objectives",
     };
   // Derived Data
-  const maxAttempts = questAndUserQuestInfo.maxAttempts;
   const maxCompletes = questAndUserQuestInfo.maxCompletes;
   const questMedRank = questAndUserQuestInfo.medicalRank;
   const questHuntRank = questAndUserQuestInfo.huntingRank;
@@ -245,18 +305,17 @@ export const isAvailableUserQuests = (
   // Level check - user must be >= requiredLevel and <= maxLevel
   const userLevel = getUnscaledLevel(user);
   // The cap gates entering a Pyramid; a run's own fights can carry the player past it.
-  const maxLevel = isOpenPyramidRun(questAndUserQuestInfo)
-    ? null
-    : questAndUserQuestInfo.maxLevel;
+  const maxLevel =
+    !questAndUserQuestInfo.maxLevel || isOpenPyramidRun(questAndUserQuestInfo)
+      ? null
+      : getQuestMaxLevel({
+          maxLevel: questAndUserQuestInfo.maxLevel,
+          content: questAndUserQuestInfo.content,
+        });
   const levelCheck =
     (!questAndUserQuestInfo.requiredLevel ||
       userLevel >= questAndUserQuestInfo.requiredLevel) &&
-    (!maxLevel ||
-      userLevel <=
-        getQuestMaxLevel({
-          maxLevel,
-          content: questAndUserQuestInfo.content,
-        }));
+    (!maxLevel || userLevel <= maxLevel);
 
   // Lifetime completion cap. Period-capped quests (retryDelay != "none") are gated solely by
   // periodCapCheck below; applying the lifetime cap to them as well would permanently block a
@@ -267,16 +326,8 @@ export const isAvailableUserQuests = (
     maxCompletes === QUEST_LIMIT_UNLIMITED ||
     !questAndUserQuestInfo.previousCompletes ||
     questAndUserQuestInfo.previousCompletes < maxCompletes;
-  // Lifetime attempt cap. Like the completion cap above, it only applies to one-shot quests:
-  // previousAttempts is never reset, so on a period-capped quest it would lock the quest for good
-  // once it reached maxAttempts, even after the period resets.
   const eventAttemptsCheck =
-    ignorePreviousAttempts ||
-    questAndUserQuestInfo.retryDelay !== "none" ||
-    maxAttempts === QUEST_LIMIT_UNLIMITED ||
-    !QuestTypesWithMaxAttempts.includes(questAndUserQuestInfo.questType) ||
-    !questAndUserQuestInfo.previousAttempts ||
-    questAndUserQuestInfo.previousAttempts < maxAttempts;
+    ignorePreviousAttempts || hasQuestAttemptsLeft(questAndUserQuestInfo);
 
   // Per-period completion cap (only meaningful when retryDelay != none). Special
   // quests consume another item for each attempt, so completion caps do not apply.
@@ -289,14 +340,13 @@ export const isAvailableUserQuests = (
       periodStartAt: questAndUserQuestInfo.periodStartAt,
     });
 
-  // Check if prerequisite quest is completed
   const prerequisiteCheck =
     !questAndUserQuestInfo.prerequisiteQuestId ||
-    user.completedQuests?.some((q) => {
-      return (
-        q.questId === questAndUserQuestInfo.prerequisiteQuestId && q.completed === 1
-      );
-    });
+    user.completedQuests?.some(
+      (q) =>
+        q.questId === questAndUserQuestInfo.prerequisiteQuestId &&
+        satisfiesQuestPrerequisite(q),
+    );
 
   // Every failed rule is unavailable and contributes its reason
   const failures: string[] = [];
@@ -471,7 +521,7 @@ export const listUpcomingQuests = <
               image: entry.image,
               description: entry.description,
               requiredLevel: entry.requiredLevel,
-              maxLevel: entry.maxLevel,
+              maxLevel: getQuestMaxLevel(entry),
               block,
             },
           ]

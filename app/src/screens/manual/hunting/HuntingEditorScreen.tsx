@@ -23,6 +23,7 @@ import ContentBox from "@/layout/ContentBox";
 import { LabeledField } from "@/layout/LabeledField";
 import Loader from "@/layout/Loader";
 import { SearchSelect } from "@/layout/SearchSelect";
+import { huntAnchor, nativeTracking } from "@/libs/hunting/quarry";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import {
@@ -39,25 +40,30 @@ export function HuntingEditorScreen() {
   const [id, setId] = useState<string>();
   const [content, setContent] = useState<HuntingHabitatContent>(newHabitat);
   // The habitat as last loaded or saved; any difference is unsaved work worth guarding.
-  const [savedContent, setSavedContent] = useState(() => JSON.stringify(content));
-  const unsavedGuard = useUnsavedChangesGuard(JSON.stringify(content) !== savedContent);
+  const [savedContent, setSavedContent] = useState(content);
+  const unsavedGuard = useUnsavedChangesGuard(
+    JSON.stringify(content) !== JSON.stringify(savedContent),
+  );
   const [message, setMessage] = useState("");
   const form = useRef<HTMLDivElement>(null);
   const definitions = api.hunting.getAll.useQuery(undefined, { enabled: allowed });
   const ais = api.profile.getAllAiNames.useQuery(undefined, { enabled: allowed });
   const items = api.item.getAllNames.useQuery(undefined, { enabled: allowed });
+  const refresh = () =>
+    Promise.all([
+      definitions.refetch(),
+      utils.hunting.getBoard.invalidate(),
+      utils.hunting.getSession.invalidate(),
+      utils.hunting.getTrails.invalidate(),
+    ]);
   const save = api.hunting.save.useMutation({
     onSuccess: async (r) => {
       setMessage(r.message);
       if (r.success && "id" in r) {
         setId(r.id);
         setContent(r.content);
-        setSavedContent(JSON.stringify(r.content));
-        await Promise.all([
-          definitions.refetch(),
-          utils.hunting.getBoard.invalidate(),
-          utils.hunting.getSession.invalidate(),
-        ]);
+        setSavedContent(r.content);
+        await refresh();
       }
     },
     onError: (e) => setMessage(e.message),
@@ -69,12 +75,8 @@ export function HuntingEditorScreen() {
         const fresh = newHabitat();
         setId(undefined);
         setContent(fresh);
-        setSavedContent(JSON.stringify(fresh));
-        await Promise.all([
-          definitions.refetch(),
-          utils.hunting.getBoard.invalidate(),
-          utils.hunting.getSession.invalidate(),
-        ]);
+        setSavedContent(fresh);
+        await refresh();
       }
     },
     onError: (e) => setMessage(e.message),
@@ -125,7 +127,7 @@ export function HuntingEditorScreen() {
                 const fresh = newHabitat();
                 setId(undefined);
                 setContent(fresh);
-                setSavedContent(JSON.stringify(fresh));
+                setSavedContent(fresh);
                 setMessage("");
               })
             }
@@ -141,7 +143,7 @@ export function HuntingEditorScreen() {
                 unsavedGuard.confirmDiscard(() => {
                   setId(h.id);
                   setContent(h.content);
-                  setSavedContent(JSON.stringify(h.content));
+                  setSavedContent(h.content);
                   setMessage("");
                 });
               }
@@ -339,6 +341,11 @@ export function HuntingEditorScreen() {
                   <Label htmlFor={`contract-enabled-${c.id}`}>Contract enabled</Label>
                 </div>
               </div>
+              <HuntingTrailEditor
+                contract={c}
+                saved={savedContent.contracts.some((saved) => saved.id === c.id)}
+                onChange={(tracking) => edit(ci, { tracking })}
+              />
               <h4 className="font-semibold">Materials</h4>
               <p className="text-sm">
                 100% is guaranteed. Lower chances roll independently on each victory.
@@ -434,7 +441,91 @@ export function HuntingEditorScreen() {
   );
 }
 
-/** Associate each visible field caption with its nested control. */
+/** An authored sign belongs to a stable, server-assigned contract ID on a published map. */
+function HuntingTrailEditor({
+  contract,
+  saved,
+  onChange,
+}: {
+  contract: HuntingContract;
+  saved: boolean;
+  onChange: (tracking: HuntingContract["tracking"]) => void;
+}) {
+  type Tracking = NonNullable<HuntingContract["tracking"]>;
+  const native = nativeTracking(contract);
+  const { tracking, id } = contract;
+  const control = `tracking-${id}`;
+  return (
+    <div className="space-y-2 border-y py-3">
+      <div className="flex items-center gap-2">
+        <Switch
+          id={control}
+          disabled={!saved}
+          checked={!!tracking}
+          onCheckedChange={(enabled) =>
+            onChange(
+              enabled
+                ? { sign: native?.sign ?? "", behavior: native?.behavior ?? "flee" }
+                : undefined,
+            )
+          }
+        />
+        <Label htmlFor={control}>Customize tracks</Label>
+      </div>
+      {!saved ? (
+        <p className="text-muted-foreground text-sm">
+          Save the contract to get its map anchor key.
+        </p>
+      ) : (
+        <>
+          <p className="text-muted-foreground text-sm">
+            {native ? "To override its natural range, " : "In each hunting sector, "}
+            select a hex in the sector editor, open Hunting sign and pin this contract.
+            Preview the approach before publishing. The first pin replaces natural
+            placements. For a manual anchor use{" "}
+            <code className="break-all select-all">{huntAnchor(id)}</code>. Use endings
+            .1 to .3 for more locations.
+          </p>
+          {tracking ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <LabeledField label="Sign on the trail">
+                <Input
+                  value={tracking.sign}
+                  maxLength={100}
+                  onChange={(e) => onChange({ ...tracking, sign: e.target.value })}
+                />
+              </LabeledField>
+              <LabeledField label="Creature reaction">
+                <Select
+                  value={tracking.behavior}
+                  onValueChange={(behavior: Tracking["behavior"]) =>
+                    onChange({ ...tracking, behavior })
+                  }
+                >
+                  <SelectTrigger aria-label="Creature reaction">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="flee">Flee along the trail</SelectItem>
+                    <SelectItem value="guard">Guard the territory</SelectItem>
+                    <SelectItem value="ambush">Ambush from cover</SelectItem>
+                  </SelectContent>
+                </Select>
+              </LabeledField>
+            </div>
+          ) : (
+            native && (
+              <p className="text-sm">
+                {native.sign} · {native.behavior}
+              </p>
+            )
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Preserve comma-separated edits while replacing the draft on selection or reset. */
 function SectorInput({
   values,

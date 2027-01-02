@@ -3,7 +3,11 @@ import { and, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
 import * as map from "@/data/hexasphere.json";
-import { getFinishGlobalMoveUserUpdate, getRobPlayerUserUpdate } from "@/deltas/travel";
+import {
+  getDepartureFieldTimerId,
+  getFinishGlobalMoveUserUpdate,
+  getRobPlayerUserUpdate,
+} from "@/deltas/travel";
 import {
   ARRIVAL_PUP_AI_ID,
   BLACKSTEEL_COURIER_AI_ID,
@@ -26,7 +30,7 @@ import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
-import { isCreator } from "@/libs/combat/creatorTrial";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { getQuestMapLocations } from "@/libs/mapLocations";
 import { isQuestComplete } from "@/libs/objectives";
 import {
@@ -47,11 +51,14 @@ import {
   filterQuestTrackersForDbPersist,
   getNewTrackers,
   getQuestTargetSectorsToCheck,
+  getTrackedQuestHistory,
   getUserQuests,
   snapQuestTargetsToReachable,
 } from "@/libs/quest";
-import { isAvailableUserQuests } from "@/libs/quest/availability";
-import { questHasOverworldObjectives } from "@/libs/quest/projection";
+import {
+  isPrivateGatheringAttempt,
+  questHasOverworldObjectives,
+} from "@/libs/quest/projection";
 import { ISOLATED_PYRAMID_MESSAGE } from "@/libs/questRun";
 import { hasEnergyQueue } from "@/libs/queue";
 import {
@@ -59,13 +66,13 @@ import {
   isOnSectorMapEdge,
   type SectorMapEdge,
 } from "@/libs/sector-map/crossing";
+import { insideTravelCell } from "@/libs/sector-map/footing";
 import {
   findNearestWalkableCoordinate,
   isReachableCoordinate,
   isWalkableCoordinate,
 } from "@/libs/sector-map/validation";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
-import { snapshotSpriteAnimations } from "@/libs/spriteAnimations";
 import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { getTimedRegenerationGain, type TimedBuff } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
@@ -91,6 +98,7 @@ import { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchIsolatedPyramid } from "@/queries/quests";
 import {
   fetchSectorWindowData,
+  findFootingOwner,
   findSectorVillage,
   findSectorVillageRevisions,
   findUserDataForGetSectorData,
@@ -174,7 +182,41 @@ import { userDeltaResponseSchema } from "@/validators/userCache";
 
 const pusher = getServerPusher();
 
+// Only visual position is shared. Tile ownership and movement stay server-authoritative.
+const footingSchema = z.object({
+  x: z.number(),
+  z: z.number(),
+  jump: z
+    .object({
+      y: z.number().min(-1).max(64),
+      speed: z.number().min(-100).max(30).optional(),
+      second: z.boolean().optional(),
+    })
+    .optional(),
+});
+
 export const travelRouter = createTRPCRouter({
+  /** Cosmetic movement has no persistent state and cannot advance travel or quests. */
+  shareFooting: protectedProcedure
+    .use(ratelimitMiddleware)
+    .input(
+      footingSchema
+        .extend({
+          sector: sectorIdSchema,
+          col: z.int().nonnegative(),
+          row: z.int().nonnegative(),
+        })
+        .refine(insideTravelCell),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const user = await findFootingOwner(ctx.drizzle, ctx.userId, input);
+      if (!user) return;
+      if (Number(user.hasIsolatedPyramid) !== 0)
+        return errorResponse(ISOLATED_PYRAMID_MESSAGE);
+      if (Number(user.ownsCell) !== 1 || isUserCurrentlyStealthed(user)) return;
+      const event = { ...input, userId: ctx.userId, at: Date.now() };
+      after(() => pusher.trigger(input.sector.toString(), "footing", event));
+    }),
   // Map artwork of the figures in the Academy Trials' opening scene
   getStoryCast: cdnCachedProcedure
     .meta({ mcp: { description: "Get artwork of the Academy Trials' map scenes" } })
@@ -186,10 +228,17 @@ export const travelRouter = createTRPCRouter({
         BLACKSTEEL_PROCTOR_AI_ID,
       ]);
       return Object.fromEntries(
-        cast.map(({ userId, avatar, spriteAnimationBindings }) => [
-          userId,
-          { avatar, sheets: snapshotSpriteAnimations(spriteAnimationBindings) },
-        ]),
+        cast.map((actor) => {
+          const avatar = actor.avatar || actor.avatarLight;
+          const spriteAppearance = resolveNpcEquipment(
+            { ...actor, isAi: true },
+            { omitPortrait: true },
+          );
+          return [
+            actor.userId,
+            spriteAppearance ? { avatar, spriteAppearance } : { avatar },
+          ] as const;
+        }),
       );
     }),
   // Rob another player
@@ -560,22 +609,24 @@ export const travelRouter = createTRPCRouter({
       const overworldAis = placements.flatMap((p) => {
         if (!p.aiTemplate?.isAi) return [];
         if (!isPlacementShownToViewer(p, viewerSees)) return [];
+        // Without a map only the stored first copy is safe to show. A biome's spot is a sample.
+        if (!sectorMap && (p.sectorType === "biome" || p.sector !== user.sector))
+          return [];
+        const copies = sectorMap
+          ? placementCopiesInSector(
+              p,
+              user.sector,
+              sectorMap,
+              habitatSectorPool(p.habitats),
+            )
+          : null;
+        if (copies?.length === 0) return [];
         const template = {
           ...p.aiTemplate,
-          sheets: snapshotSpriteAnimations(p.aiTemplate.spriteAnimationBindings),
+          spriteAppearance: resolveNpcEquipment(p.aiTemplate, { omitPortrait: true }),
         };
-        // Without the map, only a placement's stored first copy can be placed safely; a biome
-        // placement's stored spot is only a sample, so it shows nothing.
-        if (!sectorMap)
-          return p.sectorType !== "biome" && p.sector === user.sector
-            ? [placementToSectorUser(p, template)]
-            : [];
-        return placementCopiesInSector(
-          p,
-          user.sector,
-          sectorMap,
-          habitatSectorPool(p.habitats),
-        ).flatMap((copy) =>
+        if (!copies) return [placementToSectorUser(p, template)];
+        return copies.flatMap((copy) =>
           Array.from({ length: copy.groupSize }, (_, member) =>
             placementToSectorUser(p, template, copy, member),
           ),
@@ -795,7 +846,7 @@ export const travelRouter = createTRPCRouter({
         endTime,
         ctx,
         departureSector,
-        user,
+        readiness.initial,
         readiness,
       );
       if (result.rowsAffected === 1) {
@@ -808,9 +859,10 @@ export const travelRouter = createTRPCRouter({
         // too, so the departing player stops being drawn there instead of lingering
         // until the next poll.
         if (!isUserCurrentlyStealthed(user)) {
-          after(() => updateUserOnMap(pusher, input.sector, user));
+          const broadcast = { ...user, movedAt: Date.now() };
+          after(() => updateUserOnMap(pusher, input.sector, broadcast));
           if (departureSector !== input.sector) {
-            after(() => updateUserOnMap(pusher, departureSector, user));
+            after(() => updateUserOnMap(pusher, departureSector, broadcast));
           }
         }
         return actionReadinessResponse(
@@ -882,16 +934,8 @@ export const travelRouter = createTRPCRouter({
           entry.questType !== "achievement" ||
           (entry.quest && questHasOverworldObjectives(entry.quest)),
       );
-      const projectedQuestIds = projectedQuests.map((entry) => entry.questId);
-      const knownIds = new Set(projectedQuestIds);
-      const visible = projectedQuests.filter(
-        (entry) =>
-          entry.quest &&
-          (((entry.questType === "battlepyramid" || entry.isolated) &&
-            !entry.endAt &&
-            !entry.completed) ||
-            isAvailableUserQuests({ ...entry.quest, ...entry }, user, true).check),
-      );
+      const knownIds = new Set(projectedQuests.map((entry) => entry.questId));
+      const visible = getTrackedQuestHistory(user, projectedQuests);
       const arrival = {
         ...user,
         status: "AWAKE" as const,
@@ -908,6 +952,13 @@ export const travelRouter = createTRPCRouter({
             entry.quest.content.objectives.some(
               (objective) =>
                 objective.task === "deliver_item" ||
+                // Only a full profile has the home buildings needed to validate a pending duel.
+                (objective.task === "defeat_opponents" &&
+                  objective.sectorType === "user_village" &&
+                  user.village?.sector === user.sector &&
+                  !arrival.questData
+                    .find((t) => t.id === entry.questId)
+                    ?.goals.find((g) => g.id === objective.id)?.done) ||
                 ("sectorType" in objective && objective.sectorType === "enemy_village"),
             ),
         );
@@ -969,8 +1020,10 @@ export const travelRouter = createTRPCRouter({
         return errorResponse("Your travel state changed. Please try again");
       user.status = "AWAKE";
       user.travelFinishAt = null;
-      if (!isUserCurrentlyStealthed(user))
-        after(() => updateUserOnMap(pusher, user.sector, user));
+      if (!isUserCurrentlyStealthed(user)) {
+        const broadcast = claim.success ? { ...user, movedAt: Date.now() } : user;
+        after(() => updateUserOnMap(pusher, user.sector, broadcast));
+      }
       return {
         success: true,
         message:
@@ -979,7 +1032,9 @@ export const travelRouter = createTRPCRouter({
             : "OK",
         ...(canProject
           ? {
-              projectedQuestIds,
+              projectedQuestIds: projectedQuests
+                .filter((entry) => !isPrivateGatheringAttempt(entry, user))
+                .map((entry) => entry.questId),
               ...getFinishGlobalMoveUserUpdate({
                 claimSuccess: claim.success,
                 claimClaimedAt: claim.claimedAt,
@@ -1015,6 +1070,10 @@ export const travelRouter = createTRPCRouter({
       z.object({
         curLongitude: z.int(),
         curLatitude: z.int(),
+        arrival: footingSchema
+          .extend({ walking: z.boolean().optional() })
+          .refine(insideTravelCell)
+          .optional(),
         longitude: z.int().min(-1),
         latitude: z.int().min(-1),
         destLongitude: z.int().min(0).nullish(),
@@ -1031,6 +1090,7 @@ export const travelRouter = createTRPCRouter({
     .output(
       baseServerResponse.extend(
         z.object({
+          interruptedFieldTimerId: z.string().optional(),
           data: z
             .object({
               longitude: z.number(),
@@ -1203,7 +1263,7 @@ export const travelRouter = createTRPCRouter({
         updateUserDataForMoveInSector(
           ctx.drizzle,
           targetSector,
-          originalUser,
+          readiness.initial,
           destination,
           location,
           userId,
@@ -1232,6 +1292,7 @@ export const travelRouter = createTRPCRouter({
       const user = moveUser;
       // Check if move was successful
       if (result.rowsAffected === 1) {
+        const movedAt = Date.now();
         // A committed village move advances the same finite patrol used by idle travel checks.
         if (sectorVillage && user.villageId !== sectorVillage.id) {
           const encounter = await prepareVillageDutyEncounter({
@@ -1298,6 +1359,7 @@ export const travelRouter = createTRPCRouter({
         if (!isUserCurrentlyStealthed(user)) {
           const broadcast = {
             ...output,
+            movedAt,
             experience: user.experience,
             rank: user.rank,
             isElder: user.isElder,
@@ -1307,8 +1369,18 @@ export const travelRouter = createTRPCRouter({
             after(() => updateUserOnMap(pusher, sector, broadcast));
           }
         }
+        // The guarded write interrupts the timer in this snapshot, even if its
+        // start response reaches the player during the walk. Keep it off the broadcast.
+        const interruptedFieldTimerId = getDepartureFieldTimerId(
+          readiness.initial.questData,
+        );
         return actionReadinessResponse(
-          { success: true, message: "OK", data: output },
+          {
+            success: true,
+            message: "OK",
+            data: output,
+            ...(interruptedFieldTimerId ? { interruptedFieldTimerId } : {}),
+          },
           readiness,
           ctx.drizzle,
         );

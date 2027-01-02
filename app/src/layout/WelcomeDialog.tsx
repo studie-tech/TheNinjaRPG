@@ -13,8 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { IMG_WELCOME_DISPATCH } from "@/drizzle/constants";
 import { ChunkErrorBoundary } from "@/layout/ChunkErrorBoundary";
-import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageBanner } from "@/layout/PageBanner";
 import { WelcomeBoard } from "@/layout/WelcomeBoard";
 import type { SplashEntry } from "@/libs/splash";
 
@@ -49,7 +49,7 @@ export function WelcomeDialog({
       >
         <div className="splash-dialog-scroll">
           <DialogHeader className="splash-masthead">
-            <Image
+            <PageBanner
               src={IMG_WELCOME_DISPATCH}
               alt=""
               width={1200}

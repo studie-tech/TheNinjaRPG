@@ -20,7 +20,7 @@ interface ItemDeleteControlProps {
   onDeleted?: () => unknown;
 }
 
-/** Render referencing quest or item names, collapsing overflow behind an inline toggle. */
+/** Render names of affected content, collapsing overflow behind an inline toggle. */
 const ReferenceNames: React.FC<{
   entries: { id: string; name: string }[];
   disabled: boolean;
@@ -136,8 +136,8 @@ const ItemDeleteDialog: React.FC<{
         <Loader explanation="Checking who still has this item" />
       ) : !inUse ? (
         <p>
-          No player owns {item.name} and no quest or item references it. Delete it from
-          the game? This cannot be undone.
+          No player owns {item.name} and no AI wardrobe, quest or item references it.
+          Delete it from the game? This cannot be undone.
         </p>
       ) : (
         <div className="@container flex flex-col gap-3">
@@ -158,6 +158,20 @@ const ItemDeleteDialog: React.FC<{
                   its recipe.
                 </b>{" "}
                 Deleting this item removes the unlock permanently.
+              </li>
+            )}
+            {summary.wardrobeAis.length > 0 && (
+              <li>
+                <b>
+                  Used in {summary.wardrobeAis.length} AI{" "}
+                  {summary.wardrobeAis.length === 1 ? "wardrobe" : "wardrobes"}.
+                </b>{" "}
+                Deleting this item removes it from the outfit of{" "}
+                <ReferenceNames
+                  entries={summary.wardrobeAis}
+                  disabled={remove.isPending}
+                />
+                .
               </li>
             )}
             {summary.quests.length > 0 && (
@@ -249,7 +263,7 @@ const ItemDeleteDialog: React.FC<{
 
 /**
  * Delete behind a check of who still depends on the item. A delete that would empty
- * players' inventories or break quest or item references offers hiding instead, and
+ * players' inventories or affect other content offers hiding instead, and
  * goes ahead only once the item's name is typed out.
  */
 export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({

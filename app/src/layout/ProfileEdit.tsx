@@ -81,6 +81,7 @@ import UserBlacklistControl from "@/layout/UserBlacklistControl";
 import { hasDiamondBloodlineSwaps } from "@/libs/bloodline";
 import { getRedistributableStatTotal } from "@/libs/profile";
 import { getBloodlineElements } from "@/libs/userElements";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { round } from "@/utils/math";
 import {
   canSwapVillage,
@@ -96,6 +97,7 @@ import { useRequiredUserData } from "@/utils/UserContext";
  */
 export function ProfileEdit() {
   const { data: userData, updateUser } = useRequiredUserData();
+  const isWorld = useActiveLayout() === "sector";
   const cookieSetting = useCookieSetting();
   const { data: emailReminder, isError: isEmailReminderError } =
     api.misc.getPersonalEmailReminder.useQuery(undefined, {
@@ -279,14 +281,21 @@ export function ProfileEdit() {
     {
       id: "display",
       title: "Display & navigation",
-      description: "Game layout, text size, reading comfort, and mobile shortcuts",
+      description: isWorld
+        ? "Game layout, text size, reading comfort, and dock shortcuts"
+        : "Game layout, text size, reading comfort, and mobile shortcuts",
       icon: Settings,
       settings: [
         {
           id: "layout",
+          alias: isWorld ? "mobile" : undefined,
           title: "Game layout",
-          description: "Layout, lighter layout, and sidebars",
-          keywords: "theme template skin design sidebar",
+          description: isWorld
+            ? "Layout and dock shortcuts"
+            : "Layout, lighter layout, and sidebars",
+          keywords: isWorld
+            ? "theme template skin design pins wheel mobile phone buttons menu"
+            : "theme template skin design sidebar",
           icon: LayoutTemplate,
           content: (
             <GameSettingsPanel
@@ -314,14 +323,18 @@ export function ProfileEdit() {
           icon: Settings,
           content: <FontScaleSettings />,
         },
-        {
-          id: "mobile",
-          title: "Mobile navigation",
-          description: "Choose the shortcuts in your mobile navigation bar",
-          keywords: "phone buttons menu",
-          icon: Smartphone,
-          content: <MobileNavSettings />,
-        },
+        ...(isWorld
+          ? []
+          : [
+              {
+                id: "mobile",
+                title: "Mobile navigation",
+                description: "Choose the shortcuts in your mobile navigation bar",
+                keywords: "phone buttons menu",
+                icon: Smartphone,
+                content: <MobileNavSettings />,
+              },
+            ]),
       ],
     },
     {
@@ -333,7 +346,7 @@ export function ProfileEdit() {
         {
           id: "audio",
           title: "Sound & music",
-          description: "Music, sound effects, and effect volume",
+          description: "Adjust music and effects separately.",
           keywords: "audio music soundtrack sfx volume mute nindo",
           icon: Volume2,
           content: (

@@ -1,5 +1,8 @@
 import { atom } from "jotai";
 
+/** The active playfield needs the space normally occupied by the open dock. */
+export const minigameRunningAtom = atom(false);
+
 /** The mounted dock reports its state so mobile navigation can control the same panel. */
 export const activityDockStateAtom = atom<{
   userId: string | null;
@@ -10,8 +13,13 @@ export const activityDockStateAtom = atom<{
 }>({ userId: null, panelId: null, open: false, hasNews: false });
 
 /** Navigation requests are scoped to the character that owns the mounted dock. */
-export const activityDockRequestAtom = atom({
-  userId: null as string | null,
+export const activityDockRequestAtom = atom<{
+  userId: string | null;
+  sequence: number;
+  open: boolean;
+  tab?: "tutorial";
+}>({
+  userId: null,
   sequence: 0,
   open: false,
 });

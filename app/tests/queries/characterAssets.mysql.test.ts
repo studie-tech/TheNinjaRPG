@@ -7,23 +7,13 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { json, mysqlTable, varchar } from "drizzle-orm/mysql-core";
 import sharp from "sharp";
 import { actionLog, gameAsset, item, itemVariant, userData } from "@/drizzle/schema";
-import { characterSelectionError } from "@/libs/characterSprites/appearance";
-import {
-  buildCharacterCatalog,
-  spriteLayerSheets,
-} from "@/libs/characterSprites/catalog";
+import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
+import { characterSelectionError } from "@/libs/characterSprites/equipment";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
-import {
-  loadCharacterSceneSources,
-  resolveCharacterAsset,
-} from "@/libs/characterSprites/manifest";
+import { resolveCharacterAsset } from "@/libs/characterSprites/manifest";
 import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
 import { UPLOADTHING_HOST } from "@/libs/uploadthing";
-import {
-  compactCharacterAsset,
-  deleteUnreferencedCharacterAsset,
-  listCharacterAssets,
-} from "@/queries/asset";
+import { deleteUnreferencedCharacterAsset, listCharacterAssets } from "@/queries/asset";
 import { findCharacterDesignForSelection } from "@/queries/characterSprites";
 import { gameAssetRouter } from "@/routers/asset";
 import * as characterSceneCatalog from "@/server/utils/caches/characterSceneCatalog";
@@ -31,13 +21,15 @@ import * as ssrf from "@/server/utils/ssrf";
 import { gameAssetValidator } from "@/validators/asset";
 import type { CharacterConfig } from "@/validators/characterAsset";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
-import { characterSeedAssets } from "../../drizzle/data/characterSprites/seed";
-import { seedCharacterAssets } from "../../drizzle/seeds/characterSprites";
+import { characterModelSeedAssets } from "../../drizzle/data/characterModels/seed";
+import { seedCharacterAssets } from "../../drizzle/seeds/characterModels";
 import { prepareDevCharacter } from "../../scripts/dev-characters";
+import { loadCharacterSceneSources } from "../setup/characterSceneSources";
 import { characterAssets } from "../setup/characterSprites";
 import { customCharacterConfig } from "../setup/customCharacters";
 import { deferred } from "../setup/deferred";
 import { insertItems, insertUsers } from "../setup/factories";
+import { publishedCharacterSpriteAssets } from "../setup/publishedCharacterSprites";
 import { rateLimitResponse } from "../setup/rateLimit";
 import {
   aroundStatements,
@@ -55,7 +47,8 @@ import {
 import publicationFixtures from "./fixtures/characterPublicationMigration.json";
 import itemAppearanceMigration from "./fixtures/itemAppearanceMigration.json";
 
-const bundledAssets = characterSeedAssets();
+const bundledAssets = publishedCharacterSpriteAssets();
+const nativeAssets = await characterModelSeedAssets();
 const manifestReferences = new Map(
   bundledAssets.map((asset) => [asset.characterManifest.url, asset.characterManifest]),
 );
@@ -391,17 +384,43 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
 
   it("seeds only manifest references and preserves both staff configurations and published-reference edits", async () => {
     const database = await getTestDatabase();
-    expect(await seedCharacterAssets(database)).toEqual({
-      designs: bundledAssets.length,
-      inserted: bundledAssets.length,
+    const seed = await recordQueries(() => seedCharacterAssets(database));
+    expect(
+      seed.statements.filter((statement) =>
+        statement.startsWith("insert into `GameAsset`"),
+      ),
+    ).toHaveLength(Math.ceil(nativeAssets.length / 10));
+    expect(seed.result).toEqual({
+      designs: nativeAssets.length,
+      inserted: nativeAssets.length,
       preserved: 0,
     });
     const first = (await database.query.gameAsset.findFirst({
       where: eq(gameAsset.id, "katana"),
     }))!;
+    const seeded = await database.query.gameAsset.findMany();
+    const sources = (
+      rows: {
+        id: string;
+        image: string;
+        characterManifest: unknown;
+        characterConfig: unknown;
+      }[],
+    ) =>
+      Object.fromEntries(
+        rows.map((row) => [
+          row.id,
+          {
+            image: row.image,
+            manifest: row.characterManifest,
+            config: row.characterConfig,
+          },
+        ]),
+      );
+    expect(sources(seeded)).toEqual(sources(nativeAssets));
     expect(first.characterConfig).toBeNull();
     expect(first.characterManifest).toEqual(
-      bundledAssets.find((asset) => asset.id === "katana")!.characterManifest,
+      nativeAssets.find((asset) => asset.id === "katana")!.characterManifest,
     );
     expect(fetchedManifests).toEqual([]);
     const original = characterAssets.find((asset) => asset.id === "katana")!;
@@ -413,7 +432,7 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
       .update(gameAsset)
       .set({ name: "Edited katana", characterConfig: edited, characterManifest: null })
       .where(eq(gameAsset.id, "katana"));
-    const gem = bundledAssets.find((asset) => asset.id === "gem")!;
+    const gem = nativeAssets.find((asset) => asset.id === "gem")!;
     const editedReference = {
       ...gem.characterManifest,
       url: gem.characterManifest.url.replace(
@@ -427,9 +446,9 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
       .where(eq(gameAsset.id, "gem"));
     const repeated = await recordQueries(() => seedCharacterAssets(database));
     expect(repeated.result).toEqual({
-      designs: bundledAssets.length,
+      designs: nativeAssets.length,
       inserted: 0,
-      preserved: bundledAssets.length,
+      preserved: nativeAssets.length,
     });
     expect(repeated.statements).toHaveLength(1);
     expect(repeated.statements[0]).not.toMatch(/characterConfig|characterManifest/);
@@ -454,96 +473,8 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
     const saved = await resolveCharacterAsset(
       snapshot.result.find((asset) => asset.id === "katana")!,
     );
-    expect(
-      spriteLayerSheets(
-        buildCharacterCatalog([saved]),
-        { version: 1, body: "female", layers: [] },
-        { profile: "katana", color: "black" },
-      ),
-    ).toEqual(
-      spriteLayerSheets(
-        buildCharacterCatalog([original]),
-        { version: 1, body: "female", layers: [] },
-        { profile: "katana", color: "black" },
-      ),
-    );
+    expect(saved.characterConfig?.variants).toEqual(original.characterConfig.variants);
   }, 30_000);
-
-  it("compacts matching configurations atomically and preserves a staff edit made before the write", async () => {
-    const database = await getTestDatabase();
-    const config = customCharacterConfig("shirt");
-    const legacy = {
-      ...config,
-      attributions: [],
-      sourceUrl: "https://example.com/retired-credit",
-      upstream: [],
-    };
-    const reference = bundledAssets.find(
-      (asset) => asset.id === "shirt",
-    )!.characterManifest;
-    await database.insert(gameAsset).values(
-      ["compact-match", "compact-edit"].map((id) => ({
-        id,
-        name: id,
-        type: "CHARACTER" as const,
-        image: "https://example.com/poster.png",
-        hidden: true,
-        characterConfig: legacy,
-        url: "https://example.com/retired-credit",
-        licenseDetails: "Retired licence",
-      })),
-    );
-    const matched = await recordQueries(() =>
-      compactCharacterAsset(database, "compact-match", config, reference),
-    );
-    expect(matched.statements).toHaveLength(1);
-    expect(matched.result.rowsAffected).toBe(1);
-    const compacted = await database.query.gameAsset.findFirst({
-      where: eq(gameAsset.id, "compact-match"),
-    });
-    expect(compacted).toMatchObject({
-      name: "compact-match",
-      image: "https://example.com/poster.png",
-      hidden: true,
-      characterConfig: null,
-      characterManifest: reference,
-      url: "",
-      licenseDetails: "",
-    });
-    expect(
-      (await compactCharacterAsset(database, "compact-match", config, reference))
-        .rowsAffected,
-    ).toBe(0);
-    expect(
-      await database.query.gameAsset.findFirst({
-        where: eq(gameAsset.id, "compact-match"),
-      }),
-    ).toEqual(compacted);
-    const edited: CharacterConfig = { ...config, replacementSlots: ["legs"] };
-    const interleaved = beforeStatements(database, gameAsset, [
-      async () => {
-        await database
-          .update(gameAsset)
-          .set({ characterConfig: edited })
-          .where(eq(gameAsset.id, "compact-edit"));
-      },
-    ]);
-    expect(
-      (await compactCharacterAsset(interleaved, "compact-edit", config, reference))
-        .rowsAffected,
-    ).toBe(0);
-    expect(
-      await database.query.gameAsset.findFirst({
-        where: eq(gameAsset.id, "compact-edit"),
-      }),
-    ).toMatchObject({
-      name: "compact-edit",
-      characterConfig: edited,
-      characterManifest: null,
-      url: "https://example.com/retired-credit",
-      licenseDetails: "Retired licence",
-    });
-  });
 
   it("retries a deadlocked seed upsert while preserving every design and staff edits", async () => {
     const database = await getTestDatabase();
@@ -581,16 +512,16 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
 
     const sync = await recordQueries(() => seedCharacterAssets(deadlocked));
     expect(sync.result).toEqual({
-      designs: characterAssets.length,
+      designs: nativeAssets.length,
       inserted: 1,
-      preserved: characterAssets.length - 1,
+      preserved: nativeAssets.length - 1,
     });
     expect(
       sync.statements.filter((statement) =>
         statement.startsWith("insert into `GameAsset`"),
       ),
     ).toHaveLength(1);
-    expect(await listCharacterAssets(database)).toHaveLength(characterAssets.length);
+    expect(await listCharacterAssets(database)).toHaveLength(nativeAssets.length);
     expect(
       await database.query.gameAsset.findFirst({
         where: eq(gameAsset.id, original.id),
@@ -601,12 +532,12 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
   it("allows concurrent local backfills without duplicate rows or overwriting saved designs", async () => {
     const database = await getTestDatabase();
     await Promise.all([seedCharacterAssets(database), seedCharacterAssets(database)]);
-    expect(await listCharacterAssets(database)).toHaveLength(characterAssets.length);
+    expect(await listCharacterAssets(database)).toHaveLength(nativeAssets.length);
     const steady = await recordQueries(() => seedCharacterAssets(database));
     expect(steady.result).toEqual({
-      designs: characterAssets.length,
+      designs: nativeAssets.length,
       inserted: 0,
-      preserved: characterAssets.length,
+      preserved: nativeAssets.length,
     });
     expect(steady.statements).toHaveLength(1);
   }, 120_000);
@@ -619,8 +550,8 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
     });
     expect(first).toMatchObject({
       status: "ready",
-      designs: characterAssets.length,
-      expectedDesigns: characterAssets.length,
+      designs: nativeAssets.length,
+      expectedDesigns: nativeAssets.length,
       missing: [],
       invalid: [],
     });
@@ -732,10 +663,13 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
       .values(bundledAssets.filter((asset) => ["body", "katana"].includes(asset.id)));
     await insertUsers([{ userId: "character-editor", role: "CODER" }]);
     const caller = callerForDatabase(gameAssetRouter, "character-editor", database);
+    const designs = unpackCharacterDesigns(
+      await caller.getCharacterCatalog({ profiles: ["katana"] }),
+    );
+    expect(fetchedManifests).toEqual([]);
+    // Staff clients expand published definitions; the endpoint retains their CDN references.
     const before = buildCharacterCatalog(
-      unpackCharacterDesigns(
-        await caller.getCharacterCatalog({ profiles: ["katana"] }),
-      ),
+      await Promise.all(designs.map((design) => resolveCharacterAsset(design))),
     );
     expect(
       await loadCharacterSceneSources(
@@ -744,11 +678,17 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
     ).toEqual(before);
     const saved = await caller.get({ id: "katana" });
     expect(saved.characterManifest).not.toBeNull();
-    const config = structuredClone(saved!.characterConfig!);
+    expect(saved.characterConfig).toBeNull();
+    const resolved = await resolveCharacterAsset(saved);
+    const config = structuredClone(resolved.characterConfig!);
     config.replacementSlots = ["shirt"];
     const result = await caller.update({
       id: "katana",
-      data: gameAssetValidator.parse({ ...saved, characterConfig: config }),
+      data: gameAssetValidator.parse({
+        ...saved,
+        characterConfig: config,
+        characterManifest: null,
+      }),
     });
     expect(result.success, result.message).toBe(true);
     expect(
@@ -971,9 +911,18 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
     await seedCharacterAssets(database);
     const caller = callerForDatabase(gameAssetRouter, "public-library", database);
     const library = await caller.getCharacterLibrary();
-    expect(library.length).toBe(characterAssets.length);
+    expect(library.length).toBe(nativeAssets.length);
     expect(library.every((entry) => !("characterConfig" in entry))).toBe(true);
-    const firstPage = await caller.getAll({ type: "CHARACTER", limit: 500 });
+    const { result: firstPage, statements } = await recordQueries(() =>
+      caller.getAll({ type: "CHARACTER", limit: 500 }),
+    );
+    expect(statements).toHaveLength(1);
+    expect(
+      firstPage.data.assets.every(
+        (row) =>
+          row.characterConfig === null && row.characterManifest?.format === "model",
+      ),
+    ).toBe(true);
     expect(firstPage.data.assets).toHaveLength(64);
     expect(firstPage.nextCursor).toBe(1);
     const [secondPage, referencePage] = await Promise.all([
@@ -983,20 +932,18 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
     expect(secondPage.data.assets.map((row) => row.id)).toEqual(
       referencePage.data.assets.map((row) => row.id),
     );
-    const initialSources = await recordQueries(() => caller.getCharacterSceneCatalog());
+    const initialSources = await recordQueries(() =>
+      caller.getCharacterLibrary({ profiles: [...CHARACTER_CORE_PROFILES] }),
+    );
     expect(initialSources.statements).toHaveLength(1);
-    expect(Object.keys(initialSources.result.catalog.entries)).toHaveLength(0);
-    expect(initialSources.result.manifests.map((entry) => entry.id).sort()).toEqual(
+    expect(initialSources.result.map((entry) => entry.id).sort()).toEqual(
       [...CHARACTER_CORE_PROFILES].sort(),
     );
-    const initial = await loadCharacterSceneSources(initialSources.result);
-    expect(Object.keys(initial.designs).sort()).toEqual(
-      [...CHARACTER_CORE_PROFILES].sort(),
-    );
-    const selected = await loadCharacterSceneSources(
-      await caller.getCharacterSceneCatalog({ profiles: ["katana"] }),
-    );
-    expect(Object.keys(selected.designs)).toEqual(["katana"]);
+    expect(
+      initialSources.result.every(
+        (entry) => entry.characterManifest?.format === "model",
+      ),
+    ).toBe(true);
     const discovery = unpackCharacterDesigns(
       await caller.getCharacterCatalog({ profiles: ["katana"] }),
     );

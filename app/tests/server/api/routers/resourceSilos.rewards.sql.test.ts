@@ -210,7 +210,7 @@ describeWithDatabase("resource silo reward payouts", () => {
       expect(result.message).toBe(
         equipped
           ? "Resource Silo unlocked. No rewards dropped this time."
-          : "Resource Silo: 1 sage modes",
+          : "Resource Silo: 1 sage mode",
       );
       expect(await db.query.sageModeRolls.findMany()).toHaveLength(equipped ? 0 : 1);
     },
@@ -229,7 +229,7 @@ describeWithDatabase("resource silo reward payouts", () => {
     const result = await (await callerFor(resourceSilosRouter, userId)).claim();
 
     expect(result.success).toBe(true);
-    expect(result.message).toBe("Resource Silo: 1 jutsus");
+    expect(result.message).toBe("Resource Silo: 1 jutsu");
     expect(await db.query.userJutsu.findMany()).toHaveLength(2);
   });
 
@@ -436,7 +436,6 @@ describeWithDatabase("resource silo reward payouts", () => {
           reason: "comparison",
           pvpBoostApplied: true,
           inTransaction: true,
-          persistQuestData: false,
         });
       });
       const actual = await player();

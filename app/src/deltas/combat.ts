@@ -11,6 +11,7 @@ import {
 import type { BattleLogEntry, UserData, UserTitle } from "@/drizzle/schema";
 import { BATTLE_LOG_PAGE_SIZE } from "@/libs/combat/log";
 import { maskBattle } from "@/libs/combat/masking";
+import { persistsCombatPools } from "@/libs/combat/settlement";
 import type {
   BattleState,
   BattleUserItem,
@@ -91,9 +92,9 @@ export type CombatProfileUpdate = {
   removedQuestIds?: string[];
   userPatch: {
     status: "AWAKE" | "BATTLE";
-    curHealth: number;
-    curStamina: number;
-    curChakra: number;
+    curHealth?: number;
+    curStamina?: number;
+    curChakra?: number;
     curEnergy: number;
     regenAt: Date;
     stealthCooldownAt: Date;
@@ -417,9 +418,13 @@ export const buildCombatProfileUpdate = ({
     removedQuestIds,
     userPatch: {
       status: isIsolated ? "BATTLE" : "AWAKE",
-      curHealth: Math.round(result.curHealth),
-      curStamina: Math.round(result.curStamina),
-      curChakra: Math.round(result.curChakra),
+      ...(persistsCombatPools(battle)
+        ? {
+            curHealth: Math.round(result.curHealth),
+            curStamina: Math.round(result.curStamina),
+            curChakra: Math.round(result.curChakra),
+          }
+        : {}),
       curEnergy: combatCacheEnergy(
         baseline,
         capacity,

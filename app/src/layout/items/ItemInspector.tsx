@@ -43,6 +43,7 @@ import { useSplitBeforeSale } from "@/hooks/useSplitBeforeSale";
 import Confirm from "@/layout/Confirm";
 import type { MutationFeedback } from "@/layout/FeedbackAlert";
 import { CardActionButton } from "@/layout/items/CardAction";
+import { ConsumeItemButton } from "@/layout/items/ConsumeItemButton";
 import { itemCardDisplay } from "@/layout/items/cardDisplay";
 import { SHEET_HEAD } from "@/layout/items/controls";
 import {
@@ -961,20 +962,32 @@ export function ItemInspector({
           />
         )}
         {canConsume && (
-          <MainButton
-            label={isPack ? "Open pack" : "Use one"}
-            note={
-              isPack
-                ? undefined
-                : hasHealEffect(useritem.item.effects)
-                  ? "Heals you now"
-                  : "Uses it up"
-            }
-            isFilled={isUseMain && isGearView}
-            data-card-action="consume"
+          <ConsumeItemButton
+            item={useritem.item}
+            isPack={isPack}
             disabled={isLoading || !hasSkill}
-            {...secondPressGuard}
-            onClick={() => consume(getItemConsumeInput(userData.userId, useritem))}
+            onConsume={(revision) =>
+              consume(getItemConsumeInput(userData.userId, useritem, revision))
+            }
+            renderButton={(onClick, checksCost) => (
+              <MainButton
+                label={
+                  checksCost ? "Check entry cost" : isPack ? "Open pack" : "Use one"
+                }
+                note={
+                  isPack || checksCost
+                    ? undefined
+                    : hasHealEffect(useritem.item.effects)
+                      ? "Heals you now"
+                      : "Uses it up"
+                }
+                isFilled={isUseMain && isGearView}
+                data-card-action="consume"
+                disabled={isLoading || !hasSkill}
+                {...secondPressGuard}
+                onClick={onClick}
+              />
+            )}
           />
         )}
         {/* Only a carried meal can be eaten. */}

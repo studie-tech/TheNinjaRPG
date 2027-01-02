@@ -15,12 +15,13 @@ import {
   SENSEI_STUDENT_RYO_PER_MISSION,
   type UserRole,
 } from "@/drizzle/constants";
-import { quest, questHistory, userData } from "@/drizzle/schema";
+import { quest, questHistory, type UserQuest, userData } from "@/drizzle/schema";
 import {
   eliteJoninMilestoneBlockMessage,
   eliteJoninMilestoneUpdate,
 } from "@/libs/eliteJonin";
 import { qualifiesForFarmActivityReward } from "@/libs/farming";
+import { getGatheringItemDrops } from "@/libs/gathering";
 import { isPetTaskAttempt } from "@/libs/pets/tasks";
 import { eliteJoninExamBlockMessage } from "@/libs/profile";
 import { boostPvpGain, getPvpBoost } from "@/libs/pvpExperience";
@@ -33,6 +34,7 @@ import {
   type QuestConsequence,
   rollObjectiveAttackers,
 } from "@/libs/quest";
+import { getVillageEncounter } from "@/libs/quest/encounter";
 import {
   formatGrantedRewardsSummary,
   type GetRewardResult,
@@ -64,6 +66,7 @@ import {
   listCarriedQuestItems,
   listQuestsByIds,
   revertQuestCompletionAfterFailedClaim,
+  selectMaterialsForUpdateRewards,
   selectQuestHistoryForWhere2,
   updateQuestHistoryForCommitQuestObjectiveRewards,
   updateQuestHistoryForExecuteClaimedQuestConsequences,
@@ -84,6 +87,7 @@ import {
   isRestrictedQuestType,
   upsertQuestEntry,
 } from "@/server/utils/questAssignment";
+import { questAttemptIsActive } from "@/server/utils/questEntry";
 import {
   publishQuestPartyProgress,
   resetQuestPartyProgress,
@@ -97,9 +101,15 @@ import { userRegenerationGainSql } from "@/server/utils/regeneration";
 import { recordVillageMissionProgress } from "@/server/utils/villageMission";
 import { groupBy } from "@/utils/grouping";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
-import { getNextUserSnapshotAt, periodStart } from "@/utils/time";
+import {
+  getNextUserSnapshotAt,
+  getUtcDayKey,
+  hasEndDatePassed,
+  periodStart,
+} from "@/utils/time";
 import type { QueryCondition } from "@/utils/typeutils";
 import type { UserRecoveryActivity } from "@/validators/base";
+import { isFarmLesson } from "@/validators/encounter";
 import type { InventoryQuantityChange } from "@/validators/inventory";
 import { QuestCompletionTasks, type QuestTrackerType } from "@/validators/objectives";
 import type { PetTask } from "@/validators/petTasks";
@@ -220,6 +230,10 @@ export const commitQuestObjectiveRewards = async (info: {
   // A loaded reward must still belong to playable content when its write claims.
   // Visibility-only saves keep history valid, but any in-flight claim retries on
   // their new version; authored edits require the versioned run to restart.
+  const farmLesson =
+    userQuest?.quest.content.encounter && isFarmLesson(userQuest.quest)
+      ? userQuest
+      : undefined;
   const liveQuestCondition = userQuest
     ? petTask
       ? petTaskContentCondition(petTask, getContentRole(user))
@@ -229,7 +243,9 @@ export const commitQuestObjectiveRewards = async (info: {
           canPlayHiddenQuests(getContentRole(user))
             ? undefined
             : eq(quest.hidden, false),
-          userQuest.quest.questType === "battlepyramid" || userQuest.isolated
+          farmLesson ||
+            userQuest.quest.questType === "battlepyramid" ||
+            userQuest.isolated
             ? eq(quest.updatedAt, userQuest.quest.updatedAt)
             : undefined,
         )})`
@@ -238,9 +254,19 @@ export const commitQuestObjectiveRewards = async (info: {
     user.rank === "GENIN" && userQuest?.quest.questType === "mission"
       ? user.senseiId
       : null;
-  const [sensei, pvpAverage] = await Promise.all([
+  // A delegated contract keeps the profession it was accepted under.
+  const rewardOccupation =
+    petTask && userQuest
+      ? userQuest.quest.questType === "hunting"
+        ? "HUNTER"
+        : "GATHERING"
+      : user.occupation;
+  const [sensei, pvpAverage, gatheringItems] = await Promise.all([
     senseiId ? findUserPvpRewardState(client, senseiId) : undefined,
     senseiId ? fetchPvpExperienceAverage(client) : undefined,
+    rewards.reward_gathering_items && rewardOccupation === "GATHERING"
+      ? selectMaterialsForUpdateRewards(client, "canBeGathered")
+      : undefined,
   ]);
   const senseiReward = Math.floor(
     boostPvpGain(
@@ -290,6 +316,26 @@ export const commitQuestObjectiveRewards = async (info: {
   const gatheringBonusQuantity = collectionBonuses.length
     ? Math.min(...collectionBonuses)
     : 0;
+  // Count the exact units this claim will pay. A later payout must leave any newer
+  // tracker snapshot intact, even when the roll produced no materials.
+  const preparedGatheringRolls: RewardItemRoll[] = [];
+  const preparedGatheringDrops = gatheringItems
+    ? getGatheringItemDrops(
+        user.gatheringExperience,
+        gatheringItems,
+        rewards.reward_gathering_items_ids,
+        gatheringBonusQuantity,
+        preparedGatheringRolls,
+      )
+    : [];
+  if (preparedGatheringDrops.length > 0) {
+    const progress = getNewTrackers(
+      { ...user, ...milestonePatch, questData: trackers },
+      [{ task: "herbs_gathered", increment: preparedGatheringDrops.length }],
+    );
+    trackers.length = 0;
+    trackers.push(...progress.trackers);
+  }
   user.questData = filterQuestTrackersForDbPersist(trackers, user);
   // Attached members retain terminal contributions and personal collected flags so a later
   // team sync can recover a failed publication. New assignments already clear old trackers.
@@ -299,8 +345,8 @@ export const commitQuestObjectiveRewards = async (info: {
     user.questData = removeQuestTrackerByQuestId(user.questData, userQuest.questId);
   }
 
-  // Isolated, delegated and achievement-counted completions publish history with the
-  // account snapshot, keeping run receipts and completion credit behind the same claim.
+  // Joined completions publish history with the account snapshot, keeping run receipts,
+  // position checks and completion credit behind the same claim.
   // Other completions retain their history CAS and revert it if the snapshot claim loses.
   let resolvedCompletionCommitted = false;
   let claimManagedCompletion: typeof claimUserSnapshot | undefined;
@@ -336,6 +382,10 @@ export const commitQuestObjectiveRewards = async (info: {
 
     const completionConditions = and(
       eq(questHistory.questId, userQuest?.questId ?? ""),
+      farmLesson ? eq(questHistory.id, farmLesson.id) : undefined,
+      farmLesson?.startedAt
+        ? eq(questHistory.startedAt, farmLesson.startedAt)
+        : undefined,
       eq(questHistory.userId, userId),
       eq(questHistory.completed, 0),
       isNull(questHistory.endAt),
@@ -346,7 +396,11 @@ export const commitQuestObjectiveRewards = async (info: {
     // can still be reverted after a lost account snapshot claim.
     const countedCompletion =
       userQuest && Object.hasOwn(QuestCompletionTasks, userQuest.quest.questType);
-    const managedRun = petTask || countedCompletion ? userQuest : isolatedRun;
+    // A milestone also writes progression columns outside the joined statement's SET list.
+    const managedRun =
+      petTask || countedCompletion || (farmLesson && !milestonePatch)
+        ? userQuest
+        : isolatedRun;
     if (managedRun) {
       const completedAt = completedEndAt;
       // Joined UPDATE assignment order is unspecified, so decide period rollover from
@@ -420,6 +474,13 @@ export const commitQuestObjectiveRewards = async (info: {
     // Unresolved objectives have no completion CAS; guard their payout at the snapshot claim.
     claimConditions: [
       liveQuestCondition,
+      ...(farmLesson && resolved && getVillageEncounter(farmLesson.quest, user)
+        ? [
+            eq(userData.sector, user.sector),
+            eq(userData.longitude, user.longitude),
+            eq(userData.latitude, user.latitude),
+          ]
+        : []),
       // Recheck earned progression and exam caps at the guarded account write.
       ...(milestonePatch || rewards.reward_rank === "ELITE JONIN"
         ? [
@@ -445,7 +506,9 @@ export const commitQuestObjectiveRewards = async (info: {
         : []),
       ...(!resolved && userQuest && userQuest.quest.questType !== "achievement"
         ? [
-            sql`EXISTS (SELECT 1 FROM ${questHistory} WHERE ${questHistory.questId} = ${userQuest.questId} AND ${questHistory.userId} = ${userId} AND ${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL)`,
+            farmLesson
+              ? questAttemptIsActive(client, userQuest, getContentRole(user))
+              : sql`EXISTS (SELECT 1 FROM ${questHistory} WHERE ${questHistory.questId} = ${userQuest.questId} AND ${questHistory.userId} = ${userId} AND ${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL)`,
           ]
         : []),
     ],
@@ -553,28 +616,17 @@ export const commitQuestObjectiveRewards = async (info: {
   const rewardPromise = updateRewards({
     pvpBoostApplied: true,
     client,
-    user:
-      petTask && userQuest
-        ? {
-            ...user,
-            occupation:
-              userQuest.quest.questType === "hunting" ? "HUNTER" : "GATHERING",
-          }
-        : user,
+    user: petTask ? { ...user, occupation: rewardOccupation } : user,
     rewards,
+    questId: userQuest?.questId,
     questCounterField,
     questFinishedAt: farmRewardAt,
     reason: "QUEST",
     itemRolls: info.itemRolls,
-    questId: userQuest?.questId,
     referenceId: rewardChoice?.id,
-    // Opt in to the herbs_gathered tracker: this is the gathering-claim path and `user`
-    // here is the fully-hydrated row (with quest relations).
-    questUser: user,
-    gatheringBonusQuantity,
+    preparedGatheringDrops,
+    preparedGatheringRolls,
     postClaimUserDataPatch: mergedUserDataPatch,
-    dropTrackerForQuestId:
-      resolved && !shouldRetainPartyTracker ? userQuest?.questId : undefined,
   });
 
   // Update database. Chain the farm bonus after payout so a failed reward write cannot still
@@ -688,13 +740,14 @@ export const commitQuestObjectiveRewards = async (info: {
     postNotifications.push("Active crop growth times reduced by 1 minute.");
   }
 
-  // Restore the full (response) trackers only AFTER the DB write: updateRewards persists
-  // user.questData, so during it user.questData must hold the filtered set, not the
-  // in-memory-only mock achievement trackers that filterQuestTrackersForDbPersist strips.
+  // Restore in-memory achievements for the response.
   user.questData = trackers;
 
-  // Update rewards for readability
+  // Match the receipt to the memberships used for the group payouts.
   nameGrantedRewards(rewards, rewardResult);
+  if (!user.clanId) rewards.reward_clanpoints = 0;
+  if (!user.anbuId) rewards.reward_anbupoints = 0;
+  if (!user.villageId) rewards.reward_tokens = 0;
 
   return {
     outcome: "claimed",
@@ -729,7 +782,7 @@ export const handleQuestConsequences = async (
     alwaysClaimUserState?: boolean;
     /** Endpoint-local recovery joins the same account snapshot as these consequences. */
     readiness?: ActionReadiness;
-    /** Isolated terminal runs claim history and the account in one joined statement. */
+    /** Claim terminal history and the account in one joined statement. */
     claimUserState?: typeof claimUserSnapshot;
     partyTrackers?: QuestTrackerType[];
     /** Progression fields committed in the same CAS as the completed objectives. */
@@ -1042,7 +1095,6 @@ const executeClaimedQuestConsequences = async ({
             rewards: failedObjectiveRewards,
             itemRolls,
             reason: "QUEST",
-            persistQuestData: false,
           });
           if (granted.titles.length > 0) {
             // Title grants advance userData.updatedAt in SQL; refresh in memory so later
@@ -1077,6 +1129,7 @@ const executeClaimedQuestConsequences = async ({
     startedQuestIds.length > 0
       ? (async () => {
           const quests = await listQuestsByIds(client, startedQuestIds);
+          const now = new Date();
           // Runs after the user snapshot is already committed, so a throw here would burn the
           // objective without starting the quest. Content edits or migrations can strand
           // edges to quests that cannot be personally assigned; skip those destinations.
@@ -1090,6 +1143,10 @@ const executeClaimedQuestConsequences = async ({
                     !entry.endAt &&
                     !isQuestPartyHelperAttempt(entry, user.questPartyId),
                 )) &&
+              // Stories may invite players to a hidden event, but only within its dates.
+              (q.questType !== "event" ||
+                ((!q.startsAt || q.startsAt <= getUtcDayKey(now)) &&
+                  !hasEndDatePassed(q.endsAt, now))) &&
               q.questType !== "hunting" &&
               !isRestrictedQuestType(q.questType) &&
               q.questType !== "village_mission" &&
@@ -1164,40 +1221,7 @@ const executeClaimedQuestConsequences = async ({
               battleActivity = { status: "BATTLE", battleId: result.battleId };
             return;
           }
-          const result = await initiateBattle(
-            {
-              longitude: user.longitude,
-              latitude: user.latitude,
-              sector: user.sector,
-              userIds: [user.userId],
-              cacheUserId: user.userId,
-              targetIds: opponent.ids,
-              allyAiIds: opponent.allyAiIds,
-              protection: opponent.protection,
-              client: client,
-              combatLesson: opponent.combatLesson,
-              scaleTarget: !opponent.combatLesson && !!opponent.scaleStats,
-              biome: "default",
-              forceKeepPools:
-                !!opponent.combatLesson || (opponent.forceKeepPools ?? false),
-              questBattleSource:
-                opponent.questId && opponent.objectiveId
-                  ? { questId: opponent.questId, objectiveId: opponent.objectiveId }
-                  : undefined,
-              givePools: opponent.givePools,
-              startingEffects: opponent.startingEffects,
-              questAttempt: opponent.questId
-                ? findManagedQuestAttempt(user.userQuests, opponent.questId)
-                : undefined,
-              // Academy lessons require the player to choose each action, including on retry.
-              autoCombatUserIds:
-                !opponent.combatLesson && user.defaultAutoCombat
-                  ? [user.userId]
-                  : undefined,
-            },
-            opponent.type === "random_encounter" ? "RANDOM_ENCOUNTER" : "QUEST",
-            opponent.scaleGains ?? 1,
-          );
+          const result = await startSoloQuestBattle(client, user, opponent);
           if (!result.success) notifications.push(result.message);
           else {
             battleActivity = { status: "BATTLE", battleId: result.battleId };
@@ -1218,6 +1242,51 @@ const executeClaimedQuestConsequences = async ({
     failRewardItemsGranted: failRewardResult?.failRewardItemsGranted ?? false,
   };
 };
+
+/** A post launches directly under the battle claim, without completing its goal on entry. */
+export const startSoloQuestBattle = (
+  client: DrizzleClient,
+  user: NonNullable<UserWithRelations>,
+  opponent: QuestConsequence,
+  postAttempt?: UserQuest,
+) =>
+  initiateBattle(
+    {
+      longitude: user.longitude,
+      latitude: user.latitude,
+      sector: user.sector,
+      userIds: [user.userId],
+      // Only a deliberate post challenge may wake or discharge the player.
+      actionUserId: postAttempt ? user.userId : undefined,
+      returnBattle: !!postAttempt,
+      cacheUserId: user.userId,
+      targetIds: opponent.ids,
+      allyAiIds: opponent.allyAiIds,
+      protection: opponent.protection,
+      client,
+      combatLesson: opponent.combatLesson,
+      scaleTarget: !opponent.combatLesson && !!opponent.scaleStats,
+      biome: "default",
+      forceKeepPools: !!opponent.combatLesson || (opponent.forceKeepPools ?? false),
+      questBattleSource:
+        opponent.questId && opponent.objectiveId
+          ? { questId: opponent.questId, objectiveId: opponent.objectiveId }
+          : undefined,
+      givePools: opponent.givePools,
+      startingEffects: opponent.startingEffects,
+      questPostUpdatedAt: postAttempt ? user.updatedAt : undefined,
+      questAttempt:
+        postAttempt ??
+        (opponent.questId
+          ? findManagedQuestAttempt(user.userQuests, opponent.questId)
+          : undefined),
+      // Academy lessons require the player to choose each action, including on retry.
+      autoCombatUserIds:
+        !opponent.combatLesson && user.defaultAutoCombat ? [user.userId] : undefined,
+    },
+    opponent.type === "random_encounter" ? "RANDOM_ENCOUNTER" : "QUEST",
+    opponent.scaleGains ?? 1,
+  );
 
 /**
  * Debit the requested item only while the same stack is still available. If just the

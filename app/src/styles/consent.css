@@ -25,6 +25,22 @@
   --cc-btn-border-radius: 0.375rem;
 }
 #cc-main .cm { border: 1px solid hsl(var(--border)); }
+/* Dialogue choices fill the lower edge. Keep consent available above them
+   without covering the player or settings buttons during the first visit. */
+html.show--consent:has(.sector-game [data-mission-scene]) #cc-main .cm.cm--bottom {
+  top: calc(max(0.5rem, env(safe-area-inset-top)) + 64px);
+  bottom: auto;
+  max-height: max(8rem, calc(100dvh - 64px - 14rem));
+  overflow-y: auto;
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  /* Leave faces in the upper third and replies in the lower third visible. */
+  html.show--consent:has(.sector-game [data-mission-scene]) #cc-main .cm.cm--bottom {
+    top: auto;
+    bottom: 33dvh;
+    max-height: 40dvh;
+  }
+}
 #cc-main .cm__btn, #cc-main .pm__btn { min-height: 44px; }
 #cc-main .cm__title { font-weight: 700; }
 @media (max-width: 640px) {

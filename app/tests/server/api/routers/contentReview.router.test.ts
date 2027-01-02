@@ -30,7 +30,7 @@ import { contentReviewRouter } from "@/server/api/routers/contentReview";
 import { profileRouter } from "@/server/api/routers/profile";
 import type { AgentSubmission } from "@/validators/contentReview";
 import { deferred } from "../../../setup/deferred";
-import { insertItems, insertQuests, insertUsers } from "../../../setup/factories";
+import { insertItems, insertUsers } from "../../../setup/factories";
 import {
   callerFor,
   describeWithDatabase,
@@ -702,128 +702,6 @@ describeWithDatabase("content review", () => {
     expect(saved.changes).toEqual(revised.changes);
   });
 
-  it("keeps generated scene art as a candidate until approval creates a character asset", async () => {
-    const database = await getTestDatabase();
-    await insertQuests([
-      {
-        id: "cast-quest",
-        name: "Village service award",
-        questType: "achievement",
-        description: "Recognize village service",
-        hidden: false,
-        consecutiveObjectives: false,
-      },
-    ]);
-    const entity = (
-      await loadEntities(database, [{ entityType: "QUEST", entityId: "cast-quest" }])
-    ).get(entityKey("QUEST", "cast-quest"))!;
-    const collector = vi.spyOn(media, "collectCandidates").mockResolvedValue([
-      {
-        kind: "IMAGE",
-        source: "GENERATED",
-        externalId: null,
-        title: "Village representative",
-        url: "https://ui0arpl8sm.ufs.sh/f/elder-cutout.png",
-        fileKey: null,
-        lengthMs: null,
-        prompt: "A calm village representative",
-      },
-    ]);
-    const submitted = await ingestAgentSubmission(database, {
-      agentName: "agent",
-      proposals: [
-        {
-          title: "Add a village award representative",
-          category: "VISUAL",
-          rationale: "A visible calm elder suits the civic award scene.",
-          confidence: 90,
-          usesUsageData: false,
-          changes: [
-            {
-              entityType: "QUEST",
-              entityId: "cast-quest",
-              operation: "UPDATE",
-              set: [],
-              media: [
-                imageRequest(
-                  "A calm village representative",
-                  "content.sceneCharacters.0",
-                ),
-              ],
-            },
-          ],
-          basis: [{ entityType: "QUEST", entityId: "cast-quest", v: entity.version }],
-        },
-      ],
-    });
-    expect(submitted.refused).toEqual([]);
-    const id = submitted.accepted[0]!.id;
-    expect(await database.query.gameAsset.findMany()).toHaveLength(0);
-    const candidate = (await readAgentProposal(database, id))!;
-    expect(
-      (candidate.changes[0]!.after.content as { sceneCharacters: string[] })
-        .sceneCharacters[0],
-    ).toMatch(/^media:/);
-    collector.mockClear();
-    vi.spyOn(media, "deleteStoredFiles").mockResolvedValue(undefined);
-    const submittedProposal = {
-      title: "Add a village award representative",
-      category: "VISUAL" as const,
-      rationale:
-        "Inspected the actual generated cutout and its calm award-scene appearance.",
-      confidence: 90,
-      usesUsageData: false,
-      changes: [
-        {
-          entityType: "QUEST" as const,
-          entityId: "cast-quest",
-          operation: "UPDATE" as const,
-          set: [],
-          media: [imageRequest(null, "content.sceneCharacters.0")],
-        },
-      ],
-      basis: [
-        { entityType: "QUEST" as const, entityId: "cast-quest", v: entity.version },
-      ],
-    };
-    expect(
-      (
-        await reviseAgentProposal(database, id, {
-          expectedStatusChangedAt: candidate.statusChangedAt.toISOString(),
-          reactivate: false,
-          feedbackResponse: null,
-          retainMediaIds: [candidate.media[0]!.id],
-          proposal: submittedProposal,
-        })
-      ).ok,
-    ).toBe(true);
-    expect(collector).not.toHaveBeenCalled();
-    const retained = (await readAgentProposal(database, id))!;
-    expect(retained.media[0]?.url).toBe(candidate.media[0]?.url);
-    expect(retained.media[0]?.chosen).toBe(false);
-    expect(
-      await reviseAgentProposal(database, id, {
-        expectedStatusChangedAt: retained.statusChangedAt.toISOString(),
-        reactivate: false,
-        feedbackResponse: null,
-        retainMediaIds: ["another-proposals-candidate"],
-        proposal: submittedProposal,
-      }),
-    ).toMatchObject({ ok: false, status: 400 });
-    const reviewer = await callerFor(contentReviewRouter, EDITOR);
-    expect((await reviewer.approve({ id })).success).toBe(true);
-    const saved = (await database.query.quest.findFirst({
-      where: eq(quest.id, "cast-quest"),
-    }))!;
-    const [asset] = await database.query.gameAsset.findMany();
-    expect(asset).toMatchObject({
-      type: "SCENE_CHARACTER",
-      image: "https://ui0arpl8sm.ufs.sh/f/elder-cutout.png",
-    });
-    expect(saved.content.sceneCharacters).toEqual([asset!.id]);
-    expect(saved.description).toBe("Recognize village service");
-  });
-
   it("retains distinct media for multiple new entities of the same type", async () => {
     const database = await getTestDatabase();
     const collector = vi
@@ -1406,6 +1284,29 @@ describeWithDatabase("content review", () => {
     });
     expect(stored?.name).toBe(`Badge ${BADGE}`);
     expect(stored?.description).toBe("Awarded for bravery.");
+  });
+
+  it("rejects a pending media pick if the field no longer accepts it", async () => {
+    const author = await callerFor(contentReviewRouter, AUTHOR);
+    await author.create(suggestion("Awarded for bravery in battle."));
+    const [pending] = await proposalRows();
+    const database = await getTestDatabase();
+    await database.insert(contentProposalMedia).values({
+      id: "obsolete-media",
+      proposalId: pending!.id,
+      changeId: pending!.changes[0]!.id,
+      path: "description",
+      kind: "IMAGE",
+      source: "GENERATED",
+      title: "Badge",
+      url: "https://ui0arpl8sm.ufs.sh/f/badge.webp",
+    });
+    const editor = await callerFor(contentReviewRouter, EDITOR);
+    expect(await editor.approve({ id: pending!.id })).toMatchObject({
+      success: false,
+      message: "description no longer accepts image media.",
+    });
+    expect((await proposalRows())[0]?.status).toBe("PENDING");
   });
 
   it("outdates a pending suggestion as soon as its target is edited", async () => {

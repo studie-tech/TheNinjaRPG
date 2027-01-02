@@ -20,6 +20,13 @@ test("countNames collapses repeats into a count and keeps first-seen order", () 
     "Bow",
   ]);
   expect(countNames([])).toEqual([]);
+  expect(
+    countNames([
+      { name: "Ore", quantity: 100 },
+      { name: "Bow", quantity: 1 },
+      { name: "Ore", quantity: 3000 },
+    ]),
+  ).toEqual(["Ore ×3100", "Bow"]);
 });
 
 describe("shuffle", () => {

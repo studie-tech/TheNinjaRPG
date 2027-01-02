@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
 import type { Quest } from "@/drizzle/schema";
 import {
   filterQuestTrackersForDbPersist,
+  getActiveObjectives,
   getNewTrackers,
   getQuestTargetSectorsToCheck,
   snapQuestTargetsToReachable,
@@ -60,6 +61,41 @@ const creatorMap: Pick<NormalizedSectorMap, "width" | "height" | "tiles" | "anch
 afterEach(() => vi.restoreAllMocks());
 
 describe("achievement location persistence", () => {
+  it("waits for the named battle result without directing a saved player to the origin", () => {
+    const user = makeUser();
+    user.sector = user.longitude = user.latitude = 0;
+    const quest = user.userQuests[0]!.quest;
+    const objective = quest.content.objectives[0]!;
+    if (objective.task !== "defeat_opponents") throw new Error("Missing opponent");
+    objective.battleResultOnly = true;
+    user.questData = [
+      QuestTracker.parse({
+        id: quest.id,
+        goals: [
+          {
+            id: objective.id,
+            sector: 0,
+            longitude: 0,
+            latitude: 0,
+            locationChecked: true,
+          },
+        ],
+      }),
+    ];
+    expect(getActiveObjectives(user, "map")).toEqual([]);
+    const arrival = getNewTrackers(user, [{ task: "defeat_opponents" }]);
+    expect(arrival.consequences.some((c) => c.type === "combat")).toBe(false);
+    expect(getQuestTargetSectorsToCheck(user, arrival.trackers, true)).toEqual([]);
+    expect(filterQuestTrackersForDbPersist(arrival.trackers, user)).toEqual([]);
+
+    const result = (contentId: string) =>
+      getNewTrackers(user, [{ task: "defeat_opponents", contentId, text: "Won" }])
+        .trackers;
+    expect(result("another-ai")[0]?.goals[0]?.done).toBe(false);
+    const won = filterQuestTrackersForDbPersist(result("creator-ai"), user);
+    expect(won[0]?.goals[0]?.done).toBe(true);
+  });
+
   it("converges after instantiating and checking a mock achievement's zero-valued location", () => {
     const user = makeUser();
     const first = getNewTrackers(user, [{ task: "any" }]);

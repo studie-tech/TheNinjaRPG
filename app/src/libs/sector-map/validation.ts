@@ -83,6 +83,16 @@ export const isWalkableCoordinate = (
   return !!getSectorTile(map, coordinate);
 };
 
+/** Compass labels use the saved side indices returned by getNeighborCoordinates. */
+export const sectorNeighborDirections = [
+  "North",
+  "South",
+  "Northwest",
+  "Northeast",
+  "Southwest",
+  "Southeast",
+] as const;
+
 /**
  * The six hex neighbours under the flat-top odd-q stagger convention (even
  * columns shift the diagonal pair up, odd columns down). May return
@@ -100,6 +110,12 @@ export const getNeighborCoordinates = (
     { x: coordinate.x - 1, y: coordinate.y + (isEvenColumn ? -1 : 0) },
     { x: coordinate.x + 1, y: coordinate.y + (isEvenColumn ? -1 : 0) },
   ];
+};
+
+/** The approach and its adjacent resident need the same clearance in streamed and editor scenes. */
+export const postCells = (anchor: NormalizedSectorAnchor) => {
+  const adjacent = anchor.post && getNeighborCoordinates(anchor)[anchor.post.side];
+  return adjacent ? [anchor, adjacent] : [anchor];
 };
 
 /**
@@ -153,7 +169,7 @@ export const findNearestWalkableCoordinate = (
  * Every walkable coordinate connected to `from`, keyed by getSectorTileKey.
  * Empty when `from` itself is not walkable. Stops early once `stopAt` is found.
  */
-const getConnectedWalkableKeys = (
+export const getConnectedWalkableKeys = (
   map: Pick<NormalizedSectorMap, "width" | "height" | "tiles">,
   from: SectorCoordinate,
   stopAt?: SectorCoordinate,
@@ -185,18 +201,21 @@ const getConnectedWalkableKeys = (
  * when it is walkable and connected to the sector's "spawn.default" anchor,
  * else the nearest such tile by Chebyshev distance. Maps whose spawn anchor is
  * missing or outside the map fall back to plain walkability. Returns null only when
- * the map has no walkable tiles at all.
+ * the map has no reachable destination accepted by the caller. A destination
+ * filter does not change ordinary movement or disconnect neighboring streets.
  */
 export const findNearestReachableCoordinate = (
   map: Pick<NormalizedSectorMap, "width" | "height" | "tiles" | "anchors">,
   coordinate: SectorCoordinate,
+  accepts?: (position: SectorCoordinate) => boolean,
 ): SectorCoordinate | null => {
   const spawn = resolveSectorAnchor(map, "spawn.default");
   const connected = spawn ? getConnectedWalkableKeys(map, spawn) : new Set<string>();
   const isReachable = (candidate: SectorCoordinate) =>
-    connected.size > 0
+    (connected.size > 0
       ? connected.has(getSectorTileKey(candidate.x, candidate.y))
-      : isWalkableCoordinate(map, candidate);
+      : isWalkableCoordinate(map, candidate)) &&
+    (!accepts || accepts(candidate));
   if (isReachable(coordinate)) return { x: coordinate.x, y: coordinate.y };
 
   // Ties on Chebyshev distance prefer the smaller Manhattan offset, so the
@@ -284,6 +303,14 @@ export const validateNormalizedSectorMap = (
     }
   });
 
+  const ids = new Set<string>();
+  for (const object of map.objects) {
+    if (ids.has(object.id)) errors.push(`Duplicate object ${object.id}`);
+    ids.add(object.id);
+    if (!isCoordinateInSectorMap(map, object))
+      errors.push(`Object ${object.id} is outside sector bounds`);
+  }
+
   const anchorsByKey = new Map<string, NormalizedSectorAnchor>();
   map.anchors.forEach((anchor) => {
     if (anchorsByKey.has(anchor.key)) {
@@ -296,6 +323,41 @@ export const validateNormalizedSectorMap = (
       warnings.push(`Anchor ${anchor.key} is not on a walkable tile`);
     }
   });
+
+  const spawn = anchorsByKey.get("spawn.default");
+  if (map.anchors.filter((a) => a.post?.resident?.isDutyOfficer).length > 1)
+    errors.push(
+      "Only one resident can serve as the Mission Hall officer in this sector.",
+    );
+  const occupied = new Set(map.buildings?.map((b) => getSectorTileKey(b.x, b.y)));
+  for (const anchor of map.anchors) {
+    if (!anchor.post) continue;
+    const source = anchor.post.visitorFrom;
+    if (source && !anchorsByKey.get(source)?.post?.resident?.onVisit)
+      errors.push(
+        `Choose a temporary resident for “${anchor.key}”. Check the source post “${source}”.`,
+      );
+    const at = getNeighborCoordinates(anchor)[anchor.post.side];
+    if (
+      !spawn ||
+      !isReachableCoordinate(map, spawn, anchor) ||
+      !at ||
+      !isWalkableCoordinate(map, at)
+    ) {
+      errors.push(
+        `Quest post ${anchor.key} needs a reachable approach and an adjacent walkable tile.`,
+      );
+      continue;
+    }
+    for (const point of [anchor, at]) {
+      const key = getSectorTileKey(point.x, point.y);
+      if (occupied.has(key))
+        errors.push(
+          `Quest post ${anchor.key} overlaps another post or building entrance.`,
+        );
+      occupied.add(key);
+    }
+  }
 
   if (!anchorsByKey.has("spawn.default")) {
     errors.push("Missing required anchor spawn.default");

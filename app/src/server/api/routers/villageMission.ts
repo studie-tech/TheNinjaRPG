@@ -19,6 +19,8 @@ import {
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import { getRandomElement } from "@/utils/array";
 import { getContentRole, isStaffRole } from "@/utils/permissions";
+import { htmlToPlainText } from "@/utils/sanitize";
+import { truncateString } from "@/utils/string";
 import { idSchema } from "@/validators/misc";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -102,6 +104,11 @@ export const villageMissionRouter = createTRPCRouter({
         questId: candidate.id,
         name: candidate.name,
         description: candidate.description,
+        // Keep the closing line with the selected assignment through later edits.
+        successDescription: candidate.successDescription
+          ? truncateString(htmlToPlainText(candidate.successDescription), 480) ||
+            undefined
+          : undefined,
         rewardTokens: collapseRewards(rewardPayloads(candidate.content.reward))
           .reward_tokens,
         objectives: candidate.content.objectives.map((objective) =>
@@ -201,7 +208,12 @@ export const villageMissionRouter = createTRPCRouter({
         success: true,
         ...getClaimUserUpdate({ inputVillageId: input.villageId, rewardTokens }),
 
-        message: `${rewardTokens.toLocaleString()} tokens awarded to the village`,
+        message: [
+          mission.successDescription,
+          `${rewardTokens.toLocaleString()} tokens awarded to the village`,
+        ]
+          .filter(Boolean)
+          .join(" "),
       };
     }),
 });

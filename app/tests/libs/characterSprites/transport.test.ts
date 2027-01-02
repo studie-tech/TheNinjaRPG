@@ -8,7 +8,10 @@ import {
   unpackCharacterDesigns,
 } from "@/libs/characterSprites/transport";
 import { characterConfigValidator } from "@/validators/characterAsset";
-import { characterAssets } from "../../setup/characterSprites";
+import {
+  characterArtworkFingerprint,
+  characterAssets,
+} from "../../setup/characterSprites";
 
 const layout = {
   cell: 128,
@@ -124,3 +127,16 @@ it("keeps the heaviest arbitrary editor selection within function payload headro
   expect(unpackCharacterDesigns(designs)).toEqual(selected);
   expect(Buffer.byteLength(body)).toBeLessThan(4_000_000);
 }, 30_000);
+
+it("preserves the artwork fingerprint across transport and ignores preview pointers", () => {
+  const base = buildCharacterCatalog([
+    characterAssets.find((asset) => asset.id === "body")!,
+  ]);
+  const restored = unpackCharacterCatalog(
+    JSON.parse(JSON.stringify(packCharacterCatalog(base))),
+  );
+  delete restored.designs.body!.preview;
+  expect(characterArtworkFingerprint(restored, "body")).toBe(
+    characterArtworkFingerprint(base, "body"),
+  );
+});

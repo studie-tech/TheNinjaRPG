@@ -33,8 +33,9 @@ export default function OccupationGathering() {
     <>
       <QuestPicker
         questType="gathering"
-        title="Gathering Quests"
-        subtitle="Gather resources"
+        title="Gathering"
+        subtitle="Plants and deposits"
+        introduction="Choose a sector or explore on foot. On the map, open Resources or tap the nearby resource name. Choose Walk, then Gather or Mine. Stay on the tile until you can select Collect."
         initialBreak={true}
       />
       <ContentBox title="Overview" subtitle="Your experience and rank" initialBreak>
@@ -138,17 +139,23 @@ export default function OccupationGathering() {
                   <h4 className="mb-2 font-medium">How Gathering Works</h4>
                   <ul className="space-y-1 text-muted-foreground text-sm">
                     <li>
-                      • Complete gathering quests to gain experience and materials
+                      • Each harvest earns materials and Gathering XP. The next patch
+                      grows in a fresh spot.
                     </li>
                     <li>
-                      • Higher gathering ranks increase drop chances for rare materials
-                    </li>
-                    <li>• Experience is gained from successful gathering activities</li>
-                    <li>
-                      • Your user rank affects how much gathering experience you gain
+                      • Walking away stops your work. Return to the resource to start
+                      over.
                     </li>
                     <li>
-                      • Different material rarities have different drop rates per rank
+                      • Look for rarer deposits in snowfields, grasslands and deserts.
+                    </li>
+                    <li>
+                      • Gathering rank improves your chance of finding extra materials.
+                    </li>
+                    <li>
+                      • Send a companion on an eligible contract while you gather
+                      elsewhere. It earns the final rewards, without the pickup or extra
+                      XP from the site.
                     </li>
                     <li>• Gathering materials can be used for crafting and trading</li>
                   </ul>

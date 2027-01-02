@@ -12,13 +12,14 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useCharacterDesigns } from "@/hooks/characterModels";
 import { CharacterThumbnail } from "@/layout/CharacterThumbnail";
 import Loader from "@/layout/Loader";
 import {
   characterDesignColors,
   characterDesignName,
 } from "@/libs/characterSprites/designs";
+import { fitsItemHand } from "@/libs/characterSprites/equipment";
 import { characterWardrobeCategory } from "@/libs/characterSprites/playground";
 import { cn } from "@/libs/shadui";
 import type { CharacterBody } from "@/validators/characterSprites";
@@ -26,10 +27,12 @@ import type { CharacterBody } from "@/validators/characterSprites";
 /** Search body-specific equipment thumbnails; the full staff library loads only while browsing. */
 export const CharacterDesignBrowser = ({
   selected,
+  slot,
   body,
   onSelect,
 }: {
   selected: string;
+  slot?: string;
   body: CharacterBody;
   onSelect: (id: string) => void;
 }) => {
@@ -38,13 +41,14 @@ export const CharacterDesignBrowser = ({
   const [page, setPage] = useState(0);
   const [group, setGroup] = useState("all");
   const designs = useCharacterDesigns({ enabled: open });
+  const isHand = slot === "HAND";
   const filtered = (designs.data ?? [])
     .filter((design) => {
       const config = design.characterConfig;
       if (
-        !config ||
         !["equipment", "headgear", "accessory"].includes(config.category) ||
-        (design.hidden && selected !== design.id)
+        (design.hidden && selected !== design.id) ||
+        (isHand && !fitsItemHand(design.id))
       )
         return false;
       const category = characterWardrobeCategory(config);
@@ -80,40 +84,48 @@ export const CharacterDesignBrowser = ({
         </DialogHeader>
         <Input
           aria-label="Search equipment designs"
-          placeholder="Search armour, swords, headwear…"
+          placeholder={
+            isHand ? "Search hand designs…" : "Search armour, swords, headwear…"
+          }
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(0);
           }}
         />
-        <fieldset className="flex flex-wrap gap-1.5" aria-label="Design category">
-          {[
-            ["all", "All designs"],
-            ["clothing", "Clothing"],
-            ["weapons", "Weapons"],
-            ["headwear", "Headwear"],
-            ["accessories", "Accessories"],
-          ].map(([value, label]) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={group === value ? "default" : "outline"}
-              aria-pressed={group === value}
-              onClick={() => {
-                setGroup(value!);
-                setSearch("");
-                setPage(0);
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-        </fieldset>
-        {designs.error ? (
+        {!isHand && (
+          <fieldset className="flex flex-wrap gap-1.5" aria-label="Design category">
+            {[
+              ["all", "All designs"],
+              ["clothing", "Clothing"],
+              ["weapons", "Weapons"],
+              ["headwear", "Headwear"],
+              ["accessories", "Accessories"],
+            ].map(([value, label]) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={group === value ? "default" : "outline"}
+                aria-pressed={group === value}
+                onClick={() => {
+                  setGroup(value!);
+                  setSearch("");
+                  setPage(0);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </fieldset>
+        )}
+        {(designs.error || designs.unavailable > 0) && (
           <div role="alert" className="space-y-2 text-sm">
-            <p>Could not load equipment designs.</p>
+            <p>
+              {designs.error
+                ? "Could not load equipment designs."
+                : "Some equipment designs are unavailable."}
+            </p>
             <Button
               type="button"
               variant="outline"
@@ -122,9 +134,9 @@ export const CharacterDesignBrowser = ({
               Retry designs
             </Button>
           </div>
-        ) : !designs.data ? (
-          <Loader explanation="Loading equipment designs" />
-        ) : (
+        )}
+        {designs.isPending && <Loader explanation="Loading equipment designs" />}
+        {designs.data && (
           <>
             <p className="text-muted-foreground text-xs" role="status">
               {filtered.length} {filtered.length === 1 ? "design" : "designs"} · Select
@@ -156,7 +168,7 @@ export const CharacterDesignBrowser = ({
                       />
                     )}
                     <CharacterThumbnail
-                      config={design.characterConfig!}
+                      config={design.characterConfig}
                       body={body}
                       label={`${design.name}, ${body}`}
                       className="h-20 w-full"
@@ -166,14 +178,16 @@ export const CharacterDesignBrowser = ({
                       {design.hidden ? " (hidden)" : ""}
                     </span>
                     <span className="text-muted-foreground text-xs">
-                      {characterDesignColors(design.characterConfig!).length} colours
+                      {characterDesignColors(design.characterConfig).length} colours
                     </span>
                   </button>
                 ))}
             </div>
             {!filtered.length && (
               <p className="py-4 text-center text-sm">
-                No designs match. Try another name or category.
+                {isHand
+                  ? "No designs match. Try another name."
+                  : "No designs match. Try another name or category."}
               </p>
             )}
             {pages > 1 && (

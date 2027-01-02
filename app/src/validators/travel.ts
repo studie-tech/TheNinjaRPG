@@ -5,14 +5,33 @@ import {
   MAX_TRAVEL_PIN_LABEL_LENGTH,
   MAX_TRAVEL_PINS,
   SECTOR_HEIGHT,
+  SECTOR_MAP_MAX_DIMENSION,
   SECTOR_WIDTH,
 } from "@/drizzle/constants";
+import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 
 export const sectorIdSchema = z.coerce
   .number()
   .int()
   .min(MAP_SECTOR_ID_MIN)
   .max(MAP_SECTOR_ID_MAX);
+
+/** Authored maps vary in size. The published map determines the actual bounds. */
+const sectorMapCoordinate = (error?: string) =>
+  z.int({ error }).nonnegative(error).lt(SECTOR_MAP_MAX_DIMENSION, error);
+export const sectorMapCoordinateSchema = sectorMapCoordinate();
+
+/** Walking routes and speakers use the same tile bounds in the editor and save summary. */
+const sectorError = `Sector must be a whole number from ${MAP_SECTOR_ID_MIN} to ${MAP_SECTOR_ID_MAX}.`;
+export const questStop = z.strictObject({
+  sector: z.int({ error: sectorError }).refine(isValidSectorId, sectorError),
+  longitude: sectorMapCoordinate(
+    `Longitude must be a whole number from 0 to ${SECTOR_MAP_MAX_DIMENSION - 1}.`,
+  ),
+  latitude: sectorMapCoordinate(
+    `Latitude must be a whole number from 0 to ${SECTOR_MAP_MAX_DIMENSION - 1}.`,
+  ),
+});
 
 /** A tile column inside a sector. */
 export const sectorLongitudeSchema = z
@@ -41,9 +60,13 @@ export const travelLocationSchema = z.object({
   longitude: z.coerce.number().int().nonnegative().optional(),
   latitude: z.coerce.number().int().nonnegative().optional(),
 });
-export type TravelLocation = z.infer<typeof travelLocationSchema>;
 /** A trip asked for on the travel page; `confirmed` when the control that asked named it. */
-export type TravelRequest = TravelLocation & { confirmed?: boolean };
+export const travelRequestSchema = travelLocationSchema.extend({
+  readerQuestId: z.string().min(1).max(64).optional(),
+});
+export type TravelRequest = z.infer<typeof travelRequestSchema> & {
+  confirmed?: boolean;
+};
 
 /**
  * The travel page's link to a place. The page asks before setting out unless the control
@@ -53,12 +76,14 @@ export const getTravelHref = (location: {
   sector?: number;
   longitude?: number;
   latitude?: number;
+  readerQuestId?: string;
 }) => {
   if (location.sector === undefined) return "/travel";
   const params = new URLSearchParams({ sector: String(location.sector) });
   if (location.longitude !== undefined && location.latitude !== undefined) {
     params.set("longitude", String(location.longitude));
     params.set("latitude", String(location.latitude));
+    if (location.readerQuestId) params.set("reader", location.readerQuestId);
   }
   return `/travel?${params}`;
 };

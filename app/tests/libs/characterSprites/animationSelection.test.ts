@@ -1,8 +1,5 @@
 import { expect, it } from "bun:test";
-import {
-  characterPreviewAnimation,
-  spriteActionAnimation,
-} from "@/libs/characterSprites/actions";
+import { spriteActionAnimation } from "@/libs/characterSprites/actions";
 
 it("selects attack families from combat semantics and the captured equipment appearance", () => {
   const action = { id: "weapon", type: "item", effects: [] };
@@ -44,9 +41,35 @@ it("selects attack families from combat semantics and the captured equipment app
   ).toBe("spellcast");
 });
 
-/** Explicit preview requests must use the same compatible attack as gameplay. */
-it("maps the incompatible source thrust to the supported melee swing in previews", () => {
-  expect(characterPreviewAnimation("thrust")).toBe("slash");
-  for (const animation of ["walk", "slash", "shoot", "crossbow", "throw"] as const)
-    expect(characterPreviewAnimation(animation)).toBe(animation);
+it("restricts weapon sweeps to basic strikes with a melee grip", () => {
+  const action = { id: "basicAttack", type: "basic", effects: [] };
+  for (const profile of [
+    "katana",
+    "dagger",
+    "hachiwara",
+    "saber",
+    "streamered-leaf-spear",
+    "serpent-broadsword",
+  ])
+    expect(spriteActionAnimation(action, profile)).toBe("slash");
+  for (const profile of [
+    "shield",
+    "bow",
+    "crossbow",
+    "shuriken",
+    "inspection-canister",
+    "gloves",
+  ])
+    expect(spriteActionAnimation(action, profile)).toBe("punch");
+  expect(
+    spriteActionAnimation(
+      {
+        ...action,
+        id: "technique",
+        type: "jutsu",
+        data: { statClassification: "Taijutsu" },
+      },
+      "katana",
+    ),
+  ).toBe("punch");
 });

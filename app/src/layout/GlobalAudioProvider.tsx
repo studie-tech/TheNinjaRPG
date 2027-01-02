@@ -11,8 +11,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { BUTTON_CLICK_SFX_URLS, CONFETTI_SFX_URL } from "@/drizzle/constants";
+import { BUTTON_CLICK_SFX_URLS } from "@/drizzle/constants";
 import { useAudio } from "@/hooks/useAudio";
+import { DialoguePlayer } from "@/layout/DialogueVoice";
 import type { GameSettingsUser } from "@/layout/GameSettings";
 import {
   getAudioPreference,
@@ -23,8 +24,13 @@ import { getBackgroundMusicSrc } from "@/libs/music";
 import { audioSession, platform } from "@/libs/native";
 import { getRandomElement } from "@/utils/array";
 import { createSerialQueue } from "@/utils/async";
-import { playPreloadedAudio, preloadAudioBuffers } from "@/utils/audio";
-import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
+import {
+  playPreloadedAudio,
+  preloadAudioBuffers,
+  savedAudioVolume,
+  unlockAudioPlayback,
+} from "@/utils/audio";
+import { safeLocalStorageSetItem } from "@/utils/storage";
 import { combatThemeHeldAtom } from "@/utils/UserContext";
 
 /**
@@ -37,8 +43,10 @@ interface AudioContextValue {
   setSfxEnabled: (enabled: boolean) => void;
   buttonSfxOn: boolean;
   setButtonSfxOn: Dispatch<SetStateAction<boolean>>;
+  musicVolume: number;
+  setMusicVolume: (volume: number) => void;
   sfxVolume: number;
-  setSfxVolume: Dispatch<SetStateAction<number>>;
+  setSfxVolume: (volume: number) => void;
   requiresInteraction: boolean;
 }
 
@@ -114,16 +122,11 @@ export const GlobalAudioProvider: React.FC<{
     return getAudioPreference("buttonSfxOn", userData?.buttonSfxOn);
   };
 
-  const getInitialSfxVolumeState = (): number => {
-    const saved = safeLocalStorageGetItem("sfxVolume");
-    if (saved !== null) return JSON.parse(saved) as number;
-    return 0.8;
-  };
-
   // Post-mount effects load the saved values
   const [sfxOn, setSfxOn] = useState(true);
   const [buttonSfxOn, setButtonSfxOn] = useState<boolean>(true);
-  const [sfxVolume, setSfxVolume] = useState<number>(0.8);
+  const [musicVolume, setMusicVolume] = useDeviceVolume("musicVolume");
+  const [sfxVolume, setSfxVolume] = useDeviceVolume("sfxVolume");
 
   const combatThemeHeld = useAtomValue(combatThemeHeldAtom);
   // Battle, event, bloodline, outlaw or village theme (see getBackgroundMusicSrc)
@@ -147,7 +150,7 @@ export const GlobalAudioProvider: React.FC<{
   } = useAudio({
     src: musicSrc,
     loop: true,
-    volume: 0.5,
+    volume: musicVolume,
     preload: "metadata",
     enabled: isClient ? getInitialMusicState() : false,
     autoPlay: isClient,
@@ -277,8 +280,7 @@ export const GlobalAudioProvider: React.FC<{
 
   useEffect(() => {
     if (!isClient) return;
-    setSfxVolume(getInitialSfxVolumeState());
-    void preloadAudioBuffers([...BUTTON_CLICK_SFX_URLS, CONFETTI_SFX_URL]);
+    void preloadAudioBuffers([...BUTTON_CLICK_SFX_URLS]);
   }, [isClient]);
 
   useEffect(() => {
@@ -301,6 +303,7 @@ export const GlobalAudioProvider: React.FC<{
   };
 
   const setCombatSfxEnabled = (enabled: boolean) => {
+    if (enabled) unlockAudioPlayback();
     if (!setLocalAudioPreference("sfxOn", enabled))
       safeLocalStorageSetItem("sfxOn", JSON.stringify(enabled));
     setSfxOn(enabled);
@@ -313,12 +316,19 @@ export const GlobalAudioProvider: React.FC<{
     setSfxEnabled: setCombatSfxEnabled,
     buttonSfxOn,
     setButtonSfxOn,
+    musicVolume,
+    setMusicVolume,
     sfxVolume,
     setSfxVolume,
     requiresInteraction,
   };
 
-  return <AudioContext value={contextValue}>{children}</AudioContext>;
+  return (
+    <AudioContext value={contextValue}>
+      {isClient && sfxOn && <DialoguePlayer volume={sfxVolume} />}
+      {children}
+    </AudioContext>
+  );
 };
 
 /**
@@ -331,3 +341,13 @@ export const useGlobalAudio = () => {
   }
   return context;
 };
+
+/** Keep game and combat controls in sync without writing to the profile on each drag. */
+function useDeviceVolume(key: "musicVolume" | "sfxVolume") {
+  const [volume, setVolume] = useState(() => savedAudioVolume(key));
+  const update = (level: number) => {
+    setVolume(level);
+    safeLocalStorageSetItem(key, JSON.stringify(level));
+  };
+  return [volume, update] as const;
+}

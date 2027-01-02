@@ -193,7 +193,7 @@ export const EditContent = <
     showPickerAssets,
   );
   const pickerAssets = useMemo(
-    () => (assetPageData?.data ?? []).filter((a) => !a.hidden),
+    () => (assetPageData?.data.assets ?? []).filter((a) => !a.hidden),
     [assetPageData],
   );
   const pickerTags =
@@ -268,7 +268,7 @@ export const EditContent = <
       watchDisappearSfx,
     ],
   );
-  const { data: previewAssets } = api.gameAsset.getSceneAssets.useQuery(
+  const { data: previewAssets } = api.gameAsset.getByIds.useQuery(
     { assetIds: previewIds },
     { enabled: previewIds.length > 0 },
   );
@@ -318,8 +318,6 @@ export const EditContent = <
         "fleeDescription",
         "drawDescription",
         "completionOutcome",
-        "sceneBackground",
-        "sceneCharacters",
       ].includes(id)
     )
       return "scene";
@@ -2458,6 +2456,7 @@ export const FORM_LABEL_MAP: Record<string, string> = {
   reward_crafting_experience: "Crafting Exp",
   reward_gathering_experience: "Gathering Exp",
   reward_sage_mastery_experience: "Sage Mode Exp",
+  allowOutlawCrimes: "Let outlaws meet the full target with D-rank crimes",
   offenseClassification: "Offense Classification (None = any)",
   masteryType: "Jutsu Mastery Type (and selected jutsu, if any)",
   combatType: "Combat Type",

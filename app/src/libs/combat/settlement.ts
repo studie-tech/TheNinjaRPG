@@ -1317,8 +1317,8 @@ export const buildCombatTrackerTasks = (
   if (result.didWin > 0) {
     // creatures_hunted: +1 per opposing-side (non-self, non-summon) opponent that was actually
     // defeated when the battle is won. isOpponentDamageTarget keeps the predicate aligned with
-    // damage_dealt; wasDefeated wraps the engine's own defeat check plus a flee exclusion. Gating
-    // is implicit — these objectives are authored only on hunting-rank quests.
+    // damage_dealt. Count defeated opponents once at settlement, independently of hunting XP
+    // and job allowance. A foe who fled does not count.
     for (const u of curBattle.usersState) {
       if (isOpponentDamageTarget(user, u) && wasDefeated(u)) {
         tasks.push({ task: "creatures_hunted", increment: 1 });
@@ -1389,17 +1389,19 @@ export const canReceiveArenaRecovery = (
   result.curHealth > 0 &&
   result.outcome !== "Fled";
 
+/** Practice and scripted fights with temporary pools leave the player's original pools intact. */
+export const persistsCombatPools = (
+  battle: Pick<CompleteBattle, "battleType" | "forceKeepPools">,
+) => !battle.forceKeepPools && !PRACTICE_BATTLE_TYPES.includes(battle.battleType);
+
 /**
  * Whether a finished battle hospitalizes a user at this health. Isolated pyramid runs stay in
  * their run, which callers check against the user.
  */
 export const sendsToHospital = (
-  battle: { battleType: BattleType; forceKeepPools: boolean },
+  battle: Pick<CompleteBattle, "battleType" | "forceKeepPools">,
   curHealth: number,
-) =>
-  !battle.forceKeepPools &&
-  curHealth <= 0 &&
-  !PRACTICE_BATTLE_TYPES.includes(battle.battleType);
+) => curHealth <= 0 && persistsCombatPools(battle);
 
 /**
  * Resolve a Kage challenge from shared battle state. CombatResult is scoped to

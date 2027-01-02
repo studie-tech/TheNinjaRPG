@@ -13,9 +13,8 @@ import {
   village,
 } from "@/drizzle/schema";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import { spriteLayerSheets } from "@/libs/characterSprites/catalog";
 import { findUserDataForQueryUpdatedUser } from "@/queries/profile";
-import { characterCatalog } from "../setup/characterSprites";
+import { publishedLayerSheets } from "../setup/characterSprites";
 import { stubRateLimitTransport } from "../setup/rateLimit";
 import {
   insertCharacterFeatureDesigns,
@@ -127,8 +126,8 @@ describeWithDatabase("fresh character appearance registration", () => {
     ).toBe(false);
     for (const layer of appearance.layers)
       expect(
-        spriteLayerSheets(characterCatalog, appearance, layer, "travel").length,
-      ).toBeGreaterThan(0);
+        publishedLayerSheets(appearance.body, layer).some((sheet) => sheet.travel),
+      ).toBe(true);
     const saved = await database.query.userAttribute.findMany({
       where: eq(userAttribute.userId, userId),
     });

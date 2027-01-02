@@ -187,7 +187,7 @@ const SingleEditMapTerrain: React.FC<SingleEditMapTerrainProps> = (props) => {
             </div>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="terrain-swatch">Tiled editor swatch color</Label>
+            <Label htmlFor="terrain-swatch">Terrain swatch color</Label>
             <Controller
               control={form.control}
               name="swatchColor"
@@ -229,8 +229,7 @@ const SingleEditMapTerrain: React.FC<SingleEditMapTerrainProps> = (props) => {
             <div>
               <Label htmlFor="terrain-water">Water</Label>
               <p className="text-muted-foreground text-xs">
-                Animated waves, recessed depth, heavy path weighting, and an impassable
-                lake variant in the Tiled palette
+                Render a recessed surface with animated waves.
               </p>
             </div>
             <Controller

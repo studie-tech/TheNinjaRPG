@@ -267,16 +267,18 @@ export interface TdVortex {
 }
 
 export type TdEvent =
-  | {
+  | ({
       type: "throw";
-      from: "hero" | "clone" | "sentry";
       x: number;
       y: number;
       targetId: number;
       due: number;
       crit: boolean;
       element: TdElement;
-    }
+    } & (
+      | { from: "hero" | "clone" | "sentry" }
+      | { from: "ricochet"; sourceId: number }
+    ))
   | {
       type: "hit";
       targetId: number;
@@ -1460,6 +1462,21 @@ const scalePoint = (point: { x: number; y: number }, scale: number) => ({
 const arrivalTick = (state: TdState, dist: number, speed: number, min = 1) =>
   state.tick + Math.max(min, Math.round((dist / speed) * TD_TPS));
 
+const isBerserk = (enemy: TdEnemy) =>
+  enemy.affixes.includes("berserk") && enemy.hp < enemy.maxHp * 0.5;
+
+/** Distance available on one approach tick, shared with the attack windup. */
+export const tdEnemyStep = (
+  enemy: TdEnemy,
+  tick: number,
+  berserk = isBerserk(enemy),
+) => {
+  let speed = enemy.speed * (berserk ? 1.4 : 1);
+  if (tick < enemy.chillUntil) speed *= 1 - enemy.chillPct;
+  if (tick < enemy.dashUntil) speed *= 5;
+  return speed * TD_TICK_SECONDS;
+};
+
 /** Whether a phasing enemy is out of reach on this tick. */
 export const tdIsPhased = (state: TdState, enemy: TdEnemy) =>
   TD_ENEMIES[enemy.kind].phase === true && (state.tick + enemy.phaseOffset) % 30 < 10;
@@ -2306,7 +2323,7 @@ const updateEnemies = (state: TdState) => {
       enemy.speed *= 1.5;
       enemy.damage *= 1.5;
     }
-    const berserk = enemy.affixes.includes("berserk") && enemy.hp < enemy.maxHp * 0.5;
+    const berserk = isBerserk(enemy);
     if (enemy.boss && tick >= enemy.moveReadyAt) bossMove(state, enemy);
     if (arch.summon && tick >= enemy.summonReadyAt) {
       enemy.summonReadyAt = tick + arch.summon.everySeconds * TD_TPS;
@@ -2317,10 +2334,7 @@ const updateEnemies = (state: TdState) => {
       dy = hero.y - enemy.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
     if (dist > enemy.stop) {
-      let speed = enemy.speed * (berserk ? 1.4 : 1);
-      if (tick < enemy.chillUntil) speed *= 1 - enemy.chillPct;
-      if (tick < enemy.dashUntil) speed *= 5;
-      const step = Math.min(dist - enemy.stop, speed * TD_TICK_SECONDS);
+      const step = Math.min(dist - enemy.stop, tdEnemyStep(enemy, tick, berserk));
       enemy.x += (dx / dist) * step;
       enemy.y += (dy / dist) * step;
       continue;
@@ -2485,7 +2499,8 @@ const resolveHits = (state: TdState) => {
         if (state.recordEvents)
           emit(state, {
             type: "throw",
-            from: "clone",
+            from: "ricochet",
+            sourceId: target.id,
             x: target.x,
             y: target.y,
             targetId: next.id,

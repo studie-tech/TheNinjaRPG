@@ -14,7 +14,6 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import { useFirstSessionReplay } from "@/hooks/useFirstSessionReplay";
 import { FONT_SCALE_STORAGE_KEY } from "@/hooks/useFontScale";
 import { useGameMenu } from "@/hooks/useGameMenu";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePageActive } from "@/hooks/usePageActive";
 import { useRankedQueueCount } from "@/hooks/useRankedQueueCount";
 import { useTerritoryWarNotice } from "@/hooks/useTerritoryWarNotice";
@@ -49,11 +48,14 @@ import {
   SignedInIcons,
 } from "./LayoutSidebars";
 import type { GameLayoutControllerProps, GameLayoutRenderProps } from "./layoutTypes";
-import { SIDEBAR_COLUMNS_SHOWN_QUERY, shouldCloseRightSidebar } from "./layoutUtils";
+import { shouldCloseRightSidebar } from "./layoutUtils";
 import { getImageSet, layoutVariantClasses } from "./layoutVariants";
 
 // Lessons and quest scenes load once a character exists; visitors only need the welcome page.
 const TutorialAssistant = dynamic(() => import("@/layout/TutorialAssistant"));
+const CollectionWatcher = dynamic(() =>
+  import("@/layout/Logbook").then((module) => module.CollectionWatcher),
+);
 const ChapterCompleteWatcher = dynamic(() =>
   import("@/layout/ChapterComplete").then((module) => module.ChapterCompleteWatcher),
 );
@@ -88,9 +90,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   }));
   const pathname = usePublicPathname();
   const isPageActive = usePageActive();
-  const isDesktop = useMediaQuery(SIDEBAR_COLUMNS_SHOWN_QUERY);
-  const keepSidebarsOpen = variant === "sector" && isDesktop;
-  const { systems, location } = useGameMenu();
+  const { systems, location } = useGameMenu(variant !== "sector");
   const [leftSideBarOpen, setLeftSideBarOpen] = useState(false);
   const [rightSideBarOpen, setRightSideBarOpen] = useState(false);
   const rightSideBarRef = React.useRef<HTMLDivElement | null>(null);
@@ -142,11 +142,10 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   );
 
   useEffect(() => {
-    if (keepSidebarsOpen) return;
     // Deep links and notification taps navigate without clicking a sidebar item.
     setLeftSideBarOpen(false);
     setRightSideBarOpen(false);
-  }, [pathname, keepSidebarsOpen]);
+  }, [pathname]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -258,22 +257,30 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     userId,
     activeTerritoryWar,
   ]);
-  // Hidden notices feed link badges; count them once, excluding the player menu.
-  // Tavern unread activity is client-owned rather than part of profile notifications.
-  const gameMenuNotificationCount =
-    shownNotifications.reduce(
-      (count, notice) => count + Math.max(1, notice.notificationCount ?? 0),
-      0,
-    ) +
-    (notifications?.reduce(
-      (count, notice) =>
-        notice.color === "hidden" &&
-        !navbarMenuItems.some((link) => link.href === notice.href)
-          ? count + (notice.notificationCount ?? 0)
-          : count,
-      0,
-    ) ?? 0) +
-    (systems.find((link) => link.href === "/tavern")?.notificationCount ?? 0);
+  // Every count on the bell has a destination, including badge-only mail and live chat.
+  const gameNotifications = useMemo(() => {
+    const unread = (notifications ?? []).filter(
+      (n) =>
+        n.color === "hidden" &&
+        n.notificationCount &&
+        !navbarMenuItems.some((link) => link.href === n.href),
+    );
+    const tavern = systems.find((link) => link.href === "/tavern");
+    if (tavern?.notificationCount) unread.push(tavern);
+    return [
+      ...shownNotifications,
+      ...unread.map((notice) => ({
+        href: notice.href,
+        name: systems.find((link) => link.href === notice.href)?.name ?? notice.name,
+        detail: String(notice.notificationCount),
+        notificationCount: notice.notificationCount,
+      })),
+    ];
+  }, [shownNotifications, notifications, navbarMenuItems, systems]);
+  const gameMenuNotificationCount = gameNotifications.reduce(
+    (count, notice) => count + Math.max(1, notice.notificationCount ?? 0),
+    0,
+  );
   const isSignedInLayout = isClerkLoaded ? isSignedIn : initialIsSignedIn;
   useEffect(() => {
     if (isSignedInLayout) preloadSignedInSidebar();
@@ -304,6 +311,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     userId: user.userId,
     username: user.username,
     status: user.status,
+    autoWakeUp: user.autoWakeUp,
     rank: user.rank,
     village: user.village,
     tutorialOn: user.tutorialOn,
@@ -333,7 +341,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   }, [isGenin, setAcademyQuestIds]);
 
   const closeLeftSidebarOnNavigate = () => {
-    if (!keepSidebarsOpen) setLeftSideBarOpen(false);
+    setLeftSideBarOpen(false);
   };
 
   const signedInIcons = (
@@ -363,7 +371,8 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
       accountState={accountState}
       userData={layoutUser}
       systems={systems}
-      notifications={shownNotifications}
+      onNavigate={() => setRightSideBarOpen(false)}
+      notifications={variant === "sector" ? gameNotifications : shownNotifications}
       location={location}
       isCombatPage={isCombatPage}
     />
@@ -379,7 +388,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   );
 
   const handleRightSidebarClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!keepSidebarsOpen && shouldCloseRightSidebar(e.target as HTMLElement)) {
+    if (shouldCloseRightSidebar(e.target as HTMLElement)) {
       setRightSideBarOpen(false);
     }
   };
@@ -390,8 +399,9 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     userData: layoutUser,
     isSignedInLayout,
     isCombatPage,
+    systems,
     navbarMenuItems,
-    shownNotifications,
+    shownNotifications: variant === "sector" ? gameNotifications : shownNotifications,
     gameMenuNotificationCount,
     location,
     leftSideBarOpen,
@@ -415,6 +425,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     <GlobalAudioProvider userData={layoutUser}>
       {isGenin && <AcademyLessonsSync />}
       {layoutUser && <ChapterCompleteWatcher />}
+      {layoutUser && <CollectionWatcher />}
       {layoutUser && (
         <TutorialAssistant
           sidebarBreakpoint={getGameLayout(variant).sidebarBreakpoint}

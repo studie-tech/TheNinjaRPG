@@ -44,7 +44,7 @@ const failWithBadge = {
 /** Chooses a dialog branch, then re-reads the trackers as the following request would. */
 const choose = (user: ReturnType<typeof makeUser>, branch: string) => {
   user.questData = getNewTrackers(user, [
-    { task: "dialog", contentId: branch },
+    { task: "dialog", text: "q1", contentId: branch },
   ]).trackers;
   return getNewTrackers(user, [{ task: "any" }]);
 };

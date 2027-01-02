@@ -1,16 +1,29 @@
 import { afterEach, expect, it } from "bun:test";
 import { act, cleanup, render } from "@testing-library/react";
 import { MapAnchored } from "@/layout/map/MapAnchored";
-import { MapSpeech } from "@/layout/map/MapSpeech";
+import { ConversationPanel, MapSpeech } from "@/layout/map/MapSpeech";
 import { SpeechBubble } from "@/layout/map/SpeechBubble";
+import { TravelSurfaceContext } from "@/layout/VillageMeeting";
 import {
   createMapAnchors,
   type MapAnchorPoint,
   type MapAnchors,
+  TILE_HEX_BOX,
 } from "@/libs/mapAnchors";
 import type { MapSpeechLine } from "@/libs/mapSpeech";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 
-afterEach(cleanup);
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
+
+afterEach(async () => {
+  cleanup();
+  await act(flushRadixFocus);
+  restoreBrowserGlobals();
+});
 
 const point = (patch: Partial<MapAnchorPoint> = {}): MapAnchorPoint => ({
   x: 350,
@@ -71,6 +84,22 @@ it("moves a bubble at rest out of the way of what comes to stand under it", () =
   expect(bubble.dataset.speechSide).not.toBe("above");
 });
 
+it("only tracks speakers and obstacles while placing bubbles", () => {
+  const anchors = createMapAnchors();
+  const lines = [line("a", "lemu")];
+  const avoid = [{ anchor: { kind: "objective" } }] as const;
+  const bubbles = <MapSpeech anchors={anchors} lines={lines} avoid={avoid} />;
+  const view = render(bubbles);
+  expect(anchors.wanted().size).toBe(2);
+  view.rerender(<MapSpeech anchors={anchors} lines={lines} avoid={avoid} subtitles />);
+  expect(view.getByText("lemu speaks")).toBeTruthy();
+  expect(anchors.wanted().size).toBe(0);
+  view.rerender(bubbles);
+  expect(anchors.wanted().size).toBe(2);
+  view.rerender(<MapSpeech anchors={anchors} lines={[]} avoid={avoid} />);
+  expect(anchors.wanted().size).toBe(0);
+});
+
 it("announces each character's line and drops the ones that end", () => {
   const anchors = createMapAnchors();
   const lines = [line("a", "lemu"), line("b", "pup", { tone: "shout" })];
@@ -85,6 +114,55 @@ it("announces each character's line and drops the ones that end", () => {
   expect([...anchors.wanted().values()]).toHaveLength(1);
   view.unmount();
   expect(anchors.wanted().size).toBe(0);
+});
+
+it("borrows one Travel canvas across turns and returns it when the dialog closes", () => {
+  const dock = document.createElement("div");
+  const surface = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  surface.append(canvas);
+  dock.append(surface);
+  const exchange = (line: string) => (
+    <TravelSurfaceContext value={surface}>
+      <ConversationPanel
+        label="Lesson"
+        title="Village gate"
+        name="Lemu"
+        line={line}
+        replies={<button type="button">Continue</button>}
+        onClose={() => {}}
+      />
+    </TravelSurfaceContext>
+  );
+  installBrowserGlobals({ events: ["Event", "CustomEvent"] });
+  const view = render(exchange("Ready?"));
+  const dialog = view.getByRole("dialog");
+  expect(dialog.querySelector("canvas")).toBe(canvas);
+  view.rerender(exchange("Follow me."));
+  expect(dialog.querySelector("canvas")).toBe(canvas);
+  view.unmount();
+  expect(dock.querySelector("canvas")).toBe(canvas);
+});
+
+it("reveals a new lesson line while keeping the scroll position during reply updates", () => {
+  const exchange = (line: string, reply: string) => (
+    <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <ConversationPanel
+        label="Lesson"
+        title="Village gate"
+        name="Lemu"
+        line={line}
+        replies={<button type="button">{reply}</button>}
+      />
+    </LayoutContextProvider>
+  );
+  const view = render(exchange("Ready?", "Yes"));
+  const panel = view.container.querySelector(".overflow-y-auto")!;
+  panel.scrollTop = 100;
+  view.rerender(exchange("Ready?", "Please wait…"));
+  expect(panel.scrollTop).toBe(100);
+  view.rerender(exchange("Follow me.", "Continue"));
+  expect(panel.scrollTop).toBe(0);
 });
 
 it("lets a line carry the controls that answer it", () => {
@@ -138,4 +216,94 @@ it("marks a figure standing on a ringed hex, and drops the mark once nothing sta
   view.rerender(anchored());
   frame(anchors, { objective: point() });
   expect(box.dataset.spotlightPin).toBeUndefined();
+});
+
+it("leaves room for guidance extending below a map target", () => {
+  const anchors = createMapAnchors();
+  const view = render(
+    <MapSpeech
+      anchors={anchors}
+      lines={[line("a", "lemu")]}
+      avoid={[
+        {
+          anchor: { kind: "tile", sector: 1, x: 2, y: 3 },
+          box: { width: 2, height: 1, isOnTile: true },
+          clearanceBelow: 100,
+        },
+      ]}
+    />,
+  );
+  const bubble = view.container.querySelector<HTMLElement>("[data-map-speech-line=a]")!;
+  Object.defineProperty(bubble, "offsetWidth", { value: 160 });
+  Object.defineProperty(bubble, "offsetHeight", { value: 60 });
+  frame(anchors, {
+    lemu: point({ foot: 400, top: 360 }),
+    tile: point({ foot: 280, top: 240 }),
+  });
+  expect(bubble.dataset.speechSide).not.toBe("above");
+});
+
+it("keeps tracks on projected tiles and only formats corners for a spotlight", () => {
+  const anchors = createMapAnchors();
+  const tile = point({
+    polygon: [
+      { x: 30, y: 40 },
+      { x: 50, y: 20 },
+      { x: 110, y: 20 },
+      { x: 130, y: 40 },
+      { x: 110, y: 60 },
+      { x: 50, y: 60 },
+    ],
+  });
+  const held = (shape?: "hex") => (
+    <MapAnchored
+      id="sign"
+      shape={shape}
+      anchors={anchors}
+      anchor={{ kind: "tile", sector: 1, x: 4, y: 3 }}
+      box={TILE_HEX_BOX}
+    />
+  );
+  const view = render(held());
+  const sign = view.container.querySelector<HTMLElement>("#sign")!;
+  frame(anchors, { tile });
+  expect([
+    sign.style.left,
+    sign.style.top,
+    sign.style.width,
+    sign.style.height,
+  ]).toEqual(["30px", "20px", "100px", "40px"]);
+  expect(sign.dataset.spotlightPolygon).toBeUndefined();
+  view.rerender(held("hex"));
+  frame(anchors, { tile });
+  expect(sign.dataset.spotlightPolygon?.split(" ")).toHaveLength(6);
+  view.rerender(held());
+  frame(anchors, { tile });
+  expect(sign.dataset.spotlightPolygon).toBeUndefined();
+});
+
+it("leaves the raised objective pin and the walk tile clear of its speaker", () => {
+  const anchors = createMapAnchors();
+  const view = render(
+    <MapSpeech
+      anchors={anchors}
+      lines={[line("walk", "proctor")]}
+      avoid={[{ anchor: { kind: "objective" }, box: TILE_HEX_BOX, clearanceBelow: 48 }]}
+    />,
+  );
+  const bubble = view.container.querySelector<HTMLElement>(
+    "[data-map-speech-line=walk]",
+  )!;
+  Object.defineProperties(bubble, {
+    offsetWidth: { value: 210 },
+    offsetHeight: { value: 50 },
+  });
+  frame(anchors, {
+    proctor: point({ x: 300, foot: 340, top: 320 }),
+    objective: point({ x: 350, foot: 330, top: 252 }),
+  });
+  const [left, top] = bubble.style.transform.match(/-?\d+(?=px)/g)?.map(Number) ?? [];
+  if (left === undefined || top === undefined)
+    throw new Error("Missing speech position");
+  expect(left + 210 <= 310 || left >= 390 || top + 50 <= 252 || top >= 378).toBe(true);
 });

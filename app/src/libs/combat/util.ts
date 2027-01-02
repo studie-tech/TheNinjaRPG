@@ -1,6 +1,5 @@
 import type { Grid } from "honeycomb-grid";
 import type {
-  AvatarFacing,
   BattleType,
   CombatStatType,
   ElementName,
@@ -36,7 +35,7 @@ import type { PathCalculator, TerrainHex } from "@/libs/hexgrid";
 import { createHexGrid, nameArenaTile } from "@/libs/hexgrid";
 import { randomInt, secureRandomInt } from "@/utils/math";
 import type { EffectType, ZodAllTags } from "@/validators/combat";
-import { getPotencyTagSelection } from "@/validators/combat";
+import { getPotencyTagSelection, PreventTagTypes } from "@/validators/combat";
 import type { GenName } from "./constants";
 import {
   BARRIER_DAMAGE_TAG_TYPES,
@@ -642,22 +641,16 @@ export const findUser = (
   );
 };
 
-/**
- * Which way an AI's artwork should point so it looks at the opponent it is
- * fighting. Picks the nearest living opponent — `direction` is the team side,
- * so anyone on the other side counts — and compares columns; ties and an empty
- * battlefield keep `fallback` so a sprite never flips for a sideways step.
- */
-export const getFacingDirection = (
+/** Find the nearest eligible opponent for the fighter's resting direction. */
+export const getFacingOpponent = (
   user: ReturnedUserState,
   users: ReturnedUserState[],
-  fallback: AvatarFacing,
-): AvatarFacing => {
+) => {
   let nearest: ReturnedUserState | undefined;
   let nearestDistance = Infinity;
   for (const other of users) {
     if (other.direction === user.direction) continue;
-    if (!stillInBattle(other) || other.leftBattle) continue;
+    if (other.hidden || other.leftBattle || !stillInBattle(other)) continue;
     const distance = Math.hypot(
       other.longitude - user.longitude,
       other.latitude - user.latitude,
@@ -671,8 +664,7 @@ export const getFacingDirection = (
       nearestDistance = distance;
     }
   }
-  if (!nearest || nearest.longitude === user.longitude) return fallback;
-  return nearest.longitude < user.longitude ? "left" : "right";
+  return nearest;
 };
 
 /**
@@ -694,6 +686,24 @@ export const isInstantJutsuEffect = (effect: UserEffect | GroundEffect) =>
   effect.fromType === "jutsu" &&
   "targetId" in effect &&
   !effect.fromGround;
+
+// Resistance checks exclude protections applied this round. Restrictions on the
+// action list can already prevent using an item, moving or summoning.
+const delayedPreventions = new Set<string>(
+  PreventTagTypes.filter(
+    (type) => type !== "disarm" && type !== "moveprevent" && type !== "summonprevent",
+  ),
+);
+
+/** Whether a status can affect a later action this round, for the HUD and timeline. */
+export const appliesOnCast = (effect: UserEffect | GroundEffect) =>
+  isInstantJutsuEffect(effect) && !delayedPreventions.has(effect.type);
+
+/** Turn settlement preserves the configured rounds when an instant effect is cast. */
+export const remainingEffectRounds = (effect: UserEffect | GroundEffect) =>
+  effect.rounds && effect.castThisRound && appliesOnCast(effect)
+    ? effect.rounds + 1
+    : effect.rounds;
 
 /** Activation is separate from newness, which owns resistance rolls and presentation. */
 export const hasEffectActivated = (effect: UserEffect | GroundEffect) =>

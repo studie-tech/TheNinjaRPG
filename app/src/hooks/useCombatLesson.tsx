@@ -3,12 +3,18 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Link from "@/layout/Link";
 import {
+  COMBAT_TIMELINE_SELECTOR,
   type GuidedLessonStep,
   guidedLessonAtom,
 } from "@/layout/tutorial/guidedLesson";
 import { getActionPointCost, getRemainingCooldown } from "@/libs/combat/actions";
 import { curriculum } from "@/libs/combat/curriculum";
-import { lessonConditions } from "@/libs/combat/lessonGuidance";
+import { currentLessonProgress, lessonJumpDistance } from "@/libs/combat/lessonActions";
+import {
+  feastRecoveryAttack,
+  lessonConditions,
+  lessonRetryReason,
+} from "@/libs/combat/lessonGuidance";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import { TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
@@ -29,7 +35,7 @@ export function useCombatLesson(
     const foe = battle.usersState.find((u) => u.isAi);
     if (!player || !foe) return;
     const plan = curriculum[lesson];
-    const progress = battle.extraState.lessonProgress;
+    const progress = currentLessonProgress(battle, userId);
     const index = progress?.step ?? 0;
     const observing = battle.activeUserId !== userId;
     const guided = plan.chapter === "Genin" || hint === battle.id;
@@ -40,9 +46,33 @@ export function useCombatLesson(
       foe.latitude,
     );
     const [expected, explanation] = plan.steps[index] ?? ["basicAttack", plan.tip];
-    const desired = actions.find((a) => a.id === expected);
-    const closing = desired?.target === "OTHER_USER" && distance > desired.range;
-    const available = closing ? actions.find((a) => a.id === "move") : desired;
+    const retryReason = lessonRetryReason(
+      lesson,
+      index,
+      battle.round,
+      actions,
+      player.actionPoints,
+      distance,
+    );
+    const desired = actions.find((a) => a.id === (retryReason ? "flee" : expected));
+    const shortJump =
+      desired?.id === "replacementTechnique" &&
+      distance > desired.range + lessonJumpDistance(lesson);
+    const closing =
+      shortJump || (desired?.target === "OTHER_USER" && distance > desired.range);
+    const recovery =
+      desired?.id === "ember"
+        ? feastRecoveryAttack(
+            desired,
+            actions,
+            battle.round,
+            player.actionPoints,
+            distance,
+          )
+        : undefined;
+    const available = closing
+      ? actions.find((a) => a.id === "move")
+      : (recovery ?? desired);
     const cost = getActionPointCost(userId, battle, available);
     const cooldown = available ? getRemainingCooldown(available, battle.round) : 0;
     const action =
@@ -71,8 +101,20 @@ export function useCombatLesson(
     const describeStep = () => {
       if (observing)
         return "Watch my move. Check your health and the timeline before replying.";
+      // Only reveal named moves and corrective feedback when the player asks.
+      if (!guided)
+        return retryReason
+          ? "You can’t finish within the remaining turns. Choose Leave lesson to try again."
+          : (plan.challenge ?? plan.goal);
+      if (shortJump)
+        return "You’re too far away to land the jump. Move one step toward me and check your range.";
+      if (retryReason) return retryReason;
+      if (recovery)
+        return "Ember Fang is cooling down. Use Basic Attack now so Feast gives you health and a shield for my reply.";
+      // The next step can be legal later but unavailable on this turn.
+      if (prompt?.id === "wait" && available && available.id !== "wait")
+        return "Watch my reply. Check your effects before you try the next move.";
       if (progress?.feedback) return progress.feedback;
-      if (!guided) return plan.challenge ?? plan.goal;
       if (closing)
         return "Your attack can’t reach from here. Move next to me first, then use the opening.";
       return explanation;
@@ -94,6 +136,7 @@ export function useCombatLesson(
             : "";
         return `Choose ${prompt.name} · ${cost} AP${pool}`;
       }
+      if (retryReason) return "Choose your own tile to leave the lesson.";
       if (prompt.id === "field") return "Place Cinder Field under Lemu.";
       if (reason === "end") return `Use ${prompt.name} on yourself.`;
       if (reason === "attack") return `Use ${prompt.name} on Lemu.`;
@@ -101,6 +144,14 @@ export function useCombatLesson(
         ? "Move back to the marked tile."
         : "Close the gap on the marked tile.";
     };
+    const markField = !tile && conditions.tile.length > 0;
+    const markTimeline =
+      !markField &&
+      (observing ||
+        (lesson === "First Spar" && index === 2) ||
+        (lesson === "Initiative" && index === 2) ||
+        (lesson === "Pierce" && index === 1) ||
+        (lesson === "Control" && index === 2));
     const step: GuidedLessonStep = {
       id: `${battle.id}-${battle.round}-${index}-${prompt?.id}-${!!tile}`,
       eyebrow: `${plan.chapter} · Round ${battle.round} of ${plan.rounds}`,
@@ -130,20 +181,18 @@ export function useCombatLesson(
         ? `#${TUTORIAL_COMBAT_TILE_ID}`
         : prompt
           ? `#tutorial-combat-action-${prompt.id}`
-          : undefined,
-      marks:
-        !tile && conditions.tile.length
-          ? [{ selector: "#tutorial-combat-field", label: "" }]
-          : observing ||
-              (lesson === "First Spar" && index === 2) ||
-              (lesson === "Pierce" && index === 1) ||
-              (lesson === "Control" && index === 2)
-            ? [{ selector: "[data-combat-timeline]", label: "Timeline" }]
-            : prompt &&
-                !tile &&
-                ["First Spar", "Supplies", "Sequence", "Instant"].includes(lesson)
-              ? [{ selector: "#tutorial-combat-action-timer", label: "Turn and AP" }]
-              : undefined,
+          : markTimeline
+            ? COMBAT_TIMELINE_SELECTOR
+            : undefined,
+      marks: markField
+        ? [{ selector: "#tutorial-combat-field", label: "" }]
+        : markTimeline && prompt
+          ? [{ selector: COMBAT_TIMELINE_SELECTOR, label: "Timeline" }]
+          : prompt &&
+              !tile &&
+              ["First Spar", "Supplies", "Sequence", "Instant"].includes(lesson)
+            ? [{ selector: "#tutorial-combat-action-timer", label: "Turn and AP" }]
+            : undefined,
       footer:
         plan.chapter !== "Genin" ? (
           <Button size="sm" onClick={() => setHint(guided ? undefined : battle.id)}>

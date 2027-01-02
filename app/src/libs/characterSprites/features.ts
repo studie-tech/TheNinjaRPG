@@ -1,3 +1,5 @@
+import { ItemSlots } from "@/drizzle/constants";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 import {
   faceShapeProfiles,
   faceShapes,
@@ -14,9 +16,6 @@ const featureProfiles: Record<string, string> = {
   Scar: "scar",
   Tattoo: "tattoo",
 };
-const hairProfiles = new Set<string>(Object.values(hairStyleProfiles));
-const headProfiles = new Set<string>(Object.values(faceShapeProfiles));
-const beardProfiles = new Set<string>(Object.values(facialHairStyleProfiles));
 
 /** Natural traits are selectable only when their authored design is published. */
 export const characterFeatureProfiles = Object.values(featureProfiles);
@@ -42,10 +41,30 @@ export const characterFeatureOptions = (
   };
 };
 
-/** Missing optional natural artwork in saved recipes must not prevent the rest of a character rendering. */
-export const missingCharacterFeatureFallback = (profile: string) => {
-  if (profile !== "hair-short" && hairProfiles.has(profile)) return "hair-short";
-  if (profile !== "head-hard" && headProfiles.has(profile)) return "head-hard";
-  if (beardProfiles.has(profile) || ["scar", "tattoo"].includes(profile)) return null;
-  return undefined;
+const hairProfiles = new Set<string>(Object.values(hairStyleProfiles));
+const headProfiles = new Set<string>(Object.values(faceShapeProfiles));
+const beardProfiles = new Set<string>(Object.values(facialHairStyleProfiles));
+
+/** Omit unsupported equipment and substitute traits only in the rendered view. Required designs still pass through source validation. */
+export const resolveCharacterFeatures = (
+  saved: SpriteAppearance,
+  available: (id: string) => boolean,
+  awaitingModel?: (id: string) => boolean,
+): SpriteAppearance => {
+  if (saved.layers.every(({ profile }) => available(profile))) return saved;
+  const layers = saved.layers.flatMap((layer) => {
+    const { profile } = layer;
+    if (available(profile)) return [layer];
+    // A listed item without a native model must not hide the rest of the outfit.
+    if (awaitingModel?.(profile)) {
+      if (layer.baseGarment) return [layer.baseGarment];
+      if (ItemSlots.some((slot) => slot !== "NONE" && slot === layer.slot)) return [];
+    }
+    if (hairProfiles.has(profile)) return [{ ...layer, profile: "hair-short" }];
+    if (headProfiles.has(profile)) return [{ ...layer, profile: "head-hard" }];
+    if (beardProfiles.has(profile) || profile === "scar" || profile === "tattoo")
+      return [];
+    return [layer];
+  });
+  return { ...saved, layers };
 };

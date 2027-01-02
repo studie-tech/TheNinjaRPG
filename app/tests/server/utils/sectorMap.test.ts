@@ -3,15 +3,19 @@ import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { SECTOR_MAP_VERSION } from "@/drizzle/constants";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { worldMapRouter } from "@/server/api/routers/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import { invalidateRuntimeCaches } from "@/server/utils/caches/runtimeCache";
 import {
+  buildSectorWindowLayout,
+  fetchPublishedMapRevision,
   fetchPublishedSectorMap,
   fetchPublishedSectorMaps,
   invalidatePublishedMapCache,
 } from "@/server/utils/sectorMap";
 import { deferred } from "../../setup/deferred";
 import { planetScaleFixture } from "../../setup/planetscale";
+import { callerForDatabase } from "../../setup/testDatabase";
 
 const makeMap = (sector: number, name = "map"): NormalizedSectorMap => ({
   formatVersion: SECTOR_MAP_VERSION,
@@ -23,7 +27,6 @@ const makeMap = (sector: number, name = "map"): NormalizedSectorMap => ({
   objects: [],
   anchors: [],
   exits: [],
-  metadata: { importedAt: "2026-01-01T00:00:00.000Z", source: "tiled" },
 });
 
 type MapRow = {
@@ -52,6 +55,7 @@ const makeClient = (rows: MapRow[]) => {
   });
   const client = {
     query: {
+      village: { findMany: async () => [] },
       sectorMap: {
         findMany,
         findFirst: async (query: MapQuery) =>
@@ -92,6 +96,70 @@ describe("published sector map cache", () => {
     expect(findMany).toHaveBeenCalledTimes(2);
     expect(readsBlob(findMany, 0)).toBe(false);
     expect(readsBlob(findMany, 1)).toBe(true);
+  });
+
+  it("pairs each concurrent cold read with its own decoded revision", async () => {
+    const read = () => {
+      const { client } = makeClient([
+        { sector: 54, version: 1, normalizedJson: makeMap(54) },
+      ]);
+      return fetchPublishedMapRevision(client, 54);
+    };
+    const revision = { id: "54-1", map: makeMap(54) };
+    expect(await Promise.all([read(), read()])).toEqual([revision, revision]);
+  });
+
+  it("returns the loaded revision even if another sector invalidates the cache", async () => {
+    const map = makeMap(54);
+    const { client, findMany } = makeClient([
+      { sector: 54, version: 1, normalizedJson: map },
+    ]);
+    const pending = fetchPublishedMapRevision(client, 54);
+    invalidatePublishedMapCache(88);
+    expect(await pending).toEqual({ id: "54-1", map });
+    await fetchPublishedSectorMap(client, 54);
+    expect(findMany).toHaveBeenCalledTimes(3);
+    expect(readsBlob(findMany, 2)).toBeFalse();
+  });
+
+  it("uses the downloaded row identity if a map changes after the probe", async () => {
+    const map = makeMap(54, "republished");
+    const { client, findMany } = makeClient([
+      { sector: 54, version: 2, normalizedJson: map },
+    ]);
+    findMany.mockResolvedValueOnce([{ id: "54-1", sector: 54, version: 1 }]);
+    expect(await fetchPublishedMapRevision(client, 54)).toEqual({ id: "54-2", map });
+  });
+
+  it("checks packed editor windows and warm-ups against publications on another worker", async () => {
+    const center = 500;
+    const rows = buildSectorWindowLayout(center).map(({ sector }) => ({
+      sector,
+      version: 1,
+      normalizedJson: makeMap(sector),
+    }));
+    const { client, findMany } = makeClient(rows);
+    const api = callerForDatabase(worldMapRouter, "editor", client);
+    const { windowLayouts } = await api.getPackedSectorWindow({ sector: center });
+    rows.push({ sector: center, version: 2, normalizedJson: makeMap(center, "new") });
+    // Ordinary travel still uses the warm local entries without a metadata query.
+    await api.getPackedSectorWindow({ sector: center });
+    expect(findMany).toHaveBeenCalledTimes(2);
+    const window = await api.getPackedSectorWindow({
+      sector: center,
+      revalidate: true,
+    });
+    expect(window.sectors[0]?.map.name).toBe("new");
+    const known = [
+      ...new Set(windowLayouts.flatMap((w) => w.entries.map((e) => e.sector))),
+    ].filter((s) => s !== center);
+    rows.push({
+      sector: center,
+      version: 3,
+      normalizedJson: makeMap(center, "latest"),
+    });
+    const ring = await api.getPackedSectorEntries({ center, known, revalidate: true });
+    expect(ring.entries[0]?.map.name).toBe("latest");
   });
 
   it("revalidates expired maps with metadata only and renews the TTL", async () => {

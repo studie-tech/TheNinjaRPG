@@ -163,6 +163,15 @@ describeWithDatabase("crafting materials", () => {
           ],
         },
       },
+      {
+        id: "lifetime-output",
+        questType: "achievement",
+        content: {
+          objectives: [
+            AllObjectives.parse({ id: "made", task: "items_crafted", value: 100 }),
+          ],
+        },
+      },
     ]);
     await insertQuestHistory([
       { userId: USER_ID, questId: "craft-output", questType: "mission" },
@@ -198,7 +207,12 @@ describeWithDatabase("crafting materials", () => {
     const firstUser = await db.query.userData.findFirst({
       where: eq(userData.userId, USER_ID),
     });
-    expect(firstUser?.questData?.[0]?.goals).toMatchObject([
+    expect(
+      firstUser?.questData?.find((tracker) => tracker.id === "lifetime-output")?.goals,
+    ).toMatchObject([{ id: "made", value: 3, done: false }]);
+    expect(
+      firstUser?.questData?.find((tracker) => tracker.id === "craft-output")?.goals,
+    ).toMatchObject([
       { id: "total", value: 3, done: false },
       { id: "specific", value: 3, done: false },
     ]);
@@ -249,13 +263,23 @@ describeWithDatabase("crafting materials", () => {
     const finalUser = await db.query.userData.findFirst({
       where: eq(userData.userId, USER_ID),
     });
-    expect(finalUser?.questData?.[0]?.goals).toMatchObject([
+    expect(
+      finalUser?.questData?.find((tracker) => tracker.id === "lifetime-output")?.goals,
+    ).toMatchObject([{ id: "made", value: 9, done: false }]);
+    expect(
+      finalUser?.questData?.find((tracker) => tracker.id === "craft-output")?.goals,
+    ).toMatchObject([
       { id: "total", value: 9, done: false },
       { id: "specific", value: 9, done: false },
     ]);
     expect(finalUser!.craftingExperience - firstUser!.craftingExperience).toBe(
       2 * (firstUser!.craftingExperience - 1_000_000),
     );
+    await (await callerFor(profileRouter, USER_ID)).getUser();
+    const reloaded = await db.query.userData.findFirst({
+      where: eq(userData.userId, USER_ID),
+    });
+    expect(reloaded?.questData).toEqual(finalUser?.questData);
     expect(await quantities()).toEqual({ ore: 11, coal: 7 });
   });
 });

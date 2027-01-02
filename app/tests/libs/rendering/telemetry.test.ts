@@ -173,6 +173,121 @@ describe("renderer diagnostics", () => {
     expect(metrics.distribution).toHaveBeenCalledTimes(6);
   });
 
+  it("reports repeated late stalls once without skewing baseline timings or sending coordinates", () => {
+    const { metrics, diagnostics, capture } = setup();
+    const observer = diagnostics.observe("travel", renderer());
+    play(observer, 20);
+    const scene = {
+      rate: 60,
+      biome: "ice",
+      view: "third-person",
+      sector: 177,
+      privateField: "hidden",
+    } as const;
+    observer.frame(160, 95, scene, 120000, 73);
+    observer.frame(120, 45);
+    observer.frame(101, 42);
+    for (let i = 0; i < 1300; i++) observer.frame(16, 5);
+    expect(observer.measuring).toBe(false);
+    expect(names(metrics.distribution)).toEqual([
+      "renderer.frame.p50",
+      "renderer.frame.p95",
+      "renderer.frame.work.p95",
+      "renderer.frame.slow",
+    ]);
+    const [, peak, options] = metrics.distribution.mock.calls[3]!;
+    expect(peak).toBe(160);
+    expect(options.attributes).toMatchObject({
+      pacing: "stalls",
+      window: "later",
+      peak_draw_calls: 73,
+      peak_triangles: 120000,
+      peak_landmark: "Hyorin",
+      peak_biome: "ice",
+      peak_view: "third-person",
+      frame_p50_ms: 16,
+      frame_p95_ms: 16,
+      work_p95_ms: 5,
+      work_max_ms: 95,
+      stalls_100ms: 3,
+    });
+    expect(options.attributes).not.toHaveProperty("sector");
+    expect(options.attributes).not.toHaveProperty("privateField");
+    const again = diagnostics.observe("travel", renderer());
+    expect(again.measuring).toBe(false);
+    play(again, 21);
+    expect(metrics.distribution).toHaveBeenCalledTimes(4);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it.each(["sustained", "uneven"] as const)(
+    "classifies %s pacing on the initial window",
+    (pacing) => {
+      const { metrics, diagnostics } = setup();
+      const observer = diagnostics.observe("combat", renderer());
+      observer.frame(3000, 0);
+      for (let i = 0; i < 1200; i++)
+        observer.frame(pacing === "sustained" ? 33 : i % 10 === 0 ? 54 : 16, 7);
+      expect(metrics.distribution).toHaveBeenCalledTimes(4);
+      expect(metrics.distribution.mock.calls[3]![2].attributes).toMatchObject({
+        pacing,
+        window: "initial",
+        surface: "combat",
+        work_p95_ms: 7,
+      });
+    },
+  );
+
+  it("ignores an isolated pause and clears stalls when settings change", () => {
+    const { metrics, diagnostics } = setup();
+    const observer = diagnostics.observe("travel", renderer());
+    observer.quality({ quality: "high", quality_level: 0, quality_effects: "none" });
+    play(observer, 20);
+    observer.frame(450, 15);
+    observer.frame(130, 10);
+    observer.quality({ quality: "low", quality_level: 0, quality_effects: "none" });
+    observer.frame(1000, 5);
+    observer.frame(620, 12);
+    for (let i = 0; i < 1300; i++) observer.frame(16, 5);
+    observer.dispose();
+    expect(metrics.distribution).toHaveBeenCalledTimes(3);
+  });
+
+  it("separates active travel at 30 fps from the 60 fps budget", () => {
+    const { metrics, diagnostics } = setup();
+    const observer = diagnostics.observe("travel", renderer());
+    play(observer, 12);
+    for (let i = 0; i < 610; i++) observer.frame(33, 6, { rate: 30 });
+    expect(metrics.distribution).toHaveBeenCalledTimes(3);
+    expect(metrics.distribution.mock.calls[0]![2].attributes).toMatchObject({
+      pacing: "normal",
+      target_fps: 30,
+    });
+    for (let i = 0; i < 400; i++) observer.frame(55, 24, { rate: 30 });
+    expect(metrics.distribution.mock.calls[3]![2].attributes).toMatchObject({
+      pacing: "sustained",
+      window: "later",
+      target_fps: 30,
+    });
+  });
+
+  it("bounds adaptive quality reports even if a surface keeps remounting", () => {
+    const { metrics, diagnostics } = setup();
+    for (let i = 0; i < 10; i++) {
+      const observer = diagnostics.observe("travel", renderer());
+      for (let level = 0; level < 4; level++)
+        observer.quality({
+          quality: "auto",
+          quality_level: level,
+          quality_effects: "none",
+        });
+      observer.dispose();
+    }
+    expect(
+      names(metrics.count).filter((name) => name === "renderer.quality.change"),
+    ).toHaveLength(6);
+  });
+
   it("flushes a useful partial window on dispose and drops a short visit", () => {
     const { metrics, diagnostics } = setup();
     const short = diagnostics.observe("travel", renderer());
@@ -251,6 +366,7 @@ describe("renderer diagnostics", () => {
   it("collects no frames or device metrics on unsampled page loads but still reports failures", () => {
     const { metrics, capture, diagnostics } = setup(0.99);
     const observer = diagnostics.observe("combat", renderer());
+    expect(observer.measuring).toBe(false);
     play(observer, 21);
     observer.dispose();
     expect(metrics.count).not.toHaveBeenCalled();

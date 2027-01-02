@@ -19,6 +19,7 @@ import {
   userItem,
   userJutsu,
 } from "@/drizzle/schema";
+import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
 import { Pusher } from "@/libs/pusher";
 import { RESERVED_CONTENT_IDS } from "@/libs/reservedContent";
 import * as socials from "@/libs/socials";
@@ -30,6 +31,7 @@ import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { profileRouter } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import type { DrizzleClient } from "@/server/db";
+import { chunkArray } from "@/utils/array";
 import { QuestValidator, SimpleObjective } from "@/validators/objectives";
 import {
   insertItems,
@@ -133,11 +135,16 @@ describeWithDatabase("reserved content deletion guards", () => {
       "quest",
       "ai",
     ] as const) {
-      for (const id of new Set(RESERVED_CONTENT_IDS[type])) {
-        expect(await callers[type].delete({ id })).toEqual({
-          success: false,
-          message: expect.stringContaining("reserved content"),
-        });
+      // Each guard is read-only. Bound concurrent lookups across the character catalog.
+      for (const ids of chunkArray([...new Set(RESERVED_CONTENT_IDS[type])], 8)) {
+        const responses = await Promise.all(
+          ids.map((id) => callers[type].delete({ id })),
+        );
+        for (const response of responses)
+          expect(response).toEqual({
+            success: false,
+            message: expect.stringContaining("reserved content"),
+          });
       }
     }
   });
@@ -153,6 +160,43 @@ describeWithDatabase("reserved content deletion guards", () => {
         id: `${TUTORIAL_ITEM_ID.toUpperCase()} `,
       }),
     ).toMatchObject({ success: false, message: expect.stringContaining("reserved") });
+  });
+
+  it("keeps a shared NPC's model and identifying item even without an equipment link", async () => {
+    const database = await getTestDatabase();
+    const [{ profile, itemId }] = sharedNpcPortraits;
+    await database
+      .update(gameAsset)
+      .set({ type: "CHARACTER" })
+      .where(eq(gameAsset.id, profile));
+    const copy = `${profile}-copy`;
+    await database.insert(gameAsset).values({
+      id: copy,
+      name: "Unused model copy",
+      image: IMG_AVATAR_DEFAULT,
+      url: IMG_AVATAR_DEFAULT,
+      type: "CHARACTER",
+    });
+
+    const guarded = forbidWrites(database);
+    const reserved = {
+      success: false,
+      message: expect.stringContaining("reserved content"),
+    };
+    expect(
+      await callerForDatabase(gameAssetRouter, staffId, guarded).delete({
+        id: profile,
+      }),
+    ).toEqual(reserved);
+    expect(
+      await callerForDatabase(itemRouter, staffId, guarded).delete({
+        id: itemId,
+        force: true,
+      }),
+    ).toEqual(reserved);
+    expect(
+      await callerForDatabase(gameAssetRouter, staffId, database).delete({ id: copy }),
+    ).toMatchObject({ success: true });
   });
 
   it("allows ordinary staff-created definitions to be deleted", async () => {
@@ -218,7 +262,6 @@ describeWithDatabase("reserved quest placement guards", () => {
           SimpleObjective.parse({ id: "report", task: "stats_trained", value: 1 }),
         ],
         reward: {},
-        sceneCharacters: ["character"],
       },
     });
 

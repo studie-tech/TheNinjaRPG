@@ -28,7 +28,6 @@ const makeMap = (sector = 90_000): NormalizedSectorMap => ({
   objects: [],
   anchors: [{ key: "shrine.default", x: 1, y: 2 }],
   exits: [],
-  metadata: { importedAt: "2026-01-01T00:00:00Z", source: "tiled" },
 });
 
 describe("sector shrine structures", () => {

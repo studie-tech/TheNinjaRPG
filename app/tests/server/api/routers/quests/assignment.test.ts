@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
+import { env } from "@/env/server.mjs";
+import { CHAKRA_STORM_CLAIMS_PAUSED_MESSAGE } from "@/server/utils/chakraStormClaims";
 import {
   assignQuestToUser,
   upsertQuestEntries,
@@ -49,8 +51,6 @@ const objectiveQuest = {
       },
     ],
     reward: {},
-    sceneBackground: "",
-    sceneCharacters: [],
   },
 };
 
@@ -180,6 +180,96 @@ const makeBulkClient = (
 };
 
 describe("quest assignment", () => {
+  it("keeps scouting attempts and slots free while daily payouts are paused", async () => {
+    const configured = env.CHAKRA_STORM_CLAIMS_ENABLED;
+    const start = async (
+      id: string,
+      type: "starter" | "story",
+      task: string,
+      previous?: "active" | "spent",
+    ) => {
+      const { client, update, insert } = makeClient();
+      const offered = trackerQuest(
+        id,
+        [
+          {
+            id: "d1",
+            task: "dialog",
+            nextObjectiveId: [{ text: "Go", nextObjectiveId: "c1" }],
+          },
+          { id: "c1", task, value: 1 },
+        ],
+        type,
+        {
+          consecutiveObjectives: true,
+          maxAttempts: 1,
+          retryDelay: "none",
+          questRank: "D",
+        },
+      );
+      const result = await assignQuestToUser({
+        client,
+        user: {
+          ...user,
+          village: { sector: 42 },
+          userQuests:
+            previous === "active" ? [{ questId: id, quest: offered, endAt: null }] : [],
+        } as never,
+        quest: offered as never,
+        source: "ui",
+        sectorVillage: { sector: 42, structures: [{ route: "/academy" }] } as never,
+        prevAttempt:
+          previous === "spent"
+            ? ({ previousAttempts: 1, endAt: new Date() } as never)
+            : undefined,
+      });
+      return { result, update, insert };
+    };
+    try {
+      for (const [id, type] of [
+        ["blacksteel-ch13-sick-pup", "starter"],
+        ["blacksteel-lead-violet-glow", "story"],
+      ] as const) {
+        for (const setting of [undefined, "false"]) {
+          Object.assign(env, { CHAKRA_STORM_CLAIMS_ENABLED: setting });
+          const { result, update, insert } = await start(
+            id,
+            type,
+            "chakra_storm_scout",
+          );
+          expect(result).toMatchObject({
+            success: false,
+            message: CHAKRA_STORM_CLAIMS_PAUSED_MESSAGE,
+          });
+          expect(insert).not.toHaveBeenCalled();
+          expect(update).not.toHaveBeenCalled();
+        }
+        for (const [previous, message] of [
+          ["active", "already on this quest"],
+          ["spent", "attempted too many times"],
+        ] as const) {
+          const { result, update, insert } = await start(
+            id,
+            type,
+            "chakra_storm_scout",
+            previous,
+          );
+          expect(result.message).toContain(message);
+          expect(insert).not.toHaveBeenCalled();
+          expect(update).not.toHaveBeenCalled();
+        }
+        const other = await start(id, type, "cook_meal");
+        expect(other.result.success).toBe(true);
+        env.CHAKRA_STORM_CLAIMS_ENABLED = "true";
+        const enabled = await start(id, type, "chakra_storm_scout");
+        expect(enabled.result.success).toBe(true);
+        expect(enabled.insert).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      Object.assign(env, { CHAKRA_STORM_CLAIMS_ENABLED: configured });
+    }
+  });
+
   it("initializes a collection objective from bloodlines owned before quest acceptance", async () => {
     const { client, set } = makeClient();
     const collector = { ...user, bloodlineId: "line-2", userQuests: [] };

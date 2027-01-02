@@ -1,6 +1,14 @@
 "use client";
 
-import { Crosshair, EyeOff, Navigation, Star, Target, Wind } from "lucide-react";
+import {
+  Crosshair,
+  EyeOff,
+  Navigation,
+  ScrollText,
+  Star,
+  Target,
+  Wind,
+} from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -8,14 +16,17 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import { SB_REGION_IMAGE_URLS } from "@/drizzle/constants";
 import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
-import { useFullscreenStage } from "@/hooks/useFullscreenStage";
+import { useMinigameStage } from "@/hooks/useMinigameStage";
 import type { SilentBladeHud, SilentBladeRun } from "@/hooks/useSilentBladeRun";
 import Image from "@/layout/Image";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
+import { getPlayfieldProtection } from "@/layout/MinigameProtection";
+import { ScenePanel } from "@/layout/ScenePanel";
 import type { SilentBladeArena } from "@/layout/SilentBlade";
 import {
   SB_GUARD_ICONS,
@@ -54,8 +65,6 @@ export const SilentBladePlayfield = (props: {
   playSound: ArenaProps["playSound"];
   /** Start a contract, keeping the lobby's choice in step. */
   onContract: (level: SbLevelRef) => void;
-  /** Host controls that remain above the arena in full screen. */
-  stageHeader?: ReactNode;
   /** Shown under the results, such as an invitation to sign in. */
   resultsFooter?: ReactNode;
 }) => {
@@ -64,14 +73,29 @@ export const SilentBladePlayfield = (props: {
   const hud = run.hud;
   const playing = run.phase === "playing" && hud;
 
-  const steering = Boolean(playing && !run.paused);
-  const { stickView, handlers: stickHandlers } = useChakraStormSteering({
+  const [inspecting, setInspecting] = useState(false);
+  const paused = run.paused || inspecting;
+  const steering = Boolean(playing && !paused);
+  const {
+    stickView,
+    handlers: stickHandlers,
+    alignMovement,
+    getTurn,
+  } = useChakraStormSteering({
     playing: run.phase === "playing",
     steering,
-    paused: run.paused,
+    paused,
     setMove,
     setPaused,
   });
+
+  const onFrame = useCallback(
+    (delta: number, yaw: number) => {
+      alignMovement(yaw);
+      advance(delta);
+    },
+    [alignMovement, advance],
+  );
 
   // The renderer asks for this every frame, so it refills one object.
   const view = useRef<SilentBladeSceneView>({
@@ -84,28 +108,18 @@ export const SilentBladePlayfield = (props: {
     view.current.state = current?.state ?? null;
     view.current.pending = current?.pending ?? 0;
     view.current.started = current?.started ?? false;
+    view.current.turn = steering ? getTurn() : 0;
     return view.current;
-  }, [getSession]);
+  }, [getSession, steering, getTurn]);
 
   const {
     setStageElement,
     element: stageElement,
     isFullscreen,
     toggle: toggleFullscreen,
-    exit: exitFullscreen,
-  } = useFullscreenStage();
-  useEffect(() => {
-    if (run.phase === "lobby") exitFullscreen();
-  }, [exitFullscreen, run.phase]);
-  // Phones and tablets play on the whole screen: a drag on the camp must never scroll
-  // the page. Each contract enters once.
-  const staged = useRef<string | null>(null);
-  useEffect(() => {
-    if (!stageElement || !run.runId || staged.current === run.runId) return;
-    staged.current = run.runId;
-    const touch = window.matchMedia("(pointer: coarse)").matches;
-    if (touch && !isFullscreen) toggleFullscreen();
-  }, [isFullscreen, run.runId, stageElement, toggleFullscreen]);
+    fill,
+    isWorld,
+  } = useMinigameStage(run.runId);
   // Starting a contract plays a short dash once per run; the sound plays only once a run
   // exists.
   const dashed = useRef<string | null>(null);
@@ -114,8 +128,26 @@ export const SilentBladePlayfield = (props: {
     dashed.current = run.runId;
     playSound("dash", 0.3);
   }, [hud?.started, playSound, run.runId]);
+  const protection = getPlayfieldProtection(run.protection, isWorld);
   const { Arena } = props;
 
+  const panel = hud && (
+    <SilentBladeIntel
+      hud={hud}
+      roomy={fill}
+      className={cn(
+        fill &&
+          !isWorld &&
+          "min-h-0 overflow-y-auto landscape:w-[clamp(15rem,28vw,22rem)] landscape:flex-none",
+      )}
+    />
+  );
+  const intel = isWorld && playing && !run.paused && (
+    <ScenePanel onInspect={setInspecting} icon={ScrollText} label="Intel">
+      {protection.panel}
+      {panel}
+    </ScenePanel>
+  );
   return (
     <div
       ref={setStageElement}
@@ -123,46 +155,49 @@ export const SilentBladePlayfield = (props: {
         // Dragging to steer must never start a text selection, and a long press must not
         // open the touch callout.
         "@container flex flex-col gap-1.5 p-1.5 select-none [-webkit-touch-callout:none]",
+        fill && "h-full",
         isFullscreen &&
           "bg-background fixed inset-0 z-[100] pt-[max(0.375rem,env(safe-area-inset-top))] pb-[max(0.375rem,env(safe-area-inset-bottom))]",
       )}
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
-        {props.stageHeader}
+        {protection.header}
         <div
           className={
-            isFullscreen
+            fill
               ? "flex min-h-0 flex-1 flex-col gap-1.5 landscape:flex-row"
               : "contents"
           }
         >
           <div
+            data-arena
             className={cn(
               "relative overflow-hidden rounded-lg bg-black",
-              isFullscreen
+              fill
                 ? "min-h-0 min-w-0 flex-1 basis-0 portrait:min-h-[64dvh]"
                 : "aspect-[4/5] max-h-[78vh] min-h-[340px] w-full @xl:aspect-[16/10]",
             )}
           >
-            {run.runId && hud && (
-              <Arena
-                runId={run.runId}
-                level={hud.config.level}
-                appearance={props.appearance}
-                onFrame={advance}
-                playSound={props.playSound}
-                getView={getView}
-                paused={run.paused}
-              />
-            )}
-            {/* The whole camp is the joystick. */}
-            {steering && (
-              <div className="absolute inset-0 z-[5] touch-none" {...stickHandlers}>
-                {stickView && <MiniGameJoystick {...stickView} />}
-              </div>
-            )}
+            <div
+              className="absolute inset-0 touch-none"
+              {...(steering ? stickHandlers : {})}
+            >
+              {run.runId && hud && (
+                <Arena
+                  runId={run.runId}
+                  level={hud.config.level}
+                  appearance={props.appearance}
+                  onFrame={onFrame}
+                  playSound={props.playSound}
+                  getView={getView}
+                  paused={paused}
+                />
+              )}
+              {steering && stickView && <MiniGameJoystick {...stickView} />}
+            </div>
             {playing && hud.started && (
               <SilentBladeOverlay
+                intel={intel}
                 hud={hud}
                 paused={run.paused}
                 soundOn={props.sfxOn}
@@ -170,7 +205,7 @@ export const SilentBladePlayfield = (props: {
                 announcement={run.announcement}
                 onPause={setPaused}
                 onSound={props.onSound}
-                onFullscreen={toggleFullscreen}
+                onFullscreen={isWorld ? undefined : toggleFullscreen}
               />
             )}
             {playing && !hud.started && !run.paused && (
@@ -178,7 +213,7 @@ export const SilentBladePlayfield = (props: {
             )}
             {playing &&
               hud.started &&
-              !run.paused &&
+              !paused &&
               !hud.modifiers.includes("emptyPouch") && (
                 <SmokeButton count={hud.smokes} onSmoke={smoke} />
               )}
@@ -207,16 +242,12 @@ export const SilentBladePlayfield = (props: {
               />
             )}
           </div>
-          {hud && (
-            <SilentBladeIntel
-              hud={hud}
-              roomy={isFullscreen}
-              className={cn(
-                isFullscreen &&
-                  "min-h-0 overflow-y-auto landscape:w-[clamp(15rem,28vw,22rem)] landscape:flex-none",
-              )}
-            />
+          {intel && !hud.started && (
+            <div className="scene-utilities" data-map-hud>
+              {intel}
+            </div>
           )}
+          {!isWorld && panel}
         </div>
       </PortalContainerContext.Provider>
     </div>

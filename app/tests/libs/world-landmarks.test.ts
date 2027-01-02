@@ -4,12 +4,12 @@ import { resolve } from "node:path";
 import globe from "@/data/hexasphere.json";
 import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
 import { type EdgeIndex, sectorMapEdgeForGlobeEdge } from "@/libs/sector-map/crossing";
+import { generateSectorMap } from "@/libs/sector-map/generate";
 import {
   getWorldProtectedLandSectors,
   WORLD_LANDMARKS,
 } from "@/libs/sector-map/landmarks";
 import { globalElevation, globalMoisture } from "@/libs/sector-map/worldgen";
-import { buildTiledJson } from "../../scripts/generate-sector-map";
 
 const WAKE_ISLAND_STRUCTURE_POSITIONS = [
   { name: "Administration Building", x: 13, y: 8 },
@@ -82,27 +82,11 @@ const globalTerrainCounts = (sector: number) => {
   return counts;
 };
 
-const localTileProperties = (sector: number, village = true) => {
-  const tiled = buildTiledJson({
-    sector,
-    width: MAP_SIZE,
-    height: MAP_SIZE,
-    village,
-    seed: "v1",
-    ensureWalkable: [],
-  });
-  const terrainData = tiled.layers[0]?.data;
-  if (!terrainData) throw new Error(`Sector ${sector} has no terrain tile layer`);
-  const propertiesByGid = new Map(
-    tiled.tilesets[0]!.tiles.map((tile) => [
-      tile.id + 1,
-      Object.fromEntries(
-        tile.properties.map((property) => [property.name, property.value]),
-      ),
-    ]),
-  );
-  return terrainData.map((gid) => propertiesByGid.get(gid)!);
-};
+const localTileProperties = (
+  sector: number,
+  village = true,
+): Record<string, unknown>[] =>
+  generateSectorMap(sector, village).tiles.map((tile) => ({ ...tile }));
 
 const localTerrainGrid = (sector: number, village = true) =>
   localTileProperties(sector, village).map((tile) => tile.terrain as string);
@@ -276,7 +260,7 @@ describe("canonical world landmarks", () => {
     expect(mismatches).toEqual([]);
   }, 30_000);
 
-  it("keeps saved border repairs aligned with the world fields and the Tiled terrain references", () => {
+  it("keeps saved border repairs aligned with the world fields and the original terrain references", () => {
     const sql = readFileSync(
       resolve(process.cwd(), "drizzle/migrations/0132_mighty_thor.sql"),
       "utf8",
@@ -291,7 +275,7 @@ describe("canonical world landmarks", () => {
       );
       const expected = localTileProperties(sector);
       const tileset = JSON.parse(
-        statement.match(/CAST\('(\{"firstgid"[^']+)\' AS JSON\)/)![1]!,
+        statement.match(/CAST\('(\{"firstgid"[^']+)' AS JSON\)/)![1]!,
       ) as {
         firstgid: number;
         tiles: { id: number; properties: { name: string; value: unknown }[] }[];

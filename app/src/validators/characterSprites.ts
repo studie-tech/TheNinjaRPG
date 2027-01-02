@@ -63,9 +63,8 @@ export const characterItemFields = z.object({
 export type CharacterEquipmentProfile = string;
 export type CharacterColor = string;
 export type CharacterBody = (typeof characterBodyStyles)[number];
-/** Shared clip names for authored layouts, renderer playback and editor choices. */
-export const characterAnimationNames = [
-  "stand",
+/** Rig motions with authored clips. Standing reuses the idle clip. */
+export const characterMotionNames = [
   "idle",
   "combat",
   "walk",
@@ -80,15 +79,13 @@ export const characterAnimationNames = [
   "block",
   "die",
 ] as const;
+/** Shared animation choices for authored layouts, renderer playback and editors. */
+export const characterAnimationNames = ["stand", ...characterMotionNames] as const;
 export type CharacterAnimationName = (typeof characterAnimationNames)[number];
-/** The melee swing preserves weapon grips; the imported thrust pose is kept only in the media contract. */
-export const characterPreviewAnimationNames = characterAnimationNames.filter(
-  (animation) => animation !== "thrust",
-);
 /** North, lower-left, south, lower-right, upper-left and upper-right facings. */
 export type CharacterDirection = 0 | 1 | 2 | 3 | 4 | 5;
 /** A visual layer; slot replaces base clothing and mirror flips off-hand equipment. */
-export type SpriteLayer = {
+type CharacterLayer = {
   profile: string;
   color: string;
   eyes?: string;
@@ -96,8 +93,14 @@ export type SpriteLayer = {
   slot?: string;
   materialColors?: CharacterMaterialColors;
 };
+export type SpriteLayer = CharacterLayer & {
+  /** An NPC override can replace an authored garment before the model directory is available. */
+  baseGarment?: CharacterLayer;
+};
 /** Serializable public artwork recipe without raw inventory IDs, stats or content URLs. */
 export type SpriteAppearance = {
+  /** A fitted NPC costume may dress an original summon independently of its caster. */
+  npcOutfit?: true;
   version: 1;
   body: CharacterBody;
   layers: SpriteLayer[];

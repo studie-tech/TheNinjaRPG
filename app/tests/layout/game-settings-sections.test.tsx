@@ -3,6 +3,7 @@ import * as clerk from "@clerk/nextjs";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { SignedInIcons } from "@/components/layout/shared/LayoutSidebars";
+import { WorldShortcutsProvider } from "@/components/layout/WorldShortcuts";
 import * as nativeEntry from "@/components/native/NativeSettingsEntry";
 import * as audioHook from "@/hooks/useAudio";
 import * as gameLayoutHook from "@/hooks/useGameLayout";
@@ -12,11 +13,13 @@ import { GameSettingsPanel, GameSettingsPopover } from "@/layout/GameSettings";
 import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
 import { hasTutorialReminder, TutorialSettings } from "@/layout/TutorialSettings";
 import * as audioPreferences from "@/libs/audioPreferences";
+import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { publishRenderQualityStatus } from "@/libs/rendering/renderQuality";
 import * as toast from "@/libs/toast";
-import { readChosenVisualEffects } from "@/libs/visualEffects";
+import { readChosenVisualEffects, setWorldDetail } from "@/libs/visualEffects";
 import type { UserWithRelations } from "@/routers/profile";
 import * as audioUtils from "@/utils/audio";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
@@ -25,7 +28,7 @@ import {
 } from "../setup/browserGlobals";
 
 const MUSIC = "Music";
-const SFX = "Combat sounds";
+const SFX = "Game sounds";
 const LIGHTING = "Day/night colors";
 const SIDEBARS = "Swap sidebars";
 
@@ -84,7 +87,7 @@ describe("game settings sections", () => {
     renderInAudio(
       <section>
         <h2>Sound &amp; music</h2>
-        <p>Music, sound effects, and effect volume</p>
+        <p>Adjust music and effects separately.</p>
         <GameSettingsPanel section="audio" />
       </section>,
     );
@@ -94,6 +97,20 @@ describe("game settings sections", () => {
     expect(screen.getByLabelText(SFX)).toBeTruthy();
     expect(screen.queryByLabelText(LIGHTING)).toBeNull();
     expect(screen.queryByLabelText(SIDEBARS)).toBeNull();
+  });
+
+  it("saves music independently of effects and restores it on the next visit", () => {
+    const view = renderInAudio(<GameSettingsPanel section="audio" />);
+    const slider = screen.getByRole("slider", { name: /^Music volume\s*50%$/ });
+    fireEvent.change(slider, { target: { value: "32" } });
+    expect(audioHook.useAudio).toHaveBeenLastCalledWith(
+      expect.objectContaining({ volume: 0.32 }),
+    );
+    expect(window.localStorage.getItem("musicVolume")).toBe("0.32");
+    expect(screen.getByRole("slider", { name: /^Effects volume\s*80%$/ })).toBeTruthy();
+    view.unmount();
+    renderInAudio(<GameSettingsPanel section="audio" />);
+    expect(screen.getByRole("slider", { name: /^Music volume\s*32%$/ })).toBeTruthy();
   });
 
   it("labels both effects volume sliders when the sound panel and quick controls are open", async () => {
@@ -131,14 +148,37 @@ describe("game settings sections", () => {
       </section>,
     );
     expect(screen.getAllByText("Game layout")).toHaveLength(1);
-    expect(
-      screen.getByRole("link", { name: "Explore layouts" }).getAttribute("href"),
-    ).toBe("/layouts");
+    expect(layoutPicker.GameLayoutPicker).toHaveBeenCalled();
     expect(screen.getByLabelText("Lighter layout")).toBeTruthy();
     expect(screen.getByLabelText(SIDEBARS)).toBeTruthy();
     expect(screen.queryByLabelText(LIGHTING)).toBeNull();
     expect(screen.queryByLabelText(MUSIC)).toBeNull();
     expect(screen.queryByLabelText(SFX)).toBeNull();
+  });
+
+  it("edits World Centric pins in place instead of offering sidebar controls", () => {
+    renderInAudio(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <WorldShortcutsProvider userId="actor" config={DEFAULT_MOBILE_NAV_CONFIG}>
+          <GameSettingsPanel section="display" />
+        </WorldShortcutsProvider>
+      </LayoutContextProvider>,
+    );
+    expect(screen.queryByLabelText(SIDEBARS)).toBeNull();
+    expect(screen.queryByLabelText("Swap Chat and Activity sides")).toBeNull();
+    expect(screen.queryByLabelText("Shortcut 4")).toBeNull();
+    expect(screen.getByText("Activity")).toBeTruthy();
+    const first = screen.getByLabelText<HTMLSelectElement>("Shortcut 1");
+    const second = screen.getByLabelText<HTMLSelectElement>("Shortcut 2");
+    fireEvent.change(first, { target: { value: "jutsus" } });
+    expect(first.value).toBe("jutsus");
+    expect(second.value).toBe("profile");
+    expect(
+      JSON.parse(window.localStorage.getItem("world-dock-actor") ?? "[]").slice(0, 2),
+    ).toEqual(["jutsus", "profile"]);
+    fireEvent.click(screen.getByRole("button", { name: "Restore defaults" }));
+    expect(first.value).toBe("profile");
+    expect(second.value).toBe("jutsus");
   });
 
   it("exposes each graphics preference in the visual effects section", () => {
@@ -153,7 +193,7 @@ describe("game settings sections", () => {
     expect(screen.getByRole("combobox", { name: "Graphics quality" })).toBeTruthy();
     expect(screen.queryByText("Adjust graphics for your device.")).toBeNull();
     expect(
-      screen.getByText("Shared across the game; saved on this device."),
+      screen.getByText("Graphics settings are saved on this device."),
     ).toBeTruthy();
     for (const label of [
       "Sunlight",
@@ -162,7 +202,7 @@ describe("game settings sections", () => {
       "Shadows",
       "Weather",
       "Wind",
-      "Sprite animations",
+      "Animations",
     ]) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
@@ -174,9 +214,55 @@ describe("game settings sections", () => {
     expect(screen.queryByLabelText(SIDEBARS)).toBeNull();
   });
 
+  it("reports automatic detail reductions while respecting a pinned model", () => {
+    const scene = {};
+    setWorldDetail("models", "full");
+    publishRenderQualityStatus(scene, {
+      isDetailReduced: true,
+      isModelReduced: true,
+      isResolutionReduced: false,
+      disabled: [],
+    });
+    try {
+      renderInAudio(<GameSettingsPanel section="effects" />);
+      expect(
+        screen.getByText("Lowered now: scenery, materials, contact shading, sky."),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByText("Advanced graphics"));
+      expect(
+        screen.getByRole("combobox", { name: "Character detail" }).textContent,
+      ).toContain("Full");
+      expect(
+        screen.getByRole("combobox", { name: "Scenery density" }).textContent,
+      ).toContain("Sparse");
+      const target = screen.getByRole("combobox", { name: "Frame rate target" });
+      expect(target.textContent).toContain("60 fps");
+      act(() => setWorldDetail("frameRate", "120"));
+      expect(target.textContent).toBe("120 fps");
+      const resolution = screen.getByRole("combobox", { name: "Resolution limit" });
+      act(() => setWorldDetail("resolution", "threeQuarter"));
+      expect(resolution.textContent).toBe("0.75×");
+      act(() => setWorldDetail("resolution", "half"));
+      expect(resolution.textContent).toBe("0.5×");
+      fireEvent.click(screen.getByRole("button", { name: "Reset detail to Auto" }));
+      expect(resolution.textContent).toContain("Preset");
+      expect(target.textContent).toContain("60 fps");
+      expect(
+        screen.getByText(/Lowered now: character detail, scenery, materials/),
+      ).toBeTruthy();
+    } finally {
+      act(() => {
+        publishRenderQualityStatus(scene, null);
+        setWorldDetail("models", "preset");
+      });
+    }
+  });
+
   it("shows an effect Auto quality lowered as off and turns it back on in one click", () => {
     const scene = {};
     publishRenderQualityStatus(scene, {
+      isDetailReduced: false,
+      isModelReduced: false,
       isResolutionReduced: true,
       disabled: ["shadows"],
     });
@@ -215,7 +301,7 @@ describe("game settings sections", () => {
       "Shadows",
       "Weather",
       "Wind",
-      "Sprite animations",
+      "Animations",
     ]) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
@@ -287,11 +373,7 @@ describe("game settings sections", () => {
       screen.getByRole("button", { name: "Toggle light and dark theme" }),
     );
     expect(theme).toHaveBeenCalledTimes(1);
-    const settings = screen.getByRole("button", { name: "Game settings" });
-    expect(settings.textContent).toBe("Settings");
-    await act(async () => {
-      fireEvent.click(settings);
-    });
+    expect(screen.queryByRole("button", { name: "Game settings" })).toBeNull();
     expect(screen.getByLabelText(MUSIC)).toBeTruthy();
   });
 

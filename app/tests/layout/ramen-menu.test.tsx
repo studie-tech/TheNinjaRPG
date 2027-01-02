@@ -13,6 +13,7 @@ import * as Image from "@/layout/Image";
 import * as RamenShop from "@/layout/RamenShop";
 import * as toast from "@/libs/toast";
 import type { UserWithRelations } from "@/server/api/routers/profile";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import {
@@ -66,6 +67,8 @@ beforeEach(() => {
   isPending = false;
   user.status = "AWAKE";
   user.isOutlaw = false;
+  user.curStamina = 20;
+  user.curChakra = 20;
   user.autoWakeUp = true;
   user.activeWars = [];
   sectorVillage = { id: "host", name: "Shroud", structures: [] };
@@ -212,6 +215,32 @@ describe("ramen menu", () => {
     expect(bowl.disabled).toBe(true);
     fireEvent.click(bowl);
     expect(purchase).not.toHaveBeenCalled();
+  });
+
+  it("shares the full-pools explanation across all disabled bowls", () => {
+    user.curStamina = user.maxStamina;
+    user.curChakra = user.maxChakra;
+    const view = render(<RamenShop.RamenMenu />);
+    const status = view.getByRole("status");
+    expect(status.textContent).toContain("stamina and chakra are full");
+    for (const bowl of view.getAllByRole("button", { name: /Bowl/ })) {
+      expect(bowl.hasAttribute("disabled")).toBe(true);
+      expect(bowl.getAttribute("aria-describedby")).toBe(status.id);
+    }
+  });
+
+  it("keeps illustrated bowls and ordering without the World Centric shop banner", async () => {
+    const view = render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <RamenShop.default showImage />
+      </LayoutContextProvider>,
+    );
+    expect(view.queryByAltText("Ramen shop")).toBeNull();
+    const bowl = view.getByRole("button", { name: /Small Bowl/ });
+    expect(bowl.querySelector("img")).toBeTruthy();
+    expect(bowl.closest("#tutorial-ramen-menu")).toBeTruthy();
+    await act(async () => fireEvent.click(bowl));
+    expect(purchase).toHaveBeenCalledWith({ ramen: "small" });
   });
 
   it("retains the public ramen shop's welcome image and shared menu", async () => {

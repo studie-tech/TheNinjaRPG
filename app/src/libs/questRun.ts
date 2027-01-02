@@ -70,14 +70,17 @@ export const questAttemptBlockMessage = (
     : "This quest is currently unavailable.";
 };
 
-/** The last of the updated quests that plays out one objective at a time, if any. */
+/** The last consecutive update needing a prompt, excluding a pickup shown on the map. */
 export const findConsecutiveQuestId = (
   userQuests: readonly UserQuest[] | undefined,
   questIds: readonly string[],
+  mapPickupId?: string,
 ) =>
   questIds
     .filter(
-      (id) => userQuests?.find((q) => q.questId === id)?.quest?.consecutiveObjectives,
+      (id) =>
+        id !== mapPickupId &&
+        userQuests?.find((q) => q.questId === id)?.quest?.consecutiveObjectives,
     )
     .at(-1);
 
@@ -159,7 +162,10 @@ export const formatQuestEntryCost = (
 /** These handlers check isolation with their opening reads, before any side effects. */
 export const SELF_GUARDED_PYRAMID_PROCEDURES = [
   "travel.moveInSector",
+  "travel.shareFooting",
   "quests.checkLocationQuest",
+  "quests.interactAtPost",
+  "gathering.work",
   "home.toggleSleep",
   "train.startTraining",
 ] as const;

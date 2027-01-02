@@ -6,10 +6,13 @@ import {
   and,
   eq,
   exists,
+  gt,
   gte,
   inArray,
   isNull,
+  lte,
   notExists,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -21,9 +24,12 @@ import {
   huntingReceipt,
   huntingSession,
   item,
+  quest,
+  type UserData,
   userData,
 } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
+import { matchesPublishedSectorMap } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import type { HuntingHabitatContent } from "@/validators/hunting";
 
@@ -47,13 +53,37 @@ export const selectHuntingSessionForGetSession = (
     )
     .where(eq(huntingSession.userId, ctx.userId));
 
-/** Build the `userData` lookup for `getBoard`, using predicates on `userId`. */
+/** Only the board checks for a published story. Trail refreshes never scan quests. */
 export const findUserDataForGetBoard = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   ctx: { userId: string },
+  boardDay?: string,
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, ctx.userId),
+    extras: {
+      hasAdventure: (boardDay
+        ? exists(
+            client
+              .select({ id: quest.id })
+              .from(quest)
+              .where(
+                and(
+                  eq(quest.questType, "hunting"),
+                  eq(quest.hidden, false),
+                  eq(quest.consecutiveObjectives, true),
+                  eq(quest.teamEnabled, false),
+                  or(isNull(quest.startsAt), lte(quest.startsAt, boardDay)),
+                  or(isNull(quest.endsAt), gt(quest.endsAt, boardDay)),
+                  sql`JSON_EXTRACT(${quest.content}, '$.postDialogue.meeting.reader') IS NOT NULL`,
+                ),
+              ),
+          )
+        : sql`false`
+      )
+        .mapWith(Number)
+        .as("hasAdventure"),
+    },
     columns: {
       occupation: true,
       huntingExperience: true,
@@ -66,6 +96,39 @@ export const findUserDataForGetBoard = (
 /** Build the `huntingHabitat` listing. */
 export const listHuntingHabitats = (client: Pick<DrizzleClient, "query">) =>
   client.query.huntingHabitat.findMany();
+
+/** A closed habitat may still have a personal trail. Check only a last-route removal. */
+export const findHuntUsingRemovedTrail = (
+  client: Pick<DrizzleClient, "query">,
+  sector: number,
+  habitatIds: string[],
+  contractIds: string[],
+) =>
+  client.query.huntingSession.findFirst({
+    columns: { contractId: true },
+    where: and(
+      inArray(huntingSession.habitatId, habitatIds),
+      inArray(huntingSession.contractId, contractIds),
+      eq(huntingSession.sector, sector),
+      sql`JSON_EXTRACT(${huntingSession.content}, '$.fieldHunt') = true`,
+    ),
+  });
+
+/** Narrow public material hints to habitats with an enabled contract for this exact reward. */
+export const listManualHuntingHabitats = (
+  client: Pick<DrizzleClient, "query">,
+  itemId: string,
+) => {
+  const active = {
+    enabled: true,
+    contracts: [{ enabled: true, rewards: [{ itemId }] }],
+  };
+  return client.query.huntingHabitat.findMany({
+    columns: { content: true },
+    where: sql`JSON_CONTAINS(${huntingHabitat.content}, ${JSON.stringify(active)})`,
+    orderBy: (table, { asc }) => [asc(table.id)],
+  });
+};
 
 /** Build the `huntingSession` lookup for `user`, using predicates on `userId`. */
 export const findHuntingSessionForUser = (
@@ -256,6 +319,52 @@ export const insertHuntingProgressForAccept = (
     .values({ userId: ctx.userId, contractId: contract.id })
     .onDuplicateKeyUpdate({ set: { contractId: contract.id } });
 
+/** Do not open or prepare a trail after movement, combat, a rank change or republication. */
+export const huntingTrailGuard = (
+  client: Pick<DrizzleClient, "select">,
+  user: Pick<
+    UserData,
+    "userId" | "sector" | "longitude" | "latitude" | "huntingExperience"
+  >,
+  mapId: string,
+  contractId: string,
+  progressVersion: number,
+) =>
+  and(
+    exists(
+      client
+        .select({ one: sql`1` })
+        .from(userData)
+        .where(
+          and(
+            eq(userData.userId, user.userId),
+            eq(userData.sector, user.sector),
+            eq(userData.longitude, user.longitude),
+            eq(userData.latitude, user.latitude),
+            eq(userData.huntingExperience, user.huntingExperience),
+            eq(userData.occupation, "HUNTER"),
+            eq(userData.isAi, false),
+            eq(userData.isBanned, false),
+            isNull(userData.battleId),
+            eq(userData.status, "AWAKE"),
+          ),
+        ),
+    ),
+    matchesPublishedSectorMap(mapId, user.sector),
+    exists(
+      client
+        .select({ one: sql`1` })
+        .from(huntingProgress)
+        .where(
+          and(
+            eq(huntingProgress.userId, user.userId),
+            eq(huntingProgress.contractId, contractId),
+            eq(huntingProgress.version, progressVersion),
+          ),
+        ),
+    ),
+  );
+
 /** Execute the database statement for `accept`. */
 export const executeSavedForAccept = (
   client: Pick<DrizzleClient, "execute">,
@@ -267,6 +376,7 @@ export const executeSavedForAccept = (
     content: HuntingHabitatContent;
     sector: number;
     startedAt: Date;
+    readyAt?: Date;
     version: number;
   },
   previousContract: undefined | import("@/validators/hunting").HuntingContract,
@@ -306,7 +416,7 @@ export const executeSavedForAccept = (
                   (userId, id, habitatId, contractId, content, sector, readyAt,
                    battleId, version, startedAt, lastResult)
                 SELECT ${ctx.userId}, ${next.id}, ${next.habitatId}, ${next.contractId},
-                       ${JSON.stringify(next.content)}, ${next.sector}, NULL, NULL,
+                       ${JSON.stringify(next.content)}, ${next.sector}, ${next.readyAt ?? null}, NULL,
                        ${next.version}, ${next.startedAt}, NULL
                 FROM ${huntingHabitat} WHERE ${targetHabitatGuard}
               `,
@@ -358,7 +468,9 @@ export const updateHuntingProgressForReconcileInactiveAllowance = (
   client
     .update(huntingProgress)
     .set({
-      cooldownUntil: new Date(Date.now() + contract.cooldownSeconds * 1000),
+      // Every release retires its displayed sign, including unused allowances.
+      cooldownUntil: sql`CASE WHEN ${huntingProgress.used} >= ${contract.hunts} AND ${huntingProgress.cooldownUntil} IS NULL
+          THEN ${new Date(Date.now() + contract.cooldownSeconds * 1000)} ELSE ${huntingProgress.cooldownUntil} END`,
       version: sql`${huntingProgress.version} + 1`,
     })
     .where(
@@ -376,8 +488,6 @@ export const updateHuntingProgressForReconcileInactiveAllowance = (
             ),
         ),
         eq(huntingProgress.contractId, contract.id),
-        gte(huntingProgress.used, contract.hunts),
-        isNull(huntingProgress.cooldownUntil),
         notExists(
           client
             .select({ userId: huntingSession.userId })

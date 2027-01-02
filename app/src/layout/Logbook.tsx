@@ -1,28 +1,32 @@
 import { useSetAtom } from "jotai";
-import { Gift, Loader2, Lock, X } from "lucide-react";
+import { Gift, Loader2, Lock, MessagesSquare, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
-  IMG_SCENE_BACKGROUND,
-  IMG_URL_ASSISTANT,
-  LEMU_SCENE_CHARACTER_IDS,
+  MAX_PLAYER_LEVEL,
+  QUEST_LIMIT_UNLIMITED,
+  QuestTypesWithMaxAttempts,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
 import type { UserQuest } from "@/drizzle/schema";
 import { useCombatPreload } from "@/hooks/combatEntry";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { resetFieldSites } from "@/hooks/useFieldSiteCache";
+import { useQuestWalkPlacements } from "@/hooks/useQuestPlacements";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { storyDockPulseAtom } from "@/hooks/useStoryGuidance";
 import Accordion from "@/layout/Accordion";
 import { BattleHistoryTable } from "@/layout/BattleHistoryTable";
 import ContentBox from "@/layout/ContentBox";
-import Image from "@/layout/Image";
+import { DialogueVoice } from "@/layout/DialogueVoice";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
@@ -36,54 +40,97 @@ import Post from "@/layout/Post";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { PendingRewardChoices, useOpenRewardChoice } from "@/layout/RewardChoice";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
+import { ExamVillageButton } from "@/layout/VillageChooser";
+import { StoryMeeting, useVillageMeeting } from "@/layout/VillageMeeting";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { trackConversion } from "@/libs/conversionTracking";
+import { isWorldFrame } from "@/libs/gameLayouts";
+import { oddQHexDistance } from "@/libs/hexgrid";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   dialogChoiceContentId,
+  fieldDestination,
+  fieldJourneySector,
   getActiveObjective,
+  getPyramidClimb,
+  getRewardArray,
   getRewardClaimLabel,
   getSeenQuestDialogue,
+  getTerminalVictory,
   hasUnclaimedPredecessorReward,
   isObjectiveComplete,
   isQuestComplete,
   isQuestObjectiveAvailable,
   type QuestDialogueEntry,
+  selectedObjectivePath,
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
-import { acceptsQuickPvp } from "@/libs/quest";
+import { acceptsQuickPvp, hasPendingQuestTimer, timedPickup } from "@/libs/quest";
+import {
+  getQuestMaxLevel,
+  getUnscaledLevel,
+  hasQuestAttemptsLeft,
+} from "@/libs/quest/availability";
+import { encounterJourney, getVillageEncounter } from "@/libs/quest/encounter";
+import { fieldLetter } from "@/libs/quest/fieldVisit";
+import { selectMissionAtom } from "@/libs/quest/missionEncounter";
 import {
   questAbandonBlockedMessage,
+  questDailyQuota,
   questProgressBlockedMessage,
 } from "@/libs/quest/missionHall";
+import {
+  hasBriefingNotes,
+  hasFieldNotes,
+  residentStory,
+  residentVillage,
+} from "@/libs/quest/residentStory";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
+import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import {
   getIsolatedPyramid,
+  getPyramidRunTracker,
   hasQuestContentChanged,
   isBetweenPyramidBattles,
   isManagedQuestRun,
   isQuestAttemptPaused,
 } from "@/libs/questRun";
-import { sceneCharactersAtom } from "@/libs/questScene";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { getRewardPickCount, isRewardChoiceQuest } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
 import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
-import { isDialogAheadOfLesson } from "@/libs/tutorial";
+import {
+  GENIN_QUEST_OBJECTIVES,
+  getPupHandover,
+  isDialogAheadOfLesson,
+} from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import { getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
+import { DAY_S, hasEndDatePassed, secondsFromDate } from "@/utils/time";
 import type { ArrayElement } from "@/utils/typeutils";
-import { useRequiredUserDataSelector, useUserInfo } from "@/utils/UserContext";
+import {
+  useRequiredUserDataSelector,
+  useUserDataSelector,
+  useUserInfo,
+} from "@/utils/UserContext";
+import {
+  dialogueMeeting,
+  isFarmLesson,
+  supportsResidentBriefing,
+} from "@/validators/encounter";
 import type { QuestTrackerType } from "@/validators/objectives";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasAnyRewardValue, hasReward } from "@/validators/rewards";
+import { getTravelHref } from "@/validators/travel";
 
 const tabs = ["Active", "History", "Battles", "Achievements"] as const;
 type tabType = (typeof tabs)[number];
@@ -372,9 +419,24 @@ export const LogbookHistory: React.FC = () => {
               </p>
             )}
             {e.completed === 1 ? (
-              <p className="text-green-500">Completed</p>
+              <>
+                <p className="text-green-500">Completed</p>
+                {e.quest.content.postDialogue?.ending && e.questType !== "daily" && (
+                  <ResidentVisitButton userQuest={e} />
+                )}
+              </>
             ) : (
-              <p className="text-red-500">Not Completed</p>
+              <>
+                <p className="text-red-500">Not Completed</p>
+                {e.completed === 0 &&
+                  !e.endAt &&
+                  e.questType === "event" &&
+                  e.quest.questType === "event" &&
+                  !e.quest.hidden &&
+                  e.quest.requiredBloodlineId && (
+                    <EventBloodlineRequirement quest={e.quest} />
+                  )}
+              </>
             )}
           </div>
         ),
@@ -385,7 +447,13 @@ export const LogbookHistory: React.FC = () => {
   useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });
 
   const columns: ColumnDefinitionType<Entry, keyof Entry>[] = [
-    { key: "image", header: "", type: "avatar" },
+    // Below 336px the portrait pushes the replay control beyond the table's edge.
+    {
+      key: "image",
+      header: "",
+      type: "avatar",
+      className: "@max-[336px]/history:hidden",
+    },
     { key: "questType", header: "Type", type: "string" },
     { key: "name", header: "Title", type: "string" },
     { key: "info", header: "Info", type: "jsx" },
@@ -393,77 +461,173 @@ export const LogbookHistory: React.FC = () => {
 
   if (isPending) return <Loader explanation="Loading history..." />;
 
-  return <Table data={allHistory} columns={columns} setLastElement={setLastElement} />;
+  return (
+    <div className="@container/history">
+      <Table data={allHistory} columns={columns} setLastElement={setLastElement} />
+    </div>
+  );
 };
+
+/** An unequipped bloodline hides an open event from Active. Show only its public listing. */
+function EventBloodlineRequirement({ quest }: Pick<UserQuest, "quest">) {
+  const { data: equipped, timeDiff } = useUserDataSelector((u) => u.bloodlineId);
+  const [timestamp, setTimestamp] = useState(Date.now);
+  useRefreshAt(
+    [quest.startsAt, quest.endsAt],
+    () => setTimestamp(Date.now()),
+    timeDiff,
+  );
+  const now = new Date(timestamp - timeDiff);
+  if (
+    equipped === undefined ||
+    !quest.description ||
+    quest.requiredBloodlineId === equipped ||
+    (quest.startsAt && new Date(quest.startsAt) > now) ||
+    hasEndDatePassed(quest.endsAt, now)
+  )
+    return null;
+  return (
+    <details>
+      <summary className="cursor-pointer font-semibold">Bloodline not equipped</summary>
+      {parseHtml(quest.description)}
+    </details>
+  );
+}
 
 interface LogbookEntryProps {
   userQuest: UserQuest;
   tracker: QuestTrackerType;
-  showScene?: boolean;
+  /** Show the current passage and replies instead of the logbook summary. */
+  showNarrative?: boolean;
+  onMeet?: (id: string, stage: "briefing" | "resume") => void;
   hideTitle?: boolean;
   /** Narrow activity panel: one objective column and no abandon control. */
   compact?: boolean;
 }
 
-interface QuestDialogSceneProps {
-  background: string;
-  characters: string[];
-  description?: string | null;
+/** A visit is a detour. The quest card retains its usual progress and reward controls. */
+function ResidentVisitButton({
+  userQuest,
+  tracker,
+  withQuestName,
+  alternative,
+  closeUpdate,
+  besideAbandon,
+}: {
+  userQuest: UserQuest;
+  tracker?: QuestTrackerType;
+  withQuestName?: boolean;
+  alternative?: React.ReactNode;
+  closeUpdate?: () => void;
+  besideAbandon?: boolean;
+}) {
+  const { data: user } = useRequiredUserDataSelector((u) => ({
+    home: residentVillage(u, userQuest.quest),
+    status: u.status,
+    sector: u.sector,
+    hasPendingTimer: hasPendingQuestTimer(u.questData),
+  }));
+  const { openVisit, viewport, isMeetingOpen } = useVillageMeeting(
+    userQuest.quest.name,
+  );
+  const onTravel = useContext(ObjectiveTravelContext);
+  const world = useActiveLayout() === "sector";
+  const ending = userQuest.quest.content.postDialogue?.ending;
+  const pending = fieldLetter(userQuest, tracker);
+  const reader = pending?.story;
+  const story =
+    reader ?? residentStory(user?.home, userQuest.quest, userQuest, tracker);
+  const destination = pending?.meeting ?? pending?.arrival ?? user?.home;
+  // Keep the map mounted until it sees the next objective and releases its conversation.
+  if (
+    user?.status !== "AWAKE" ||
+    (!user.home && !reader) ||
+    !story ||
+    !destination ||
+    (story.letter && (isMeetingOpen || (!reader && user.sector !== destination.sector)))
+  )
+    return viewport || alternative || null;
+  // In a headerless entry the visit shares its row with the floating close button.
+  const style = cn(
+    "h-auto min-h-9 text-balance whitespace-normal",
+    besideAbandon ? "mr-12" : "w-full",
+  );
+  if (user.sector !== destination.sector) {
+    const travel = !user.hasPendingTimer && (
+      <Button asChild variant="outline" className={style}>
+        <Link
+          href={getTravelHref(
+            pending?.arrival
+              ? { ...pending.arrival, readerQuestId: userQuest.questId }
+              : { sector: destination.sector },
+          )}
+          onNavigate={() => onTravel?.()}
+        >
+          {reader
+            ? `${story.label} · Sector ${destination.sector}`
+            : `Return to ${user.home?.name} · ${story.label}`}
+        </Link>
+      </Button>
+    );
+    return (
+      <>
+        {travel}
+        {alternative}
+      </>
+    );
+  }
+  return (
+    <>
+      <Button
+        variant="outline"
+        className={style}
+        onClick={() =>
+          openVisit(
+            {
+              post: story.post,
+              walking:
+                world &&
+                story.selection?.attempt === "ending" &&
+                (ending?.onFoot || ending?.supportingCast?.some((g) => g.follow))
+                  ? true
+                  : undefined,
+              selection: story.selection,
+              replay:
+                userQuest.completed && supportsResidentBriefing(userQuest.quest)
+                  ? { receiptId: userQuest.id, quest: userQuest.quest }
+                  : undefined,
+            },
+            closeUpdate,
+          )
+        }
+      >
+        <MessagesSquare aria-hidden="true" className="mr-2 size-4 shrink-0" />
+        {story.topics.length > 1
+          ? "Ask about these tasks"
+          : withQuestName
+            ? `${story.label} · ${story.name}`
+            : story.label}
+      </Button>
+      {viewport}
+      {alternative && (
+        <WrittenReply key={story.selection.attempt}>{alternative}</WrittenReply>
+      )}
+    </>
+  );
 }
 
-/**
- * Renders the shared quest-dialog scene used by Logbook and overworld NPC dialogs.
- */
-export const QuestDialogScene: React.FC<QuestDialogSceneProps> = ({
-  background,
-  characters,
-  description,
-}) => {
-  const setSceneCharacters = useSetAtom(sceneCharactersAtom);
-  const characterKey = characters.join("\n");
-  useEffect(() => {
-    const shown = characterKey ? characterKey.split("\n") : [];
-    setSceneCharacters((scenes) => [...scenes, shown]);
-    return () =>
-      setSceneCharacters((scenes) => scenes.filter((entry) => entry !== shown));
-  }, [characterKey, setSceneCharacters]);
+/** Only mount the written dialogue and its voice cue while the player is reading it. */
+function WrittenReply({ children }: { children: React.ReactNode }) {
+  const [reading, setReading] = useState(false);
   return (
-    <div className="relative aspect-3/2 w-full overflow-hidden">
-      <Image
-        src={background}
-        alt="SceneBackground"
-        className="relative aspect-3/2 w-full"
-        width={512}
-        height={341}
-      />
-      {characters.map((character, index) => (
-        <div
-          key={`${character}-${index}`}
-          className="absolute bottom-0 w-2/5"
-          style={{ left: getSceneCharacterLeft(index, characters.length) }}
-        >
-          <Image
-            src={character}
-            alt="Character"
-            className="max-h-full w-auto object-contain"
-            width={341}
-            height={512}
-          />
-        </div>
-      ))}
-      {description && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-1/3 flex-col items-center">
-          <div
-            data-reading-text
-            className="pointer-events-auto mb-2 max-h-32 min-h-10 w-full max-w-[calc(100%-2rem)] overflow-y-auto rounded-lg border-2 bg-poppopover p-2"
-          >
-            {parseHtml(description)}
-          </div>
-        </div>
-      )}
-    </div>
+    <details onToggle={(event) => setReading(event.currentTarget.open)}>
+      <summary className="cursor-pointer p-3 font-semibold">
+        Read and answer here
+      </summary>
+      {reading && children}
+    </details>
   );
-};
+}
 
 /**
  * Represents a logbook entry component.
@@ -478,13 +642,37 @@ export const QuestDialogScene: React.FC<QuestDialogSceneProps> = ({
  * @returns The rendered component.
  */
 export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
+  const activeObjective = getActiveObjective(props.userQuest.quest, props.tracker);
+  const approach =
+    activeObjective?.task === "dialog"
+      ? fieldDestination(activeObjective, props.tracker)
+      : undefined;
   const {
     data: userData,
     prepareUserUpdate,
     updateUser,
+    refreshUser,
+    timeDiff,
   } = useRequiredUserDataSelector((u) => ({
+    userId: u.userId,
+    hasDailyQuota: !!questDailyQuota(props.userQuest.quest.questType, u),
+    pyramidLevel:
+      props.userQuest.quest.questType === "battlepyramid"
+        ? getUnscaledLevel(u)
+        : undefined,
+    joinedVillageAt: u.joinedVillageAt,
+    tenureStartedAt:
+      props.userQuest.quest.questType === "achievement" &&
+      u.village?.kageId === u.userId &&
+      u.villageId === u.village.id &&
+      (!props.userQuest.quest.requiredVillage ||
+        props.userQuest.quest.requiredVillage === u.villageId)
+        ? u.village.leaderUpdatedAt
+        : undefined,
     userQuests: u.userQuests,
     dailyMissions: u.dailyMissions,
+    isOutlaw: u.isOutlaw,
+    missionsC: u.missionsC,
     role: u.role,
     playsAsPlayer: u.playsAsPlayer,
     status: u.status,
@@ -492,14 +680,25 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     minigameProtectionUntil: u.minigameProtectionUntil,
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
+    atApproach:
+      approach &&
+      (approach.sector ?? u.sector) === u.sector &&
+      oddQHexDistance(approach.longitude, approach.latitude, u.longitude, u.latitude) <=
+        1,
     tutorialActive: isTutorialActive(u),
     tutorialStep: u.tutorialStep,
+    sector: u.sector,
+    encounter: getVillageEncounter(props.userQuest.quest, u),
   }));
-  const { userQuest, tracker, hideTitle, showScene } = props;
+  const { userQuest, tracker, hideTitle } = props;
   const quest = userQuest.quest;
+  const aboveEntryLevel =
+    !!userData?.pyramidLevel &&
+    !!quest.maxLevel &&
+    userData.pyramidLevel > getQuestMaxLevel(quest);
+  const dailyCap = quest.questType === "daily" ? getQuestMaxLevel(quest) : undefined;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
   const missionOrCrime = ["mission", "crime"].includes(quest.questType);
-  // Lemu teaches the Academy Trials, so each of their scenes opens with her.
   const isTrialsQuest =
     quest.id === TUTORIAL_STARTER_QUEST_ID || quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID;
   const rewardMultiplier =
@@ -509,9 +708,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       ? ADDITIONAL_MISSION_REWARD_MULTIPLIER
       : 1;
   const allDone = isQuestComplete(quest, tracker);
-  const isPaused =
+  const contentPaused =
     quest.questType === "battlepyramid" &&
     isQuestAttemptPaused(userQuest, userData ? getContentRole(userData) : "USER");
+  const belowEntryLevel =
+    userData?.pyramidLevel !== undefined && userData.pyramidLevel < quest.requiredLevel;
+  const isPaused = contentPaused || belowEntryLevel;
+  const climb =
+    !isPaused && quest.questType === "battlepyramid" && (!hideTitle || allDone)
+      ? getPyramidClimb(quest, tracker)
+      : undefined;
   const canProgress =
     !isPaused &&
     (canAttemptAwakeAction(userData) ||
@@ -536,12 +742,92 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     if (abandonFlight.current()?.identity !== abandonIdentity) abandonFlight.release();
   }, [abandonIdentity]);
 
-  // Scene composition
-  // - If not consecutive objectives, use background & scene from quest
-  // - If consecutive objectives, use background & scene from active objective
-  // - If no background or scene, use default background & scene from quest
-  // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
-  const activeObjective = getActiveObjective(quest, tracker);
+  const briefingNotes = hasBriefingNotes(quest);
+  const meeting = dialogueMeeting(quest, activeObjective?.id);
+  const world = useActiveLayout() === "sector";
+  const focusRoute = useSetAtom(selectMissionAtom);
+  const placements = useQuestWalkPlacements(quest, userData);
+  const dialogWalk =
+    world &&
+    !userData?.tutorialActive &&
+    !userData?.atApproach &&
+    activeObjective?.task === "dialog" &&
+    activeObjective.journey
+      ? activeObjective
+      : undefined;
+  const walkSector =
+    placements?.find((p) => p.npcPlacementId === dialogWalk?.overworldPlacementId)
+      ?.sector ??
+    meeting?.sector ??
+    approach?.sector ??
+    (dialogWalk?.overworldPlacementId
+      ? fieldJourneySector(
+          dialogWalk,
+          tracker.goals.find((g) => g.id === dialogWalk.id),
+        )
+      : userData?.sector);
+  const localWalk = walkSector === userData?.sector;
+  const fieldNotes = hasFieldNotes(quest) || briefingNotes;
+  // The final fight may close before the quest update opens. Keep the earned
+  // passage with its claim when the player returns via the Logbook.
+  const soloCompletion =
+    !quest.teamEnabled &&
+    !userQuest.pendingRewardChoice &&
+    allDone &&
+    !tracker.failed &&
+    !userQuest.completed &&
+    !userQuest.endAt &&
+    !userData?.tutorialActive &&
+    !userData?.encounter;
+  const readerEvent =
+    soloCompletion &&
+    quest.questType === "event" &&
+    !!meeting?.reader &&
+    quest.consecutiveObjectives &&
+    !isRewardChoiceQuest(quest.content);
+  const canShowNarrative =
+    (props.showNarrative || readerEvent) &&
+    !userData?.encounter &&
+    (quest.questType === "medical" ||
+      (!fieldNotes &&
+        (!quest.content.postDialogue ||
+          !!quest.content.postDialogue.meeting ||
+          supportsResidentBriefing(quest))));
+  const privateReader = !!(meeting?.reader || quest.content.postDialogue?.field);
+  // A reader or a live quest giver can offer several endings. Follow the earned
+  // branch so a conversation on a different route never replaces the summary.
+  const soloOverworld = quest.questType === "overworld" && !quest.teamEnabled;
+  const endingPath =
+    canShowNarrative &&
+    (privateReader || soloOverworld) &&
+    allDone &&
+    quest.consecutiveObjectives &&
+    !tracker.failed
+      ? selectedObjectivePath(quest.content.objectives, tracker).ids
+      : undefined;
+  const endingId =
+    privateReader ||
+    (endingPath &&
+      quest.content.objectives.some(
+        (o) =>
+          o.task === "dialog" &&
+          o.liveSpeaker &&
+          o.overworldPlacementId &&
+          endingPath.includes(o.id),
+      ))
+      ? endingPath?.at(-1)
+      : undefined;
+  const ending = endingId
+    ? quest.content.objectives.find((o) => o.id === endingId && o.task === "win_quest")
+    : undefined;
+  const readerEnding = readerEvent && !!ending?.description?.trim();
+  const showNarrative = canShowNarrative && (props.showNarrative || readerEnding);
+  const liveDialog =
+    activeObjective?.task === "dialog" &&
+    !!userData?.encounter?.steps.some(
+      (step) => step.objectiveId === activeObjective.id,
+    );
+  const onTravel = useContext(ObjectiveTravelContext);
   // The reward just earned is claimed before the conversation moves on; an answer would
   // collect it unseen.
   const holdsDialogForClaim =
@@ -555,12 +841,26 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       objectiveId: activeObjective.id,
       lessonStep: TUTORIAL_STEPS[userData?.tutorialStep ?? -1],
     });
+  const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
+  const handover = getPupHandover(quest, tracker);
+  const travelHref =
+    handover &&
+    !handover.awaitingClaim &&
+    !isAnsweredInLesson &&
+    userData?.sector !== handover.sector
+      ? getTravelHref(handover)
+      : undefined;
+  // Only the resident at a live post or a placed NPC can accept those replies.
+  const isLogbookDialog =
+    !travelHref &&
+    (!userData?.encounter || (!liveDialog && isFarmLesson(quest))) &&
+    activeObjective?.task === "dialog" &&
+    !activeObjective.overworldPlacementId;
   useCombatPreload(
     canProgress &&
       !holdsDialogForClaim &&
       !isAnsweredInLesson &&
-      activeObjective?.task === "dialog" &&
-      !activeObjective.overworldPlacementId &&
+      isLogbookDialog &&
       activeObjective.nextObjectiveId.some((choice) =>
         quest.content.objectives.some(
           (objective) =>
@@ -577,86 +877,107 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     const objective = quest.content.objectives[index];
     return (
       !!objective &&
-      hasReward(objective) &&
       isObjectiveComplete(tracker, objective).canCollect &&
-      isQuestObjectiveAvailable(quest, tracker, index)
+      isQuestObjectiveAvailable(quest, tracker, index) &&
+      rewardPayloads(objective).some(hasReward)
     );
   };
   const leadsWithObjectiveClaim = quest.content.objectives.some((_, index) =>
     isWaitingClaim(index),
   );
   const focusesTutorialClaim =
-    userData?.tutorialActive && isTrialsQuest && leadsWithObjectiveClaim && !showScene;
+    userData?.tutorialActive &&
+    isTrialsQuest &&
+    leadsWithObjectiveClaim &&
+    !showNarrative;
   // Explain hidden dialog choices or reward collection instead of showing no actions at all.
+  const routeChange = getQuestRouteChange(userQuest, tracker, userData);
   const awaitsPlayerAction =
+    routeChange ||
     (activeObjective?.task === "dialog" && !activeObjective.overworldPlacementId) ||
     (allDone && !userQuest.completed && quest.questType !== "achievement");
   const progressBlockedMessage =
     !canProgress && !isPaused && awaitsPlayerAction
       ? questProgressBlockedMessage(userData?.status)
       : null;
-  // The scene shows the current text itself; without it, keep what was said readable.
-  const [latestDialogue, ...earlierDialogue] = showScene
-    ? []
-    : getSeenQuestDialogue(quest, tracker).reverse();
-  const assetIds: string[] = [];
-  let shownText = quest.description;
-  if (quest.consecutiveObjectives) {
-    if (activeObjective?.sceneBackground) {
-      assetIds.push(activeObjective.sceneBackground);
-    } else if (quest.content.sceneBackground) {
-      assetIds.push(quest.content.sceneBackground);
-    }
-    // A trials scene adds to Lemu only whom its objective names, never the quest's cast.
-    if (
-      activeObjective?.sceneCharacters &&
-      activeObjective.sceneCharacters.length > 0
-    ) {
-      assetIds.push(...activeObjective.sceneCharacters);
-    } else if (!isTrialsQuest) {
-      assetIds.push(...(quest.content.sceneCharacters || []));
-    }
-    if (activeObjective?.description) {
-      shownText = activeObjective.description;
-    }
-  } else {
-    if (quest.content.sceneBackground) {
-      assetIds.push(quest.content.sceneBackground);
-    }
-    if (!isTrialsQuest) {
-      assetIds.push(...(quest.content.sceneCharacters || []));
-    }
-  }
-
-  // Query to fetch the assets
-  const { data: gameAssets } = api.gameAsset.getSceneAssets.useQuery(
-    { assetIds },
-    { enabled: assetIds.length > 0 },
-  );
-
-  // Defaults for the scene
-  const background =
-    gameAssets?.filter((asset) => asset.type === "SCENE_BACKGROUND")?.[0]?.image ||
-    IMG_SCENE_BACKGROUND;
-  // The cast stands in the order the content names it. Lemu is drawn with her current
-  // portrait wherever a scene names her, and leads every Academy Trials scene.
-  const cast = (gameAssets ?? [])
-    .filter((asset) => asset.type === "SCENE_CHARACTER")
-    .sort((a, b) => assetIds.indexOf(a.id) - assetIds.indexOf(b.id));
-  const characters = isTrialsQuest
+  // Summary cards use the dialogue history instead of the current passage.
+  const dialogue =
+    showNarrative || (allDone && tierOrDaily && quest.content.postDialogue)
+      ? []
+      : getSeenQuestDialogue(quest, tracker)
+          .filter((entry) => !liveDialog || entry.objectiveId !== activeObjective.id)
+          .reverse();
+  const latest = dialogue[0];
+  const patrolBriefing =
+    showNarrative &&
+    quest.questType === "event" &&
+    !!quest.content.postDialogue?.briefing;
+  const victory =
+    allDone && (latest || patrolBriefing)
+      ? getTerminalVictory(quest, tracker, latest?.objectiveId)
+      : undefined;
+  const latestDialogue =
+    victory && !showNarrative
+      ? { objectiveId: victory.id, text: victory.successDescription?.trim() ?? "" }
+      : latest;
+  const earlierDialogue = victory ? dialogue : dialogue.slice(1);
+  // The prize picker also collects the final win. Keep intermediate claims
+  // available and never replace a lesson or an in-world hand-in.
+  const combineWinClaim =
+    soloCompletion &&
+    (isRewardChoiceQuest(quest.content)
+      ? quest.questType === "special"
+      : soloOverworld || readerEnding) &&
+    canProgress &&
+    quest.content.objectives.some(
+      (step, index) => step.task === "win_quest" && isWaitingClaim(index),
+    );
+  // Keep the drop chance visible without directing winners to a completed
+  // battle's map coordinates. Include only unpaid steps on the earned path.
+  const readerPayout = readerEnding
     ? [
-        IMG_URL_ASSISTANT,
-        ...cast
-          .filter((asset) => !LEMU_SCENE_CHARACTER_IDS.includes(asset.id))
-          .map((asset) => asset.image),
+        quest.content.reward,
+        ...(combineWinClaim
+          ? quest.content.objectives.filter((_, index) => isWaitingClaim(index))
+          : []),
       ]
-    : cast.map((asset) =>
-        LEMU_SCENE_CHARACTER_IDS.includes(asset.id) ? IMG_URL_ASSISTANT : asset.image,
-      );
+        .flatMap((reward) =>
+          getRewardArray(reward, { showRequirements: true, countItemUnits: true }),
+        )
+        .join(", ")
+    : undefined;
+  const narrative = quest.consecutiveObjectives
+    ? (activeObjective ?? ending)
+    : undefined;
+  const shownText =
+    (narrative?.description && !liveDialog && narrative.description) ||
+    victory?.successDescription?.trim() ||
+    quest.description;
 
   // Mutations
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   const lastAchievementAutoClaimKeyRef = useRef<string | null>(null);
+
+  // Membership and the current Kage term have separate clocks. The server
+  // checks eligibility and elapsed days again before granting an achievement.
+  const joined = userData?.joinedVillageAt;
+  const tenure = userData?.tenureStartedAt;
+  useRefreshAt(
+    quest.questType === "achievement" && !userQuest.completed && !allDone
+      ? quest.content.objectives.flatMap((objective) => {
+          if (objective.task !== "days_in_village" && objective.task !== "days_as_kage")
+            return [];
+          const start = objective.task === "days_in_village" ? joined : tenure;
+          return start && !isObjectiveComplete(tracker, objective).done
+            ? [secondsFromDate(objective.value * DAY_S, start)]
+            : [];
+        })
+      : [],
+    refreshUser,
+    timeDiff,
+    true,
+    joined ?? tenure,
+  );
 
   /** Auto-claim achievements when objectives are satisfied.
    * Deduplicate by quest + completion state + history counters so `userData` refetches from
@@ -750,9 +1071,17 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         }
       }
     });
+    // A lost response can also have closed the timer or released a legacy contract.
+    if (quest.questType === "gathering") await resetFieldSites(utils);
   };
 
+  const showAbandonControl = !isAbandoned && !props.compact && !!questStartedAt;
+  const isAbandonDialogOpen = canAbandon && abandonDialogIdentity === abandonIdentity;
+  const attemptWarning =
+    isAbandonDialogOpen && abandonWarning(userQuest, !!userData?.hasDailyQuota);
+  // A fixed climb ends with one claim. Don't bury it under a row for every past fight.
   const objectiveCards = (include: (index: number) => boolean) =>
+    !(allDone && climb && climb.cleared === climb.total) &&
     quest.content.objectives?.some((_, index) => include(index)) && (
       <div
         className={cn(
@@ -760,19 +1089,32 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           props.compact || tierOrDaily || quest.consecutiveObjectives
             ? "grid grid-cols-1 gap-4"
             : OBJECTIVE_GRID,
-          showScene ? "px-3 pb-3" : "",
+          showNarrative ? "px-3 pb-3" : "",
         )}
       >
         <QuestObjectives
           quest={quest}
           tracker={tracker}
+          placements={placements}
           checkRewards={() => checkRewards({ questId: quest.id })}
           locked={!canProgress}
+          claimWithQuest={combineWinClaim}
           include={include}
-          compact={props.compact}
+          compact={props.compact || briefingNotes}
         />
       </div>
     );
+  // Keep the next assignment out of the narrow lesson until the player collects this one.
+  const compactClaim = focusesTutorialClaim && props.compact;
+  const dialogueSection = latestDialogue?.text && (
+    <section aria-label={fieldNotes ? "Field notes" : "Quest dialogue"}>
+      <h3 className="font-bold">{fieldNotes ? "Field notes" : "Dialogue"}</h3>
+      <QuestDialogueText entry={latestDialogue} />
+    </section>
+  );
+  const otherObjectives =
+    !ending?.description?.trim() &&
+    objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index));
   // The quest's reward and story. The narrow dock leads with what the player does now,
   // so there they follow the objectives.
   const finalRewards = (
@@ -786,10 +1128,11 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       }
     />
   );
-  const questSummary = !showScene && (
+  const questSummary = !showNarrative && (
     <>
-      <div className="pt-2">
-        {focusesTutorialClaim ? (
+      {/* Without a title the reward line shares the top row with the abandon button. */}
+      <div className={cn("pt-2", hideTitle && showAbandonControl && "pr-10")}>
+        {focusesTutorialClaim && !compactClaim ? (
           <details>
             <summary className="cursor-pointer font-semibold">
               Final quest rewards
@@ -804,39 +1147,191 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       <QuestStoryLinks
         key={abandonIdentity}
         briefing={
-          !["tier", "daily"].includes(quest.questType) ? quest.description : undefined
+          !tierOrDaily || quest.content.postDialogue ? quest.description : undefined
         }
         earlierDialogue={earlierDialogue}
       />
     </>
   );
-  // The finished quest's reward, named like the objective claims.
-  const questClaim = allDone && !userQuest.completed && canProgress && (
-    <div className={cn("w-full", showScene ? "p-3" : "", !props.compact && "grow")}>
-      <Button
-        id="return"
-        data-quest-claim=""
-        onClick={() => checkRewards({ questId: quest.id })}
-        // A claim names every reward, so a long one wraps in a narrow column.
-        className="h-auto min-h-9 w-full text-left text-balance whitespace-normal"
-      >
-        <Gift className="mr-2 h-5 w-5 shrink-0" aria-hidden="true" />
-        {isRewardChoiceQuest(quest.content)
-          ? "Choose your reward"
-          : rewardMultiplier === 1
-            ? getRewardClaimLabel(collapseRewards(rewardPayloads(quest.content.reward)))
-            : "Claim reward"}
-      </Button>
+  // Keep the current passage and its answers in the same scroll as the objectives.
+  const lessonDialogue = isTrialsQuest && userData?.tutorialActive && isLogbookDialog;
+  const passage = showNarrative && (
+    <>
+      {!isAnsweredInLesson &&
+        (isLogbookDialog || narrative?.task === "start_battle") && (
+          <DialogueVoice line={shownText} />
+        )}
+      {shownText && (
+        <div
+          data-reading-text
+          className={cn(
+            "px-3 py-3",
+            hideTitle && showAbandonControl && "pr-14",
+            lessonDialogue && "text-[14px] leading-snug",
+          )}
+        >
+          {parseHtml(shownText)}
+        </div>
+      )}
+    </>
+  );
+  const answers = canProgress &&
+    !holdsDialogForClaim &&
+    !isAnsweredInLesson &&
+    isLogbookDialog && (
+      // The tutorial ring frames the heading with the answers it names.
+      <div id="tutorial-dialog-options" className="w-fit max-w-full">
+        <h2
+          className={cn(
+            "flex items-center pl-2 text-lg font-bold",
+            lessonDialogue && !isCheckingRewards && "sr-only",
+          )}
+        >
+          Dialog Options
+          {isCheckingRewards && (
+            <Loader2
+              className="ml-2 inline h-4 w-4 shrink-0 animate-spin"
+              aria-label="Loading"
+            />
+          )}
+        </h2>
+        <div className="pointer-events-auto flex w-full flex-wrap gap-1 px-2 pb-1">
+          {quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID &&
+          activeObjective.id === GENIN_QUEST_OBJECTIVES.choose ? (
+            <ExamVillageButton
+              key={`${abandonIdentity}:${userData?.tutorialActive}:${userData?.sector}`}
+              options={activeObjective.nextObjectiveId}
+              isPending={isCheckingRewards}
+              checkRewards={checkRewards}
+            />
+          ) : (
+            !isCheckingRewards &&
+            activeObjective.nextObjectiveId.map((entry, index) => (
+              <Button
+                key={`${index}-${entry.text}`}
+                type="button"
+                className={cn(
+                  "h-auto max-w-full text-left whitespace-normal",
+                  lessonDialogue && "min-h-14 text-[14px]",
+                )}
+                onClick={() =>
+                  checkRewards({
+                    questId: quest.id,
+                    nextObjectiveId: dialogChoiceContentId(
+                      entry.nextObjectiveId,
+                      activeObjective.id,
+                    ),
+                  })
+                }
+              >
+                {entry.text}
+              </Button>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  const visit =
+    !world &&
+    answers &&
+    isTrialsQuest &&
+    props.onMeet &&
+    props.showNarrative &&
+    isLogbookDialog &&
+    TUTORIAL_STEPS.find(
+      (step) =>
+        step.worldVisit &&
+        step.relatedValue === quest.id &&
+        step.objectiveId === activeObjective.id &&
+        (!userData?.tutorialActive || step === TUTORIAL_STEPS[userData.tutorialStep]),
+    );
+  // A local reader can present the same turn in a temporary sector. A distant one
+  // still needs the travel link, and a missing post must leave the reply accessible.
+  const localMeeting =
+    !world &&
+    !userData?.tutorialActive &&
+    !!meeting &&
+    meeting.sector === userData?.sector &&
+    !!answers;
+
+  const writtenReply =
+    localMeeting ||
+    (fieldNotes && !isPaused && quest.questType === "medical" && passage && answers) ? (
+      <>
+        {passage}
+        {answers}
+      </>
+    ) : undefined;
+  const journey = userData?.encounter ? encounterJourney(quest, tracker) : undefined;
+  const fieldNote = isLogbookDialog && !!userData?.encounter;
+  const hasQuestAction =
+    (allDone || liveDialog || journey?.isLesson || fieldNote) && !userQuest.completed;
+  const claimAfterObjectives = !props.compact || readerEnding;
+  const questAction = hasQuestAction && canProgress && (
+    <div className={cn("w-full", showNarrative ? "p-3" : "", !props.compact && "grow")}>
+      {fieldNote ? (
+        <Button asChild className="w-full">
+          <Link href="/farm" onNavigate={onTravel}>
+            Open your farm
+          </Link>
+        </Button>
+      ) : props.onMeet &&
+        journey &&
+        userData?.status === "AWAKE" &&
+        journey.villageSector === userData.sector ? (
+        <Button
+          className="h-auto min-h-9 w-full text-balance whitespace-normal"
+          onClick={() =>
+            props.onMeet?.(quest.id, journey.underway ? "resume" : "briefing")
+          }
+        >
+          {journey.label}
+        </Button>
+      ) : userData?.encounter ? (
+        <EncounterTravelButton
+          questId={quest.id}
+          journey={journey}
+          fallback={allDone ? userData.encounter.handIn.label : "Return to the map"}
+        />
+      ) : (
+        <Button
+          id="return"
+          data-quest-claim=""
+          onClick={() => checkRewards({ questId: quest.id })}
+          // A claim names every reward, so a long one wraps in a narrow column.
+          className="h-auto min-h-9 w-full text-left text-balance whitespace-normal"
+        >
+          <Gift className="mr-2 h-5 w-5 shrink-0" aria-hidden="true" />
+          {isRewardChoiceQuest(quest.content)
+            ? "Choose your reward"
+            : rewardMultiplier === 1
+              ? getRewardClaimLabel(
+                  collapseRewards([
+                    ...rewardPayloads(quest.content.reward),
+                    ...(combineWinClaim || claimsObjectivesTogether(quest)
+                      ? quest.content.objectives.flatMap((step, index) =>
+                          isWaitingClaim(index) ? rewardPayloads(step) : [],
+                        )
+                      : []),
+                  ]),
+                  {
+                    countItemUnits:
+                      combineWinClaim || quest.questType === "battlepyramid",
+                  },
+                )
+              : "Claim reward"}
+        </Button>
+      )}
     </div>
   );
 
   return (
     <Post
-      className={`${tierOrDaily ? "" : "col-span-2"} ${showScene ? "px-0 py-0" : "px-3"}`}
+      className={cn(!tierOrDaily && "col-span-2", showNarrative ? "p-0" : "px-3")}
       options={
         <div className="ml-3">
           <div className="mt-2 flex flex-row items-center">
-            {!isAbandoned && !props.compact && !!questStartedAt && abandonBlocked && (
+            {showAbandonControl && abandonBlocked && (
               // Explain the missing abandon button instead of leaving players to look for it.
               <Popover>
                 <PopoverTrigger asChild>
@@ -881,7 +1376,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           <Modal
             id={`abandon-quest-${quest.id}`}
             title={`Abandon ${quest.name}?`}
-            isOpen={canAbandon && abandonDialogIdentity === abandonIdentity}
+            isOpen={isAbandonDialogOpen}
             setIsOpen={(open) =>
               setAbandonDialogIdentity(open ? abandonIdentity : null)
             }
@@ -899,10 +1394,14 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
               This permanently ends your current attempt and removes all progress for
               this quest.
             </p>
-            {quest.questType !== "special" && (
+            {aboveEntryLevel && (
               <p className="font-semibold text-orange-500">
-                This attempt still counts toward your daily limit.
+                You are above the entry level for this tower. You cannot restart it at
+                your current level.
               </p>
+            )}
+            {attemptWarning && (
+              <p className="font-semibold text-orange-500">{attemptWarning}</p>
             )}
             {!!quest.content.entryItems?.length && (
               <p>Consumed entry items will not be returned.</p>
@@ -916,10 +1415,18 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         id={`logbook-entry-${quest.id}`}
         data-spotlight-panel=""
       >
-        {isPaused && (
+        {belowEntryLevel && !contentPaused && (
+          <p role="status" className="p-3 text-orange-500">
+            This climb is paused. Reach level {quest.requiredLevel} to continue, or
+            abandon the run.
+          </p>
+        )}
+        {contentPaused && (
           <p role="status" className="p-3 text-orange-500">
             {hasQuestContentChanged(userQuest)
-              ? "This Pyramid was edited. Abandon this run and start again."
+              ? aboveEntryLevel
+                ? "This Pyramid was edited. You can abandon this run, but you are above the level limit for a new one."
+                : "This Pyramid was edited. Abandon this run to start again if you still meet the entry requirements."
               : "This Pyramid is hidden. Your run is paused; you can still abandon it."}
           </p>
         )}
@@ -931,90 +1438,123 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           />
         )}
         {!hideTitle && (
-          <div className={cn(showScene ? "px-3 pt-3" : "")}>
+          <div className={cn(showNarrative ? "px-3 pt-3" : "")}>
             <div className={"text-xl font-bold"}>
-              Current {capitalizeFirstLetter(quest.questType)}
+              {quest.questType === "battlepyramid"
+                ? "Battle Pyramid"
+                : `Current ${capitalizeFirstLetter(quest.questType)}`}
             </div>
             <div className="font-bold text-sm">{quest.name}</div>
+            {climb?.cleared !== undefined && (
+              <div>
+                {climb.cleared} of {climb.total} floors cleared
+              </div>
+            )}
           </div>
         )}
         {/* The narrow dock scrolls; its claim leads the entry instead of trailing the objectives. */}
         {focusesTutorialClaim ? objectiveCards(isWaitingClaim) : null}
-        {props.compact ? questClaim : !focusesTutorialClaim && questSummary}
-        {showScene && (
-          <QuestDialogScene
-            background={background}
-            characters={characters}
-            description={shownText}
-          />
+        {dailyCap !== undefined && (
+          <div className="text-muted-foreground text-xs">
+            Claim before 00:00 UTC
+            {dailyCap > 0 && dailyCap < MAX_PLAYER_LEVEL
+              ? ` · through level ${dailyCap}`
+              : ""}
+          </div>
         )}
-        {latestDialogue && (
-          <section aria-label="Quest dialogue">
-            <h3 className="font-bold">Dialogue</h3>
-            <QuestDialogueText entry={latestDialogue} />
-          </section>
+        {props.compact
+          ? !claimAfterObjectives && questAction
+          : !focusesTutorialClaim && questSummary}
+        {(localMeeting || fieldNotes || quest.content.postDialogue?.briefing) &&
+          !isPaused && (
+            <ResidentVisitButton
+              userQuest={userQuest}
+              tracker={tracker}
+              alternative={writtenReply}
+              besideAbandon={showNarrative && hideTitle && showAbandonControl}
+              closeUpdate={props.showNarrative ? onTravel : undefined}
+            />
+          )}
+        {visit && userData ? (
+          <StoryMeeting key={visit.id} step={visit} sector={userData.sector}>
+            {passage}
+            {answers}
+          </StoryMeeting>
+        ) : (
+          !writtenReply && passage
         )}
+        {!compactClaim && dialogueSection}
         {progressBlockedMessage && (
           <p
             role="status"
-            className={cn("font-semibold text-orange-500", showScene ? "px-3" : "")}
+            className={cn("font-semibold text-orange-500", showNarrative ? "px-3" : "")}
           >
             {progressBlockedMessage}
           </p>
         )}
-        {leadsWithObjectiveClaim && !focusesTutorialClaim
+        {readerPayout ? <p className="px-3 text-sm">{readerPayout}</p> : null}
+        {!(readerEnding && combineWinClaim && readerPayout) &&
+        leadsWithObjectiveClaim &&
+        !focusesTutorialClaim
           ? objectiveCards(isWaitingClaim)
           : null}
-        {/* Dialog options */}
         {canProgress &&
           !holdsDialogForClaim &&
           !isAnsweredInLesson &&
-          activeObjective?.task === "dialog" &&
-          // Placement-bound dialog choices are only actionable at their NPC. The Sector dialog
-          // renders them after the server verifies the player's authoritative placement tile.
-          !activeObjective.overworldPlacementId && (
-            // The tutorial ring frames the heading with the answers it names.
-            <div id="tutorial-dialog-options" className="w-full">
-              <h2 className="flex items-center pl-2 font-bold text-lg">
-                Dialog Options
-                {isCheckingRewards && (
-                  <Loader2
-                    className="ml-2 inline h-4 w-4 shrink-0 animate-spin"
-                    aria-label="Loading"
-                  />
-                )}
-              </h2>
-              <div className="pointer-events-auto flex w-full flex-wrap gap-1 px-2 pb-1">
-                {!isCheckingRewards &&
-                  activeObjective.nextObjectiveId.map((entry, index) => (
-                    <Button
-                      key={`${index}-${entry.text}`}
-                      type="button"
-                      className="h-auto max-w-full whitespace-normal text-left"
-                      onClick={() =>
-                        checkRewards({
-                          questId: quest.id,
-                          nextObjectiveId: dialogChoiceContentId(
-                            entry.nextObjectiveId,
-                            activeObjective.id,
-                          ),
-                        })
-                      }
-                    >
-                      {entry.text}
-                    </Button>
-                  ))}
-              </div>
-            </div>
+          ((isLogbookDialog && meeting && !localMeeting) || dialogWalk) && (
+            <Button
+              asChild
+              variant="outline"
+              className="h-auto min-h-9 w-full text-balance whitespace-normal"
+            >
+              <Link
+                href={
+                  dialogWalk
+                    ? localWalk
+                      ? "/travel"
+                      : getTravelHref({ sector: walkSector })
+                    : getTravelHref(meeting ?? {})
+                }
+                onNavigate={() => {
+                  if (dialogWalk)
+                    focusRoute(quest.id, localWalk ? "fieldWalk" : null, dialogWalk.id);
+                  onTravel?.();
+                }}
+              >
+                {dialogWalk
+                  ? walkSector === undefined
+                    ? "Open travel map"
+                    : localWalk
+                      ? "Show walking route"
+                      : `Travel to sector ${walkSector}`
+                  : `${meeting?.label} · Sector ${meeting?.sector}`}
+              </Link>
+            </Button>
           )}
+        {canProgress && travelHref && (
+          <Button asChild className="w-full">
+            <Link
+              href={travelHref}
+              onNavigate={() => {
+                setConfirmedTravelHref(travelHref);
+                onTravel?.();
+              }}
+            >
+              Travel to Wake Island
+            </Link>
+          </Button>
+        )}
+        {!visit && !writtenReply && answers}
         {canProgress &&
           !holdsDialogForClaim &&
           isAnsweredInLesson &&
-          activeObjective?.task === "dialog" &&
-          !activeObjective.overworldPlacementId && (
+          isLogbookDialog && (
             <p
               role="status"
-              className={cn("font-semibold text-orange-500", showScene ? "px-3" : "")}
+              className={cn(
+                "font-semibold text-orange-500",
+                showNarrative ? "px-3" : "",
+              )}
             >
               Your tutorial picks this conversation up when you get there.
             </p>
@@ -1025,16 +1565,42 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           !!activeObjective.overworldPlacementId && (
             <p
               role="status"
-              className={cn("font-semibold text-orange-500", showScene ? "px-3" : "")}
+              className={cn(
+                "font-semibold text-orange-500",
+                showNarrative ? "px-3" : "",
+              )}
             >
               This conversation continues in person: walk up to the NPC on the travel
               map and talk to them to choose your answer.
             </p>
           )}
 
-        {objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
-        {props.compact || focusesTutorialClaim ? questSummary : null}
-        {!props.compact && questClaim}
+        {!compactClaim && otherObjectives}
+        {canProgress && routeChange && (
+          <div className={cn("text-center", showNarrative && "px-3 pb-3")}>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={isCheckingRewards}
+              onClick={() => checkRewards({ questId: quest.id, changeRoute: true })}
+            >
+              {routeChange.label}
+            </Button>
+            <p className="text-sm">{routeChange.description}</p>
+          </div>
+        )}
+        {compactClaim ? (
+          <details>
+            <summary className="cursor-pointer font-semibold">Quest details</summary>
+            {dialogueSection}
+            {otherObjectives}
+            {questSummary}
+          </details>
+        ) : props.compact || focusesTutorialClaim ? (
+          questSummary
+        ) : null}
+        {claimAfterObjectives && questAction}
       </div>
     </Post>
   );
@@ -1103,6 +1669,30 @@ const QuestStoryLinks: React.FC<{
   );
 };
 
+/** Select the saved encounter before travelling, even when several routes share a map. */
+export const EncounterTravelButton: React.FC<{
+  questId: string;
+  journey: ReturnType<typeof encounterJourney>;
+  fallback: string;
+}> = ({ questId, journey, fallback }) => {
+  const focus = useSetAtom(selectMissionAtom);
+  const onFoot = useActiveLayout() === "sector" && journey?.onFoot;
+  const onTravel = useContext(ObjectiveTravelContext);
+  return (
+    <Button asChild className="h-auto min-h-9 w-full text-balance whitespace-normal">
+      <Link
+        href={onFoot ? "/travel" : getTravelHref(journey?.destination ?? {})}
+        onNavigate={() => {
+          focus(questId, onFoot ? "resume" : null);
+          onTravel?.();
+        }}
+      >
+        {journey?.label ?? fallback}
+      </Link>
+    </Button>
+  );
+};
+
 /**
  * Lays out objective cards in as many columns as keep each card's title and goal bar on
  * their own lines; a lone card takes the full width.
@@ -1112,16 +1702,28 @@ export const OBJECTIVE_GRID =
 
 /** A quest's objective cards, hiding those not yet relevant. Callers own the grid around them. */
 export const QuestObjectives: React.FC<{
+  placements: ReturnType<typeof useQuestWalkPlacements>;
   quest: UserQuest["quest"];
   tracker: QuestTrackerType;
   checkRewards: () => void;
+  /** The parent collects the terminal objective through its own claim button. */
+  claimWithQuest?: boolean;
   /** Gray out every objective, for a player who cannot progress right now. */
   locked?: boolean;
   /** The objectives, by index, this part of the entry shows; all by default. */
   include?: (index: number) => boolean;
   /** The narrow dock: finished objectives with nothing to claim take one line. */
   compact?: boolean;
-}> = ({ quest, tracker, checkRewards, locked, include, compact }) => {
+}> = ({
+  quest,
+  tracker,
+  checkRewards,
+  locked,
+  include,
+  compact,
+  claimWithQuest,
+  placements,
+}) => {
   const allDone = isQuestComplete(quest, tracker);
   const activeObjective = getActiveObjective(quest, tracker);
   return quest.content.objectives.map((objective, i) => {
@@ -1131,9 +1733,19 @@ export const QuestObjectives: React.FC<{
       <Objective
         compact={compact}
         objective={objective}
+        placementSector={
+          placements?.find((p) => p.npcPlacementId === objective.overworldPlacementId)
+            ?.sector
+        }
         tracker={tracker}
         questType={quest.questType}
         acceptsQuickPvp={acceptsQuickPvp(quest)}
+        claimWithQuest={
+          allDone &&
+          (claimsObjectivesTogether(quest) ||
+            (claimWithQuest &&
+              (quest.questType !== "special" || objective.task === "win_quest")))
+        }
         checkRewards={checkRewards}
         key={objective.id}
         titlePrefix={quest.consecutiveObjectives ? "Objective: " : `${i + 1}. `}
@@ -1147,6 +1759,28 @@ export const QuestObjectives: React.FC<{
     );
   });
 };
+
+/** Abandoning closes this run. A counted lifetime attempt stays used. */
+function abandonWarning(
+  { quest, previousAttempts }: UserQuest,
+  hasDailyQuota: boolean,
+) {
+  if (hasDailyQuota) return "This attempt still counts toward your daily limit.";
+  if (!QuestTypesWithMaxAttempts.includes(quest.questType)) return null;
+  if (
+    !previousAttempts ||
+    quest.retryDelay !== "none" ||
+    quest.maxAttempts === QUEST_LIMIT_UNLIMITED
+  )
+    return null;
+  return hasQuestAttemptsLeft({ ...quest, previousAttempts })
+    ? "This attempt still counts toward your attempt limit."
+    : "This is your last attempt. If you abandon it, you cannot take this quest again.";
+}
+
+/** These entries show a single claim that includes unpaid steps at completion. */
+const claimsObjectivesTogether = (quest: UserQuest["quest"]) =>
+  quest.questType === "tier" || quest.questType === "battlepyramid";
 
 /** One part of a quest's dialogue and the player's answer to it. */
 const QuestDialogueText: React.FC<{ entry: QuestDialogueEntry }> = ({ entry }) => (
@@ -1162,20 +1796,31 @@ const QuestDialogueText: React.FC<{ entry: QuestDialogueEntry }> = ({ entry }) =
 export const QuestUpdateModal: React.FC<{
   questId: string;
   onClose: () => void;
-}> = ({ questId, onClose }) => {
+  battleWon?: boolean;
+}> = ({ questId, onClose, battleWon }) => {
   const { data: userData } = useRequiredUserDataSelector(selectQuestProgress);
   const pulseDock = useSetAtom(storyDockPulseAtom);
   const userQuest = userData?.userQuests?.find((q) => q.questId === questId);
-  const tracker = userData?.questData?.find((q) => q.id === questId);
-  // Story progress pulses the dock, which already shows the objective, instead of
-  // stopping play with a dialog.
-  const isStory = !!getChapterForQuest(questId) || isLeadQuest(questId);
+  const tracker =
+    userQuest?.quest.questType === "battlepyramid"
+      ? getPyramidRunTracker(userQuest, userData?.questData)
+      : userData?.questData?.find((q) => q.id === questId);
+  // The dock tracks the main chapter. A side case can leave its next letter
+  // beside the battle rewards without covering them or interrupting a rematch.
+  const isLead = isLeadQuest(questId);
+  const inlineLetter =
+    battleWon && isLead && userQuest && hasFieldNotes(userQuest.quest);
+  const pulseOnly = !inlineLetter && (!!getChapterForQuest(questId) || isLead);
   useEffect(() => {
-    if (!isStory) return;
+    if (!pulseOnly) return;
     pulseDock((count) => count + 1);
     onClose();
-  }, [isStory, questId]);
-  if (!userQuest || !tracker || isStory) return null;
+  }, [pulseOnly, questId]);
+  if (!userQuest || !tracker || pulseOnly) return null;
+  if (inlineLetter)
+    return (
+      <ResidentVisitButton userQuest={userQuest} tracker={tracker} withQuestName />
+    );
   return (
     <Modal
       isOpen
@@ -1188,7 +1833,7 @@ export const QuestUpdateModal: React.FC<{
         <LogbookEntry
           userQuest={userQuest}
           tracker={tracker}
-          showScene={true}
+          showNarrative={true}
           hideTitle={false}
         />
       </ObjectiveTravelContext>
@@ -1196,25 +1841,70 @@ export const QuestUpdateModal: React.FC<{
   );
 };
 
+/** A timed field pickup outlives the logbook card. Keep its one completion owner across layouts. */
+export function CollectionWatcher() {
+  const { data: pickup, timeDiff } = useUserDataSelector(timedPickup);
+  return pickup ? (
+    <PickupDeadline key={pickup.deadline} {...pickup} timeDiff={timeDiff} />
+  ) : null;
+}
+
+function PickupDeadline({
+  questId,
+  started,
+  deadline,
+  timeDiff,
+}: {
+  questId: string;
+  started: string;
+  deadline: string;
+  timeDiff: number;
+}) {
+  const { checkRewards } = useCheckRewards(true);
+  useRefreshAt(
+    [deadline],
+    () => checkRewards({ questId }),
+    timeDiff,
+    true,
+    new Date(started),
+  );
+  return null;
+}
+
 /**
  * Checks rewards and reconciles their caches.
  * @returns The checkRewards mutation.
  */
-export const useCheckRewards = () => {
+export const useCheckRewards = (automatic = false) => {
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const openRewardChoice = useOpenRewardChoice();
-  const { prepareQuestRewardUpdate, updateQuestRewards } = useQuestRewardCacheUpdate();
+  const { prepareQuestRewardUpdate, updateQuestRewards, isCheckingQuest } =
+    useQuestRewardCacheUpdate();
 
   // Tutorial step
-  const { currentStep, completeTutorialAction } = useTutorialStep();
+  const { currentStep, lessonStep, completeTutorialAction } = useTutorialStep();
 
   // Mutations
-  const { mutate: checkRewards, isPending: isCheckingRewards } =
+  const { mutate: requestRewards, isPending: isCheckingRewards } =
     api.quests.checkRewards.useMutation({
-      onMutate: () => ({
+      meta: { handlesTransportError: automatic },
+      onMutate: (input) => ({
         userRevision: prepareUserUpdate(),
-        quests: prepareQuestRewardUpdate(),
+        quests: prepareQuestRewardUpdate(
+          input.questId,
+          lessonStep?.relatedValue === input.questId && isWorldFrame()
+            ? lessonStep?.spokenObjectiveId
+            : undefined,
+        ),
       }),
+      onSettled: async (_data, error, _input, context) => {
+        if (!error || !context) return;
+        // A lost response can hide a committed choice or payout. Leave feedback to the provider.
+        await updateUser(undefined, { revision: context.userRevision });
+        await updateQuestRewards(undefined, context.quests, false).catch(
+          () => undefined,
+        );
+      },
       onSuccess: async (data, variables, context) => {
         if (data.success)
           trackConversion("tutorial_complete", data.tutorialCompletionId);
@@ -1222,41 +1912,66 @@ export const useCheckRewards = () => {
         if (!data.success && "message" in data) {
           showMutationToast({ success: data.success, message: data.message });
         }
+        if (data.success && data.retryHint) {
+          showMutationToast({
+            success: true,
+            title: "Try again",
+            message: data.retryHint,
+            id: `quest-retry-${variables.questId}`,
+          });
+        }
         // Apply claimed progress before releasing the loader or opening the reward picker.
         const profileApplied = await updateUser(data, {
           revision: context?.userRevision,
           delta: data.userDelta,
         });
+        // A wake-up can confirm activity without projecting the accepted answer or payout.
+        if (!profileApplied && data.success && data.userRecovery)
+          await updateUser(undefined, { revision: context?.userRevision });
         // A finished "choose" quest (or one blocked by an earlier unpicked offer) opens the picker
         if (data.rewardChoicePending) {
           void openRewardChoice();
         }
         // If there is a userQuest, show the rewards
         if (data.userQuest && data.rewards) {
-          const { rewards, userQuest, resolved } = data;
+          const { rewards, userQuest, resolved, failed } = data;
+          // The instructor delivers the story in person. Keep the receipt and
+          // any other notices, including reward choices and failures.
+          const spoken = !failed && !resolved && context?.quests?.spoken;
           const notifications = [
-            ...(data.notifications ?? []),
+            ...(data.notifications ?? []).filter((line) => line !== spoken),
             ...(data.actionNotice ? [data.actionNotice] : []),
           ];
           const badges = data.badges ?? [];
           const quest = userQuest.quest;
           const showToast =
+            failed ||
             notifications.length > 0 ||
             (resolved && quest.successDescription) ||
             hasAnyRewardValue(rewards);
           // Show toast
-          const message = resolved
-            ? `Finished: ${quest.name}`
-            : `Reward from ${quest.name}`;
+          const message = failed
+            ? quest.name
+            : resolved
+              ? `Finished: ${quest.name}`
+              : `Reward from ${quest.name}`;
           if (resolved || showToast)
-            showRewardToast(notifications, rewards, message, resolved, quest, badges);
+            showRewardToast(
+              notifications,
+              rewards,
+              message,
+              resolved,
+              { ...quest, failed },
+              badges,
+            );
         }
         if (data.success && !(data.userQuest && data.rewards))
           showActionReadinessToast(data);
-        // Reconcile other views without holding reward feedback or the collection loader.
-        void Promise.allSettled([
+        // A mounted farm needs the new stack before the next field action.
+        const refreshed = Promise.allSettled([
           updateQuestRewards(data, context.quests, profileApplied),
         ]);
+        if (context.quests?.farm) await refreshed;
         // A dialog lesson moves on once the server has accepted the answer; a refused one
         // keeps the step and its answer buttons for another try. The next lesson's
         // highlight finds its target once the lists refresh.
@@ -1270,6 +1985,10 @@ export const useCheckRewards = () => {
       },
     });
 
+  const checkRewards: typeof requestRewards = (input, options) => {
+    // Resident replies hold their own single-flight lock until onSettled.
+    if (options || !isCheckingQuest(input.questId)) requestRewards(input, options);
+  };
   return { checkRewards, isCheckingRewards };
 };
 
@@ -1278,7 +1997,3 @@ const selectQuestProgress = (user: NonNullable<UserWithRelations>) => ({
   userQuests: user.userQuests,
   questData: user.questData,
 });
-
-/** Where a scene character stands: one on the left, a cast spread from edge to edge. */
-const getSceneCharacterLeft = (index: number, count: number) =>
-  count > 1 ? `${(index * 60) / (count - 1)}%` : undefined;

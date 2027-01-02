@@ -1,8 +1,10 @@
 import { afterEach, expect, it } from "bun:test";
 import { cleanup, render, within } from "@testing-library/react";
+import { HUNTING_REQUIRED_EXP } from "@/drizzle/constants";
 import { CombatNotices, CombatRewards, HuntingRewards } from "@/layout/CombatRewards";
 import { WIN_TRACKER_TASKS } from "@/libs/combat/settlement";
 import type { CombatResult, DroppedItem } from "@/libs/combat/types";
+import { quarry } from "@/libs/hunting/quarry";
 import type { HuntingReceipt } from "@/validators/hunting";
 
 afterEach(cleanup);
@@ -36,6 +38,17 @@ it("reads battle notices in sections: quest progress, war, then equipment", () =
     ],
   ]);
   expect(view.getByText("staggers").tagName).toBe("B");
+});
+
+it("shows one copy of a shared outcome when several opponents report it", () => {
+  const view = render(
+    <CombatNotices notices={["Hold the line.", "Fall back.", "Fall back."]} />,
+  );
+  const quest = view.getByRole("region", { name: "Quest update" });
+  expect([...quest.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
+    "Hold the line.",
+    "Fall back.",
+  ]);
 });
 
 it("shows no notice sections for a battle without notices", () => {
@@ -76,12 +89,7 @@ it("preserves ordinary rewards, mastery names, signed territory changes, bountie
     ],
   });
   const view = render(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={true}
-      isQuest={false}
-    />,
+    <CombatRewards result={result} isOutlaw={false} showPvpEnergy={true} />,
   );
   const summary = view.getByRole("region", { name: "Combat rewards" });
   for (const reward of [
@@ -128,7 +136,6 @@ it("keeps small stat gains readable instead of rounding them to zero", () => {
       result={combatResult({ offence: 0.04, defence: 0.4 })}
       isOutlaw={false}
       showPvpEnergy={false}
-      isQuest={false}
     />,
   );
   const text = view.getByRole("region", { name: "Combat rewards" }).textContent;
@@ -149,7 +156,6 @@ it("preserves losses and outlaw notoriety while hiding nonpositive stat gains", 
       })}
       isOutlaw={true}
       showPvpEnergy={false}
-      isQuest={false}
     />,
   );
   const text = view.getByRole("region", { name: "Combat rewards" }).textContent;
@@ -164,53 +170,26 @@ it("preserves losses and outlaw notoriety while hiding nonpositive stat gains", 
     expect(text).not.toContain(hidden);
 });
 
-it("keeps quest and eligible PvP Energy explanations tied to their battle context", () => {
+it("keeps the PvP Energy explanation tied to the eligible battle", () => {
   const result = combatResult({ energyReward: 8 });
   const view = render(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={true}
-      isQuest={false}
-    />,
+    <CombatRewards result={result} isOutlaw={false} showPvpEnergy={true} />,
   );
   expect(view.container.textContent).toContain(
     "PvP Energy reward: 8 (restored up to capacity)",
   );
   view.rerender(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={false}
-      isQuest={true}
-    />,
-  );
-  expect(view.container.textContent).not.toContain("PvP Energy reward");
-  expect(view.container.textContent).toContain(
-    "Quest Energy is restored when you claim the completed quest's rewards.",
-  );
-  view.rerender(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={false}
-      isQuest={false}
-    />,
+    <CombatRewards result={result} isOutlaw={false} showPvpEnergy={false} />,
   );
   expect(view.container.textContent).toContain("No battle rewards.");
-  expect(view.container.textContent).not.toContain("Quest Energy");
+  expect(view.container.textContent).not.toContain("Energy");
 });
 
 it("explains weekly kills that do not advance PvP kill quests", () => {
   const note = "not for PvP kill quests or village missions";
   const result = combatResult({ pvpExperience: 3, weeklyPvpKills: 1 });
   const view = render(
-    <CombatRewards
-      result={result}
-      isOutlaw={false}
-      showPvpEnergy={false}
-      isQuest={false}
-    />,
+    <CombatRewards result={result} isOutlaw={false} showPvpEnergy={false} />,
   );
   expect(view.container.textContent).toContain("Weekly PvP kills: +1");
   expect(view.container.textContent).not.toContain(note);
@@ -219,7 +198,6 @@ it("explains weekly kills that do not advance PvP kill quests", () => {
       result={result}
       isOutlaw={false}
       showPvpEnergy={false}
-      isQuest={false}
       countsForPvpKillQuests={false}
     />,
   );
@@ -230,7 +208,6 @@ it("explains weekly kills that do not advance PvP kill quests", () => {
       result={{ ...result, weeklyPvpKills: 0 }}
       isOutlaw={false}
       showPvpEnergy={false}
-      isQuest={false}
       countsForPvpKillQuests={false}
     />,
   );
@@ -249,12 +226,7 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
   const view = render(
     <>
       <HuntingRewards receipt={receipt} />
-      <CombatRewards
-        result={result}
-        isOutlaw={false}
-        showPvpEnergy={false}
-        isQuest={false}
-      />
+      <CombatRewards result={result} isOutlaw={false} showPvpEnergy={false} />
     </>,
   );
   const summary = view.getByRole("region", { name: "Hunting result" });
@@ -264,7 +236,7 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
     "Bonus Boar tusk",
   ]);
   expect(summary.textContent).toContain("+250 hunting experience");
-  expect(summary.textContent).toContain("1 successful hunts remaining");
+  expect(summary.textContent).toContain("1 successful hunt remaining");
   expect(view.queryByRole("region", { name: "Combat rewards" })).toBeNull();
   view.rerender(
     <>
@@ -273,7 +245,6 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
         result={{ ...result, money: 5 }}
         isOutlaw={false}
         showPvpEnergy={false}
-        isQuest={false}
       />
     </>,
   );
@@ -282,15 +253,84 @@ it("renders a persisted hunting receipt once and retains additional combat rewar
   );
 });
 
+it("gives each native harvest a single material identity", () => {
+  const materials = quarry.map((q) => q.harvest.itemId);
+  expect(new Set(materials).size).toBe(materials.length);
+});
+
+it("describes only the first credited native material without changing the receipt", () => {
+  const receipt = huntingReceipt();
+  const ferret = quarry[0].harvest;
+  const steel = quarry[1].harvest;
+  const pelt = {
+    itemId: ferret.itemId,
+    name: "Rust Ferret Pelt",
+    quantity: 3,
+    bonus: true,
+  };
+  const shard = {
+    itemId: steel.itemId,
+    name: "Shard of Willful Steel",
+    quantity: 2,
+    bonus: false,
+  };
+  const show = (
+    materials: HuntingReceipt["materials"],
+    outcome: HuntingReceipt["outcome"] = "Won",
+  ) => <HuntingRewards receipt={{ ...receipt, outcome, materials }} />;
+  const view = render(show([{ ...pelt, itemId: "other" }]));
+  expect(view.queryByText(ferret.line)).toBeNull();
+  view.rerender(show([{ ...pelt, quantity: 0 }]));
+  expect(view.queryByText(ferret.line)).toBeNull();
+  view.rerender(show([...receipt.materials, pelt, shard]));
+  expect(view.getAllByText(ferret.line)).toHaveLength(1);
+  expect(view.queryByText(steel.line)).toBeNull();
+  expect(view.container.textContent).toContain("Bonus Rust Ferret Pelt ×3");
+  expect(view.container.textContent).toContain("Shard of Willful Steel ×2");
+  view.rerender(show([shard]));
+  expect(view.getByText(steel.line)).toBeDefined();
+  expect(view.queryByText(ferret.line)).toBeNull();
+  for (const outcome of ["Fled", "Draw", "Lost"] as const) {
+    view.rerender(show([pelt], outcome));
+    expect(view.queryByText(ferret.line)).toBeNull();
+  }
+  view.rerender(show([]));
+  expect(view.queryByText(ferret.line)).toBeNull();
+});
+
+it.each(["C RANK", "B RANK", "A RANK", "S RANK"] as const)(
+  "points to Achievements only at the battle that earns %s",
+  (rank) => {
+    const totalExperience = HUNTING_REQUIRED_EXP[rank];
+    const receipt = { ...huntingReceipt(), totalExperience, remaining: 9 };
+    const view = render(<HuntingRewards receipt={receipt} inBattleResult />);
+    expect(view.getAllByText(/Profile → Achievements/)).toHaveLength(1);
+    expect(view.container.textContent).toContain("9 successful hunts remaining");
+    view.rerender(<HuntingRewards receipt={receipt} />);
+    expect(view.queryByText(/Profile → Achievements/)).toBeNull();
+    view.rerender(
+      <HuntingRewards
+        receipt={{ ...receipt, totalExperience: totalExperience + receipt.experience }}
+        inBattleResult
+      />,
+    );
+    expect(view.queryByText(/Profile → Achievements/)).toBeNull();
+  },
+);
+
 it.each(["Lost", "Fled", "Draw"] as const)(
   "retains hunting recovery guidance for %s",
   (outcome) => {
-    const view = render(<HuntingRewards receipt={{ ...huntingReceipt(), outcome }} />);
+    const view = render(
+      <HuntingRewards receipt={{ ...huntingReceipt(), outcome }} inBattleResult />,
+    );
     expect(view.container.textContent).toContain(`${outcome} · Forest Boar Hunt`);
     expect(view.container.textContent).toContain(
       "No completion rewards. Your hunt allowance and preparation are preserved;",
     );
     expect(view.queryByRole("list")).toBeNull();
+    expect(view.container.textContent).not.toContain("Guaranteed");
+    expect(view.queryByText(/Profile → Achievements/)).toBeNull();
   },
 );
 
@@ -382,7 +422,6 @@ const renderLoot = (itemIds: string[], art?: DroppedItem["art"]) =>
       })}
       isOutlaw={false}
       showPvpEnergy={false}
-      isQuest={false}
     />,
   );
 

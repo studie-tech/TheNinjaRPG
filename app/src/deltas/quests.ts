@@ -5,14 +5,84 @@ import { getUserProgressionUpdate } from "@/deltas/profile";
 import type { Quest, QuestHistory, UserItem } from "@/drizzle/schema";
 import { getQuestTargetSectorsToCheck, type QuestConsequence } from "@/libs/quest";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
+import { getPublicQuestUser } from "@/libs/quest/projection";
 import type { GetRewardResult, postProcessRewards } from "@/libs/quest/rewards";
 import { hasEnergyQueue } from "@/libs/queue";
+import type { fetchUpdatedUser } from "@/routers/profile";
 import { getNextUserSnapshotAt, periodStart } from "@/utils/time";
 import type { InventoryQuantityChange } from "@/validators/inventory";
 import type { QuestTrackerType } from "@/validators/objectives";
 import type { PetTask } from "@/validators/petTasks";
 import { hasPromotionRank, MASTERY_EXPERIENCE_FIELDS } from "@/validators/rewards";
 import type { UserCachePatch, UserDelta } from "@/validators/userCache";
+
+type QuestSettlement = Pick<
+  Awaited<ReturnType<typeof fetchUpdatedUser>>,
+  | "requiresUserRefresh"
+  | "requiresProgressionRefresh"
+  | "publishedAchievementIds"
+  | "craftingItemsChanged"
+  | "failRewardItemsGranted"
+  | "trackerResults"
+>;
+
+/** Hydration can commit changes even when a quest action is rejected or hands off to combat. */
+export const getQuestSettlementChanges = (
+  snapshot: QuestSettlement,
+  inventoryRecovered = false,
+) => {
+  const itemsChanged =
+    inventoryRecovered ||
+    snapshot.craftingItemsChanged ||
+    snapshot.failRewardItemsGranted ||
+    snapshot.trackerResults?.consequences.some(
+      (entry) =>
+        (entry.type === "add_item" || entry.type === "remove_item") && entry.ids.length,
+    );
+  return {
+    ...(itemsChanged ? { itemsChanged: true } : {}),
+    ...(snapshot.requiresUserRefresh || snapshot.requiresProgressionRefresh
+      ? { requiresUserRefresh: true }
+      : {}),
+  };
+};
+
+/** Crafting services and item grants can change balances and equipment outside the progression projection. */
+export const canProjectQuestProgression = (
+  snapshot: QuestSettlement,
+  user: Parameters<typeof getUserProgressionUpdate>[0],
+) =>
+  snapshot.requiresProgressionRefresh === false &&
+  !user.requiresProgressionRefresh &&
+  !snapshot.craftingItemsChanged &&
+  !snapshot.failRewardItemsGranted;
+
+/** Route changes pay nothing. Confirm an empty delta only when the full progression patch is safe. */
+export const getQuestRouteChangeUserUpdate = (
+  snapshot: QuestSettlement,
+  user: Parameters<typeof getUserProgressionUpdate>[0],
+) =>
+  canProjectQuestProgression(snapshot, user)
+    ? {
+        ...getUserProgressionUpdate(user, snapshot.publishedAchievementIds),
+        userDelta: {},
+      }
+    : {};
+
+/** Keep ordinary post updates small and include settled training only for a complete progression snapshot. */
+export const getPostUserUpdate = (
+  snapshot: QuestSettlement,
+  user: Parameters<typeof getUserProgressionUpdate>[0],
+  updatedAt: Date,
+) => {
+  if (!canProjectQuestProgression(snapshot, user)) return { userPatch: undefined };
+  if (snapshot.requiresUserRefresh)
+    return getUserProgressionUpdate(
+      { ...user, updatedAt },
+      snapshot.publishedAchievementIds,
+    );
+  return { userPatch: { questData: getPublicQuestUser(user).questData, updatedAt } };
+};
 
 /** Project only confirmed quest deliveries; grants, nested starts and combat need recovery. */
 export const getQuestConsequenceInventoryUpdate = (
@@ -388,7 +458,7 @@ export const getQuestRewardProjectionUpdate = ({
 /**
  * Project the completion counters written by a successful claim. Nonterminal progress that
  * pays at most scalar balances leaves discovery and history unchanged: availability never
- * reads money, experience, reputation or prestige, and level-ups are explicit. Other lists
+ * reads money, experience, reputation or prestige, and levels settle separately. Other lists
  * still refresh. Carry loaded counters as `before` and absolute claim counters as `after`.
  * Profile settlements and consequences require discovery refreshes even with zero rewards.
  */

@@ -30,6 +30,18 @@ const overlaps = (a: SpeechRect, b: SpeechRect) =>
   b.top < a.top + a.height;
 
 describe("placeSpeech", () => {
+  it("keeps a close-up reply between the status bar and dock on a phone", () => {
+    const status = { left: 0, top: 6, width: 230, height: 55, kind: "hud" as const };
+    const dock = { ...status, top: 525 };
+    const bubble = place({ x: 115, width: 230, top: 110, foot: 600, tile: 340 }, [
+      status,
+      dock,
+    ]);
+    expect(bubble.side).toBe("above");
+    for (const panel of [status, dock])
+      expect(overlaps({ ...bubble, ...size }, panel)).toBe(false);
+  });
+
   it("stands over its speaker, its tail on them", () => {
     expect(place()).toEqual({
       side: "above",
@@ -85,6 +97,25 @@ describe("placeSpeech", () => {
       { kind: "subject", left: 0, top: 200, width: 320, height: 300 },
     ] as const;
     expect(place({}, [player, target, panel, ...beside]).side).toBe("above");
+  });
+
+  it("clears the ambush target when a phone cannot fit speech beside the instructor", () => {
+    const target = {
+      kind: "subject",
+      left: 180,
+      top: 125,
+      width: 70,
+      height: 118,
+    } as const;
+    const bubble = { width: 262, height: 100 };
+    const placement = placeSpeech({
+      point: point({ x: 125, top: 164, foot: 179, tile: 52, width: 370, height: 318 }),
+      size: bubble,
+      obstacles: [target],
+      previous: "above",
+    });
+    expect(overlaps({ ...placement, ...bubble }, target)).toBe(false);
+    expect(placement.top).toBeGreaterThanOrEqual(8);
   });
 
   it("leaves another bubble readable", () => {

@@ -13,7 +13,13 @@ export type LayoutImageSet = ReturnType<typeof getImageSet>;
 export type LayoutUserData = GameSettingsUser &
   Pick<
     NonNullable<UserWithRelations>,
-    "userId" | "username" | "status" | "village" | "tutorialOn" | "tutorialStep"
+    | "userId"
+    | "username"
+    | "status"
+    | "autoWakeUp"
+    | "village"
+    | "tutorialOn"
+    | "tutorialStep"
   >;
 
 export interface GameLayoutRenderProps {
@@ -23,6 +29,7 @@ export interface GameLayoutRenderProps {
   isSignedInLayout: boolean;
   /** The battle page swaps the sidebars and hides the mobile notifications. */
   isCombatPage: boolean;
+  systems?: NavBarDropdownLink[];
   navbarMenuItems: NavBarDropdownLink[];
   shownNotifications: NavBarDropdownLink[];
   /** Active alerts and unread game-menu items, counting each notice once. */

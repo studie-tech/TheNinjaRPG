@@ -1,6 +1,7 @@
 import type { CombatBiome } from "@/drizzle/constants";
+import type { VillagePost } from "@/validators/encounter";
 
-/** Canonical tile zones the importer accepts; anything else imports as wilderness */
+/** Canonical tile zones for terrain painting */
 export const SECTOR_MAP_ZONES = [
   "wilderness",
   "village",
@@ -12,7 +13,7 @@ export const SECTOR_MAP_ZONES = [
 ] as const;
 export type SectorMapZone = (typeof SECTOR_MAP_ZONES)[number];
 
-/** Canonical object types the importer accepts (runtime list so consumers and
+/** Canonical object types on a sector (runtime list so consumers and
  * tests derive from one source instead of copying it) */
 export const SECTOR_MAP_OBJECT_TYPES = [
   "anchor",
@@ -52,18 +53,17 @@ export interface NormalizedSectorObject {
   route?: string;
   assetKey?: string;
   anchorKey?: SectorMapAnchorKey;
-  /** TOTAL sprite height in hex-height units (from an explicit property or a
-   *  Tiled resize); when absent the asset library's renderScale default applies */
+  /** Height in hex units; when absent the asset library's renderScale default applies */
   scale?: number;
-  /** Horizontal offset as a fraction of tile width (decorations); derived from
-   *  the Tiled pixel position so placement is WYSIWYG */
+  /** Horizontal offset as a fraction of tile width (decorations) */
   offsetX?: number;
   /** Vertical offset as a fraction of tile height (decorations); positive is
-   *  down, matching Tiled screen space */
+   *  down, towards the lower edge */
   offsetY?: number;
 }
 
 export interface NormalizedSectorAnchor {
+  post?: VillagePost;
   key: SectorMapAnchorKey;
   x: number;
   y: number;
@@ -76,7 +76,14 @@ export interface NormalizedSectorExit {
   travelCost?: number;
 }
 
+/** The hex is the entrance. An omitted facing lets the settlement planner choose it. */
+export interface SectorBuilding extends SectorCoordinate {
+  id: string;
+  rotation?: number;
+}
+
 export interface NormalizedSectorMap {
+  buildings?: SectorBuilding[];
   formatVersion: number;
   sector: number;
   name: string;
@@ -86,12 +93,6 @@ export interface NormalizedSectorMap {
   objects: NormalizedSectorObject[];
   anchors: NormalizedSectorAnchor[];
   exits: NormalizedSectorExit[];
-  metadata: {
-    importedAt: string;
-    source: "tiled";
-    sourceHash?: string;
-    tiledVersion?: string;
-  };
 }
 
 export interface SectorCoordinate {

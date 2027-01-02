@@ -46,6 +46,24 @@ afterEach(() => {
 
 const options = { autoPlay: false, enabled: false };
 
+it("changes the music level in place and applies it to the next track", () => {
+  const hook = renderHook(({ src, volume }) => useAudio({ ...options, src, volume }), {
+    initialProps: { src: "battle.mp3", volume: 0.3 },
+  });
+  const first = created[0]!;
+  expect(first.volume).toBe(0.3);
+  first.paused = false;
+  hook.rerender({ src: "battle.mp3", volume: 0 });
+  expect(first.volume).toBe(0);
+  hook.rerender({ src: "battle.mp3", volume: 0.65 });
+  expect(first.volume).toBe(0.65);
+  expect(first.paused).toBe(false);
+  expect(created).toHaveLength(1);
+  hook.rerender({ src: "village.mp3", volume: 0.65 });
+  expect(created[1]?.volume).toBe(0.65);
+  vi.advanceTimersByTime(900);
+});
+
 it("fades a playing track out instead of cutting it when the track changes", () => {
   const hook = renderHook(({ src }) => useAudio({ ...options, src }), {
     initialProps: { src: "battle.mp3" },

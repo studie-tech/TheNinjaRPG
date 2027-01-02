@@ -1,5 +1,5 @@
 import type { CombatBiome } from "@/drizzle/constants";
-import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
+import { resolveWorldTerrainColors } from "@/libs/rendering/worldArt";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 
 const hexToInt = (hex: string) => Number.parseInt(hex.replace("#", ""), 16);
@@ -8,7 +8,7 @@ const hexToInt = (hex: string) => Number.parseInt(hex.replace("#", ""), 16);
 const builtinColors = (key: string) => {
   const spec = BUILTIN_TERRAINS_BY_KEY.get(key);
   if (!spec) throw new Error(`Unknown built-in terrain ${key}`);
-  return resolveWorldTerrain(spec).colors.map(hexToInt) as [number, number, number];
+  return resolveWorldTerrainColors(spec).map(hexToInt) as [number, number, number];
 };
 
 /**

@@ -12,7 +12,10 @@ import * as jutsuLoadout from "@/layout/JutsuLoadoutSelector";
 import * as position from "@/layout/TravelPositionLabel";
 import * as war from "@/layout/WarFieldActions";
 import type { UserWithRelations } from "@/routers/profile";
-import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import {
+  TravelNavigationContext,
+  useTravelNavigation,
+} from "@/screens/travel/TravelNavigationContext";
 import { TravelView } from "@/screens/travel/TravelView";
 import {
   flushRadixFocus,
@@ -38,6 +41,7 @@ const user = {
   userId: "traveller",
   username: "Traveller",
   villageId: "home",
+  village: { sector: 1 },
   sector: 1,
   status: "AWAKE",
   rank: "JONIN",
@@ -64,11 +68,13 @@ beforeEach(() => {
     push: vi.fn(),
   } as never);
   vi.spyOn(hunting, "HuntingArrival").mockReturnValue(null);
+  vi.spyOn(position, "TravelSectorLabel").mockReturnValue(<>Sector 1</>);
   vi.spyOn(position, "TravelPositionLabel").mockReturnValue(<span>0, 0</span>);
   vi.spyOn(jutsuLoadout, "default").mockReturnValue(null);
   vi.spyOn(itemLoadout, "default").mockReturnValue(null);
   vi.spyOn(war, "WarFieldActions").mockReturnValue(null);
   Object.assign(vi.spyOn(client, "api" as never), {
+    village: { getAll: { useQuery: () => ({ data: [] }) } },
     stealth: {
       activateStealth: { useMutation: () => ({ mutate: activate, isPending: false }) },
       deactivateStealth: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
@@ -94,11 +100,13 @@ function TravelFixture({
   global = false,
   tutorial = false,
   immersive = false,
+  isInteractive = true,
   sessionOverrides,
 }: {
   global?: boolean;
   tutorial?: boolean;
   immersive?: boolean;
+  isInteractive?: boolean;
   sessionOverrides?: Partial<TravelSession>;
 }) {
   const quickTravelForm = useForm({ defaultValues: { sector: 1 } });
@@ -132,7 +140,11 @@ function TravelFixture({
   return (
     <ApiProvider client={transport} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <TravelView session={session} immersive={immersive} />
+        <TravelView
+          session={session}
+          immersive={immersive}
+          isInteractive={isInteractive}
+        />
       </QueryClientProvider>
     </ApiProvider>
   );
@@ -239,22 +251,73 @@ it("exposes global tools directly and retains the guided Global tab", () => {
   expect(setActiveTab).toHaveBeenCalledWith("Global");
 });
 
-it("keeps labeled map actions behind the sector layout's own bottom-menu trigger", () => {
-  const controls = document.createElement("div");
-  document.body.append(controls);
-  try {
-    const view = render(
-      <TravelNavigationContext value={{ controls, view: null }}>
+it("keeps labeled map actions behind World Centric's own bottom-menu trigger", () => {
+  function Fixture() {
+    const nav = useTravelNavigation(false, user);
+    return (
+      <TravelNavigationContext value={nav}>
+        <div ref={nav.setControls} />
         <TravelFixture immersive />
-      </TravelNavigationContext>,
+      </TravelNavigationContext>
     );
-    expect(view.queryByRole("button", { name: "Scan sector" })).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "Map controls" }));
-    expect(view.getByRole("button", { name: "Scan sector" })).toBeTruthy();
-    expect(view.getByText("Sensory scan")).toBeTruthy();
-    expect(view.getByRole("button", { name: "Activate stealth" })).toBeTruthy();
-    expect(view.getByText("Scout surrounding sectors")).toBeTruthy();
-  } finally {
-    controls.remove();
   }
+  const view = render(<Fixture />);
+  expect(view.queryByRole("button", { name: "Scan sector" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Map controls" }));
+  expect(view.getByRole("button", { name: "Scan sector" })).toBeTruthy();
+  expect(view.getByText("Sensory scan")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Activate stealth" })).toBeTruthy();
+  expect(view.getByText("Scout surrounding sectors")).toBeTruthy();
+});
+
+it("hides the patrol status behind buildings and during action recovery", () => {
+  const view = render(
+    <TravelFixture
+      immersive
+      isInteractive={false}
+      sessionOverrides={{ autoAttackMode: true }}
+    />,
+  );
+  expect(view.queryByText(/Scanning for enemies/)).toBeNull();
+  for (const status of ["ASLEEP", "HOSPITALIZED", "QUEUED"] as const) {
+    view.rerender(
+      <TravelFixture
+        immersive
+        sessionOverrides={{
+          autoAttackMode: true,
+          userData: { ...user, status, autoWakeUp: true },
+        }}
+      />,
+    );
+    expect(view.queryByText(/Scanning for enemies/)).toBeNull();
+  }
+});
+
+it("reserves the world dock only for visible travel actions and scrolls meals in one row", () => {
+  const view = render(<TravelFixture immersive />);
+  const actions = () => view.container.querySelector("[data-travel-actions]");
+  expect(actions()).toBeNull();
+  view.rerender(
+    <TravelFixture immersive sessionOverrides={{ autoAttackMode: true }} />,
+  );
+  expect(actions()?.textContent).toContain("Scanning for enemies");
+  view.rerender(
+    <TravelFixture
+      immersive
+      sessionOverrides={{ autoAttackMode: true, currentSector: 2 }}
+    />,
+  );
+  expect(actions()).toBeNull();
+
+  const userItems = Array.from({ length: 24 }, (_, i) => ({
+    id: `meal-${i}`,
+    item: { itemType: "MEAL", name: `Meal ${i}`, image: "/meal.png" },
+  })) as TravelSession["userItems"];
+  view.rerender(<TravelFixture immersive sessionOverrides={{ userItems }} />);
+  const strip = actions()?.querySelector(".grid-flow-col.overflow-x-auto");
+  expect(strip?.children.length).toBe(24);
+
+  view.rerender(<TravelFixture sessionOverrides={{ userItems }} />);
+  expect(actions()).toBeNull();
+  expect(view.container.querySelector(".grid-cols-6")?.children.length).toBe(24);
 });

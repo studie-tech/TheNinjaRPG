@@ -6,7 +6,6 @@ import * as client from "@/app/_trpc/client";
 import GameLayoutController from "@/components/layout/shared/GameLayoutController";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import * as gameMenu from "@/hooks/useGameMenu";
-import * as media from "@/hooks/useMediaQuery";
 import * as pageActive from "@/hooks/usePageActive";
 import * as rankedQueue from "@/hooks/useRankedQueueCount";
 import * as territoryWar from "@/hooks/useTerritoryWarNotice";
@@ -26,7 +25,6 @@ const notifications: NavBarDropdownLink[] = [
 
 let renderProps: GameLayoutRenderProps | undefined;
 let pathname = "/items";
-let isDesktop = false;
 let currentNotifications = notifications;
 let menuSystems: NavBarDropdownLink[] = [];
 let currentUser: Record<string, unknown> | undefined;
@@ -47,11 +45,9 @@ const makeStoryUser = (rank: "GENIN" | "CHUNIN") => ({
 beforeEach(() => {
   renderProps = undefined;
   pathname = "/items";
-  isDesktop = false;
   currentNotifications = notifications;
   menuSystems = [];
   currentUser = undefined;
-  vi.spyOn(media, "useMediaQuery").mockImplementation(() => isDesktop);
   vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
     (selector?: (user: never) => unknown) =>
       ({
@@ -164,6 +160,15 @@ it("counts game alerts and unread items once, excluding player-menu news and toa
     </GameLayoutController>,
   );
   expect(renderProps!.gameMenuNotificationCount).toBe(17);
+  expect(renderProps!.shownNotifications.map((n) => n.href)).toEqual([
+    "/jutsus",
+    "/occupation",
+    "/profile?tab=dashboard",
+    "/questteams",
+    "/profile/recruit",
+    "/inbox",
+    "/tavern",
+  ]);
   expect(navigate(view, "/jutsus").gameMenuNotificationCount).toBe(16);
   currentNotifications = [];
   menuSystems = [];
@@ -181,16 +186,9 @@ it("marks only the battle page as the combat page", () => {
   expect(navigate(view, "/combat-log").isCombatPage).toBe(false);
 });
 
-it.each([
-  ["default", false],
-  ["default", true],
-  ["sector", false],
-  ["sector", true],
-] as const)(
-  "keeps navigation dismissal specific to %s (desktop=%s)",
-  async (variant, desktop) => {
-    isDesktop = desktop;
-    const keepOpen = variant === "sector" && desktop;
+it.each(["default", "sector"] as const)(
+  "dismisses navigation popups after following links in %s",
+  async (variant) => {
     const view = render(
       <GameLayoutController variant={variant} renderer={Renderer}>
         <div />
@@ -206,20 +204,20 @@ it.each([
       onNavigate: () => void;
     }>;
     await act(async () => menu.props.onNavigate());
-    expect(renderProps!.leftSideBarOpen).toBe(keepOpen);
+    expect(renderProps!.leftSideBarOpen).toBe(false);
     await reopen();
     const icons = renderProps!.signedInIcons as ReactElement<{
       onEventClick: () => void;
     }>;
     await act(async () => icons.props.onEventClick());
-    expect(renderProps!.leftSideBarOpen).toBe(keepOpen);
+    expect(renderProps!.leftSideBarOpen).toBe(false);
     await reopen();
     const link = document.createElement("a");
     link.href = "/items";
     await act(async () =>
       renderProps!.handleRightSidebarClick({ target: link } as never),
     );
-    expect(renderProps!.rightSideBarOpen).toBe(keepOpen);
+    expect(renderProps!.rightSideBarOpen).toBe(false);
     await reopen();
     pathname = "/bank";
     view.rerender(
@@ -227,8 +225,8 @@ it.each([
         <div />
       </GameLayoutController>,
     );
-    expect(renderProps!.leftSideBarOpen).toBe(keepOpen);
-    expect(renderProps!.rightSideBarOpen).toBe(keepOpen);
+    expect(renderProps!.leftSideBarOpen).toBe(false);
+    expect(renderProps!.rightSideBarOpen).toBe(false);
     await act(async () => {
       renderProps!.onLeftSideBarOpenChange(false);
       renderProps!.onRightSideBarOpenChange(false);

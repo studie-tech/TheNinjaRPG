@@ -6,14 +6,21 @@ import {
   useMutation,
   useQuery,
 } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  type RenderOptions,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
 import type { ReactNode, Ref } from "react";
 import { Suspense, useImperativeHandle } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import { SectorTravelHost } from "@/components/layout/SectorTravelHost";
 import * as preferences from "@/hooks/combat";
 import * as sleep from "@/hooks/sleep";
 import * as tutorial from "@/hooks/tutorial";
@@ -28,14 +35,11 @@ import * as globalAudio from "@/layout/GlobalAudioProvider";
 import MenuBoxProfile from "@/layout/MenuBoxProfile";
 import * as statusBar from "@/layout/StatusBar";
 import * as combatSettings from "@/layout/UserCombatSettings";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
-import {
-  packCharacterCatalog,
-  unpackCharacterCatalog,
-} from "@/libs/characterSprites/transport";
 import { resolveHotkeys } from "@/libs/combat/hotkeys";
 import type { BattleState } from "@/libs/combat/types";
 import * as toast from "@/libs/toast";
+import * as LayoutContext from "@/utils/LayoutContext";
+import * as routing from "@/utils/routing";
 import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
@@ -43,7 +47,7 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 import { makeCompleteBattle, makeEffect, makeUser } from "../../setup/combat";
-import { customCharacterCatalog } from "../../setup/customCharacters";
+import { CombatPage } from "../../setup/combatPage";
 import { dungeonBattleState } from "../../setup/dungeon";
 import { mockUserContextValue } from "../../setup/userContext";
 
@@ -51,25 +55,23 @@ import { mockUserContextValue } from "../../setup/userContext";
 const loadingEvents: string[] = [];
 const endTurn = vi.fn();
 const completeTutorialAction = vi.fn(async (_trigger: string) => {});
-let sceneCatalogLoader: (() => Promise<unknown>) | undefined;
-let heldSceneCatalog: unknown;
-const actualDynamic = dynamic.default;
 const CombatScene = (({
   ref,
   battleState,
   arenaActions,
-  loadCharacterCatalog,
   config,
 }: {
   ref?: Ref<CombatHandle>;
   battleState: BattleState;
   arenaActions?: ReactNode;
-  loadCharacterCatalog: () => Promise<unknown>;
   config?: { showAggro?: boolean; resourceBarsVisibility?: string };
 }) => {
-  useImperativeHandle(ref, () => ({ endTurn }));
+  useImperativeHandle(ref, () => ({
+    endTurn,
+    resetCamera: () => undefined,
+    setCameraTurn: () => undefined,
+  }));
   loadingEvents.push(`scene:${battleState.battle?.id}`);
-  sceneCatalogLoader = loadCharacterCatalog;
   return (
     <>
       <p>
@@ -82,15 +84,7 @@ const CombatScene = (({
     </>
   );
 }) as never;
-const scene = vi.spyOn(dynamic, "default").mockImplementation((loader, options) => {
-  if (typeof loader === "function" && loader.name === "loadCombat") {
-    return CombatScene;
-  }
-  return actualDynamic(loader, options);
-});
-const { default: CombatPage } = await import("@/app/[shell]/combat/page");
 const { default: BattleLog } = await import("@/app/[shell]/battlelog/[battleid]/page");
-scene.mockRestore();
 
 type Response = RouterOutputs["combat"]["getBattle"];
 const empty: Response = { battle: null, result: null };
@@ -98,7 +92,7 @@ const clients: QueryClient[] = [];
 
 beforeEach(() => {
   vi.spyOn(globalAudio, "useGlobalAudio").mockReturnValue({} as never);
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true });
   // Another suite may have loaded the shared screen's dynamic scene already.
   vi.spyOn(combatScene, "default").mockImplementation(CombatScene);
 });
@@ -113,8 +107,6 @@ afterEach(async () => {
   loadingEvents.length = 0;
   endTurn.mockClear();
   completeTutorialAction.mockClear();
-  sceneCatalogLoader = undefined;
-  heldSceneCatalog = undefined;
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -128,6 +120,7 @@ const mount = (
     heal?: () => Promise<{ success: boolean; message: string }>;
     start?: () => Promise<{ success: boolean; message: string; battleId?: string }>;
   } = {},
+  renderOptions: Pick<RenderOptions, "reactStrictMode" | "wrapper"> = {},
 ) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -176,21 +169,31 @@ const mount = (
   const prefetchAssets = vi.fn(async ({ ids }: { ids: string[] }) => {
     loadingEvents.push(`assets:${ids.join(",")}`);
   });
-  const packedCatalog = packCharacterCatalog(customCharacterCatalog);
-  const sceneCatalog = unpackCharacterCatalog(packedCatalog);
-  const sceneSources = { catalog: packedCatalog, manifests: [] };
-  const fetchSceneCatalog = vi.fn(async () => {
-    loadingEvents.push("catalog");
-    return sceneSources;
-  });
+  const fetchSceneCatalog = vi.fn();
+  const refreshRaids = vi.fn(async () => {});
+  const refreshRaidHistory = vi.fn(async () => {});
   const utils = {
+    war: {
+      getWarCypherNotices: { invalidate: vi.fn() },
+      getObjectiveWarInfo: { invalidate: vi.fn() },
+    },
+    raids: {
+      getRaidDetails: { invalidate: refreshRaids },
+      getAvailableRaids: { invalidate: vi.fn() },
+      getCompletedRaids: { invalidate: refreshRaidHistory },
+      getRaidLeaderboard: { invalidate: vi.fn() },
+      getActiveRaidTeams: { invalidate: vi.fn() },
+    },
     gameAsset: {
       getCharacterSceneCatalog: {
         fetch: fetchSceneCatalog,
-        getData: () => heldSceneCatalog,
+        getData: vi.fn(),
       },
     },
-    profile: { getUser: { invalidate: refetchProfile } },
+    profile: {
+      getUser: { invalidate: refetchProfile },
+      getDashboard: { invalidate: vi.fn() },
+    },
     combat: {
       getBattle: {
         invalidate: vi.fn((input?: { battleId?: string }) =>
@@ -291,7 +294,7 @@ const mount = (
       </Suspense>
     </QueryClientProvider>
   );
-  const view = render(tree());
+  const view = render(tree(), renderOptions);
   return {
     view,
     heal,
@@ -302,12 +305,13 @@ const mount = (
       view.rerender(tree());
     },
     refetchProfile,
+    refreshRaids,
+    refreshRaidHistory,
     push,
     toggleAutoCombat,
     queryClient,
     prefetchAssets,
     fetchSceneCatalog,
-    sceneCatalog,
     changeLayout: (next: Partial<typeof combatConfig>) => {
       combatConfig = { ...combatConfig, ...next };
       view.rerender(tree());
@@ -435,6 +439,52 @@ it.each([false, true])(
     expect(document.activeElement?.closest("[inert]")).toBeNull();
   },
 );
+
+it("restarts a boss at its arena entry even when a later form has higher initiative", async () => {
+  const battle = makeCompleteBattle({
+    id: "boss-repeat",
+    battleType: "ARENA",
+    usersState: [
+      makeUser({ userId: "player" }),
+      makeUser({
+        userId: "last",
+        isAi: true,
+        controllerId: "unlisted-form",
+        transformation: {
+          id: "change",
+          fromUserId: "first",
+          tier: 2,
+          color: 1,
+          glow: 2,
+          announce: "Rise",
+          log: "Rise",
+        },
+      }),
+      makeUser({
+        userId: "first",
+        isAi: true,
+        controllerId: "listed-boss",
+        leftBattle: true,
+      }),
+    ],
+  });
+  const { view, start, changeProfile } = mount(
+    battle.id,
+    async () =>
+      ({
+        battle,
+        result: { outcome: "Won", curHealth: 50, curStamina: 50, curChakra: 50 },
+      }) as unknown as Response,
+  );
+  await view.findByText("Finished battle result");
+  changeProfile({ status: "AWAKE", battleId: null });
+  fireEvent.click(view.getByRole("button", { name: "Go Again" }));
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  expect(start).toHaveBeenCalledWith(
+    expect.objectContaining({ aiId: "listed-boss" }),
+    expect.anything(),
+  );
+});
 
 it.each(["settled", "healing", "starting"] as const)(
   "retains arena heal protection across viewport and focus remounts while %s",
@@ -570,7 +620,7 @@ it("does not load interactive combat or live battle state for Spectate", async (
   await view.findByText(/no usable recording/i);
   expect(read).not.toHaveBeenCalled();
   expect(view.queryByText(`Active battle ${battle.id}`)).toBeNull();
-  expect(sceneCatalogLoader).toBeUndefined();
+  expect(loadingEvents).toHaveLength(0);
 });
 
 it("starts asset loading before mounting each new battle scene, preserving the query input order", async () => {
@@ -614,61 +664,30 @@ it("starts asset loading before mounting each new battle scene, preserving the q
   }
 });
 
-it("requests the battlefield's artwork catalog alongside the battle and hands it to the scene", async () => {
+it("mounts the physical battlefield without requesting the sprite catalog", async () => {
   let respond!: (value: Response) => void;
-  const { view, fetchSceneCatalog, sceneCatalog } = mount(
-    "catalog",
+  const { view, fetchSceneCatalog } = mount(
+    "physical",
     () =>
       new Promise((resolve) => {
         respond = resolve;
       }),
   );
-  // The catalog is in flight while the battle query is still pending.
-  await waitFor(() => expect(fetchSceneCatalog).toHaveBeenCalledTimes(1));
+  expect(fetchSceneCatalog).not.toHaveBeenCalled();
   const battle = makeCompleteBattle({
-    id: "catalog",
+    id: "physical",
     usersState: [makeUser({ userId: "player" })],
   });
   await act(async () => respond({ battle, result: null } as unknown as Response));
-  await waitFor(() => expect(view.getByText("Active battle catalog")).toBeDefined());
-  expect(loadingEvents.indexOf("catalog")).toBeLessThan(
-    loadingEvents.indexOf("scene:catalog"),
-  );
-  // The first scene consumes that request instead of starting another one.
-  const library = (await sceneCatalogLoader!()) as CharacterCatalog;
-  expect(library).toEqual(sceneCatalog);
-  await library.ensureProfiles!(["body", "katana"]);
-  expect(fetchSceneCatalog).toHaveBeenCalledTimes(1);
-  expect(await sceneCatalogLoader!()).toBe(library);
-  expect(sceneCatalog).toEqual(
-    unpackCharacterCatalog(packCharacterCatalog(customCharacterCatalog)),
-  );
+  await view.findByText("Active battle physical");
+  expect(fetchSceneCatalog).not.toHaveBeenCalled();
 });
 
-it("draws with the catalog the travel map already holds while refreshing it", async () => {
-  const packed = packCharacterCatalog(customCharacterCatalog);
-  const held = unpackCharacterCatalog(packed);
-  heldSceneCatalog = { catalog: packed, manifests: [] };
-  const battle = makeCompleteBattle({
-    id: "held-catalog",
-    usersState: [makeUser({ userId: "player" })],
-  });
-  const { view, fetchSceneCatalog } = mount(
-    battle.id,
-    async () =>
-      ({
-        battle,
-        result: null,
-      }) as unknown as Response,
-  );
-  await waitFor(() =>
-    expect(view.getByText("Active battle held-catalog")).toBeDefined(),
-  );
-  const library = (await sceneCatalogLoader!()) as CharacterCatalog;
-  expect(library).toEqual(held);
-  await library.ensureProfiles!(["body", "katana"]);
-  // The refreshed copy is for later scenes; this one does not wait for it.
-  expect(fetchSceneCatalog).toHaveBeenCalledTimes(1);
+it("closes a missing world battle back to the sector", async () => {
+  vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+  const { view } = mount("settled", async () => empty);
+  const close = await view.findByRole("link", { name: "Close" });
+  expect(close.getAttribute("href")).toBe("/travel");
 });
 
 it("recovers a settled battle missing behind a cached character ID", async () => {
@@ -678,7 +697,7 @@ it("recovers a settled battle missing behind a cached character ID", async () =>
   );
   expect(refetchProfile).toHaveBeenCalledTimes(1);
   expect(
-    view.getByRole("link", { name: "Return to Profile" }).getAttribute("href"),
+    view.getByRole("link", { name: "Continue to Profile" }).getAttribute("href"),
   ).toBe("/profile");
   expect(push).not.toHaveBeenCalled();
 });
@@ -814,6 +833,38 @@ it("keeps the requested battle while a profile refresh overtakes its initial res
   expect(read.mock.calls.every(([id]) => id === battle.id)).toBe(true);
 });
 
+it.each([true, false])(
+  "refreshes raid progress once when a teammate finishes the fight (Strict Mode %s)",
+  async (strict) => {
+    const battle = makeCompleteBattle({
+      id: "shared",
+      battleType: "RAID",
+      usersState: [makeUser({ userId: "player" })],
+    });
+    const { view, queryClient, changeProfile, refreshRaids, refreshRaidHistory } =
+      mount(
+        battle.id,
+        async () => ({ battle, result: null }) as unknown as Response,
+        {},
+        false,
+        {},
+        { reactStrictMode: strict },
+      );
+    await view.findByText(`Active battle ${battle.id}`);
+    expect(refreshRaids).not.toHaveBeenCalled();
+    changeProfile({ status: "AWAKE", battleId: null });
+    await act(async () => queryClient.setQueryData(["combat", battle.id], empty));
+    expect(
+      (await view.findByRole("link", { name: "View raids" })).getAttribute("href"),
+    ).toBe("/globalanbuhq");
+    changeProfile({ status: "AWAKE", battleId: null });
+    expect(view.getByText(/Your team’s fight has ended/)).toBeDefined();
+    expect(refreshRaids).toHaveBeenCalledTimes(1);
+    expect(refreshRaidHistory).toHaveBeenCalledTimes(1);
+    expect(view.queryByText("You are not in an active battle.")).toBeNull();
+  },
+);
+
 it("preserves a newer shared battle snapshot when the rendered battle disappears", async () => {
   const battle = makeCompleteBattle({
     id: "older",
@@ -836,8 +887,9 @@ it("preserves a newer shared battle snapshot when the rendered battle disappears
 
 it("offers a return path when the character has no battle, without querying", () => {
   const read = vi.fn(async () => empty);
-  const { view, refetchProfile } = mount(null, read);
-  expect(view.getByRole("link", { name: "Return to Profile" })).toBeDefined();
+  const { view, refetchProfile, refreshRaids } = mount(null, read);
+  expect(refreshRaids).not.toHaveBeenCalled();
+  expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined();
   expect(read).not.toHaveBeenCalled();
   expect(refetchProfile).not.toHaveBeenCalled();
 });
@@ -852,11 +904,11 @@ it("waits for a real response before declaring an active battle missing", async 
       }),
   );
   expect(view.getByText("Loading Battle Data")).toBeDefined();
-  expect(view.queryByRole("link", { name: "Return to Profile" })).toBeNull();
+  expect(view.queryByRole("link", { name: "Continue to Profile" })).toBeNull();
   expect(refetchProfile).not.toHaveBeenCalled();
   await act(async () => resolve(empty));
   await waitFor(() =>
-    expect(view.getByRole("link", { name: "Return to Profile" })).toBeDefined(),
+    expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined(),
   );
 });
 
@@ -875,7 +927,7 @@ it("retries a failed lookup without treating the failure as a settled battle", a
   fails = false;
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   await waitFor(() =>
-    expect(view.getByRole("link", { name: "Return to Profile" })).toBeDefined(),
+    expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined(),
   );
   expect(read).toHaveBeenCalledTimes(2);
 });
@@ -913,7 +965,7 @@ it("keeps an already displayed result when a later lookup or profile loses its b
   expect(refetchProfile).not.toHaveBeenCalled();
   changeBattle(null);
   expect(view.getByText("Finished battle result")).toBeDefined();
-  expect(view.queryByRole("link", { name: "Return to Profile" })).toBeNull();
+  expect(view.queryByRole("link", { name: "Continue to Profile" })).toBeNull();
   expect(getDefaultStore().get(userContext.userBattleAtom)?.id).toBe(battle.id);
 });
 
@@ -950,7 +1002,7 @@ it("does not route a missing newer battle through a retained dungeon battle", as
   await waitFor(() => expect(view.getByText("Active battle dungeon-a")).toBeDefined());
   changeBattle("ordinary-b");
   await waitFor(() =>
-    expect(view.getByRole("link", { name: "Return to Profile" })).toBeDefined(),
+    expect(view.getByRole("link", { name: "Continue to Profile" })).toBeDefined(),
   );
   expect(refetchProfile).toHaveBeenCalledTimes(1);
   expect(push).not.toHaveBeenCalled();
@@ -1267,6 +1319,41 @@ it("clears the combat hotkey assignment error when capture is dismissed", async 
   expect(clearAssignmentError).toHaveBeenCalledTimes(1);
 });
 
+it("closes world battle history before Escape cancels the selected action", async () => {
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+  vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+  const battle = makeCompleteBattle({
+    id: "world-escape",
+    usersState: [makeUser({ userId: "player" })],
+  });
+  const { view } = mount(
+    battle.id,
+    async () => ({ battle, result: null }) as unknown as Response,
+    { battleFocus: false },
+    false,
+    {},
+    {
+      wrapper: ({ children }) => (
+        <SectorTravelHost isGuidedTutorial={false}>{children}</SectorTravelHost>
+      ),
+    },
+  );
+  const field = await view.findByText(`Active battle ${battle.id}`);
+  await act(flushRadixFocus);
+  const store = getDefaultStore();
+  fireEvent.keyDown(field, { key: "a" });
+  expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
+  fireEvent.click(view.getByRole("button", { name: "History" }));
+  const history = await view.findByRole("dialog", { name: "History" });
+  fireEvent.keyDown(history, { key: "Escape" });
+  await act(flushRadixFocus);
+  expect(history.isConnected).toBe(false);
+  expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(store.get(userContext.combatActionIdAtom)).toBeUndefined();
+  expect(field.closest("[data-world-stage]")).toBeTruthy();
+});
+
 it("preserves the selected action while settings controls handle battle keys", async () => {
   const battle = makeCompleteBattle({
     id: "keyboard-focus",
@@ -1496,6 +1583,7 @@ it("starts each battle and each visit without the previous battle's selection", 
     expect(store.get(userContext.combatActionIdAtom)).toBeUndefined(),
   );
 
+  await act(async () => {});
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
   view.unmount();

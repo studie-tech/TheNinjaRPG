@@ -168,7 +168,7 @@ it("keeps a pending activity-streak image when the same config changes streak ty
     gameAsset: {
       getAllFolders: { useQuery: () => ({ data: [], isPending: false }) },
       getNameTags: { useQuery: () => ({ data: [] }) },
-      getSceneAssets: { useQuery: () => ({ data: [] }) },
+      getByIds: { useQuery: () => ({ data: [] }) },
       getAll: { useQuery: () => ({ data: { data: [] } }) },
     },
   });

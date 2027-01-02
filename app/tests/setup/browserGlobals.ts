@@ -30,6 +30,12 @@ export const swapProperty = (target: object, key: string, value: unknown) => {
   };
 };
 
+/** Scene tests can toggle reduced motion while the scene holds the query result. */
+export const installMatchMedia = () => {
+  const media = { matches: false, addEventListener() {}, removeEventListener() {} };
+  return { media, restore: swapProperty(globalThis, "matchMedia", () => media) };
+};
+
 /**
  * Install the browser globals a suite's UI needs; server suites keep Bun's own `Event`, so this
  * stays opt-in. Each call pairs with one `restoreBrowserGlobals()`, which belongs in the suite's

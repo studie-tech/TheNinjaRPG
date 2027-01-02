@@ -124,6 +124,74 @@ describeWithDatabase("raid reward display from confirmed grants", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("names items once for a published raid and skips the lookup for hidden or cash-only tiers", async () => {
+    const database = await getTestDatabase();
+    const api = await callerFor(raidsRouter, "raid-reward-user");
+    const names = async () =>
+      (await api.getRaidDetails({ questId: "reward-raid" })).rewardItems;
+    const query = vi.spyOn(database.query.item, "findMany");
+    expect((await names())?.map((item) => item.name).sort()).toEqual([
+      "Potion A",
+      "Potion B",
+    ]);
+    expect(query).toHaveBeenCalledTimes(1);
+    await database
+      .update(quest)
+      .set({ hidden: true })
+      .where(eq(quest.id, "reward-raid"));
+    expect(await names()).toEqual([]);
+    await database
+      .update(quest)
+      .set({ hidden: false })
+      .where(eq(quest.id, "reward-raid"));
+    await database
+      .update(raidDamageThreshold)
+      .set({ rewards: ObjectiveReward.parse({ reward_money: 80 }) })
+      .where(eq(raidDamageThreshold.id, "reward-threshold"));
+    expect(await names()).toEqual([]);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves an invalid tier claimable, then pays a legacy reward once without Sage fields", async () => {
+    const database = await getTestDatabase();
+    const api = await callerFor(raidsRouter, "raid-reward-user");
+    const claim = () =>
+      api.claimDamageReward({
+        questId: "reward-raid",
+        thresholdId: "reward-threshold",
+      });
+    const setReward = (rewards: unknown) =>
+      database
+        .update(raidDamageThreshold)
+        .set({
+          rewards: rewards as (typeof raidDamageThreshold.$inferSelect)["rewards"],
+        })
+        .where(eq(raidDamageThreshold.id, "reward-threshold"));
+    const ledger = async () =>
+      (await database.query.raidParticipation.findFirst())?.rewardsClaimed;
+    const balance = async () => (await database.query.userData.findFirst())!.money;
+    const before = await balance();
+    await setReward({ reward_money: 80, reward_badges: "invalid" });
+    expect((await claim()).success).toBe(false);
+    expect(await ledger()).toEqual([]);
+    expect(await balance()).toBe(before);
+    const old = ObjectiveReward.parse({ reward_money: 80 });
+    await setReward({
+      ...old,
+      reward_sage_modes: undefined,
+      reward_sage_mastery_experience: undefined,
+      reward_titles: undefined,
+    });
+    const responses = await Promise.all([claim(), claim()]);
+    expect(responses.filter((r) => r.success)).toHaveLength(1);
+    expect(responses.find((r) => r.success)).toMatchObject({
+      rewards: { reward_money: 80, reward_sage_modes: [] },
+    });
+    expect(await ledger()).toEqual(["reward-threshold"]);
+    expect(await balance()).toBe(before + 80);
+    expect((await claim()).success).toBe(false);
+  });
+
   it.each([false, true])(
     "names only the sage mode the payout granted (equipped=%s)",
     async (equipped) => {

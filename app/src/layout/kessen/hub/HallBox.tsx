@@ -2,9 +2,10 @@
 
 import "../kessen.css";
 import "./hub.css";
-import { Trophy } from "lucide-react";
-import type React from "react";
+import { Minus, Trophy } from "lucide-react";
+import { type ReactNode, useContext } from "react";
 import { Button } from "@/components/ui/button";
+import { MinimizeKessenContext } from "@/hooks/useWorldStage";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import { cn } from "@/libs/shadui";
@@ -29,9 +30,9 @@ export const HallBox = ({
   leaderboardLink = true,
   isGuest = false,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
   /** The section tabs, in the frame's header. */
-  tabs?: React.ReactNode;
+  tabs?: ReactNode;
   title?: string;
   subtitle?: string;
   scene?: HallScene | null;
@@ -51,7 +52,9 @@ export const HallBox = ({
     onBack={scene?.onLeave}
     padding={false}
     topRightContent={
-      scene ? undefined : (
+      scene ? (
+        scene.minimizable && <MinimizeTable />
+      ) : (
         <div className="flex items-center gap-2">
           {tabs}
           {leaderboardLink ? <LeaderboardLink /> : null}
@@ -67,6 +70,24 @@ export const HallBox = ({
     </div>
   </ContentBox>
 );
+
+/** Reopening the hall restores the server match without running a second game loop. */
+function MinimizeTable() {
+  const minimize = useContext(MinimizeKessenContext);
+  if (!minimize) return null;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="world-glass kessen-minimize"
+      onClick={minimize}
+      title="Return to the world. Duel timers keep running."
+    >
+      <Minus className="mr-1 size-4" />
+      Minimize
+    </Button>
+  );
+}
 
 /**
  * The way to the ranked ladder, as the other minigames' Leaderboard buttons; a trophy
@@ -86,7 +107,8 @@ export const KESSEN_HALL_SUBTITLE = "Best-of-three card duels";
 
 /** A scene shown in the hall's place: its content, its name and the way back. */
 export type HallScene = {
-  content: React.ReactNode;
+  minimizable?: boolean;
+  content: ReactNode;
   label: string;
   /** The frame's title; "Card Hall", where the way back leads, unless named. */
   title?: string;

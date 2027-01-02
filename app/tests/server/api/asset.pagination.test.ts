@@ -21,6 +21,8 @@ const row = (id: string) => [
   "TNR",
   null,
   false,
+  null,
+  null,
 ];
 
 const resolver = resolverOf(gameAssetRouter.getAll);
@@ -30,30 +32,19 @@ describe("asset library pagination", () => {
     "only offers another page when there is an unseen asset (%i rows)",
     async (count) => {
       const client = drizzle(async (sql, params) => {
-        if (sql.includes("order by")) {
-          expect(params).toEqual([3, 2]);
-          expect(sql).not.toContain("characterConfig");
-          return {
-            rows: Array.from({ length: count }, (_, index) => [`asset-${index}`]),
-          };
-        }
-        expect(params).toEqual(
-          Array.from({ length: Math.min(count, 2) }, (_, index) => `asset-${index}`),
-        );
-        expect(sql).not.toContain("order by");
-        // Fetch order may differ from the sorted ID page.
+        expect(params).toEqual([3, 2]);
+        expect(sql).toContain("order by");
+        expect(sql).not.toContain("characterConfig");
         return {
-          rows: Array.from({ length: Math.min(count, 2) }, (_, index) =>
-            row(`asset-${index}`),
-          ).reverse(),
+          rows: Array.from({ length: count }, (_, index) => row(`asset-${index}`)),
         };
       }) as unknown as DrizzleClient;
       const result = await resolver({
         ctx: { drizzle: client },
         input: { limit: 2, cursor: 1, includeAnimations: true },
       });
-      expect(unpackCharacterDesigns(result.data)).toHaveLength(Math.min(count, 2));
-      expect(unpackCharacterDesigns(result.data).map((asset) => asset.id)).toEqual(
+      expect(unpackCharacterDesigns(result.data)).toEqual(result.data.assets);
+      expect(result.data.assets.map((asset) => asset.id)).toEqual(
         Array.from({ length: Math.min(count, 2) }, (_, index) => `asset-${index}`),
       );
       expect(result.nextCursor).toBe(count > 2 ? 2 : null);

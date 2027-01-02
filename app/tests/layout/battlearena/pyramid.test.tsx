@@ -8,11 +8,13 @@ import {
   within,
 } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import { MAX_PLAYER_LEVEL, QUEST_LIMIT_UNLIMITED } from "@/drizzle/constants";
 import * as questStart from "@/hooks/useQuestStartCacheUpdate";
 import { climbLabelFontSize, PyramidMode } from "@/layout/battlearena/PyramidMode";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import * as questTeams from "@/layout/QuestTeams";
+import { QuestReward } from "@/validators/rewardPackages";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -163,6 +165,24 @@ it("renders the logbook entry of a climb without a saved tracker", () => {
   expect(entry.mock.calls[0]?.[0].tracker).toMatchObject({ id: "t-capped", goals: [] });
 });
 
+it("keeps a final climb accessible without advertising a spent start", () => {
+  const limits = { retryDelay: "none", maxAttempts: 100, previousAttempts: 100 };
+  towers = [
+    tower("spent", "Closed", limits),
+    tower("active", "Last run", limits),
+    tower("available", "One left", { ...limits, previousAttempts: 99 }),
+    tower("daily", "Daily", { ...limits, retryDelay: "daily" }),
+  ];
+  userQuests = [
+    { questId: "active", endAt: null, startedAt: new Date(), quest: towers[1] },
+  ];
+  render(<PyramidMode />);
+  expect(screen.queryByRole("article", { name: "Closed" })).toBeNull();
+  expect(within(card("Last run")).getByText("Current objective")).toBeDefined();
+  expect(card("One left")).toBeDefined();
+  expect(card("Daily")).toBeDefined();
+});
+
 it("lists the tower being climbed first", () => {
   userQuests = [
     {
@@ -207,6 +227,35 @@ it("lists towers open to the player before towers missing entry items", () => {
     .getAllByRole("article")
     .map((article) => article.getAttribute("aria-label"));
   expect(names).toEqual(["Test Arena", "Tower of Echoes"]);
+});
+
+it("previews rich text and keeps climb rules and costs outside the full description", () => {
+  const story = "The horde guards the upper floors. ".repeat(5).trim();
+  towers = [
+    tower("horde", "Vanquish the Horde", {
+      description: `<p>Guard the <strong>gate</strong> &amp; climb!</p><p>${story}</p>`,
+      climb: { total: 3, restart: true },
+      entryRequirements: [{ itemId: "shard", name: "shard", quantity: 2, owned: 3 }],
+    }),
+  ];
+  render(<PyramidMode />);
+  const horde = card("Vanquish the Horde");
+  expect(horde.textContent).not.toContain("<p>");
+  const summary = horde.querySelector("summary")!;
+  expect(summary.closest("details")?.open).toBe(false);
+  expect(summary.textContent).toContain("Guard the gate & climb!");
+  expect(summary.textContent).not.toContain(story);
+  expect(within(horde).getByText("3 fights").closest("details")).toBeNull();
+  expect(
+    within(horde)
+      .getByText(/Uses 2× Echo Shard/)
+      .closest("details"),
+  ).toBeNull();
+  expect(climbButton("horde").closest("details")).toBeNull();
+  fireEvent.click(summary);
+  const description = within(horde).getByText(`Guard the gate & climb! ${story}`);
+  expect(description.closest("details")?.open).toBe(true);
+  expect(startQuest).not.toHaveBeenCalled();
 });
 
 it("shows entry items and blocks the climb when short", () => {
@@ -285,4 +334,131 @@ it("reconciles tower starts with the profile and inventory revisions captured be
   expect(prepareQuestStartUpdate).toHaveBeenCalledTimes(1);
   expect(updateUser).toHaveBeenCalledWith(response, { revision: 7 });
   expect(updateQuestStart).toHaveBeenCalledWith(response, { inventory: 3 }, true);
+});
+
+it("recovers the profile and entry costs if the tower start response is lost", async () => {
+  render(<PyramidMode />);
+  const input = { questId: "t-open", userSector: 4, supportsAnnouncements: true };
+  const snapshot = await mutationOptions.onMutate?.(input, {} as never);
+  updateUser.mockResolvedValueOnce(false);
+  await mutationOptions.onSettled?.(
+    undefined,
+    new Error("Connection lost") as never,
+    input,
+    snapshot,
+    {} as never,
+  );
+  expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 7 });
+  expect(updateQuestStart).toHaveBeenCalledWith(undefined, { inventory: 3 }, false);
+});
+
+it("shows guaranteed units and treats a bundle as one alternative in a choice", () => {
+  const reward = QuestReward.parse({
+    reward_money: 100000,
+    reward_items: [{ ids: ["heart"], quantity: 10 }],
+  });
+  const choice = QuestReward.parse({
+    reward_money: 123,
+    reward_badges: ["a"],
+    reward_hunter_items: true,
+    reward_items: [
+      { ids: ["map"], quantity: 4, number: 50 },
+      { ids: ["unavailable"], quantity: 1, number: 0 },
+    ],
+    reward_packages: [{ id: "a", name: "Kit", rewards: reward }],
+  });
+  towers = [
+    tower("direct", "Summit", { content: { reward } }),
+    tower("choose", "Fork", { content: { reward: choice }, pyramidPicks: 1 }),
+  ];
+  render(<PyramidMode />);
+  const direct = within(card("Summit"));
+  expect(direct.getByText("10 items")).toBeDefined();
+  expect(direct.getByText("100000 ryo")).toBeDefined();
+  const options = within(card("Fork"));
+  expect(
+    options.getByText(/pick 1 reward on completion \(item drop chances apply\)/),
+  ).toBeDefined();
+  expect(options.getByText("1 item option")).toBeDefined();
+  expect(options.getByText("1 bundle option")).toBeDefined();
+  expect(options.getByText("Option · 123 ryo")).toBeDefined();
+  expect(options.getByText("Option · 1 badge")).toBeDefined();
+  expect(options.getByText("drop any hunter materials")).toBeDefined();
+  expect(options.queryByText("123 ryo")).toBeNull();
+  expect(options.queryByText("100000 ryo")).toBeNull();
+  expect(options.queryByText(/\d+ items$/)).toBeNull();
+});
+
+it("separates floor XP from the finish and allows entry with no active pet", () => {
+  towers = [
+    tower("climb", "A short climb", {
+      maxAttempts: QUEST_LIMIT_UNLIMITED,
+      maxCompletes: QUEST_LIMIT_UNLIMITED,
+      content: {
+        reward: QuestReward.parse({
+          reward_pet_experience: 600,
+          reward_packages: [
+            {
+              id: "p",
+              name: "Team",
+              rewards: { reward_clanpoints: 9, reward_tokens: 5 },
+            },
+          ],
+        }),
+        isolated: false,
+      },
+      climb: { total: 3, petXP: 100, restart: true },
+    }),
+  ];
+  render(<PyramidMode />);
+  const climb = within(card("A short climb"));
+  expect(climb.getByText(/Unlimited climbs/)).toBeDefined();
+  expect(climb.getByText(/loss returns you to the entrance/)).toBeDefined();
+  expect(climb.getByText("100 pet XP per floor.")).toBeDefined();
+  expect(climb.getByText(/No active companion/)).toBeDefined();
+  expect(
+    climb.getByRole("link", { name: "Check companion" }).getAttribute("href"),
+  ).toBe("/profile?tab=pet");
+  expect(climb.getByText(`1–${MAX_PLAYER_LEVEL}`)).toBeDefined();
+  expect(
+    climb.getByText("Finish · 600 pet experience (battle-ready companions only)"),
+  ).toBeDefined();
+  expect(climb.getByText("Finish · 9 clan points (clan members only)")).toBeDefined();
+  expect(
+    climb.getByText("Finish · 5 village tokens (village members only)"),
+  ).toBeDefined();
+  expect(
+    climb.getByRole("button", { name: "Climb tower" }).hasAttribute("disabled"),
+  ).toBe(false);
+});
+
+it("makes no entrance reset promise on towers with a checkpoint", () => {
+  towers = [tower("checkpoint", "Checkpoint", { climb: { total: 3, restart: false } })];
+  render(<PyramidMode />);
+  expect(screen.getByText("3 fights")).toBeDefined();
+  expect(screen.queryByText(/loss returns you to the entrance/)).toBeNull();
+});
+
+it("offers an optional tower visit without sending the player away from a timed pickup", () => {
+  Object.assign(towers[0]!, {
+    pyramidContact: {
+      name: "Keeper",
+      village: "North",
+      sector: 5,
+      longitude: 3,
+      latitude: 7,
+    },
+  });
+  const view = render(<PyramidMode />);
+  const contact = () =>
+    screen.queryByRole("link", { name: /Keeper.*North.*Optional visit/ });
+  expect(contact()?.getAttribute("href")).toBe(
+    "/travel?sector=5&longitude=3&latitude=7",
+  );
+  expect(startQuest).not.toHaveBeenCalled();
+  questData = [{ goals: [{ timestamp: "2026-01-01", done: false }] }];
+  view.rerender(<PyramidMode />);
+  expect(contact()).toBeNull();
+  fireEvent.click(climbButton("t-open"));
+  expect(startQuest).toHaveBeenCalledTimes(1);
 });

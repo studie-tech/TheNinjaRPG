@@ -8,13 +8,21 @@ import {
 import type { GameSetting } from "@/drizzle/schema";
 import { getClanBoost } from "@/libs/clanBoost";
 import { getGameSettingBoost } from "@/libs/gameSettingBoost";
-import { getRewardArray, isQuestComplete } from "@/libs/objectives";
+import {
+  getRewardArray,
+  getTerminalVictory,
+  isQuestComplete,
+  isQuestObjectiveAvailable,
+} from "@/libs/objectives";
 import { boostPvpGain, boostPvpRewards, getPvpBoost } from "@/libs/pvpExperience";
 import {
   getNewTrackers,
   isMockQuestHistoryRow,
   type QuestConsequence,
 } from "@/libs/quest";
+import { promotionExam } from "@/libs/quest/availability";
+import { getVillageEncounter } from "@/libs/quest/encounter";
+import { hasBriefingNotes, hasFieldNotes } from "@/libs/quest/residentStory";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   buildRewardChoiceCards,
@@ -34,7 +42,9 @@ import {
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import { getVillageLoyaltyBonuses } from "@/libs/villageLoyalty";
 import type { UserWithRelations } from "@/routers/profile";
+import { stripHtmlPreview } from "@/utils/string";
 import { countBoostingShrines, getShrineBoost, getStrucBoost } from "@/utils/village";
+import { isFarmLesson, supportsResidentBriefing } from "@/validators/encounter";
 import { QuestCompletionTasks } from "@/validators/objectives";
 import {
   QuestReward,
@@ -76,24 +86,34 @@ export const getReward = (
   // Completion reward of a "choose" quest, offered as cards instead of granted outright.
   let choiceRewards: QuestRewardType | null = null;
   let rewardChoice: PendingRewardChoice | null = null;
-  const { trackers, notifications, consequences } = completionOnly
-    ? {
-        trackers: structuredClone(user.questData ?? []),
-        notifications: [] as string[],
-        consequences: [] as QuestConsequence[],
-      }
-    : getNewTrackers(
-        user,
-        [
-          { task: "any" },
-          { task: "collect_item" },
-          { task: "dialog", contentId: dialogNextObjectiveId },
-        ],
-        undefined, // combatContext
-        undefined, // boundPlacementStatus (getReward binds via atPlacementIds instead)
-        atPlacementIds,
-        true,
-      );
+  // A field action prepares its own completed goal. Re-evaluating passive arrivals here
+  // could also pick up an unrelated legacy collection outside its consequence handler.
+  const prepared = user.questData?.some((t) => t.id === questId && t.fieldWork);
+  const { trackers, notifications, consequences } =
+    completionOnly || prepared
+      ? {
+          trackers: structuredClone(user.questData ?? []),
+          notifications: [] as string[],
+          consequences: [] as QuestConsequence[],
+        }
+      : getNewTrackers(
+          user,
+          [
+            { task: "any" },
+            { task: "collect_item" },
+            { task: "dialog", text: questId, contentId: dialogNextObjectiveId },
+          ],
+          undefined, // combatContext
+          undefined, // boundPlacementStatus (getReward binds via atPlacementIds instead)
+          atPlacementIds,
+          true,
+        );
+  const hint =
+    dialogNextObjectiveId &&
+    consequences.find(
+      (c) => c.type === "reset_quest" && c.ids.includes(questId) && c.retryHint,
+    )?.retryHint;
+  const retryHint = hint && stripHtmlPreview(hint);
   const userQuest = user.userQuests.find((uq) => uq.questId === questId);
   const isCompletedHelper = isQuestPartyHelperAttempt(userQuest, user.questPartyId);
   let resolved = false;
@@ -131,10 +151,10 @@ export const getReward = (
     // Get rewards
     const tracker = trackers.find((q) => q.id === userQuest.quest.id);
     const goals = tracker?.goals ?? [];
+    // Only a validated companion return can finish without a playable tracker.
     resolved =
       completionOnly ||
-      !tracker ||
-      (!tracker.failed && isQuestComplete(userQuest.quest, tracker));
+      (!!tracker && !tracker.failed && isQuestComplete(userQuest.quest, tracker));
     if (resolved) {
       const questReward = QuestReward.parse(userQuest.quest.content.reward);
       if (isRewardChoiceQuest(userQuest.quest.content)) {
@@ -146,11 +166,63 @@ export const getReward = (
         rawRewards = collapseRewards(rewardPayloads(questReward));
       }
     }
-    (completionOnly ? [] : userQuest.quest.content.objectives).forEach((objective) => {
+    // Live stops give directions in dialogue. Repeating them at hand-in sends players back out.
+    const encounter = getVillageEncounter(userQuest.quest, user);
+    const isLiveHandIn = resolved && !!encounter;
+    const { quest } = userQuest;
+    const finishedBriefing =
+      resolved &&
+      (hasBriefingNotes(quest) ||
+        (!quest.hidden &&
+          quest.questType === "event" &&
+          quest.consecutiveObjectives &&
+          !!quest.content.postDialogue?.briefing &&
+          supportsResidentBriefing(quest)));
+    // A letter can have other successes not yet read. Only the victory above
+    // the final claim has already been shown in its field notes.
+    const reportedVictory =
+      resolved &&
+      tracker &&
+      !quest.hidden &&
+      quest.questType !== "medical" &&
+      hasFieldNotes(quest)
+        ? getTerminalVictory(quest, tracker)
+        : undefined;
+    const farm = encounter && isFarmLesson(userQuest.quest);
+    const objectives = completionOnly ? [] : userQuest.quest.content.objectives;
+    objectives.forEach((objective, index) => {
       const status = goals.find((g) => g.id === objective.id);
       if (status?.done && !status.collected) {
+        if (
+          farm &&
+          tracker &&
+          !isQuestObjectiveAvailable(userQuest.quest, tracker, index)
+        )
+          return;
+        const tookFailurePath =
+          (objective.task === "start_battle" ||
+            objective.task === "defeat_opponents") &&
+          objective.failObjectiveId &&
+          status.selectedNextObjectiveId === objective.failObjectiveId;
+        // A failed fight is marked done to reach the reset node. Keep its
+        // reward available for the first successful attempt.
+        if (encounter && objective.task === "defeat_opponents" && tookFailurePath)
+          return;
         status.collected = true;
-        if (objective.successDescription) {
+        // Combat reports the actual outcome. A loss can complete a goal
+        // without earning its victory line, even when it pays a reward.
+        const battleResultReported =
+          objective.id === reportedVictory?.id ||
+          tookFailurePath ||
+          (objective.task === "start_battle" && status.recentlyDied) ||
+          (!!retryHint &&
+            (objective.task === "start_battle" ||
+              objective.task === "defeat_opponents") &&
+            objective.completionOutcome === "Win") ||
+          (finishedBriefing &&
+            objective.task === "defeat_opponents" &&
+            objective.completionOutcome === "Win");
+        if (objective.successDescription && !isLiveHandIn && !battleResultReported) {
           notifications.push(objective.successDescription);
         }
         // Compose packages with their objective's direct rewards before merging the payout.
@@ -297,8 +369,24 @@ export const getReward = (
         scaleRewards(pack.rewards);
       const cards = buildRewardChoiceCards(choiceRewards);
       if (cards.length > 0) {
+        // A final reply can settle a reader's story without a journal claim screen.
+        // Freeze that branch with the offer so reopening it after an edit tells the same story.
+        const ending =
+          dialogNextObjectiveId && quest.content.postDialogue
+            ? objectives.find(
+                (o) =>
+                  o.task === "win_quest" &&
+                  goals.some((goal) => goal.id === o.id && goal.done),
+              )
+            : undefined;
+        const epilogue = quest.content.postDialogue
+          ? [...new Set([ending?.description, quest.successDescription])]
+              .filter(Boolean)
+              .join("<br><br>")
+          : undefined;
         rewardChoice = {
           id: nanoid(),
+          ...(epilogue && { epilogue }),
           pickCount: getRewardPickCount(userQuest.quest.content),
           cards,
         };
@@ -315,6 +403,10 @@ export const getReward = (
       reward_stats: userQuest.quest.content.reward.reward_stats,
     };
   }
+  // An old entrant may already hold a higher rank. Preserve the rest of the payout.
+  const exam = promotionExam(questId);
+  if (exam && rawRewards.reward_rank === exam.to && user.rank !== exam.from)
+    rawRewards.reward_rank = "NONE";
   // Final rewards (some need a bit pose-processing)
   const rewards = postProcessRewards(rawRewards, undefined, itemRolls);
 
@@ -362,6 +454,7 @@ export const getReward = (
     resolved,
     notifications,
     consequences,
+    ...(retryHint ? { retryHint } : {}),
     rewardChoice,
     itemRolls,
   };

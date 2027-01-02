@@ -47,8 +47,6 @@ const content = {
     membershipObjective("hyorin", "HYORIN"),
   ],
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 const readGoals = async () =>

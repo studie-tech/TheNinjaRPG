@@ -91,7 +91,7 @@ export const createGlobeControls = (
       if (before > 1 && after > 1) zoom(before / after);
     } else {
       if (dx !== 0 || dy !== 0) rotationRevision++;
-      camera.longitude += dx * 0.005;
+      camera.longitude -= dx * 0.005;
       camera.latitude = Math.max(
         -limits.latitude,
         Math.min(limits.latitude, camera.latitude + dy * 0.005),

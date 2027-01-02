@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import * as ids from "nanoid";
-import { TD_DAILY_WAVES } from "@/drizzle/constants";
+import { ONBOARDING_DAILY_QUEST_IDS, TD_DAILY_WAVES } from "@/drizzle/constants";
 import {
+  quest,
+  questHistory,
   towerDefenseClaimReceipt,
   towerDefenseRun,
   userData,
@@ -20,7 +22,11 @@ import { updateUserDataForDailyCounters } from "@/queries/profile";
 import { towerDefenseRouter } from "@/server/api/routers/towerDefense";
 import { TOWER_DEFENSE_CLAIMS_PAUSED_MESSAGE } from "@/server/utils/towerDefenseClaims";
 import { encodeLog, playBotRun } from "../../../libs/towerDefense/bot";
-import { insertUsers } from "../../../setup/factories";
+import {
+  insertQuestHistory,
+  insertQuests,
+  insertUsers,
+} from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import {
   callerFor,
@@ -28,6 +34,7 @@ import {
   getTestDatabase,
   resetTables,
 } from "../../../setup/testDatabase";
+import { requireUser } from "../../../setup/userReads";
 
 /** Play a signed run with the test bot until the hero falls, or retreat at 40,000 ticks. */
 const play = (config: TdRunConfig) =>
@@ -217,6 +224,33 @@ describeWithDatabase("tower defense runs and the Dojo", () => {
   });
 
   it("pays the daily Guard Hall duty once a day, to runs that clear its waves", async () => {
+    await resetTables(quest, questHistory);
+    // The midnight draw opens history without materializing a tracker. A player can
+    // fulfil duty before training, winning a fight or visiting the quest giver.
+    const questId = ONBOARDING_DAILY_QUEST_IDS[0]!;
+    await insertQuests([
+      {
+        id: questId,
+        questType: "daily",
+        content: {
+          objectives: [
+            {
+              id: "gh",
+              task: "tower_defense_duty",
+              value: 1,
+              description: "",
+              successDescription: "",
+            },
+          ] as never,
+        },
+      },
+    ]);
+    await insertQuestHistory([{ userId: "td-user", questId, questType: "daily" }]);
+    const dutyGoal = async () =>
+      (await requireUser("td-user")).questData
+        ?.find((t) => t.id === questId)
+        ?.goals.find((g) => g.id === "gh");
+    expect(await dutyGoal()).toBeUndefined();
     const database = await getTestDatabase();
     await database
       .insert(village)
@@ -294,6 +328,7 @@ describeWithDatabase("tower defense runs and the Dojo", () => {
       tokens: reward.villageTokens,
     });
     expect(long.result.userPatch?.towerDefenseDutyAt).toBeInstanceOf(Date);
+    expect(await dutyGoal()).toMatchObject({ done: true, value: 1 });
 
     // Another qualifying run the same day pays nothing more, even after the daily
     // counters reset, since the payout is guarded on the day it was made.

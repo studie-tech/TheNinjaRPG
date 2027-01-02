@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import {
+  InfiniteQueryObserver,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { createTRPCReact, getQueryKey } from "@trpc/react-query";
 import type { ReactNode } from "react";
@@ -8,6 +13,7 @@ import * as appClient from "@/app/_trpc/client";
 import { getQuestRewardCacheUpdate } from "@/deltas/quests";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { deferred } from "../setup/deferred";
 
 const api = createTRPCReact<AppRouter>();
 const clients: QueryClient[] = [];
@@ -15,6 +21,7 @@ const stops: (() => void)[] = [];
 beforeEach(() =>
   Object.assign(vi.spyOn(appClient, "api" as never), {
     profile: api.profile,
+    farming: api.farming,
     quests: api.quests,
     item: api.item,
     useUtils: api.useUtils,
@@ -169,6 +176,75 @@ it.each(["profile recovery", "missing projection", "rejected claim"])(
   },
 );
 
+it("refreshes cached history and related views after a lost claim response", async () => {
+  const { client, view, reads } = setup();
+  const history = getQueryKey(api.quests.getQuestHistory, { limit: 10 }, "infinite");
+  const choices = getQueryKey(api.quests.getPendingRewardChoices, undefined, "query");
+  client.setQueryData(choices, []);
+  client.setQueryData(history, {
+    pages: [{ data: [{ questId: "quest", completed: 0 }] }],
+    pageParams: [undefined],
+  });
+  const snapshot = view.result.current.prepareQuestRewardUpdate();
+  await act(async () => {
+    await view.result.current.updateQuestRewards(undefined, snapshot, false);
+  });
+  expect(client.getQueryState(history)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(choices)?.isInvalidated).toBe(true);
+  reads.forEach((read) => expect(read).toHaveBeenCalledTimes(1));
+});
+
+it("restarts history and reward choice reads opened during a claim whose reply is lost", async () => {
+  const { client, view, reads } = setup();
+  const snapshot = view.result.current.prepareQuestRewardUpdate();
+  const pending = deferred();
+  for (const read of reads) {
+    read.mockImplementationOnce(async () => {
+      await pending.promise;
+      return [];
+    });
+  }
+  const firstReads = client.resetQueries();
+  const offer = { choiceId: "offer" };
+  const choices = getQueryKey(api.quests.getPendingRewardChoices, undefined, "query");
+  const readChoices = vi.fn(async () => [offer]);
+  readChoices.mockImplementationOnce(async () => {
+    await pending.promise;
+    return [];
+  });
+  stops.push(
+    new QueryObserver(client, { queryKey: choices, queryFn: readChoices }).subscribe(
+      () => {},
+    ),
+  );
+  expect(readChoices).toHaveBeenCalledTimes(1);
+  const queryFn = vi.fn(async () => ({ data: [{ questId: "quest", completed: 1 }] }));
+  queryFn.mockImplementationOnce(async () => {
+    await pending.promise;
+    return { data: [{ questId: "quest", completed: 0 }] };
+  });
+  const observer = new InfiniteQueryObserver(client, {
+    queryKey: getQueryKey(api.quests.getQuestHistory, { limit: 10 }, "infinite"),
+    queryFn,
+    initialPageParam: undefined,
+    getNextPageParam: () => undefined,
+  });
+  stops.push(observer.subscribe(() => {}));
+  expect(queryFn).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    const recovery = view.result.current.updateQuestRewards(undefined, snapshot, false);
+    pending.resolve();
+    await Promise.all([firstReads, recovery]);
+  });
+  reads.forEach((read) => expect(read).toHaveBeenCalledTimes(2));
+  expect(readChoices).toHaveBeenCalledTimes(2);
+  expect(client.getQueryData(choices)).toEqual([offer]);
+  expect(queryFn).toHaveBeenCalledTimes(2);
+  expect(observer.getCurrentResult().data?.pages).toEqual([
+    { data: [{ questId: "quest", completed: 1 }] },
+  ]);
+});
+
 it.each(["revision", "counter"])(
   "recovers a mismatching dashboard %s",
   async (mismatch) => {
@@ -182,3 +258,87 @@ it.each(["revision", "counter"])(
     expect(test.reads[0]).toHaveBeenCalledTimes(1);
   },
 );
+
+it("refreshes the mounted farm only for a supply grant or an uncertain lesson response", async () => {
+  const { client, view, result } = setup();
+  const key = getQueryKey(api.farming.getFarmState, undefined, "query");
+  const profile = getQueryKey(api.profile.getUser, undefined, "query");
+  client.setQueryData(profile, {
+    userData: {
+      userQuests: [
+        {
+          questId: "farm",
+          quest: {
+            questType: "starter",
+            content: { objectives: [{ task: "seeds_planted" }] },
+          },
+        },
+      ],
+    },
+  });
+  client.setQueryData(key, {});
+  const queryFn = vi.fn(async () => ({}));
+  stops.push(new QueryObserver(client, { queryKey: key, queryFn }).subscribe(() => {}));
+  const snapshot = view.result.current.prepareQuestRewardUpdate("farm");
+  client.removeQueries({ queryKey: profile });
+  const update = view.result.current.updateQuestRewards;
+  await act(async () => update(result, snapshot, true));
+  expect(queryFn).not.toHaveBeenCalled();
+  await act(async () =>
+    update(
+      {
+        ...result,
+        rewards: PostProcessedRewardSchema.parse({ reward_items: ["Seed"] }),
+      },
+      snapshot,
+      true,
+    ),
+  );
+  expect(queryFn).toHaveBeenCalledTimes(1);
+  await act(async () => update(result, snapshot, false));
+  expect(queryFn).toHaveBeenCalledTimes(2);
+  const sector = getQueryKey(api.gathering.sources, { sector: 301 }, "query");
+  client.setQueryData(sector, []);
+  await act(async () => {
+    await view.result.current.updateQuestRewards(undefined, snapshot, false);
+  });
+  expect(client.getQueryData(sector)).toEqual([]);
+  expect(queryFn).toHaveBeenCalledTimes(3);
+});
+
+it("restores gathering sites after a closed contract or an uncertain claim", async () => {
+  const { client, view, result } = setup();
+  const key = getQueryKey(api.gathering.sources, { sector: 301 }, "query");
+  const profile = getQueryKey(api.profile.getUser, undefined, "query");
+  client.setQueryData(profile, {
+    userData: {
+      userQuests: [
+        {
+          questId: "ore",
+          quest: { questType: "gathering", content: { objectives: [] } },
+        },
+      ],
+    },
+  });
+  client.setQueryData(key, []);
+  const snapshot = view.result.current.prepareQuestRewardUpdate("ore");
+  client.removeQueries({ queryKey: profile });
+  const update = view.result.current.updateQuestRewards;
+  await act(async () =>
+    update(
+      { ...result, resolved: true },
+      view.result.current.prepareQuestRewardUpdate(),
+      true,
+    ),
+  );
+  expect(client.getQueryData(key)).toEqual([]);
+  await act(async () => update({ ...result, resolved: false }, snapshot, true));
+  expect(client.getQueryData(key)).toEqual([]);
+  await act(async () => update({ ...result, resolved: true }, snapshot, true));
+  expect(client.getQueryData(key)).toBeUndefined();
+  client.setQueryData(key, []);
+  await act(async () => {
+    await view.result.current.updateQuestRewards(undefined, snapshot, false);
+  });
+  expect(client.getQueryData(key)).toBeUndefined();
+});

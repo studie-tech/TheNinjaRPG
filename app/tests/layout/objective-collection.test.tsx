@@ -84,6 +84,27 @@ describe("collection objective countdown", () => {
         }),
       );
       expect(checkRewards).toHaveBeenCalledTimes(1);
+      if (hasDeadline && objective.task === "collect_item") {
+        view.rerender(
+          <Objective
+            objective={{ ...objective, collectProp: "blacksteelShard" }}
+            tracker={tracker}
+            checkRewards={checkRewards}
+          />,
+        );
+        fireEvent.click(view.getByRole("button", { name: collectDeadline }));
+        expect(checkRewards).toHaveBeenCalledTimes(1);
+      }
+      actor.tutorialOn = false;
+      actor.userQuests = [{ questId: "quest", quest: { content: { encounter: {} } } }];
+      view.rerender(
+        <Objective
+          objective={objective}
+          tracker={tracker}
+          checkRewards={checkRewards}
+        />,
+      );
+      expect(view.queryByRole("button", { name: /2026-10-01/ })).toBeNull();
     },
   );
   it.each([
@@ -130,6 +151,75 @@ describe("collection objective countdown", () => {
     },
   );
 
+  it.each([false, true])(
+    "returns to the field without a passive claim, timer=%s",
+    (running) => {
+      Object.assign(actor, { tutorialOn: false, occupation: "GATHERING" });
+      const field = QuestTracker.parse({
+        id: "copper",
+        fieldWork: {
+          historyId: "attempt",
+          startedAt: 1000,
+          mapId: "coast",
+          revision: 1,
+          timer: running
+            ? { id: "work", start: 1000, deadline: 13000, bonus: 0 }
+            : undefined,
+        },
+        goals: [
+          {
+            id: "collect",
+            sector: 1500,
+            longitude: 1,
+            latitude: 2,
+            locationChecked: true,
+          },
+        ],
+      });
+      const objective = AllObjectives.parse({
+        id: "collect",
+        task: "collect_item",
+        sector: 1,
+        longitude: 3,
+        latitude: 4,
+        collect_time_minutes: 1,
+        collectItemIds: ["ore"],
+        item_name: "Ore",
+      });
+      const control = (tracker: typeof field) => (
+        <Objective
+          objective={objective}
+          tracker={tracker}
+          questType="gathering"
+          checkRewards={vi.fn()}
+        />
+      );
+      const view = render(control(field));
+      expect(view.getByText("Return to site")).toBeTruthy();
+      expect(view.getByText("Collect on map")).toBeTruthy();
+      expect(view.getByText("1500")).toBeTruthy();
+      expect(view.queryByText("In progress")).toBeNull();
+      expect(view.queryByRole("button", { name: /Claim/ })).toBeNull();
+      view.rerender(control({ ...field, fieldWork: undefined }));
+      expect(view.getByText("Take me there")).toBeTruthy();
+      expect(view.getByText("In progress")).toBeTruthy();
+      Object.assign(actor, { occupation: "HUNTER" });
+      view.rerender(control(field));
+      expect(view.getByText("Open Jobs")).toBeTruthy();
+      expect(view.getByText(/Switch back to Gathering/)).toBeTruthy();
+      expect(view.queryByText("Return to site")).toBeNull();
+      Object.assign(actor, { tutorialOn: true, tutorialStep: 0 });
+      view.rerender(control(field));
+      expect(view.queryByText("Open Jobs")).toBeNull();
+      Object.assign(actor, {
+        occupation: "GATHERING",
+        tutorialStep: TUTORIAL_LAST_TRAVEL_LESSON + 1,
+      });
+      view.rerender(control(field));
+      expect(view.queryByText("Return to site")).toBeNull();
+    },
+  );
+
   describe("claim control", () => {
     const objective = AllObjectives.parse({
       id: "train",
@@ -140,6 +230,21 @@ describe("collection objective countdown", () => {
     const done = QuestTracker.parse({
       id: "quest",
       goals: [{ id: "train", done: true, collected: false, value: 1 }],
+    });
+
+    it("keeps an earlier objective only while it has a reward to collect", () => {
+      const row = (reward_exp: number) => (
+        <Objective
+          objective={{ ...objective, reward_exp }}
+          tracker={done}
+          checkRewards={vi.fn()}
+          hideIfNoRewards
+        />
+      );
+      const view = render(row(0));
+      expect(view.container.textContent).toBe("");
+      view.rerender(row(1000));
+      expect(view.getByRole("button", { name: /Claim/ })).toBeTruthy();
     });
 
     it("labels the claim with the reward and claims on click", () => {

@@ -5,10 +5,11 @@ import { createPortal } from "react-dom";
 import { IMG_URL_HANDPOINTER } from "@/drizzle/constants";
 import Image from "@/layout/Image";
 import { cn } from "@/libs/shadui";
+import { SpotlightDim } from "./Spotlight";
 
 /**
  * Marks a control of the raised Activity dock the way the spotlight marks one on the page:
- * the page dims behind the dock, and the control gets the amber ring and the hand. The
+ * the control gets the amber ring and hand, with page dimming in management mode. The
  * spotlight itself lies under the raised dock, so it cannot reach controls there.
  */
 export const DockHighlight = ({
@@ -31,9 +32,12 @@ export const DockHighlight = ({
         // Below the open lesson's dock (z-[61]); page controls stay reachable.
         <div
           data-battle-focus-layer
+          data-tutorial-spotlight
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-[60] bg-black/55"
-        />,
+          className="pointer-events-none fixed inset-0 z-[60]"
+        >
+          <SpotlightDim />
+        </div>,
         document.body,
       )}
     {active && (

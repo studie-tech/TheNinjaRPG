@@ -65,8 +65,6 @@ const content = {
   isolated: true,
   entryItems: [],
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: [],
   objectives: [
     dialog("enter", "floor1"),
     floor("floor1", "between"),

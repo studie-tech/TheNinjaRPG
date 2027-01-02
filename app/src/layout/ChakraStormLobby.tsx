@@ -55,6 +55,7 @@ import {
 } from "@/libs/chakraStorm/content";
 import { CS_LANDING_FAQ, CS_LANDING_STATS } from "@/libs/chakraStorm/landing";
 import { type CsProgress, csStageUnlocked } from "@/libs/chakraStorm/progress";
+import type { DailyDutyReward } from "@/libs/dailyDutyExperience";
 import { cn } from "@/libs/shadui";
 
 const TRAINING_ICONS: Record<CsTraining, LucideIcon> = {
@@ -85,7 +86,7 @@ export const ChakraStormLobby = (props: {
   isTraining?: boolean;
   /** The daily scouting report for a signed-in player; null for a guest. */
   daily: {
-    reward: { ryo: number; prestige: number; villageTokens: number };
+    reward: DailyDutyReward;
     done: boolean;
     hasVillage: boolean;
   } | null;
@@ -470,7 +471,7 @@ const CS_REGIONS = CS_STAGES.filter((id) => !CS_STAGE_INFO[id].endless);
  */
 const DailyReport = (props: {
   daily: {
-    reward: { ryo: number; prestige: number; villageTokens: number };
+    reward: DailyDutyReward;
     done: boolean;
     hasVillage: boolean;
   } | null;

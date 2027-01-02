@@ -12,19 +12,35 @@ export const useSectorCacheUpdate = (sector: number | undefined) => {
   const key = getQueryKey(api.travel.getSectorData, { sector }, "query");
   const cache = useQueryCacheUpdate<RouterOutputs["travel"]["getSectorData"]>(key);
   /** Capture the exact sector and revision before movement, arrival or combat settlement. */
-  const prepareSectorUpdate = () => ({ query: cache.prepareUpdate(), sector });
+  const prepareSectorUpdate = (maxAgeMs?: number) => ({
+    query: cache.prepareUpdate(),
+    sector,
+    maxAgeMs,
+  });
   /** Reuse the reconciled profile; uncertain results and world-wide changes retain a sector read. */
   const updateSector = (
     profileApplied: boolean,
     snapshot: ReturnType<typeof prepareSectorUpdate>,
+    refetch = true,
   ) => {
     const user = utils.profile.getUser.getData()?.userData;
-    if (snapshot.sector === undefined) return utils.travel.getSectorData.invalidate();
+    if (snapshot.sector === undefined)
+      return refetch ? utils.travel.getSectorData.invalidate() : Promise.resolve(false);
     return cache.updateCache(
       profileApplied && user?.sector === snapshot.sector
-        ? (current) => getSectorUserUpdate(current, user)
+        ? (current) => {
+            // A countdown or a slow settlement can outlast the destination roster.
+            // A caller-only patch would reset the freshness of every player.
+            if (snapshot.maxAgeMs !== undefined) {
+              const state = client.getQueryState(snapshot.query.key);
+              if (!state || Date.now() - state.dataUpdatedAt >= snapshot.maxAgeMs)
+                return undefined;
+            }
+            return getSectorUserUpdate(current, user);
+          }
         : undefined,
       snapshot.query,
+      refetch,
     );
   };
   /** Whether an unfinished snapshot read, which may predate an arrival, is still pending. */

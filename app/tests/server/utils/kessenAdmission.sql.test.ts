@@ -156,7 +156,8 @@ describeWithDatabase("Kessen match admission", () => {
   it("expires an overdue candidate even when its opening snapshot has no deadline", async () => {
     const database = await db();
     const row = await candidate("FRIENDLY");
-    const deadline = new Date(Date.now() - 1);
+    // Admission compares against the database clock, which can trail the test host.
+    const deadline = new Date(Date.now() - 100);
     await database
       .update(kessenMatch)
       .set({ turnDeadline: deadline })

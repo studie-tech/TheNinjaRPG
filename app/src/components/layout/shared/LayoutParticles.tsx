@@ -1,11 +1,9 @@
 "use client";
 
 import type { Container, ISourceOptions } from "@tsparticles/engine";
-import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { expandedWorldAtom } from "@/libs/expandedWorld";
 import { getGameLayout } from "@/libs/gameLayouts";
 import {
   isGameSceneVisible,
@@ -135,7 +133,6 @@ export const LayoutParticles = () => {
   const adaptiveParticleCountRef = useRef(PARTICLE_COUNT_MAX);
   const scrollResumeTimerRef = useRef<number | null>(null);
   const activeLayout = useActiveLayout();
-  const isWorldExpanded = useAtomValue(expandedWorldAtom);
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [lightLayout] = useLocalStorage<boolean>(LIGHT_LAYOUT_STORAGE_KEY, false);
@@ -144,12 +141,13 @@ export const LayoutParticles = () => {
     isDesktop &&
     !lightLayout &&
     !reducedMotion &&
-    !isWorldExpanded;
+    activeLayout !== "sector";
   const pauseWhileScrolling = activeLayout === "pixel";
 
   useEffect(() => {
-    ensureParticleOverlayCanvas(CONFETTI_OVERLAY_ID, CONFETTI_OVERLAY_Z_INDEX);
-  }, []);
+    if (activeLayout !== "sector")
+      ensureParticleOverlayCanvas(CONFETTI_OVERLAY_ID, CONFETTI_OVERLAY_Z_INDEX);
+  }, [activeLayout]);
 
   // Load the engine (once per page, via loadParticles) whenever the overlay becomes
   // eligible; release this component's engine state when it stops being eligible.

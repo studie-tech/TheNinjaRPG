@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { characterAtlasResources } from "@/libs/characterSprites/atlases";
 import {
   buildCharacterCatalog,
-  spriteLayerSheets,
+  expandCharacterDesignVariants,
 } from "@/libs/characterSprites/catalog";
 import { validateCharacterAtlas } from "@/libs/characterSprites/import";
 import { characterConfigValidator } from "@/validators/characterAsset";
@@ -48,27 +48,8 @@ it("retains colour palettes, camera depth and region masks across full, travel a
   expect(resources).toHaveLength(16);
   expect(resources.filter((entry) => entry.numerical)).toHaveLength(4);
   const catalog = buildCharacterCatalog([{ id: "sleeves", characterConfig: config }]);
-  catalog.designs.body = {
-    category: "body",
-    replacementSlots: [],
-    defaultColor: "light",
-    defaultEyes: "blue",
-  };
-  const layer = { profile: "sleeves", color: "gray" };
-  const appearance = {
-    version: 1 as const,
-    body: "female" as const,
-    layers: [{ profile: "body", color: "black" }, layer],
-  };
   expect(catalog.designs.sleeves?.replacesBodyParts).toEqual(["lower-arms"]);
-  for (const mode of ["all", "travel"] as const) {
-    const sheet = spriteLayerSheets(catalog, appearance, layer, mode)[0]!;
-    expect(sheet.image).toContain("-black.webp");
-    expect(sheet.offhand?.image).toContain("-black.webp");
-    expect(sheet.bodyRegions).toBe(true);
-    expect(sheet.offhand?.bodyRegions).toBe(true);
-    expect(catalog.layouts[sheet.layout]?.pixelsPerUnit).toBe(128);
-  }
+  expect(expandCharacterDesignVariants(catalog, "sleeves")).toEqual(config.variants);
   expect(
     characterConfigValidator.safeParse({
       ...config,
@@ -109,7 +90,7 @@ it("accepts exact PNG and lossless WebP numerical pixels, rejecting lossy or tra
   ).rejects.toThrow("opaque alpha");
 });
 
-it("keeps independently selected material accents and both hands in movement mode", () => {
+it("keeps material accents and both hands in movement mode", () => {
   const variants = Object.fromEntries(
     ["gray", "red"].flatMap((color) =>
       ["male", "female"].map((body) => [
@@ -140,24 +121,16 @@ it("keeps independently selected material accents and both hands in movement mod
       characterConfig: characterConfigValidator.parse({ ...config, variants }),
     },
   ]);
-  const layer = {
-    profile: "jacket",
-    color: "gray",
-    materialColors: { metal: "red" as const },
-  };
   for (const body of ["male", "female"] as const) {
-    const [sheet] = spriteLayerSheets(
-      catalog,
-      { version: 1, body, layers: [layer] },
-      layer,
-      "travel",
-    );
+    const sheet = catalog.entries[`jacket/${body}/red/blue`]![0]!;
     expect(sheet).toMatchObject({
       part: "buckle",
       material: "metal",
       component: "jacket",
-      image: "https://example.com/moving-metal-red.webp",
-      offhand: { image: "https://example.com/moving-left-metal-red.webp" },
+      travel: {
+        image: "https://example.com/moving-metal-red.webp",
+        offhand: { image: "https://example.com/moving-left-metal-red.webp" },
+      },
     });
   }
 });

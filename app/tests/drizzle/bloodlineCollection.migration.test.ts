@@ -43,8 +43,6 @@ const legacyQuest = (id: string, rank: string, excludeSRank?: boolean) => ({
       { id: "other", task: "user_level", value: 5 },
     ],
     reward: { reward_money: 10 },
-    sceneBackground: "scene",
-    sceneCharacters: [],
   },
 });
 

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import { listAiCosmeticUsers } from "@/queries/cosmetic";
 import { revisionSql } from "@/queries/definitionRevisions";
 import type {
   ActionReadiness,
@@ -53,6 +54,7 @@ import {
   actionLog,
   bloodlineRolls,
   craftingRequirement,
+  gameAsset,
   huntingSession,
   type Item,
   type ItemSlot,
@@ -384,6 +386,16 @@ export type UserItemMergeBucketRow = Pick<
   | "isFavorite"
 >;
 
+/** Resolve player-facing reward item names without loading effects or inventory data. */
+export const listItemNamesByIds = (
+  client: Pick<DrizzleClient, "query">,
+  ids: string[],
+) =>
+  client.query.item.findMany({
+    columns: { id: true, name: true },
+    where: inArray(item.id, ids),
+  });
+
 /**
  * Build the `item` listing for `getAllNames`, hidden items included and marked so the
  * caller can drop them while it checks the viewer's role. The effect facts content
@@ -575,19 +587,45 @@ export const listItemVariantRequiringItemForDelete = (
     columns: { name: true },
   });
 
-/** List the variants of live items that require this item as their unlock token. */
-export const listItemVariantRequiringItemForUpdate = (
+/** Check unlock dependencies and the item's own designs when it moves into a hand. */
+export const listItemVariantsForUpdate = (
   client: Pick<DrizzleClient, "select">,
-  input: { id: string },
-) =>
-  client
+  input: { id: string; data: { slot: string } },
+) => {
+  const requiresItem = eq(itemVariant.requiredItemId, input.id);
+  const movesToHand =
+    input.data.slot === "HAND"
+      ? and(
+          eq(itemVariant.itemId, input.id),
+          ne(item.slot, "HAND"),
+          isNotNull(itemVariant.characterProfile),
+        )
+      : undefined;
+  return client
     .select({
       id: itemVariant.id,
       name: sql<string>`concat(${item.name}, ": ", ${itemVariant.name})`,
+      requiresItem: requiresItem.mapWith(Number),
+      itemId: itemVariant.itemId,
+      characterProfile: itemVariant.characterProfile,
+      design: {
+        id: gameAsset.id,
+        type: gameAsset.type,
+        hidden: gameAsset.hidden,
+        characterConfig: gameAsset.characterConfig,
+        characterManifest: gameAsset.characterManifest,
+      },
     })
     .from(itemVariant)
     .innerJoin(item, eq(item.id, itemVariant.itemId))
-    .where(eq(itemVariant.requiredItemId, input.id));
+    .leftJoin(
+      gameAsset,
+      movesToHand
+        ? and(movesToHand, eq(gameAsset.id, itemVariant.characterProfile))
+        : sql`false`,
+    )
+    .where(or(requiresItem, movesToHand));
+};
 
 /**
  * Build the `huntingSession` lookup for `delete`, selecting only `userId`, using
@@ -664,7 +702,7 @@ export const selectItemForDelete = (
  * rows are removed.
  */
 export const deleteItemForDelete = (
-  client: Pick<DrizzleClient, "delete" | "select">,
+  client: DrizzleClient,
   input: { id: string; force?: boolean },
   evolutionChildGuard: ReturnType<typeof selectItemForDelete>,
 ) =>
@@ -710,6 +748,7 @@ export const deleteItemForDelete = (
                 .from(userCosmetic)
                 .where(eq(userCosmetic.itemId, input.id)),
             ),
+            notExists(listAiCosmeticUsers(client, { itemId: input.id })),
             notExists(
               client
                 .select({ one: sql`1` })
@@ -840,6 +879,16 @@ export const listItemOwnersForDelete = (
     .groupBy(holdings.userId, userData.isAi)
     .orderBy(asc(holdings.userId));
 };
+
+/** AI review versions include wardrobe overrides, equipment and drops. */
+export const listAffectedAisForItemDelete = (client: DrizzleClient, itemId: string) =>
+  listAiCosmeticUsers(client, { itemId }).union(
+    client
+      .select({ id: userData.userId, name: userData.username })
+      .from(userItem)
+      .innerJoin(userData, eq(userData.userId, userItem.userId))
+      .where(and(eq(userData.isAi, true), eq(userItem.itemId, itemId))),
+  );
 
 /** List quests whose content (objectives, entry items and rewards) still names the item ID. */
 export const listQuestReferencesForDelete = (
@@ -1348,7 +1397,14 @@ export const findItemForUpsertItemVariant = (
 ) =>
   client.query.item.findFirst({
     where: eq(item.id, input.itemId),
-    columns: { id: true, name: true, itemType: true, effects: true },
+    columns: {
+      id: true,
+      name: true,
+      itemType: true,
+      effects: true,
+      slot: true,
+      characterProfile: true,
+    },
   });
 
 /** Update a variant only while its parent, required unlock item and explicit character design exist. */
@@ -1936,6 +1992,7 @@ export const executeUserPetForClaim = (
   grantsRecipes: boolean,
   petCapacity: number,
   rewardSpeciesUpdatedAt: undefined | Date,
+  claimedAt: Date,
   readiness?: ActionReadinessWrite,
 ) =>
   client.execute(sql`
@@ -1943,7 +2000,7 @@ export const executeUserPetForClaim = (
           INNER JOIN ${userItem} ON ${userItem.userId} = ${userData.userId}
           SET ${actionReadinessSqlSet(readiness, ["curHealth", "curChakra", "curStamina"])}
               ${readiness?.set.status ? sql`${userData.status} = 'AWAKE',` : sql``}
-              ${userData.updatedAt} = ${getNextUserSnapshotAt(user.updatedAt)},
+              ${userData.updatedAt} = ${claimedAt},
               ${userData.curHealth} = ${updates.curHealth},
               ${userData.curChakra} = ${updates.curChakra},
               ${userData.curStamina} = ${updates.curStamina},
@@ -1980,7 +2037,8 @@ export const executeUserPetForClaim = (
               SELECT 1 FROM ${questHistory}
               WHERE ${questHistory.userId} = ${ctx.userId}
                 AND ${questHistory.questId} = ${grantedQuest.id}
-                AND ${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL
+                AND ((${questHistory.completed} = 0 AND ${questHistory.endAt} IS NULL)
+                  OR ${questHistory.pendingRewardChoice} IS NOT NULL)
             ) AND EXISTS (
               SELECT 1 FROM ${quest} WHERE ${quest.id} = ${grantedQuest.id}
                 AND ${quest.questType} = 'special' AND ${quest.updatedAt} = ${grantedQuest.updatedAt}
@@ -2934,6 +2992,18 @@ const joinableUserItemWhere = (userId: string, now: Date) =>
 const grantableUserItemWhere = (userId: string, now: Date) =>
   and(joinableUserItemWhere(userId, now), hasNoBattleWhere(userId));
 
+const grantStackColumns = {
+  itemId: item.id,
+  canStack: item.canStack,
+  stackSize: item.stackSize,
+  trackHistory: item.trackHistory,
+  stackId: userItem.id,
+  quantity: userItem.quantity,
+};
+
+const grantStackJoin = (userId: string, now: Date) =>
+  and(eq(userItem.itemId, item.id), grantableUserItemWhere(userId, now));
+
 /**
  * Build the listing of each granted item's stack settings with the backpack stacks it may
  * join; an item without such a stack is listed once with a null stack.
@@ -2945,19 +3015,22 @@ export const listItemForGrantUserItems = (
   now: Date,
 ) =>
   client
-    .select({
-      itemId: item.id,
-      canStack: item.canStack,
-      stackSize: item.stackSize,
-      trackHistory: item.trackHistory,
-      stackId: userItem.id,
-      quantity: userItem.quantity,
-    })
+    .select(grantStackColumns)
     .from(item)
-    .leftJoin(
-      userItem,
-      and(eq(userItem.itemId, item.id), grantableUserItemWhere(userId, now)),
-    )
+    .leftJoin(userItem, grantStackJoin(userId, now))
+    .where(inArray(item.id, itemIds));
+
+/** Include receipt names in the stack read when the payout already knows every drop. */
+export const listRewardGrantStacks = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+  itemIds: string[],
+  now: Date,
+) =>
+  client
+    .select({ ...grantStackColumns, name: item.name })
+    .from(item)
+    .leftJoin(userItem, grantStackJoin(userId, now))
     .where(inArray(item.id, itemIds));
 
 /**

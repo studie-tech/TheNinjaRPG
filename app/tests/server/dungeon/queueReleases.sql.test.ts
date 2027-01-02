@@ -723,8 +723,6 @@ describeWithDatabase("activity releases preserve dungeon reservations", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

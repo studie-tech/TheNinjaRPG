@@ -1,7 +1,7 @@
 "use client";
 
 import { noCase } from "change-case";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   ArrowDown,
   ArrowRight,
@@ -21,7 +21,6 @@ import {
   type LucideIcon,
   MapPin,
   RotateCcw,
-  ScrollText,
   ShieldCheck,
   Swords,
   Target,
@@ -54,7 +53,6 @@ import { useSectorVillage } from "@/hooks/useSectorVillage";
 import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
-import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { LogbookActive } from "@/layout/Logbook";
@@ -64,6 +62,7 @@ import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { bankAccessBlockMessage } from "@/libs/bank";
 import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { getRewardPreview } from "@/libs/objectives";
 import {
   buildDashboardCatalogue,
@@ -100,6 +99,7 @@ type DashboardSectionId = (typeof dashboardSections)[number];
 /** Summarize actionable progress, rewards and the current occupation in reorderable sections. */
 export default function ProfileDashboard({ settings }: { settings?: React.ReactNode }) {
   const { data: userData, timeDiff } = useRequiredUserData();
+  const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const academyQuestIds = useAtomValue(academyQuestIdsAtom);
   const utils = api.useUtils();
   const { sectorVillage, isLoading: isLoadingSector } = useSectorVillage(userData);
@@ -240,13 +240,22 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
   if (!userData) return <Loader explanation="Loading your logbook..." />;
 
   // The chapter card only offers a chapter the Academy can hand out.
-  const storyItem = getStoryDockItem(userData, academyQuestIds);
+  const storyItem = isTutorialActive(userData)
+    ? null
+    : getStoryDockItem(userData, academyQuestIds);
   const storyContinuation =
-    !isTutorialActive(userData) &&
     storyItem?.kind === "chapterReady" &&
     (storyItem.navigation === "G2" || storyItem.navigation === "G3")
       ? storyItem
       : null;
+  // A chapter can leave the logbook empty between quests. Wait for the
+  // Academy listing before replacing the usual activity recommendation.
+  const followUpTitle =
+    userData.guidanceLevel !== "OFF" &&
+    academyQuestIds &&
+    storyItem?.kind === "chapterReady"
+      ? storyItem.followUpTitle
+      : undefined;
 
   const hasActiveQuests = userData.userQuests.some(
     (entry) => !["tier", "achievement"].includes(entry.quest.questType),
@@ -269,6 +278,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
     catalogue.find((entry) => entry.availability === "available") ?? catalogue[0];
   const occupationLine = describeOccupationLine({
     occupation: userData.occupation,
+    canReturnToSite: !isTutorialActive(userData),
     craftingUser: userData,
     now,
     quests: userData.userQuests,
@@ -711,7 +721,11 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
                   restriction={
                     userData.occupation === "CRAFTING" ? occupationLine.detail : null
                   }
-                  href="/occupation"
+                  href={occupationLine.travelHref ?? "/occupation"}
+                  onNavigate={() => {
+                    if (occupationLine.travelHref)
+                      setConfirmedTravelHref(occupationLine.travelHref);
+                  }}
                   icon={rowActionIcons[occupationLine.action]}
                 >
                   {occupationLine.action}
@@ -801,7 +815,6 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
                   </div>
                 </div>
               </div>
-              <LevelUpBtn id="tutorial-level-up-dashboard" />
               {isMilestoneProgression && (
                 <Link href="/academy" className="mt-2 inline-block text-sm underline">
                   View milestones at the academy
@@ -924,6 +937,19 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
               <div className="text-muted-foreground p-4 text-sm">
                 Your logbook is clear. Continue the story at the Academy.
               </div>
+            ) : followUpTitle ? (
+              <div className="px-4">
+                <StatusRow
+                  label="Story"
+                  title={followUpTitle}
+                  detail="Finish this chapter at the Academy."
+                  action={
+                    <RowAction href="/academy" icon={BookOpen}>
+                      Open Academy
+                    </RowAction>
+                  }
+                />
+              </div>
             ) : recommended ? (
               <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -1000,7 +1026,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
               label="Academy"
               title={
                 storyContinuation.chapter.chapter === 8
-                  ? "Lemu is waiting"
+                  ? "A letter from Lemu"
                   : "Your next chapter is ready"
               }
               detail="Pick up the next chapter at the Academy. Daily activities and events below are optional."
@@ -1148,7 +1174,8 @@ function SectionHeader({
 
 const rowActionIcons: Record<OccupationAction, LucideIcon> = {
   "Start a job": Briefcase,
-  "Pick a quest": ScrollText,
+  "Open Jobs": Briefcase,
+  "Return to site": MapPin,
   "Open quest": BookOpen,
   View: Eye,
   "Start crafting": Hammer,
@@ -1158,6 +1185,7 @@ const rowActionIcons: Record<OccupationAction, LucideIcon> = {
 
 function RowAction({
   href,
+  onNavigate,
   icon: Icon,
   children,
   variant = "outline",
@@ -1169,6 +1197,7 @@ function RowAction({
   restriction?: string | null;
   restrictionLabel?: string;
   href?: string;
+  onNavigate?: () => void;
   icon: React.ComponentType<{ className?: string }>;
   children: React.ReactNode;
   variant?: "default" | "outline";
@@ -1187,7 +1216,9 @@ function RowAction({
   if (href && !disabled) {
     return (
       <Button asChild size="sm" variant={variant} className={className}>
-        <Link href={href}>{content}</Link>
+        <Link href={href} onNavigate={onNavigate}>
+          {content}
+        </Link>
       </Button>
     );
   }

@@ -79,7 +79,7 @@ export const useRetryQuestBattle = () => {
 
 /**
  * Normalize quest rows and save payloads to the stored schema for no-op comparisons,
- * excluding form-only flattened reward and scene fields.
+ * excluding form-only flattened reward fields.
  */
 const storedQuest = (value: object) => {
   const parsed = QuestValidator.safeParse(value);
@@ -103,8 +103,6 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
     ...quest.content.reward,
     entryItems: quest.content.entryItems ?? [],
     isolated: quest.content.isolated ?? false,
-    sceneBackground: quest.content.sceneBackground,
-    sceneCharacters: quest.content.sceneCharacters,
     rewardMode: quest.content.rewardMode ?? "all",
     rewardPickCount: quest.content.rewardPickCount ?? 1,
     endsAt: endsAt,
@@ -132,26 +130,18 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   const { data: villages, isPending: l4 } = api.village.getAllNames.useQuery(undefined);
   const { data: badges, isPending: l5 } = api.badge.getAll.useQuery(undefined);
   const { data: quests, isPending: l6 } = api.quests.getAllNames.useQuery(undefined);
-  const { data: sceneBackgrounds, isPending: l7 } = api.gameAsset.getAllNames.useQuery({
-    type: "SCENE_BACKGROUND",
-    folderPrefix: true,
-  });
-  const { data: sceneCharacters, isPending: l8 } = api.gameAsset.getAllNames.useQuery({
-    type: "SCENE_CHARACTER",
-    folderPrefix: true,
-  });
-  const { data: bloodlines, isPending: l9 } =
+  const { data: bloodlines, isPending: l7 } =
     api.bloodline.getAllNames.useQuery(undefined);
-  const { data: sageModes, isPending: l10 } =
+  const { data: sageModes, isPending: l8 } =
     api.sageMode.getAllNames.useQuery(undefined);
 
-  const { data: titles, isPending: l11 } = api.title.getAllNames.useQuery();
+  const { data: titles, isPending: l9 } = api.title.getAllNames.useQuery();
 
   // Mutation for updating the quest
   const utils = api.useUtils();
   const { mutateAsync: updateQuest, isPending: isUpdating } =
     api.quests.update.useMutation({
-      onSuccess: async (data) => {
+      onSuccess: async (data, variables) => {
         saveFeedback.report(data, "Saved");
         if (data.success) form.reset(form.getValues());
         if (!data.success) return;
@@ -162,6 +152,15 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
         await Promise.allSettled([
           refetch(),
           utils.quests.getAchievementCatalogue.invalidate(),
+          ...(quest.questType === "tier" || variables.data.questType === "tier"
+            ? [utils.quests.getAll.invalidate({ questType: "tier", hidden: false })]
+            : []),
+          ...(quest.content.encounter ||
+          variables.data.content.encounter ||
+          quest.content.postDialogue ||
+          variables.data.content.postDialogue
+            ? [utils.worldMap.encounterPosts.invalidate()]
+            : []),
         ]);
       },
     });
@@ -172,6 +171,11 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       if (objective.task === "move_to_location" && data.image) {
         objective.image = data.image;
       } else if (objective.task === "collect_item") {
+        // Story props can have an authored name and marker without an inventory item.
+        if (objective.collectProp !== undefined && !objective.collectItemIds.length) {
+          if (!objective.image) objective.image = IMG_AVATAR_DEFAULT;
+          return objective;
+        }
         objective.image = IMG_AVATAR_DEFAULT;
         objective.item_name = "Unknown";
         const subset = items?.filter((i) => objective.collectItemIds.includes(i.id));
@@ -212,10 +216,10 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       startsAt: data.startsAt ? data.startsAt : null,
       content: {
         nodePositions: data.content.nodePositions,
+        encounter: data.content.encounter,
+        postDialogue: data.content.postDialogue,
         entryItems: data.content.entryItems,
         isolated: data.content.isolated,
-        sceneBackground: data.sceneBackground,
-        sceneCharacters: data.sceneCharacters,
         objectives: newObjectives,
         rewardMode: data.rewardMode,
         rewardPickCount: data.rewardPickCount,
@@ -262,19 +266,48 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
     control: form.control,
   }) as ZodQuestFormType;
 
-  /** Replace objectives while retaining saved positions only for remaining nodes. */
+  /** Keep dialogue and positions on their graph nodes, including when undoing a deletion. */
   const setObjectives = (values: AllObjectivesType[]) => {
-    // Cast content to output type for proper typing
+    // Undo runs from the removal render. Prefer later edits and recover only the missing node.
+    const latest = form.getValues("content") as ZodQuestFormType["content"];
+    const { encounter, postDialogue } = latest;
+    const currentIds = new Set(latest.objectives.map((o) => o.id));
+    const removedContent = (id: string) => (currentIds.has(id) ? undefined : content);
     const newContent = {
-      ...(content as ZodQuestFormType["content"]),
+      ...latest,
       objectives: values,
-      nodePositions: content.nodePositions
-        ? Object.fromEntries(
-            values.flatMap(({ id }) =>
-              content.nodePositions?.[id] ? [[id, content.nodePositions[id]]] : [],
-            ),
-          )
-        : undefined,
+      postDialogue: postDialogue && {
+        ...postDialogue,
+        topics: values.flatMap(
+          ({ id }) =>
+            postDialogue.topics.find((t) => t.objectiveId === id) ??
+            removedContent(id)?.postDialogue?.topics.find(
+              (t) => t.objectiveId === id,
+            ) ??
+            [],
+        ),
+      },
+      encounter: encounter && {
+        ...encounter,
+        steps: values
+          .filter((o) => o.task !== "reset_quest")
+          .flatMap(
+            ({ id }) =>
+              encounter.steps.find((s) => s.objectiveId === id) ??
+              removedContent(id)?.encounter?.steps.find((s) => s.objectiveId === id) ??
+              [],
+          ),
+      },
+      nodePositions:
+        latest.nodePositions || content.nodePositions
+          ? Object.fromEntries(
+              values.flatMap(({ id }) => {
+                const position =
+                  latest.nodePositions?.[id] ?? removedContent(id)?.nodePositions?.[id];
+                return position ? [[id, position]] : [];
+              }),
+            )
+          : undefined,
     };
     form.setValue("content", newContent, { shouldDirty: true });
   };
@@ -288,7 +321,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   );
 
   // Are we loading data
-  const loading = l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9 || l10 || l11;
+  const loading = l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9;
 
   // Watch for changes
   const imageUrl = useWatch({
@@ -342,19 +375,6 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       label: "Required Farming Level",
     },
     { id: "maxLevel", type: "number", label: "Max Level" },
-    {
-      id: "sceneBackground",
-      type: "db_values",
-      values: sceneBackgrounds,
-      label: "Background (if not sequential)",
-    },
-    {
-      id: "sceneCharacters",
-      type: "db_values",
-      values: sceneCharacters,
-      multiple: true,
-      label: "Characters (if not sequential)",
-    },
   ];
 
   if (items && !isSharedRunQuestType(questType))

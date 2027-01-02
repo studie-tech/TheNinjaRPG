@@ -8,7 +8,12 @@ export const MiniGameDailyDuty = (props: {
   title: string;
   description: ReactNode;
   done: boolean;
-  reward?: { ryo: number; prestige: number; villageTokens: number };
+  reward?: {
+    ryo: number;
+    prestige: number;
+    villageTokens: number;
+    experience?: number;
+  };
   hasVillage?: boolean;
   action?: ReactNode;
 }) => (
@@ -46,6 +51,9 @@ export const MiniGameDailyDuty = (props: {
       <span className="flex flex-wrap gap-1.5 text-[0.875rem] font-bold">
         <RewardChip>{props.reward.ryo.toLocaleString()} ryo</RewardChip>
         <RewardChip>{props.reward.prestige} prestige</RewardChip>
+        {!!props.reward.experience && (
+          <RewardChip>{props.reward.experience.toLocaleString()} XP</RewardChip>
+        )}
         {props.hasVillage && (
           <RewardChip>{props.reward.villageTokens} village tokens</RewardChip>
         )}

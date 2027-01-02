@@ -160,7 +160,7 @@ describe("consecutive objective evaluation order", () => {
     user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
     const result = getNewTrackers(user, [
       { task: "any" },
-      { task: "dialog", contentId: "left" },
+      { task: "dialog", text: quest.id, contentId: "left" },
     ]);
     expect(trackerGoal(result, quest.id, "right")?.done).toBe(false);
     expect(result.consequences.filter((entry) => entry.type === "start_quest")).toEqual(

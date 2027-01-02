@@ -22,7 +22,7 @@ export const ReplayFighters = ({
   compact?: boolean;
   outcomes?: ReplayFighterOutcomes;
 }) => (
-  // Compact fullscreen cards fit side by side at 288px; regular cards need 432px.
+  // Compact fighter cards fit side by side at 288px; regular cards need 432px.
   <div
     className={cn(
       "grid grid-cols-1",
@@ -56,17 +56,56 @@ export const ReplayFighterDetails = ({
   outcomes?: ReplayFighterOutcomes;
   isFinished: boolean;
 }) => (
-  <div className="space-y-2">
-    <FighterPanel
-      battle={battle}
-      user={user}
-      compact={false}
-      isFinished={isFinished}
-      outcome={recordedOutcome(user, outcomes)}
-    />
+  <section className="space-y-2" aria-label={`${user.username} status`}>
+    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+      <ReplayAP battle={battle} user={user} />
+      <RecordedResult user={user} outcome={recordedOutcome(user, outcomes)} />
+    </div>
+    <FighterEffects battle={battle} user={user} replay />
     <ReplayNextRound battle={battle} userId={user.userId} isFinished={isFinished} />
-  </div>
+  </section>
 );
+
+function ReplayAP({
+  user,
+  battle,
+}: {
+  user: ReturnedUserState;
+  battle: ReturnedBattle;
+}) {
+  const ap = actionPointsAfterAction(user, battle).availableActionPoints;
+  return (
+    <span
+      className="flex shrink-0 items-center gap-1 text-xs tabular-nums"
+      role="img"
+      aria-label={`${user.username} available AP: ${number(ap)} AP`}
+    >
+      <Zap aria-hidden className="size-3 text-amber-500" />
+      {number(ap)} AP
+    </span>
+  );
+}
+
+function RecordedResult({
+  user,
+  outcome,
+}: {
+  user: ReturnedUserState;
+  outcome?: BattleOutcome | null;
+}) {
+  if (!outcome) return null;
+  return (
+    <span
+      role="img"
+      aria-label={`${user.username} final result: ${outcome}`}
+      title="Recorded battle result"
+      className="bg-background/70 flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5"
+    >
+      <span className="text-muted-foreground">Final:</span>
+      <BattleOutcomeLabel outcome={outcome} />
+    </span>
+  );
+}
 
 /** Already-applied delayed effects are distinct from both active effects and future actions. */
 export const ReplayNextRound = ({
@@ -156,7 +195,7 @@ const FighterPanel = ({
 }) => {
   const health = Math.max(0, getEffectiveCurPool(user, "Health"));
   const max = getEffectiveMaxPool(user, battle.usersEffects, "Health");
-  const ap = actionPointsAfterAction(user, battle).availableActionPoints;
+
   return (
     <section
       aria-label={`${user.username} status`}
@@ -194,31 +233,14 @@ const FighterPanel = ({
             <h3 className="truncate font-semibold" title={user.username}>
               {user.username}
             </h3>
-            <span
-              className="flex shrink-0 items-center gap-1 text-xs tabular-nums"
-              role="img"
-              aria-label={`${user.username} available AP: ${number(ap)} AP`}
-            >
-              <Zap aria-hidden className="size-3 text-amber-500" />
-              {number(ap)} AP
-            </span>
+            <ReplayAP user={user} battle={battle} />
           </div>
           <div className="text-xs tabular-nums">
             {Math.round(health).toLocaleString()} / {Math.round(max).toLocaleString()}{" "}
             HP
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs empty:hidden">
-            {outcome && (
-              <span
-                role="img"
-                aria-label={`${user.username} final result: ${outcome}`}
-                title="Recorded battle result"
-                className="bg-background/70 flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5"
-              >
-                <span className="text-muted-foreground">Final:</span>
-                <BattleOutcomeLabel outcome={outcome} />
-              </span>
-            )}
+            <RecordedResult user={user} outcome={outcome} />
           </div>
         </div>
       </div>

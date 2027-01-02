@@ -9,11 +9,7 @@ import {
   RESTRICTED_QUEST_TYPES,
 } from "@/drizzle/constants";
 import { type Quest, questHistory, type UserData, userData } from "@/drizzle/schema";
-import {
-  getNewTrackers,
-  getQuestTargetSectorsToCheck,
-  snapQuestTargetsToReachable,
-} from "@/libs/quest";
+import { getNewTrackers, getQuestTargetSectorsToCheck } from "@/libs/quest";
 import { isAvailableUserQuests, isTierQuestUnlocked } from "@/libs/quest/availability";
 import {
   isQuestRankAllowed,
@@ -33,6 +29,7 @@ import {
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { getUserRegenerationGain } from "@/libs/regeneration";
 import {
+  canOpenProfessionAttempt,
   type fetchUserQuestByQuestId,
   findOverworldAiPlacementQuestForAssignQuestToUser,
   findQuestHistoryForUpsertQuestEntry,
@@ -55,17 +52,23 @@ import { fetchActiveWars } from "@/routers/war";
 import { errorResponse, serverError } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadiness } from "@/server/utils/actionReadiness";
+import {
+  areChakraStormClaimsEnabled,
+  CHAKRA_STORM_CLAIMS_PAUSED_MESSAGE,
+} from "@/server/utils/chakraStormClaims";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { hydrateQuestCollections } from "@/server/utils/questCollections";
 import { getQuestEntryCharges, payQuestEntryAtStart } from "@/server/utils/questEntry";
 import { removeQuestTrackerByQuestId } from "@/server/utils/questRewards";
+import { checkQuestTargets } from "@/server/utils/questTargets";
 import { regenTicksSql, userRegenerationGainSql } from "@/server/utils/regeneration";
 import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
 import { chunkArray } from "@/utils/array";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { hasEndDatePassed, regenTicksSince, secondsFromDate } from "@/utils/time";
 import type { QueryCondition } from "@/utils/typeutils";
+import { isHuntingAdventure } from "@/validators/encounter";
 import type { InventoryQuantityChange } from "@/validators/inventory";
 
 /**
@@ -168,7 +171,11 @@ export const assignQuestToUser = async (args: {
       "Your companion is completing this contract. Return it before restarting.",
     );
 
-  if (questData.questType === "hunting" && source !== "pet_task")
+  if (
+    questData.questType === "hunting" &&
+    source !== "pet_task" &&
+    !(source === "ui" && isHuntingAdventure(questData))
+  )
     return errorResponse(
       "New hunts are available on the Hunter contract board. Existing hunting quests can still be completed.",
     );
@@ -253,6 +260,15 @@ export const assignQuestToUser = async (args: {
   // Per-type concurrent-limit guard (pure, no DB)
   const block = questTypeConcurrentBlockMessage(questData, user);
   if (block) return errorResponse(block);
+
+  // A daily report advances only on payout. Keep the attempt and slot free during a pause.
+  if (
+    (questData.questType === "starter" || questData.questType === "story") &&
+    questData.content.objectives.some(({ task }) => task === "chakra_storm_scout") &&
+    !areChakraStormClaimsEnabled()
+  ) {
+    return errorResponse(CHAKRA_STORM_CLAIMS_PAUSED_MESSAGE);
+  }
 
   const quota = questDailyQuota(questData.questType, user);
   const dailyLimitMessage = quota
@@ -537,9 +553,8 @@ export const upsertQuestEntry = async (
   const promises: Promise<unknown>[] = [];
   const professionContract =
     quest.questType === "hunting" || quest.questType === "gathering";
-  // A stale ordinary start can arrive after dispatch. Keep its tracker and reused
-  // history row untouched while the live account receipt owns this contract.
-  const noDelegatedAttempt = sql`NOT EXISTS (SELECT 1 FROM ${userData} WHERE ${userData.userId} = ${user.userId} AND JSON_UNQUOTE(JSON_EXTRACT(${userData.petTask}, '$.questId')) = ${quest.id})`;
+  // The account and the reused history row must agree on who owns a profession attempt.
+  const noDelegatedAttempt = sql`EXISTS (SELECT 1 FROM ${userData} WHERE ${userData.userId} = ${user.userId} AND ${canOpenProfessionAttempt(quest.id)})`;
   // Restarting a quest must discard any stale tracker from prior attempts before recomputing.
   // An attempt that is still open is being re-entered, not restarted — a `start_quest`
   // objective consequence can name a quest the player is part way through — so keep its tracker.
@@ -680,7 +695,7 @@ export const upsertQuestEntry = async (
         return null;
       },
     );
-    if (maps) snapQuestTargetsToReachable(user, trackers, maps);
+    if (maps) checkQuestTargets(user, trackers, maps);
   }
   const accountWrite = updateUserDataForUpsertQuestEntry(
     client,
@@ -728,7 +743,9 @@ export const upsertQuestEntry = async (
       JSON.stringify(reconciled.trackers) === JSON.stringify(trackers);
   }
   return {
-    recoveryCommitted: !readiness || (accountResult?.rowsAffected ?? 0) > 0,
+    // Item receipts apply readiness at debit but still require a confirmed tracker write.
+    recoveryCommitted:
+      (!readiness && source !== "item") || (accountResult?.rowsAffected ?? 0) > 0,
     entry,
     userCacheEligible,
   };

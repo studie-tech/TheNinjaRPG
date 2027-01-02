@@ -58,9 +58,7 @@ const Countdown: React.FC<CountdownProps> = (props) => {
       const msLeft = targetTime - Date.now();
       const finished = msLeft <= 0;
       // Clock text has one DOM owner; only terminal UI changes need React reconciliation.
-      const label = labelRef.current;
-      const text = calcCountString();
-      if (label && label.textContent !== text) label.textContent = text;
+      setClockText(labelRef.current, calcCountString());
       if (finishedRef.current !== finished) {
         finishedRef.current = finished;
         setFinished(finished);
@@ -132,4 +130,12 @@ export const QueueTimer = ({ createdAt }: { createdAt: Date }) => {
   }, [createdAt, timeDiff]);
 
   return <span className="font-mono">{queueTime}</span>;
+};
+
+/** Keep the text node in place so ticking clocks don't invalidate the surrounding HUD's layout. */
+export const setClockText = (label: HTMLSpanElement | null, text: string) => {
+  if (!label || label.textContent === text) return;
+  const node = label.firstChild;
+  if (node?.nodeType === Node.TEXT_NODE && !node.nextSibling) node.nodeValue = text;
+  else label.textContent = text;
 };

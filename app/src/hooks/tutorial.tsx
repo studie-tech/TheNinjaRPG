@@ -1,10 +1,13 @@
 "use client";
 
+import { useIsMutating } from "@tanstack/react-query";
+import { getMutationKey } from "@trpc/react-query";
 import { atom, useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import {
+  BASIC_MOVE_AP_COST,
   TUTORIAL_ITEM_ID,
   TUTORIAL_JUTSU_ID,
   TUTORIAL_STEPS_FINGERPRINT,
@@ -26,6 +29,7 @@ import {
   getTutorialStartedStepIndex,
   getTutorialStepPath,
   hasStruckThisRound,
+  playableLesson,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_COMBAT_TILE_ID,
   TUTORIAL_FIGHT_CLAIM_ID,
@@ -36,7 +40,13 @@ import {
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
-import { getTutorialWay, type TutorialWay } from "@/libs/tutorialWay";
+import {
+  getTutorialWay,
+  type TutorialWay,
+  visitScene,
+  WORLD_VILLAGE_ACTION,
+} from "@/libs/tutorialWay";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { usePublicPathname } from "@/utils/routing";
 import {
   combatActionIdAtom,
@@ -71,6 +81,7 @@ export const useTutorialStep = () => {
   // State
   const {
     data: userData,
+    prepareUserUpdate,
     updateUser,
     timeDiff,
   } = useUserDataSelector((user) => ({
@@ -85,22 +96,29 @@ export const useTutorialStep = () => {
     hasUnassignedExperience: (user.earnedExperience ?? 0) > 0,
   }));
   const pathname = usePublicPathname();
+  const isWorldCentric = useActiveLayout() === "sector";
 
   // Derived
   const savedStepNumber = userData?.tutorialStep || 0;
   // A step that ends where its control leads is behind the player as soon as they are
   // there, whichever way they came; saving that follows.
+  const playable = (index: number) =>
+    isWorldCentric && isTutorialActive(userData)
+      ? playableLesson(TUTORIAL_STEPS, index)
+      : index;
+  const active = playable(savedStepNumber);
   const hasArrived =
     isTutorialActive(userData) &&
-    !!TUTORIAL_STEPS[savedStepNumber]?.arrivesAt &&
-    TUTORIAL_STEPS[savedStepNumber]?.arrivesAt === pathname;
-  const stepNumber = hasArrived ? savedStepNumber + 1 : savedStepNumber;
+    !!TUTORIAL_STEPS[active]?.arrivesAt &&
+    TUTORIAL_STEPS[active]?.arrivesAt === pathname;
+  const stepNumber = hasArrived ? playable(active + 1) : active;
   // A switched-off tutorial has no current step. Callers use `currentStep` to
   // pin UI (hide training sections, pin shop rows, force quest tabs), so a
   // player who stopped the tutorial mid-way must not keep that UI forever.
   const staticStep = isTutorialActive(userData)
-    ? TUTORIAL_STEPS?.[stepNumber]
+    ? TUTORIAL_STEPS[stepNumber]
     : undefined;
+  const hasUnassignedExperience = !!userData?.hasUnassignedExperience;
   const userId = userData?.userId;
   const inBattle = userData?.status === "BATTLE";
   const isGuidedCombat =
@@ -265,12 +283,12 @@ export const useTutorialStep = () => {
   const sector = userData?.sector;
   const villageName = userData?.villageName;
   const villageSector = userData?.villageSector;
-  const hasUnassignedExperience = !!userData?.hasUnassignedExperience;
   const way = useMemo(
     () =>
       wayPage
         ? getTutorialWay({
             page: wayPage,
+            isWorldCentric,
             arrivesAt,
             pathname,
             sector,
@@ -283,6 +301,7 @@ export const useTutorialStep = () => {
         : undefined,
     [
       wayPage,
+      isWorldCentric,
       arrivesAt,
       pathname,
       sector,
@@ -296,7 +315,59 @@ export const useTutorialStep = () => {
   // static one while the player is fighting a guided battle.
   const currentStep = useMemo(() => {
     if (!staticStep) return staticStep;
-    if (pathname !== "/combat") return way ? getWayStep(staticStep, way) : staticStep;
+    if (pathname !== "/combat") {
+      const onMap =
+        isWorldCentric && pathname === "/travel" && staticStep.afterFight?.returnScene;
+      if (onMap)
+        return {
+          ...staticStep,
+          ...(way && getWayStep(staticStep, way)),
+          mapScene: onMap,
+        };
+      // Only a local village route can point to a physical entrance. Keep the
+      // directory link usable on maps without a published, accessible door.
+      const buildingRoute =
+        isWorldCentric && way?.href === "/village"
+          ? (staticStep.arrivesAt ?? getTutorialStepPath(staticStep.page))
+          : undefined;
+      if (buildingRoute && way && pathname === "/travel")
+        return {
+          ...getWayStep(staticStep, way),
+          buildingRoute,
+          // A resumed activity can point back to its door. Only directions belong on the map.
+          walkLead: staticStep.wayLead,
+        };
+      // Every hosted page has a direct route back to the map, even with custom dock pins.
+      if (
+        isWorldCentric &&
+        pathname !== "/travel" &&
+        (buildingRoute || way?.href === "/travel" || staticStep.arrivesAt === "/travel")
+      )
+        return {
+          ...(way ? getWayStep(staticStep, way) : staticStep),
+          action: "Close this page to return to the map.",
+          wayHref: "/travel",
+          elementIds: ["tutorial-return-to-sector"],
+          requiresGameMenu: false,
+        };
+      if (isWorldCentric && pathname === "/travel" && staticStep.trail)
+        return {
+          ...staticStep,
+          title: staticStep.trail,
+          description: "Follow the marker on foot. Your companions will keep up.",
+          action: "Follow the marker on foot.",
+          elementIds: [],
+          elementActions: undefined,
+          autoTravelLabel: undefined,
+          revealId: undefined,
+        };
+      if (way) return getWayStep(staticStep, way);
+      if (isWorldCentric && staticStep.worldVisit?.page === pathname)
+        return visitScene(staticStep, staticStep.worldVisit, sector);
+      if (isWorldCentric && staticStep.elementIds?.includes("tutorial-village"))
+        return { ...staticStep, action: WORLD_VILLAGE_ACTION, requiresGameMenu: false };
+      return staticStep;
+    }
     const isBattleStep = !!staticStep.onCombatWin || !!staticStep.onCombatLoss;
     // After a guided fight the step has already moved on; point at the way back, with
     // the step's own words for what waits there. A reward the result screen hands out
@@ -313,7 +384,9 @@ export const useTutorialStep = () => {
       // Until the result is on screen, the lesson tells of the fight and names no button.
       action: isResultHeld
         ? undefined
-        : (afterFight?.action ?? "Tap the highlighted button."),
+        : isWorldCentric && afterFight
+          ? "Tap Close to return to the world."
+          : (afterFight?.action ?? "Tap the highlighted button."),
       elementIds: isResultHeld
         ? []
         : claimAction
@@ -379,6 +452,8 @@ export const useTutorialStep = () => {
     );
   }, [
     staticStep,
+    isWorldCentric,
+    sector,
     way,
     pathname,
     inBattle,
@@ -393,25 +468,29 @@ export const useTutorialStep = () => {
     coachingKey,
   ]);
 
-  // Saves the tutorial step: `mutate` for callers that fire and forget, the async
-  // form for `saveStep`. The step changes at once; one the server does not take is put
-  // back. The page stays: the lesson shows the way to its own.
-  const {
-    mutate: updateTutorialStep,
-    mutateAsync: saveTutorialStep,
-    isPending,
-  } = api.profile.updateTutorialStep.useMutation({
+  // Automatic advances and player actions share the same optimistic save and rollback.
+  const stepOptions = {
     onMutate: async ({ step }) => {
       const previousStep = savedStepNumber;
       await updateUser({ tutorialStep: step });
       return { previousStep };
     },
-    onSuccess: async (data) => {
+    onSuccess: async (data, { step }, context) => {
       showTutorialSaveRefusal(data);
       const savedStep = data.success ? data.userPatch?.tutorialStep : undefined;
-      if (savedStep !== undefined) {
-        await updateUser({ tutorialStep: savedStep });
-      }
+      if (savedStep === undefined) return;
+      // Reapply a step displaced by a stale read. Rewriting an already confirmed
+      // step would invalidate the profile revision of a pending level grant.
+      await updateUser(
+        (user) =>
+          user.userId === userId &&
+          user.tutorialStep !== savedStep &&
+          (user.tutorialStep === context?.previousStep || user.tutorialStep === step)
+            ? data.userPatch
+            : undefined,
+        // An unsettled profile may still return the previous step after this save.
+        { refetch: prepareUserUpdate() === undefined },
+      );
     },
     // Settled rather than onError, which would replace the shared transport-failure feedback.
     onSettled: async (data, error, _variables, context) => {
@@ -422,7 +501,26 @@ export const useTutorialStep = () => {
         await updateUser({ tutorialStep: context.previousStep });
       }
     },
+  } satisfies Parameters<
+    typeof api.profile.updateTutorialStep.useMutation<{ previousStep: number }>
+  >[0];
+  const {
+    mutate: updateTutorialStep,
+    mutateAsync: saveAutomaticStep,
+    isPending: isSavingAutomatically,
+    isError: automaticStepFailed,
+    context: automaticStepContext,
+  } = api.profile.updateTutorialStep.useMutation({
+    ...stepOptions,
+    meta: {
+      handlesTransportError: true,
+      // Capture the lesson before the optimistic update replaces it. Only a
+      // completed level lesson offers Retry when the response is unreadable.
+      handlesUnstructuredError: staticStep?.advanceOn === "levelUp",
+    },
   });
+  const { mutateAsync: saveTutorialStep, isPending } =
+    api.profile.updateTutorialStep.useMutation(stepOptions);
 
   /**
    * Move to `forceStep`, or to the step after the current one. Saving the same
@@ -430,19 +528,26 @@ export const useTutorialStep = () => {
    * the player on by two. The step changes on screen at once and is put back
    * if the server does not take it, so a tap on Next never sits unanswered.
    */
-  const saveStep = async (nextStep: number) => {
-    if (isPending || nextStep === savedStepNumber) return;
+  const saveStep = async (nextStep: number, save = saveTutorialStep) => {
+    if (isPending || isSavingAutomatically || nextStep === savedStepNumber) return;
     // A failed save is already rolled back by the mutation.
-    await saveTutorialStep({
-      step: nextStep,
+    await save({
+      step: isWorldCentric ? playableLesson(TUTORIAL_STEPS, nextStep) : nextStep,
       fingerprint: TUTORIAL_STEPS_FINGERPRINT,
     }).catch(() => undefined);
   };
 
-  const handleNextStepAsync = async (forceStep?: string) => {
+  const nextStepIndex = (forceStep?: string) => {
     const forcedIndex = TUTORIAL_STEPS.findIndex((step) => step.id === forceStep);
-    return saveStep(forceStep && forcedIndex > -1 ? forcedIndex : stepNumber + 1);
+    return forceStep && forcedIndex > -1 ? forcedIndex : stepNumber + 1;
   };
+
+  const advanceAutomatically = (forceStep?: string) => {
+    void saveStep(nextStepIndex(forceStep), saveAutomaticStep);
+  };
+
+  const handleNextStepAsync = (forceStep?: string) =>
+    saveStep(nextStepIndex(forceStep));
 
   const handleNextStep = (forceStep?: string) => {
     void handleNextStepAsync(forceStep);
@@ -492,6 +597,7 @@ export const useTutorialStep = () => {
     arrivedStep: hasArrived ? stepNumber : undefined,
     /** The step itself, without the words a fight or the way to it puts in its place. */
     lessonStep: staticStep,
+    waySector: way?.sector,
     currentStep,
     /** What a guided turn asks the player to tap on the battlefield, once they hold the action. */
     combatTarget:
@@ -515,11 +621,18 @@ export const useTutorialStep = () => {
           }
         : undefined,
     updateTutorialStep,
+    advanceAutomatically,
+    hasAutomaticStepError:
+      automaticStepFailed && automaticStepContext?.previousStep === savedStepNumber,
     handleNextStep,
     handleNextStepAsync,
     completeTutorialAction,
   };
 };
+
+/** The XP form and both dock states can publish an optimistic lesson through separate observers. */
+export const useIsTutorialStepSaving = () =>
+  useIsMutating({ mutationKey: getMutationKey(api.profile.updateTutorialStep) }) > 0;
 
 /**
  * Moves the tutorial to the first lesson that still has something to do once the
@@ -582,7 +695,9 @@ const getWayStep = (
   id: step.id,
   chapter: step.chapter,
   title: step.title,
+  companions: step.companions,
   description: step.wayLead ?? way.lead,
+  wayLead: step.explainAt && way.isInGameMenu ? step.wayLead : undefined,
   action: way.action,
   elementIds: way.elementIds,
   page: TUTORIAL_ANY_PAGE,
@@ -662,9 +777,12 @@ const describeGuidedTurn = (
         ...base,
         title: isOneTileAway ? "One more tile" : "Close the distance",
         description: isOneTileAway
-          ? "One step and your opponent is in reach. Moving one tile costs 10 AP."
-          : "Your opponent is out of reach. Moving one tile costs 10 AP.",
-        action: `Select ${name}.`,
+          ? `One step puts you in reach. It costs ${BASIC_MOVE_AP_COST} Action Points (AP).`
+          : `Your opponent is out of reach. Moving one tile costs ${BASIC_MOVE_AP_COST} AP.`,
+        action:
+          step.id === "combat-fight"
+            ? `Select ${name} · ${BASIC_MOVE_AP_COST}\u00a0Action\u00a0Points\u00a0(AP)`
+            : `Select ${name}.`,
         elementIds: [`tutorial-combat-action-${guidance.actionId}`],
       };
     }
@@ -693,12 +811,14 @@ const describeGuidedTurn = (
         : "Pick your target",
     description:
       guidance.reason === "move"
-        ? "Highlighted tiles are within reach. Step onto a tile next to your opponent."
-        : "Tap your opponent on the battlefield to attack.",
+        ? "A basic attack reaches an adjacent tile."
+        : `${name} is ready. The gold outline marks your target.`,
     action:
       guidance.reason === "move"
         ? "Tap a highlighted tile next to your opponent."
-        : "Tap your opponent.",
+        : guidance.actionId === TUTORIAL_JUTSU_ID
+          ? "Sonic Slash reaches from here. Tap your opponent."
+          : "Tap your opponent.",
     elementIds: [TUTORIAL_COMBAT_TILE_ID, "tutorial-combat-field"],
   };
 };
@@ -742,8 +862,8 @@ const describeCoachedTurn = (
       return {
         ...base,
         title: "Pick a tile",
-        description: `Highlighted tiles are within reach, and each tile costs 10 AP. You have ${actionPoints} AP left.`,
-        action: `Tap a highlighted tile: 10 AP each, ${actionPoints} AP left.`,
+        description: `Highlighted tiles are within reach, and each tile costs ${BASIC_MOVE_AP_COST} AP. You have ${actionPoints} AP left.`,
+        action: `Tap a highlighted tile: ${BASIC_MOVE_AP_COST} AP each, ${actionPoints} AP left.`,
       };
     case "end":
       return {
@@ -786,9 +906,11 @@ const describeCoachedTurn = (
             ? `You have ${actionPoints} AP, and your opponent is ${away} away. In reach right now: ${inReach.join(", ")}. Watch your chakra and stamina too: jutsu spend chakra, basic attacks stamina.`
             : `You have ${actionPoints} AP, and your opponent is ${away} away, out of reach of everything you have. Close the distance first.`,
         action:
-          inReach.length > 0
-            ? `${actionPoints} AP · Select ${inReach.length === 1 ? inReach[0] : "an in-range attack"}, then tap your opponent.`
-            : `${actionPoints} AP · Select Move to get closer, then attack your opponent.`,
+          inReach.length === 1
+            ? `${away} away · ${inReach[0]} is in reach.`
+            : inReach.length > 1
+              ? `${away} away · Choose an attack in range.`
+              : `${away} away · Select Move to get closer.`,
       };
   }
 };

@@ -1,5 +1,3 @@
-import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
-import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import type {
   CharacterAssetSheet,
   CharacterConfig,
@@ -7,24 +5,10 @@ import type {
 } from "@/validators/characterAsset";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type {
-  CharacterAnimationName,
-  CharacterDirection,
   CharacterMaterial,
   SpriteAppearance,
   SpriteLayer,
 } from "@/validators/characterSprites";
-import {
-  characterDyeRegions,
-  characterDyeZones,
-  characterMaterials,
-} from "@/validators/characterSprites";
-
-/** Authored attack columns share one clock across weapons, bodies and clothing. */
-export const CHARACTER_ATTACK_FRAME_MS = 80;
-
-/** Authored idle holds are sampled together across every visible layer of an actor. */
-export const CHARACTER_IDLE_FRAME_MS = 200;
-
 /** A layer's full poses and its optional movement-only atlas share the same visual selection. */
 export type CharacterSheet = {
   image: string;
@@ -32,8 +16,6 @@ export type CharacterSheet = {
   fourTone?: CharacterAssetSheet["fourTone"];
   depth?: string;
   bodyRegions?: boolean;
-  /** Runtime-only cloth selection; source geometry and shared atlases stay immutable. */
-  dyeRegions?: readonly number[];
   palette?: number;
   z: number;
   layout: number;
@@ -45,8 +27,6 @@ export type CharacterSheet = {
 };
 /** A scene owns one resolved database snapshot, keeping all its actors on the same artwork. */
 export type CharacterCatalog = {
-  /** Scene-local hydration loads definitions only when a visible character uses them. */
-  ensureProfiles?: (profiles: readonly string[]) => Promise<void>;
   entries: Record<string, CharacterSheet[]>;
   layouts: CharacterLayout[];
   palettes?: NonNullable<CharacterAssetSheet["palette"]>[];
@@ -234,7 +214,7 @@ export const selectCharacterCatalog = (
 
 /** Keep each natural mesh section from the outermost, most specific visible garment. */
 export const spriteBodyPartMasks = (
-  catalog: CharacterCatalog,
+  catalog: Pick<CharacterCatalog, "designs">,
   layers: SpriteLayer[],
 ) => {
   const owners = new Map<
@@ -273,19 +253,33 @@ export const spriteBodyPartMasks = (
   );
 };
 
+// Starter garments can also be explicitly equipped in inventory or wardrobe slots.
+// A garment replacing the starter slot must cover both copies, never itself.
+const starterGarments = new Map([
+  ["shirt", "shirt"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+]);
+
 /** Apply outfit replacement slots consistently before rendering, framing or loading preview media. */
 export const visibleSpriteLayers = (
-  catalog: CharacterCatalog,
+  catalog: Pick<CharacterCatalog, "designs">,
   appearance: SpriteAppearance,
 ) => {
-  const replaced = new Set<string>(
-    appearance.layers.flatMap((layer) =>
-      (catalog.designs[layer.profile]?.replacementSlots ?? []).filter(
-        (slot) => slot !== layer.slot,
-      ),
-    ),
+  const replaced = new Set<string>();
+  const coveredGarments = new Set<string>();
+  for (const layer of appearance.layers) {
+    for (const slot of catalog.designs[layer.profile]?.replacementSlots ?? []) {
+      if (slot === layer.slot) continue;
+      replaced.add(slot);
+      const garment = starterGarments.get(slot);
+      if (garment && garment !== layer.profile) coveredGarments.add(garment);
+    }
+  }
+  return appearance.layers.filter(
+    (layer) =>
+      (!layer.slot || !replaced.has(layer.slot)) && !coveredGarments.has(layer.profile),
   );
-  return appearance.layers.filter((layer) => !layer.slot || !replaced.has(layer.slot));
 };
 
 /** Restore editable variants from shared tables for editor delivery and bundled asset seeds. */
@@ -315,242 +309,3 @@ export const expandCharacterDesignVariants = (
       .map(([key, sheets]) => [key.slice(id.length + 1), sheets.map(expand)]),
   );
 };
-
-/** Missing colours resolve to the design's authored default palette. */
-export const spriteLayerSheets = (
-  characterCatalog: CharacterCatalog,
-  appearance: SpriteAppearance,
-  layer: SpriteLayer,
-  mode: "all" | "travel" = "all",
-): CharacterSheet[] => {
-  const design = characterCatalog.designs[layer.profile];
-  const sheets = resolveCharacterVariantSheets(
-    (color, eyes) =>
-      characterCatalog.entries[`${layer.profile}/${appearance.body}/${color}/${eyes}`],
-    design,
-    layer,
-  );
-  if (!sheets)
-    throw new Error(
-      `Sprite selection is unavailable: ${layer.profile}/${appearance.body}/${layer.color}/${layer.eyes ?? design?.defaultEyes ?? "blue"}`,
-    );
-  const selected =
-    mode === "travel"
-      ? sheets.flatMap((sheet) =>
-          sheet.travel
-            ? [
-                {
-                  ...sheet.travel,
-                  ...(sheet.part ? { part: sheet.part } : {}),
-                  ...(sheet.material ? { material: sheet.material } : {}),
-                  ...(sheet.component ? { component: sheet.component } : {}),
-                  ...(sheet.dyeRegions ? { dyeRegions: sheet.dyeRegions } : {}),
-                },
-              ]
-            : [],
-        )
-      : sheets;
-  const characterPalette = {
-    skin:
-      (
-        appearance.layers.find(
-          (entry) => characterCatalog.designs[entry.profile]?.category === "body",
-        ) ??
-        appearance.layers.find(
-          (entry) => characterCatalog.designs[entry.profile]?.category === "head",
-        )
-      )?.color ?? "light",
-    hair:
-      appearance.layers.find((entry) =>
-        ["hair", "beard"].includes(
-          characterCatalog.designs[entry.profile]?.category ?? "",
-        ),
-      )?.color ?? "black",
-    eyes:
-      appearance.layers.find(
-        (entry) => characterCatalog.designs[entry.profile]?.category === "head",
-      )?.eyes ?? "blue",
-  };
-  const resolvePalette = (sheet: CharacterSheet): CharacterSheet => {
-    const palette =
-      sheet.palette !== undefined
-        ? characterCatalog.palettes?.[sheet.palette]
-        : undefined;
-    return {
-      ...sheet,
-      image: palette?.images[characterPalette[palette.channel]] ?? sheet.image,
-      ...(palette?.intensityTints?.[characterPalette[palette.channel]]
-        ? { intensityTint: palette.intensityTints[characterPalette[palette.channel]] }
-        : {}),
-      ...(sheet.offhand ? { offhand: resolvePalette(sheet.offhand) } : {}),
-    };
-  };
-  return selected.map(resolvePalette);
-};
-
-/** Resolve base and material palettes together, retaining the eyes of the selected base. */
-export const resolveCharacterVariantSheets = <
-  T extends Pick<CharacterSheet, "part" | "material" | "bodyRegions"> & DyeAtlas,
->(
-  sheetsFor: (color: string, eyes: string) => T[] | undefined,
-  defaults:
-    | Pick<CharacterConfig, "defaultColor" | "defaultEyes" | "materialPalette">
-    | undefined,
-  selection: Pick<SpriteLayer, "color" | "eyes" | "materialColors">,
-): (T & { dyeRegions?: readonly number[] })[] | undefined => {
-  const defaultEyes = defaults?.defaultEyes ?? "blue";
-  const eyes = selection.eyes ?? defaultEyes;
-  const color = selection.color === "blonde" ? "yellow" : selection.color;
-  const requested = sheetsFor(color, eyes);
-  const base = requested ?? sheetsFor(defaults?.defaultColor ?? "gray", defaultEyes);
-  const baseEyes = requested ? eyes : defaultEyes;
-  // Resolve only the small colour table; each atlas still shades in one pixel pass.
-  const dyeAtlas = (atlas: DyeAtlas, clothColor?: string): DyeAtlas => {
-    if (!defaults?.materialPalette || (!clothColor && !selection.materialColors))
-      return atlas;
-    const fourTone = atlas.fourTone;
-    const tints = { ...fourTone?.tints };
-    for (const code of new Set(characterDyeMask(fourTone?.channels))) {
-      const channel = characterMaterials[Number(code) - 1];
-      if (!channel) continue;
-      const color =
-        (channel === "cloth" && clothColor) || selection.materialColors?.[channel];
-      const tint = color && defaults?.materialPalette?.[color];
-      if (tint) tints[channel] = tint;
-    }
-    return {
-      ...atlas,
-      ...(fourTone?.channels && Object.keys(tints).length
-        ? { fourTone: { ...fourTone, tints } }
-        : {}),
-      ...(atlas.offhand ? { offhand: dyeAtlas(atlas.offhand, clothColor) } : {}),
-      ...(atlas.travel ? { travel: dyeAtlas(atlas.travel, clothColor) } : {}),
-    };
-  };
-  return base?.flatMap((sheet) => {
-    const paletteSheet = (color: string) =>
-      sheetsFor(color, baseEyes)?.find(
-        (candidate) =>
-          candidate.part === sheet.part && candidate.material === sheet.material,
-      );
-    const materialColor = sheet.material && selection.materialColors?.[sheet.material];
-    const mapped = !!sheet.fourTone?.channels;
-    const selected = mapped
-      ? { ...sheet, ...dyeAtlas(sheet) }
-      : (materialColor && sheet.part && paletteSheet(materialColor)) || sheet;
-    if (sheet.material !== "cloth" || !sheet.bodyRegions || !sheet.part)
-      return [selected];
-    // Region masks split only cloth: exposed skin and fixed details keep their own palettes.
-    const palettes = new Map<string, { sheet: T; regions: number[] }>();
-    for (const zone of characterDyeZones) {
-      const color = selection.materialColors?.[zone];
-      if (mapped && color === selection.materialColors?.cloth) continue;
-      const candidate =
-        color &&
-        (mapped
-          ? defaults?.materialPalette?.[color] && {
-              ...sheet,
-              ...dyeAtlas(sheet, color),
-            }
-          : paletteSheet(color));
-      if (!color || !candidate || candidate === selected) continue;
-      const group = palettes.get(color) ?? { sheet: candidate, regions: [] };
-      group.regions.push(...characterDyeRegions[zone]);
-      palettes.set(color, group);
-    }
-    const zones = [...palettes.values()].map(({ sheet, regions }) => ({
-      ...sheet,
-      dyeRegions: regions,
-    }));
-    if (!zones.length) return [selected];
-    const dyed = new Set<number>(zones.flatMap((zone) => [...zone.dyeRegions]));
-    return [
-      {
-        ...selected,
-        dyeRegions: Array.from({ length: 16 }, (_, i) => i).filter(
-          (region) => !dyed.has(region),
-        ),
-      },
-      ...zones,
-    ];
-  });
-};
-
-/** Atlas geometry is opaque to dye selection, which also serves editable and packed layouts. */
-type DyeAtlas = {
-  fourTone?: CharacterAssetSheet["fourTone"];
-  travel?: DyeAtlas;
-  offhand?: DyeAtlas;
-};
-
-/** Authored pose duration shared by sampling and retained actor updates. */
-export const characterFrameDuration = (
-  state: CharacterAnimationName,
-  layout?: CharacterLayout,
-) =>
-  layout?.frameMs?.[state] ??
-  (state === "walk"
-    ? 180
-    : state === "idle" || state === "combat"
-      ? CHARACTER_IDLE_FRAME_MS
-      : CHARACTER_ATTACK_FRAME_MS);
-
-/**
- * Sample elapsed milliseconds: resting/walking cycles loop, attacks clamp, and reduced motion holds the first pose.
- * Missing clips use the neutral held pose; scene code owns cue expiry.
- */
-export const characterFrame = (
-  characterCatalog: CharacterCatalog,
-  sheet: CharacterSheet,
-  state: CharacterAnimationName,
-  direction: CharacterDirection,
-  elapsed: number,
-  reducedMotion = false,
-) => {
-  const layout = characterCatalog.layouts[sheet.layout];
-  if (!layout) throw new Error("Missing sprite layout");
-  const facing = layout.facings?.[direction];
-  const row = facing?.row ?? (direction === 4 ? 1 : direction === 5 ? 3 : direction);
-  const animation = ([state, "stand", "idle", "walk"] as const).find(
-    (name) => layout.clips[name]?.[row]?.length,
-  );
-  const frames = animation ? layout.clips[animation]?.[row] : undefined;
-  if (!frames?.length) return null;
-  const duration = characterFrameDuration(state, layout);
-  const step = reducedMotion ? 0 : Math.floor(Math.max(0, elapsed) / duration);
-  const index =
-    state === "idle" || state === "combat" || state === "walk"
-      ? step % frames.length
-      : Math.min(step, frames.length - 1);
-  const frame = frames[index] ?? frames[0];
-  if (frame === undefined) return null;
-  return {
-    ...characterAtlasFrame(layout, animation ?? state, frame),
-    ...(facing?.mirror ? { mirror: true } : {}),
-  };
-};
-
-/** Reflect a facing when sampling the opposite hand's mirrored equipment. */
-export const characterOppositeFacing = (
-  direction: CharacterDirection,
-): CharacterDirection => ([0, 3, 2, 1, 5, 4] as const)[direction];
-
-/** World coordinates use Y-up; six equal sectors align movement with the hex neighbours. */
-export const characterFacing = (
-  dx: number,
-  dy: number,
-  fallback: CharacterDirection = 2,
-): CharacterDirection =>
-  Math.hypot(dx, dy) < 0.001
-    ? fallback
-    : Math.abs(dx) <= Math.abs(dy) / Math.sqrt(3)
-      ? dy > 0
-        ? 0
-        : 2
-      : dy > 0
-        ? dx < 0
-          ? 4
-          : 5
-        : dx < 0
-          ? 1
-          : 3;

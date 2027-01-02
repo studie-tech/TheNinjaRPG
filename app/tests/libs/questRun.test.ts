@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { UserQuest } from "@/drizzle/schema";
+import { getPyramidClimb } from "@/libs/objectives";
 import { getNewTrackers } from "@/libs/quest";
 import {
   findConsecutiveQuestId,
@@ -16,6 +17,7 @@ import { getTagSchema } from "@/validators/combat";
 import {
   DefeatOpponents,
   InstantStartBattleObjective,
+  QuestTracker,
   questEntryItemsSchema,
 } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../setup/quest";
@@ -217,8 +219,125 @@ describe("findConsecutiveQuestId", () => {
     expect(findConsecutiveQuestId(userQuests, ["a", "b"])).toBe("a");
   });
 
+  it("keeps other arrivals visible while a pickup has a countdown on the map", () => {
+    const quests = [entry("pick", true), entry("talk", true), entry("plain", false)];
+    expect(findConsecutiveQuestId(quests, ["pick"], "pick")).toBeUndefined();
+    expect(findConsecutiveQuestId(quests, ["talk", "pick", "plain"], "pick")).toBe(
+      "talk",
+    );
+    expect(findConsecutiveQuestId(quests, ["pick"], "other")).toBe("pick");
+    expect(findConsecutiveQuestId(quests, ["pick"])).toBe("pick");
+  });
+
   it("finds nothing for unknown or plain quests", () => {
     expect(findConsecutiveQuestId([entry("b", false)], ["b", "z"])).toBeUndefined();
     expect(findConsecutiveQuestId(undefined, ["a"])).toBeUndefined();
+  });
+});
+
+describe("fixed Pyramid floor summaries", () => {
+  const opening = {
+    id: "opening",
+    task: "dialog",
+    nextObjectiveId: [{ text: "Continue", nextObjectiveId: "first" }],
+  };
+  const fight = {
+    task: "start_battle",
+    completionOutcome: "Win",
+    failObjectiveId: "start-over",
+    id: "first",
+    nextObjectiveId: "second",
+    reward_pet_experience: 250,
+  };
+  const last = { ...fight, id: "second", nextObjectiveId: "finish" };
+  const finish = { id: "finish", task: "win_quest" };
+  const reset = { id: "start-over", task: "reset_quest" };
+  const run = (intro = opening, boss = last, failure = reset) =>
+    trackerQuest("climb", [intro, fight, boss, finish, failure], "battlepyramid", {
+      consecutiveObjectives: true,
+    }) as never;
+  it("follows linked floors even when the editor stores the last fight first", () => {
+    const summary = (steps: object[]) =>
+      getPyramidClimb(
+        trackerQuest("climb", steps, "battlepyramid", {
+          consecutiveObjectives: true,
+        }) as never,
+      );
+    expect(summary([opening, last, reset, finish, fight])).toEqual(
+      getPyramidClimb(run()),
+    );
+    for (const extra of [
+      fight,
+      { ...fight, id: "spare" },
+      { ...fight, id: "loop", nextObjectiveId: "loop" },
+    ]) {
+      expect(summary([opening, last, reset, finish, fight, extra])).toBeUndefined();
+    }
+    expect(
+      summary([opening, last, finish, { ...fight, failObjectiveId: "finish" }, reset]),
+    ).toBeUndefined();
+    expect(
+      summary([opening, { ...last, nextObjectiveId: "first" }, fight, finish]),
+    ).toBeUndefined();
+  });
+
+  it("identifies a checkpoint at the entrance by its link, even when stored last", () => {
+    const tower = (resetObjectiveId: string) =>
+      trackerQuest(
+        "climb",
+        [last, { ...reset, resetObjectiveId }, finish, fight, opening],
+        "battlepyramid",
+        { consecutiveObjectives: true },
+      ) as never;
+    expect(getPyramidClimb(tower("opening"))?.restart).toBe(true);
+    expect(getPyramidClimb(tower("second"))?.restart).toBe(false);
+  });
+
+  it("counts wins but excludes a battle done on its way to a reset", () => {
+    const tracker = QuestTracker.parse({
+      id: "climb",
+      startAt: new Date().toISOString(),
+      goals: [
+        { id: "first", done: true, selectedNextObjectiveId: "second" },
+        { id: "second", done: true, selectedNextObjectiveId: "start-over" },
+      ],
+    });
+    expect(getPyramidClimb(run(), tracker)).toEqual({
+      total: 2,
+      cleared: 1,
+      restart: true,
+      petXP: 250,
+    });
+  });
+  it("keeps the fixed length without guessing which path an older save took", () => {
+    const tracker = QuestTracker.parse({
+      id: "climb",
+      startAt: new Date().toISOString(),
+      goals: [{ id: "first", done: true }],
+    });
+    const climb = getPyramidClimb(run(), tracker);
+    expect(climb?.total).toBe(2);
+    expect(climb?.cleared).toBeUndefined();
+  });
+
+  it("omits unproven counts, variable rewards and checkpoint warnings", () => {
+    expect(
+      getPyramidClimb(
+        run({
+          ...opening,
+          nextObjectiveId: [
+            ...opening.nextObjectiveId,
+            { text: "Skip", nextObjectiveId: "finish" },
+          ],
+        }),
+      ),
+    ).toBeUndefined();
+    const checkpoint = { ...reset, resetObjectiveId: "second" };
+    const summary = getPyramidClimb(
+      run(opening, { ...last, reward_pet_experience: 50 }, checkpoint),
+    );
+    expect(summary?.restart).toBe(false);
+    expect(summary?.petXP).toBeUndefined();
+    expect(summary?.cleared).toBeUndefined();
   });
 });

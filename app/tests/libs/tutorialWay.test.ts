@@ -29,6 +29,15 @@ describe("getTutorialWay", () => {
     expect(way("/academy", { pathname: "/academy" })).toBeUndefined();
   });
 
+  it("points directly at the World Centric dock for village buildings", () => {
+    expect(way("/academy", { isWorldCentric: true })).toMatchObject({
+      elementIds: ["tutorial-village"],
+      action: "Tap Village on the bottom bar.",
+      isInGameMenu: false,
+      href: "/village",
+    });
+  });
+
   it("leads story objectives to village buildings and main-menu pages", () => {
     expect(way("/missionhall", { pathname: "/village" })).toMatchObject({
       elementIds: ["tutorial-missionhall"],
@@ -71,21 +80,23 @@ describe("getTutorialWay", () => {
     ).toBeUndefined();
   });
 
-  it("finds experience to spend, then the level it earned", () => {
+  it("guides only while there is XP to assign", () => {
     expect(
       way("/profile/experience", { hasUnassignedExperience: true })?.elementIds,
     ).toEqual(["tutorial-unassigned-stats"]);
-    expect(way("/profile/experience")?.elementIds[0]).toBe("tutorial-level-up-btn");
-    expect(way("/profile/experience", { pathname: "/village" })?.elementIds).toEqual([
-      "tutorial-profile",
-    ]);
+    expect(way("/profile/experience")).toBeUndefined();
+    expect(way("/profile/experience", { pathname: "/village" })).toBeUndefined();
   });
 
   it("knows a way to every lesson's page", () => {
     for (const step of TUTORIAL_STEPS) {
       if (step.page === TUTORIAL_ANY_PAGE || step.page === "/combat") continue;
       expect(
-        way(step.page, { pathname: "/inbox", arrivesAt: step.arrivesAt }),
+        way(step.page, {
+          pathname: "/inbox",
+          arrivesAt: step.arrivesAt,
+          hasUnassignedExperience: true,
+        }),
         step.id,
       ).toBeTruthy();
     }

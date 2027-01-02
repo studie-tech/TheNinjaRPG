@@ -94,6 +94,9 @@ it("explains how to connect a deployment without the key", () => {
 it("shows the balance and keeps creation disabled until a character is chosen", () => {
   const view = show(studio([]));
   expect(view.getByText(/10,000.00/)).toBeTruthy();
+  expect(view.getByText(/Generating sheets costs credits/).textContent).toContain(
+    "not change how characters look or move on 3D maps or battlefields",
+  );
   expect(
     (view.getByRole("button", { name: "Create sprite" }) as HTMLButtonElement).disabled,
   ).toBe(true);

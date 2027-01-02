@@ -7,16 +7,14 @@ import {
 } from "@/libs/combat/constants";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
-import { stackedHexWidths } from "@/libs/hexgrid";
+import { stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import {
   getProceduralTerrain,
   proceduralDecoration,
 } from "@/libs/rendering/proceduralBiomes";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
-import { buildHexTerrainData, terrainFrost } from "@/libs/rendering/terrainData";
-
-/** Arena generation keeps the game's seeded layout and traversal costs independent of rendering. */
-export const prepareCombatTerrain = (
+/** Seed navigation costs and scenery once, independently of the field's rendering projection. */
+export const prepareCombatField = (
   width: number,
   battle: ReturnedBattle,
   prng: () => number,
@@ -28,49 +26,37 @@ export const prepareCombatTerrain = (
   const grid = getBattleGrid(hexSize, battle, {
     x: -hexSize * 0.5,
     y: -hexSize * 0.5,
-  }).map((tile) => {
+  });
+  const sample = (tile: TerrainHex) => {
     const x = tile.col / battle.width - 0.5,
       y = tile.row / battle.height - 0.5;
     tile.level = noise(x, y) / 2 + 0.5;
     tile.assetStrength = assets(x, y) / 2 + 0.5;
-    return tile;
-  });
+
+    tile.spec = getProceduralTerrain(tile, battle.background);
+    return tile.spec.key;
+  };
   const scenery: WorldSpriteDescription[] = [];
-  const looks = new Map<string, ReturnType<typeof getProceduralTerrain>>();
   for (const tile of grid) {
-    const look = getProceduralTerrain(tile, battle.background);
-    tile.asset = look.spec.key;
-    looks.set(`${tile.col},${tile.row}`, look);
-    const { cost, description } = proceduralDecoration(prng, look.spec.key, tile);
+    const key = sample(tile);
+    const { cost, description } = proceduralDecoration(prng, key, tile);
     tile.cost = cost;
     if (
       !lightLayout &&
       description &&
       (!isCombatTile(tile, battle) || description.small)
-    )
+    ) {
+      // Anchor upright props on the far side of their hex, leaving the foreground
+      // for fighters. The sprite baseline depends on image height, not root position.
+      if (!description.small)
+        description.groundPoint = {
+          x: tile.x + (description.x - tile.x) * 0.7,
+          y: tile.y + tile.height * 0.28,
+        };
       scenery.push(description);
+    }
   }
-  const terrain = buildHexTerrainData(
-    grid,
-    (tile) => {
-      const look = looks.get(`${tile.col},${tile.row}`);
-      if (!look) throw new Error("Combat terrain look is missing");
-      return {
-        color: look.spec.colors[look.variant] ?? look.spec.colors[0],
-        texture: look.spec.textureUrl,
-        depression: look.spec.depression,
-        isWater: look.spec.isWater,
-        waterDepth: look.spec.key === "ocean",
-        frost: terrainFrost(look.spec.key),
-        waveOffset:
-          look.spec.isWater && !lightLayout
-            ? (Math.floor(prng() * 8) * Math.PI) / 4
-            : -1,
-      };
-    },
-    lightLayout,
-  );
-  return { grid, terrain, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
+  return { grid, sample, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
 };
 
 export const isCombatTile = (

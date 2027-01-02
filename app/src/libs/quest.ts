@@ -5,6 +5,7 @@ import {
   type QuestType,
   SECTOR_HEIGHT,
   SECTOR_WIDTH,
+  SILENT_BLOOM_QUEST_ID,
   type StatType,
   TERMINAL_DIALOG_PREFIX,
 } from "@/drizzle/constants";
@@ -14,10 +15,16 @@ import type { BloodlineCollectionProgress } from "@/libs/bloodline";
 import { getFarmingLevel } from "@/libs/farming";
 import { isCarriedUserItem } from "@/libs/item";
 import { jutsuMasteryTypes } from "@/libs/jutsuMastery";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
+  canCountOutlawCrimes,
   findCompletedPredecessor,
   findPredecessor,
+  getActiveObjective,
+  hasDialogHandoff,
+  hasObjectiveGear,
   isQuestObjectiveAvailable,
+  objectiveLocationReady,
   orderObjectivesByPrerequisites,
   requiredJutsuClassification,
 } from "@/libs/objectives";
@@ -32,26 +39,38 @@ import {
   isAvailableUserQuests,
   type QuestAvailabilityUser,
 } from "@/libs/quest/availability";
+import { getVillageEncounter, isPostedLesson } from "@/libs/quest/encounter";
+import { getQuestRouteChange } from "@/libs/quest/routeChoice";
 import { recordPartyContributions } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
   hasQuestContentChanged,
   isBetweenPyramidBattles,
 } from "@/libs/questRun";
-import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import type { NormalizedSectorMap, SectorCoordinate } from "@/libs/sector-map/types";
 import { findNearestReachableCoordinate } from "@/libs/sector-map/validation";
+import { pupHandoverBlockMessage } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { getRandomElement, isInArray, shuffle } from "@/utils/array";
 import { getUnique } from "@/utils/grouping";
+import { secureRandomInt } from "@/utils/math";
 import {
   formatSecondsToTimeDisplay,
   getCollectDeadline,
+  hasEndDatePassed,
   reduceActivitySeconds,
   secondsPassed,
 } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
 import type { EncounterWave } from "@/validators/coop";
+import {
+  isFarmLesson,
+  isFixedBattleRoute,
+  isReaderChoice,
+  isVillageStop,
+  readerArrivals,
+} from "@/validators/encounter";
 import type { CombatLesson } from "@/validators/objectives";
 import {
   type AllObjectivesType,
@@ -67,6 +86,32 @@ import {
   QuestTracker,
   type QuestTrackerType,
 } from "@/validators/objectives";
+
+/** Keep open attempts recoverable while a prerequisite or another requirement is unmet. */
+const shouldKeepPausedAttempt = (entry: UserQuest, tracker?: QuestTrackerType) =>
+  !entry.completed &&
+  !entry.endAt &&
+  (entry.questType === "battlepyramid" ||
+    entry.isolated ||
+    (entry.questType === "gathering" &&
+      !!entry.startedAt &&
+      tracker?.fieldWork?.historyId === entry.id &&
+      tracker.fieldWork.startedAt === new Date(entry.startedAt).getTime()));
+
+/** History needed for tracker updates, including paused attempts that cannot advance. */
+export const getTrackedQuestHistory = <T extends UserQuest>(
+  user: NonNullable<UserWithRelations>,
+  candidates: T[],
+) =>
+  candidates.filter(
+    (entry) =>
+      entry.quest &&
+      (isAvailableUserQuests({ ...entry.quest, ...entry }, user, true).check ||
+        shouldKeepPausedAttempt(
+          entry,
+          user.questData?.find((tracker) => tracker.id === entry.questId),
+        )),
+  );
 
 /** Select playable definitions; raw history remains available for isolation and recovery controls. */
 export const getUserQuests = (
@@ -91,14 +136,17 @@ export const hasOpenTask = (
   user: Parameters<typeof getUserQuests>[0] & Pick<UserData, "questData">,
   task: AllObjectivesType["task"],
 ) =>
-  getUserQuests(user).some((quest) =>
-    quest.content.objectives.some(
-      (objective) =>
-        objective.task === task &&
-        !user.questData
-          ?.find((tracker) => tracker.id === quest.id)
-          ?.goals.find((goal) => goal.id === objective.id)?.done,
-    ),
+  getUserQuests(user).some(
+    (quest) =>
+      // Completed achievements are loaded for History even after their tracker is gone.
+      !(quest.questType === "achievement" && quest.completed) &&
+      quest.content.objectives.some(
+        (objective) =>
+          objective.task === task &&
+          !user.questData
+            ?.find((tracker) => tracker.id === quest.id)
+            ?.goals.find((goal) => goal.id === objective.id)?.done,
+      ),
   );
 
 /**
@@ -156,7 +204,7 @@ export const isMockQuestHistoryRow = (row: { id: string; questId: string }): boo
 
 /**
  * Strip in-memory-only achievement trackers before persisting `UserData.questData`, except
- * instantiated locations, completed collection goals and event counters that must survive reloads.
+ * claimed rewards, instantiated locations, completed collection goals and event counters.
  * Mock rows from `mockAchievementHistoryEntries` use `id === questId`; real `QuestHistory.id` is a nanoid.
  * A kept placeholder tracker's `startAt` is set to now, in place, when it is first saved.
  * @param preserveUnloadedTrackers Keep omitted progress in sparse reads; loaded orphan rows still allow cleanup.
@@ -189,9 +237,11 @@ export const filterQuestTrackersForDbPersist = (
     const achievement = inMemoryOnlyAchievements.get(tracker.id)?.quest;
     return (
       !achievement ||
-      // Keep rolled targets and their reachability checks so hydration converges.
       tracker.goals.some(
         (goal) =>
+          // Lifetime totals reconstruct progress, but only the tracker records partial payouts.
+          goal.collected ||
+          // Keep rolled targets and their reachability checks so hydration converges.
           goal.sector !== undefined ||
           goal.longitude !== undefined ||
           goal.latitude !== undefined,
@@ -199,9 +249,17 @@ export const filterQuestTrackersForDbPersist = (
       achievement.content?.objectives.some(
         (objective) =>
           ((objective.task === "bloodline_collection" ||
+            objective.task === "days_as_kage" ||
             isInArray(objective.task, CompletionTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.done)) ||
-          (isInArray(objective.task, CombatActivityTasks) &&
+          // Completed practice, production and combat counters cannot be derived from current stats.
+          ((objective.task === "minutes_training" ||
+            objective.task === "jutsus_mastered" ||
+            objective.task === "herbs_gathered" ||
+            objective.task === "plants_harvested" ||
+            objective.task === "cook_meal" ||
+            objective.task === "items_crafted" ||
+            isInArray(objective.task, CombatActivityTasks)) &&
             tracker.goals.some((goal) => goal.id === objective.id && goal.value > 0)) ||
           // A won battle cannot be derived again, so its goal waits here to be claimed.
           (objective.task === "defeat_opponents" &&
@@ -228,21 +286,111 @@ const placeholderStartAt = (row: { startedAt?: Date | string | null }) => {
     : undefined;
 };
 
+/** Leaving a tile interrupts a timed pickup, even when it belongs to another quest. */
+export const hasPendingQuestTimer = (trackers?: QuestTrackerType[] | null) =>
+  trackers?.some(
+    (t) =>
+      !t.failed &&
+      (!!t.fieldWork?.timer || t.goals.some((g) => g.timestamp && !g.done)),
+  ) ?? false;
+
+/** A reader may reveal the delivery after arrival. Let the player hand it over without taking another step. */
+export function pendingFieldDelivery(user: NonNullable<UserWithRelations>) {
+  if (user.status !== "AWAKE" || hasLiveMinigameProtection(user)) return;
+  for (const entry of user.userQuests) {
+    const { quest } = entry;
+    if (quest?.questType !== "event" || quest.hidden || hasEndDatePassed(quest.endsAt))
+      continue;
+    const tracker = user.questData?.find((t) => t.id === entry.questId);
+    if (!tracker || tracker.fieldWork) continue;
+    const route = getQuestRouteChange(entry, tracker);
+    if (!route || !("delivery" in route)) continue;
+    const { delivery } = route;
+    if (delivery.sectorType !== "specific" || !isLocationObjective(user, delivery))
+      continue;
+    const goal = tracker.goals.find((g) => g.id === delivery.id);
+    if (
+      !goal ||
+      (goal.sector ?? user.sector) !== user.sector ||
+      (goal.longitude ?? user.longitude) !== user.longitude ||
+      (goal.latitude ?? user.latitude) !== user.latitude
+    )
+      continue;
+    return { attempt: entry.id, objectiveId: delivery.id, name: delivery.item_name };
+  }
+}
+
+/** Only unbound scenery on the player's tile can finish while the logbook is closed. */
+export const timedPickup = (user: NonNullable<UserWithRelations>) => {
+  if (user.status !== "AWAKE" || hasLiveMinigameProtection(user)) return;
+  for (const tracker of user.questData ?? []) {
+    if (tracker.failed || tracker.fieldWork) continue;
+    for (const goal of tracker.goals) {
+      if (!goal.collectDeadline || !goal.timestamp || goal.done) continue;
+      const active = user.userQuests.find(
+        (q) => q.questId === tracker.id && !q.completed && !q.endAt,
+      );
+      if (!active || getVillageEncounter(active.quest, user)) continue;
+      const { quest } = active;
+      const index = quest.content.objectives.findIndex((o) => o.id === goal.id);
+      const objective = quest.content.objectives[index];
+      if (
+        objective?.task !== "collect_item" ||
+        !objective.collectProp ||
+        objective.overworldPlacementId ||
+        !isQuestObjectiveAvailable(quest, tracker, index)
+      )
+        continue;
+      if (
+        isLocationObjective(user, {
+          ...objective,
+          sector: goal.sector ?? objective.sector,
+          longitude: goal.longitude ?? objective.longitude,
+          latitude: goal.latitude ?? objective.latitude,
+        })
+      )
+        return {
+          questId: tracker.id,
+          objectiveId: objective.id,
+          name: objective.item_name,
+          started: goal.timestamp,
+          deadline: goal.collectDeadline,
+        };
+    }
+  }
+};
+
 /**
  * Project active targets without changing the authored or public quest definitions.
  */
-export const getActiveObjectives = (user: NonNullable<UserWithRelations>) => {
+export const getActiveObjectives = (
+  user: Pick<NonNullable<UserWithRelations>, "userQuests" | "questData">,
+  scope?: "map",
+) => {
   const activeQuests = user.userQuests.map((uq) => uq.quest);
   // Objective ids repeat across quests, so each keeps the quest it belongs to.
   const activeObjectives: (AllObjectivesType & { questId: string })[] = [];
   activeQuests.forEach((quest) => {
     const tracker = user.questData?.find((q) => q.id === quest.id);
+    if (tracker?.fieldWork) return;
     quest?.content.objectives.forEach((objective, i) => {
       if (tracker && !isQuestObjectiveAvailable(quest, tracker, i)) {
         return;
       }
+      if (objective.task === "defeat_opponents" && objective.battleResultOnly) return;
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal && goal.done === false) {
+        if (scope === "map") {
+          const ready = objectiveLocationReady(objective, goal);
+          if (
+            !ready.sector ||
+            !ready.tile ||
+            (isQuestChallengeTask(objective.task) &&
+              "hideLocation" in objective &&
+              objective.hideLocation)
+          )
+            return;
+        }
         const resolved = { ...objective, questId: quest.id };
         resolved.sector = goal.sector ?? objective.sector;
         resolved.longitude = goal.longitude ?? objective.longitude;
@@ -307,6 +455,7 @@ export const isLocationObjective = (
   location: { latitude: number; longitude: number; sector: number },
   objective: AllObjectivesType,
 ) => {
+  if (objective.task === "defeat_opponents" && objective.battleResultOnly) return false;
   if ("sector" in objective) {
     if (
       location.sector === Number(objective.sector) &&
@@ -359,17 +508,14 @@ export const getArrivalQuestTriggers = (
   const dialogQuestIds: string[] = [];
   userData?.userQuests?.forEach((userquest) => {
     const tracker = userData.questData?.find((q) => q.id === userquest.questId);
+    if (tracker?.fieldWork) return;
     userquest.quest.content.objectives.forEach((objective, i) => {
-      const isOnLocation = isLocationObjective(
-        {
-          sector: data.sector,
-          longitude: data.longitude,
-          latitude: data.latitude,
-        },
-        objective,
-      );
+      const isOnLocation =
+        !hasDialogHandoff(objective) && isLocationObjective(data, objective);
       // A minigame challenge completes only from its run's claim, never on arrival.
-      const completesOnArrival = !isQuestChallengeTask(objective.task);
+      const completesOnArrival =
+        !isQuestChallengeTask(objective.task) &&
+        !getVillageEncounter(userquest.quest, userData);
       if (
         (!tracker || isQuestObjectiveAvailable(userquest.quest, tracker, i)) &&
         ((completesOnArrival &&
@@ -396,6 +542,7 @@ export const getArrivalQuestTriggers = (
       }
       if (
         objective.task === "dialog" &&
+        completesOnArrival &&
         !objective.overworldPlacementId &&
         isOnLocation &&
         !isTutorialActive(userData)
@@ -411,7 +558,7 @@ export const getArrivalQuestTriggers = (
 export const expandAiCopies = (entries: { ids: string[]; number: number }[]) =>
   entries.flatMap((entry) => Array(entry.number).fill(entry.ids).flat() as string[]);
 
-/** Tracker increments a finished craft earns, whether it ran directly or from the queue. */
+/** Count output units for a craft and the actual XP earned from its batches. */
 export const getCraftTrackerTasks = (
   expGain: number,
   quantity: number,
@@ -476,8 +623,27 @@ export const applyQuestResets = <T extends QuestTrackerType[] | null | undefined
       objectiveIdsToRemove.push(goal.selectedNextObjectiveId);
       goal = quest.goals.find((g) => g.id === goal?.selectedNextObjectiveId);
     }
-    quest.goals = quest.goals.filter((g) => !objectiveIdsToRemove.includes(g.id));
-    if (target?.recentlyDied && awaitsRetry(quest.id)) {
+    quest.goals = quest.goals.flatMap((g) => {
+      if (!objectiveIdsToRemove.includes(g.id)) return g;
+      // Retrying keeps the resolved post and any reward already claimed during
+      // this attempt. Only the visit, route choice and timer start over.
+      if (!resetQuest.postObjectiveIds?.includes(g.id)) return [];
+      const { id, sector, longitude, latitude, locationChecked, collected } = g;
+      return ObjectiveTracker.parse({
+        id,
+        sector,
+        longitude,
+        latitude,
+        locationChecked,
+        checkedPost: g.checkedPost,
+        collected,
+      });
+    });
+    // A village post already holds its own retry. Only automatic battles need
+    // a separate Retry action to stop them starting as soon as the player wakes.
+    if (resetQuest.postObjectiveIds?.includes(resetQuest.info)) {
+      quest.hasRetriedEncounter = true;
+    } else if (target?.recentlyDied && awaitsRetry(quest.id)) {
       quest.goals.push(ObjectiveTracker.parse({ id: target.id, recentlyDied: true }));
     }
   }
@@ -618,6 +784,9 @@ export const getNewTrackers = (
         id: quest.id,
         startAt: placeholder && placeholderStartAt(placeholder),
       });
+    // Only the explicit field action can collect or pay for a marked attempt.
+    // Profile and other quest checks must not start or mature its collection.
+    if (questTracker.fieldWork) return questTracker;
     if (questTracker.party && questTracker.failed) {
       // Carry the reached fail objective so party members with open attempts receive its authored failure rewards.
       const failObjective = quest.content.objectives.find(
@@ -647,9 +816,24 @@ export const getNewTrackers = (
     // Evaluate each objective once, with predecessors first so their newly unlocked
     // consequences are included in this update regardless of content storage order.
     const objectives = quest.content.objectives;
+    // The combatant's coordinates are on the battlefield. Keep the original
+    // overworld mark even when this win unlocks another copy of the same AI.
+    const source = combatContext?.questBattleSource;
+    const battleMark =
+      quest.questType === "event" &&
+      quest.consecutiveObjectives &&
+      !quest.teamEnabled &&
+      !quest.content.encounter &&
+      tasks.some((task) => task.task === "defeat_opponents" && task.text) &&
+      isFixedBattleRoute(objectives)
+        ? source?.questId === quest.id
+          ? objectives.find((o) => o.id === source.objectiveId)
+          : getActiveObjective(quest, questTracker)
+        : undefined;
     const evaluationOrder = quest.consecutiveObjectives
       ? orderObjectivesByPrerequisites(objectives)
       : objectives;
+    let readerReply: string | undefined;
     questTracker.goals = evaluationOrder.map((objective) => {
       const i = objectives.indexOf(objective);
       // Get the current goal, or create it
@@ -750,6 +934,11 @@ export const getNewTrackers = (
 
       // Convenience
       const task = objective.task;
+      const live =
+        isVillageStop(objective) &&
+        getVillageEncounter(quest, user)?.steps.some(
+          (s) => s.objectiveId === objective.id,
+        );
       // Kill objectives whose counting is gated by battle context per quest type
       const isWarContextKillTask = task === "pvp_kills" || task === "defeat_opponents";
 
@@ -821,9 +1010,31 @@ export const getNewTrackers = (
       };
 
       const matchesBattleSource =
-        combatContext?.questBattleSource?.questId === quest.id &&
-        combatContext.questBattleSource.objectiveId === objective.id;
+        source?.questId === quest.id && source.objectiveId === objective.id;
       const settlingProtection = task === "protect_ally" && matchesBattleSource;
+      // A retreat can leave the player standing on the same fight. Passive
+      // location checks must not force another battle before they can leave.
+      const fixedFight =
+        task === "defeat_opponents" &&
+        (quest.questType === "event" || quest.questType === "story") &&
+        quest.consecutiveObjectives &&
+        !quest.teamEnabled &&
+        !questTracker.party &&
+        !quest.content.encounter &&
+        !objective.failObjectiveId &&
+        !objective.overworldPlacementId &&
+        !objective.battleResultOnly &&
+        objective.sectorType === "specific" &&
+        objective.locationType === "specific" &&
+        (objective.completionOutcome ?? "Win") === "Win";
+      if (fixedFight && status.recentlyDied && !combatContext) {
+        if (!isLocationObjective(user, objective)) {
+          status.recentlyDied = false;
+          consequences.push({ type: "update_user", ids: [quest.id] });
+        } else if (retry?.questId === quest.id && retry.objectiveId === objective.id) {
+          putInCombat();
+        }
+      }
 
       // Instant objectives
       if (task === "win_quest") {
@@ -833,6 +1044,12 @@ export const getNewTrackers = (
           type: "reset_quest",
           ids: [quest.id],
           info: objective.resetObjectiveId,
+          ...(readerReply === objective.id && objective.resetObjectiveId
+            ? { retryHint: objective.description }
+            : {}),
+          postObjectiveIds: getVillageEncounter(quest, user)?.steps.map(
+            (s) => s.objectiveId,
+          ),
         });
       } else if (task === "fail_quest") {
         if (questTracker.party) questTracker.failed = true;
@@ -850,23 +1067,26 @@ export const getNewTrackers = (
             status.partyEffectsApplied = true;
           consequences.push({ type: "start_quest", ids: objective.newQuestIds });
         }
-      } else if (task === "start_battle" || task === "protect_ally") {
+      } else if (!live && (task === "start_battle" || task === "protect_ally")) {
+        const manual = isPostedLesson(quest) && status.sector !== undefined;
         // Only one fight can start. Keep unrelated automatic battles out of a retry.
         if (retry) {
           if (
             retry.questId === quest.id &&
             retry.objectiveId === objective.id &&
-            status.recentlyDied
+            (status.recentlyDied || manual)
           ) {
             status.recentlyDied = false;
             putInCombat();
           }
-        } else if (!status.recentlyDied && !settlingProtection) {
+        } else if (!manual && !status.recentlyDied && !settlingProtection) {
           putInCombat();
         }
       }
 
-      // Specific updates requested by the caller
+      // Combat sends one result per opponent. A village post resolves the whole
+      // fight once, including a defeat that leaves the same stop open for retry.
+      let postBattleReported = false;
       tasks
         .filter((taskUpdate) => taskUpdate.task === task || taskUpdate.task === "any")
         .forEach((taskUpdate) => {
@@ -960,16 +1180,40 @@ export const getNewTrackers = (
               status.value += dealt;
             }
           }
-          // Dialog objective
+          // A passive check or another assignment can share both the tile and the objective ID.
+          const isPostAction =
+            taskUpdate.task === task &&
+            taskUpdate.contentId === objective.id &&
+            taskUpdate.text === quest.id;
+          // A reply belongs to one active post. A logbook event (even for another
+          // quest with the same branch IDs) cannot answer on the player's behalf.
+          if (live && task === "dialog") {
+            const next = taskUpdate.dialogNextObjectiveId;
+            if (
+              isPostAction &&
+              next &&
+              isLocationObjective(user, objective) &&
+              objective.nextObjectiveId.some((reply) => reply.nextObjectiveId === next)
+            ) {
+              status.done = true;
+              status.selectedNextObjectiveId = next;
+            }
+            return;
+          }
           if (
             task === "dialog" &&
+            // Branch IDs and terminal sentinels can repeat across active quests.
+            taskUpdate.task === "dialog" &&
+            taskUpdate.text === quest.id &&
             taskUpdate.contentId &&
+            !taskUpdate.dialogNextObjectiveId &&
             // A placement-bound dialog can only advance through the authoritative NPC
             // interaction path. This blocks direct Logbook/API completion from anywhere.
             (!questTracker.party || user.questParty?.leaderId === user.userId) &&
             (!objective.overworldPlacementId ||
               isObjectiveLocationSatisfied(user, objective, atPlacementIds))
           ) {
+            if (pupHandoverBlockMessage(quest, questTracker, user.sector)) return;
             // A terminal branch carries no follow-up objective, so the client sends an
             // objective-scoped sentinel (prefix + this objective's id) instead of a next id.
             // Complete this objective without routing onward — but only if it genuinely owns
@@ -989,6 +1233,15 @@ export const getNewTrackers = (
               if (objectiveHasNext) {
                 status.done = true;
                 status.selectedNextObjectiveId = taskUpdate.contentId;
+                if (
+                  quest.questType === "event" &&
+                  quest.consecutiveObjectives &&
+                  !quest.teamEnabled &&
+                  !questTracker.party &&
+                  quest.content.postDialogue?.meeting?.reader &&
+                  isReaderChoice(objective)
+                )
+                  readerReply = taskUpdate.contentId;
               }
             }
           } else if (
@@ -1012,13 +1265,25 @@ export const getNewTrackers = (
             status.done = true;
           }
 
-          // If objective has a location (sector & longitude/latitude), set to completed.
-          // A placement-bound objective is also satisfied when the player is interacting
-          // with that placement (atPlacementIds), since the placement is authoritative
-          // over the objective's stored coordinates.
-          if (isObjectiveLocationSatisfied(user, objective, atPlacementIds)) {
+          if (live && (task === "defeat_opponents" || task === "start_battle")) {
+            // Only a confirmed interaction launches combat. Its result uses the
+            // battle source, since combat coordinates belong to the arena.
+            if (!matchesBattleSource) {
+              if (
+                !combatContext &&
+                isPostAction &&
+                isLocationObjective(user, objective)
+              )
+                putInCombat();
+              return;
+            }
+          } else if (isObjectiveLocationSatisfied(user, objective, atPlacementIds)) {
+            if (live && !isPostAction) return;
             if (task === "move_to_location") {
-              notifications.push(`You arrived at destination for ${quest.name}.`);
+              if (live) {
+                consequences.push({ type: "update_user", ids: [quest.id] });
+              } else
+                notifications.push(`You arrived at destination for ${quest.name}.`);
               status.done = true;
             } else if (
               status.partyEffectsApplied &&
@@ -1035,7 +1300,9 @@ export const getNewTrackers = (
               objective.collectItemIds
             ) {
               let doCollect = true;
+              // interactAtPost already checked the elapsed time. Only ordinary tiles start a timer here.
               if (
+                !live &&
                 "collect_time_minutes" in objective &&
                 objective.collect_time_minutes
               ) {
@@ -1105,9 +1372,12 @@ export const getNewTrackers = (
               "deliverItemIds" in objective &&
               objective.deliverItemIds
             ) {
-              // Verify user carries these items
+              // A profile pass can precede the arrival check without an inventory
+              // snapshot. Only the pass with an inventory can report missing items.
+              const inventory = user.useritems;
+              if (!inventory) return;
               const check = objective.deliverItemIds.every((id) =>
-                user.useritems?.some((ui) => ui.itemId === id && isCarriedUserItem(ui)),
+                inventory.some((ui) => ui.itemId === id && isCarriedUserItem(ui)),
               );
               if (!check) {
                 notifications.push(
@@ -1126,12 +1396,19 @@ export const getNewTrackers = (
                 status.partyEffectsApplied = true;
               status.done = true;
             } else if (task === "defeat_opponents" && opponentIds.length > 0) {
-              if (!opponentIds.includes(taskUpdate.contentId || "1337")) {
+              if (
+                !(fixedFight && status.recentlyDied) &&
+                !opponentIds.includes(taskUpdate.contentId || "1337")
+              ) {
                 putInCombat();
               }
             }
+          } else if (status.timestamp && live) {
+            status.timestamp = undefined;
+            status.collectDeadline = undefined;
+            // A silent departure still has to invalidate the start on the saved attempt.
+            consequences.push({ type: "update_user", ids: [quest.id] });
           }
-
           // If user has a pending collect timer but left the location, reset the timer
           else if (
             task === "collect_item" &&
@@ -1175,14 +1452,27 @@ export const getNewTrackers = (
             const requiresBattleSource =
               quest.content.entryItems?.length ||
               quest.content.isolated ||
+              // Consecutive event waves can share both the enemy and the tile.
+              // Each has its own outcome, even when one fight reports several kills.
+              (source?.questId === quest.id &&
+                quest.questType === "event" &&
+                quest.consecutiveObjectives &&
+                !quest.teamEnabled &&
+                task === "defeat_opponents" &&
+                !objective.battleResultOnly &&
+                objective.failObjectiveId) ||
               (quest.questType === "battlepyramid" && quest.questVersion);
             if (
+              postBattleReported ||
               !killCounts ||
               (task === "start_battle" && objective.combatLesson) ||
               (requiresBattleSource && !matchesBattleSource) ||
+              (battleMark?.task === "defeat_opponents" &&
+                !isLocationObjective(battleMark, objective)) ||
               !opponentIds.includes(taskUpdate.contentId || "1337")
             )
               return;
+            if (quest.content.encounter) postBattleReported = true;
           } else return;
 
           const completionOutcome = objective.completionOutcome || "Win";
@@ -1215,6 +1505,34 @@ export const getNewTrackers = (
               notifications.push(objective.fleeDescription);
             if (completionOutcome === "Flee") status.done = true;
           }
+          if (fixedFight && matchesBattleSource) {
+            status.recentlyDied =
+              !status.done &&
+              (outcome === "Draw" || outcome === "Fled" || outcome === "Lost");
+          }
+          // A draw or retreat leaves a win-only battle open. Wait for Retry Battle
+          // so a profile refresh cannot immediately force the player back into it.
+          if (
+            task === "start_battle" &&
+            !status.done &&
+            !objective.failObjectiveId &&
+            completionOutcome === "Win" &&
+            (outcome === "Draw" || outcome === "Fled")
+          ) {
+            status.recentlyDied = true;
+          }
+          // A fight without a reset node can be the first stop. Returning from
+          // hospital should offer the same fight, without repeating the briefing.
+          if (
+            !status.done &&
+            !objective.failObjectiveId &&
+            quest.content.encounter &&
+            task === "defeat_opponents" &&
+            !questTracker.hasRetriedEncounter
+          ) {
+            questTracker.hasRetriedEncounter = true;
+            consequences.push({ type: "update_user", ids: [quest.id] });
+          }
           if (!status.done && objective.failObjectiveId) {
             status.selectedNextObjectiveId = objective.failObjectiveId;
             status.done = true;
@@ -1224,9 +1542,14 @@ export const getNewTrackers = (
         });
       if ("value" in objective && status.value >= objective.value) {
         status.done = true;
-        // Latch an earned completion before its source content can be retired.
+        // Latch an earned completion before the source content or village role changes.
         // Goals already done return above, so passive reads request this write once.
-        if (isInArray(task, CompletionTasks))
+        if (
+          task === "days_as_kage" ||
+          isInArray(task, CompletionTasks) ||
+          (canCountOutlawCrimes(objective, user.isOutlaw) &&
+            user.missionsD < objective.value)
+        )
           consequences.push({ type: "update_user", ids: ["activity_completion"] });
       }
 
@@ -1245,17 +1568,16 @@ export const getNewTrackers = (
     return questTracker;
   });
 
-  // Hidden Pyramids pause without losing their checkpoint; never evaluate their objectives.
+  // Keep paused checkpoints and field receipts without evaluating their objectives.
   trackers.push(
     ...questData.filter((tracker) =>
       user.userQuests.some(
         (entry) =>
           entry.questId === tracker.id &&
-          entry.questType === "battlepyramid" &&
-          entry.quest?.hidden &&
-          !entry.completed &&
-          !entry.endAt &&
-          !hasQuestContentChanged(entry),
+          shouldKeepPausedAttempt(entry, tracker) &&
+          entry.quest &&
+          !hasQuestContentChanged(entry) &&
+          !activeQuests.some((quest) => quest.id === tracker.id),
       ),
     ),
   );
@@ -1276,7 +1598,7 @@ export const getNewTrackers = (
  */
 const instantiateGoalLocation = (
   user: TrackerUser,
-  quest: Pick<Quest, "content" | "publicLocations">,
+  quest: Pick<Quest, "content" | "publicLocations" | "requiredVillage" | "questType">,
   questTracker: QuestTrackerType,
   objective: AllObjectivesType,
   status: ObjectiveTrackerType,
@@ -1309,6 +1631,80 @@ const instantiateGoalLocation = (
     consequences.push({ type: "update_user", ids: ["location_update"] });
   }
 
+  // A new route can relocate accepted stops. Faction members can live outside the
+  // commissioning village, so a fixed post follows the published sector even for them.
+  const scene = quest.content.encounter;
+  const post = scene?.steps.some((s) => s.objectiveId === objective.id);
+  // A result earned elsewhere must not inherit a destination from a saved attempt.
+  if (
+    (scene && !post && isFarmLesson(quest)) ||
+    (objective.task === "defeat_opponents" && objective.battleResultOnly)
+  ) {
+    if (
+      status.sector !== undefined ||
+      status.longitude !== undefined ||
+      status.latitude !== undefined ||
+      status.locationChecked ||
+      status.checkedPost
+    )
+      consequences.push({ type: "update_user", ids: ["location_update"] });
+    delete status.sector;
+    delete status.longitude;
+    delete status.latitude;
+    delete status.locationChecked;
+    delete status.checkedPost;
+    for (const key of ["sector", "longitude", "latitude"] as const)
+      delete objective[key];
+    return;
+  }
+  if (post && isVillageStop(objective) && getVillageEncounter(quest, user)) {
+    // A reply belongs to the home village even if a field battle opens the route.
+    const first = quest.content.objectives[0];
+    const stop =
+      objective.task === "dialog"
+        ? quest.content.objectives.find(
+            (o) => "sectorType" in o && o.sectorType !== "from_list",
+          )
+        : objective;
+    if (stop && "sectorType" in stop && stop.sectorType === "from_list") {
+      // Preserve the saved roll across travel and retries. Re-roll only if an
+      // editor retired this sector, then let the ordinary list resolver run.
+      if (
+        status.sector !== undefined &&
+        !stop.sectorList.includes(String(status.sector))
+      ) {
+        delete status.sector;
+        delete status.locationChecked;
+      }
+    } else {
+      // Tracker updates can omit the village while the player is away from home.
+      const sector =
+        stop && "sectorType" in stop && stop.sectorType === "specific"
+          ? stop.sector
+          : (user.village?.sector ??
+            status.sector ??
+            questTracker.goals.find((goal) => goal.id === first?.id)?.sector ??
+            user.sector);
+      // A lesson and a reply borrow their position from a resident. They have no authored tile.
+      if (objective.task === "dialog" || objective.task === "start_battle")
+        objective.sector = sector;
+      if (
+        sector !== undefined &&
+        (status.sector !== sector ||
+          status.longitude === undefined ||
+          status.latitude === undefined)
+      ) {
+        status.sector = sector;
+        status.longitude = objective.longitude ?? stop?.longitude;
+        status.latitude = objective.latitude ?? stop?.latitude;
+        delete status.locationChecked;
+        delete status.timestamp;
+        delete status.collectDeadline;
+        consequences.push({ type: "update_user", ids: ["location_update"] });
+      }
+    }
+  }
+
   if ("sectorType" in objective && status.sector === undefined) {
     if (objective.sectorType === "specific") {
       status.sector = objective.sector;
@@ -1321,7 +1717,7 @@ const instantiateGoalLocation = (
         status.sector = Number(getRandomElement(objective.sectorList));
       }
     } else if (objective.sectorType === "user_village") {
-      status.sector = user?.village?.sector || user.sector;
+      status.sector = user.village?.sector ?? user.sector;
     } else if (objective.sectorType === "current_sector") {
       status.sector = user.sector;
     } else if (objective.sectorType === "enemy_village") {
@@ -1362,6 +1758,29 @@ const instantiateGoalLocation = (
     }
   }
 
+  // Shirohana's Clan Hall covers this return tile even though its ground is
+  // walkable. Keep the saved sector, including after a change of village.
+  if (
+    questTracker.id === SILENT_BLOOM_QUEST_ID &&
+    objective.id === "yIwbX" &&
+    objective.task === "move_to_location" &&
+    objective.sectorType === "user_village" &&
+    objective.locationType === "specific" &&
+    objective.longitude === 4 &&
+    objective.latitude === 16 &&
+    !status.done &&
+    !status.collected &&
+    status.sector === 1538 &&
+    status.longitude === 3 &&
+    status.latitude === 14 &&
+    readerArrivals(quest.content.postDialogue?.field).includes(objective.id)
+  ) {
+    status.longitude = objective.longitude;
+    status.latitude = objective.latitude;
+    delete status.locationChecked;
+    consequences.push({ type: "update_user", ids: ["location_update"] });
+  }
+
   // Public landmarks share one canonical entrance across all accepted attempts.
   if (
     quest.publicLocations &&
@@ -1390,8 +1809,9 @@ const instantiateGoalLocation = (
       status.longitude = objective.longitude;
       status.latitude = objective.latitude;
     } else if (objective.locationType === "random") {
-      status.longitude = Math.ceil(Math.random() * (SECTOR_WIDTH - 1));
-      status.latitude = Math.ceil(Math.random() * (SECTOR_HEIGHT - 1));
+      // Roll once when assigning a goal. Random destinations exclude row and column zero.
+      status.longitude = 1 + secureRandomInt(SECTOR_WIDTH - 1);
+      status.latitude = 1 + secureRandomInt(SECTOR_HEIGHT - 1);
     }
     if (status.longitude !== undefined && status.latitude !== undefined) {
       consequences.push({ type: "update_user", ids: ["location_update"] });
@@ -1458,7 +1878,15 @@ const instantiateGoalLocation = (
     if (status.longitude !== undefined) objective.longitude = status.longitude;
     if (status.latitude !== undefined) objective.latitude = status.latitude;
     if (status.sector !== undefined) objective.sector = status.sector;
-    if ("locationType" in objective) {
+    // Keep the authored kind of home deliveries. The coordinates live on the
+    // tracker, but building checks and optional briefings still need to tell a
+    // rolled destination from a fixed stop after hydration.
+    if (
+      "locationType" in objective &&
+      !(
+        objective.task === "move_to_location" && objective.sectorType === "user_village"
+      )
+    ) {
       objective.locationType = "specific";
     }
   }
@@ -1569,6 +1997,8 @@ const evaluatePassiveGoalValue = (
     const rank = task.split("_")[0]?.toUpperCase() as LetterRank;
     const field = getQuestCounterFieldName(type, rank);
     if (field) status.value = user[field];
+    if (canCountOutlawCrimes(objective, user.isOutlaw))
+      status.value = Math.max(user.missionsD, user.crimesD);
   } else if (task === "errands_total") {
     const field = getQuestCounterFieldName("errand", "D");
     if (field) status.value = user[field];
@@ -1587,17 +2017,6 @@ const evaluatePassiveGoalValue = (
   }
 };
 
-/** Equipment slots that hold armor or a weapon, as opposed to tools and keystones. */
-const GEAR_SLOTS: readonly string[] = [
-  "HEAD",
-  "CHEST",
-  "LEGS",
-  "FEET",
-  "HAND_1",
-  "HAND_2",
-  "WAIST",
-];
-
 /**
  * Progress of a story-onboarding goal read from the player's own state, or undefined
  * when the loaded user does not carry that state.
@@ -1613,11 +2032,7 @@ const onboardingStateValue = (user: TrackerUser, task: OnboardingStateTask) => {
     case "join_clan":
       return user.clanId ? 1 : 0;
     case "equip_item":
-      return user.items?.some((entry) => GEAR_SLOTS.includes(entry.equipped))
-        ? 1
-        : user.items
-          ? 0
-          : undefined;
+      return hasObjectiveGear(user.items) ? 1 : user.items ? 0 : undefined;
     case "job_contract_completed": {
       // Gathering jobs (and legacy hunting) work through contract quests; hunters finish
       // habitat contracts, which leave no quest history; a crafter's job is crafting
@@ -1719,21 +2134,37 @@ const getLocatedGoalsToCheck = (
   trackers: QuestTrackerType[],
   recheckCurrentSector = false,
 ) => {
-  const located: { goal: ObjectiveTrackerType; objective: AllObjectivesType }[] = [];
+  const located: {
+    goal: ObjectiveTrackerType;
+    objective: AllObjectivesType;
+    anchor?: string;
+    tutorialAnchor?: string;
+  }[] = [];
+  const guided = !user.isOutlaw && isTutorialActive(user);
   for (const quest of getUserQuests(user)) {
     const tracker = trackers.find((t) => t.id === quest.id);
     if (!tracker) continue;
+    const scene = getVillageEncounter(quest, user);
+    // Resets run after the map check. A completed dialogue may still need its
+    // post coordinates for the trip back to the retry destination.
+    const active = scene && getActiveObjective(quest, tracker);
+    const retryId =
+      active?.task === "reset_quest" ? active.resetObjectiveId : undefined;
     for (const goal of tracker.goals) {
-      if (
-        goal.done ||
-        (goal.locationChecked && !(recheckCurrentSector && goal.sector === user.sector))
-      ) {
+      if (goal.done && scene?.handIn.objectiveId !== goal.id && retryId !== goal.id)
         continue;
-      }
+      // A checked random tile cannot stand in for a newly assigned post, even
+      // when both are in the same sector. Resolve it before offering a trip.
+      const anchor = scene?.steps.find((s) => s.objectiveId === goal.id)?.anchor;
+      if (
+        goal.locationChecked &&
+        goal.checkedPost === anchor &&
+        !(recheckCurrentSector && goal.sector === user.sector)
+      )
+        continue;
       if (
         goal.sector === undefined ||
-        goal.longitude === undefined ||
-        goal.latitude === undefined
+        (!anchor && (goal.longitude === undefined || goal.latitude === undefined))
       ) {
         continue;
       }
@@ -1746,7 +2177,14 @@ const getLocatedGoalsToCheck = (
       ) {
         continue;
       }
-      located.push({ goal, objective });
+      // Guided travel uses the local village's coordinates when available, but still
+      // completes on arrival. Only live interactions can require a checked post.
+      const tutorialAnchor =
+        guided && "sectorType" in objective && objective.sectorType === "user_village"
+          ? quest.content.encounter?.steps.find((s) => s.objectiveId === goal.id)
+              ?.anchor
+          : undefined;
+      located.push({ goal, objective, anchor, tutorialAnchor });
     }
   }
   return located;
@@ -1781,25 +2219,64 @@ export const snapQuestTargetsToReachable = (
     number,
     Pick<NormalizedSectorMap, "width" | "height" | "tiles" | "anchors">
   >,
+  canStandAtHome?: (position: SectorCoordinate) => boolean,
 ) => {
   let changed = false;
-  for (const { goal, objective } of getLocatedGoalsToCheck(user, trackers, true)) {
+  for (const { goal, objective, anchor, tutorialAnchor } of getLocatedGoalsToCheck(
+    user,
+    trackers,
+    true,
+  )) {
     // Without a published map (or any walkable tile) the goal stays unchecked so it is
     // re-evaluated once the sector has a usable map.
     const map = maps.get(goal.sector as number);
-    const reachable = map
-      ? findNearestReachableCoordinate(map, {
-          x: goal.longitude as number,
-          y: goal.latitude as number,
-        })
-      : null;
+    const key = anchor ?? tutorialAnchor;
+    const post = key && map?.anchors.find((a) => a.key === key);
+    // A cached map can predate publication of the route. Retry a missing post
+    // on the next refresh instead of certifying the fallback tile as its location.
+    if (anchor && !post) {
+      // A checked post from a different map revision cannot authorize a field battle.
+      if (map && goal.checkedPost === anchor) {
+        delete goal.checkedPost;
+        delete goal.locationChecked;
+        changed = true;
+      }
+      continue;
+    }
+    const reachable =
+      post ||
+      (map
+        ? findNearestReachableCoordinate(
+            map,
+            {
+              x: goal.longitude as number,
+              y: goal.latitude as number,
+            },
+            (objective.task === "defeat_opponents" ||
+              (objective.task === "move_to_location" &&
+                objective.locationType === "random" &&
+                !key &&
+                !isTutorialActive(user))) &&
+              objective.sectorType === "user_village" &&
+              goal.sector === user.village?.sector &&
+              !goal.done &&
+              !goal.collected
+              ? canStandAtHome
+              : undefined,
+          )
+        : null);
     if (!reachable) continue;
     if (
       goal.locationChecked &&
+      goal.checkedPost === anchor &&
       goal.longitude === reachable.x &&
       goal.latitude === reachable.y
     ) {
       continue;
+    }
+    if (post && (goal.longitude !== reachable.x || goal.latitude !== reachable.y)) {
+      goal.timestamp = undefined;
+      goal.collectDeadline = undefined;
     }
     goal.longitude = reachable.x;
     goal.latitude = reachable.y;
@@ -1808,6 +2285,7 @@ export const snapQuestTargetsToReachable = (
       objective.latitude = reachable.y;
     }
     goal.locationChecked = true;
+    goal.checkedPost = anchor;
     changed = true;
   }
   return changed;
@@ -1885,6 +2363,10 @@ export type QuestConsequence = {
     | "update_user";
   ids: string[];
   info?: string;
+  /** Authored feedback only when the current player just chose a reply that triggered this reset. */
+  retryHint?: string;
+  /** Village stops whose resolved positions survive a reset within this attempt. */
+  postObjectiveIds?: string[];
   scaleStats?: boolean;
   scaleGains?: number;
   combatLesson?: CombatLesson;
@@ -1936,6 +2418,8 @@ export type ObjectiveTrackerTaskInput = (
   value?: number;
   text?: string;
   contentId?: string;
+  /** The target of a live reply. The event itself identifies its source quest and post. */
+  dialogNextObjectiveId?: string;
   statClassification?: StatType | null;
   /** Distinct jutsu disciplines captured when training starts or an action is performed. */
   masteryTypes?: MasteryType[];

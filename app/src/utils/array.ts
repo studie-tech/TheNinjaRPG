@@ -74,8 +74,14 @@ export const isInArray = <T, A extends T>(
  * Collapses repeated names into one entry with a count, keeping first-seen order,
  * e.g. ["Sickle", "Sickle", "Bow"] -> ["Sickle ×2", "Bow"].
  */
-export const countNames = (names: readonly string[]): string[] => {
+export const countNames = (
+  names: readonly (string | { name: string; quantity: number })[],
+): string[] => {
   const counts = new Map<string, number>();
-  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const entry of names) {
+    const name = typeof entry === "string" ? entry : entry.name;
+    const quantity = typeof entry === "string" ? 1 : entry.quantity;
+    if (quantity > 0) counts.set(name, (counts.get(name) ?? 0) + quantity);
+  }
   return [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name));
 };

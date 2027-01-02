@@ -39,7 +39,10 @@ const countdownBattle = (elapsedMs = 1000) =>
     version: 1,
   });
 
-const renderTimer = (battle: ReturnType<typeof makeCompleteBattle>) => {
+const renderTimer = (
+  battle: ReturnType<typeof makeCompleteBattle>,
+  isFinished = false,
+) => {
   let commits = 0;
   const onRender: ProfilerOnRenderCallback = () => {
     commits += 1;
@@ -50,6 +53,7 @@ const renderTimer = (battle: ReturnType<typeof makeCompleteBattle>) => {
         user={{ userId: "p1", actionPoints: 100 }}
         battle={battle}
         isPending={false}
+        isFinished={isFinished}
       />
     </Profiler>,
   );
@@ -230,6 +234,12 @@ describe("ActionTimer turn label", () => {
     ];
     const { getByText } = renderTimer(battle);
     expect(getByText(`Your AI: ${label}`)).toBeTruthy();
+  });
+
+  it("stops counting the opponent's turn when the result is shown", () => {
+    const { getByText } = renderTimer(teamBattle("enemy"), true);
+    act(() => vi.advanceTimersByTime(1100));
+    expect(getByText("Finished!")).toBeTruthy();
   });
 
   it("names a teammate's turn as the ally's", () => {

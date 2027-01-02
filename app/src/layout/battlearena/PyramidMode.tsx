@@ -1,42 +1,48 @@
 "use client";
 
-import { ChevronDown, CircleAlert, Gamepad2, Lock, X } from "lucide-react";
+import { ChevronDown, CircleAlert, Gamepad2, Lock, MapPin, X } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
+import { QUEST_LIMIT_UNLIMITED } from "@/drizzle/constants";
+import { useBattlePyramid } from "@/hooks/useBattlePyramid";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { LogbookEntry } from "@/layout/Logbook";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { orderTowers, type TowerState, towerState } from "@/libs/battleArena";
-import { getRewardArray } from "@/libs/objectives";
-import { questTypeConcurrentBlockMessage } from "@/libs/quest/missionHall";
-import { formatQuestEntryCost, getPyramidRunTracker } from "@/libs/questRun";
+import { getPyramidClimb, getRewardOptions } from "@/libs/objectives";
+import { hasPendingQuestTimer } from "@/libs/quest";
+import { getQuestMaxLevel } from "@/libs/quest/availability";
+import {
+  formatQuestEntryCost,
+  getPyramidRunTracker,
+  isQuestAttemptPaused,
+} from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
-import { showMutationToast } from "@/libs/toast";
-import { useRequiredUserData } from "@/utils/UserContext";
+import { getContentRole } from "@/utils/permissions";
+import { stripHtmlPreview, truncateString } from "@/utils/string";
+import { getTravelHref } from "@/validators/travel";
 
 /**
  * Battle Pyramid: towers you can climb, what entering costs, the tower you are climbing, and
  * towers you are still working towards.
  */
 export function PyramidMode() {
-  const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
-  const { prepareQuestStartUpdate, updateQuestStart } = useQuestStartCacheUpdate();
-  const [startError, setStartError] = useState<{
-    questId: string;
-    message: string;
-  } | null>(null);
+  const {
+    userData,
+    towers,
+    activeQuest,
+    activeTower,
+    startQuest,
+    isPending,
+    startError,
+    setStartError,
+  } = useBattlePyramid();
   const [isUpcomingOpen, setIsUpcomingOpen] = useState(false);
-
-  const { data: towers } = api.quests.specificQuests.useQuery(
-    { level: userData?.level ?? 0, questType: "battlepyramid" },
-    // Owned counts gate the button, and inventory changes elsewhere leave this list cached.
-    { enabled: !!userData, refetchOnMount: "always" },
-  );
   const { data: upcoming } = api.quests.upcomingQuests.useQuery(
     { questType: "battlepyramid" },
     {
@@ -51,50 +57,19 @@ export function PyramidMode() {
     enabled: towers?.some((tower) => tower.entryRequirements.length > 0) ?? false,
   });
 
-  const { mutate: startQuest, isPending } = api.quests.startQuest.useMutation({
-    onMutate: () => {
-      setStartError(null);
-      return {
-        userRevision: prepareUserUpdate(),
-        quests: prepareQuestStartUpdate(),
-      };
-    },
-    onSuccess: async (data, variables, snapshot) => {
-      // Failures show above the towers, so only successes get a toast.
-      showMutationToast(data.success ? data : { ...data, message: "" }, {
-        hideSuccess: true,
-      });
-      if (!data.success) {
-        const tower = towers?.find((q) => q.id === variables.questId);
-        setStartError({
-          questId: variables.questId,
-          message:
-            tower &&
-            userData &&
-            data.message === questTypeConcurrentBlockMessage(tower, userData)
-              ? "You can only climb one tower at a time. Finish or abandon your current climb first."
-              : data.message,
-        });
-      }
-      const profileApplied = await updateUser(data, {
-        revision: snapshot?.userRevision,
-      });
-      await updateQuestStart(data, snapshot.quests, profileApplied);
-    },
-  });
-
   if (!userData) return <Loader explanation="Loading userdata" />;
   if (!towers) return <Loader explanation="Loading towers" />;
 
-  const activeQuest = userData.userQuests?.find(
-    (uq) => !uq.endAt && uq.quest?.questType === "battlepyramid",
-  );
-  const activeTower = activeQuest
-    ? { id: activeQuest.quest.id, name: activeQuest.quest.name }
-    : null;
   const activeTracker = activeQuest
     ? getPyramidRunTracker(activeQuest, userData.questData)
     : undefined;
+  const activeClimb =
+    activeQuest && !isQuestAttemptPaused(activeQuest, getContentRole(userData))
+      ? getPyramidClimb(activeQuest.quest, activeTracker)
+      : undefined;
+  const hasCompanion =
+    !!userData.activePetId && userData.petTask?.petId !== userData.activePetId;
+  const canTravel = !activeQuest?.isolated && !hasPendingQuestTimer(userData.questData);
   const ordered = orderTowers(towers, activeTower);
   const itemName = (itemId: string, fallback: string) =>
     itemNames?.find((item) => item.id === itemId)?.name ?? fallback;
@@ -142,12 +117,19 @@ export function PyramidMode() {
                 name={activeQuest.quest.name}
                 state={{ kind: "climbing" }}
               />
+              {activeClimb && (
+                <ClimbRules
+                  climb={activeClimb}
+                  hasCompanion={hasCompanion}
+                  isolated={!!activeQuest.isolated}
+                />
+              )}
               {activeTracker && (
                 <LogbookEntry
                   userQuest={activeQuest}
                   tracker={activeTracker}
                   hideTitle
-                  showScene
+                  showNarrative
                 />
               )}
             </article>
@@ -155,7 +137,8 @@ export function PyramidMode() {
         )}
         {ordered.map((tower) => {
           const state = towerState(tower, activeTower);
-          const rewards = getRewardArray(tower.content.reward);
+          const climb = state.kind === "climbing" ? activeClimb : tower.climb;
+          const rewards = getRewardOptions(tower.content.reward, tower.pyramidPicks);
           const requirements = tower.entryRequirements.map((required) => ({
             ...required,
             name: itemName(required.itemId, required.name),
@@ -213,15 +196,33 @@ export function PyramidMode() {
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <TowerHeading name={tower.name} state={state} />
-                  {tower.description && (
-                    <p className="line-clamp-2 text-sm">{tower.description}</p>
-                  )}
+                  <TowerDescription description={tower.description} />
                   <p className="text-muted-foreground text-xs">
                     Level{" "}
                     <b className="text-foreground">
-                      {tower.requiredLevel}–{tower.maxLevel}
+                      {tower.requiredLevel}–{getQuestMaxLevel(tower)}
                     </b>
+                    {tower.maxAttempts === QUEST_LIMIT_UNLIMITED &&
+                      tower.maxCompletes === QUEST_LIMIT_UNLIMITED &&
+                      " · Unlimited climbs"}
                   </p>
+                  {climb && (
+                    <ClimbRules
+                      climb={climb}
+                      hasCompanion={hasCompanion}
+                      isolated={state.kind === "climbing" && !!tower.content.isolated}
+                    />
+                  )}
+                  {tower.pyramidContact && canTravel && (
+                    <Link
+                      href={getTravelHref(tower.pyramidContact)}
+                      className="text-link inline-flex min-h-9 items-center gap-1 self-start font-semibold underline"
+                    >
+                      <MapPin aria-hidden className="size-4 shrink-0" />
+                      {tower.pyramidContact.name} · {tower.pyramidContact.village} ·
+                      Optional visit
+                    </Link>
+                  )}
                   {state.kind === "climbing" ? (
                     activeQuest &&
                     activeTracker && (
@@ -229,7 +230,7 @@ export function PyramidMode() {
                         userQuest={activeQuest}
                         tracker={activeTracker}
                         hideTitle
-                        showScene
+                        showNarrative
                       />
                     )
                   ) : (
@@ -276,6 +277,7 @@ export function PyramidMode() {
                           key={reward}
                           className="bg-muted rounded-md px-2 py-0.5 text-xs font-semibold"
                         >
+                          {climb?.petXP && "Finish · "}
                           {reward}
                         </li>
                       ))}
@@ -373,6 +375,58 @@ export function PyramidMode() {
             ))}
           </ul>
         </section>
+      )}
+    </div>
+  );
+}
+
+function TowerDescription({ description }: { description: string | null }) {
+  const text = stripHtmlPreview(description);
+  if (!text) return null;
+  const preview = truncateString(text, 90);
+  if (preview === text) return <p className="text-sm wrap-anywhere">{text}</p>;
+  return (
+    <details className="group/description text-sm wrap-anywhere">
+      <summary className="cursor-pointer">
+        <span className="group-open/description:hidden">{preview}</span>
+        <span className="hidden group-open/description:inline">Show less</span>
+      </summary>
+      <p>{text}</p>
+    </details>
+  );
+}
+
+function ClimbRules({
+  climb,
+  hasCompanion,
+  isolated,
+}: {
+  climb: NonNullable<ReturnType<typeof getPyramidClimb>>;
+  hasCompanion: boolean;
+  isolated: boolean;
+}) {
+  return (
+    <div className="space-y-1 text-sm">
+      <p>
+        <strong>
+          {climb.cleared === undefined
+            ? `${climb.total} ${climb.total === 1 ? "fight" : "fights"}`
+            : `${climb.cleared} of ${climb.total} cleared`}
+        </strong>
+        {climb.restart && " · A loss returns you to the entrance."}
+      </p>
+      {climb.petXP && (
+        <p className="bg-muted rounded-md px-2 py-1.5">
+          <strong>{climb.petXP.toLocaleString("en-US")} pet XP per floor.</strong>{" "}
+          {hasCompanion
+            ? "Only a battle-ready active companion earns pet XP."
+            : "No active companion here. You can climb without earning pet XP."}{" "}
+          {!isolated && (
+            <Link href="/profile?tab=pet" className="font-semibold underline">
+              Check companion
+            </Link>
+          )}
+        </p>
       )}
     </div>
   );

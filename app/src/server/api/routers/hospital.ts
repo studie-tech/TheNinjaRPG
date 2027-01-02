@@ -23,6 +23,7 @@ import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { hasRequiredRank } from "@/libs/rank";
 import { getUserRegenerationGain } from "@/libs/regeneration";
+import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import {
   executeResultForUserHeal,
@@ -163,8 +164,9 @@ export const hospitalRouter = createTRPCRouter({
       if (chakraCost > u.curChakra) {
         return errorResponse("You don't have enough chakra to heal this much");
       }
-      // Update trackers with medical experience gained
-      const { trackers } = getNewTrackers(u, [
+      // Lifetime goals read the resulting total, while active jobs count just this heal.
+      const medicalExperience = Math.min(u.medicalExperience + expGain, MEDNIN_EXP_CAP);
+      const { trackers } = getNewTrackers({ ...u, medicalExperience }, [
         { task: "medical_experience_gained", increment: expGain },
       ]);
       const questDataForDb = filterQuestTrackersForDbPersist(trackers, u);
@@ -183,7 +185,7 @@ export const hospitalRouter = createTRPCRouter({
           isSelfHeal && pools.includes("Stamina")
             ? Math.min(u.curStamina + toHeal, u.maxStamina)
             : u.curStamina,
-        medicalExperience: Math.min(u.medicalExperience + expGain, MEDNIN_EXP_CAP),
+        medicalExperience,
         curEnergy: isSelfHeal
           ? Math.min(u.maxEnergy, u.curEnergy + getUserRegenerationGain(u, healedAt))
           : u.curEnergy,
@@ -282,14 +284,24 @@ export const hospitalRouter = createTRPCRouter({
         : pools.includes("Health")
           ? Math.min(t.curHealth + toHeal, t.maxHealth)
           : t.curHealth;
-      after(() => updateUserOnMap(pusher, t.sector, { ...t, curHealth: healedHealth }));
+      // The recipient may have moved before this broadcast reaches the sector.
+      if (!isUserCurrentlyStealthed(t)) {
+        after(() =>
+          pusher.trigger(t.sector.toString(), "health", {
+            userId: t.userId,
+            curHealth: healedHealth,
+            maxHealth: t.maxHealth,
+          }),
+        );
+      }
       return actionReadinessResponse(
         {
           success: true,
           message: `You have healed ${isSelfHeal ? "yourself" : "the target user"}${expGain > 0 ? ` and gained ${expGain} medical experience` : ""}`,
           chakraCost,
           expGain,
-          healer: getHealerUserPatch(u, healer, questDataForDb),
+          // The client replaces its whole tracker list, including unsaved achievements.
+          healer: getHealerUserPatch(u, healer, trackers),
         },
         readiness,
         ctx.drizzle,

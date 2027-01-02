@@ -17,6 +17,7 @@ import {
   isNegativeUserEffect,
   isPositiveUserEffect,
   PreventTagTypes,
+  type ZodAllTags,
 } from "@/validators/combat";
 
 /** Mastery modifiers still apply in combat, but do not appear in live inspection. */
@@ -127,7 +128,7 @@ export const fighterDamageModifiers = (
 };
 
 /** Preserve the selectors that make a modifier conditional instead of implying it affects every hit. */
-export const fighterEffectScope = (effect: UserEffect) =>
+export const fighterEffectScope = (effect: ZodAllTags) =>
   [
     ...("generalTypes" in effect ? (effect.generalTypes ?? []) : []),
     ...("masteryTypes" in effect ? (effect.masteryTypes ?? []) : []),
@@ -137,7 +138,7 @@ export const fighterEffectScope = (effect: UserEffect) =>
   ].join(", ");
 
 /** Concise names match the combat effect vocabulary while separating concatenated tag names. */
-export const fighterEffectLabel = (effect: UserEffect) => {
+export const fighterEffectLabel = (effect: ZodAllTags) => {
   const label = TAG_LABELS[effect.type] ?? effect.type;
   return capitalizeFirstLetter(
     label.replace(/ prevent$/, " prevention").replace(/ heal$/, " healing"),

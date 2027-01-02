@@ -8,6 +8,7 @@ import {
   getActiveSealEffects,
   getEffectStackKey,
   isEffectActive,
+  remainingEffectRounds,
   sealCheck,
 } from "@/libs/combat/util";
 import type { PotencyTag, ZodAllTags } from "@/validators/combat";
@@ -166,6 +167,7 @@ export const getPotencyDisplayScopes = (
           : elements;
       return {
         ...effect,
+        rounds: remainingEffectRounds(effect),
         index,
         affectedElements,
         domain,

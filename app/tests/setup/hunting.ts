@@ -71,7 +71,6 @@ export const huntingMap =
     objects: [],
     anchors: [{ key: "spawn.default", x: 0, y: 0 }],
     exits: [],
-    metadata: { importedAt: "2026-01-01T00:00:00Z", source: "tiled" },
   });
 
 /** The `forest` habitat and the published map of its sector. */
@@ -107,4 +106,24 @@ export const acceptReadySession = async () => {
   await db.update(huntingSession).set({ readyAt: new Date(0) });
   const session = (await db.query.huntingSession.findFirst())!;
   return { db, hunter, id: session.id, version: session.version };
+};
+
+/** One published home range for a physical hunt, with a clear path off the spawn. */
+export const huntingRange = () => {
+  const map = huntingMap();
+  map.sector = 337;
+  map.width = map.height = 16;
+  map.tiles = Array.from({ length: map.width * map.height }, (_, i) => ({
+    ...map.tiles[0]!,
+    x: i % map.width,
+    y: Math.floor(i / map.width),
+  }));
+  const contract = {
+    ...huntingContract(),
+    id: "EP6flvqlRxgu3kvLjAC8d",
+    name: "Rust Ferret",
+    aiId: "R9JRTtK3cZubEWUMbEkfL",
+    sectors: [map.sector],
+  };
+  return { map, contract };
 };

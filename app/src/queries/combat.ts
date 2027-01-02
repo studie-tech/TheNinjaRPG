@@ -1,6 +1,7 @@
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
 import { hasMinigameProtection } from "@/queries/minigame";
 import { resourceSiloProgressUpdate } from "@/queries/resourceSilos";
+import { matchesPublishedSectorMap } from "@/queries/worldMap";
 import type { CombatLesson, QuestTrackerType } from "@/validators/objectives";
 /**
  * Database access for combat; authorization and transaction scopes stay in callers.
@@ -58,7 +59,6 @@ import {
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   MasteryNames,
   PoolTypes,
-  PRACTICE_BATTLE_TYPES,
   STEALTH_POST_COMBAT_COOLDOWN_SECONDS,
   type TimedMasteryName,
   type TrainingSpeed,
@@ -118,7 +118,11 @@ import { matchBloodrightSnapshot } from "@/libs/bloodright";
 import type { CaravanBattleState } from "@/libs/caravan";
 import type { QueuedBattleTraining } from "@/libs/combat/initiation";
 import { petsAllowedInBattle } from "@/libs/combat/pets";
-import { canReceiveArenaRecovery, sendsToHospital } from "@/libs/combat/settlement";
+import {
+  canReceiveArenaRecovery,
+  persistsCombatPools,
+  sendsToHospital,
+} from "@/libs/combat/settlement";
 import type {
   ActionEffect,
   CombatResult,
@@ -676,6 +680,21 @@ export const listUserDataForStartShrineBattle = (
     columns: { userId: true },
   });
 
+/** Sector pins and the live battle list advertise the same fights. Require
+ * positive consent even while a spar's challenge is still being accepted. */
+export const publicBattle = sql`
+  (Battle.battleType <> 'SHRINE_WAR' OR NOT EXISTS (
+    SELECT 1 FROM BattleHistory
+    WHERE BattleHistory.battleId = Battle.id AND BattleHistory.privateWarCamp = true
+  ))
+  AND (Battle.battleType NOT IN ('SPARRING', 'RANKED_SPARRING') OR EXISTS (
+    SELECT 1 FROM UserRequest
+    WHERE UserRequest.relatedId = Battle.id AND UserRequest.type = 'SPAR'
+      AND UserRequest.status = 'ACCEPTED' AND UserRequest.spectatable = true
+  ) OR EXISTS (
+    SELECT 1 FROM TournamentMatch WHERE TournamentMatch.battleId = Battle.id
+  ))`;
+
 /** Execute the database statement for `listOngoingBattles`. */
 export const executeResultsForListOngoingBattles = (
   client: Pick<DrizzleClient, "execute">,
@@ -695,27 +714,7 @@ export const executeResultsForListOngoingBattles = (
             JSON_EXTRACT(Battle.usersState, '$[*].isSummon') as summons,
             JSON_EXTRACT(Battle.usersState, '$[*].leftBattle') as departures
           FROM Battle
-          LEFT JOIN UserRequest ON Battle.id = UserRequest.relatedId
-            AND UserRequest.type = 'SPAR'
-            AND UserRequest.status = 'ACCEPTED'
-            AND UserRequest.relatedId IS NOT NULL
-          WHERE Battle.battleType = ${input.battleType}
-            ${
-              input.battleType === "SHRINE_WAR"
-                ? sql`AND NOT EXISTS (
-              SELECT 1 FROM BattleHistory
-              WHERE BattleHistory.battleId = Battle.id AND BattleHistory.privateWarCamp = true
-            )`
-                : sql``
-            }
-            AND (
-              Battle.battleType NOT IN ('SPARRING', 'RANKED_SPARRING') OR
-              UserRequest.spectatable = true OR
-              EXISTS (
-                SELECT 1 FROM TournamentMatch
-                WHERE TournamentMatch.battleId = Battle.id
-              )
-            )
+          WHERE Battle.battleType = ${input.battleType} AND ${publicBattle}
           ORDER BY Battle.createdAt DESC
           LIMIT ${input.limit} OFFSET ${input.offset}
         `,
@@ -813,7 +812,7 @@ export const listUserDataForQueryBattleUsers = (
 export const buildQueuedTrainingClaim = (
   queuedParticipants: QueuedBattleTraining[],
   energyCapacity: Record<string, number>,
-  isTournamentGame: boolean,
+  settlePoolRecovery: boolean,
 ) => {
   const queueUpdate: Record<string, SQL<unknown>> = {};
   if (queuedParticipants.length === 0) return queueUpdate;
@@ -829,15 +828,18 @@ export const buildQueuedTrainingClaim = (
       ),
       sql` `,
     )} ELSE ${userData[column]} END`;
-  queueUpdate.questData = queueCase("questData", queuedParticipants, (entry) =>
-    JSON.stringify(entry.user.questData),
-  );
+  // A recovery-only claim has no tracker changes. Leave concurrent quest receipts alone.
+  const training = queuedParticipants.filter((entry) => entry.energy || entry.mastery);
+  if (training.length)
+    queueUpdate.questData = queueCase("questData", training, (entry) =>
+      JSON.stringify(entry.user.questData),
+    );
   queueUpdate.updatedAt = sql`CASE WHEN ${inArray(
     userData.userId,
     queuedParticipants.map((entry) => entry.user.userId),
   )} THEN ${nextSnapshotSql(userData.updatedAt)} ELSE ${userData.updatedAt} END`;
   const energyParticipants = queuedParticipants.filter((entry) => entry.energy);
-  const recoveryParticipants = isTournamentGame
+  const recoveryParticipants = settlePoolRecovery
     ? queuedParticipants
     : energyParticipants;
   if (recoveryParticipants.length) {
@@ -853,8 +855,9 @@ export const buildQueuedTrainingClaim = (
     );
     for (const pool of PoolTypes) {
       const { cur, max } = getPoolKeys(pool);
+      // Round integer pools like a profile refresh before binding the CASE parameter.
       queueUpdate[cur] = queueCase(cur, recoveryParticipants, (entry) =>
-        Math.min(entry.original[cur] + entry.regen, entry.original[max]),
+        Math.round(Math.min(entry.original[cur] + entry.regen, entry.original[max])),
       );
     }
     queueUpdate.regenAt = queueCase(
@@ -1209,10 +1212,13 @@ export const insertBattleHistoryForCreateBattle = (
     ),
   );
 
-/** A heal or a change to any Cypher participant's eligibility rejects the whole group. */
+/**
+ * Reject the group if a participant healed or their account snapshot changed.
+ * Settlement writes back every player's preloaded quest progress, including solo pickups.
+ */
 const matchBattleParticipants = (
   participantIds: string[],
-  snapshots: Pick<UserData, "userId" | "curHealth">[],
+  snapshots: Pick<UserData, "userId" | "curHealth" | "updatedAt">[],
   cypherBoss: { huntId: string; warId: string; sideVillageId: string } | undefined,
   ...entryConditions: (SQL | undefined)[]
 ) => {
@@ -1232,12 +1238,17 @@ const matchBattleParticipants = (
       participants,
       eligible,
       eq(userData.curHealth, snapshots[0].curHealth),
+      eq(userData.updatedAt, snapshots[0].updatedAt),
       cypherEntry,
     );
 
   const matches = or(
-    ...snapshots.map(({ userId, curHealth }) =>
-      and(eq(userData.userId, userId), eq(userData.curHealth, curHealth)),
+    ...snapshots.map(({ userId, curHealth, updatedAt }) =>
+      and(
+        eq(userData.userId, userId),
+        eq(userData.curHealth, curHealth),
+        eq(userData.updatedAt, updatedAt),
+      ),
     ),
   );
   // COUNT forces MySQL to materialize and lock the matching rows before the UPDATE.
@@ -1271,6 +1282,7 @@ export const updateUserDataForCreateBattle = (
     tournamentGame?: undefined | { id: string; battleId: string; aiOnly: false | true };
     hunting?: undefined | import("@/validators/hunting").HuntingBattleState;
     questAttempt?: undefined | import("@/drizzle/schema").UserQuest;
+    questPostUpdatedAt?: Date;
     kageMatch?:
       | undefined
       | {
@@ -1300,6 +1312,7 @@ export const updateUserDataForCreateBattle = (
     UserData,
     | "userId"
     | "curHealth"
+    | "updatedAt"
     | "activePetId"
     | "petTask"
     | "stealthActive"
@@ -1310,10 +1323,6 @@ export const updateUserDataForCreateBattle = (
   huntingEquipment: Pick<
     import("@/drizzle/schema").UserItem,
     "id" | "quantity" | "equipped" | "durability"
-  >[],
-  partyQuestSnapshots: Pick<
-    import("@/drizzle/schema").BattleAction,
-    "updatedAt" | "userId"
   >[],
   users: Pick<
     UserData,
@@ -1470,7 +1479,16 @@ export const updateUserDataForCreateBattle = (
               info.actionReadiness?.where ?? eq(userData.status, "AWAKE"),
               isNull(userData.battleId),
               eq(userData.occupation, "HUNTER"),
+              eq(userData.isBanned, false),
+              eq(userData.isAi, false),
               eq(userData.sector, sector ?? -1),
+              ...(info.hunting.mapId
+                ? [
+                    eq(userData.longitude, longitude ?? -1),
+                    eq(userData.latitude, latitude ?? -1),
+                    matchesPublishedSectorMap(info.hunting.mapId, sector ?? -1),
+                  ]
+                : []),
               gte(
                 userData.huntingExperience,
                 HUNTING_REQUIRED_EXP[info.hunting.contract.rank],
@@ -1536,12 +1554,6 @@ export const updateUserDataForCreateBattle = (
               ),
             ]
           : []),
-        ...partyQuestSnapshots.map((snapshot) =>
-          or(
-            ne(userData.userId, snapshot.userId),
-            eq(userData.updatedAt, snapshot.updatedAt),
-          ),
-        ),
         info.questAttempt
           ? questAttemptIsActive(
               client,
@@ -1559,8 +1571,15 @@ export const updateUserDataForCreateBattle = (
           or(
             ne(userData.userId, original.userId),
             and(
-              eq(userData.updatedAt, original.updatedAt),
               eq(userData.status, original.status),
+              queueUpdate.regenAt
+                ? and(
+                    eq(userData.regenAt, original.regenAt),
+                    eq(userData.curChakra, original.curChakra),
+                    eq(userData.curStamina, original.curStamina),
+                    eq(userData.curEnergy, original.curEnergy),
+                  )
+                : undefined,
               eq(userData.sector, original.sector),
               eq(userData.longitude, original.longitude),
               eq(userData.latitude, original.latitude),
@@ -1787,9 +1806,17 @@ export const updateUserDataForCreateBattle = (
             ? [withoutDungeonReservation(), withoutQueuedEscort()]
             : []),
         battleType !== "QUICK_PVP" ? sql`NOT ${holdsQuickEntry()}` : undefined,
-        // Team members must still occupy the original launch tile after combat preload.
+        // A post action must still belong to the same active goal after combat preload.
+        info.questPostUpdatedAt
+          ? and(
+              eq(userData.updatedAt, info.questPostUpdatedAt),
+              info.actionReadiness?.where ?? eq(userData.status, "AWAKE"),
+            )
+          : undefined,
+        // Team members and solo post visitors must still occupy the launch tile.
         ...(battleType === "COMBAT" ||
         battleType === "VILLAGE_PROTECTOR" ||
+        info.questPostUpdatedAt ||
         questEncounter
           ? [
               and(
@@ -2987,7 +3014,7 @@ export const updateUserDataForUpdateUser2 = (
             weeklyPvpKillsAt: settledAt,
           }
         : {}),
-      ...(!PRACTICE_BATTLE_TYPES.includes(curBattle.battleType)
+      ...(persistsCombatPools(curBattle)
         ? {
             curHealth: result.curHealth,
             curStamina: result.curStamina,

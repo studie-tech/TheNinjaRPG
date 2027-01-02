@@ -2,14 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
-import { api } from "@/app/_trpc/client";
-import { SB_SFX, type SbSfx } from "@/drizzle/constants";
+import { SB_SFX } from "@/drizzle/constants";
+import { useMinigameSounds } from "@/hooks/useMinigameSounds";
 import { useSilentBladeRun } from "@/hooks/useSilentBladeRun";
 import ContentBox from "@/layout/ContentBox";
-import { useGameSettings } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { MinigameProtection } from "@/layout/MinigameProtection";
+import { MinigameRun } from "@/layout/MinigameRun";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SilentBladeChallenge } from "@/layout/SilentBladeChallenge";
 import { LeaderboardButton, sbContractName } from "@/layout/SilentBladeHud";
@@ -20,7 +19,6 @@ import { findQuestChallenge } from "@/libs/quest/challenge";
 import { sbElusiveBounty } from "@/libs/silentBlade/content";
 import { sbElusiveTaken } from "@/libs/silentBlade/progress";
 import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
-import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { getUtcDayKey, getUtcWeekKey, nextUtcDayAt } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { SpriteAppearance } from "@/validators/characterSprites";
@@ -57,25 +55,7 @@ export function SilentBladeScreen() {
     latitude: profile.latitude,
   }));
   const run = useSilentBladeRun(user?.userId);
-  const { data: assets } = api.misc.getAllGameAssetNames.useQuery({
-    ids: Object.values(SB_SFX),
-  });
-  const { sfxOn, setSfxEnabled } = useGameSettings(user);
-  const sounds = useMemo(() => {
-    const urls = new Map<SbSfx, string>();
-    for (const [cue, id] of Object.entries(SB_SFX) as [SbSfx, string][]) {
-      const url = assets?.find((asset) => asset.id === id)?.url;
-      if (url) urls.set(cue, url);
-    }
-    return urls;
-  }, [assets]);
-  useEffect(() => {
-    if (sfxOn && sounds.size > 0) void preloadAudioBuffers([...sounds.values()]);
-  }, [sfxOn, sounds]);
-  const playSound = (cue: SbSfx, volume: number) => {
-    const url = sounds.get(cue);
-    if (sfxOn && url) void playPreloadedAudio(url, savedSfxVolume() * volume);
-  };
+  const { sfxOn, setSfxEnabled, playSound } = useMinigameSounds(SB_SFX, user);
   const appearance = useMemo(
     () =>
       user
@@ -205,15 +185,12 @@ export function SilentBladeScreen() {
   }
 
   return (
-    <ContentBox
+    <MinigameRun
       title={run.hud?.challenge ? "Silent Infiltration" : "Silent Blade"}
       subtitle={run.hud ? sbContractName(run.hud.config.level) : "Infiltrating"}
-      defaultBackHref="/minigames"
       onBack={run.leave}
-      padding={false}
     >
       <SilentBladePlayfield
-        stageHeader={<MinigameProtection protection={run.protection} />}
         run={run}
         Arena={SilentBladeArena}
         appearance={appearance}
@@ -232,7 +209,7 @@ export function SilentBladeScreen() {
           )
         }
       />
-    </ContentBox>
+    </MinigameRun>
   );
 }
 

@@ -1,16 +1,53 @@
 import { describe, expect, it, vi } from "bun:test";
 import { type SQL, sql } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
+import type { z } from "zod";
+import { BLACKSTEEL_PROCTOR_AI_ID } from "@/drizzle/constants";
 import { type UserData, village as villageTable } from "@/drizzle/schema";
+import * as npcEquipment from "@/libs/characterSprites/npcEquipment";
+import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
+import { getGlobeQuestGoals, getQuestNavigationPlacements } from "@/libs/mapLocations";
+import { getNewTrackers } from "@/libs/quest";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { travelRouter } from "@/server/api/routers/travel";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
-import { buildSectorWindowLayout } from "@/server/utils/sectorMap";
+import * as sectorMaps from "@/server/utils/sectorMap";
 import {
   MoveToObjective,
   ObjectiveTracker,
   QuestTracker,
 } from "@/validators/objectives";
 import { deferred } from "../../../../setup/deferred";
+import { trackerQuest, trackerUser } from "../../../../setup/quest";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
+import { sectorMap } from "../../../../setup/sectorMap";
+
+it("accepts an optional walking pace only on a valid movement arrival", () => {
+  const input = travelRouter.moveInSector._def.inputs[0] as z.ZodType;
+  const move = {
+    curLongitude: 0,
+    curLatitude: 0,
+    longitude: 1,
+    latitude: 0,
+    sector: 1,
+    level: 50,
+    username: "hero",
+    avatar: "https://example.com/avatar.png",
+    avatarLight: "https://example.com/avatar.png",
+  };
+  expect(input.parse(move)).toEqual(move);
+  for (const arrival of [
+    { x: 1, z: 0 },
+    { x: 1, z: 0, walking: true },
+  ]) {
+    expect(input.parse({ ...move, arrival })).toMatchObject({ arrival });
+  }
+  for (const arrival of [
+    { x: 3, z: 0, walking: true },
+    { x: 1, z: 0, walking: "true" },
+  ])
+    expect(input.safeParse({ ...move, arrival }).success).toBeFalse();
+});
 
 const SECTOR = 500;
 const STALE_SECTOR = 10;
@@ -137,7 +174,143 @@ const makeCaller = (
   };
 };
 
+const avatarLight =
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png";
+const proctor = {
+  isAi: true,
+  avatar: "",
+  avatarLight,
+  cosmeticSlots: [
+    {
+      slot: "HEAD",
+      item: {
+        slot: "HEAD",
+        characterProfile: "headband",
+        characterColor: "black" as const,
+        characterMaterialColors: { secondary: "silver", cloth: "black" } as const,
+      },
+    },
+  ],
+};
+
+it("publishes only the story cast's portrait and distinct outfit", async () => {
+  const findMany = vi.fn(async () => [
+    { userId: "default", ...proctor },
+    { userId: "courier", avatar: "/courier.png", avatarLight: "/light.png" },
+    {
+      userId: BLACKSTEEL_PROCTOR_AI_ID,
+      avatar: null,
+      avatarLight,
+      spriteWardrobe: null,
+      items: [],
+      cosmeticSlots: [
+        {
+          slot: "CHEST",
+          item: {
+            id: "private",
+            slot: "CHEST",
+            characterProfile: "tunic-aad010a02b",
+            characterColor: "black",
+          },
+          variant: { characterColor: "red" },
+        },
+      ],
+    },
+  ]);
+  const caller = travelRouter.createCaller({
+    userId: "viewer",
+    drizzle: { query: { userData: { findMany } } },
+  } as never);
+  const limiter = stubRateLimitTransport();
+  const cast = await caller.getStoryCast().finally(() => limiter.mockRestore());
+  expect(cast).toEqual({
+    default: { avatar: avatarLight },
+    courier: { avatar: "/courier.png" },
+    [BLACKSTEEL_PROCTOR_AI_ID]: {
+      avatar: avatarLight,
+      spriteAppearance: expect.objectContaining({
+        layers: expect.arrayContaining([
+          expect.objectContaining({ slot: "CHEST", color: "red" }),
+        ]),
+      }),
+    },
+  });
+  expect(JSON.stringify(cast)).not.toContain("private");
+  expect(findMany).toHaveBeenCalledWith({
+    where: expect.anything(),
+    columns: { userId: true, avatar: true, avatarLight: true, spriteWardrobe: true },
+    with: { cosmeticSlots: expect.anything(), items: expect.anything() },
+  });
+});
+
 describe("travel.getSectorData query scheduling", () => {
+  it.each([true, false])(
+    "resolves outfits once per visible placement (published map=%s)",
+    async (published) => {
+      const group = {
+        habitats: [],
+        sectorList: [],
+        spawnCount: 2,
+        groupMin: 2,
+        groupMax: 2,
+      };
+      const test = makeCaller({
+        placements: [
+          { ...placement(SECTOR), ...group },
+          { ...placement(STALE_SECTOR), ...group },
+          ...(published
+            ? []
+            : [{ ...placement(SECTOR), id: "sample", sectorType: "biome" }]),
+        ],
+      });
+      const fetchMap = vi.spyOn(sectorMaps, "fetchPublishedSectorMap");
+      const resolve = vi.spyOn(npcEquipment, "resolveNpcEquipment");
+      try {
+        if (published) fetchMap.mockResolvedValue(sectorMap(10, 10));
+        else fetchMap.mockRejectedValue(new Error("Missing map"));
+        const { overworldAis } = await test.caller.getSectorData({ sector: SECTOR });
+        expect(overworldAis).toHaveLength(published ? 4 : 1);
+        expect(resolve).toHaveBeenCalledTimes(1);
+      } finally {
+        fetchMap.mockRestore();
+        resolve.mockRestore();
+      }
+    },
+  );
+
+  it("omits reproducible outfits from sector NPCs and preserves shared portrait overrides", async () => {
+    const npc = placement(SECTOR);
+    const shared = sharedNpcPortraits[0];
+    const keeper = {
+      ...npc.aiTemplate!,
+      userId: shared.userId,
+      avatar: shared.avatar,
+      avatarLight: shared.avatarLight,
+      cosmeticSlots: [
+        {
+          slot: "CHEST",
+          item: { id: shared.itemId, slot: "CHEST", characterProfile: shared.profile },
+        },
+      ],
+    };
+    const test = makeCaller({
+      placements: [
+        { ...npc, aiTemplate: { ...npc.aiTemplate!, ...proctor } },
+        { ...npc, id: "shared", aiTemplate: keeper },
+      ],
+    });
+    const { overworldAis } = await test.caller.getSectorData({ sector: SECTOR });
+    const [mapped, identified] = overworldAis;
+    expect(mapped).not.toHaveProperty("spriteAppearance");
+    const appearance = npcEquipment.resolveNpcEquipment(proctor);
+    expect(appearance).toBeDefined();
+    expect(resolveWorldActorAppearance(mapped!)).toEqual(appearance);
+    expect(identified?.spriteAppearance).toEqual(
+      npcEquipment.resolveNpcEquipment(keeper),
+    );
+    expect(identified?.spriteAppearance).toBeDefined();
+  });
+
   it.each(["snapshot", "arrivals"] as const)(
     "projects cosmetic appearance without publishing its source rows for %s",
     async (view) => {
@@ -301,10 +474,46 @@ describe("travel.getSectorData query scheduling", () => {
     expect(result.overworldAis?.map((p) => p.npcPlacementId)).toEqual([npc.id]);
   });
 
+  it("locates a walking dialogue without a landmark at the visible local NPC", async () => {
+    const npc = placement(SECTOR);
+    const guard = {
+      id: "guard",
+      task: "dialog",
+      overworldPlacementId: npc.id,
+      nextObjectiveId: [{ text: "Ask about the gate" }],
+      journey: {
+        label: "Find the guard",
+        via: { sector: 2, longitude: 2, latitude: 2, label: "Meet the scouts" },
+      },
+    };
+    const quest = trackerQuest("gate", [guard], "story", {
+      consecutiveObjectives: true,
+    });
+    const user = trackerUser([quest], [], {
+      sector: SECTOR,
+      userId: "viewer",
+      tutorialOn: false,
+    });
+    user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+    const { caller } = makeCaller({
+      placements: [npc],
+      questData: user.questData,
+      activeHistory: user.userQuests,
+    });
+    const { questPlacements, overworldAis } = await caller.getSectorData({
+      sector: SECTOR,
+    });
+    expect(questPlacements).toEqual([]);
+    const stops = getQuestNavigationPlacements(SECTOR, questPlacements, overworldAis);
+    expect(getGlobeQuestGoals(user, null, stops)).toMatchObject([
+      { sector: SECTOR, tile: { col: npc.longitude, row: npc.latitude } },
+    ]);
+  });
+
   it("loads history for an AI in the neighboring window while withholding remote NPC actions", async () => {
-    const neighbor = buildSectorWindowLayout(SECTOR).find(
-      (p) => p.sector !== SECTOR,
-    )!.sector;
+    const neighbor = sectorMaps
+      .buildSectorWindowLayout(SECTOR)
+      .find((p) => p.sector !== SECTOR)!.sector;
     const test = makeCaller({ placements: [placement(neighbor)] });
     const result = await test.caller.getSectorData({ sector: SECTOR });
     expect(test.history).toHaveBeenCalledTimes(2);
@@ -314,9 +523,9 @@ describe("travel.getSectorData query scheduling", () => {
   it.each([false, true])(
     "preserves quest eligibility for a neighboring NPC (hidden=%s)",
     async (hidden) => {
-      const neighbor = buildSectorWindowLayout(SECTOR).find(
-        (p) => p.sector !== SECTOR,
-      )!.sector;
+      const neighbor = sectorMaps
+        .buildSectorWindowLayout(SECTOR)
+        .find((p) => p.sector !== SECTOR)!.sector;
       const npc = placement(neighbor);
       const objective = MoveToObjective.parse({
         id: "STARTING",
@@ -417,6 +626,9 @@ describe("travel.getSectorData query scheduling", () => {
     await test.caller.getSectorData({ sector: SECTOR });
     await test.caller.getSectorData({ sector: SECTOR });
     expect(test.reads.placements).toHaveBeenCalledTimes(1);
+    expect(test.reads.placements.mock.calls[0]?.[0]).not.toHaveProperty(
+      "with.aiTemplate.with.spriteAnimationBindings",
+    );
     await invalidateOverworldSectorPlacements();
     const result = await test.caller.getSectorData({ sector: SECTOR });
     expect(test.reads.placements).toHaveBeenCalledTimes(2);
@@ -426,7 +638,9 @@ describe("travel.getSectorData query scheduling", () => {
   });
 
   it("keeps quest coordinates of specific placements outside the sector window private", async () => {
-    const window = new Set(buildSectorWindowLayout(SECTOR).map((p) => p.sector));
+    const window = new Set(
+      sectorMaps.buildSectorWindowLayout(SECTOR).map((p) => p.sector),
+    );
     const remote = [...Array(2000).keys()].find((sector) => !window.has(sector))!;
     const npc = placement(remote);
     const objective = MoveToObjective.parse({

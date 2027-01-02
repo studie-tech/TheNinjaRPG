@@ -18,13 +18,15 @@ import {
   getHighlightScrollDirection,
   isUsableHighlightRect,
   TUTORIAL_LAYOUT_EVENT,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
   type TutorialScreenBox,
 } from "@/libs/tutorial";
 import { getScrollBehavior } from "@/utils/dom";
+import { useActiveLayout } from "@/utils/LayoutContext";
 
 /**
- * The tutorial's spotlight over the viewport: the page dims around one control, an amber
- * ring marks it and a hand points at it. The layer lets every tap through except where
+ * An amber ring and hand point at a control. Management also dims its surroundings.
+ * The layer lets every tap through except where
  * `children` (placed inside the ring) take them, so the real control under the hole
  * receives the press. Around a control standing alone in the lit element, as an answer in
  * its box or a Claim in its row, the rest of the element presses it too. A control inside a
@@ -117,6 +119,7 @@ export const Spotlight = ({
     <div
       ref={layerRef}
       data-battle-focus-layer
+      data-tutorial-spotlight
       className={cn(
         "pointer-events-none fixed inset-0",
         isUnderDock ? "z-[39]" : "z-[60]",
@@ -146,8 +149,8 @@ export const Spotlight = ({
             nudge !== undefined && "motion-safe:animate-spotlight-nudge",
           )}
         >
-          {shape === "hex" ? (
-            <HexRing box={box} ping={ping} pin={getPinCutout(pin, box)} />
+          {shape !== "rect" ? (
+            <HexRing box={box} shape={shape} ping={ping} pin={getPinCutout(pin, box)} />
           ) : (
             ping && (
               <span className="animate-spotlight-ping pointer-events-none absolute inset-0 rounded-lg motion-reduce:animate-none" />
@@ -191,10 +194,12 @@ export const Spotlight = ({
  */
 const HexRing = ({
   box,
+  shape,
   ping,
   pin,
 }: {
   box: SpotlightBox;
+  shape: SpotlightShape;
   ping: boolean;
   pin?: PinCutout;
 }) => {
@@ -227,7 +232,7 @@ const HexRing = ({
       )}
       {ping && (
         <polygon
-          points={HEX_RING_POINTS}
+          points={ringPoints(shape)}
           mask={mask}
           className="animate-spotlight-hex-ping fill-none stroke-amber-300 [transform-box:fill-box] [transform-origin:center] motion-reduce:hidden"
           style={
@@ -241,7 +246,7 @@ const HexRing = ({
         />
       )}
       <polygon
-        points={HEX_RING_POINTS}
+        points={ringPoints(shape)}
         mask={mask}
         className="fill-none stroke-amber-400"
         strokeWidth={3}
@@ -271,6 +276,11 @@ export const SpotlightDim = ({
   extra?: SpotlightBox[];
 }) => {
   const maskId = useId();
+  // World lessons keep the scenery and HUD visible around their rings and pointers.
+  const layout = useActiveLayout();
+  if (layout === "sector") return null;
+  if (!box && !scene && !extra.length)
+    return <div className="pointer-events-none absolute inset-0 bg-black/55" />;
   return (
     <svg
       className="pointer-events-none absolute inset-0 h-full w-full"
@@ -279,8 +289,8 @@ export const SpotlightDim = ({
       <defs>
         <mask id={maskId}>
           <rect width="100%" height="100%" fill="white" />
-          {box && shape === "hex" ? (
-            <polygon points={hexPoints(box, HOLE_PADDING_PX)} fill="black" />
+          {box && shape !== "rect" ? (
+            <polygon points={hexPoints(box, HOLE_PADDING_PX, shape)} fill="black" />
           ) : box ? (
             <rect
               x={box.left - HOLE_PADDING_PX}
@@ -345,6 +355,9 @@ export const SpotlightMarks = ({ marks }: { marks: SpotlightMark[] }) => (
 const SpotlightMarkRing = ({ mark }: { mark: SpotlightMark }) => {
   const { box, label } = mark;
   if (!label) return null;
+  // A short HUD at the viewport edge has no space for a tab above its counters.
+  const above = box.height < MARK_TAB_MIN_HEIGHT_PX;
+  const fits = box.top >= MARK_PADDING_PX + (above ? 22 : 6);
   return (
     <div
       data-spotlight-keep
@@ -358,13 +371,19 @@ const SpotlightMarkRing = ({ mark }: { mark: SpotlightMark }) => {
       }}
     >
       <span
-        className={cn(
-          "absolute max-w-[160px] truncate rounded-sm bg-sky-300 px-1.5 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap text-sky-950 shadow",
-          // Inside the edge of a bar or a row of buttons the name would cover all of it.
-          box.height < MARK_TAB_MIN_HEIGHT_PX
-            ? "-top-0.5 left-0 -translate-y-full"
-            : "-top-2 left-1/2 -translate-x-1/2",
-        )}
+        className={
+          !fits
+            ? "sr-only"
+            : cn(
+                "absolute max-w-[160px] truncate rounded-sm bg-sky-300 px-1.5 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap text-sky-950 shadow",
+                // Inside the edge of a bar or a row of buttons the name would cover all of it.
+                mark.beside
+                  ? "top-1/2 left-full ml-2 -translate-y-1/2"
+                  : above
+                    ? "-top-0.5 left-0 -translate-y-full"
+                    : "-top-2 left-1/2 -translate-x-1/2",
+              )
+        }
       >
         {label}
       </span>
@@ -546,7 +565,7 @@ export const getSpotlightPanel = (element: Element): SpotlightBox | null => {
   );
 };
 
-/** The page the Sector layout hosts over its map, which scrolls on its own. */
+/** The page World Centric hosts over its map, which scrolls on its own. */
 export const HOSTED_PAGE_SELECTOR = ".sector-screen-dialog";
 
 /** On phones the two rows of combat choices sit above a long list of masteries. */
@@ -559,7 +578,7 @@ export const getSpotlightAlignment = (element: Element, rect: DOMRect) => {
   return { page, minTop, isTopAligned };
 };
 
-/** The part of a box its page shows, where the Sector layout hosts the page over its map. */
+/** The part of a box its page shows, where World Centric hosts the page over its map. */
 export const clipToHostedPage = (element: Element, box: SpotlightBox): SpotlightBox => {
   const page = element.closest(HOSTED_PAGE_SELECTOR);
   if (!page) return box;
@@ -897,11 +916,29 @@ export const getToastClearance = (rects: DOMRect[]): number | null => {
   return Math.ceil(bottom + TOAST_GAP_PX);
 };
 
+/** Keep a live map instruction readable alongside tutorial highlights.
+ * React detaches this ref when the guide leaves the scene. */
+export const reserveToastSpace = (element: HTMLElement | null) => {
+  if (!element) return;
+  const measure = () =>
+    setToastClearance(element, getToastClearance([element.getBoundingClientRect()]));
+  const observer = new ResizeObserver(measure);
+  observer.observe(element);
+  // A centered guide can cross the toast column without changing its own size.
+  window.addEventListener("resize", measure);
+  measure();
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", measure);
+    setToastClearance(element, null);
+  };
+};
+
 /**
  * Record where `source` needs toasts to start (null when it needs nothing) and publish the
  * lowest such start as `--tutorial-toast-top` on the root, which the toaster offsets by.
  */
-export const setToastClearance = (source: string, top: number | null) => {
+export const setToastClearance = (source: string | HTMLElement, top: number | null) => {
   if (top === null) toastClearances.delete(source);
   else toastClearances.set(source, top);
   const root = document.documentElement.style;
@@ -911,8 +948,20 @@ export const setToastClearance = (source: string, top: number | null) => {
 };
 
 /** The outline a spotlight on `element` takes, as the element marks it. */
-export const getSpotlightShape = (element: Element): SpotlightShape =>
-  element.getAttribute("data-spotlight-shape") === "hex" ? "hex" : "rect";
+export const getSpotlightShape = (element: Element): SpotlightShape => {
+  if (element.getAttribute("data-spotlight-shape") !== "hex") return "rect";
+  const polygon = element.getAttribute("data-spotlight-polygon");
+  const points = polygon?.split(" ").map((point) => point.split(",").map(Number));
+  // Only six finite projected corners become SVG coordinates; other elements keep the normal hex.
+  return points?.length === 6 &&
+    points.every((point) => point.length === 2 && point.every(Number.isFinite))
+    ? `hex:${points.map((point) => point.map((n) => n * 100).join(",")).join(" ")}`
+    : "hex";
+};
+
+/** A physical map supplies its projected corners; flat maps use the fixed tile outline. */
+const ringPoints = (shape: SpotlightShape) =>
+  shape.startsWith("hex:") ? shape.slice(4) : HEX_RING_POINTS;
 
 /**
  * Where a map pin standing on a ringed hex stands, as an element marks it: `left,top,width,
@@ -970,12 +1019,13 @@ const getPinCutout = (
 };
 
 /** The flat-topped hex filling `box` grown by `padding`, as SVG polygon points. */
-const hexPoints = (box: SpotlightBox, padding: number) => {
+const hexPoints = (box: SpotlightBox, padding: number, shape: SpotlightShape) => {
   const left = box.left - padding,
     top = box.top - padding,
     width = box.width + padding * 2,
     height = box.height + padding * 2;
-  return HEX_RING_POINTS.split(" ")
+  return ringPoints(shape)
+    .split(" ")
     .map((point) => {
       const [x = 0, y = 0] = point.split(",").map(Number);
       return `${left + (width * x) / 100},${top + (height * y) / 100}`;
@@ -1070,12 +1120,12 @@ const MARK_TAB_MIN_HEIGHT_PX = 64;
 /** Space a dodging dock keeps from the target and the screen's foot. */
 const DODGE_GAP_PX = 12;
 /** Room the bouncing hand takes beside a target (see `SpotlightPointer`). */
-export const POINTER_REACH_PX = 64;
+export const POINTER_REACH_PX = TUTORIAL_MAP_POINTER_CLEARANCE_PX;
 /** Distance between the dock tops `getDodgedPanelTop` compares. */
 const DODGE_STEP_PX = 4;
 
-/** Where toasts start for each spotlight that keeps something clear of them. */
-const toastClearances = new Map<string, number>();
+/** Where toasts start for each visible spotlight and map instruction. */
+const toastClearances = new Map<string | HTMLElement, number>();
 /** The root property the toaster reads its top offset from. */
 const TOAST_TOP_PROPERTY = "--tutorial-toast-top";
 /** Share of the screen's height, from the top, where toasts stack. */
@@ -1109,7 +1159,7 @@ const MARK_PADDING_PX = 3;
 /** A highlighted element's viewport box. */
 export type SpotlightBox = TutorialScreenBox;
 /** The outline of a spotlight's hole. */
-export type SpotlightShape = "rect" | "hex";
+export type SpotlightShape = "rect" | "hex" | `hex:${string}`;
 /** A pin cut out of the hex ring, in its viewBox units. */
 type PinCutout = {
   head: { cx: number; cy: number; rx: number; ry: number };
@@ -1119,6 +1169,7 @@ type PinCutout = {
 /** A marked element's box and name; `key` tells marks apart across measurements. */
 export interface SpotlightMark {
   key: string;
+  beside?: boolean;
   box: SpotlightBox;
   /** Shown on the dashed ring; an unnamed ("") element is uncovered alone. */
   label: string;

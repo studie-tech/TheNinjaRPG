@@ -67,7 +67,7 @@ export const PyramidRun = () => {
     <LogbookEntry
       userQuest={run}
       tracker={getPyramidRunTracker(run, user?.questData)}
-      showScene
+      showNarrative
     />
   );
 };

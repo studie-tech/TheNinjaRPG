@@ -37,6 +37,7 @@ import {
   fetchActiveUserMpvpBattles,
 } from "@/queries/clan";
 import { insertConversationMember } from "@/queries/comments";
+import { listItemNamesByIds } from "@/queries/item";
 import {
   fetchAllGameSettings,
   fetchUser,
@@ -171,7 +172,7 @@ export const raidsRouter = createTRPCRouter({
       return {
         raids: completedRaids.map((raid) => {
           const raidData = getRaidObjectiveData(raid);
-          const bossDefeated = (raid.raidBossCurrentHealth ?? 0) <= 0;
+          const bossDefeated = (raid.raidBossCurrentHealth ?? 1) <= 0;
           const timeExpired = raid.raidEndsAt ? raid.raidEndsAt < now : false;
 
           return {
@@ -281,15 +282,34 @@ export const raidsRouter = createTRPCRouter({
 
       // Guard
       if (!raid) {
-        return { raid: null, participation: null, thresholds: [] };
+        return { raid: null, participation: null, thresholds: [], rewardItems: [] };
       }
 
       // Derived
       const raidData = getRaidObjectiveData(raid);
+      // Tier rows determine the small subset of item names needed for this raid.
+      const itemIds = new Set<string>();
+      if (!raid.hidden) {
+        for (const threshold of thresholds) {
+          const reward = ObjectiveReward.safeParse(threshold.rewards);
+          if (!reward.success) continue;
+          for (const row of reward.data.reward_items) {
+            if (row.number > 0) for (const id of row.ids) itemIds.add(id);
+          }
+        }
+      }
+      const rewardItems = itemIds.size
+        ? await listItemNamesByIds(ctx.drizzle, [...itemIds])
+        : [];
 
       return {
+        rewardItems,
         raid: {
           ...toRaidSummary(raid, raidData),
+          successDescription:
+            !raid.hidden && (raid.raidBossCurrentHealth ?? 1) <= 0
+              ? raid.successDescription
+              : null,
           raidChatConversationId: chatMembership ? raidChatConversationId : null,
         },
         participation,
@@ -1140,6 +1160,7 @@ export const raidsRouter = createTRPCRouter({
             cacheUserId: ctx.userId,
             client: ctx.drizzle,
             targetIds: [raidData.firstAiId],
+            sector: raidData.objective.sector,
             raidQuestId: raid.id,
             raidQueueClaim: { teamId: input.teamId, claimId },
             autoCombatFromDefaults: true,
@@ -1240,8 +1261,13 @@ export const raidsRouter = createTRPCRouter({
         return reject(block);
       }
 
-      // Derived
-      const rewards = threshold.rewards;
+      // Older tiers predate some reward fields. Validate and fill defaults before
+      // consuming the claim, so the payout and its profile delta see the same data.
+      const reward = ObjectiveReward.safeParse(threshold.rewards);
+      if (!reward.success)
+        return reject(
+          "This raid reward needs correction. Your claim remains available.",
+        );
 
       // Mutation - atomically claim reward with JSON_CONTAINS guard to prevent double-claim
       const claimResult = await updateRaidParticipationForClaimDamageReward(
@@ -1260,7 +1286,7 @@ export const raidsRouter = createTRPCRouter({
 
       // Derived - post-process rewards to convert item format
       const itemRolls: RewardItemRoll[] = [];
-      const processedRewards = postProcessRewards(rewards, user, itemRolls);
+      const processedRewards = postProcessRewards(reward.data, user, itemRolls);
 
       // Mutation - grant all reward types
       // Note: We intentionally do NOT roll back the claim on failure because updateRewards is not atomic.

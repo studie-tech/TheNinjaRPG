@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { VILLAGE_MISSION_RANK_POINTS } from "@/drizzle/constants";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
@@ -107,7 +108,8 @@ export const VillageMission = ({
             </div>
             <p className="inline-flex items-center gap-2 font-semibold text-sm">
               <Coins className="size-4 shrink-0" aria-hidden="true" />
-              {mission.rewardTokens.toLocaleString()} village tokens
+              {mission.rewardTokens.toLocaleString()} village tokens before Kage loyalty
+              bonuses
             </p>
           </div>
           {mission.objectives.map((objective) => (
@@ -136,7 +138,15 @@ export const VillageMission = ({
                   {Object.entries(VILLAGE_MISSION_RANK_POINTS)
                     .map(([rank, points]) => `${rank}-rank ${points}`)
                     .join(" · ")}
-                  .
+                  .{" "}
+                  {!mission.completed && (
+                    <Link
+                      href="/missionhall"
+                      className="inline-flex min-h-9 items-center font-medium underline underline-offset-4"
+                    >
+                      Visit the Mission Hall
+                    </Link>
+                  )}
                 </p>
               )}
               {objective.task === "siege_operation" && (
@@ -146,6 +156,11 @@ export const VillageMission = ({
               )}
             </div>
           ))}
+          {mission.completed && mission.successDescription && (
+            <p data-reading-text className="text-sm">
+              {mission.successDescription}
+            </p>
+          )}
           {(data.isKage || data.isStaff) && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3">
               {data.isKage && (

@@ -1,6 +1,6 @@
 ---
 name: tnr-content-audit
-description: Audit TheNinja-RPG game content (jutsu, items, bloodlines, quests, badges, AI characters, assets) for grammar, balance, sound, animation, visual and consistency gaps, and write suggestions for the staff content review desk. Inspect scene and character art, validate generated cutouts, and refine or reopen agent proposals. Use for the scheduled CI audit or whenever asked to "audit content", "find content gaps", "suggest content fixes", "review jutsu balance", "check item descriptions".
+description: Audit TheNinja-RPG game content (jutsu, items, bloodlines, quests, badges, AI characters, assets) for grammar, balance, sound, animation, visual and consistency gaps, and write suggestions for the staff content review desk. Inspect game artwork and refine or reopen agent proposals. Use for the scheduled CI audit or whenever asked to "audit content", "find content gaps", "suggest content fixes", "review jutsu balance", "check item descriptions".
 ---
 
 # TNR content audit
@@ -23,8 +23,7 @@ downloaded to `audit/snapshot.json`.
   `imageSharedBy`.
 - `examples`: one full editable record per type, to copy the shape of new content from.
 - `assets[]`: the library for this focus (`id`, `name`, `type`, `image`, `url`, `v`,
-  `frames`, `speed`, `usedBy`). Scene focuses include `SCENE_CHARACTER` and
-  `SCENE_BACKGROUND`; inspect their pixels, not just their names. Include an asset
+  `frames`, `speed`, `usedBy`). Include an asset
   in `basis` as `GAME_ASSET` with its `v` when your choice relies on it.
 - `openSuggestions[]`: every suggestion still waiting for review, however old.
 - `recentlyRejected[]`, `recentlyOutdated[]`, `recentlyApplied[]`: suggestions decided within the
@@ -120,11 +119,10 @@ Only one JSON object: `{ "proposals": [ ... ] }`. Each proposal:
   when sizing, height or terrain blending solves the problem.
 - **visual**: placeholder images or images shared by unrelated entities. Use `media` with
   `kind: "IMAGE"`, `path: "image"` and a `generate` prompt describing the subject.
-  For quest casts, follow **Scene characters and generated art** below; scene slots hold
-  asset ids and use indexed paths, rather than image URLs.
+  Review quest speakers, placement and dialogue in the live 3D encounter.
 - **consistency**: descriptions that contradict their effects (numbers, elements, targets), and
   naming that breaks the pattern of similar content. Check quest cast and setting against
-  the objective, dialogue, award and village context, using actual images.
+  the objective, dialogue, award and village context.
 - **new_content**: an unmet gameplay need consistent with staff direction; fewer entries in a
   rank, element or village alone do not establish a need. Draft one
   complete entity with `operation: "CREATE"`, copying the structure of `examples[type]`. Assets
@@ -154,62 +152,11 @@ list is valid. Staff approve suggestions through `/manual/review` and manage ind
 entries at `/manual/splash`. The authenticated `splash.getForEdit` search also returns enabled
 and disabled entries for interactive staff reviews.
 
-## Scene characters and generated art
-
-`sceneCharacters` are the people shown in the player's quest dialogue: the quest giver or
-the person the player talks to at that objective. Choose the cast from who speaks or presents
-the quest in that scene. An enemy mentioned in an attack objective belongs in the dialogue
-cast only if the player also talks to that enemy there; opponent lists alone do not establish
-a dialogue role. Quest-level and objective-level casts can represent different speakers.
-
-Before choosing a cast, read the whole quest: its description, objectives, dialogue,
-quest type, village restrictions and reward. Describe the role the player meets and the
-scene's tone. An award for service as kage suggests a dignified village representative or
-elder; a dark unknown masked figure does not become appropriate simply because it is a
-valid scene asset. Do not turn the player into their own quest giver, invent a named canon
-character or assert an affiliation the evidence does not establish.
-
-1. Inspect the current character and background images and plausible catalog alternatives
-   with your image/vision tools. Scheduled runs attach labeled scene catalog sheets;
-   `audit/battlefield/scene-index.json` maps labels to ids and marks unavailable images.
-   Interactive runs can inspect the snapshot's image URLs or local cached originals.
-   If pixels cannot be read, do not claim visual verification or choose by name alone.
-2. Evaluate face visibility, apparent age, clothing, posture, expression, lighting and
-   silhouette against the role, mood and setting. Check transparency, complete limbs,
-   framing and readability at dialogue scale. Select the best fitting inspected candidate;
-   never use Nameless Ninja or another generic fallback merely to satisfy validation.
-   Cite the visible traits and scene evidence in the rationale. A plausible role is an
-   editorial proposal, not proof of lore.
-3. If no inspected catalog character fits, request new art through IMAGE media. Set the
-   role, appearance, expression, clothes and calm dialogue pose explicitly. Request a
-   single isolated full character in the game's pixel style, with transparent margins,
-   no backdrop, props extending outside the frame, text, border or watermark. Example:
-   ```json
-   { "kind": "IMAGE", "path": "content.sceneCharacters.0", "catalogIds": [],
-     "search": null, "generate": "A dignified elderly village representative, visible kind face, grey hair, modest formal robes, calm upright dialogue pose, full figure, retro pixel art, isolated on transparent background." }
-   ```
-   Objective casts use `content.objectives.<index>.sceneCharacters.<index>`. The slot must
-   already exist or append directly at the next index; do not create array holes. If an
-   array is absent, initialize it in `set` before using media. Never put a generated URL
-   in `sceneCharacters`; approval creates a `SCENE_CHARACTER` asset and writes its id.
-4. Generation happens on the submission server. It requests background removal and
-   refuses empty cutouts or images with opaque corner backgrounds. These technical checks
-   do not establish scene fit, good anatomy or clean edges. In an interactive run, GET the
-   saved proposal, inspect every actual generated candidate, and open its quest scene in
-   `/manual/review` using Current/Proposed and the objective selector. Inspect desktop and
-   narrow layouts: head/hands/feet intact, no leftover scenery or halo, no unwanted text,
-   readable face/clothes, correct role and mood, good scale/placement over the actual scene.
-   Do not report a generation as validated just because its prompt or removeBg flag says so.
-5. If the output fails, refine the same proposal to replace it and repeat the visual check.
-   Inspect all alternatives staff may choose, not just the default. Record the inspected
-   candidate and any remaining uncertainty in the rationale. Staff approval still controls
-   the content write. Scheduled audits cannot inspect images generated later by the submit
-   job: they must use already inspected catalog scene art or defer new scene generation to
-   this interactive inspection/refinement workflow.
+## Reviewing generated art
 
 For delegated work, prepare shared evidence once: current full entity and version, relevant
 feedback, complete catalog metadata with versions, labeled inspected images, scene context,
-validator constraints and this skill. Dispatch policies must preserve scene-specific art
+validator constraints and this skill. Dispatch policies must preserve art
 requirements and explicit user authorization for generation. Give each fresh subagent one content item and the
 shared evidence locations. Each agent must inspect the relevant pixels itself and report
 its evidence, candidate choice and validation result. Keep credentials with the submitting
@@ -249,9 +196,8 @@ scheduled audit. With the same cron authentication as submission:
   visual check in the rationale. Catalog candidates use their catalog ids as usual.
   When retaining media for multiple CREATE changes of the same entity type, preserve their
   relative order: their null entity ids are paired with the saved changes by occurrence.
-- After POST/PATCH generation, GET and inspect the resulting media and composed scene as
-  above. Request a fresh candidate through media to replace a failed generation. A catalog
-  character can be retained by its inspected id; ordinary image fields can retain their URL.
+- After POST/PATCH generation, GET and inspect the saved candidates in context.
+  Request a fresh candidate through media to replace a failed generation.
 
 ## Combat presentation
 

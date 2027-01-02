@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { Minimize2, Swords } from "lucide-react";
+import { ChevronDown, Minimize2, Swords } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,15 +10,22 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { usePortalContainer } from "@/components/ui/portal-container";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
 import { useEffectivePools } from "@/hooks/useEffectivePools";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { ArenaMeter, ArenaStatus } from "@/layout/ArenaStatus";
 import AvatarImage from "@/layout/Avatar";
 import { BattleUserTraits } from "@/layout/BattleUserTraits";
 import { CombatInspectionPicker } from "@/layout/CombatInspectionPicker";
 import { FighterEffects } from "@/layout/FighterEffects";
 import StatusBar from "@/layout/StatusBar";
+import {
+  fighterEffectLabel,
+  fighterEffects,
+  isLiveDisplayEffect,
+} from "@/libs/combat/fighterEffects";
 import type { BattleState, ReturnedUserState } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
 import { combatPresentedBattleAtom, useUserInfo } from "@/utils/UserContext";
@@ -57,6 +64,7 @@ export function BattleFocusView({
   const { selectedUser } = useCombatInspection(battle, viewerId);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [viewElement, setViewElement] = useState<HTMLDivElement | null>(null);
+  const portalContainer = usePortalContainer();
   const exitButtonRef = useRef<HTMLButtonElement>(null);
 
   // The page behind stays put while the battle covers it.
@@ -85,7 +93,7 @@ export function BattleFocusView({
       const layers = new Set<Element>([
         viewElement,
         ...document.body.querySelectorAll(
-          "[data-battle-focus-layer], body > [data-state], [data-radix-popper-content-wrapper], [data-sonner-toaster]",
+          "[data-battle-focus-layer], :is(body, [data-sector-screen-viewport]) > [data-state], [data-radix-popper-content-wrapper], [data-sonner-toaster]",
         ),
       ]);
       const ancestors = new Set<Element>();
@@ -122,9 +130,7 @@ export function BattleFocusView({
     };
   }, [viewElement]);
 
-  const fighters = (battle?.usersState ?? []).filter(
-    (user) => !user.isSummon || user.userId === controlledActorId,
-  );
+  const fighters = sideFighters(battle?.usersState ?? [], controlledActorId);
   const allies = viewer
     ? fighters.filter((user) => user.direction === viewer.direction)
     : [];
@@ -348,7 +354,7 @@ export function BattleFocusView({
 
   return (
     <Dialog open modal={false} onOpenChange={(open) => !open && onShowLayout()}>
-      <DialogPortal>
+      <DialogPortal container={portalContainer}>
         {/* Radix omits its backdrop for non-modal roots. */}
         <div
           data-battle-focus-layer
@@ -384,6 +390,79 @@ export function BattleFocusView({
   );
 }
 
+/** A piloted summon needs its own pools alongside the regular fighters. */
+const sideFighters = (users: ReturnedUserState[], controlledActorId?: string) =>
+  users.filter((user) => !user.isSummon || user.userId === controlledActorId);
+
+/** Side lists follow the displayed playback frame and the viewer's team, even during puppet control. */
+export function BattleSides({
+  live,
+  viewerId,
+  controlledActorId,
+}: {
+  live: NonNullable<BattleState["battle"]>;
+  viewerId?: string;
+  controlledActorId?: string;
+}) {
+  const frame = useAtomValue(combatPresentedBattleAtom);
+  const battle = frame?.id === live.id ? frame : live;
+  const viewer = battle.usersState.find((u) => u.userId === viewerId);
+  if (!viewer) return null;
+  return (
+    <BattleTeams
+      battle={battle}
+      fighters={sideFighters(battle.usersState, controlledActorId)}
+      allyDirection={viewer.direction}
+    />
+  );
+}
+
+/** Replay frames supply their own visible roster and public details, independent of live combat state. */
+export function BattleTeams({
+  battle,
+  fighters,
+  allyDirection,
+  renderDetails,
+}: {
+  battle: NonNullable<BattleState["battle"]>;
+  fighters: ReturnedUserState[];
+  allyDirection?: ReturnedUserState["direction"];
+  renderDetails?: (user: ReturnedUserState) => ReactNode;
+}) {
+  return (
+    <>
+      {[true, false].map((left) => (
+        <aside
+          data-map-hud
+          key={String(left)}
+          className={left ? "battle-team battle-allies" : "battle-team battle-enemies"}
+          aria-label={
+            allyDirection
+              ? left
+                ? "Allies"
+                : "Opponents"
+              : left
+                ? "Blue side"
+                : "Red side"
+          }
+        >
+          {fighters
+            .filter((u) => (u.direction === (allyDirection ?? "left")) === left)
+            .map((user) => (
+              <FighterCard
+                key={user.userId}
+                user={user}
+                battle={battle}
+                field
+                renderDetails={renderDetails}
+              />
+            ))}
+        </aside>
+      ))}
+    </>
+  );
+}
+
 /** One combatant: portrait, name, pools and (for main fighters) active effects. */
 function FighterCard({
   battle,
@@ -391,14 +470,19 @@ function FighterCard({
   isPrimary,
   compact,
   extra = 0,
+  field,
+  renderDetails,
 }: {
   battle: BattleState["battle"];
   user: ReturnedUserState;
   isPrimary?: boolean;
   compact?: boolean;
   extra?: number;
+  field?: boolean;
+  renderDetails?: (user: ReturnedUserState) => ReactNode;
 }) {
   const { timeDiff } = useUserInfo();
+  const [expanded, setExpanded] = useState(false);
   const pools = useEffectivePools({
     battleUser: user,
     usersEffects: battle?.usersEffects,
@@ -430,6 +514,91 @@ function FighterCard({
       max: pools.maxStamina,
     },
   ] as const;
+
+  if (field && battle) {
+    const { active } = fighterEffects(
+      battle.usersEffects.filter(isLiveDisplayEffect),
+      user.userId,
+    );
+    const effects = [...active.debuffs, ...active.buffs, ...active.other];
+    return (
+      <details
+        className="world-glass fighter-status"
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer list-none" title="Inspect stats and effects">
+          <ArenaStatus
+            player={user}
+            extra={
+              <>
+                {effects.length > 0 && <span>{effects.length} FX</span>}
+                <ChevronDown className="size-4 shrink-0" />
+              </>
+            }
+          >
+            {isOut ? (
+              <span>
+                {user.fledBattle ? "Fled" : user.leftBattle ? "Left" : "Defeated"}
+              </span>
+            ) : (
+              bars.map((bar) => (
+                <ArenaMeter
+                  key={bar.key}
+                  label={bar.tooltip}
+                  color={bar.color}
+                  value={bar.cur}
+                  max={bar.max}
+                />
+              ))
+            )}
+          </ArenaStatus>
+          {effects.length > 0 && (
+            <span className="fighter-conditions">
+              {effects.slice(0, 3).map((effect, index) => (
+                <span
+                  key={effect.id}
+                  title={fighterEffectLabel(effect)}
+                  data-harmful={index < active.debuffs.length || undefined}
+                >
+                  {fighterEffectLabel(effect)}
+                </span>
+              ))}
+            </span>
+          )}
+        </summary>
+        {expanded && (
+          <>
+            {!isOut && (
+              <dl className="fighter-pools">
+                {bars.map((bar) => (
+                  <div className="flex justify-between gap-1" key={bar.key}>
+                    <dt>{bar.tooltip}</dt>
+                    <dd>
+                      {Math.round(bar.cur)} / {bar.max}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {renderDetails ? (
+              renderDetails(user)
+            ) : (
+              <>
+                {" "}
+                <BattleUserTraits
+                  battle={battle}
+                  battleUser={user}
+                  className="my-2 text-sm"
+                  iconClassName="mr-1 size-4"
+                />
+                <FighterEffects battle={battle} user={user} />{" "}
+              </>
+            )}
+          </>
+        )}
+      </details>
+    );
+  }
 
   return (
     <section

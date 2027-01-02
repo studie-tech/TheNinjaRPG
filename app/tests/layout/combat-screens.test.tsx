@@ -9,12 +9,16 @@ import * as combatHooks from "@/hooks/combat";
 import * as gameScene from "@/hooks/game-scene";
 import * as navigation from "@/hooks/navigation";
 import * as tutorialHooks from "@/hooks/tutorial";
+import * as battleHotkeys from "@/hooks/useBattleHotkeys";
 import * as combatInspection from "@/hooks/useCombatInspection";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
 import * as consumptionCache from "@/hooks/useItemConsumptionCacheUpdate";
 import * as pageActive from "@/hooks/usePageActive";
 import * as sectorCache from "@/hooks/useSectorCacheUpdate";
+import { WorldStageContext } from "@/hooks/useWorldStage";
+import * as battleFocus from "@/layout/BattleFocusView";
 import Combat, { type CombatHandle } from "@/layout/Combat";
+import * as combatActions from "@/layout/CombatActions";
 import * as combatResourceBars from "@/layout/CombatResourceBars";
 import * as combatRewards from "@/layout/CombatRewards";
 import * as countdown from "@/layout/Countdown";
@@ -24,6 +28,8 @@ import * as image from "@/layout/Image";
 import * as itemLoadout from "@/layout/ItemLoadoutSelector";
 import * as jutsuLoadout from "@/layout/JutsuLoadoutSelector";
 import * as logbook from "@/layout/Logbook";
+import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
+import * as combatSettings from "@/layout/UserCombatSettings";
 import { AWAY_TAKEOVER_SECONDS } from "@/libs/combat/constants";
 import { maskBattle } from "@/libs/combat/masking";
 import type {
@@ -33,7 +39,7 @@ import type {
   ReturnedBattle,
 } from "@/libs/combat/types";
 import { createHexGrid } from "@/libs/hexgrid";
-import * as combatScene from "@/libs/rendering/scenes/combat";
+import * as combatScene from "@/libs/rendering/world3d/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
@@ -46,7 +52,11 @@ import {
   combatResultHealingAtom,
   userBattleAtom,
 } from "@/utils/UserContext";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import {
   makeBattleUserItem,
   makeCombatAction,
@@ -55,6 +65,7 @@ import {
   makeTag,
   makeUser,
 } from "../setup/combat";
+import { CombatPage } from "../setup/combatPage";
 import { deferred } from "../setup/deferred";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -63,6 +74,7 @@ type Profile = {
   username: string;
   role: string;
   status: "AWAKE" | "BATTLE";
+  battleId?: string;
   tutorialOn: boolean;
   tutorialStep: number;
   isOutlaw: boolean;
@@ -93,6 +105,7 @@ const state = {
     onSuccess: (data: object, input: object, context: object) => Promise<void>;
   },
   perform: vi.fn(),
+  updateUser: vi.fn(async () => true),
   consume: vi.fn(),
   presenting: false,
   publishBattle: vi.fn(),
@@ -122,6 +135,7 @@ beforeEach(() => {
     state.ready,
     state.loadout,
     state.perform,
+    state.updateUser,
     state.consume,
     state.publishBattle,
     state.setBattleState,
@@ -146,7 +160,7 @@ beforeEach(() => {
   mockUserContextValue(() => ({
     data: state.profile,
     timeDiff: 0,
-    updateUser: async () => true,
+    updateUser: state.updateUser,
     prepareUserUpdate: () => 0,
   }));
   stub(inventoryCache, "useInventoryCacheUpdate", () => ({
@@ -165,7 +179,13 @@ beforeEach(() => {
   stub(navigation, "useNavigationRouter", () => ({ push: state.push }));
   stub(pageActive, "usePageActive", () => true);
   stub(gameScene, "useGameScene", () => ({
-    scene: { current: { isPresenting: () => state.presenting, refresh: () => {} } },
+    scene: {
+      current: {
+        isPresenting: () => state.presenting,
+        refresh: () => {},
+        setCameraTurn: () => {},
+      },
+    },
     isReady: true,
     error: false,
   }));
@@ -214,6 +234,7 @@ beforeEach(() => {
   const api = Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
       combat: { getBattle: { invalidate: state.invalidateBattle } },
+      misc: { getAllGameAssetNames: { prefetch: vi.fn() } },
       profile: { getUser: { fetch: state.fetchProfile } },
       territoryWar: { invalidate: async () => {} },
       village: { invalidate: async () => {} },
@@ -262,8 +283,9 @@ beforeEach(() => {
   spies.push(api as never);
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
   getDefaultStore().set(combatResultHealingAtom, undefined);
   getDefaultStore().set(userBattleAtom, undefined);
   for (const spy of spies.splice(0)) spy.mockRestore();
@@ -357,7 +379,6 @@ const mount = (
         }
         endTurnKey="w"
         arenaActions={extra.arenaActions}
-        loadCharacterCatalog={async () => ({}) as never}
       />
     </QueryClientProvider>
   );
@@ -375,6 +396,202 @@ const buttonTexts = (view: ReturnType<typeof render>) =>
   Array.from(view.container.querySelectorAll(".grid > *")).map(
     (node) => node.textContent,
   );
+
+/** Exercise the real world layout switch and the battlefield's settlement state together. */
+const mountWorld = (battle: ReturnedBattle, useTabs = false) => {
+  state.profile.battleId = battle.id;
+  const data = { battle, result: null };
+  const mutation = { useMutation: () => ({ mutate: vi.fn() }) };
+  Object.assign(client.api.combat, {
+    getBattle: {
+      _def: () => ({ path: ["combat", "getBattle"] }),
+      useQuery: () => ({ data, isSuccess: true }),
+    },
+    toggleAutoCombat: mutation,
+    battleArenaHeal: mutation,
+    startArenaBattle: mutation,
+    getBattleEntries: { useQuery: () => ({ data: [], isFetching: false }) },
+  });
+  stub(combatHooks, "useCombatPreferences", () => ({
+    layoutOrder: ["timer", "battlefield", "actions"],
+    useTabs,
+  }));
+  stub(combatHooks, "useAutoCombatSetting", () => [false, vi.fn()]);
+  stub(battleHotkeys, "useBattleHotkeys", () => ({ byAction: {} }));
+  stub(combatSettings, "UserCombatSettings", () => null);
+  stub(battleFocus, "BattleSides", () => null);
+  stub(combatActions, "ActionSelector", () => null);
+  const queryClient = new QueryClient();
+  clients.push(queryClient);
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <WorldStageContext value={vi.fn()}>
+        <CombatPage />
+      </WorldStageContext>
+    </QueryClientProvider>,
+  );
+};
+
+describe("world combat", () => {
+  it("measures auto combat below the turn clock to keep the team cards clear", async () => {
+    const battle = makeBattle();
+    const view = mountWorld({
+      ...battle,
+      usersState: battle.usersState.map((user) =>
+        user.userId === "player" ? { ...user, isAutoCombat: true } : user,
+      ),
+    });
+    const badge = (await view.findByText("Auto combat")).closest("#battle-ai-control");
+    const header = view.container.querySelector<HTMLElement>(".battle-header");
+    expect(header?.querySelector("#tutorial-combat-action-timer")).toBeTruthy();
+    expect(badge).toBeTruthy();
+    expect(badge?.parentElement).toBe(header);
+    expect(badge?.previousElementSibling?.classList.contains("battle-clock")).toBe(
+      true,
+    );
+  });
+
+  it.each([false, true])(
+    "retains quest progress and the captured revision after playback (tabs %s)",
+    async (tabs) => {
+      state.profile.userQuests = [
+        { questId: "chain", quest: { consecutiveObjectives: true } },
+        {
+          questId: "courier",
+          quest: {
+            questType: "mission",
+            consecutiveObjectives: true,
+            content: { encounter: {} },
+          },
+        },
+      ];
+      const battle = makeBattle();
+      const view = mountWorld(battle, tabs);
+      await waitFor(() =>
+        expect(document.getElementById("tutorial-combat-field")).toBeTruthy(),
+      );
+      await act(() =>
+        state.performOptions.onSuccess(
+          {
+            updateClient: true,
+            battleUpdate: { ...battle, version: 4 },
+            result: result(),
+            updatedQuestIds: ["chain", "courier"],
+          },
+          { battleId: battle.id },
+          { revision: 42 },
+        ),
+      );
+      expect(getDefaultStore().get(combatHeldResultAtom)).toBe(4);
+      expect(view.getByText("Finished!")).toBeTruthy();
+      expect(view.queryByText("Quest update chain")).toBeNull();
+      expect(state.updateUser).not.toHaveBeenCalled();
+      await act(async () => getDefaultStore().set(combatHeldResultAtom, undefined));
+      expect(view.getByText("Quest update chain")).toBeTruthy();
+      expect(view.queryByText("Quest update courier")).toBeNull();
+      expect(state.updateUser).toHaveBeenCalledWith(
+        undefined,
+        expect.objectContaining({ revision: 42 }),
+      );
+    },
+  );
+
+  it.each([
+    ["First Spar", 2],
+    ["Initiative", 2],
+    ["Pierce", 1],
+    ["Control", 2],
+  ] as const)(
+    "guides %s through History to the timeline and back",
+    async (lesson, step) => {
+      const battle = makeBattle({ activeUserId: "player" });
+      battle.extraState.combatLesson = lesson;
+      battle.extraState.lessonProgress = { step };
+      const view = mountWorld(battle);
+      await waitFor(() => expect(getDefaultStore().get(guidedLessonAtom)).toBeTruthy());
+      const mark = getDefaultStore()
+        .get(guidedLessonAtom)
+        ?.step.marks?.find((m) => m.label === "Timeline");
+      expect(mark).toBeDefined();
+      const targets = () => [...document.querySelectorAll(mark!.selector)];
+      const history = view.getByRole("button", { name: "History" });
+      expect(targets()).toEqual([history]);
+      fireEvent.click(history);
+      const timeline = await view.findByRole("tab", { name: "Timeline" });
+      expect(timeline.getAttribute("aria-selected")).toBe("true");
+      expect(targets()).toEqual([document.querySelector("[data-combat-timeline]")!]);
+      fireEvent.mouseDown(view.getByRole("tab", { name: "Battle log" }), { button: 0 });
+      expect(targets()).toEqual([timeline]);
+      fireEvent.click(view.getByRole("button", { name: "Close" }));
+      expect(targets()).toEqual([history]);
+    },
+  );
+
+  it("points directly at History while observing the opponent", async () => {
+    const battle = makeBattle();
+    battle.extraState.combatLesson = "First Spar";
+    const view = mountWorld(battle);
+    const history = await view.findByRole("button", { name: "History" });
+    const target = getDefaultStore().get(guidedLessonAtom)?.step.target;
+    expect(target).toBeDefined();
+    expect(document.querySelector(target!)).toBe(history);
+    fireEvent.click(history);
+    expect(document.querySelector(target!)?.hasAttribute("data-combat-timeline")).toBe(
+      true,
+    );
+  });
+
+  it("offers a retry over the viewport when battlefield assets fail to load", async () => {
+    const refetch = vi.fn();
+    Object.assign(client.api.misc.getAllGameAssetNames, {
+      useQuery: () => ({ isError: true, refetch }),
+    });
+    const view = mountWorld(makeBattle());
+    const alert = await view.findByRole("alert");
+    expect(alert.classList.contains("absolute")).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("battle timeout recovery", () => {
+  it.each([
+    [true, "player", 0],
+    [false, "player", 1],
+    [true, "opponent", 0],
+  ] as const)(
+    "reconciles expired turns only when needed (guided %s, actor %s)",
+    (guided, activeUserId, reads) => {
+      const intervals: { callback: () => void; delay?: number }[] = [];
+      const originalInterval = globalThis.setInterval;
+      vi.spyOn(globalThis, "setInterval").mockImplementation(((
+        callback: () => void,
+        delay?: number,
+      ) => {
+        intervals.push({ callback, delay });
+        return originalInterval(callback, delay);
+      }) as typeof setInterval);
+      const now = Date.now();
+      const battle = makeBattle({
+        activeUserId,
+        createdAt: new Date(now - 300_000),
+        roundStartAt: new Date(now - 120_000),
+      });
+      battle.extraState.tutorialGuided = guided;
+      battle.usersState = battle.usersState.filter((user) => user.userId !== "minion");
+      if (activeUserId === "opponent") {
+        battle.usersState.find((user) => user.userId === activeUserId)!.isAi = true;
+      }
+      mount({ battle, result: null, isPending: false });
+      const driver = intervals.find((interval) => interval.delay === 200);
+      expect(driver).toBeDefined();
+      act(() => driver!.callback());
+      expect(state.invalidateBattle).toHaveBeenCalledTimes(reads);
+      // A late AI still owns its turn and acts directly, including in the tutorial.
+      expect(state.perform).toHaveBeenCalledTimes(activeUserId === "opponent" ? 1 : 0);
+    },
+  );
+});
 
 describe("direct End Turn controls", () => {
   const playersTurn = () => makeBattle({ activeUserId: "player" });
@@ -779,7 +996,6 @@ describe("combat result screen", () => {
     expect(state.rewards).toHaveBeenLastCalledWith({
       result: result(),
       isOutlaw: false,
-      isQuest: false,
       countsForPvpKillQuests: true,
       showPvpEnergy: false,
     });
@@ -1096,7 +1312,7 @@ describe("combat result screen", () => {
     expect(buttonTexts(view)).toEqual([...buttons]);
     expect(state.rewards).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        isQuest: battleType === "QUEST",
+        result: expect.objectContaining(values),
         countsForPvpKillQuests: false,
       }),
     );
@@ -1484,12 +1700,12 @@ describe("battlefield details", () => {
   /** Builds the scene through Combat's own factory and returns the callbacks it hands the field. */
   const startScene = (current: object | null = null) => {
     let factory: ((...args: unknown[]) => Promise<unknown>) | undefined;
-    let options: Parameters<typeof combatScene.createCombatScene>[0] | undefined;
+    let options: Parameters<typeof combatScene.createWorldCombatScene>[0] | undefined;
     stub(gameScene, "useGameScene", (_name: string, _mount: unknown, build: never) => {
       factory = build;
       return { scene: { current }, isReady: true, error: false };
     });
-    stub(combatScene, "createCombatScene", async (sceneOptions: never) => {
+    stub(combatScene, "createWorldCombatScene", async (sceneOptions: never) => {
       options = sceneOptions;
       return {};
     });
@@ -1497,55 +1713,71 @@ describe("battlefield details", () => {
   };
   const opponent = { tileKey: "3,2", userId: "opponent", position: { x: 40, y: 40 } };
 
-  it("keeps the winner standing during the final hit without reopening the battle", async () => {
-    const refresh = vi.fn();
-    const scene = startScene({ refresh });
-    const battle = makeBattle();
-    const selectedAction = makeCombatAction({
-      id: "basicAttack",
-      name: "Basic Attack",
-    });
-    const { rerender } = mount({ battle, result: null, isPending: false });
-    rerender({ battle, result: null, isPending: false }, selectedAction);
-    await act(async () => {
-      await scene.factory()?.(
-        document.createElement("div"),
-        new AbortController().signal,
-        () => {},
+  it.each([
+    { outcome: "Won", player: 50, rival: 0 },
+    { outcome: "Lost", player: 0, rival: 50 },
+    { outcome: "Draw", player: 0, rival: 0 },
+    { outcome: "Fled", player: 50, rival: 50 },
+  ] as const)(
+    "keeps the final hit on the field unless the player fled ($outcome)",
+    async ({ outcome, player, rival }) => {
+      const refresh = vi.fn();
+      const scene = startScene({ refresh });
+      const battle = makeBattle();
+      const selectedAction = makeCombatAction({
+        id: "basicAttack",
+        name: "Basic Attack",
+      });
+      const { rerender } = mount({ battle, result: null, isPending: false });
+      rerender({ battle, result: null, isPending: false }, selectedAction);
+      await act(async () => {
+        await scene.factory()?.(
+          document.createElement("div"),
+          new AbortController().signal,
+          () => {},
+        );
+      });
+      const snapshot = () => scene.options()?.getSnapshot();
+      expect(snapshot()?.battle).toBe(battle);
+      expect(snapshot()?.action).toBe(selectedAction);
+      expect(snapshot()?.settled).toBe(false);
+      refresh.mockClear();
+      const settled = {
+        ...battle,
+        version: battle.version + 1,
+        usersState: battle.usersState.map((user) => ({
+          ...user,
+          leftBattle: user.userId === "player",
+          curHealth: user.userId === "player" ? player : rival,
+          fledBattle: user.userId === "player" && outcome === "Fled",
+        })),
+      };
+      rerender(
+        {
+          battle: settled,
+          result: result({ outcome, curHealth: player }),
+          isPending: false,
+        },
+        selectedAction,
       );
-    });
-    const snapshot = () => scene.options()?.getSnapshot();
-    expect(snapshot()?.battle).toBe(battle);
-    expect(snapshot()?.action).toBe(selectedAction);
-    expect(snapshot()?.settled).toBe(false);
-    refresh.mockClear();
-    const settled = {
-      ...battle,
-      version: battle.version + 1,
-      usersState: battle.usersState.map((user) => ({
-        ...user,
-        leftBattle: user.userId === "player",
-        curHealth: user.userId === "player" ? 50 : 0,
-      })),
-    };
-    rerender({ battle: settled, result: result(), isPending: false }, selectedAction);
-    expect(snapshot()?.settled).toBe(true);
-    expect(snapshot()?.action).toBeUndefined();
-    expect(refresh).toHaveBeenCalled();
-    expect(
-      snapshot()?.battle.usersState.find((user) => user.userId === "player"),
-    ).toMatchObject({
-      leftBattle: false,
-      curHealth: 50,
-    });
-    expect(
-      snapshot()?.battle.usersState.find((user) => user.userId === "opponent")
-        ?.curHealth,
-    ).toBe(0);
-    expect(
-      settled.usersState.find((user) => user.userId === "player")?.leftBattle,
-    ).toBe(true);
-  });
+      expect(snapshot()?.settled).toBe(true);
+      expect(snapshot()?.action).toBeUndefined();
+      expect(refresh).toHaveBeenCalled();
+      expect(
+        snapshot()?.battle.usersState.find((user) => user.userId === "player"),
+      ).toMatchObject({
+        leftBattle: outcome === "Fled",
+        curHealth: player,
+      });
+      expect(
+        snapshot()?.battle.usersState.find((user) => user.userId === "opponent")
+          ?.curHealth,
+      ).toBe(rival);
+      expect(
+        settled.usersState.find((user) => user.userId === "player")?.leftBattle,
+      ).toBe(true);
+    },
+  );
 
   it.each(["player", "minion"])(
     "keeps inspection when a controlled opponent heals the session ally %s",
@@ -1660,6 +1892,51 @@ describe("battlefield details", () => {
       name: "Basic Attack",
     } as CombatAction);
     expect(view.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("places inspection beside the field when the viewport has room", async () => {
+    const scene = startScene();
+    const battle = makeBattle();
+    battle.usersState = battle.usersState.map((user) =>
+      user.userId === "minion" ? { ...user, direction: "left" as const } : user,
+    );
+    const { view } = mount(
+      { battle, result: null, isPending: false },
+      { showAggro: true },
+    );
+    await act(async () => {
+      await scene.factory()?.(
+        document.createElement("div"),
+        new AbortController().signal,
+        () => {},
+      );
+    });
+    const field = view.container.querySelector<HTMLElement>("#tutorial-combat-field");
+    if (!field) throw new Error("Missing battlefield");
+    vi.spyOn(field, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(240, 60, 520, 380),
+    );
+    act(() =>
+      scene.options()?.onTap({ col: 3, row: 2 } as never, {
+        ...opponent,
+        position: { x: 310, y: 240 },
+      }),
+    );
+    const tooltip = view.getByRole("tooltip");
+    expect(tooltip.parentElement).toBe(document.body);
+    expect(parseFloat(tooltip.style.left)).toBeLessThan(240);
+
+    fireEvent.pointerDown(document.body);
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: field,
+    });
+    try {
+      act(() => scene.options()?.onTap({ col: 3, row: 2 } as never, opponent));
+      expect(view.getByRole("tooltip").parentElement).toBe(field);
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+    }
   });
 
   it("keeps visuals and mastery out of tile tooltips, including otherwise empty ones", async () => {

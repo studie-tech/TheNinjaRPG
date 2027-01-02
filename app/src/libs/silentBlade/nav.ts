@@ -8,7 +8,7 @@
  */
 import { SIXTEEN_DIRECTIONS } from "@/libs/towerDefense/rng";
 
-/** A hut, crate, tree or rock: round (a circle of radius `hw`) or an upright box. */
+/** A hut, crate, tree or rock: round (a circle of radius `hw`) or an oriented box. */
 export interface SbBlock {
   kind: "hut" | "crate" | "tree" | "rock";
   x: number;
@@ -18,7 +18,21 @@ export interface SbBlock {
   /** Half height; equal to `hw` for a round block. */
   hh: number;
   round: boolean;
+  /** Unit local X axis in camp coordinates, east when omitted. */
+  axis?: { x: number; y: number };
 }
+
+const east = { x: 1, y: 0 };
+
+/** Conservative camp-axis extents for spacing and overhead framing. */
+export const blockExtents = ({
+  hw,
+  hh,
+  axis = east,
+}: Pick<SbBlock, "hw" | "hh" | "axis">) => ({
+  x: Math.abs(axis.x) * hw + Math.abs(axis.y) * hh,
+  y: Math.abs(axis.y) * hw + Math.abs(axis.x) * hh,
+});
 
 /** A round area: a pond, a bush or a smoke cloud. */
 export interface SbCircle {
@@ -49,8 +63,11 @@ export const nearBlock = (block: SbBlock, x: number, y: number, margin: number) 
     const reach = block.hw + margin;
     return dx * dx + dy * dy < reach * reach;
   }
-  const qx = Math.max(Math.abs(x - block.x) - block.hw, 0),
-    qy = Math.max(Math.abs(y - block.y) - block.hh, 0);
+  const { x: c, y: s } = block.axis ?? east,
+    dx = x - block.x,
+    dy = y - block.y;
+  const qx = Math.max(Math.abs(dx * c + dy * s) - block.hw, 0),
+    qy = Math.max(Math.abs(dy * c - dx * s) - block.hh, 0);
   return qx * qx + qy * qy < margin * margin;
 };
 
@@ -82,33 +99,45 @@ export const segmentHitsCircle = (
   return px * px + py * py < radius * radius;
 };
 
-/** Whether the segment from a to b crosses a box, by the slab method. */
-const segmentHitsBox = (
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
+/**
+ * First nonnegative ray parameter on a box, or Infinity on a miss. Simulation
+ * segments end at t=1, while unit cone rays measure distance in camp units.
+ */
+export const sbBoxEntry = (
   block: SbBlock,
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  hw = block.hw,
+  hh = block.hh,
 ) => {
+  const { x: c, y: s } = block.axis ?? east,
+    rx = x - block.x,
+    ry = y - block.y;
+  const ox = rx * c + ry * s,
+    oy = ry * c - rx * s,
+    dx = vx * c + vy * s,
+    dy = vy * c - vx * s;
   let low = 0,
-    high = 1;
-  const axes: [number, number, number, number][] = [
-    [ax, bx - ax, block.x - block.hw, block.x + block.hw],
-    [ay, by - ay, block.y - block.hh, block.y + block.hh],
-  ];
-  for (const [start, delta, min, max] of axes) {
-    if (Math.abs(delta) < 1e-9) {
-      if (start < min || start > max) return false;
-      continue;
-    }
-    let t1 = (min - start) / delta,
-      t2 = (max - start) / delta;
-    if (t1 > t2) [t1, t2] = [t2, t1];
-    low = Math.max(low, t1);
-    high = Math.min(high, t2);
-    if (low > high) return false;
+    high = Infinity;
+  if (Math.abs(dx) < 1e-9) {
+    if (Math.abs(ox) > hw) return Infinity;
+  } else {
+    const a = (-hw - ox) / dx,
+      b = (hw - ox) / dx;
+    low = Math.max(low, Math.min(a, b));
+    high = Math.max(a, b);
   }
-  return true;
+  if (Math.abs(dy) < 1e-9) {
+    if (Math.abs(oy) > hh) return Infinity;
+  } else {
+    const a = (-hh - oy) / dy,
+      b = (hh - oy) / dy;
+    low = Math.max(low, Math.min(a, b));
+    high = Math.min(high, Math.max(a, b));
+  }
+  return low <= high ? low : Infinity;
 };
 
 /** The share of a round block's radius that stops sight: it hides a little less than drawn. */
@@ -124,7 +153,7 @@ export const segmentHitsBlock = (
 ) =>
   block.round
     ? segmentHitsCircle(ax, ay, bx, by, block.x, block.y, block.hw * SB_ROUND_SIGHT)
-    : segmentHitsBox(ax, ay, bx, by, block);
+    : sbBoxEntry(block, ax, ay, bx - ax, by - ay) <= 1;
 
 /** Whether nothing solid stands between two points. */
 export const clearSight = (
@@ -164,28 +193,27 @@ export const resolveBlocks = (
       py = block.y + (dy / length) * reach;
       continue;
     }
-    const cx = Math.max(block.x - block.hw, Math.min(block.x + block.hw, px)),
-      cy = Math.max(block.y - block.hh, Math.min(block.y + block.hh, py));
-    const dx = px - cx,
-      dy = py - cy;
+    // Resolve against the closest face or rounded corner in the obstacle's frame.
+    const { x: c, y: s } = block.axis ?? east,
+      rx = px - block.x,
+      ry = py - block.y;
+    let u = rx * c + ry * s,
+      v = ry * c - rx * s;
+    const dx = u - Math.max(-block.hw, Math.min(block.hw, u)),
+      dy = v - Math.max(-block.hh, Math.min(block.hh, v));
     const squared = dx * dx + dy * dy;
+    if (squared >= radius * radius) continue;
     if (squared > 0) {
-      if (squared >= radius * radius) continue;
-      const length = Math.sqrt(squared);
-      px = cx + (dx / length) * radius;
-      py = cy + (dy / length) * radius;
-      continue;
+      const push = radius / Math.sqrt(squared) - 1;
+      u += dx * push;
+      v += dy * push;
+    } else if (block.hw - Math.abs(u) <= block.hh - Math.abs(v)) {
+      u = (u > 0 ? 1 : -1) * (block.hw + radius);
+    } else {
+      v = (v > 0 ? 1 : -1) * (block.hh + radius);
     }
-    // Inside the box: leave by the nearest side.
-    const left = px - (block.x - block.hw),
-      right = block.x + block.hw - px,
-      down = py - (block.y - block.hh),
-      up = block.y + block.hh - py;
-    const least = Math.min(left, right, down, up);
-    if (least === left) px = block.x - block.hw - radius;
-    else if (least === right) px = block.x + block.hw + radius;
-    else if (least === down) py = block.y - block.hh - radius;
-    else py = block.y + block.hh + radius;
+    px = block.x + c * u - s * v;
+    py = block.y + s * u + c * v;
   }
   const limit = half - radius;
   return {

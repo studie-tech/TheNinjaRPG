@@ -106,3 +106,17 @@ export const useBattleCacheUpdate = (
     refreshBattle,
   };
 };
+
+/** A masked raid battle carries no quest ID. Refresh mounted raid views and mark closed ones stale. */
+export const refreshSettledRaid = (utils: ReturnType<typeof api.useUtils>) =>
+  Promise.all([
+    utils.profile.getDashboard.invalidate(),
+    utils.raids.getRaidDetails.invalidate(),
+    utils.raids.getAvailableRaids.invalidate(),
+    utils.raids.getCompletedRaids.invalidate(),
+    utils.raids.getRaidLeaderboard.invalidate(),
+    utils.raids.getActiveRaidTeams.invalidate(),
+    // Cypher bosses share RAID battles. The private hunt ID is unavailable here.
+    utils.war.getWarCypherNotices.invalidate(undefined, { refetchType: "none" }),
+    utils.war.getObjectiveWarInfo.invalidate(undefined, { refetchType: "none" }),
+  ]);

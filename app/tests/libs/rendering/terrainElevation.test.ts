@@ -9,7 +9,6 @@ import {
   objectFootprints,
   sectorRelief,
   type TerrainCell,
-  waterSampleKey,
 } from "@/libs/rendering/terrainElevation";
 
 const grid = (width: number, height: number) =>
@@ -28,7 +27,7 @@ describe("terrain field", () => {
         flat: tile.col === 16 && tile.row === 6,
         relief: 1,
       });
-    const field = createTerrainField(tiles, cells);
+    const field = createTerrainField(cells);
     for (const tile of tiles) {
       const level = field.level(tile);
       if (tile.col < 3) {
@@ -52,7 +51,7 @@ describe("terrain field", () => {
     const cells = new Map<TerrainHex, TerrainCell>(
       [...tiles].map((tile) => [tile, { isWater: tile.col > 0, relief: -1 }]),
     );
-    const field = createTerrainField(tiles, cells);
+    const field = createTerrainField(cells);
     const depths = Array.from(
       { length: 15 },
       (_, index) => -field.level(tiles.getHex({ col: index + 1, row: 3 })!),
@@ -70,7 +69,7 @@ describe("terrain field", () => {
     const cells = new Map<TerrainHex, TerrainCell>(
       [...tiles].map((tile) => [tile, { relief: tile === peak ? 1 : 0 }]),
     );
-    expect(createTerrainField(tiles, cells).level(peak)).toBe(0);
+    expect(createTerrainField(cells).level(peak)).toBe(0);
   });
 
   it("records terraces and frozen water on the grid for actors and scenery", () => {
@@ -81,7 +80,7 @@ describe("terrain field", () => {
         tile.col < 2 ? { frost: "snow" } : { isWater: true },
       ]),
     );
-    applyTerrainField(tiles, createTerrainField(tiles, cells), (tile) => tile.col >= 2);
+    applyTerrainField(tiles, createTerrainField(cells), (tile) => tile.col >= 2);
     expect(tiles.getHex({ col: 0, row: 1 })!.terrace).toBe(0);
     expect(tiles.getHex({ col: 3, row: 1 })!.frozen).toBe(true);
     expect(tiles.getHex({ col: 11, row: 1 })!.frozen).toBe(false);
@@ -94,25 +93,18 @@ describe("terrain field", () => {
       tile.col === 0 ? { frost: "snow" } : tile.col === 4 ? {} : { isWater: true };
     const samples = (order: TerrainHex[]) => {
       const field = createTerrainField(
-        tiles,
         new Map(order.map((tile) => [tile, cell(tile)])),
       );
-      return [...tiles].flatMap((tile) =>
-        tile.corners.map((corner) => field.sample(corner).frozen),
-      );
+      return [...tiles].flatMap((tile) => tile.corners.map(field.frostAt));
     };
     const forward = [...tiles];
-    expect(samples(forward)).toEqual(samples([...forward].reverse()));
-    expect(samples(forward)).toEqual(
+    const frost = samples(forward);
+    expect(frost).toContain(1 / 3);
+    expect(frost).toContain(2 / 3);
+    expect(frost).toEqual(samples([...forward].reverse()));
+    expect(frost).toEqual(
       samples([...forward].sort((a, b) => b.col - a.col || a.row - b.row)),
     );
-  });
-
-  it("keys corner samples exactly, so averaged frost and depth never collide", () => {
-    const keys = [0, 1 / 3, 1 / 2, 2 / 3, 1].flatMap((frozen) =>
-      [0, 1 / 12, 1 / 8, 1 / 6, 1].map((depth) => waterSampleKey({ depth, frozen })),
-    );
-    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("samples relief deterministically and keeps unknown sectors flat", () => {

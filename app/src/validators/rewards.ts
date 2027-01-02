@@ -265,6 +265,7 @@ export type RewardChoiceCard = z.infer<typeof RewardChoiceCardSchema>;
 
 /** Offer frozen on QuestHistory when a "choose" quest completes, until the player picks. */
 export const PendingRewardChoiceSchema = z.object({
+  epilogue: z.string().optional(),
   id: z.string().min(1),
   pickCount: z.number().int().min(1).max(QUEST_REWARD_PICK_MAX),
   cards: z.array(RewardChoiceCardSchema).min(1),
@@ -280,6 +281,7 @@ export const ClaimRewardChoiceSchema = z.object({
 
 /** A pending offer as shown to the player, with each card's content resolved for display. */
 export const RewardChoiceDisplaySchema = z.object({
+  epilogue: z.string().optional(),
   questId: z.string(),
   questName: z.string(),
   choiceId: z.string(),

@@ -9,6 +9,7 @@ import {
   sparExamProgress,
   towerState,
 } from "@/libs/battleArena";
+import { trackerQuest, trackerUser } from "../setup/quest";
 
 describe("arenaModeFromHash", () => {
   it("maps hashes to modes", () => {
@@ -39,7 +40,7 @@ const examQuest = (objectives: unknown[]) => ({
     name: "Genin Exam",
     questType: "exam",
     hidden: false,
-    content: { objectives, reward: {}, sceneBackground: "", sceneCharacters: [] },
+    content: { objectives, reward: {} },
   },
 });
 
@@ -70,6 +71,44 @@ describe("sparExamProgress", () => {
     expect(
       sparExamProgress(examUser([spars], [{ id: "o-1", value: 3, done: true }])),
     ).toBeNull();
+  });
+
+  it("offers spars only while the chosen test is active", () => {
+    const quest = trackerQuest(
+      "clearance",
+      [
+        {
+          id: "ask",
+          task: "dialog",
+          nextObjectiveId: [
+            { text: "Sparring", nextObjectiveId: spars.id },
+            { text: "Arena", nextObjectiveId: "solo" },
+          ],
+        },
+        spars,
+        { id: "solo", task: "arena_kills", value: 8 },
+      ],
+      "starter",
+      { consecutiveObjectives: true },
+    );
+    const profile = (choice?: string, failed = false) =>
+      trackerUser(
+        [quest],
+        [
+          {
+            id: quest.id,
+            failed,
+            goals: [
+              { id: "ask", done: !!choice, selectedNextObjectiveId: choice },
+              { id: spars.id, value: 2, done: false },
+            ],
+          },
+        ],
+      );
+    expect(sparExamProgress(profile())).toBeNull();
+    expect(sparExamProgress(profile("solo"))).toBeNull();
+    expect(sparExamProgress(profile(spars.id))).toMatchObject({ done: 2, target: 3 });
+    expect(sparExamProgress(profile(spars.id, true))).toBeNull();
   });
 
   it("starts from zero without a tracker", () => {

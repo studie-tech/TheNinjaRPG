@@ -56,6 +56,14 @@ describe("contentSecurityPolicy", () => {
   it("is a single header line", () => {
     expect(contentSecurityPolicy("https://x.b-cdn.net")).not.toContain("\n");
   });
+
+  it("allows embedded model images to be fetched for decoding", () => {
+    for (const origin of [undefined, "https://tnrprod.b-cdn.net"]) {
+      expect(directive(contentSecurityPolicy(origin), "connect-src")).toContain(
+        "blob:",
+      );
+    }
+  });
 });
 
 describe("CDN_URL validation", () => {

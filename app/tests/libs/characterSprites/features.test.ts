@@ -24,6 +24,14 @@ it("offers core defaults while discovery loads and only published natural artwor
   expect(characterFeatureOptions(characterFeatureProfiles).hairstyle).toContain(
     "High Curls",
   );
+  expect(characterFeatureOptions(["hair-flowing"]).hairstyle).toEqual([
+    "Flowing Hair",
+    "Bald",
+  ]);
+  expect(characterFeatureOptions(["hair-windswept"]).hairstyle).toEqual([
+    "Windswept Hair",
+    "Bald",
+  ]);
   expect(characterFeatureOptions(characterFeatureProfiles).facialHair).toContain(
     "Pointed Beard",
   );

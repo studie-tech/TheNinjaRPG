@@ -33,8 +33,6 @@ const content = {
     InstantWinLoseObjective.parse({ id: "win", task: "win_quest" }),
   ],
   reward: ObjectiveReward.parse({ reward_medical_experience: 100 }),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 const readUser = async () =>

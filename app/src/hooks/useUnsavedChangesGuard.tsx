@@ -1,14 +1,23 @@
 "use client";
 
 import type React from "react";
-import { type SetStateAction, useEffect, useRef, useState } from "react";
+import { type SetStateAction, useContext, useEffect, useRef, useState } from "react";
 import { useNavigationRouter } from "@/hooks/navigation";
 import Modal from "@/layout/Modal";
+import { ScreenDismissContext } from "@/screens/ScreenNavigationContext";
+
+const LAYOUT_CHANGE = "before-game-layout-change";
+
+/** Layout changes remount the page even when the route stays the same. */
+export function confirmLayoutChange(change: () => void) {
+  const event = new CustomEvent(LAYOUT_CHANGE, { cancelable: true, detail: change });
+  if (document.dispatchEvent(event)) change();
+}
 
 /**
  * Ask before discarding an editor's unsaved work. While `isDirty`, closing or reloading
- * the tab triggers the browser's leave prompt, and clicks on internal links or a
- * ContentBox back button open a "Discard unsaved changes?" dialog that continues the
+ * the tab triggers the browser's leave prompt. Internal links, ContentBox back buttons
+ * and layout switches open a "Discard unsaved changes?" dialog that continues the
  * navigation only once confirmed. `confirmDiscard` runs an in-page action that replaces
  * the draft (New, load another entry) through the same dialog. Render `dialog` once.
  *
@@ -20,45 +29,60 @@ export const useUnsavedChangesGuard = (
   copy: UnsavedChangesCopy = {},
 ) => {
   const router = useNavigationRouter();
+  const dismissGuardRef = useContext(ScreenDismissContext);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
-  // Set while a confirmed back-button click is replayed, so the guard lets it through.
+  // Set while a confirmed click is replayed, so the guard lets it through.
   const isReplaying = useRef(false);
 
   useEffect(() => {
     if (!isDirty) return;
+    if (dismissGuardRef)
+      dismissGuardRef.current = (action) => setPendingAction(() => action);
     /** Require browser confirmation before closing or reloading a dirty editor. */
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
-    /** Defer in-app links and toolbar-back navigation until draft discard is confirmed. */
+    const onLayoutChange = (event: Event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const change = (event as CustomEvent<() => void>).detail;
+      setPendingAction(() => change);
+    };
     const onClick = (event: MouseEvent) => {
-      if (isReplaying.current || event.defaultPrevented || !isPlainClick(event)) return;
+      if (isReplaying.current || event.defaultPrevented) return;
       const target = event.target instanceof Element ? event.target : null;
       const back = target?.closest<HTMLElement>("[data-content-box-back]");
-      if (back) {
-        event.preventDefault();
-        event.stopPropagation();
-        setPendingAction(() => () => {
-          isReplaying.current = true;
-          back.click();
-          isReplaying.current = false;
-        });
-        return;
-      }
-      const href = leavingHref(target?.closest<HTMLAnchorElement>("a[href]"));
-      if (!href) return;
+      const anchor = isPlainClick(event)
+        ? target?.closest<HTMLAnchorElement>("a[href]")
+        : null;
+      const href = leavingHref(anchor);
+      if (!back && !href) return;
       event.preventDefault();
       event.stopPropagation();
-      setPendingAction(() => () => router.push(href));
+      // Replay link actions so a menu can close and onNavigate can handle a visit.
+      const control =
+        back ?? (anchor?.hasAttribute("data-link-action") ? anchor : null);
+      setPendingAction(() => () => {
+        if (!control?.isConnected) {
+          if (href) router.push(href);
+          return;
+        }
+        isReplaying.current = true;
+        control.click();
+        isReplaying.current = false;
+      });
     };
+    document.addEventListener(LAYOUT_CHANGE, onLayoutChange);
     window.addEventListener("beforeunload", onBeforeUnload);
     document.addEventListener("click", onClick, true);
     return () => {
+      if (dismissGuardRef) dismissGuardRef.current = null;
+      document.removeEventListener(LAYOUT_CHANGE, onLayoutChange);
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
     };
-  }, [isDirty, router]);
+  }, [isDirty, router, dismissGuardRef]);
 
   /** Run a draft-replacing action immediately when clean, or queue it for confirmation. */
   const confirmDiscard = (action: () => void) => {

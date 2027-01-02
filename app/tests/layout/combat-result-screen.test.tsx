@@ -8,8 +8,17 @@ import * as logbook from "@/layout/Logbook";
 import { getSpotlightPanel } from "@/layout/tutorial/Spotlight";
 import type { CombatResult, ReturnedBattle } from "@/libs/combat/types";
 import { STARTER_QUEST_OBJECTIVES, TUTORIAL_FIGHT_CLAIM_ID } from "@/libs/tutorial";
-import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import type * as TutorialSteps from "@/libs/tutorialSteps";
+import {
+  ScreenDismissContext,
+  type ScreenDismissGuard,
+} from "@/screens/ScreenNavigationContext";
+import * as LayoutContext from "@/utils/LayoutContext";
 import { mockUserContextValue } from "../setup/userContext";
+
+// Assistant suites install a synthetic lesson; this screen needs the authored reward step.
+const realStepsPath = "../../src/libs/tutorialSteps.tsx?real";
+const { TUTORIAL_STEPS } = (await import(realStepsPath)) as typeof TutorialSteps;
 
 const originalInnerHeight = window.innerHeight;
 const originalInnerWidth = window.innerWidth;
@@ -157,6 +166,86 @@ describe("the result screen of a tutorial fight", () => {
     );
     fireEvent.click(view.getByRole("link", { name: "Continue" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
+  });
+
+  it.each([
+    ["AWAKE", "/travel"],
+    ["HOSPITALIZED", "/hospital"],
+  ])("closes a world result after settling a %s character", async (status, href) => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const replace = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
+      push,
+      replace,
+    } as never);
+    mockTutorialUser({ status: "BATTLE", battleId: "intercept" });
+    fetchUser.mockResolvedValue({ userData: { status } });
+    const view = renderResultScreen();
+    const close = view.getByRole("link", { name: "Close" });
+    expect(close.getAttribute("href")).toBe("/travel");
+    fireEvent.click(close);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(href, { scroll: false }));
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("holds the window open during a claim and collapses the extra quest notes", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    mockTutorialUser({}, { claim: "ready" });
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards: vi.fn(),
+      isCheckingRewards: true,
+    } as never);
+    const guard = { current: null as ScreenDismissGuard | null };
+    const view = render(
+      <ScreenDismissContext value={guard}>
+        <CombatResultScreen
+          result={{ ...wonResult, notifications: ["The smoke clears."] }}
+          battleRef={{ current: guidedBattle }}
+          currentStep={claimStep}
+          userId="u1"
+          setBattleState={vi.fn()}
+        />
+      </ScreenDismissContext>,
+    );
+    expect(view.getByText("The smoke clears.").closest("details")?.open).toBe(false);
+    expect(guard.current).toBeFunction();
+    guard.current?.(vi.fn());
+    expect(fetchUser).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    view.unmount();
+    expect(guard.current).toBeNull();
+  });
+
+  it("offers a single way back to the world after an ordinary quest fight", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const view = renderResultScreen({
+      battle: {
+        ...guidedBattle,
+        extraState: { ...guidedBattle.extraState, tutorialGuided: false },
+      },
+      currentStep: undefined,
+    });
+    expect(view.getByRole("link", { name: "Close" }).getAttribute("href")).toBe(
+      "/travel",
+    );
+    expect(view.queryByRole("link", { name: "To Map" })).toBeNull();
+  });
+
+  it("settles a quest battle before returning to the map", async () => {
+    mockTutorialUser({ tutorialOn: false, status: "BATTLE", battleId: "intercept" });
+    fetchUser.mockResolvedValue({ userData: { status: "AWAKE" } });
+    const view = renderResultScreen({
+      battle: {
+        ...guidedBattle,
+        extraState: { ...guidedBattle.extraState, tutorialGuided: false },
+      },
+      currentStep: undefined,
+    });
+    const map = view.getByRole("link", { name: "To Map" });
+    fireEvent.click(map);
+    expect(map.getAttribute("aria-busy")).toBe("true");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/travel"));
+    expect(fetchUser).toHaveBeenCalledTimes(1);
   });
 
   it("disables the ordinary quest map link while returning to the profile", async () => {

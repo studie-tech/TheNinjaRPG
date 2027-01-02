@@ -1,14 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
 import { createHash } from "node:crypto";
-import * as gtm from "@next/third-parties/google";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderView,
+  waitFor,
+} from "@testing-library/react";
+import { getMutationKey } from "@trpc/react-query";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
 import { type ReactNode, useMemo } from "react";
 import { createPortal } from "react-dom";
 import * as client from "@/app/_trpc/client";
 import * as sortableList from "@/components/ui/sortable-list";
+import { toast as notices } from "@/components/ui/use-toast";
 import {
+  BLACKSTEEL_CHAPTERS,
+  BLACKSTEEL_PROCTOR_AI_ID,
   IMG_URL_ASSISTANT,
   IMG_URL_HANDPOINTER,
   OrderedQuestTypesInTutorial,
@@ -20,31 +30,38 @@ import {
 import * as combatEntry from "@/hooks/combatEntry";
 import type * as TutorialHooks from "@/hooks/tutorial";
 import { storyPointedIdAtom } from "@/hooks/useStoryGuidance";
-import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
+import { DialoguePlayer } from "@/layout/DialogueVoice";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import NavTabs from "@/layout/NavTabs";
-import { getStoryInstructionHandler, type StoryDockCard } from "@/layout/StoryDock";
+import * as StoryDock from "@/layout/StoryDock";
 import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { dialogChoiceContentId } from "@/libs/objectives";
-import { sceneCharactersAtom } from "@/libs/questScene";
+import { calcLevelRequirements } from "@/libs/profile";
+import { dialogueKey } from "@/libs/quest/dialogueVoices";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as scrollGlide from "@/libs/scrollGlide";
+import { spokenStepAtom } from "@/libs/storySceneState";
 import * as toast from "@/libs/toast";
 import {
   GENIN_QUEST_OBJECTIVES,
   getTutorialChapterProgress,
+  missionRouteTargetId,
   TUTORIAL_FIGHT_CLAIM_ID,
+  TUTORIAL_HOME_SECTOR,
   TUTORIAL_QUEUE_CHECK_STEP_ID,
   TUTORIAL_VILLAGE_CHOICE_STEP_ID,
   TUTORIAL_WAKE_SECTOR,
 } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import * as audio from "@/utils/audio";
+import * as LayoutContext from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
+import { DefeatOpponents } from "@/validators/objectives";
 import type { UserDeltaResponse } from "@/validators/userCache";
 import {
   installBrowserGlobals,
@@ -53,6 +70,7 @@ import {
 } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import { stubDialog } from "../setup/dialog";
+import { sectorMap } from "../setup/sectorMap";
 
 // Another assistant suite replaces these modules with one synthetic step, and Bun keeps
 // module mocks across files. Query-suffixed imports load the real definitions again.
@@ -62,22 +80,15 @@ mock.module("@/libs/tutorialSteps", () => steps);
 const realTutorialPath = "../../src/hooks/tutorial.tsx?real";
 const tutorial = (await import(realTutorialPath)) as typeof TutorialHooks;
 mock.module("@/hooks/tutorial", () => tutorial);
-// The story card is driven here directly; its rules are covered by storyGuidance.test.ts.
-const storyDock: { card: StoryDockCard | null } = { card: null };
-mock.module("@/layout/StoryDock", () => ({
-  getStoryInstructionHandler,
-  useStoryDockCard: () => storyDock.card,
-  StorySpotlight: () => null,
-}));
+const storyDock: { card: StoryDock.StoryDockCard | null } = { card: null };
 const {
   TUTORIAL_CHAPTERS,
   TUTORIAL_HOSPITALIZED_STEP,
   TUTORIAL_STEPS,
   lessonReadingSeconds,
 } = steps;
-const { default: LevelUpBtn } = await import("@/layout/LevelUpBtn");
 const { default: TutorialAssistant } = await import("@/layout/TutorialAssistant");
-const { spokenStepAtom } = await import("@/hooks/useStoryScene");
+const { useStoryScene } = await import("@/hooks/useStoryScene");
 
 type Profile = {
   userId: string;
@@ -94,6 +105,7 @@ type Profile = {
   maxStamina: number;
   curChakra: number;
   maxChakra: number;
+  activePetId?: string;
   petAcquisitions: number;
   items?: readonly { itemId: string }[];
   playedBefore?: boolean;
@@ -111,9 +123,9 @@ const state = {
   replace: vi.fn(),
   updateUser: vi.fn(async (_patch: unknown) => {}),
   updateStep: vi.fn(),
+  notify: vi.fn((_result: Parameters<typeof toast.showMutationToast>[0]) => {}),
   saveStep: vi.fn(async (_input: { step: number }) => ({ success: true })),
   disable: vi.fn(async () => ({ success: true, message: "Saved" })),
-  sceneAssets: vi.fn(),
   checkRewards: vi.fn(),
   retryBattle: vi.fn(),
   setRightSideBarOpen: vi.fn(),
@@ -147,6 +159,12 @@ const queuedEnergy = {
 } as unknown as Partial<Profile>;
 
 const spies: { mockRestore: () => void }[] = [];
+const stubStoryCard = () => {
+  spies.push(
+    vi.spyOn(StoryDock, "useStoryDockCard").mockImplementation(() => storyDock.card),
+  );
+  spies.push(vi.spyOn(StoryDock, "StorySpotlight").mockImplementation(() => null));
+};
 let restoreDialogs = () => {};
 
 beforeEach(() => {
@@ -161,7 +179,6 @@ beforeEach(() => {
     scrollIntoView: state.scrollIntoView,
   });
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
-  getDefaultStore().set(sceneCharactersAtom, []);
   getDefaultStore().set(confirmedTravelHrefAtom, null);
   getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
   for (const fn of [
@@ -170,9 +187,9 @@ beforeEach(() => {
     state.replace,
     state.updateUser,
     state.updateStep,
+    state.notify,
     state.saveStep,
     state.disable,
-    state.sceneAssets,
     state.checkRewards,
     state.setRightSideBarOpen,
   ])
@@ -239,7 +256,7 @@ beforeEach(() => {
       </ol>
     )) as never),
   );
-  spies.push(vi.spyOn(toast, "showMutationToast").mockImplementation(() => {}));
+  spies.push(vi.spyOn(toast, "showMutationToast").mockImplementation(state.notify));
   const invalidate = { invalidate: async () => {} };
   const api = Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
@@ -266,6 +283,7 @@ beforeEach(() => {
       },
       updatePreferences: { useMutation: () => ({ mutateAsync: state.disable }) },
       updateTutorialStep: {
+        _def: () => ({ path: ["profile", "updateTutorialStep"] }),
         // The step changes optimistically before the save, as the real mutation does.
         useMutation: (options: {
           onMutate?: (variables: { step: number }) => Promise<unknown>;
@@ -275,13 +293,21 @@ beforeEach(() => {
             await options.onMutate?.(variables);
             return state.saveStep(variables);
           },
-          isPending: false,
         }),
       },
     },
     quests: {
       retryBattle: {
         useMutation: () => ({ mutate: state.retryBattle, isPending: false }),
+      },
+    },
+    travel: {
+      getSectorData: { useQuery: () => ({ data: undefined }) },
+      getStoryCast: {
+        useQuery: () => ({
+          data: { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "exam.webp" } },
+          isPending: false,
+        }),
       },
     },
     village: {
@@ -291,18 +317,6 @@ beforeEach(() => {
     // closes once no day is left to claim.
     activityStreak: {
       getUserStreaks: { useQuery: () => ({ data: state.streaks }) },
-    },
-    gameAsset: {
-      getSceneAssets: {
-        useQuery: (input: unknown, options: unknown) => {
-          state.sceneAssets(input, options);
-          return {
-            data: [
-              { type: "SCENE_CHARACTER", image: "https://example.com/proctor.png" },
-            ],
-          };
-        },
-      },
     },
   });
   spies.push(api as never);
@@ -319,6 +333,15 @@ afterEach(() => {
   restoreDialogs();
   restoreBrowserGlobals();
 });
+
+const render = (ui: ReactNode) => {
+  const queryClient = new QueryClient();
+  return renderView(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
+};
 
 const assistant = (
   sidebarBreakpoint: number | null = 768,
@@ -400,6 +423,16 @@ describe("each tutorial step", () => {
     expect(TUTORIAL_STEPS).toHaveLength(TUTORIAL_STEPS_COUNT);
   });
 
+  it.each(["mission-find-pup", "exam-walk"])(
+    "never points at the whole sector while the %s marker is out of view",
+    (id) => {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      show(index, {}, "/travel", <Target id="tutorial-travel-sector" />);
+      expect(overlay()).toBeNull();
+      expect(state.saveStep).not.toHaveBeenCalled();
+    },
+  );
+
   it("names the lesson order the step saves are made under", () => {
     // A new order needs a new fingerprint and a migration that remaps saved steps.
     const ids = TUTORIAL_STEPS.map((step) => step.id).join("\n");
@@ -411,17 +444,17 @@ describe("each tutorial step", () => {
     "step %i (%s) shows its lesson, highlight and advance controls",
     async (index) => {
       const step = TUTORIAL_STEPS[index]!;
-      const target = step.elementIds?.[0];
+      const target = step.explainAt?.[0] ?? step.elementIds?.[0];
       // The sanctuary stands on Wake Island's village page.
       const values: Partial<Profile> =
-        step.arrivesAt === "/pets"
+        step.arrivesAt === "/pets" || step.page === "/pets"
           ? { sector: TUTORIAL_WAKE_SECTOR }
           : step.id === TUTORIAL_QUEUE_CHECK_STEP_ID
             ? queuedEnergy
             : {};
       const view = show(
         index,
-        values,
+        step.levelGoal ? { ...values, level: step.levelGoal - 1 } : values,
         undefined,
         target ? <Target id={target} /> : null,
       );
@@ -540,6 +573,38 @@ describe("collapsed graduation", () => {
     expect(state.updateStep).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["mission-level-up", "genin-level-up"])(
+    "advances collapsed %s only after the level grant is confirmed",
+    async (id) => {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const goal = TUTORIAL_STEPS[index]!.levelGoal!;
+      collapseOn(index);
+      const view = show(
+        index,
+        {
+          level: goal - 1,
+          experience: calcLevelRequirements(goal - 1),
+          earnedExperience: 0,
+          userQuests: [],
+        },
+        "/profile/experience",
+      );
+      await act(async () => {});
+      expect(state.saveStep).not.toHaveBeenCalled();
+      expect(state.updateStep).not.toHaveBeenCalled();
+      state.profile = { ...state.profile, level: goal };
+      view.rerender(assistant());
+      await waitFor(() =>
+        expect(state.saveStep).toHaveBeenCalledWith({
+          step: index + 1,
+          fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+        }),
+      );
+      expect(state.saveStep).toHaveBeenCalledTimes(1);
+      expect(state.updateStep).not.toHaveBeenCalled();
+    },
+  );
+
   /** A Road to Genin attempt whose tracker holds the given goals. */
   const geninQuest = (goals: { id: string; done: boolean }[]) => ({
     userQuests: [
@@ -598,26 +663,16 @@ describe("collapsed graduation", () => {
 });
 
 describe("step overrides", () => {
-  it("leaves Lemu out of the card while the page's quest scene shows her", () => {
-    const store = getDefaultStore();
-    store.set(sceneCharactersAtom, [[IMG_URL_ASSISTANT]]);
-    const view = show(0);
-    const region = lesson(view, TUTORIAL_STEPS[0]!.title);
-    expect(region.querySelector("[data-tutorial-portrait]")).toBeNull();
-    act(() => store.set(sceneCharactersAtom, []));
-    expect(region.querySelector("[data-tutorial-portrait]")).toBeTruthy();
-  });
-
-  it("shows Lemu inside the lesson card, practice steps included", () => {
+  it("identifies Lemu without a scene sprite, practice steps included", () => {
     const practice = TUTORIAL_STEPS.findIndex((step) => step.page === "*");
     for (const index of [0, practice]) {
       const drawn = image.default as unknown as ReturnType<typeof vi.fn>;
       drawn.mockClear();
       const view = show(index);
       const region = lesson(view, TUTORIAL_STEPS[index]!.title);
-      expect(region.querySelector("[data-tutorial-portrait]")).toBeTruthy();
+      expect(region.textContent).toContain("Lemu");
       expect(drawn.mock.calls.some(([props]) => props?.src === IMG_URL_ASSISTANT)).toBe(
-        true,
+        false,
       );
       cleanup();
     }
@@ -654,6 +709,75 @@ describe("step overrides", () => {
     expect(view.getByRole("button", { name: "Next" })).toBeTruthy();
   });
 
+  it("waits for Offence before explaining Max, even after the route has loaded", async () => {
+    const layout = vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const play = vi.spyOn(audio, "playDialogue").mockReturnValue(null);
+    // Allow a layout pass and the voice player’s delay before checking each screen.
+    const settle = () =>
+      act(async () => {
+        vi.advanceTimersByTime(500);
+      });
+    try {
+      render(<DialoguePlayer volume={1} />);
+      vi.useFakeTimers();
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-train-stat");
+      const view = show(index);
+      expect(view.queryByText(/Max uses/)).toBeNull();
+      await settle();
+      expect(play).not.toHaveBeenCalled();
+      view.rerender(
+        <>
+          <Target id="tutorial-Stats" />
+          {assistant()}
+        </>,
+      );
+      expect(view.queryByText(/Max uses/)).toBeNull();
+      await settle();
+      expect(play).not.toHaveBeenCalled();
+      expect(view.getByText(/Open the Stats tab/)).toBeTruthy();
+      view.rerender(
+        <>
+          <Target key="offence" id="tutorial-traininggrounds-offence" />
+          {assistant()}
+        </>,
+      );
+      await settle();
+      expect(view.getByText(/Max uses/).textContent).toContain("Lemu");
+      await settle();
+      vi.useRealTimers();
+      await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+      expect(play.mock.calls[0]?.[0]).toBe(
+        dialogueKey(textOf(parseHtml(String(TUTORIAL_STEPS[index]!.description)))),
+      );
+    } finally {
+      vi.useRealTimers();
+      play.mockRestore();
+      layout.mockRestore();
+    }
+  });
+
+  it.each([
+    ["tools-queue-energy", "tutorial-traininggrounds-defence"],
+    ["tools-train-jutsu", "tutorial-traininggrounds-trainJutsu-proceed"],
+    ["tools-buy-shuriken", "tutorial-itemshop-confirmPurchase-proceed"],
+    ["arena-enter", "tutorial-battlearena-mode-Arena"],
+    ["exam-dashboard", "tutorial-Dashboard"],
+  ] as const)(
+    "keeps the prompt focused on the visible control during %s",
+    (id, target) => {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const step = TUTORIAL_STEPS[index]!;
+      const view = show(index, {}, undefined, <Target id={target} />);
+      const region = lesson(view, step.title);
+      expect(region.textContent).toContain(
+        step.elementActions?.[target] ?? step.action!,
+      );
+      expect(region.textContent).not.toContain(
+        textOf(parseHtml(String(step.description))),
+      );
+    },
+  );
+
   it("asks for the control pressed first, and for nothing after it until then", () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-energy");
     const view = show(index, {}, undefined, <Target id="tutorial-Stats" />);
@@ -683,15 +807,19 @@ describe("step overrides", () => {
   it("celebrates a formed bond and moves on with Next alone", async () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.advanceOn === "petAdopt");
     const target = <Target id="tutorial-sanctuary-pup" />;
-    const before = show(index, { petAcquisitions: 1 }, "/pets", target);
-    expect(lesson(before, "A bond is formed").textContent).toContain(
-      "You and your companion already share a bond",
-    );
+    const sector = TUTORIAL_WAKE_SECTOR;
+    const before = show(index, { sector, petAcquisitions: 1 }, "/pets", target);
+    const returning = lesson(before, "A bond is formed").textContent;
+    expect(returning).toContain("You and your companion already share a bond");
+    expect(returning).toContain("hounds yelp twice");
+    expect(returning).not.toContain("first bond is free");
     cleanup();
-    const view = show(index, { petAcquisitions: 0 }, "/pets", target);
-    lesson(view, TUTORIAL_STEPS[index]!.title);
+    const view = show(index, { sector, petAcquisitions: 0 }, "/pets", target);
+    const first = lesson(view, TUTORIAL_STEPS[index]!.title).textContent;
+    expect(first).toContain("hounds yelp twice");
+    expect(first).toContain("first bond is free");
     expect(overlay()).toBeTruthy();
-    state.profile = makeProfile(index, { petAcquisitions: 1 });
+    state.profile = makeProfile(index, { sector, petAcquisitions: 1 });
     view.rerender(
       <>
         {target}
@@ -731,6 +859,143 @@ describe("step overrides", () => {
       }),
     );
   });
+
+  it.each([
+    ["XP form", "refusal"],
+    ["assignment skip", "Retry"],
+    ["XP form", "reconnect behind chat"],
+  ])(
+    "waits for the %s save when the level settles first and handles %s",
+    async (source, recovery) => {
+      const dismiss = vi.spyOn(notices, "dismiss").mockImplementation(() => "");
+      spies.push(dismiss);
+      if (recovery === "reconnect behind chat")
+        getDefaultStore().set(chatPanelAtom, { owner: "chat", tab: "tavern" });
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-assign");
+      const save = deferred<{ success: boolean }>();
+      const advance = deferred<{ success: boolean }>();
+      const handlesTransportError: boolean[] = [];
+      const handlesUnstructuredError: boolean[] = [];
+      state.saveStep
+        .mockReturnValueOnce(save.promise)
+        .mockReturnValueOnce(advance.promise);
+      Object.assign(client.api.profile.updateTutorialStep, {
+        useMutation: (options: {
+          onMutate?: (input: { step: number }) => Promise<unknown>;
+        }) =>
+          useMutation({
+            ...options,
+            mutationKey: getMutationKey(client.api.profile.updateTutorialStep),
+            mutationFn: async (input: { step: number }, { meta }) => {
+              handlesTransportError.push(meta?.handlesTransportError === true);
+              handlesUnstructuredError.push(meta?.handlesUnstructuredError === true);
+              return {
+                ...(await state.saveStep(input)),
+                userPatch: { tutorialStep: input.step },
+              };
+            },
+          }),
+      });
+      // The form reports its action through a different mutation observer from the dock.
+      const Assignment = () => {
+        const { completeTutorialAction } = tutorial.useTutorialStep();
+        return (
+          <button
+            type="button"
+            onClick={() => void completeTutorialAction("assignStats")}
+          >
+            Assign
+          </button>
+        );
+      };
+      const settled = { level: 3, experience: 0, earnedExperience: 0 };
+      const fromForm = source === "XP form";
+      const form = fromForm ? <Assignment /> : null;
+      const page = () => (
+        <>
+          {form}
+          {assistant()}
+        </>
+      );
+      state.profile = makeProfile(index, fromForm ? {} : settled);
+      state.pathname = "/profile/experience";
+      const view = render(page());
+      if (fromForm) fireEvent.click(view.getByRole("button", { name: "Assign" }));
+      await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(1));
+      expect(state.updateUser).toHaveBeenCalledWith({ tutorialStep: index + 1 });
+
+      // The optimistic profile reaches the level lesson before the server replies.
+      state.profile = makeProfile(index + 1, settled);
+      view.rerender(page());
+      await act(async () => {});
+      expect(state.saveStep).toHaveBeenCalledTimes(1);
+      save.resolve({ success: true });
+      await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(2));
+      expect(state.saveStep).toHaveBeenLastCalledWith({
+        step: index + 2,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
+
+      // Player actions keep transport feedback. Both automatic saves stay quiet.
+      expect(handlesTransportError).toEqual([!fromForm, true]);
+      // Only the level lesson offers its own recovery for an unreadable response.
+      expect(handlesUnstructuredError).toEqual([false, true]);
+
+      // A refusal or a lost response rolls back the advance without a retry loop.
+      state.profile = makeProfile(index + 2, settled);
+      view.rerender(page());
+      await act(async () => {
+        if (recovery === "refusal") advance.resolve({ success: false });
+        else advance.reject(new Error("offline"));
+        await advance.promise.catch(() => undefined);
+      });
+      expect(state.updateUser).toHaveBeenLastCalledWith({ tutorialStep: index + 1 });
+      state.profile = makeProfile(index + 1, settled);
+      view.rerender(page());
+      await act(async () => {});
+      expect(state.saveStep).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(state.notify).toHaveBeenCalledTimes(1));
+      const notice = state.notify.mock.calls[0]![0];
+      if (recovery === "refusal") {
+        expect(
+          render(notice.action).getByRole("button", { name: "Reload the page" }),
+        ).toBeTruthy();
+        fireEvent(window, new Event("online"));
+        await act(async () => {});
+        expect(state.saveStep).toHaveBeenCalledTimes(2);
+        return;
+      }
+      expect(notice.duration).toBe(Infinity);
+      const retrySave = deferred<{ success: boolean }>();
+      state.saveStep.mockReturnValueOnce(retrySave.promise);
+      const action = render(notice.action);
+      const retry = action.getByRole("button", { name: "Retry tutorial save" });
+      if (recovery === "Retry") fireEvent.click(retry);
+      else fireEvent(window, new Event("online"));
+      await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(3));
+      expect(state.saveStep).toHaveBeenLastCalledWith({
+        step: index + 2,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
+      expect(handlesTransportError[2]).toBe(true);
+      expect(handlesUnstructuredError[2]).toBe(true);
+      await waitFor(() => expect(dismiss).toHaveBeenCalledWith(notice.id));
+      fireEvent.click(retry);
+      fireEvent(window, new Event("online"));
+      await act(async () => {});
+      expect(state.saveStep).toHaveBeenCalledTimes(3);
+
+      // The save can fail again while the previous action is still animating out.
+      retrySave.reject(new Error("still offline"));
+      await waitFor(() => expect(state.notify).toHaveBeenCalledTimes(2));
+      const replacement = state.notify.mock.calls[1]![0];
+      expect(replacement.id).not.toBe(notice.id);
+      action.rerender(replacement.action);
+      fireEvent.click(action.getByRole("button", { name: "Retry tutorial save" }));
+      await waitFor(() => expect(state.saveStep).toHaveBeenCalledTimes(4));
+      await waitFor(() => expect(dismiss).toHaveBeenCalledWith(replacement.id));
+    },
+  );
 
   it.each([
     [
@@ -1170,6 +1435,8 @@ describe("fight placement", () => {
       );
       view.unmount();
     };
+    // A compact rail fits even when the full lesson would cover the last action.
+    await expectWidth(new DOMRect(100, 92, 350, 250), "287px");
     // Only 179px stand beside the field; the screen's foot has room for the strip...
     await expectWidth(new DOMRect(210, 92, 348, 250), "737px");
     // ...which a taller fight does not leave, so the dock keeps its own width.
@@ -1270,10 +1537,10 @@ describe("fight placement", () => {
     const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
     const view = show(claim, {}, "/combat");
     expect(lesson(view, TUTORIAL_STEPS[claim]!.title)).toBeTruthy();
-    expect(view.getByText("Tap Continue to collect your reward.")).toBeTruthy();
+    expect(view.getByText("Continue to your logbook to claim it.")).toBeTruthy();
     expect(
       view
-        .getByText("you held your ground on your very first day", { exact: false })
+        .getByText("You held your ground", { exact: false })
         .className.includes("max-md:hidden"),
     ).toBe(false);
   });
@@ -1284,12 +1551,12 @@ describe("fight placement", () => {
     const view = show(claim, {}, "/combat");
     const panel = document.getElementById("tutorial-assistant-panel")!;
     expect(panel.querySelectorAll("fieldset")).toHaveLength(1);
-    expect(view.queryByText("Tap Continue to collect your reward.")).toBeNull();
+    expect(view.queryByText("Continue to your logbook to claim it.")).toBeNull();
     act(() => {
       getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
     });
     expect(panel.querySelectorAll("fieldset")).toHaveLength(2);
-    expect(view.getByText("Tap Continue to collect your reward.")).toBeTruthy();
+    expect(view.getByText("Continue to your logbook to claim it.")).toBeTruthy();
     expect(panel.querySelector("[data-lead-folded]")).toBeNull();
   });
 
@@ -1388,19 +1655,21 @@ describe("fight placement", () => {
     }
   });
 
-  it.each([0, 1])(
-    "explains companion combat before the exam with %i existing bonds",
-    (petAcquisitions) => {
-      const walk = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-walk");
-      const view = show(walk, { petAcquisitions }, "/travel");
-      const text = lesson(view, "The exam hall").textContent;
-      expect(text).toContain("portrait is ready");
-      expect(text).toContain("acts on its own");
-      expect(text).toContain("Profile → Pet");
-      expect(text).toContain("Join me in battle");
-      expect(state.saveStep).not.toHaveBeenCalled();
-    },
-  );
+  it("explains companion combat before the exam only with an active companion", () => {
+    const walk = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-walk");
+    const without = show(walk, { playedBefore: true, petAcquisitions: 0 }, "/travel");
+    expect(lesson(without, "The exam hall").textContent).not.toContain(
+      "Join me in battle",
+    );
+    without.unmount();
+    const view = show(walk, { petAcquisitions: 1, activePetId: "pup" }, "/travel");
+    const text = lesson(view, "The exam hall").textContent;
+    expect(text).toContain("portrait is ready");
+    expect(text).toContain("acts on its own");
+    expect(text).toContain("Profile → Pet");
+    expect(text).toContain("Join me in battle");
+    expect(state.saveStep).not.toHaveBeenCalled();
+  });
 
   it("says where it is going while a battle starts, never an empty dock", () => {
     vi.useFakeTimers();
@@ -1456,10 +1725,18 @@ describe("dashboard farewell", () => {
     const view = show(dashboard);
     const region = await waitFor(() => lesson(view, step.title));
     expect(region.textContent).toContain(step.action!);
-    expect(view.queryByRole("button", { name: "Finish" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Finish tutorial" })).toBeNull();
     fireEvent.keyDown(window, { key: "Enter" });
     await act(async () => {});
     expect(state.saveStep).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Dashboard tab prompt when the reward is already claimed", () => {
+    state.streaks = claimed;
+    const view = show(dashboard, {}, undefined, <Target id="tutorial-Dashboard" />);
+    expect(lesson(view, step.title).textContent).toContain("Open the Dashboard tab.");
+    expect(view.queryByRole("button", { name: "Finish tutorial" })).toBeNull();
+    expect(view.queryByText(/You’re ready, Genin/)).toBeNull();
   });
 
   it("says farewell and offers Finish once today's day is claimed, after a reload too", async () => {
@@ -1469,9 +1746,9 @@ describe("dashboard farewell", () => {
     expect(region.textContent).toContain(
       textOf(parseHtml(step.afterAction!.description)),
     );
-    expect(region.textContent).toContain(step.afterAction!.action);
+    expect(region.textContent).not.toContain("Skip tutorial");
     expect(region.textContent).not.toContain(step.action!);
-    fireEvent.click(view.getByRole("button", { name: "Finish" }));
+    fireEvent.click(view.getByRole("button", { name: "Finish tutorial" }));
     await waitFor(() =>
       expect(state.saveStep).toHaveBeenCalledWith({
         step: dashboard + 1,
@@ -1480,17 +1757,87 @@ describe("dashboard farewell", () => {
     );
   });
 
+  it("hands a new Genin over to the Academy when the first reward is due tomorrow", async () => {
+    state.streaks = {
+      ...claimed,
+      streaks: claimed.streaks.map((streak) => ({
+        ...streak,
+        currentDay: 0,
+        nextDayNumber: 1,
+      })),
+    };
+    const view = show(dashboard);
+    const region = await waitFor(() => lesson(view, step.title));
+    expect(region.textContent).toContain("Chapter 8");
+    expect(region.textContent).not.toContain("Day 1 is yours");
+    expect(view.getByRole("button", { name: "Finish tutorial" })).toBeTruthy();
+  });
+
   it("says farewell when the streak has no day to claim at all", async () => {
     state.streaks = { streaks: [], activeRecurringConfig: null };
     const view = show(dashboard);
     await waitFor(() => lesson(view, step.title));
-    expect(view.getByRole("button", { name: "Finish" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Finish tutorial" })).toBeTruthy();
   });
 });
 
 describe("mobile game menu", () => {
   const index = TUTORIAL_STEPS.findIndex((step) => step.requiresGameMenu);
-  it("guides drawer-only desktop layouts through the game-menu button", async () => {
+  it("points at a visible profile pin before asking a graduate to open Alerts", async () => {
+    const layout = vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    try {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-dashboard");
+      const view = show(
+        index,
+        { rank: "GENIN" },
+        "/travel",
+        <>
+          <Target id="tutorial-pin-/profile" />
+          <Target id="tutorial-gameBtn" box={new DOMRect(1000, 10, 44, 44)} />
+        </>,
+        null,
+      );
+      await waitFor(() =>
+        expect(
+          overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg")?.style
+            .transform,
+        ).toBe("translate(32px, 292px)"),
+      );
+      expect(view.getByText(/Open your profile and choose/).textContent).toContain(
+        "Dashboard",
+      );
+      expect(view.queryByText("Open Alerts for shortcuts.")).toBeNull();
+    } finally {
+      layout.mockRestore();
+    }
+  });
+
+  it("waits for the debrief before Lemu introduces the Alerts bell", async () => {
+    const layout = vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    try {
+      const view = show(
+        index,
+        { level: 1, earnedExperience: 500 },
+        "/travel",
+        <Target id="tutorial-gameBtn" box={new DOMRect(1000, 10, 44, 44)} />,
+        null,
+      );
+      expect(view.queryByText(/Open Alerts/)).toBeNull();
+      act(() =>
+        getDefaultStore().set(spokenStepAtom, {
+          stepId: "combat-assign-notice",
+          words: "own",
+        }),
+      );
+      const cue = await view.findByText(/Open Alerts, then choose Assign XP/);
+      expect(cue.textContent).toContain("Lemu");
+    } finally {
+      act(() => getDefaultStore().set(spokenStepAtom, null));
+      layout.mockRestore();
+    }
+  });
+
+  it("guides players through the Alerts bell without the world HUD", async () => {
     const view = show(
       index,
       {},
@@ -1499,7 +1846,7 @@ describe("mobile game menu", () => {
       null,
     );
     const region = await waitFor(() => lesson(view, TUTORIAL_STEPS[index]!.title));
-    expect(region.textContent).toContain("Tap the highlighted menu button.");
+    expect(region.textContent).toContain("Open Alerts to assign XP.");
     // The lesson teaches the game's own menu button rather than offering one of its own.
     expect(view.queryByRole("button", { name: "Open menu" })).toBeNull();
     expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
@@ -1519,7 +1866,7 @@ describe("mobile game menu", () => {
     );
     expect(region.textContent).toContain("Tap the highlighted menu button.");
     expect(region.textContent).toContain(
-      "Your new experience waits under Assign XP in the game menu.",
+      "Open the game menu and choose Assign XP to spend your experience.",
     );
     fireEvent.keyDown(window, { key: "Enter" });
     expect(state.setRightSideBarOpen).toHaveBeenCalledWith(true);
@@ -1591,7 +1938,7 @@ describe("mobile game menu", () => {
     const prompt = await waitFor(() => lesson(menu, step.title));
     expect(prompt.getAttribute("data-tutorial-step")).toBe("menu-tools-assign");
     expect(prompt.textContent).toContain(
-      "Your new experience waits under Assign XP in the game menu.",
+      "Open the game menu and choose Assign XP to spend your experience.",
     );
     expect(prompt.textContent).not.toContain("location and main menus");
     cleanup();
@@ -1688,30 +2035,6 @@ describe("mobile game menu", () => {
         );
       },
     );
-
-    it("asks for the ready level without opening other controls", async () => {
-      const reveal = vi.fn();
-      const { region } = showForm(
-        "genin-level-up",
-        <>
-          <Target id="tutorial-level-up-experience" />
-          <div data-content-box-actions>
-            <div
-              inert
-              ref={(node) =>
-                node?.addEventListener(REVEAL_CONTENT_BOX_CONTROLS, reveal)
-              }
-            >
-              <Target id="tutorial-level-up-btn" />
-            </div>
-          </div>
-          <Target id={options} box={new DOMRect(40, 400, 320, 120)} />
-        </>,
-        express,
-      );
-      await waitFor(() => expect(region().textContent).toContain("Tap Level up."));
-      expect(reveal).not.toHaveBeenCalled();
-    });
 
     it("keeps gliding to the form when the profile updates on the way", async () => {
       const stop = vi.fn();
@@ -1834,7 +2157,7 @@ describe("mobile game menu", () => {
       expect(state.push).not.toHaveBeenCalled();
     });
 
-    it("sends a phone to the menu for Assign XP, then asks for the levels on its page", async () => {
+    it("sends a phone to the menu for Assign XP, then guides allocation on the page", async () => {
       const menu = show(
         index,
         { ...returning, earnedExperience: 5000 },
@@ -1846,9 +2169,11 @@ describe("mobile game menu", () => {
       expect(prompt.getAttribute("data-tutorial-step")).toBe("menu-genin-level-up");
       // Why and how far, in the first words a phone shows after the skip.
       expect(prompt.textContent).toContain(
-        `Level 1 of 5: 4 levels to take. ${textOf(parseHtml(express.whileUnassigned.gameMenuLead!))}`,
+        `Level 1 of 5: 4 levels to go. ${textOf(parseHtml(express.gameMenuLead!))}`,
       );
-      expect(prompt.textContent).toContain("The Genin exam asks for level 5.");
+      expect(prompt.textContent).toContain(
+        "You need to reach level 5 before you can take the exam.",
+      );
       cleanup();
       const page = show(
         index,
@@ -1859,7 +2184,7 @@ describe("mobile game menu", () => {
       );
       const region = await waitFor(() => lesson(page, step.title));
       expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
-      expect(region.textContent).toContain(express.whileUnassigned.onEntryPage!.action);
+      expect(region.textContent).toContain(express.onEntryPage!.action);
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
     });
 
@@ -1889,21 +2214,26 @@ describe("mobile game menu", () => {
       sidebar.remove();
     });
 
-    it("points at Level up once it is all assigned, with no call for the menu", async () => {
+    it("waits for the automatic grant, then advances with no manual prompt", async () => {
       const view = show(
         index,
-        { ...returning, earnedExperience: 0 },
+        { ...returning, experience: 17500, earnedExperience: 0 },
         "/profile",
-        <Target id="tutorial-level-up-btn" />,
-        4000,
       );
-      const region = await waitFor(() => lesson(view, step.title));
-      expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
-      // With nothing left to assign, only the levels are asked for.
-      expect(region.textContent).toContain(String(express.onceAssigned.action));
-      expect(region.textContent).not.toContain(step.action!);
-      expect(region.textContent).not.toContain("Tap the highlighted menu button.");
-      expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
+      expect(view.queryByText(step.title)).toBeNull();
+      expect(state.saveStep).not.toHaveBeenCalled();
+      cleanup();
+      show(
+        index,
+        { ...returning, level: 5, experience: 5000, earnedExperience: 0 },
+        "/profile",
+      );
+      await waitFor(() =>
+        expect(state.saveStep).toHaveBeenCalledWith({
+          step: index + 1,
+          fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+        }),
+      );
     });
 
     it.each([0, 5000])(
@@ -1932,9 +2262,7 @@ describe("mobile game menu", () => {
         <Target id="tutorial-unassigned-stats" />,
       );
       const region = await waitFor(() => lesson(view, step.title));
-      expect(region.textContent).toContain(
-        textOf(parseHtml(express.whileUnassigned.sidebarDescription!)),
-      );
+      expect(region.textContent).toContain("Assign XP");
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
     });
 
@@ -1951,67 +2279,23 @@ describe("mobile game menu", () => {
       );
       const region = await waitFor(() => lesson(view, step.title));
       // Why, how far and the first move, before anything else.
-      expect(region.textContent).toContain(
-        "Level 1 of 5: 4 levels to take. The Genin exam asks for level 5.",
-      );
-      expect(region.textContent).toContain(
-        "Tap a specialization, then its Assign button.",
-      );
+      expect(region.textContent).toContain("Level 1 of 5: 4 levels to go.");
+      expect(region.textContent).toContain(express.onEntryPage!.action);
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
     });
 
-    it("waits for level 5 when the player assigns experience in parts", async () => {
-      spies.push(
-        vi.spyOn(gtm, "sendGTMEvent").mockImplementation(() => undefined),
-        vi
-          .spyOn(UserContext, "useRequiredUserDataSelector")
-          .mockImplementation(UserContext.useUserDataSelector),
-      );
-      let finishLevelUp: (result: UserDeltaResponse) => Promise<void>;
-      Object.assign(client.api.profile, {
-        levelUp: {
-          useMutation: (options: { onSuccess: typeof finishLevelUp }) => {
-            finishLevelUp = options.onSuccess;
-            return { mutate: vi.fn(), isPending: false };
-          },
-        },
-      });
-      const takeLevel = async (level: number, experience: number) => {
-        state.profile = makeProfile(index, {
-          ...returning,
-          level: level - 1,
-          experience,
-          earnedExperience: 5000 - experience,
-        });
-        const view = render(<LevelUpBtn />);
-        expect(view.getByRole("button", { name: "Level up!" })).toBeTruthy();
-        await finishLevelUp({
-          success: true,
-          message: "Leveled up",
-          userPatch: { level },
-        });
-        view.unmount();
-      };
-      await takeLevel(2, 500);
-      expect(state.saveStep).not.toHaveBeenCalled();
-      await takeLevel(5, 5000);
-      expect(state.saveStep).toHaveBeenCalledWith({
-        step: index + 1,
-        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
-      });
-    });
-
-    it("counts down the levels left once the experience is spent", async () => {
+    it("keeps partial XP allocation actionable without a second confirmation", async () => {
       const view = show(
         index,
-        { ...returning, level: 3, earnedExperience: 0 },
+        { ...returning, level: 3, earnedExperience: 5000 },
         "/profile/experience",
-        <Target id="tutorial-level-up-experience" />,
+        <Target id="tutorial-specialization-options" />,
         4000,
       );
       const region = await waitFor(() => lesson(view, step.title));
-      expect(region.textContent).toContain("Level 3 of 5: 2 levels to take.");
-      expect(region.textContent).toContain(String(express.onceAssigned.action));
+      expect(region.textContent).toContain("Level 3 of 5: 2 levels to go.");
+      expect(region.textContent).toContain(express.onEntryPage!.action);
+      expect(state.saveStep).not.toHaveBeenCalled();
     });
 
     it("leaves a player who practised in the trials to find it alone", async () => {
@@ -2025,7 +2309,7 @@ describe("mobile game menu", () => {
       const region = await waitFor(() => lesson(view, step.title));
       expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
       expect(region.textContent).toContain(
-        `Level 4 of 5: 1 level to take. ${textOf(parseHtml(String(step.description)))}`,
+        `Level 4 of 5: 1 level to go. ${textOf(parseHtml(String(step.description)))}`,
       );
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeFalsy();
     });
@@ -2071,9 +2355,7 @@ describe("a round without pointers", () => {
     expect(hole()).toBeFalsy();
     navigate(view, "/inbox");
     const region = await waitFor(() => lesson(view, step.title));
-    expect(region.textContent).toContain(
-      textOf(parseHtml(pointers.whileUnassigned.sidebarDescription!)),
-    );
+    expect(region.textContent).toContain("Assign XP");
     expect(hole()).toBeTruthy();
     // Back on its way, the round keeps pointing until it moves on.
     navigate(view, "/profile");
@@ -2093,37 +2375,7 @@ describe("a round without pointers", () => {
     navigate(view, "/jutsus", menuButton, 4000);
     const prompt = await waitFor(() => lesson(view, step.title));
     expect(prompt.getAttribute("data-tutorial-step")).toBe(`menu-${step.id}`);
-    expect(prompt.textContent).toContain(pointers.whileUnassigned.gameMenuLead!);
-  });
-
-  it("leads a lost player with nothing left to assign back to Level up", async () => {
-    const levelUp = <Target id="tutorial-level-up-btn" />;
-    const view = show(index, { earnedExperience: 0, level: 3 }, "/profile", levelUp);
-    await waitFor(() => lesson(view, step.title));
-    expect(hole()).toBeFalsy();
-    // Level up stands on neither this page nor its menus: the way back starts at Profile.
-    navigate(view, "/users", <Target id="tutorial-profile" />);
-    const way = await waitFor(() => {
-      const region = lesson(view, step.title);
-      expect(region.textContent).toContain("Tap Profile in the main menu.");
-      return region;
-    });
-    expect(way.textContent).toContain("You have earned a level. Let's take it.");
-    expect(hole()).toBeTruthy();
-    navigate(view, "/profile", levelUp);
-    const region = await waitFor(() => {
-      const shown = lesson(view, step.title);
-      expect(shown.textContent).toContain(
-        textOf(parseHtml(String(pointers.onceAssigned.description))),
-      );
-      return shown;
-    });
-    // Nothing is left to assign, so only the level is asked for.
-    expect(region.textContent).toContain(String(pointers.onceAssigned.action));
-    expect(region.textContent).not.toContain("Assign XP");
-    expect(region.textContent).not.toContain("Assign your experience");
-    expect(region.textContent).not.toContain("Tap Profile in the main menu.");
-    expect(hole()).toBeTruthy();
+    expect(prompt.textContent).toContain(pointers.gameMenuLead!);
   });
 
   it("does not take a return to the page the round opened on as lost", async () => {
@@ -2162,38 +2414,6 @@ describe("a round without pointers", () => {
     fireEvent.click(view.getByRole("button", { name: /^Open lesson: / }));
     await waitFor(() => lesson(view, step.title));
     await waitFor(() => expect(hole()).toBeTruthy());
-  });
-
-  it("asks only for the level once nothing is left to assign, before any pointers", async () => {
-    const view = show(
-      index,
-      { earnedExperience: 0, level: 3 },
-      "/profile",
-      <Target id="tutorial-level-up-btn" />,
-    );
-    const region = await waitFor(() => lesson(view, step.title));
-    expect(region.textContent).toContain(
-      textOf(parseHtml(String(pointers.onceAssigned.description))),
-    );
-    expect(region.textContent).toContain(String(pointers.onceAssigned.action));
-    expect(region.textContent).not.toContain("Assign your experience");
-    expect(hole()).toBeFalsy();
-  });
-
-  it("opens the Character tab for a lost player whose Level up waits there", async () => {
-    const view = show(index, { earnedExperience: 0, level: 3 }, "/profile");
-    await waitFor(() => lesson(view, step.title));
-    navigate(view, "/users", <Target id="tutorial-profile" />);
-    await waitFor(() => expect(hole()).toBeTruthy());
-    // Back on the profile, on a tab other than Character, which holds Level up.
-    navigate(view, "/profile", <Target id="tutorial-Character" />);
-    const region = await waitFor(() => {
-      const shown = lesson(view, step.title);
-      expect(shown.textContent).toContain("Open the Character tab.");
-      return shown;
-    });
-    expect(region.textContent).not.toContain("Tap Profile in the main menu.");
-    expect(hole()).toBeTruthy();
   });
 
   it("points the way again once the player has idled past the reading time", () => {
@@ -2441,6 +2661,7 @@ describe("a tap on the lesson's instruction", () => {
   const showStoryAssignment = (id: string, target: ReactNode) => {
     localStorage.setItem("activityDockOpen:actor", "true");
     localStorage.setItem("activityDockTab:actor", JSON.stringify("tutorial"));
+    stubStoryCard();
     storyDock.card = {
       id: "story-assign-xp",
       title: "Assign XP",
@@ -2586,7 +2807,7 @@ describe("a tap on the lesson's instruction", () => {
     expect(document.activeElement).toBe(
       view.getByRole("button", { name: "Assign XP" }),
     );
-    expect(view.getByText(/Let me show you the way once more/)).toBeTruthy();
+    expect(view.getByText(/Open the game menu and choose Assign XP/)).toBeTruthy();
     expectNothingDone();
   });
 
@@ -2730,14 +2951,12 @@ describe("quest steps", () => {
           description: `About ${questId}`,
           consecutiveObjectives: true,
           content: {
-            sceneCharacters: ["scene-character"],
             reward: { reward_rank: "NONE", reward_exp: 0, reward_money: 0 },
             objectives: [
               {
                 id: objectiveId,
                 task: "dialog",
                 description: `Say yes to ${questId}`,
-                sceneCharacters: [],
                 nextObjectiveId: [
                   { text: "Yes", nextObjectiveId: "after" },
                   { text: "Leave" },
@@ -2773,25 +2992,74 @@ describe("quest steps", () => {
     });
   });
 
-  it("returns focus to the reopen button when the village chooser hides", () => {
+  it("reopens the village chooser through the proctor after collapsing Activity or switching to Quests", async () => {
     const index = TUTORIAL_STEPS.findIndex(
       (step) => step.id === TUTORIAL_VILLAGE_CHOICE_STEP_ID,
     );
     const step = TUTORIAL_STEPS[index]!;
+    const map = sectorMap(30, 30, undefined, { sector: TUTORIAL_HOME_SECTOR });
+    const scenery = {
+      clearApproach: () => true,
+      sceneryReady: async () => undefined,
+      isTileCovered: () => false,
+    };
+    spies.push(vi.spyOn(logbook, "LogbookEntry").mockImplementation(() => null));
+    const Proctor = () => {
+      const scene = useStoryScene({
+        userId: state.profile.userId,
+        step,
+        trials: { key: "exam", id: step.id },
+        sector: map.sector,
+        map,
+        scenery,
+        getPosition: () => ({ x: 13, y: 8 }),
+        getNow: () => 0,
+        onCastChange: () => undefined,
+      });
+      const proctor = scene.withCast([])[0];
+      return (
+        <>
+          {proctor && (
+            <button type="button" onClick={() => scene.onStoryTap(proctor.userId)}>
+              Proctor
+            </button>
+          )}
+          {scene.lines[0]?.footer}
+        </>
+      );
+    };
     const view = show(
       index,
-      dialogQuest(String(step.relatedValue), String(step.objectiveId)),
+      {
+        ...dialogQuest(String(step.relatedValue), String(step.objectiveId)),
+        sector: map.sector,
+      },
+      "/travel",
+      <Proctor />,
     );
-    // The proctor waits on the map, and the lesson's own button only helps a stuck player.
-    const onMap = document.createElement("div");
-    onMap.id = "tutorial-story-answers";
-    const talk = document.createElement("button");
-    onMap.append(talk);
-    document.body.append(onMap);
-    fireEvent.click(view.getByRole("button", { name: "Not yet, let me look around" }));
-    expect(document.activeElement).toBe(talk);
+    await act(async () => undefined);
+    const hide = () =>
+      fireEvent.click(
+        view.getByRole("button", { name: "Not yet, let me look around" }),
+      );
+    hide();
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "Choose my village" }),
+    );
     expect(view.queryByRole("button", { name: "Choose your village" })).toBeNull();
-    onMap.remove();
+    fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+    fireEvent.click(view.getByRole("button", { name: "Proctor" }));
+    await view.findByRole("button", { name: "Not yet, let me look around" });
+    hide();
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Quests" }), { button: 0 });
+    expect(
+      view.getByRole("tab", { name: "Quests" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    fireEvent.click(view.getByRole("button", { name: "Choose my village" }));
+    expect(
+      view.getByRole("button", { name: "Not yet, let me look around" }),
+    ).toBeTruthy();
+    expect(state.checkRewards).not.toHaveBeenCalled();
   });
 
   it("claims a finished objective's reward from the lesson", () => {
@@ -2952,24 +3220,15 @@ describe("quest steps", () => {
       "mission-level-up",
       "genin-level-up",
     ]);
-    // The first round is led page by page; later rounds run wherever the player is.
-    expect(levelSteps[0]?.page).toBe("/profile/experience");
-    for (const step of levelSteps.slice(1)) expect(step.page).toBe("*");
-    // The first two point at the Level up button and its confirmation; later rounds start
-    // text only, and bring the same pointers back, Assign XP included, once needed.
-    for (const step of levelSteps.slice(0, 2)) {
-      expect(step.elementIds?.[0]).toBe("tutorial-level-up-modal-proceed");
-      expect(step.elementIds).toContain("tutorial-level-up-experience");
-      expect(step.fadedPointers).toBeUndefined();
-    }
-    for (const step of levelSteps.slice(2)) {
-      expect(step.elementIds ?? []).toEqual([]);
-      expect(step.fadedPointers?.elementIds?.[0]).toBe(
-        "tutorial-level-up-modal-proceed",
+    expect(levelSteps.map((step) => step.levelGoal)).toEqual([2, 3, 4, 5]);
+    for (const step of levelSteps) {
+      expect(step.page).toBe("*");
+      const hints = step.fadedPointers ?? step;
+      expect(hints.elementIds).toEqual(["tutorial-unassigned-stats"]);
+      expect(hints.requiresGameMenu).toBe(true);
+      expect(hints.onEntryPage?.elementIds).toContain(
+        "tutorial-specialization-options",
       );
-      expect(step.fadedPointers?.elementIds).toContain("tutorial-unassigned-stats");
-      expect(step.fadedPointers?.whileUnassigned.requiresGameMenu).toBe(true);
-      expect(step.fadedPointers?.pages).toEqual(["/profile", "/profile/experience"]);
     }
   });
 
@@ -3196,12 +3455,12 @@ describe("quest steps", () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.questsTab);
     expect(TUTORIAL_STEPS.filter((step) => step.questsTab)).toHaveLength(1);
     expect(TUTORIAL_STEPS[index]?.id).toBe("tools-claim-jutsu");
-    expect(getQuestsTabLesson({ tutorialOn: true, tutorialStep: index })).toEqual({
+    expect(getQuestsTabLesson(TUTORIAL_STEPS[index])).toEqual({
       questId: String(TUTORIAL_STEPS[index]?.relatedValue),
-      prompt: "Claim your reward here. Then I'll go on.",
+      prompt: "Claim your training XP.",
     });
-    expect(getQuestsTabLesson({ tutorialOn: false, tutorialStep: index })).toBeNull();
-    expect(getQuestsTabLesson({ tutorialOn: true, tutorialStep: 0 })).toBeNull();
+    expect(getQuestsTabLesson(undefined)).toBeNull();
+    expect(getQuestsTabLesson(TUTORIAL_STEPS[0])).toBeNull();
   });
 
   it("answers the Bondkeeper elder in the lesson itself", () => {
@@ -3209,11 +3468,14 @@ describe("quest steps", () => {
     const step = TUTORIAL_STEPS[index]!;
     const view = show(
       index,
-      dialogQuest(String(step.relatedValue), String(step.objectiveId)),
+      {
+        sector: TUTORIAL_WAKE_SECTOR,
+        ...dialogQuest(String(step.relatedValue), String(step.objectiveId)),
+      },
       "/pets",
     );
     const region = lesson(view, step.title);
-    expect(region.textContent).toContain(step.speaker?.name ?? "speaker");
+    expect(region.textContent).toContain(step.speaker ?? "speaker");
     expect(region.textContent).toContain(String(step.description));
     expect(view.getByRole("button", { name: "Yes" })).toBeTruthy();
   });
@@ -3222,6 +3484,7 @@ describe("quest steps", () => {
     const steps = TUTORIAL_STEPS.filter((step) => step.mapScene);
     expect(steps.map((step) => step.id)).toEqual([
       "mission-claim-pup",
+      "exam-walk",
       "exam-proctor-retry",
       "exam-tour",
       "exam-choose",
@@ -3379,10 +3642,11 @@ describe("quest steps", () => {
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("data-state", "open");
-    act(() => document.body.append(dialog));
+    // Let the portal observer settle before advancing its idle timers.
+    await act(async () => document.body.append(dialog));
     act(() => vi.advanceTimersByTime(30_000));
     expect(shortcut()).toBeNull();
-    act(() => dialog.remove());
+    await act(async () => dialog.remove());
     act(() => vi.advanceTimersByTime(10_000));
     expect(shortcut()).toBeTruthy();
     // A dialog opened over an offered shortcut hides it again.
@@ -3461,6 +3725,26 @@ describe("quest steps", () => {
     expect(folded()).toBe(false);
     await act(async () => dialog.remove());
     expect(folded()).toBe(true);
+  });
+
+  it("leaves the walk to the captain to the player in World Centric", () => {
+    const layout = vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    try {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-report");
+      const view = show(index, {
+        ...stepQuest(index, {
+          task: "move_to_location",
+          sector: 1335,
+          longitude: 5,
+          latitude: 6,
+        }),
+        sector: TUTORIAL_WAKE_SECTOR,
+      });
+      fireEvent.click(view.getByRole("button", { name: "Travel home" }));
+      expect(state.push).toHaveBeenCalledWith("/travel?sector=1335");
+    } finally {
+      layout.mockRestore();
+    }
   });
 
   it("offers the trip home at once as the lesson's marked action", () => {
@@ -3568,7 +3852,8 @@ describe("quest steps", () => {
   });
 
   describe("after the tutorial", () => {
-    const openLesson = () => {
+    const openLesson = ({ liveStory = false } = {}) => {
+      if (!liveStory) stubStoryCard();
       localStorage.setItem("activityDockOpen:actor", "true");
       localStorage.setItem("activityDockTab:actor", JSON.stringify("tutorial"));
     };
@@ -3582,16 +3867,16 @@ describe("quest steps", () => {
       );
       storyDock.card = {
         id: "story-ready-8",
-        title: "Lemu is waiting",
+        title: "A letter from Lemu",
         eyebrow: "Chapter 8 · The Ledger",
-        lead: <p>Someone at the Academy archives wants to see you.</p>,
+        lead: <p>Your Academy instructor has the letter.</p>,
       };
       const view = show(
         TUTORIAL_STEPS_COUNT,
         { rank: "GENIN", userQuests: quest.userQuests, questData: quest.questData },
         "/profile",
       );
-      const region = await waitFor(() => lesson(view, "Lemu is waiting"));
+      const region = await waitFor(() => lesson(view, "A letter from Lemu"));
       expect(region.textContent).toContain("Chapter 8 · The Ledger");
       expect(region.textContent).not.toContain("Say yes to high");
     });
@@ -3607,6 +3892,138 @@ describe("quest steps", () => {
       const view = show(TUTORIAL_STEPS_COUNT, { rank: "GENIN" }, "/profile");
       const region = await waitFor(() => lesson(view, "Chapter 9 at level 7"));
       expect(region.textContent).toContain("1,200 experience to go.");
+    });
+
+    const finishedEncounter = () => {
+      const chapter = dialogQuest(BLACKSTEEL_CHAPTERS[0].questId, "count");
+      chapter.userQuests[0]!.quest.content.objectives[0]!.task = "errands_total";
+      const job = dialogQuest("job", "work", "errand");
+      Object.assign(job.userQuests[0]!.quest.content, {
+        encounter: {
+          steps: [{ objectiveId: "work", label: "Find the parcel" }],
+          handIn: { objectiveId: "work", label: "Return to the post" },
+        },
+      });
+      return {
+        rank: "GENIN",
+        level: 5,
+        experience: 0,
+        sector: 42,
+        longitude: 8,
+        latitude: 9,
+        userQuests: [...chapter.userQuests, ...job.userQuests],
+        questData: [
+          ...chapter.questData,
+          {
+            id: "job",
+            goals: [{ id: "work", done: true, sector: 42, longitude: 2, latitude: 3 }],
+          },
+        ],
+      };
+    };
+
+    it("finds the return pin when the dock opens with an already finished errand", () => {
+      openLesson({ liveStory: true });
+      const id = missionRouteTargetId("job");
+      const view = show(
+        TUTORIAL_STEPS_COUNT,
+        finishedEncounter(),
+        "/travel",
+        <Target id={id} />,
+      );
+      expect(getDefaultStore().get(storyPointedIdAtom)).toBe(id);
+      expect(view.getByText("Tap the map pin button.")).toBeTruthy();
+      expect(view.queryByText("Objectives of Quest job")).toBeNull();
+      expect(state.checkRewards).not.toHaveBeenCalled();
+    });
+
+    it("offers the saved hand-in instead of a remote reward claim away from the contact", () => {
+      openLesson({ liveStory: true });
+      const view = show(TUTORIAL_STEPS_COUNT, finishedEncounter(), "/profile");
+      expect(
+        view.getByRole("link", { name: "Return to the post" }).getAttribute("href"),
+      ).toBe("/travel?sector=42&longitude=2&latitude=3");
+      expect(view.queryByRole("button", { name: "Collect Reward" })).toBeNull();
+      expect(state.checkRewards).not.toHaveBeenCalled();
+    });
+
+    it.each(["medical", "pvp"])(
+      "offers the %s claim before the chapter asks for another assignment",
+      (type) => {
+        openLesson();
+        const chapter = dialogQuest(BLACKSTEEL_CHAPTERS[0].questId, "count");
+        const job = dialogQuest("job", "work", type);
+        chapter.userQuests[0]!.quest.content.objectives[0]!.task = "errands_total";
+        const view = show(TUTORIAL_STEPS_COUNT, {
+          rank: "GENIN",
+          level: 5,
+          experience: 0,
+          userQuests: [...chapter.userQuests, ...job.userQuests],
+          questData: [
+            ...chapter.questData,
+            { id: "job", goals: [{ id: "work", done: true }] },
+          ],
+        });
+        fireEvent.click(view.getByRole("button", { name: "Collect Reward" }));
+        expect(state.checkRewards).toHaveBeenCalledWith({ questId: "job" });
+      },
+    );
+
+    it("offers a local walk to a loaded guard instead of the pickup in another sector", async () => {
+      openLesson();
+      vi.spyOn(logbook, "QuestObjectives").mockRestore();
+      spies.push(
+        vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector"),
+        vi
+          .spyOn(UserContext, "useRequiredUserDataSelector")
+          .mockImplementation(UserContext.useUserDataSelector),
+      );
+      const quest = dialogQuest("gate", "guard", "story");
+      Object.assign(quest.userQuests[0]!.quest.content, {
+        objectives: [
+          DefeatOpponents.parse({
+            id: "guard",
+            task: "defeat_opponents",
+            overworldPlacementId: "guard",
+            opponentAIs: [{ ids: ["guard"], number: 1 }],
+            journey: {
+              label: "Find the guard",
+              via: { sector: 2, longitude: 2, latitude: 2, label: "Meet the scouts" },
+            },
+          }),
+        ],
+      });
+      const roster = {
+        users: [{ userId: "actor", sector: 1 }],
+        questPlacements: [],
+        overworldAis: [
+          { npcPlacementId: "guard", sector: 1, longitude: 5, latitude: 4 },
+        ],
+      };
+      const useQuery = vi.fn(
+        (_input: unknown, options: { select: (data: typeof roster) => unknown }) => ({
+          data: options.select(roster),
+        }),
+      );
+      Object.assign(client.api.travel, { getSectorData: { useQuery } });
+      const view = show(
+        TUTORIAL_STEPS_COUNT,
+        {
+          rank: "GENIN",
+          sector: 1,
+          ...quest,
+          questData: [{ id: "gate", goals: [{ id: "guard" }] }],
+        },
+        "/travel",
+      );
+      await waitFor(() => lesson(view, "Quest gate"));
+      expect(
+        view.getByRole("link", { name: "Show walking route" }).getAttribute("href"),
+      ).toBe("/travel");
+      expect(useQuery).toHaveBeenCalledWith(
+        { sector: 1 },
+        expect.objectContaining({ enabled: false }),
+      );
     });
 
     it("guides the highest-priority active quest and loads its characters", async () => {
@@ -3634,11 +4051,7 @@ describe("quest steps", () => {
         questId: "high",
         nextObjectiveId: "after",
       });
-      // Only the Academy Trials keep Lemu whoever their scene names; this quest is not one.
-      expect(state.sceneAssets).toHaveBeenLastCalledWith(
-        { assetIds: ["scene-character"] },
-        { enabled: true },
-      );
+      expect(region.textContent).not.toContain("Lemu");
 
       fireEvent.click(view.getByTitle("Sort quest priorities"));
       expect(view.getByText("Quest Priority Order")).toBeTruthy();
@@ -3660,40 +4073,20 @@ describe("quest steps", () => {
       await waitFor(() => lesson(view, "Quest done"));
       fireEvent.click(view.getByRole("button", { name: "Collect Reward" }));
       expect(state.checkRewards).toHaveBeenCalledWith({ questId: "done" });
-      expect(state.sceneAssets).toHaveBeenLastCalledWith(
-        { assetIds: ["scene-character"] },
-        { enabled: true },
-      );
     });
 
-    it.each([
-      [
-        "the active objective's scene",
-        true,
-        ["objective-character"],
-        ["objective-character"],
-      ],
-      ["the quest's scene when the objective has none", true, [], ["scene-character"]],
-      [
-        "the quest's scene for a quest without an objective order",
-        false,
-        ["objective-character"],
-        ["scene-character"],
-      ],
-    ] as const)(
-      "shows %s",
-      async (_name, consecutiveObjectives, objectiveCharacters, assetIds) => {
+    it.each([true, false])(
+      "uses the right quest text without fetching the cast (consecutive %s)",
+      async (consecutiveObjectives) => {
         openLesson();
         const quest = dialogQuest("cast", "cast-objective", "mission");
         const [entry] = quest.userQuests as {
           quest: {
             consecutiveObjectives: boolean;
             description: string;
-            content: { objectives: { sceneCharacters: readonly string[] }[] };
           };
         }[];
         entry!.quest.consecutiveObjectives = consecutiveObjectives;
-        entry!.quest.content.objectives[0]!.sceneCharacters = objectiveCharacters;
         const view = show(
           TUTORIAL_STEPS_COUNT,
           { rank: "GENIN", ...quest },
@@ -3702,10 +4095,6 @@ describe("quest steps", () => {
         const region = await waitFor(() => lesson(view, "Quest cast"));
         expect(region.textContent).toContain(
           consecutiveObjectives ? "Say yes to cast" : "About cast",
-        );
-        expect(state.sceneAssets).toHaveBeenLastCalledWith(
-          { assetIds },
-          { enabled: true },
         );
       },
     );

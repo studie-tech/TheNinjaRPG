@@ -66,8 +66,6 @@ export const insertQuests = async (
     content: {
       objectives: [],
       reward: {},
-      sceneBackground: "",
-      sceneCharacters: [],
       ...entry.content,
     },
   }));

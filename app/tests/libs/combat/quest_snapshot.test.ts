@@ -71,9 +71,30 @@ describe("combat quest snapshot", () => {
     expect(questData[0]!.goals[0]).toHaveProperty("sector", 2);
   });
 
+  it.each(["arena_kills", "pvp_kills", "spars_won", "random_encounter_wins"] as const)(
+    "retains an unclaimed %s win across combat settlement and profile hydration",
+    (task) => {
+      const battle = makeCompleteBattle({
+        usersState: [makeBattleUser("hero", { role: "USER", level: 50 })],
+        extraState: {
+          userQuests: { hero: filterCombatQuests([achievement("wins", task)]) },
+          questData: { hero: [] },
+        },
+      });
+      const user = hydrateUserForQuests(battle, battle.usersState[0]!) as Parameters<
+        typeof getNewTrackers
+      >[0];
+      const { trackers } = getNewTrackers(user, [{ task, increment: 1 }]);
+      user.questData = filterQuestTrackersForDbPersist(trackers, user, true);
+      const refreshed = getNewTrackers(user, [{ task: "any" }]);
+      expect(refreshed.trackers[0]?.goals[0]).toMatchObject({ value: 1, done: false });
+    },
+  );
+
   it("preserves omitted progress while settling loaded counters and stripping unearned mock trackers", () => {
     const quests = [
       achievement("combat", "pvp_participated"),
+      achievement("hunted", "creatures_hunted"),
       achievement("derived", "arena_kills"),
       achievement("omitted", "items_crafted"),
     ];
@@ -92,10 +113,12 @@ describe("combat quest snapshot", () => {
     const user = hydrated as Parameters<typeof getNewTrackers>[0];
     const { trackers } = getNewTrackers(user, [
       { task: "pvp_participated", increment: 1 },
+      { task: "creatures_hunted", increment: 1 },
     ]);
     const merged = filterQuestTrackersForDbPersist(trackers, user, true);
     expect(merged.find((tracker) => tracker.id === "omitted")).toEqual(omitted);
     expect(merged.find((tracker) => tracker.id === "combat")?.goals[0]?.value).toBe(1);
+    expect(merged.find((tracker) => tracker.id === "hunted")?.goals[0]?.value).toBe(1);
     expect(merged.some((tracker) => tracker.id === "derived")).toBe(false);
     expect(getPublicQuestUser({ ...user, questData: merged }).questData).toEqual(
       merged,
@@ -142,8 +165,6 @@ const achievement = (id: string, task: string): UserQuest =>
           { id: "goal", task, value: 10, description: "", successDescription: "" },
         ],
         reward: {},
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     } as unknown as Quest,
   }) as UserQuest;

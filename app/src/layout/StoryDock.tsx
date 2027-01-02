@@ -7,7 +7,6 @@ import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { storyPointedIdAtom, type useStoryGuidance } from "@/hooks/useStoryGuidance";
-import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
   getFirstUsableHighlightElement,
@@ -33,7 +32,11 @@ import {
 } from "@/libs/storyGuidance";
 import type { getStoryGuides } from "@/libs/storyObjectiveGuide";
 import { showMutationToast } from "@/libs/toast";
-import { getTutorialStepPath } from "@/libs/tutorial";
+import {
+  getTutorialStepPath,
+  missionRouteTargetId,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
+} from "@/libs/tutorial";
 import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
@@ -54,7 +57,7 @@ export type StoryDockCard = {
 /**
  * What the dock says once the Academy Trials are over. Quests the player is already
  * working on are shown by the dock itself; this card covers the rest, so the dock is
- * never empty: a waiting level-up, the next chapter to pick up, progress towards the
+ * never empty: unassigned experience, the next chapter to pick up, progress towards the
  * next chapter's level, the Chunin Exams milestone, or the best experience today.
  * Story pointers fade with the chapter's navigation level and the guidance setting.
  */
@@ -143,29 +146,30 @@ export const StorySpotlight: React.FC<
   useEffect(() => {
     if (!idsKey) return;
     const ids = idsKey.split(",");
+    let pending: { element: Element; rect: DOMRect; scrollTop: number } | undefined;
     const stop = trackLayout(() => {
       const element = getFirstUsableHighlightElement(ids);
-      // The Sector layout hosts the page in its own scrollable, non-modal dialog.
+      // World Centric hosts the page in its own scrollable, non-modal dialog.
+      const page = element?.closest(HOSTED_PAGE_SELECTOR) ?? null;
       const dialog = element?.closest('[role="dialog"],[role="alertdialog"]');
-      const isInDialog = !!dialog && !dialog.matches(HOSTED_PAGE_SELECTOR);
+      const isInDialog = !!dialog && !dialog.contains(page);
       // A full lesson brings each new target into view once, high enough to stay clear of
       // the dock at the foot of the screen; after that the player scrolls freely.
       const key = element ? `${pathname}:${element.id}` : undefined;
-      if (isFull && element && !isInDialog && key !== scrolledTo.current) {
-        scrolledTo.current = key;
-        const rect = element.getBoundingClientRect();
-        const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
-        if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
-          const top = isTopAligned
-            ? minTop
-            : Math.max(minTop, window.innerHeight * 0.2);
-          (page ?? window).scrollBy({
-            top: rect.top - top,
-            behavior: getScrollBehavior(),
-          });
+      const rect = element?.getBoundingClientRect();
+      if (isFull && element && rect && !isInDialog && key !== scrolledTo.current) {
+        // The hosted page scales into view as its rows load. Wait for the target to
+        // hold still across measurements, unless the player has already scrolled.
+        const previous = pending?.element === element ? pending : undefined;
+        const hasScrolled = page && previous && page.scrollTop !== previous.scrollTop;
+        if (page && !hasScrolled && (!previous || !isSameBox(previous.rect, rect))) {
+          pending = { element, rect, scrollTop: page.scrollTop };
+        } else {
+          pending = undefined;
+          scrolledTo.current = key;
+          if (!hasScrolled) revealStoryTarget(element, rect);
         }
       }
-      const rect = element?.getBoundingClientRect();
       const next = rect
         ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
         : null;
@@ -173,7 +177,8 @@ export const StorySpotlight: React.FC<
       setShape(element ? getSpotlightShape(element) : "rect");
       setPin(element ? getSpotlightPin(element) : undefined);
       setIsUnderDock(!!rect && !isInDialog && reachesUnderDock(rect));
-      setPointedId(element?.id);
+      // The world dock needs the intended target to reveal Village on the globe.
+      setPointedId(element?.id ?? (ids.length === 1 ? ids[0] : undefined));
       return element;
     });
     const timer = isFull
@@ -200,6 +205,30 @@ export const StorySpotlight: React.FC<
       nudge={nudge}
     />
   ) : null;
+};
+
+/** Keep the target and its pointer clear of the dock within the scrolling page. */
+const revealStoryTarget = (element: Element, rect: DOMRect) => {
+  const { page, minTop, isTopAligned } = getSpotlightAlignment(element, rect);
+  if (!page || isTopAligned) {
+    if (rect.top < minTop || rect.bottom > window.innerHeight * 0.55) {
+      const top = isTopAligned ? minTop : Math.max(minTop, window.innerHeight * 0.2);
+      (page ?? window).scrollBy({ top: rect.top - top, behavior: getScrollBehavior() });
+    }
+    return;
+  }
+  const view = page.getBoundingClientRect();
+  const dock = document.querySelector("[data-activity-dock]")?.getBoundingClientRect();
+  const top = Math.max(0, view.top);
+  let bottom = Math.min(window.innerHeight, view.bottom);
+  if (dock && rect.left < dock.right && rect.right > dock.left)
+    bottom = Math.min(bottom, dock.top);
+  // Leave room for the hand when possible without pushing the target above the page.
+  const offset = Math.min(
+    rect.top - top,
+    Math.max(0, rect.bottom + TUTORIAL_MAP_POINTER_CLEARANCE_PX - bottom),
+  );
+  if (offset) page.scrollBy({ top: offset, behavior: getScrollBehavior() });
 };
 
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
@@ -251,30 +280,6 @@ const cardFor = (
   levelAction: string | undefined,
 ): StoryDockCard | null => {
   switch (item.kind) {
-    case "levelUp":
-      return {
-        id: "story-level-up",
-        title: `Level ${item.level} is ready`,
-        eyebrow: "Level up",
-        lead: (
-          <p className="text-base leading-relaxed">
-            {item.chapter ? (
-              <>
-                Your experience covers the next level, and with it more health, chakra
-                and stamina. Take it, then <b>{item.chapter.title}</b> goes on.
-              </>
-            ) : (
-              "Your experience covers the next level. Levelling up raises your health, chakra and stamina, and opens new chapters."
-            )}
-          </p>
-        ),
-        action: levelAction,
-        footer: item.chapter ? undefined : (
-          <div className="flex justify-end">
-            <LevelUpBtn className="" />
-          </div>
-        ),
-      };
     case "assignXp":
       return {
         id: "story-assign-xp",
@@ -289,7 +294,7 @@ const cardFor = (
                 <b>{item.chapter.title}</b> goes on.
               </>
             ) : (
-              `You have ${item.experience.toLocaleString()} unassigned experience, enough to level up. Choose the stats it goes into, then take the level.`
+              `You have ${item.experience.toLocaleString()} unassigned experience. Assign it to your stats to level up automatically.`
             )}
           </p>
         ),
@@ -333,7 +338,14 @@ const cardFor = (
           ) : undefined,
       };
     case "chapterReady": {
-      const eyebrow = `Chapter ${item.chapter.chapter} · ${item.chapter.title}`;
+      if (item.followUpTitle) {
+        return {
+          id: `story-ready-${item.questId}`,
+          title: item.followUpTitle,
+          eyebrow: `Chapter ${item.chapter.chapter}`,
+          lead: <p>Take {item.followUpTitle} at the Academy to finish this chapter.</p>,
+        };
+      }
       if (item.navigation === "G0") {
         return dailyCard(
           "Chapter ready",
@@ -341,18 +353,19 @@ const cardFor = (
           getXpSources(user, openLeads),
         );
       }
+      const eyebrow = `Chapter ${item.chapter.chapter} · ${item.chapter.title}`;
       const showButton =
         (item.navigation === "G3" || item.navigation === "G2") &&
         pathname !== "/academy";
       const isAtAcademy = pathname === "/academy";
       return {
         id: `story-ready-${item.chapter.chapter}`,
-        title: item.chapter.chapter === 8 ? "Lemu is waiting" : "A new chapter",
+        title: item.chapter.chapter === 8 ? "A letter from Lemu" : "A new chapter",
         eyebrow,
         lead: (
           <p className="text-base leading-relaxed">
             {item.chapter.chapter === 8
-              ? "Remember the shard the masked courier dropped? Someone at the Academy archives wants to see you about it. "
+              ? "Lemu left a letter at the Academy about the courier’s shard. "
               : `Chapter ${item.chapter.chapter} is ready at the Academy. `}
             {item.navigation === "G3"
               ? isAtAcademy
@@ -364,14 +377,14 @@ const cardFor = (
           </p>
         ),
         footer: showButton ? (
-          <LinkFooter href="/academy">Take me there</LinkFooter>
+          <LinkFooter href="/academy">Continue story</LinkFooter>
         ) : undefined,
       };
     }
     case "chapterActive":
       return {
         id: `story-active-${item.chapter.chapter}`,
-        title: item.chapter.title,
+        title: item.followUpTitle ?? item.chapter.title,
         eyebrow: `Chapter ${item.chapter.chapter}`,
         lead: (
           <p className="text-base leading-relaxed">
@@ -448,7 +461,7 @@ const activeChapterCard = (
   const { focus, depth, way } = guidance;
   const base = {
     id: `story-active-${item.chapter.chapter}`,
-    title: item.chapter.title,
+    title: item.followUpTitle ?? item.chapter.title,
     eyebrow: `Chapter ${item.chapter.chapter}`,
   };
   const counted = focus.countsFor?.progress ?? focus.progress;
@@ -458,6 +471,22 @@ const activeChapterCard = (
       ({counted.value}/{counted.target})
     </span>
   );
+  if (pointedId === missionRouteTargetId(focus.questId))
+    return {
+      ...base,
+      id: `${base.id}-route-${focus.questId}-${focus.objective.id}`,
+      leads: true,
+      lead: (
+        <p className="text-base leading-relaxed">
+          <b>{focus.questName}</b>
+          {count}
+          {focus.isClaimable
+            ? " is done. Return to your contact for the reward."
+            : " · Go to your next stop or start the task if you’re already there."}
+        </p>
+      ),
+      action: "Tap the map pin button.",
+    };
   if (focus.isClaimable)
     return {
       ...base,
@@ -468,6 +497,17 @@ const activeChapterCard = (
         </p>
       ),
       action: "Claim the reward.",
+    };
+  if (depth.explains && focus.blockedReason)
+    return {
+      ...base,
+      leads: true,
+      lead: (
+        <p className="text-base leading-relaxed">
+          {focus.blockedReason}
+          {count}
+        </p>
+      ),
     };
   const guide = depth.explains ? focus.guide : undefined;
   if (!guide)
@@ -546,18 +586,20 @@ const useLapsedRecap = (
   return isLapsed ? { dismiss: () => setIsLapsed(false) } : null;
 };
 
-/** One toast when a chapter unlocks, so even a player with no pointers learns of it. */
+/** A follow-up unlocks separately even if its chapter's notice has already been seen. */
 const useChapterUnlockToast = (item: StoryDockItem | null) => {
-  const chapter = item?.kind === "chapterReady" ? item.chapter.chapter : undefined;
+  const ready = item?.kind === "chapterReady" ? item : undefined;
+  const id = ready?.followUpTitle ? ready.questId : ready?.chapter.chapter;
+  const title = ready?.followUpTitle ?? `Chapter ${ready?.chapter.chapter}`;
   useEffect(() => {
-    if (!chapter) return;
-    const key = `story-unlock-toast:${chapter}`;
+    if (!id) return;
+    const key = `story-unlock-toast:${id}`;
     if (safeLocalStorageGetItem(key) || !safeLocalStorageSetItem(key, "1")) return;
     showMutationToast({
       success: true,
-      message: `New: Chapter ${chapter} is ready at the Academy`,
+      message: `New: ${title} is ready at the Academy`,
     });
-  }, [chapter]);
+  }, [id, title]);
 };
 
 type StoryGuides = ReturnType<typeof getStoryGuides>;

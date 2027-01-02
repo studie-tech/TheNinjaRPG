@@ -38,6 +38,96 @@ const idle = {
 };
 
 describe("combat replay director", () => {
+  const attack = (version: number) =>
+    battle(version, { usersState: [fighter(100, cue(String(version)))] });
+
+  it("only recovers time lost to the frame cap with another strike waiting", () => {
+    const playback = createCombatPlayback(battle(1));
+    playback.receive(attack(2));
+    playback.tick({ ...idle, now: 0 });
+    expect(playback.catchUpMs(500, 100)).toBe(0);
+    playback.receive(attack(3));
+    expect(playback.catchUpMs(50, 100)).toBe(0);
+    expect(playback.catchUpMs(123, 100)).toBe(0);
+    expect(playback.catchUpMs(50, 100)).toBe(10);
+    expect(playback.catchUpMs(95, 100)).toBe(5);
+    expect(playback.catchUpMs(50, 100)).toBe(8);
+    expect(playback.catchUpMs(50, 100)).toBe(0);
+  });
+
+  it("discards deferred time when the queue drains, playback skips or a battle rewinds", () => {
+    const playback = createCombatPlayback(battle(1));
+    const queue = (version: number) => {
+      playback.receive(attack(version));
+      playback.tick({ ...idle, now: 0 });
+      playback.receive(attack(version + 1));
+      expect(playback.catchUpMs(50, 100)).toBe(0);
+      playback.catchUpMs(300, 100);
+      expect(playback.catchUpMs(50, 100)).toBe(10);
+    };
+    queue(2);
+    playback.tick({ ...idle, now: 100 });
+    playback.tick({ ...idle, now: 250 });
+    playback.receive(attack(4));
+    expect(playback.catchUpMs(50, 100)).toBe(0);
+    playback.catchUpMs(300, 100);
+    playback.tick({ ...idle, now: 350, instant: true });
+    queue(5);
+    playback.receive(battle(1));
+    queue(2);
+  });
+
+  it("holds the damage until the equipped weapon arrives without effect art", () => {
+    const playback = createCombatPlayback(battle(1));
+    const action = { ...cue("star"), animation: "throw" };
+    const next = battle(2, { usersState: [fighter(20, action)] });
+    playback.receive(next);
+    const tick = (now: number) =>
+      playback.tick({
+        ...idle,
+        now,
+        cue: () => now / 2300,
+        timing: () => ({ startedAt: 0, durationMs: 2300, impact: 775 / 2300 }),
+        contact: (_actor, id, at, allowEquipmentFlight) => {
+          expect(allowEquipmentFlight).toBe(true);
+          expect(id).toBe("star");
+          expect(at).toBe(775);
+          return { arrivalAt: at + 430 };
+        },
+      });
+    const guard = tick(0);
+    expect(tick(775)).toBe(guard);
+    expect(tick(1204)).toBe(guard);
+    expect(tick(1205)).toBe(next);
+  });
+
+  it("lands on the exact contact sample even after fractional frame intervals", () => {
+    const playback = createCombatPlayback(battle(1));
+    const action = { ...cue("jab"), animation: "punch" };
+    const next = battle(2, { usersState: [fighter(0, action)] });
+    playback.receive(next);
+    const startedAt = 4000;
+    const durationMs = (1000 * 32) / 30;
+    const releases: number[] = [];
+    const tick = (now: number) =>
+      playback.tick({
+        ...idle,
+        now,
+        cue: () => (now - startedAt) / durationMs,
+        timing: () => ({ startedAt, durationMs, impact: 14 / 32 }),
+        contact: (_actor, _id, at) => {
+          releases.push(at);
+          return undefined;
+        },
+      });
+    const windup = tick(startedAt);
+    let at = startedAt;
+    for (let frame = 1; frame <= 14; frame++) at += 1000 / 30;
+    expect(tick(at - 0.001)).toBe(windup);
+    expect(tick(at)).toBe(next);
+    expect(releases).toEqual([at]);
+  });
+
   it("lands a hook at the victim before revealing the resulting pull", () => {
     const previous = battle(1, {
       usersState: [
@@ -169,6 +259,44 @@ describe("combat replay director", () => {
     expect(playback.isPlaying()).toBe(false);
   });
 
+  it("holds the windup when a target is still walking from a separate update", () => {
+    const target = (longitude: number, curHealth = 100) =>
+      ({ userId: "target", longitude, latitude: 0, curHealth }) as never;
+    const playback = createCombatPlayback(
+      battle(1, { usersState: [fighter(), target(4)] }),
+    );
+    const walk = battle(2, { usersState: [fighter(), target(1)] });
+    playback.receive(walk);
+    expect(playback.tick({ ...idle, now: 0 })).toBe(walk);
+    const strike = battle(3, { usersState: [fighter(100, cue("a")), target(1, 60)] });
+    const hits = [{ userId: "target", amount: -40 }];
+    playback.receive(strike, hits);
+    expect(playback.tick({ ...idle, now: 96, moving: true })).toBe(walk);
+    expect(playback.tick({ ...idle, now: 700, moving: true })).toBe(walk);
+    expect(playback.takeHits()).toBeUndefined();
+    const windup = playback.tick({ ...idle, now: 736 });
+    expect(windup.usersState[0]?.spriteAction?.id).toBe("a");
+    expect(windup.usersState[1]?.curHealth).toBe(100);
+    expect(
+      playback.tick({
+        ...idle,
+        now: 1072,
+        cue: (_actor, _cue, now) => (now - 736) / 840,
+      }),
+    ).toBe(strike);
+    expect(playback.takeHits()).toEqual(hits);
+    expect(playback.actorId("target")).toBe("foe");
+  });
+
+  it("recovers if the field never signals the end of movement", () => {
+    const playback = createCombatPlayback(battle(1));
+    const strike = battle(2, { usersState: [fighter(40, cue("a"))] });
+    playback.receive(strike);
+    playback.tick({ ...idle, now: 0, moving: true });
+    expect(playback.tick({ ...idle, now: 4000, moving: true })).toBe(strike);
+    expect(playback.isPlaying()).toBe(false);
+  });
+
   it("waits for the walk, then the strike frame, before revealing the hit", () => {
     const playback = createCombatPlayback(battle(1));
     const next = battle(3, { usersState: [fighter(40, cue("a"))] });
@@ -188,8 +316,8 @@ describe("combat replay director", () => {
     expect(windup.spriteAction?.id).toBe("a");
     expect(windup.curHealth).toBe(100);
     expect(playback.logVersion()).toBe(1);
-    expect(shown({ now: 300, cue: () => 0.4 }).curHealth).toBe(100);
-    expect(shown({ now: 400, cue: () => 0.5 }).curHealth).toBe(40);
+    expect(shown({ now: 300, cue: () => 0.39 }).curHealth).toBe(100);
+    expect(shown({ now: 400, cue: () => 0.4 }).curHealth).toBe(40);
     expect(playback.logVersion()).toBe(2);
     expect(playback.isPlaying()).toBe(true);
     playback.tick({ ...idle, now: 500 });
@@ -302,6 +430,43 @@ describe("combat replay director", () => {
     expect(announced).toEqual(["a", "c"]);
   });
 
+  it("keeps an overtaken throw through release, arrival and the impact hold", () => {
+    const playback = createCombatPlayback(battle(1));
+    const action = { ...cue("star"), animation: "throw" };
+    const next = battle(2, { usersState: [fighter(60, action)] });
+    const hits = [{ userId: "foe", amount: -40 }];
+    const events: string[] = [];
+    const tick = (now: number) =>
+      playback.tick({
+        ...idle,
+        now,
+        cue: () => now / 5500,
+        timing: () => ({ startedAt: 0, durationMs: 5500, impact: 0.6 }),
+        contact: (_actor, id, at, allowEquipmentFlight) => {
+          expect(allowEquipmentFlight).toBe(true);
+          events.push(`release ${id} at ${at}`);
+          return { arrivalAt: 4200 };
+        },
+        finishCue: (_actor, id) => events.push(`finish ${id}`),
+      });
+
+    playback.receive(next, hits);
+    const windup = tick(0);
+    playback.receive(attack(3));
+    for (const now of [50, 1500, 3299]) expect(tick(now)).toBe(windup);
+    expect(events).toEqual([]);
+    expect(tick(3300)).toBe(windup);
+    expect(events).toEqual(["release star at 3300"]);
+    expect(tick(4199)).toBe(windup);
+    expect(playback.takeHits()).toBeUndefined();
+    expect(tick(4200)).toBe(next);
+    expect(playback.takeHits()).toEqual(hits);
+    expect(tick(4319)).toBe(next);
+    expect(tick(4320).usersState[0]?.spriteAction?.id).toBe("3");
+    expect(events).toEqual(["release star at 3300", "finish star"]);
+    expect(playback.takeHits()).toBeUndefined();
+  });
+
   it("skips queued updates two or more behind the newest one", () => {
     const playback = createCombatPlayback(battle(1));
     const [second, third, fourth, fifth] = [2, 3, 4, 5].map((version) => {
@@ -318,8 +483,12 @@ describe("combat replay director", () => {
     playback.receive(second);
     playback.tick({ ...idle, now: 0, cue: () => 0 });
     playback.receive(third);
+    playback.catchUpMs(350, 100);
+    expect(playback.catchUpMs(50, 100)).toBe(10);
     playback.receive(fourth);
     playback.receive(fifth);
+    // Pruning the delayed batch also discards its deferred scene time.
+    expect(playback.catchUpMs(50, 100)).toBe(0);
     const struck = new Set<string>();
     for (let now = 1; now < 2000; now += 10) {
       const shown = playback.tick({ ...idle, now, cue: () => 1 });
@@ -329,6 +498,79 @@ describe("combat replay director", () => {
     // The update already playing finishes; the one overtaken twice never plays.
     expect([...struck]).toEqual(["2", "4", "5"]);
     expect(playback.presented()).toBe(fifth);
+  });
+
+  it("retires a skipped strike before the other fighter starts a counter", () => {
+    const turn = (version: number, attack?: string, reply?: string, health = 100) =>
+      battle(version, {
+        usersState: [
+          fighter(100, attack ? cue(attack) : undefined),
+          {
+            userId: "other",
+            longitude: 1,
+            latitude: 0,
+            curHealth: health,
+            spriteAction: reply ? cue(reply) : undefined,
+          } as never,
+        ],
+      });
+    const playback = createCombatPlayback(turn(1));
+    const finished: string[] = [];
+    const tick = (now: number, moving = false) =>
+      playback.tick({
+        ...idle,
+        now,
+        moving,
+        finishCue: (actor, id) => finished.push(`${actor}/${id}`),
+      });
+    playback.receive(turn(2, "first"));
+    tick(0);
+    playback.receive(turn(3, "skip", undefined, 75), [
+      { userId: "other", amount: -25 },
+    ]);
+    playback.receive(turn(4, "skip", "reply", 75));
+    const last = turn(5, "again", "reply", 50);
+    playback.receive(last);
+
+    tick(20);
+    expect(finished).toEqual([]);
+    const guard = tick(160);
+    expect(guard.usersState[0]?.spriteAction?.id).toBe("skip");
+    expect(guard.usersState[1]?.curHealth).toBe(75);
+    expect(guard.usersState[1]?.spriteAction).toBeUndefined();
+    expect(finished).toEqual(["foe/first", "foe/skip"]);
+    expect(playback.actorId("other")).toBe("foe");
+    expect(playback.takeHits()).toBeUndefined();
+    expect(tick(180, true)).toBe(guard);
+    expect(tick(220, true)).toBe(guard);
+    expect(tick(260).usersState[1]?.spriteAction?.id).toBe("reply");
+    tick(280);
+    tick(420);
+    tick(440);
+    tick(580);
+    expect(finished).toEqual(["foe/first", "foe/skip", "other/reply", "foe/again"]);
+    expect(playback.presented()).toBe(last);
+  });
+
+  it("keeps a discarded strike out of the remaining steps of a capped batch", () => {
+    const playback = createCombatPlayback(battle(1));
+    const strike = cue("skip");
+    const final = battle(10, {
+      usersState: [fighter(30, strike)],
+      playback: [
+        step(1, [{ userId: "foe", spriteAction: strike, curHealth: 30 }]),
+        ...Array.from({ length: 8 }, (_, i) => step(i + 2)),
+      ],
+    });
+    playback.receive(final);
+    const finished: string[] = [];
+    const tick = (now: number) =>
+      playback.tick({ ...idle, now, finishCue: (_, id) => finished.push(id) });
+    expect(tick(0).usersState[0]?.curHealth).toBe(30);
+    expect(finished).toEqual(["skip"]);
+    for (let i = 1; i <= 12; i++) tick(i);
+    expect(finished).toEqual(["skip"]);
+    expect(playback.presented()).toBe(final);
   });
 
   it("gives up sooner on overtaken art that never reports back", () => {
@@ -371,6 +613,137 @@ describe("combat replay director", () => {
     expect(playback.isPlaying()).toBe(false);
   });
 
+  it("keeps the arrow and its damage queued until the release pose and arrival", () => {
+    const playback = createCombatPlayback(battle(1));
+    const action = { ...cue("bow"), animation: "shoot" };
+    const next = battle(2, {
+      usersState: [fighter(60, action)],
+      groundEffects: [
+        {
+          id: "arrow",
+          type: "visual",
+          creatorId: "foe",
+          longitude: 4,
+          latitude: 0,
+          projectileAnimation: "arrow-art",
+        },
+      ] as ReturnedBattle["groundEffects"],
+      playback: [
+        {
+          ...step(2, [{ userId: "foe", curHealth: 60, spriteAction: action }]),
+          addedEffectIds: ["arrow"],
+          hits: [{ userId: "foe", amount: -40 }],
+        },
+      ],
+    });
+    playback.receive(next);
+    const tick = (now: number) =>
+      playback.tick({
+        ...idle,
+        now,
+        cue: () => now / 1033,
+        projectilesArrived: () => now >= 900,
+      });
+    const windup = tick(0);
+    expect(tick(16)).toBe(windup);
+    expect(tick(720)).toBe(windup);
+    const flight = tick(736);
+    expect(flight.groundEffects[0]?.projectileOnly).toBe(true);
+    expect(tick(896).usersState[0]?.curHealth).toBe(100);
+    expect(playback.takeHits()).toBeUndefined();
+    expect(tick(912)).toBe(next);
+    expect(playback.takeHits()).toEqual([{ userId: "foe", amount: -40 }]);
+  });
+
+  it("waits for a late-loaded bow to release and recover, even across a slow flight", () => {
+    const playback = createCombatPlayback(battle(1));
+    const action = { ...cue("draw"), animation: "shoot" };
+    const next = battle(2, {
+      usersState: [fighter(60, action)],
+      groundEffects: [
+        {
+          id: "arrow",
+          type: "visual",
+          creatorId: "foe",
+          longitude: 7,
+          latitude: 0,
+          projectileAnimation: "art",
+        },
+      ] as ReturnedBattle["groundEffects"],
+      playback: [
+        {
+          ...step(2, [{ userId: "foe", curHealth: 60, spriteAction: action }]),
+          addedEffectIds: ["arrow"],
+          hits: [{ userId: "foe", amount: -40 }],
+        },
+      ],
+    });
+    playback.receive(next);
+    const releases: [string, string, number][] = [];
+    const tick = (now: number) =>
+      playback.tick({
+        ...idle,
+        now,
+        cue: () => Math.max(0, (now - 2000) / 5520),
+        contact: (actor, id, now, allowEquipmentFlight) => {
+          expect(allowEquipmentFlight).toBe(false);
+          releases.push([actor, id, now]);
+          return undefined;
+        },
+        timing: (actor, id) => {
+          expect([actor, id]).toEqual(["foe", "draw"]);
+          return now < 2000
+            ? undefined
+            : { startedAt: 2000, durationMs: 5520, impact: 3320 / 5520 };
+        },
+        projectilesArrived: () => now >= 6770,
+      });
+    const windup = tick(0);
+    for (const now of [100, 2000, 2016, 3000, 4000, 5319])
+      expect(tick(now)).toBe(windup);
+    expect(releases).toEqual([]);
+    const flight = tick(5350);
+    expect(flight.groundEffects[0]?.projectileOnly).toBe(true);
+    expect(tick(6769)).toBe(flight);
+    expect(playback.takeHits()).toBeUndefined();
+    expect(tick(6770)).toBe(next);
+    expect(playback.takeHits()).toEqual([{ userId: "foe", amount: -40 }]);
+    tick(7519);
+    expect(playback.isPlaying()).toBe(true);
+    tick(7520);
+    expect(releases).toEqual([["foe", "draw", 5350]]);
+    expect(playback.isPlaying()).toBe(false);
+    expect(playback.takeHits()).toBeUndefined();
+  });
+
+  it("bounds a stalled clock and ignores invalid or stale timings", () => {
+    for (const [startedAt, durationMs, limit] of [
+      [0, 5500, 5750],
+      [3000, 8000, 9000],
+      [-1, 5500, 4000],
+      [0, Infinity, 4000],
+      [0, NaN, 4000],
+      [4000, 5500, 4000],
+    ] as const) {
+      const playback = createCombatPlayback(battle(1));
+      const next = battle(2, { usersState: [fighter(40, cue("a"))] });
+      playback.receive(next);
+      const tick = (now: number) =>
+        playback.tick({
+          ...idle,
+          now,
+          cue: () => 0,
+          timing: () => ({ startedAt, durationMs, impact: 0.6 }),
+        });
+      tick(0);
+      tick(Math.max(1, Math.min(3000, startedAt)));
+      tick(limit - 1);
+      expect(playback.isPlaying()).toBe(true);
+      expect(tick(limit)).toBe(next);
+      expect(playback.isPlaying()).toBe(false);
+    }
+  });
+
   it("lands a long authored clip's hit promptly, then lets the clip finish", () => {
     const playback = createCombatPlayback(battle(1));
     const next = battle(2, { usersState: [fighter(40, cue("a"))] });
@@ -383,15 +756,17 @@ describe("combat replay director", () => {
       playback.tick({ ...idle, now: 100, cue: () => 0.05 }).usersState[0]?.curHealth,
     ).toBe(100);
     expect(
-      playback.tick({ ...idle, now: 649, cue: () => 0.3 }).usersState[0]?.curHealth,
+      playback.tick({ ...idle, now: 849, cue: () => 0.3 }).usersState[0]?.curHealth,
     ).toBe(100);
     expect(
-      playback.tick({ ...idle, now: 650, cue: () => 0.31 }).usersState[0]?.curHealth,
+      playback.tick({ ...idle, now: 850, cue: () => 0.31 }).usersState[0]?.curHealth,
     ).toBe(40);
     expect(playback.isPlaying()).toBe(true);
     playback.tick({ ...idle, now: 1000, cue: () => 0.8 });
     expect(playback.isPlaying()).toBe(true);
-    playback.tick({ ...idle, now: 1300 });
+    const finished: string[][] = [];
+    playback.tick({ ...idle, now: 1300, finishCue: (...ids) => finished.push(ids) });
+    expect(finished).toEqual([["foe", "a"]]);
     expect(playback.isPlaying()).toBe(false);
   });
 
@@ -403,7 +778,13 @@ describe("combat replay director", () => {
     ];
     playback.receive(next);
     playback.tick({ ...idle, now: 0, cue: () => 0 });
-    expect(playback.tick({ ...idle, now: 4000, cue: () => 0 })).toBe(next);
+    const expired: string[][] = [];
+    const finishCue = (...ids: string[]) => expired.push(ids);
+    playback.tick({ ...idle, now: 3999, cue: () => 0, finishCue });
+    expect(expired).toEqual([]);
+    expect(playback.tick({ ...idle, now: 4000, cue: () => 0, finishCue })).toBe(next);
+    playback.tick({ ...idle, now: 4050, finishCue });
+    expect(expired).toEqual([["foe", "a"]]);
     expect(playback.isPlaying()).toBe(false);
   });
 
@@ -471,4 +852,35 @@ describe("combat replay director", () => {
     playback.tick({ ...idle, now: 0 });
     expect(playback.takeHits()).toBeUndefined();
   });
+});
+
+it("lands the recorded overkill once at impact and discards it on a seek", () => {
+  const first = battle(1, { usersState: [fighter(1)] });
+  const result = battle(2, { usersState: [fighter(0, cue("final"))] });
+  const hits = [{ userId: "foe", amount: -4 }];
+  const player = createCombatPlayback(first);
+  player.receive(result, hits);
+  player.tick({ ...idle, now: 0 });
+  expect(player.takeHits()).toBeUndefined();
+  player.tick({ ...idle, now: 500 });
+  expect(player.takeHits()).toEqual(hits);
+  player.tick({ ...idle, now: 800 });
+  expect(player.takeHits()).toBeUndefined();
+  player.receive(first);
+  player.receive(result, hits);
+  player.tick({ ...idle, now: 900, instant: true });
+  expect(player.takeHits()).toBeUndefined();
+});
+
+it("shows logged health changes without a strike cue once", () => {
+  const player = createCombatPlayback(battle(1));
+  const hits = [
+    { userId: "foe", amount: -7 },
+    { userId: "foe", amount: 5 },
+  ];
+  player.receive(battle(2, { usersState: [fighter(98)] }), hits);
+  player.tick({ ...idle, now: 10 });
+  expect(player.takeHits()).toEqual(hits);
+  player.receive(battle(2, { usersState: [fighter(98)] }), hits);
+  expect(player.takeHits()).toBeUndefined();
 });

@@ -7,6 +7,7 @@ import {
   userData,
   userVote,
 } from "@/drizzle/schema";
+import { calcLevelRequirements } from "@/libs/profile";
 import { profileRouter } from "@/server/api/routers/profile";
 import { updateRewards } from "@/server/utils/questRewards";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
@@ -40,7 +41,7 @@ const seed = async (recruiterXp = 1400, recruitXp = 600, kills = 0) => {
       recruiterId: RECRUITER,
       level: 10,
       rank: "JONIN",
-      experience: 100000,
+      experience: calcLevelRequirements(10),
       regeneration: 0,
       villagePrestige: 0,
     },
@@ -139,6 +140,25 @@ describeWithDatabase(
         ]);
       },
     );
+
+    it("records each level and credits their sum once", async () => {
+      await seed(600, 1400, 0);
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ experience: calcLevelRequirements(11) })
+        .where(eq(userData.userId, RECRUIT));
+      const caller = await callerFor(profileRouter, RECRUIT);
+      expect((await caller.levelUp()).success).toBe(true);
+      expect((await caller.levelUp()).success).toBe(false);
+      const rows = await db.query.recruitmentRewards.findMany();
+      expect(rows.map((row) => row.amount).sort((a, b) => a - b)).toEqual([
+        13310, 17280,
+      ]);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, RECRUITER) }),
+      ).toMatchObject({ bank: 30590 });
+    });
 
     it("grants no referral reward when the level-up snapshot is rejected", async () => {
       await seed();

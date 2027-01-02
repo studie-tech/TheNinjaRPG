@@ -47,8 +47,6 @@ const content = {
     floor,
   ],
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: ["character"],
 };
 const checkpoint = QuestTracker.parse({
   id: "pyramid",
@@ -200,6 +198,88 @@ describeWithDatabase("quest run state preservation", () => {
       ]);
       expect(hero?.money).toBe(1000);
       expect(history).toMatchObject({ completed: 0, endAt: null });
+    },
+  );
+
+  it.each([false, true])(
+    "keeps a below-level Pyramid open and unpaid with a saved checkpoint: %s",
+    async (saved) => {
+      const client = await getTestDatabase();
+      await client
+        .update(quest)
+        .set({
+          hidden: false,
+          requiredLevel: 70,
+          consecutiveObjectives: true,
+          content: {
+            ...content,
+            reward: ObjectiveReward.parse({ reward_money: 100_000 }),
+          },
+        })
+        .where(eq(quest.id, "pyramid"));
+      const authored = await client.query.quest.findFirst({
+        where: eq(quest.id, "pyramid"),
+      });
+      await insertQuestHistory([
+        {
+          userId: "hero",
+          questId: "pyramid",
+          questType: "battlepyramid",
+          previousAttempts: 1,
+          previousCompletes: 0,
+          questVersion: authored!.updatedAt,
+        },
+      ]);
+      await client
+        .update(userData)
+        .set({ money: 1000, questData: saved ? [checkpoint] : [] })
+        .where(eq(userData.userId, "hero"));
+
+      const caller = await callerFor(questsRouter, "hero");
+      for (const nextObjectiveId of ["floor", undefined]) {
+        expect(
+          await caller.checkRewards({ questId: "pyramid", nextObjectiveId }),
+        ).toMatchObject({
+          success: false,
+          message: "Quest requires level 70",
+        });
+      }
+      const { user } = await fetchUpdatedUser({ client, userId: "hero" });
+      expect(getNewTrackers(user!, [{ task: "any" }]).trackers).toEqual(
+        saved ? [checkpoint] : [],
+      );
+      expect(
+        await client.query.userData.findFirst({
+          where: eq(userData.userId, "hero"),
+        }),
+      ).toMatchObject({ money: 1000, status: "AWAKE", battleId: null });
+      expect(
+        await client.query.questHistory.findFirst({
+          where: eq(questHistory.questId, "pyramid"),
+        }),
+      ).toMatchObject({
+        completed: 0,
+        endAt: null,
+        previousAttempts: 1,
+        previousCompletes: 0,
+      });
+      if (saved) {
+        expect(
+          (await caller.startQuest({ questId: "mission", userSector: 0 })).success,
+        ).toBe(true);
+        const stored = await client.query.userData.findFirst({
+          where: eq(userData.userId, "hero"),
+        });
+        expect(stored?.questData?.find((tracker) => tracker.id === "pyramid")).toEqual(
+          checkpoint,
+        );
+        expect(
+          getNewTrackers({ ...user!, level: 70 }, []).trackers.find(
+            (tracker) => tracker.id === "pyramid",
+          ),
+        ).toEqual(checkpoint);
+      }
+      expect((await caller.abandon({ id: "pyramid" })).success).toBe(true);
     },
   );
 

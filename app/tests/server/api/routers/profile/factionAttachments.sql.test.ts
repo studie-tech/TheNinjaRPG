@@ -43,8 +43,6 @@ const raid = (
       }),
     ],
     reward: ObjectiveReward.parse({}),
-    sceneBackground: "",
-    sceneCharacters: [],
   },
 });
 

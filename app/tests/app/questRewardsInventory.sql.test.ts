@@ -13,13 +13,14 @@ import {
   userItem,
   userVote,
 } from "@/drizzle/schema";
+import { refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { itemRouter } from "@/server/api/routers/item";
 import { profileRouter } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import { invalidatePublishedMapCache } from "@/server/utils/sectorMap";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { CollectItem, SimpleObjective } from "@/validators/objectives";
-import { ObjectiveReward } from "@/validators/rewards";
+import { hasAnyRewardValue, ObjectiveReward } from "@/validators/rewards";
 import {
   insertItems,
   insertQuestHistory,
@@ -44,8 +45,6 @@ const content = {
     SimpleObjective.parse({ id: "train", task: "stats_trained", value: 10 }),
   ],
   reward: ObjectiveReward.parse({ reward_money: 100, reward_exp: 50 }),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 describeWithDatabase("quest reward inventory reconciliation", () => {
@@ -185,12 +184,17 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         invalidations.push(pending);
         return pending;
       };
-      const leaf = { invalidate: vi.fn(async () => undefined) };
+      const leaf = {
+        cancel: vi.fn(async () => undefined),
+        invalidate: vi.fn(async () => undefined),
+      };
+      const snapshot = { inventory: {} };
       const bindings = {
-        options: undefined,
+        automatic: false,
+        hasAnyRewardValue,
         trackConversion: vi.fn(),
         prepareUserUpdate: () => prepareUserUpdate(client, profileKey),
-        prepareQuestRewardUpdate: vi.fn(),
+        prepareQuestRewardUpdate: vi.fn(() => snapshot),
         updateQuestRewards: vi.fn(),
         updateUser: (
           data: Parameters<typeof updateUserCache>[2],
@@ -205,7 +209,9 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
           quests: {
             missionHall: leaf,
             specificQuests: leaf,
+            upcomingQuests: leaf,
             getQuestHistory: leaf,
+            getPendingRewardChoices: leaf,
             allianceBuilding: leaf,
           },
         },
@@ -213,7 +219,8 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         showRewardToast: vi.fn(),
         openRewardChoice: vi.fn(),
         currentStep: undefined,
-        handleNextStepAsync: vi.fn(),
+        lessonStep: undefined,
+        completeTutorialAction: vi.fn(),
       };
       // Execute the feature hook's actual recovery policy after the real profile reconciliation.
       const hookSource = readFileSync(
@@ -229,11 +236,12 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
       );
       bindings.updateQuestRewards.mockImplementation(
         new Function(
+          "refreshQuestView",
           "dashboard",
           "utils",
-          "invalidateInventory",
+          "updateInventory",
           `${code}; return updateQuestRewards;`,
-        )({ updateCache: async () => false }, bindings.utils, () =>
+        )(refreshQuestView, { updateCache: async () => false }, bindings.utils, () =>
           Promise.all([
             bindings.utils.item.getUserItems.invalidate(),
             bindings.utils.item.getUserItemsWithVariants.invalidate(),
@@ -252,7 +260,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
       const options = new Function(...Object.keys(bindings), `return (${callbacks});`)(
         ...Object.values(bindings),
       ) as {
-        onMutate: () => { userRevision: number | undefined };
+        onMutate: (input: { questId: string }) => { userRevision: number | undefined };
         onSuccess: (
           data: RouterOutputs["quests"]["checkRewards"],
           input: { questId: string },
@@ -260,7 +268,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         ) => Promise<void>;
       };
       try {
-        const context = options.onMutate();
+        const context = options.onMutate({ questId: missionId });
         const result = await quests.checkRewards({ questId: missionId });
         expect(result).toMatchObject({ success: true, resolved: true });
         expect(result.userPatch !== undefined).toBe(fallback !== "withheld");
@@ -291,9 +299,11 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         await options.onSuccess(result, { questId: missionId }, context);
         expect(bindings.updateQuestRewards).toHaveBeenCalledWith(
           result,
-          undefined,
+          snapshot,
           false,
         );
+        // Non-farming claims release the dialog before the list refresh settles.
+        await bindings.updateQuestRewards.mock.results[0]!.value;
         await Promise.all(invalidations);
         expect(getUser).toHaveBeenCalledTimes(fallback === "inflight" ? 2 : 1);
         expect(

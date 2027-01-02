@@ -86,8 +86,6 @@ describeWithDatabase("staff Pyramid recovery", () => {
           entryItems: [],
           objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

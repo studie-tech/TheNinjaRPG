@@ -32,7 +32,7 @@ import {
   VolumeX,
   Wind,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SB_CONTRACTS_PER_REGION } from "@/drizzle/constants";
 import type {
@@ -40,6 +40,7 @@ import type {
   SilentBladeHud,
   SilentBladeOutcome,
 } from "@/hooks/useSilentBladeRun";
+import { ArenaStatus, MinigamePlayerContext } from "@/layout/ArenaStatus";
 import Link from "@/layout/Link";
 import { cn } from "@/libs/shadui";
 import {
@@ -174,6 +175,7 @@ export const SbModifierChips = (props: {
 
 /** The meters, banners and buttons laid over the camp while a contract is on. */
 export const SilentBladeOverlay = (props: {
+  intel?: React.ReactNode;
   hud: SilentBladeHud;
   paused: boolean;
   soundOn: boolean;
@@ -183,9 +185,29 @@ export const SilentBladeOverlay = (props: {
   onSound?: (on: boolean) => void;
   onFullscreen?: () => void;
 }) => {
+  const player = useContext(MinigamePlayerContext);
   const { hud } = props;
+  const hearts = (
+    <span
+      className="flex items-center gap-0.5"
+      role="img"
+      aria-label={`${hud.hearts} of ${hud.maxHearts} hearts`}
+    >
+      {Array.from({ length: hud.maxHearts }, (_, index) => (
+        <Heart
+          key={index}
+          className={cn(
+            "h-6 w-6 drop-shadow",
+            index < hud.hearts
+              ? "fill-red-500 text-red-200"
+              : "fill-black/50 text-white/40",
+          )}
+        />
+      ))}
+    </span>
+  );
   const overPar = hud.seconds > hud.par;
-  const spotted = hud.alarms > 0;
+  const spotted = hud.hunters > 0;
   return (
     <>
       {/* While outlaws hunt the infiltrator, the camp's edge burns red. */}
@@ -197,43 +219,37 @@ export const SilentBladeOverlay = (props: {
         )}
         style={{ boxShadow: "inset 0 0 36px 6px rgba(200,0,0,0.45)" }}
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
+      <div
+        data-arena-hud="blade"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 space-y-1 p-1.5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
+      >
+        <div className="arena-header grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
           <div className="min-w-0 space-y-1">
-            <span
-              className="flex items-center gap-0.5"
-              role="img"
-              aria-label={`${hud.hearts} of ${hud.maxHearts} hearts`}
-            >
-              {Array.from({ length: hud.maxHearts }, (_, index) => (
-                <Heart
-                  key={index}
-                  className={cn(
-                    "h-6 w-6 drop-shadow",
-                    index < hud.hearts
-                      ? "fill-red-500 text-red-200"
-                      : "fill-black/50 text-white/40",
-                  )}
-                />
-              ))}
-            </span>
+            {player ? <ArenaStatus player={player}>{hearts}</ArenaStatus> : hearts}
             {hud.substitutions > 0 && (
               <span className="block text-sm leading-tight font-semibold text-amber-200">
                 Substitution ready
               </span>
             )}
           </div>
-          {/* Targets, the clock against par and whether anyone has seen you, on one small,
-              see-through plate, so outlaws behind it still show. */}
-          <div className="flex flex-col items-center gap-0.5 rounded-xl bg-black/40 px-2.5 py-0.5 leading-tight">
+          <div
+            data-blade-clock
+            className="flex flex-col items-center gap-0.5 rounded-xl bg-black/40 px-2.5 py-0.5 leading-tight"
+          >
             <span
               className="flex items-center gap-1.5 text-xl font-black tabular-nums"
               title="Targets taken down"
             >
               <Crosshair className="h-5 w-5 shrink-0 text-red-400" />
+              <span className="blade-goal">Targets</span>
               {hud.targets - hud.targetsLeft}/{hud.targets}
+              {hud.alarms > 0 && (
+                <span className="ml-auto text-sm font-bold text-red-200">
+                  {hud.alarms} {hud.alarms === 1 ? "alarm" : "alarms"}
+                </span>
+              )}
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center justify-between gap-1.5">
               <span
                 className={cn(
                   "flex items-center gap-1 text-sm font-bold tabular-nums",
@@ -254,7 +270,9 @@ export const SilentBladeOverlay = (props: {
                     ? "bg-red-600/90"
                     : hud.hidden
                       ? "bg-sky-600/90"
-                      : "bg-emerald-600/90",
+                      : hud.suspicion > 0
+                        ? "bg-amber-700"
+                        : "bg-emerald-700",
                 )}
               >
                 {spotted ? (
@@ -262,9 +280,23 @@ export const SilentBladeOverlay = (props: {
                 ) : (
                   <EyeOff className="h-3.5 w-3.5" />
                 )}
-                {spotted ? "Spotted" : hud.hidden ? "Hidden" : "Unseen"}
+                {spotted
+                  ? "Spotted"
+                  : hud.hidden
+                    ? "Hidden"
+                    : hud.suspicion > 0
+                      ? "Searching"
+                      : hud.alarms > 0
+                        ? "Clear"
+                        : "Unseen"}
               </span>
             </span>
+            <div className="blade-awareness" title="Guard awareness">
+              <span
+                className={spotted ? "bg-red-400" : "bg-amber-300"}
+                style={{ width: spotted ? "100%" : `${hud.suspicion * 100}%` }}
+              />
+            </div>
             {hud.deadline !== null && (
               <span
                 className={cn(
@@ -279,6 +311,7 @@ export const SilentBladeOverlay = (props: {
             )}
           </div>
           <div className="pointer-events-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+            {props.intel}
             {props.onSound && (
               <OverlayButton
                 label={props.soundOn ? "Mute sound" : "Turn sound on"}
@@ -295,7 +328,7 @@ export const SilentBladeOverlay = (props: {
             </OverlayButton>
             {props.onFullscreen && (
               <OverlayButton
-                label={props.isFullscreen ? "Leave full screen" : "Full screen"}
+                label={props.isFullscreen ? "Exit full window" : "Full window"}
                 onClick={props.onFullscreen}
               >
                 {props.isFullscreen ? <Minimize /> : <Maximize />}
@@ -306,7 +339,10 @@ export const SilentBladeOverlay = (props: {
       </div>
       {/* Banners sit low, so they never hide the outlaws near the top of the view. */}
       {props.announcement && !props.paused && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-12 z-10 px-20 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+        <div
+          data-blade-announcement
+          className="pointer-events-none absolute inset-x-0 bottom-12 z-10 px-20 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
+        >
           <Announcement announcement={props.announcement} />
         </div>
       )}
@@ -318,15 +354,49 @@ export const SilentBladeOverlay = (props: {
 export const SmokeButton = (props: { count: number; onSmoke: () => void }) => {
   const { count, onSmoke } = props;
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === " " || event.key.toLowerCase() === "e") {
-        event.preventDefault();
-        onSmoke();
-      }
+    // Space itself can make a clicked button match :focus-visible. Check on focus,
+    // and release it when a steering drag keeps the old button focused.
+    const focusedControl = () =>
+      document.activeElement?.matches(
+        ":is(button, a, summary, [role=button]):focus-visible",
+      )
+        ? document.activeElement
+        : null;
+    let control = focusedControl();
+    const onFocus = () => {
+      control = focusedControl();
     };
+    const onPointer = () => {
+      control = null;
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.key !== " " ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      )
+        return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target === control ||
+          target.isContentEditable ||
+          target.matches("input, textarea, select"))
+      )
+        return;
+      event.preventDefault();
+      if (!event.repeat) onSmoke();
+    };
+    window.addEventListener("focusin", onFocus);
+    window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("focusin", onFocus);
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [onSmoke]);
   return (
     <button
@@ -335,10 +405,13 @@ export const SmokeButton = (props: { count: number; onSmoke: () => void }) => {
       onPointerDown={(event) => event.stopPropagation()}
       onClick={onSmoke}
       aria-label={`Throw a smoke bomb (Space), ${count} left`}
+      data-blade-smoke
       title="Throw a smoke bomb (Space)"
       className="absolute right-3 bottom-3 z-10 flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/70 text-white shadow-lg transition active:scale-95 disabled:bg-slate-900/90 disabled:[&>*]:opacity-35"
     >
       <Wind className="h-7 w-7" />
+      <span className="blade-goal">Smoke</span>
+      <span className="smoke-key">Space</span>
       <span className="text-sm leading-none font-black tabular-nums">{count}</span>
     </button>
   );
@@ -348,7 +421,10 @@ export const SmokeButton = (props: { count: number; onSmoke: () => void }) => {
 export const SilentBladeBriefing = (props: { hud: SilentBladeHud }) => {
   const { hud } = props;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-3 pt-8 pb-3 text-center text-balance text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">
+    <div
+      data-blade-briefing
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-3 pt-8 pb-3 text-center text-balance text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]"
+    >
       <p className="text-sm font-semibold tracking-wide text-white/75 uppercase">
         {sbContractName(hud.config.level)}
       </p>
@@ -372,10 +448,18 @@ export const SilentBladeBriefing = (props: { hud: SilentBladeHud }) => {
       )}
       <p className="mt-2 text-lg font-black text-amber-200">
         <span className="[@media(pointer:coarse)]:hidden">
-          Press WASD or an arrow key, or drag, to begin
+          WASD, arrows or drag to begin
+          <br />
+          <span className="text-sm font-semibold text-white/85">
+            Right-drag or Q/E to turn · Scroll to zoom
+          </span>
         </span>
         <span className="hidden [@media(pointer:coarse)]:inline">
-          Drag anywhere to begin
+          Drag to begin
+          <br />
+          <span className="text-sm font-semibold text-white/85">
+            Two fingers to turn or pinch to zoom
+          </span>
         </span>
       </p>
     </div>
@@ -430,7 +514,10 @@ export const SilentBladePaused = (props: {
   onResume: () => void;
 }) => (
   <div className="absolute inset-0 z-20 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
-    <div className="bg-background animate-in fade-in zoom-in-95 w-full max-w-sm space-y-3 rounded-xl border p-5 text-center shadow-xl duration-200">
+    <div
+      data-run-summary
+      className="bg-background animate-in fade-in zoom-in-95 w-full max-w-sm space-y-3 rounded-xl border p-5 text-center shadow-xl duration-200"
+    >
       <h3 className="text-2xl font-black">Paused</h3>
       <p className="text-base font-semibold text-balance">
         {props.hud.targetsLeft} {props.hud.targetsLeft === 1 ? "target" : "targets"}{" "}
@@ -489,7 +576,10 @@ export const SilentBladeResults = (props: {
   const ranked = daily || elusive;
   return (
     <div className="absolute inset-0 z-30 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
-      <div className="bg-background animate-in fade-in zoom-in-95 w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl duration-300">
+      <div
+        data-run-summary
+        className="bg-background animate-in fade-in zoom-in-95 w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl duration-300"
+      >
         <div>
           <p className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
             {sbContractName(outcome.level)}
@@ -582,7 +672,7 @@ export const SilentBladeResults = (props: {
             {outcome.retryable && (
               <Button size="sm" variant="outline" onClick={props.onRetry}>
                 <RotateCcw className="mr-1.5 h-4 w-4" />
-                Try again
+                Retry verification
               </Button>
             )}
           </div>

@@ -1011,8 +1011,6 @@ describeWithDatabase("crafting services escrow and delivery", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })
       .where(eq(quest.id, "craft-chain"));

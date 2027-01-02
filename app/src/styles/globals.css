@@ -4,8 +4,14 @@
 @import "uploadthing/tw/v4";
 @source "../../node_modules/@uploadthing/react/dist";
 
-/* Soft reading palettes use light component variants even in the Pixel shell. */
-@custom-variant dark (&:where(.dark:not([data-reading-palette]), .dark:not([data-reading-palette]) *));
+/* Reading palettes use light variants. World previews always have a dark backdrop,
+   including when rendered outside the game layout in a portal. */
+@custom-variant dark (&:where(
+  .dark:not([data-reading-palette]),
+  .dark:not([data-reading-palette]) *,
+  .world-preview,
+  .world-preview *
+));
 
 /* Reading fonts load on selection from UploadThing through BunnyCDN.
    Licenses: public/fonts/{atkinson,arimo,comic-neue}/OFL.txt. */
@@ -95,7 +101,9 @@
   font-display: swap;
 }
 
-@theme {
+/* Resolve color utilities on their element so nested HUDs can use a different
+   palette from the page. Keep the aliases available to plain CSS and inline styles. */
+@theme inline static {
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
@@ -129,7 +137,9 @@
 
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
+}
 
+@theme {
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -1000,77 +1010,7 @@
   }
 }
 
-/* The Academy Trials' opening on the sector map: one swell of violet light from the east,
-   and the puff of smoke a double steps out of. */
-.story-flash {
-  opacity: 0;
-  background: radial-gradient(
-    ellipse at 100% 35%,
-    rgb(196 132 252 / 0.95),
-    rgb(126 34 206 / 0.55) 45%,
-    transparent 80%
-  );
-  animation: story-flash 1.6s ease-out 1;
-}
-
-.story-smoke::before,
-.story-smoke::after {
-  content: "";
-  position: absolute;
-  bottom: -20%;
-  left: -50%;
-  width: 200%;
-  aspect-ratio: 1;
-  opacity: 0;
-  background: radial-gradient(
-    circle closest-side,
-    rgb(59 7 100 / 0.9),
-    rgb(147 51 234 / 0.6) 45%,
-    transparent 70%
-  );
-  animation: story-smoke 1.5s ease-out 1;
-}
-
-.story-smoke::after {
-  bottom: -35%;
-  left: -20%;
-  width: 150%;
-  animation-delay: 0.15s;
-}
-
-@keyframes story-flash {
-  0% {
-    opacity: 0;
-  }
-  25% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes story-smoke {
-  0% {
-    opacity: 0;
-    transform: translateY(20%) scale(0.3);
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-45%) scale(1.25);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .story-flash,
-  .story-smoke::before,
-  .story-smoke::after {
-    animation: none;
-  }
-
   .tnr-pixel-parallax {
     transform: none !important;
     will-change: auto;
@@ -1224,14 +1164,34 @@ html[data-reading-palette] .tnr-pixel-game [data-content-box] :where(h1, h2, h3,
   }
 }
 
-/* The portalled world covers the game page; timers and animated artwork need no background paint. */
-[data-world-page][data-world-covered="true"] {
-  content-visibility: hidden;
+@media (prefers-reduced-motion: no-preference) {
+  .world-hand-seal {
+    animation: hand-seal-glow 2.4s ease-in-out 0.6s 2;
+  }
 }
 
-[data-world-page][data-world-covered="true"],
-[data-world-page][data-world-covered="true"] * {
-  animation-play-state: paused !important;
+@keyframes hand-seal-glow {
+  50% {
+    filter: drop-shadow(0 0 7px #ffc14a) brightness(1.2);
+  }
+}
+
+/* The Jump button occupies 4rem on touch screens. Keep the action stack a further
+   1rem above it. */
+@media (any-pointer: coarse) {
+  [data-sector-touch-controls] {
+    bottom: var(--sector-corner-bottom, 1rem);
+  }
+  [data-map-root]:has([data-sector-touch-controls]) [data-sector-corner-actions] {
+    --actions-bottom: calc(var(--sector-corner-bottom, 1rem) + 5rem);
+    bottom: var(--actions-bottom);
+    max-height: calc(100% - var(--actions-bottom) - 1rem);
+    overflow-y: auto;
+    /* Scroll the stack on short screens without collapsing the location card. */
+    & > * {
+      flex-shrink: 0;
+    }
+  }
 }
 
 /*
@@ -1524,4 +1484,54 @@ html[data-combat-emphasis="both"] [data-combat-keyword] {
 /* The shared mobile bar owns Activity; keep its open panel clear of the raised center. */
 html[data-mobile-activity-nav="true"] [data-activity-dock]:not(:has([data-dodge-highlight="true"])) {
   bottom: calc(var(--game-bottom-nav-h, 0px) + 1rem);
+}
+
+/* The native range retains a full-height touch target around a slim painted rail. */
+.game-slider {
+  --rail: linear-gradient(to right, currentColor var(--progress), hsl(var(--foreground) / 0.21) var(--progress));
+  --handle: 0 0 0 2px hsl(var(--background)), 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.game-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rail);
+}
+
+.game-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rail);
+}
+
+.game-slider::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: var(--handle);
+}
+
+.game-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: var(--handle);
+}
+
+/* Character creation and the live world share this surface across route layouts. */
+.world-glass,
+.minigame-run .arena-status,
+.sector-player-status {
+  border: 1px solid #cfa86fb0;
+  background: linear-gradient(165deg, #213247f5, #0e1624f5);
+  color: #fff5e0;
+  box-shadow:
+    0 4px 14px #0005,
+    inset 0 0 0 2px #16192682;
+  border-radius: 12px;
 }

@@ -101,8 +101,7 @@ export function MapTilesetsScreen() {
       >
         <p className="pb-2">
           Reuse these sprites as quest structures, dungeon entrances or sector
-          decorations. Decorations are also included in every &quot;Download for
-          Tiled&quot; kit.
+          decorations.
         </p>
         <div className="flex flex-wrap gap-2 pb-3">
           <Button
@@ -230,8 +229,8 @@ const MapTerrainSection: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
     >
       <p className="pb-3">
         The kinds of ground a map tile can be painted with: colors, optional texture,
-        water behaviour, walk cost and combat arena. Every kind is paintable in the
-        Tiled editor on any sector. Built-in kinds are protected (the world map
+        water behaviour, walk cost and combat arena. Every kind is paintable in the 3D
+        sector editor on any sector. Built-in kinds are protected (the world map
         references them) but their look can be edited.
       </p>
       {isPending && <Loader explanation="Loading terrains" />}

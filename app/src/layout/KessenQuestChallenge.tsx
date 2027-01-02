@@ -96,8 +96,7 @@ export const KessenQuestChallenge = (props: {
   const mercyActive =
     open && lossesToday !== undefined && questDuelMercy(lossesToday, mercyLosses);
   const lead = mercyActive ? "Face" : "Win a best-of-three match against";
-  const lostMatches =
-    mercyLosses === 1 ? "1 lost match" : `${mercyLosses} lost matches`;
+  const matches = mercyLosses === 1 ? "1 full match" : `${mercyLosses} full matches`;
   const { resume } = props;
   const concedable = resume && !resume.isThisDuel && !resume.isPlayerDuel;
   const offersConcede = concedable && challenge.available;
@@ -149,9 +148,9 @@ export const KessenQuestChallenge = (props: {
           : `${lead} ${name}'s signature deck.`}{" "}
         This duel earns no ryo, cards or Circuit progress; it counts only for the quest.
         {mercyLosses > 0 && open && !mercyActive
-          ? ` After ${lostMatches} today, winning a single round counts${
-              lossesToday ? ` (${lossesToday} of ${mercyLosses} lost today)` : ""
-            }.`
+          ? ` After ${matches} without a win today${
+              lossesToday ? ` (${lossesToday} of ${mercyLosses})` : ""
+            }, finish another with at least one round won.`
           : ""}
       </p>
       {mercyActive ? (

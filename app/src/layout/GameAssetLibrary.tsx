@@ -173,7 +173,7 @@ export function GameAssetLibrary() {
       !keywords.includes(tag) &&
       tag.toLowerCase().includes(keywordSearch.toLowerCase()),
   );
-  const assets = listing.data?.pages.flatMap((page) => page.data) ?? [];
+  const assets = listing.data?.pages.flatMap((page) => page.data.assets) ?? [];
   const folderMatches = (folders.data ?? []).filter((entry) =>
     entry.folder.toLowerCase().includes(folderSearch.toLowerCase()),
   );

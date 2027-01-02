@@ -173,22 +173,26 @@ describe("KessenQuestChallenge", () => {
     expect(screen.getByText("Opponent deck")).toBeTruthy();
     expect(screen.getByText("90% of yours")).toBeTruthy();
     expect(
-      screen.getByText(/After 3 lost matches today, winning a single round counts\./),
+      screen.getByText(
+        /After 3 full matches without a win today, finish another with at least one round won\./,
+      ),
     ).toBeTruthy();
     expect(screen.queryByText(/Mercy rule active today/)).toBeNull();
     cleanup();
 
     renderBriefing({ lossesToday: 0 });
     expect(
-      screen.getByText(/After 3 lost matches today, winning a single round counts\./),
+      screen.getByText(
+        /After 3 full matches without a win today, finish another with at least one round won\./,
+      ),
     ).toBeTruthy();
-    expect(screen.queryByText(/0 of 3 lost today/)).toBeNull();
+    expect(screen.queryByText(/0 of 3/)).toBeNull();
     cleanup();
 
     renderBriefing({ lossesToday: 2 });
     expect(
       screen.getByText(
-        /After 3 lost matches today, winning a single round counts \(2 of 3 lost today\)\./,
+        /After 3 full matches without a win today \(2 of 3\), finish another with at least one round won\./,
       ),
     ).toBeTruthy();
     cleanup();
@@ -202,7 +206,9 @@ describe("KessenQuestChallenge", () => {
     });
     expect(screen.getByText("Signature deck")).toBeTruthy();
     expect(
-      screen.getByText(/After 1 lost match today, winning a single round counts\./),
+      screen.getByText(
+        /After 1 full match without a win today, finish another with at least one round won\./,
+      ),
     ).toBeTruthy();
     cleanup();
 

@@ -9,6 +9,7 @@ import {
   getAwardExperienceUserUpdate,
   getClaimVotesUserUpdate,
   getExpressTrialsUserUpdate,
+  getLevelGain,
   getTavernColorPatch,
   getToggleDeletionTimerUserUpdate,
   getUpdatePreferencesUserUpdate,
@@ -83,6 +84,12 @@ import { getReskinnedBloodline } from "@/libs/bloodline";
 import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import { characterFeatureProfile } from "@/libs/characterSprites/features";
 import {
+  resolveNpcBase,
+  resolveNpcCosmetic,
+  resolveNpcInventory,
+  sharedNpcPortrait,
+} from "@/libs/characterSprites/npcEquipment";
+import {
   deletedReason,
   editedReason,
   outdateProposalsFor,
@@ -142,9 +149,8 @@ import {
   filterQuestTrackersForDbPersist,
   getNewTrackers,
   getQuestTargetSectorsToCheck,
-  snapQuestTargetsToReachable,
+  getTrackedQuestHistory,
 } from "@/libs/quest";
-import { isAvailableUserQuests } from "@/libs/quest/availability";
 import {
   getPublicQuestUser,
   mockAchievementHistoryEntries,
@@ -181,6 +187,7 @@ import {
   getNoJutsuEquippedNotifications,
   getUserFactionNotifications,
 } from "@/libs/userNotifications";
+import { copyAiWardrobe, findAiForClone, type WardrobeSlot } from "@/queries/ai";
 import { fetchSquad } from "@/queries/anbu";
 import { selectCharacterLibrary } from "@/queries/asset";
 import { incrementUserBank } from "@/queries/bank";
@@ -267,7 +274,6 @@ import {
   listUserDataForGetAllAiNames,
   listUserDataForGetStrongestUsers,
   listUserDataForSearchUsers,
-  listUserItemsByUserId,
   listUserJutsuByUserId,
   listUserPetForGetPetImageGenerationForStaff,
   selectQuestForFetchQuestBootstrap,
@@ -377,6 +383,7 @@ import {
   synchronizeQuestParty,
 } from "@/server/utils/questParty";
 import { withQuestDefinitions } from "@/server/utils/questRevisions";
+import { checkQuestTargets } from "@/server/utils/questTargets";
 import {
   awardRecruitRankMilestonesSafely,
   fetchRecruitMilestoneSummary,
@@ -1008,17 +1015,33 @@ export const profileRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       return listUserDataForGetAllAiNames(ctx.drizzle, input);
     }),
-  // Update user with new level
+  // Settle all eligible levels from one authoritative profile snapshot.
   levelUp: protectedProcedure
     .meta({
       mcp: {
-        description: "Level up user when experience threshold met",
+        description: "Apply levels earned through assigned experience",
       },
     })
-    .output(userDeltaResponseSchema)
+    .output(
+      userDeltaResponseSchema.extend({
+        // Keep the receipt even when quest changes require a fresh profile.
+        levelGain: z
+          .object({
+            from: z.number(),
+            to: z.number(),
+            skillPoints: z.number(),
+            pools: z.array(
+              z.object({
+                label: z.enum(["Health", "Chakra", "Stamina", "Energy"]),
+                maximum: z.number(),
+                gain: z.number(),
+              }),
+            ),
+          })
+          .optional(),
+      }),
+    )
     .mutation(async ({ ctx }) => {
-      // Query
-
       const [snapshot, recruiter] = await Promise.all([
         fetchUpdatedUser({
           client: ctx.drizzle,
@@ -1036,28 +1059,39 @@ export const profileRouter = createTRPCRouter({
       } = snapshot;
       // Guard
       if (!user) return errorResponse("User not found");
+      if (user.status === "BATTLE") return errorResponse("Levels apply after combat.");
       const block = levelUpBlockMessage(user);
       if (block) return errorResponse(block);
-      // Mutate
-      const newLevel = user.level + 1;
-      const progressedUser = { ...user, level: newLevel };
-      progressedUser.userQuests = progressionQuestCandidates.filter(
-        (entry) =>
-          isAvailableUserQuests({ ...entry.quest, ...entry }, progressedUser, true)
-            .check,
+      // Recheck the rank and village gates at every threshold. All rewards
+      // belong to the same guarded write, including a multi-level XP allocation.
+      const progressedUser = { ...user };
+      const levels: number[] = [];
+      do {
+        levels.push(++progressedUser.level);
+      } while (!levelUpBlockMessage(progressedUser));
+      const newLevel = progressedUser.level;
+      const pools = {
+        maxHealth: calcHP(newLevel),
+        maxStamina: calcSP(newLevel),
+        maxChakra: calcCP(newLevel),
+        maxEnergy: calcEnergy(newLevel),
+      };
+      progressedUser.userQuests = getTrackedQuestHistory(
+        progressedUser,
+        progressionQuestCandidates,
       );
       const { trackers, consequences, notifications } = getNewTrackers(progressedUser, [
         { task: "user_level", value: newLevel },
       ]);
-      // Chunin+ ranks get 1 skill point per level from SKILL_POINT_MIN_LEVEL–MAX.
-      // The LEAST(..., MAX_SKILL_POINTS) in the SQL update caps the running total.
-      const isChunin = hasRequiredRank(user.rank, SKILL_TREE_REQUIRED_RANK);
-      const skillPointsGain =
-        isChunin &&
-        newLevel >= SKILL_POINT_MIN_LEVEL &&
-        newLevel <= SKILL_POINT_MAX_LEVEL
-          ? 1
-          : 0;
+      const skillPointsGain = hasRequiredRank(user.rank, SKILL_TREE_REQUIRED_RANK)
+        ? Math.min(
+            Math.max(0, MAX_SKILL_POINTS - user.skillPoints),
+            levels.filter(
+              (level) =>
+                level >= SKILL_POINT_MIN_LEVEL && level <= SKILL_POINT_MAX_LEVEL,
+            ).length,
+          )
+        : 0;
 
       const result = await claimUserSnapshot({
         client: ctx.drizzle,
@@ -1065,14 +1099,11 @@ export const profileRouter = createTRPCRouter({
         updatedAt: user.updatedAt,
         set: {
           level: newLevel,
-          maxHealth: calcHP(newLevel),
-          maxStamina: calcSP(newLevel),
-          maxChakra: calcCP(newLevel),
-          maxEnergy: calcEnergy(newLevel),
+          ...pools,
           questData: filterQuestTrackersForDbPersist(trackers, progressedUser),
           ...(skillPointsGain > 0
             ? {
-                skillPoints: sql`LEAST(${userData.skillPoints} + 1, ${MAX_SKILL_POINTS})`,
+                skillPoints: sql`${userData.skillPoints} + ${skillPointsGain}`,
               }
             : {}),
           ...(newLevel > SENSEI_MAX_STUDENT_LEVEL && user.senseiId
@@ -1082,36 +1113,38 @@ export const profileRouter = createTRPCRouter({
         where: [
           eq(userData.level, user.level),
           eq(userData.rank, user.rank),
+          eq(userData.experience, user.experience),
+          eq(userData.status, user.status),
+          ...(user.villageId
+            ? [eq(userData.villageId, user.villageId)]
+            : [isNull(userData.villageId)]),
           eq(userData.skillPoints, user.skillPoints),
         ],
       });
-      // A character recorded as its own recruiter earns no recruiter share of itself.
-      if (result.success && user.recruiterId && user.recruiterId !== ctx.userId) {
-        const amount = Math.floor(
-          boostPvpGain(
-            recruiterLevelReward(newLevel),
-            getPvpBoost(recruiter ?? {}, settings).totalPercent,
-          ),
+      if (!result.success) return errorResponse("Could not update level");
+      // Round and record each reward independently, but credit the recruiter once.
+      if (user.recruiterId && user.recruiterId !== ctx.userId) {
+        const boost = getPvpBoost(recruiter ?? {}, settings).totalPercent;
+        const rewards = levels.map((level) =>
+          Math.floor(boostPvpGain(recruiterLevelReward(level), boost)),
         );
         await Promise.all([
-          incrementUserBank(ctx.drizzle, amount, user.recruiterId),
+          incrementUserBank(
+            ctx.drizzle,
+            rewards.reduce((sum, amount) => sum + amount, 0),
+            user.recruiterId,
+          ),
           insertRecruitmentRewardsForLevelUp(
             ctx.drizzle,
             { recruiterId: user.recruiterId },
             ctx,
-            amount,
+            rewards,
           ),
         ]);
       }
-      // Return response
-      if (!result.success) return errorResponse("Could not update level");
-      const skillPointMessage =
-        skillPointsGain > 0 ? ` and gained ${skillPointsGain} skill point!` : "";
       Object.assign(progressedUser, {
-        maxHealth: calcHP(newLevel),
-        maxStamina: calcSP(newLevel),
-        maxChakra: calcCP(newLevel),
-        skillPoints: Math.min(user.skillPoints + skillPointsGain, MAX_SKILL_POINTS),
+        ...pools,
+        skillPoints: user.skillPoints + skillPointsGain,
         senseiId: newLevel > SENSEI_MAX_STUDENT_LEVEL ? null : user.senseiId,
         questData: trackers,
         updatedAt: result.claimedAt,
@@ -1132,7 +1165,8 @@ export const profileRouter = createTRPCRouter({
           ? getUserProgressionUpdate(progressedUser, publishedAchievementIds)
           : {}),
         success: true,
-        message: `User leveled up to ${newLevel}${skillPointMessage}`,
+        message: `You reached level ${newLevel}!`,
+        levelGain: getLevelGain(user, progressedUser),
       };
     }),
   // Get all information on logged in user
@@ -1566,22 +1600,23 @@ export const profileRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, aiData, jutsuData, itemData, nindoData, animationBindings] =
-        await Promise.all([
+      const [user, source, jutsuData, nindoData, animationBindings] = await Promise.all(
+        [
           fetchUser(ctx.drizzle, ctx.userId),
-          findUserById(ctx.drizzle, input.id),
+          findAiForClone(ctx.drizzle, input.id),
           listUserJutsuByUserId(ctx.drizzle, input.id),
-          listUserItemsByUserId(ctx.drizzle, input.id),
           findUserNindoByUserId(ctx.drizzle, input.id),
           listAiSpriteAnimationBindings(ctx.drizzle, input.id),
-        ]);
+        ],
+      );
       // Guard
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
-      if (!aiData) return errorResponse("AI not found");
-      if (!aiData.isAi) return errorResponse("Not an AI");
+      if (!source) return errorResponse("AI not found");
+      if (!source.isAi) return errorResponse("Not an AI");
       if (!canChangeContent(user.role)) return errorResponse("Not allowed");
 
+      const { items: itemData, cosmeticSlots, ...aiData } = source;
       // Pick a free name: "<name> - copy", then "<name> - copy 2", ...
       const candidates = cloneAiUsernameCandidates(aiData.username);
       const taken = await listTakenUsernamesForCloneAi(ctx.drizzle, candidates);
@@ -1592,8 +1627,35 @@ export const profileRouter = createTRPCRouter({
         );
       }
 
-      // Create new AI with copied data
-      aiData.userId = nanoid();
+      // Capture fitted gear as cosmetics. Equipping the clone's items would enable combat effects.
+      const portrait = resolveNpcBase(source);
+      const fitted = resolveNpcInventory(itemData, portrait?.outfit?.equipmentSlots);
+      const cloneId = nanoid();
+      const wardrobe = new Map<WardrobeSlot["slot"], WardrobeSlot>();
+      for (const owned of itemData) {
+        const slot = owned.equipped;
+        if (!fitted[owned.id] || wardrobe.has(slot)) continue;
+        wardrobe.set(slot, {
+          userId: cloneId,
+          slot,
+          itemId: owned.itemId,
+          variantId: owned.activeVariant ? owned.activeVariantId : null,
+        });
+      }
+      for (const saved of cosmeticSlots) {
+        const { slot, itemId, variantId } = saved;
+        if (wardrobe.has(slot) && portrait && !resolveNpcCosmetic(portrait.base, saved))
+          continue;
+        wardrobe.set(slot, { userId: cloneId, slot, itemId, variantId });
+      }
+      const identity = sharedNpcPortrait(aiData);
+      if (identity) {
+        aiData.spriteWardrobe = {
+          ...(aiData.spriteWardrobe ?? defaultSpriteWardrobe),
+          npcBase: identity.key,
+        };
+      }
+      aiData.userId = cloneId;
       aiData.username = username;
       aiData.createdAt = new Date();
       aiData.updatedAt = new Date();
@@ -1609,6 +1671,7 @@ export const profileRouter = createTRPCRouter({
         throw error;
       }
       await Promise.all([
+        ...(wardrobe.size ? [copyAiWardrobe(ctx.drizzle, [...wardrobe.values()])] : []),
         // Clone the bindings, retaining the same immutable sheets in the shared library.
         ...(animationBindings.length
           ? [
@@ -3347,7 +3410,12 @@ const fetchUpdatedUserOnce = async (
       now,
     );
     try {
-      settlement.startedQueuedJobs += await settleDueTimedQueues(client, [user], now);
+      settlement.startedQueuedJobs += await settleDueTimedQueues(
+        client,
+        [user],
+        now,
+        achievements,
+      );
       // Drops refund resources and remove rows too; reconcile every due settlement.
       user = await queryUpdatedUser();
       requiresUserRefresh = true;
@@ -3417,12 +3485,7 @@ const fetchUpdatedUserOnce = async (
     user.userQuests = user.userQuests.filter((entry) => entry.quest);
     user.userQuests.push(...mockAchievementHistoryEntries(achievements, user));
     progressionQuestCandidates = [...user.userQuests];
-    // Retain paused/invalid run history so isolation and abandonment stay accessible.
-    user.userQuests = user.userQuests.filter(
-      (q) =>
-        ((q.questType === "battlepyramid" || q.isolated) && !q.endAt && !q.completed) ||
-        isAvailableUserQuests({ ...q.quest, ...q }, user, true).check,
-    );
+    user.userQuests = getTrackedQuestHistory(user, progressionQuestCandidates);
     // Retired or deleted content cannot leave a player between floors indefinitely.
     // Recheck persisted isolation with the status claim so a fresh run wins the race.
     if (user.status === "BATTLE" && !user.battleId && !getIsolatedPyramid(user)) {
@@ -3996,7 +4059,7 @@ const fetchUpdatedUserOnce = async (
           return null;
         },
       );
-      if (sectorMaps && snapQuestTargetsToReachable(user, trackers, sectorMaps)) {
+      if (sectorMaps && checkQuestTargets(user, trackers, sectorMaps)) {
         consequences.push({ type: "update_user", ids: ["location_update"] });
       }
     }
@@ -4022,6 +4085,20 @@ const fetchUpdatedUserOnce = async (
 
     // Mask response copies only: trackerResults is reused by server-side quest updates.
     const responseUser = hideInformation ? getPublicQuestUser(user) : user;
+    // The full projection includes in-memory progress that the saved tracker
+    // omits. Keep it, except for attempts just closed or reset by this claim.
+    if (hideInformation && consequenceResult.claimed) {
+      for (const { type, ids, info } of consequences) {
+        if (type !== "fail_quest" && !(type === "reset_quest" && !info)) continue;
+        if (type === "fail_quest") {
+          responseUser.userQuests = responseUser.userQuests.filter(
+            (entry) => !ids.includes(entry.questId),
+          );
+        }
+        responseUser.questData =
+          responseUser.questData?.filter((tracker) => !ids.includes(tracker.id)) ?? [];
+      }
+    }
     return {
       user: {
         ...responseUser,

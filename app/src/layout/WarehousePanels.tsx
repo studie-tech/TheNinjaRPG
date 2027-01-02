@@ -32,6 +32,7 @@ import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageBanner } from "@/layout/PageBanner";
 import { QueryError } from "@/layout/QueryError";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { cn } from "@/libs/shadui";
@@ -58,13 +59,11 @@ export const WarehouseOverview = ({
       defaultBackHref="/village"
       padding={false}
     >
-      <Image
-        alt="Inside the village Warehouse"
+      <PageBanner
         src={IMG_BUILDING_WAREHOUSE}
+        alt="Inside the village Warehouse"
         width={1024}
         height={447}
-        className="w-full"
-        priority={true}
       />
       <div className="@container p-3">
         <div className="grid gap-3 @lg:grid-cols-[auto_1fr]">

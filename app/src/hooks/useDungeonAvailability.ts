@@ -86,20 +86,24 @@ export const useDungeonAvailability = (
     };
   }, [enabled, refresh, client, sector]);
   useEffect(() => () => signals.clear(), [signals]);
-  const data = useMemo(
+  const visible = useMemo(
     () =>
-      enabled
-        ? getVisibleDungeonEntrances(
-            available.data,
-            sector,
-            Math.max(now, available.dataUpdatedAt, Date.now()) - timeDiff,
-          )
-        : undefined,
+      getVisibleDungeonEntrances(
+        available.data,
+        sector,
+        Math.max(now, available.dataUpdatedAt, Date.now()) - timeDiff,
+      ),
     [enabled, available.data, sector, now, available.dataUpdatedAt, timeDiff],
+  );
+  // A paused scene retains its scenery. Recheck expiry on resume even if the cache is unchanged.
+  const mapEntrances = useMemo(
+    () => visible?.map(({ id, content }) => ({ id, content })),
+    [visible],
   );
   return {
     ...available,
-    data,
+    data: enabled ? visible : undefined,
+    mapEntrances,
     onContentUpdated: signals.onContentUpdated,
     onContentSubscribed: signals.onContentSubscribed,
     prepareAvailabilityUpdate,

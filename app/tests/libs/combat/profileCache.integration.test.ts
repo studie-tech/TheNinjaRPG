@@ -396,8 +396,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -507,8 +505,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
                 : []),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -671,8 +667,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -827,19 +821,21 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
     },
   );
 
-  it("keeps loaded and omitted mock achievement trackers visible without persisting them", async () => {
+  it("shows loaded and omitted achievements but only persists the earned arena win", async () => {
     const database = await getTestDatabase();
     await insertQuests(
-      ["arena_kills", "user_level"].map((task, index) => ({
-        id: index === 0 ? "loaded-arena" : "omitted-level",
+      [
+        { id: "loaded-arena", task: "arena_kills" },
+        { id: "loaded-spar", task: "spars_won" },
+        { id: "omitted-level", task: "user_level" },
+      ].map(({ id, task }) => ({
+        id,
         questType: "achievement",
         maxAttempts: 100,
         maxCompletes: 100,
         content: {
           objectives: [AllObjectives.parse({ id: "goal", task, value: 10000 })],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })),
     );
@@ -859,12 +855,11 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
       current,
     );
     current.questData = getNewTrackers(current, [{ task: "any" }]).trackers;
-    expect(current.questData.map((tracker) => tracker.id).sort()).toEqual([
-      "loaded-arena",
-      "omitted-level",
-    ]);
+    const allIds = ["loaded-arena", "loaded-spar", "omitted-level"];
+    expect(current.questData.map((tracker) => tracker.id).sort()).toEqual(allIds);
     const loaded = filterCombatQuests(current.userQuests);
-    expect(loaded.map((entry) => entry.questId)).toEqual(["loaded-arena"]);
+    const loadedIds = ["loaded-arena", "loaded-spar"];
+    expect(loaded.map((entry) => entry.questId).sort()).toEqual(loadedIds);
     const state = makeCompleteBattle({
       id: "cache-fight",
       battleType: "ARENA",
@@ -910,20 +905,25 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
     );
     expect(statements.some((statement) => /^select\b/i.test(statement))).toBe(false);
     expect(
-      result.profileUpdate?.userPatch.questData?.map((tracker) => tracker.id),
-    ).toEqual(["loaded-arena"]);
+      result.profileUpdate?.userPatch.questData?.map((tracker) => tracker.id).sort(),
+    ).toEqual(loadedIds);
     expect(
       combatProfilePatch(current, result.profileUpdate!)
         ?.questData?.map((tracker) => tracker.id)
         .sort(),
-    ).toEqual(["loaded-arena", "omitted-level"]);
+    ).toEqual(allIds);
     expect(
       (
         await database.query.userData.findFirst({
           where: eq(userData.userId, "cache-player"),
         })
       )?.questData,
-    ).toEqual([]);
+    ).toMatchObject([
+      {
+        id: "loaded-arena",
+        goals: [{ id: "goal", value: 1, done: false, collected: false }],
+      },
+    ]);
   });
 
   it("withholds hidden private trackers omitted by the initiation history query", async () => {
@@ -977,8 +977,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneCharacters: [],
-          sceneBackground: "",
         },
       },
     ]);

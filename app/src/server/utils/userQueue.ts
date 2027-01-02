@@ -13,6 +13,7 @@ import {
   type Item,
   item,
   type Jutsu,
+  type Quest,
   type UserData,
   type UserQueue,
   userData,
@@ -37,6 +38,7 @@ import {
   getNewTrackers,
   hasOpenTask,
 } from "@/libs/quest";
+import { mockAchievementHistoryEntries } from "@/libs/quest/projection";
 import type { AwayTraining } from "@/libs/queue";
 import {
   getNextQueueSchedule,
@@ -82,6 +84,7 @@ import {
 import type { UserWithRelations } from "@/routers/profile";
 import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
+import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
@@ -512,14 +515,27 @@ export const settleJutsuTrainingQueue = async (
   userId: string,
   now = new Date(),
   preloaded?: QueuedJutsu[],
+  achievements?: Quest[],
 ) => {
   const mayStart = !preloaded || hasDueTimedJob(preloaded, now);
-  const [waiting, owned, students] = await Promise.all([
+  // The sidebar and queue poll only settle due rows. Fetch their milestones alongside
+  // the queue data, reusing the catalogue already loaded by profile and combat.
+  const [waiting, owned, students, definitions] = await Promise.all([
     preloaded ?? fetchJutsuTrainingQueue(client, userId),
     selectUserJutsuForSettleJutsus(client, userId),
     mayStart ? fetchStudents(client, userId) : undefined,
+    achievements ?? (mayStart ? fetchAchievementCatalogue(client) : undefined),
   ]);
   if (waiting.length === 0) return 0;
+  const lastFinish = latestDate(owned.map((row) => row.finishTraining));
+  // Stopping training can bring a future row forward despite its scheduled time.
+  const catalogue =
+    (!lastFinish || lastFinish <= now) && waiting.some(({ jutsu }) => jutsu)
+      ? (definitions ?? (await fetchAchievementCatalogue(client)))
+      : [];
+  const milestones = catalogue.filter((quest) =>
+    quest.content.objectives.some((objective) => objective.task === "jutsus_mastered"),
+  );
   let sensei = students;
   return settleWaitingJobs({
     client,
@@ -527,10 +543,10 @@ export const settleJutsuTrainingQueue = async (
     kind: "JUTSU",
     waiting,
     now,
-    lastFinish: latestDate(owned.map((row) => row.finishTraining)),
+    lastFinish,
     createStart: (tx) => async (entry, startsAt) => {
       sensei ??= await fetchStudents(client, userId);
-      return startQueuedJutsu(tx, entry, startsAt, sensei);
+      return startQueuedJutsu(tx, entry, startsAt, sensei, milestones);
     },
   });
 };
@@ -541,6 +557,7 @@ export const settleCraftingQueue = async (
   userId: string,
   now = new Date(),
   preloaded?: QueuedCraft[],
+  achievements?: Quest[],
 ) => {
   const [waiting, crafting, average] = await Promise.all([
     preloaded ?? fetchCraftingQueue(client, userId),
@@ -549,13 +566,26 @@ export const settleCraftingQueue = async (
     fetchPvpExperienceAverage(client),
   ]);
   if (waiting.length === 0) return 0;
+  const lastFinish = latestDate(crafting.map((row) => row.craftingFinishedAt));
+  // Profile and battle reads already have this catalogue. A manual start needs it
+  // only for a due craft, before taking the queue lock.
+  const catalogue =
+    (!lastFinish || lastFinish <= now) && waiting.some(({ item }) => item)
+      ? (achievements ?? (await fetchAchievementCatalogue(client)))
+      : [];
+  const forTask = (task: "cook_meal" | "items_crafted") =>
+    catalogue.filter((quest) =>
+      quest.content.objectives.some((objective) => objective.task === task),
+    );
+  const meals = forTask("cook_meal");
+  const crafts = forTask("items_crafted");
   return settleWaitingJobs({
     client,
     userId,
     kind: "CRAFT",
     waiting,
     now,
-    lastFinish: latestDate(crafting.map((row) => row.craftingFinishedAt)),
+    lastFinish,
     createStart: (tx) => {
       // Read ownership only when a gated craft starts, once per locked settlement attempt.
       let learned: { itemId: string }[] | undefined;
@@ -569,7 +599,14 @@ export const settleCraftingQueue = async (
             ),
           );
         }
-        return startQueuedCraft(tx, entry, startsAt, average, learned ?? []);
+        return startQueuedCraft(
+          tx,
+          entry,
+          startsAt,
+          average,
+          learned ?? [],
+          entry.item?.itemType === "MEAL" ? meals : crafts,
+        );
       };
     },
   });
@@ -587,6 +624,7 @@ export const settleTimedQueue = (
   kind: TimedQueueKind,
   now = new Date(),
   preloaded?: QueuedJutsu[] | QueuedCraft[],
+  achievements?: Quest[],
 ) =>
   kind === "JUTSU"
     ? settleJutsuTrainingQueue(
@@ -594,8 +632,15 @@ export const settleTimedQueue = (
         userId,
         now,
         preloaded as QueuedJutsu[] | undefined,
+        achievements,
       )
-    : settleCraftingQueue(client, userId, now, preloaded as QueuedCraft[] | undefined);
+    : settleCraftingQueue(
+        client,
+        userId,
+        now,
+        preloaded as QueuedCraft[] | undefined,
+        achievements,
+      );
 
 /**
  * Settle the timed queues of every user whose loaded rows hold a due job. Users run in
@@ -606,6 +651,7 @@ export const settleDueTimedQueues = async (
   client: DrizzleClient,
   users: readonly { userId: string; queue?: readonly UserQueue[] | null }[],
   now = new Date(),
+  achievements?: Quest[],
 ) => {
   const started = await Promise.all(
     users.map(async (user) => {
@@ -613,7 +659,14 @@ export const settleDueTimedQueues = async (
       for (const kind of TimedQueueKinds) {
         const rows = (user.queue ?? []).filter((row) => row.kind === kind);
         if (hasDueTimedJob(rows, now)) {
-          count += await settleTimedQueue(client, user.userId, kind, now);
+          count += await settleTimedQueue(
+            client,
+            user.userId,
+            kind,
+            now,
+            undefined,
+            achievements,
+          );
         }
       }
       return count;
@@ -783,6 +836,7 @@ const startQueuedJutsu = async (
   entry: QueuedJutsu,
   startsAt: Date,
   students: Awaited<ReturnType<typeof fetchStudents>>,
+  milestones: Quest[],
 ): Promise<JobOutcome> => {
   if (!(await claimQueueRow(client, entry.id))) return "conflict";
   // Delayed collection must use the bonus at the queue's historical start.
@@ -831,6 +885,7 @@ const startQueuedJutsu = async (
   await updateQueueOwner(client, user, {
     refund: entry.reservedRyo - cost,
     trackers: owned ? undefined : getJutsuLearnedTrackerTasks(info),
+    milestones: owned ? undefined : milestones,
   });
   return { finishesAt };
 };
@@ -846,6 +901,7 @@ const startQueuedCraft = async (
   startsAt: Date,
   average: GameSetting,
   learned: readonly { itemId: string }[],
+  milestones: Quest[],
 ): Promise<JobOutcome> => {
   if (!(await claimQueueRow(client, entry.id))) return "conflict";
   if (
@@ -892,12 +948,10 @@ const startQueuedCraft = async (
   // Rollback retains the queue receipt and its reserved materials on insert failure.
   await insertUserItems(client, outputs);
   if (entry.item.itemType === "MEAL") {
-    // Most players have no quest asking for meals, and their questData stays untouched.
-    if (hasOpenTask(user, "cook_meal")) {
-      await updateQueueOwner(client, user, {
-        trackers: [{ task: "cook_meal", increment: 1 }],
-      });
-    }
+    await updateQueueOwner(client, user, {
+      trackers: [{ task: "cook_meal", increment: 1 }],
+      milestones,
+    });
     await insertUserCookingJobForStartQueuedCraft(
       client,
       {
@@ -919,6 +973,7 @@ const startQueuedCraft = async (
   await updateQueueOwner(client, user, {
     craftingExperience: expGain,
     trackers: getCraftTrackerTasks(expGain, entry.quantity, entry.itemId),
+    milestones,
   });
   return { finishesAt };
 };
@@ -963,6 +1018,7 @@ const updateQueueOwner = async (
     refund?: number;
     craftingExperience?: number;
     trackers?: Parameters<typeof getNewTrackers>[1];
+    milestones?: Quest[];
   },
 ) => {
   const { refund = 0, craftingExperience = 0, trackers } = changes;
@@ -977,6 +1033,19 @@ const updateQueueOwner = async (
   const nextSnapshot = nextSnapshotSql(userData.updatedAt);
   let user = owner;
   for (let attempt = 0; trackers && attempt < QUEST_WRITE_ATTEMPTS; attempt++) {
+    // A queued job reads real history only. Reattach unclaimed milestones on
+    // every retry so a concurrent claim takes precedence over a placeholder.
+    if (changes.milestones?.length) {
+      user.userQuests.push(...mockAchievementHistoryEntries(changes.milestones, user));
+    }
+    // A meal awards XP on completion. Its only possible start-time write is
+    // quest progress, including a first credit for an unstarted achievement.
+    if (
+      trackers.length === 1 &&
+      trackers[0]?.task === "cook_meal" &&
+      !hasOpenTask(user, "cook_meal")
+    )
+      return;
     const questData = filterQuestTrackersForDbPersist(
       getNewTrackers(user, trackers).trackers,
       user,

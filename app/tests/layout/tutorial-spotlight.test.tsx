@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import * as image from "@/layout/Image";
+import { DockHighlight } from "@/layout/tutorial/DockHighlight";
 import {
   clipToHostedPage,
   focusSpotlightControl,
@@ -8,11 +9,14 @@ import {
   getPanelPlaceOverDialog,
   getSpotlightPanel,
   getSpotlightScene,
+  getSpotlightShape,
   getToastClearance,
   getUsableHighlightElement,
+  reserveToastSpace,
   Spotlight,
   SpotlightPointer,
 } from "@/layout/tutorial/Spotlight";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
 const originalElementsFromPoint = Object.getOwnPropertyDescriptor(
@@ -31,7 +35,7 @@ const originalOffsetHeight = Object.getOwnPropertyDescriptor(
 );
 
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true });
   vi.spyOn(image, "default").mockImplementation(() => null);
 });
 
@@ -108,6 +112,34 @@ const stubHits = (hits: () => Element[]) =>
 
 describe("tutorial spotlight", () => {
   const box = { top: 100, left: 50, width: 120, height: 160 };
+
+  it("retains the ring without clipping a label over the top of a compact HUD", () => {
+    const mark = {
+      key: "ap",
+      label: "Turn and AP",
+      box: { ...box, top: 8, height: 44 },
+    };
+    render(<Spotlight box={box} pointer={false} marks={[mark]} />);
+    const tab = document.querySelector("[data-spotlight-keep].border-dashed span");
+    expect(tab?.textContent).toBe(mark.label);
+    expect(tab?.classList.contains("sr-only")).toBe(true);
+  });
+
+  it("keeps the world and dock highlights without dimming the scene", () => {
+    stubHits(() => [document.body]);
+    render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <Spotlight box={box} pointer={false} shape="hex" />
+        <DockHighlight active>Quests</DockHighlight>
+      </LayoutContextProvider>,
+    );
+    expect(document.querySelector("[data-spotlight-keep] polygon")).toBeTruthy();
+    expect(document.querySelector("[data-tutorial-dock-highlight]")).toBeTruthy();
+    expect(document.querySelector("[data-tutorial-spotlight] mask")).toBeNull();
+    expect(
+      document.querySelector('[data-tutorial-spotlight] [class*="bg-black"]'),
+    ).toBeNull();
+  });
 
   it("rings a map tile's hex and cuts the same hex from the dimmed page", () => {
     stubHits(() => [document.body]);
@@ -658,6 +690,26 @@ describe("toast clearance", () => {
     expect(getToastClearance([rect(100, 0, 375, 500)])).toBeNull();
   });
 
+  it("clears a narrow map guide and frees its space on resize and unmount", () => {
+    viewport(390, 844);
+    const guide = document.createElement("button");
+    vi.spyOn(guide, "getBoundingClientRect").mockImplementation(() =>
+      rect(76, window.innerWidth / 2 - 60, 120, 36),
+    );
+    const offset = () =>
+      document.documentElement.style.getPropertyValue("--tutorial-toast-top");
+    const release = reserveToastSpace(guide);
+    expect(offset()).toBe("124px");
+    viewport(1440, 900);
+    window.dispatchEvent(new Event("resize"));
+    expect(offset()).toBe("");
+    viewport(390, 844);
+    window.dispatchEvent(new Event("resize"));
+    expect(offset()).toBe("124px");
+    release?.();
+    expect(offset()).toBe("");
+  });
+
   it("publishes the clearance for the toaster while the spotlight shows", () => {
     viewport(375, 812);
     const box = { top: 10, left: 300, width: 60, height: 40 };
@@ -682,4 +734,30 @@ describe("toast clearance", () => {
     view.unmount();
     expect(root.getPropertyValue("--tutorial-toast-top")).toBe("");
   });
+});
+
+it("rings the projected corners of a rotated map hex and rejects malformed geometry", () => {
+  const tile = document.createElement("div");
+  tile.dataset.spotlightShape = "hex";
+  tile.dataset.spotlightPolygon = "0,0.6 0.2,0.2 0.65,0 1,0.4 0.8,0.8 0.35,1";
+  const shape = getSpotlightShape(tile);
+  render(
+    <Spotlight
+      box={{ top: 100, left: 100, width: 200, height: 120 }}
+      shape={shape}
+      pointer={false}
+      ping={false}
+      nudge={1}
+    />,
+  );
+  const ring = document.querySelector("polygon.stroke-amber-400");
+  expect(document.querySelectorAll("polygon.stroke-amber-400")).toHaveLength(1);
+  expect(ring?.closest('[class*="animate-spotlight-nudge"]')).not.toBeNull();
+  expect(ring?.getAttribute("points")).toBe("0,60 20,20 65,0 100,40 80,80 35,100");
+  const hole = document.querySelector('polygon[fill="black"]');
+  expect(hole?.getAttribute("points")).toBe(
+    "92,173.6 135.2,119.2 232.4,92 308,146.4 264.8,200.8 167.6,228",
+  );
+  tile.dataset.spotlightPolygon = "NaN,0 0,1";
+  expect(getSpotlightShape(tile)).toBe("hex");
 });

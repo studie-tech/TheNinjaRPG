@@ -1,6 +1,9 @@
 import * as Sentry from "@sentry/nextjs";
+import type { CombatBiome } from "@/drizzle/constants";
 import { isNativeUserAgent } from "@/libs/native/userAgent";
-import type { RenderQuality } from "@/libs/visualEffects";
+import { MAX_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
+import type { RenderQuality, WorldDetails } from "@/libs/visualEffects";
 
 /** Page-load sampling: frame and device metrics stay bounded, failures are never sampled. */
 export const RENDERER_METRICS_SAMPLE_RATE = 0.25;
@@ -9,6 +12,9 @@ const FRAME_WARMUP_MS = 3_000;
 /** Excludes the target reallocation that follows a quality change. */
 const QUALITY_SETTLE_MS = 1_000;
 const FRAME_WINDOW_MS = 20_000;
+const MIN_WINDOW_FRAMES = 30;
+// Bound repeated Auto adjustments and settings toggles across remounts of a surface.
+const MAX_QUALITY_CHANGES = 6;
 /** Shorter visits are dropped; a later visit to the same surface can still report. */
 const FRAME_MIN_WINDOW_MS = 5_000;
 /** One-millisecond buckets; the last holds every slower frame. */
@@ -32,6 +38,8 @@ export const createRendererDiagnostics = ({
 }: RendererDiagnosticsDependencies = {}) => {
   const isSampled = random() < RENDERER_METRICS_SAMPLE_RATE;
   const reportedSurfaces = new Set<RendererSurface>();
+  const slowSurfaces = new Set<RendererSurface>();
+  const qualityChanges = new Map<RendererSurface, number>();
   let gpu = UNKNOWN_GPU;
   let isDeviceReported = false;
 
@@ -56,9 +64,11 @@ export const createRendererDiagnostics = ({
     onContextFailure = (error: Error) =>
       reportFailure(error, { surface, phase: "context" }),
   ) => {
+    let deviceGpu = UNKNOWN_GPU;
     guard(() => {
       const device = readDeviceProfile(renderer.gl);
-      gpu = device.identity;
+      deviceGpu = device.identity;
+      gpu = deviceGpu;
       if (isSampled && !isDeviceReported) {
         isDeviceReported = true;
         metrics.count("renderer.session", 1 / RENDERER_METRICS_SAMPLE_RATE, {
@@ -71,46 +81,94 @@ export const createRendererDiagnostics = ({
         });
       }
     });
-    const intervals = new Uint16Array(FRAME_BUCKETS);
-    const workloads = new Uint16Array(FRAME_BUCKETS);
-    let isCollecting = isSampled && !reportedSurfaces.has(surface);
+    // A baseline is representative. A later bad window must never enter those distributions.
+    let isCollecting = isSampled && !slowSurfaces.has(surface);
+    const intervals = new Uint16Array(isCollecting ? FRAME_BUCKETS : 0);
+    const workloads = new Uint16Array(isCollecting ? FRAME_BUCKETS : 0);
     let warmup = FRAME_WARMUP_MS;
-    let observed = 0;
+    let observed = 0,
+      frames = 0,
+      stalls = 0,
+      peak = 0,
+      maxWork = 0;
+    let targetRate = MAX_FRAME_RATE;
+    let peakScene: RendererFrameContext | undefined;
+    let peakTriangles = 0,
+      peakCalls = 0;
     let lostAt: number | null = null;
     let restoreTimer: ReturnType<typeof setTimeout> | null = null;
     let quality: (RendererQuality & { resolution: number }) | null = null;
 
+    const resetFrames = () => {
+      intervals.fill(0);
+      workloads.fill(0);
+      observed = frames = stalls = peak = maxWork = 0;
+      peakScene = undefined;
+    };
+
     const finishFrames = () => {
-      isCollecting = false;
-      if (observed < FRAME_MIN_WINDOW_MS || reportedSurfaces.has(surface)) return;
+      if (
+        observed < FRAME_MIN_WINDOW_MS ||
+        frames < MIN_WINDOW_FRAMES ||
+        slowSurfaces.has(surface)
+      )
+        return;
+      const baseline = !reportedSurfaces.has(surface);
+      const p50 = histogramPercentile(intervals, 0.5);
+      const p95 = histogramPercentile(intervals, 0.95);
+      // Allow 1.5 and 3 frame budgets respectively. A 120 Hz request on a
+      // 60 Hz panel should still count as smooth play.
+      const budget = 1000 / Math.min(targetRate, MAX_FRAME_RATE);
+      const pacing =
+        p50 >= 1.5 * budget
+          ? "sustained"
+          : p95 >= 3 * budget
+            ? "uneven"
+            : stalls >= 3
+              ? "stalls"
+              : "normal";
+      const slow = pacing !== "normal";
+      if (!baseline && !slow) return;
       reportedSurfaces.add(surface);
+      if (slow) slowSurfaces.add(surface);
       guard(() => {
         const attributes = {
-          ...gpu,
+          ...deviceGpu,
           ...clientAttributes(),
           ...quality,
           surface,
+          pacing,
+          target_fps: targetRate,
           resolution: renderer.resolution,
           megapixels:
             Math.round((renderer.canvas.width * renderer.canvas.height) / 1e5) / 10,
           sample_rate: RENDERER_METRICS_SAMPLE_RATE,
         };
-        const options = { unit: "millisecond", attributes };
-        metrics.distribution(
-          "renderer.frame.p50",
-          histogramPercentile(intervals, 0.5),
-          options,
-        );
-        metrics.distribution(
-          "renderer.frame.p95",
-          histogramPercentile(intervals, 0.95),
-          options,
-        );
-        metrics.distribution(
-          "renderer.frame.work.p95",
-          histogramPercentile(workloads, 0.95),
-          options,
-        );
+        const work95 = histogramPercentile(workloads, 0.95);
+        if (baseline) {
+          const options = { unit: "millisecond", attributes };
+          metrics.distribution("renderer.frame.p50", p50, options);
+          metrics.distribution("renderer.frame.p95", p95, options);
+          metrics.distribution("renderer.frame.work.p95", work95, options);
+        }
+        if (slow) {
+          // A single diagnostic per surface per sampled page, even across scene remounts.
+          // Only the named landscape and workload at the longest interval leave the client.
+          metrics.distribution("renderer.frame.slow", Math.round(peak), {
+            unit: "millisecond",
+            attributes: {
+              ...attributes,
+              window: baseline ? "initial" : "later",
+              fps: Math.round((1000 * frames) / observed),
+              frame_p50_ms: p50,
+              work_p95_ms: work95,
+              work_max_ms: Math.round(maxWork),
+              stalls_100ms: stalls,
+              frame_p95_ms: p95,
+              ...peakAttributes(peakScene, peakTriangles, peakCalls),
+            },
+          });
+        }
       });
     };
     const awaitRestore = () => {
@@ -127,10 +185,10 @@ export const createRendererDiagnostics = ({
 
     return {
       /** Software rasterizers draw every pixel on the CPU; quality defaults start lower there. */
-      isSoftware: gpu.software,
+      isSoftware: deviceGpu.software,
       /**
        * Labels frame percentiles with the quality they were drawn at. A change restarts the
-       * window, so one report never mixes levels or densities, and sampled sessions count each step.
+       * window, so one report never mixes levels or densities, and only the first few changes are reported.
        */
       quality: (next: RendererQuality) => {
         const previous = quality;
@@ -144,16 +202,17 @@ export const createRendererDiagnostics = ({
         )
           return;
         if (isCollecting) {
-          intervals.fill(0);
-          workloads.fill(0);
-          observed = 0;
+          resetFrames();
           warmup = QUALITY_SETTLE_MS;
         }
         if (!isSampled) return;
+        const changes = qualityChanges.get(surface) ?? 0;
+        if (changes >= MAX_QUALITY_CHANGES) return;
+        qualityChanges.set(surface, changes + 1);
         guard(() =>
           metrics.count("renderer.quality.change", 1 / RENDERER_METRICS_SAMPLE_RATE, {
             attributes: {
-              ...gpu,
+              ...deviceGpu,
               ...next,
               surface,
               resolution: renderer.resolution,
@@ -167,9 +226,24 @@ export const createRendererDiagnostics = ({
           }),
         );
       },
-      /** Runs inside the frame callback: must stay allocation-free and must not throw. */
-      frame: (interval: number, work: number) => {
+      /** Let the hosts skip timing work entirely outside the sample. */
+      get measuring() {
+        return isCollecting;
+      },
+      /** Reuse the host's frame data. Only window boundaries build metric attributes. */
+      frame: (
+        interval: number,
+        work: number,
+        scene?: RendererFrameContext,
+        triangles = 0,
+        calls = 0,
+      ) => {
         if (!isCollecting) return;
+        const rate = scene?.rate ?? MAX_FRAME_RATE;
+        if (rate !== targetRate) {
+          targetRate = rate;
+          resetFrames();
+        }
         if (warmup > 0) {
           warmup -= interval;
           return;
@@ -177,13 +251,26 @@ export const createRendererDiagnostics = ({
         intervals[Math.min(FRAME_BUCKETS - 1, Math.round(interval))]!++;
         workloads[Math.min(FRAME_BUCKETS - 1, Math.round(work))]!++;
         observed += interval;
-        if (observed >= FRAME_WINDOW_MS) finishFrames();
+        frames++;
+        maxWork = Math.max(work, maxWork);
+        if (interval >= 100) stalls++;
+        if (interval > peak) {
+          peak = interval;
+          peakScene = scene;
+          peakTriangles = triangles;
+          peakCalls = calls;
+        }
+        if (observed >= FRAME_WINDOW_MS && frames >= MIN_WINDOW_FRAMES) {
+          finishFrames();
+          isCollecting = !slowSurfaces.has(surface);
+          if (isCollecting) resetFrames();
+        }
       },
       contextLost: () => {
         lostAt = performance.now();
         guard(() =>
           metrics.count("renderer.context.lost", 1, {
-            attributes: { ...gpu, surface, hidden: document.hidden },
+            attributes: { ...deviceGpu, surface, hidden: document.hidden },
           }),
         );
         clearRestoreTimer();
@@ -197,13 +284,14 @@ export const createRendererDiagnostics = ({
         guard(() =>
           metrics.distribution("renderer.context.recovery", recovery, {
             unit: "millisecond",
-            attributes: { ...gpu, surface },
+            attributes: { ...deviceGpu, surface },
           }),
         );
       },
       dispose: () => {
         clearRestoreTimer();
         if (isCollecting) finishFrames();
+        isCollecting = false;
       },
     };
   };
@@ -264,7 +352,35 @@ const readDeviceProfile = (gl: WebGLRenderingContext) => {
   };
 };
 
+/** Allowlist the renderer fields used for grouping. Never spread a scene snapshot into telemetry. */
+const peakAttributes = (
+  scene: RendererFrameContext | undefined,
+  triangles: number,
+  calls: number,
+) => {
+  if (!scene) return {};
+  const { detail, sector, biome } = scene;
+  return {
+    peak_draw_calls: calls,
+    peak_triangles: triangles,
+    ...(detail && {
+      reflections: detail.reflections,
+      antialias: detail.antialias,
+      scenery: detail.scenery,
+      models: detail.models,
+    }),
+    ...(biome && {
+      peak_biome: biome,
+      peak_landmark:
+        WORLD_LANDMARKS.find((site) => site.sector === sector)?.name ?? "wilderness",
+      peak_view: scene.view,
+    }),
+  };
+};
+
 const clientAttributes = () => ({
+  cpu_threads: Math.min(navigator.hardwareConcurrency || 0, 16),
+  memory_gb: Math.min((navigator as { deviceMemory?: number }).deviceMemory ?? 0, 8),
   device_pixel_ratio: window.devicePixelRatio || 1,
   coarse_pointer: matchMedia("(pointer: coarse)").matches,
   native_shell: isNativeUserAgent(navigator.userAgent),
@@ -285,6 +401,7 @@ export type RendererSurface =
   | "combat"
   | "farm"
   | "globe"
+  | "home"
   | "sector-preview"
   | "silent-blade"
   | "tower-defense"
@@ -302,6 +419,15 @@ type RendererQuality = {
   quality: RenderQuality;
   quality_level: number;
   quality_effects: string;
+};
+
+/** The travel sector is resolved against the public landmark list and never sent as a coordinate. */
+export type RendererFrameContext = {
+  rate: number;
+  detail?: WorldDetails;
+  sector?: number;
+  biome?: CombatBiome;
+  view?: "third-person" | "overview";
 };
 
 type ObservedRenderer = {

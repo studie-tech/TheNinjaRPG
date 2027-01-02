@@ -177,7 +177,7 @@ const api = {
     getAllNames: names,
     getAllFolders: { useQuery: () => ({ data: [], isPending: false }) },
     getNameTags: { useQuery: () => ({ data: undefined }) },
-    getSceneAssets: names,
+    getByIds: names,
     getAll: { useQuery: () => ({ data: { data: [] } }) },
   },
 };
@@ -456,9 +456,9 @@ const savedStructureQuest = {
   },
 } as Quest;
 
-const StructureObjectiveForm = () => {
+const StructureObjectiveForm = ({ quest = savedStructureQuest }: { quest?: Quest }) => {
   const { form, objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
-    savedStructureQuest,
+    quest,
     async () => undefined,
   );
   return (
@@ -466,8 +466,8 @@ const StructureObjectiveForm = () => {
       <FormErrorSummary form={form} />
       <ObjectiveFormWrapper
         idx={0}
-        quest={savedStructureQuest}
-        availableTags={["move_to_location"]}
+        quest={quest}
+        availableTags={[quest.content.objectives[0]!.task]}
         hideTagType
         objective={objectives[0]!}
         objectives={objectives}
@@ -480,7 +480,275 @@ const StructureObjectiveForm = () => {
   );
 };
 
+describe("objective walking routes", () => {
+  withRadixBrowserGlobals();
+  const toggle = "Guide the player on foot in World Centric";
+
+  it.each(["dialog", "minutes_passed"])(
+    "adds a local destination to an unbound %s walk",
+    async (task) => {
+      const quest = {
+        ...savedObjectiveQuest,
+        content: {
+          ...savedObjectiveQuest.content,
+          objectives: [getObjectiveSchema(task).parse({ id: "walk", task })],
+        },
+      };
+      const view = render(<StructureObjectiveForm quest={quest} />);
+      fireEvent.click(view.getByLabelText(toggle));
+      fireEvent.input(view.getByLabelText("Walking directions"), {
+        target: { value: "Pass through the gate." },
+      });
+      const stop = within(view.getByRole("group", { name: "Destination" }));
+      fireEvent.input(stop.getByLabelText("latitude"), { target: { value: "5" } });
+      fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+      await waitFor(() => expect(saveQuest).toHaveBeenCalledTimes(1));
+      const saved = saveQuest.mock.lastCall?.[0] as { data: Quest };
+      expect(saved.data.content.objectives[0]?.journey?.destination).toEqual({
+        longitude: 0,
+        latitude: 5,
+      });
+    },
+  );
+
+  it("links invalid walking coordinates to their own ranges and clears them on correction", async () => {
+    const task = "minutes_passed";
+    const objective = getObjectiveSchema(task).parse({
+      id: "walk",
+      task,
+      journey: {
+        label: "Walk home.",
+        via: { label: "Meet the convoy.", longitude: 1, latitude: 2 },
+        destination: { longitude: 3, latitude: 4 },
+      },
+    });
+    const quest = {
+      ...savedObjectiveQuest,
+      content: { ...savedObjectiveQuest.content, objectives: [objective] },
+    };
+    const view = render(<StructureObjectiveForm quest={quest} />);
+    const via = within(view.getByRole("group", { name: "Meeting point" }));
+    const destination = within(view.getByRole("group", { name: "Destination" }));
+    const latitude = destination.getByLabelText("latitude");
+    fireEvent.input(latitude, { target: { value: "-1" } });
+    expect(via.queryByRole("alert")).toBeNull();
+    const longitude = via.getByLabelText("longitude");
+    const sector = via.getByLabelText("Sector");
+    fireEvent.input(longitude, { target: { value: "" } });
+    fireEvent.input(sector, { target: { value: "-1" } });
+    fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+    await waitFor(() =>
+      expect(view.getByText("Please check these fields:")).toBeDefined(),
+    );
+    expect(view.container.textContent).not.toContain("NaN");
+    for (const input of [longitude, sector, latitude]) {
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      const message = document.getElementById(input.getAttribute("aria-describedby")!);
+      expect(message?.textContent).toContain(
+        `from ${input.getAttribute("min")} to ${input.getAttribute("max")}`,
+      );
+    }
+    fireEvent.input(longitude, { target: { value: "5" } });
+    fireEvent.input(sector, { target: { value: "" } });
+    fireEvent.input(latitude, { target: { value: "0" } });
+    expect(via.queryByRole("alert")).toBeNull();
+    expect(destination.queryByRole("alert")).toBeNull();
+  });
+
+  it("removes a conflicting destination without losing directions", async () => {
+    const quest = {
+      ...savedStructureQuest,
+      content: {
+        ...savedStructureQuest.content,
+        objectives: [
+          {
+            ...savedStructureQuest.content.objectives[0]!,
+            journey: {
+              label: "Visit the watchtower.",
+              destination: { longitude: 1, latitude: 2 },
+            },
+          },
+        ],
+      },
+    };
+    const view = render(<StructureObjectiveForm quest={quest} />);
+    fireEvent.click(view.getByRole("button", { name: "Remove separate destination" }));
+    fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+    await waitFor(() => expect(saveQuest).toHaveBeenCalledTimes(1));
+    const saved = saveQuest.mock.lastCall?.[0] as { data: Quest };
+    expect(saved.data.content.objectives[0]?.journey).toEqual({
+      label: "Visit the watchtower.",
+    });
+  });
+
+  it("restores automatic pickup when an action is cleared", async () => {
+    const via = { longitude: 3, latitude: 0, label: "Meet the guide." };
+    const quest = {
+      ...savedStructureQuest,
+      content: {
+        ...savedStructureQuest.content,
+        objectives: [
+          {
+            ...savedStructureQuest.content.objectives[0]!,
+            journey: {
+              label: "Visit the watchtower.",
+              via: { ...via, action: "Greet the guide" },
+            },
+          },
+        ],
+      },
+    };
+    const view = render(<StructureObjectiveForm quest={quest} />);
+    const action = view.getByLabelText("Meeting point action (optional)");
+    expect(action.getAttribute("maxlength")).toBe("40");
+    fireEvent.input(action, { target: { value: "" } });
+    fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+    await waitFor(() => expect(saveQuest).toHaveBeenCalledTimes(1));
+    const saved = saveQuest.mock.lastCall?.[0] as { data: Quest };
+    expect(saved.data.content.objectives[0]?.journey?.via).toEqual(via);
+  });
+
+  it("saves the meeting point and transfers the lead without duplicating a cart", async () => {
+    const view = render(<StructureObjectiveForm />);
+    expect(view.container.querySelector('[name="journey"]')).toBeNull();
+    fireEvent.click(view.getByLabelText(toggle));
+    const directions = view.getByLabelText("Walking directions");
+    expect(directions.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(directions.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe("Enter walking directions.");
+    fireEvent.input(directions, { target: { value: "Walk home." } });
+    expect(view.queryByLabelText("Meeting point action (optional)")).toBeNull();
+    fireEvent.click(view.getByLabelText("Start at a meeting point"));
+    expect(view.getByText("Enter directions to the meeting point.")).toBeDefined();
+    expect(
+      view.getByText(
+        "Choose a meeting point on a different tile from the destination.",
+      ),
+    ).toBeDefined();
+    fireEvent.input(view.getByLabelText("Meeting point action (optional)"), {
+      target: { value: "Join the convoy" },
+    });
+    fireEvent.input(view.getByLabelText("Directions to the meeting point"), {
+      target: { value: "Meet the convoy." },
+    });
+    const via = within(view.getByRole("group", { name: "Meeting point" }));
+    fireEvent.input(via.getByLabelText("longitude"), { target: { value: "5" } });
+    for (const [index, name] of ["Mira", "Ren"].entries()) {
+      fireEvent.click(view.getByRole("button", { name: "Add companion" }));
+      const actor = within(view.getByRole("group", { name: `Companion ${index + 1}` }));
+      expect(actor.getByRole("alert").textContent).toBe(`Name companion ${index + 1}.`);
+      fireEvent.input(actor.getByLabelText("Character name"), {
+        target: { value: name },
+      });
+      fireEvent.click(actor.getByLabelText("Lead the walk"));
+      if (!index) fireEvent.click(actor.getByLabelText("Pull a cart"));
+    }
+    expect(view.getAllByLabelText("Pull a cart")).toHaveLength(1);
+    expect(view.container.querySelector('[aria-invalid="true"]')).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+    await waitFor(() => expect(saveQuest).toHaveBeenCalledTimes(1));
+    const saved = saveQuest.mock.lastCall?.[0] as { data: Quest };
+    const objective = saved.data.content.objectives[0]!;
+    expect(objective).toMatchObject({
+      id: "structure",
+      structureAssetId: "tower",
+      journey: {
+        label: "Walk home.",
+        via: {
+          label: "Meet the convoy.",
+          longitude: 5,
+          latitude: 0,
+          action: "Join the convoy",
+        },
+        companions: [{ name: "Mira" }, { name: "Ren", lead: true }],
+      },
+    });
+    expect(objective.journey?.companions?.[0]?.cart).toBeUndefined();
+    expect(objective.journey?.companions?.[0]?.lead).toBeUndefined();
+  });
+
+  it("keeps an invalid draft visible until the route is removed", async () => {
+    const quest = {
+      ...savedStructureQuest,
+      content: {
+        ...savedStructureQuest.content,
+        objectives: [
+          {
+            ...savedStructureQuest.content.objectives[0]!,
+            journey: { label: "Visit the watchtower." },
+          },
+        ],
+      },
+    };
+    const view = render(<StructureObjectiveForm quest={quest} />);
+    fireEvent.input(view.getByLabelText("Walking directions"), {
+      target: { value: "" },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("Please check these fields:"),
+    );
+    expect(saveQuest).not.toHaveBeenCalled();
+    fireEvent.click(view.getByLabelText(toggle));
+    expect(view.queryByLabelText("Walking directions")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+    await waitFor(() => expect(saveQuest).toHaveBeenCalledTimes(1));
+    const saved = saveQuest.mock.lastCall?.[0] as { data: Quest };
+    expect(saved.data.content.objectives[0]?.journey).toBeUndefined();
+  });
+});
+
 describe("quest structure drafts", () => {
+  withRadixBrowserGlobals();
+  it("sets and clears a prop without replacing a story item's name or marker", async () => {
+    const objective = getObjectiveSchema("collect_item").parse({
+      id: "find",
+      task: "collect_item",
+      sector: 5,
+      longitude: 3,
+      latitude: 4,
+      item_name: "Metal shard",
+      image: "https://uploadthing.b-cdn.net/f/shard.webp",
+    });
+    const quest = {
+      ...savedObjectiveQuest,
+      content: { ...savedObjectiveQuest.content, objectives: [objective] },
+    };
+    const view = render(<StructureObjectiveForm quest={quest} />);
+    fireEvent.click(view.getByRole("combobox", { name: "Collection prop (optional)" }));
+    fireEvent.click(
+      await view.findByRole("option", { name: "Blacksteel shard in split stone" }),
+    );
+    expect(await view.findByDisplayValue("Metal shard")).toBeTruthy();
+    for (const collectProp of ["blacksteelShard", ""]) {
+      if (!collectProp) {
+        await setField(view, "item_name", "M");
+        fireEvent.click(
+          view.getByRole("button", { name: "Clear Collection prop (optional)" }),
+        );
+        const input = view.getByLabelText("Collection item name");
+        await act(async () => {
+          input.focus();
+        });
+        for (const value of ["Me", "Met", "Meta", "Metal shard"]) {
+          await act(async () => {
+            fireEvent.input(input, { target: { value } });
+          });
+          expect(view.queryByLabelText("Collection item name") === input).toBe(true);
+          expect(document.activeElement === input).toBe(true);
+        }
+        fireEvent.blur(input);
+      }
+      fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+      await waitFor(() =>
+        expect(saveQuest.mock.lastCall?.[0]).toMatchObject({
+          data: { content: { objectives: [{ ...objective, collectProp }] } },
+        }),
+      );
+    }
+  });
   it.each([
     ["structureScale", "6", "2"],
     ["locationName", "N".repeat(101), "Repaired tower"],
@@ -3476,6 +3744,32 @@ describe("schema-derived field visibility", () => {
       />,
     );
     expect(labels(view.container)).toEqual([...expected]);
+  });
+
+  it("opts a D-rank mission goal into a separate outlaw crime target", async () => {
+    const task = "d_missions_total";
+    const objective = getObjectiveSchema(task).parse({ id: "orders", task, value: 2 });
+    const Form = () => {
+      const [objectives, setObjectives] = useState<AllObjectivesType[]>([objective]);
+      return (
+        <ObjectiveFormWrapper
+          idx={0}
+          quest={{ questType: "starter", consecutiveObjectives: true }}
+          availableTags={[task]}
+          objective={objectives[0]!}
+          objectives={objectives}
+          setObjectives={setObjectives}
+        />
+      );
+    };
+    const view = render(<Form />);
+    const toggle = view.getByRole("switch", { name: /Let outlaws/ });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    expect("allowOutlawCrimes" in getObjectiveSchema("c_missions_total").shape).toBe(
+      false,
+    );
   });
 
   it("starts a protection draft with empty rosters that still block saving", async () => {

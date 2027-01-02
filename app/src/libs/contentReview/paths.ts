@@ -1,5 +1,4 @@
 import type { ContentProposalMediaKind } from "@/drizzle/constants";
-import { flattenLeaves } from "@/utils/wordDiff";
 
 /**
  * Top-level field a path starts in. Paths are dotted into an entity's editable fields:
@@ -55,39 +54,22 @@ export const mediaPlaceholder = (mediaId: string) => `media:${mediaId}`;
  * Value a media candidate writes as it stands: ordinary image fields hold URLs and catalog
  * picks their asset id. Undefined when the candidate only gets a value on approval.
  */
-export const directMediaValue = (
-  media: {
-    kind: ContentProposalMediaKind;
-    source: string;
-    url: string | null;
-    externalId: string | null;
-  },
-  path: string,
-) => {
-  if (media.kind === "IMAGE" && !isSceneCharacterPath(path)) return media.url;
+export const directMediaValue = (media: {
+  kind: ContentProposalMediaKind;
+  source: string;
+  url: string | null;
+  externalId: string | null;
+}) => {
+  if (media.kind === "IMAGE") return media.url;
   if (media.source === "CATALOG") return media.externalId;
   return undefined;
 };
 
 /** Whether `path` names a field a media candidate of `kind` may fill. */
 export const isMediaPath = (kind: ContentProposalMediaKind, path: string) => {
-  if (kind === "IMAGE" && isSceneCharacterPath(path)) return true;
   const last = pathSegments(path).pop() ?? "";
   return MEDIA_FIELDS[kind].includes(last);
 };
-
-/** Scene pictures reference catalog assets rather than image URLs. */
-export const isSceneAssetPath = (path: string) =>
-  /(?:^|\.)(?:sceneBackground|sceneCharacters\.\d+)$/.test(path);
-
-/** Catalog pictures used by quest scenes, including scenes nested in objectives. */
-export const questSceneAssetIds = (fields: unknown) =>
-  [...flattenLeaves(fields)].flatMap(([path, value]) =>
-    isSceneAssetPath(path) && typeof value === "string" && value ? [value] : [],
-  );
-/** Quest cast slots hold asset IDs, including generated character candidates until approval. */
-export const isSceneCharacterPath = (path: string) =>
-  /^content(?:\.objectives\.\d+)?\.sceneCharacters\.\d+$/.test(path);
 
 const pathSegments = (path: string) => path.split(".");
 

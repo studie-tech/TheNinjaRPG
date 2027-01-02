@@ -107,8 +107,6 @@ describeWithDatabase("managed quest battle and abandonment", () => {
           entryItems: [{ ids: ["ticket"], number: 3 }],
           objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

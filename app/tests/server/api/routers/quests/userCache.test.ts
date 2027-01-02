@@ -55,8 +55,6 @@ const missionId = "quest-cache-mission";
 const content = (value: number) => ({
   objectives: [SimpleObjective.parse({ id: "train", task: "stats_trained", value })],
   reward: ObjectiveReward.parse({ reward_money: 100, reward_exp: 50 }),
-  sceneBackground: "",
-  sceneCharacters: [],
 });
 const immediateObjectives = [
   {
@@ -384,8 +382,6 @@ describeWithDatabase("confirmed quest cache responses", () => {
               reward_mastery_stat: "ninjutsuMastery",
               reward_mastery_rank: "ADEPT",
             }),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -580,7 +576,6 @@ describeWithDatabase("confirmed quest cache responses", () => {
             objects: [],
             anchors: [],
             exits: [],
-            metadata: { importedAt: new Date().toISOString(), source: "tiled" },
           },
         });
 

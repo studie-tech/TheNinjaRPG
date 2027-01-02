@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
+import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import {
   getGlobeQuestGoals,
   getMapContentRefresh,
   getQuestMapLocations,
+  getUnmarkedObjectiveIds,
   groupMapLocations,
   publicQuestLocations,
 } from "@/libs/mapLocations";
@@ -11,14 +13,19 @@ import {
   findActionableBoundObjective,
   validateFriendlyPlacementBindings,
 } from "@/libs/overworldAi";
-import { getBoundObjectiveCandidates, getNewTrackers } from "@/libs/quest";
+import {
+  getArrivalQuestTriggers,
+  getBoundObjectiveCandidates,
+  getNewTrackers,
+} from "@/libs/quest";
 import { getPublicQuestUser } from "@/libs/quest/projection";
 import { verifyQuestContentForSave } from "@/libs/quest/validation";
-import { travelActorRecipes } from "@/libs/rendering/scenes/travelActors";
 import {
   sectorSpriteDescriptions,
   type WorldSpriteDescription,
 } from "@/libs/rendering/sectorSprites";
+import { travelActorPlacements } from "@/libs/rendering/travelPlacements";
+import { STARTER_QUEST_OBJECTIVES, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { updateUserCache } from "@/utils/userCache";
 import {
@@ -76,6 +83,7 @@ describe("map-content broadcasts", () => {
       getMapContentRefresh({ revision: 1, kind: "quest", questId: "running" }, running),
     ).toEqual({
       publicLocations: true,
+      fieldSites: true,
       mapAssets: false,
       dungeons: false,
       profile: true,
@@ -89,12 +97,14 @@ describe("map-content broadcasts", () => {
   it("refreshes only the dungeon entrances or the asset library for their edits", () => {
     expect(getMapContentRefresh({ revision: 1, kind: "dungeon" }, running)).toEqual({
       publicLocations: false,
+      fieldSites: false,
       mapAssets: false,
       dungeons: true,
       profile: false,
     });
     expect(getMapContentRefresh({ revision: 1, kind: "mapAsset" }, running)).toEqual({
       publicLocations: false,
+      fieldSites: false,
       mapAssets: true,
       dungeons: false,
       profile: false,
@@ -104,6 +114,7 @@ describe("map-content broadcasts", () => {
   it("refreshes everything for an event that names no kind", () => {
     expect(getMapContentRefresh({ revision: 1 }, running)).toEqual({
       publicLocations: true,
+      fieldSites: true,
       mapAssets: true,
       dungeons: true,
       profile: true,
@@ -236,6 +247,50 @@ describe("globe quest goals", () => {
     );
     expect(goals.map((goal) => goal.sector)).toEqual([1400]);
   });
+  it("keeps a rolled tile on either axis and ignores concealed or placeholder coordinates", () => {
+    const rolled = user([{ ...arrival, longitude: 0, latitude: 7 }]);
+    expect(getGlobeQuestGoals(rolled)[0]?.tile).toEqual({ col: 0, row: 7 });
+    expect(
+      getGlobeQuestGoals(user([{ ...arrival, latitude: 1337 }]))[0]?.tile,
+    ).toBeUndefined();
+    const snapshot = (fields: Partial<typeof move>) =>
+      user([], {
+        userQuests: [
+          {
+            questId: "q1",
+            quest: { ...quest, content: { objectives: [{ ...move, ...fields }] } },
+            completed: 0,
+            endAt: null,
+          },
+        ],
+        questData: null,
+      });
+    expect(getGlobeQuestGoals(snapshot({ hideLocation: true }))).toEqual([]);
+    expect(
+      getGlobeQuestGoals(snapshot({ sector: 0, longitude: 0, latitude: 0 })),
+    ).toEqual([]);
+  });
+  it("marks a bound NPC at its live location and never pins its stale tile", () => {
+    const actor = user([arrival], {
+      userQuests: [
+        {
+          questId: "q1",
+          quest: {
+            ...quest,
+            content: { objectives: [{ ...move, overworldPlacementId: "merchant" }] },
+          },
+          completed: 0,
+          endAt: null,
+        },
+      ],
+    });
+    expect(getGlobeQuestGoals(actor)[0]?.tile).toBeUndefined();
+    expect(
+      getGlobeQuestGoals(actor, null, [
+        { npcPlacementId: "merchant", sector: 301, longitude: 8, latitude: 0 },
+      ])[0],
+    ).toMatchObject({ sector: 301, tile: { col: 8, row: 0 } });
+  });
   it("marks nothing for done objectives or finished quests", () => {
     expect(
       getGlobeQuestGoals(
@@ -246,6 +301,38 @@ describe("globe quest goals", () => {
       ),
     ).toEqual([]);
     expect(getGlobeQuestGoals(undefined)).toEqual([]);
+  });
+  it("marks Wake without a tile only between collecting the rescue and the handover", () => {
+    const { pup, sanctuary } = STARTER_QUEST_OBJECTIVES;
+    const id = TUTORIAL_STARTER_QUEST_ID;
+    const objectives = [
+      { ...move, id: pup, nextObjectiveId: sanctuary },
+      { ...dialog, id: sanctuary },
+    ];
+    const goals = (collected: boolean, done: boolean, tutorialOn = false) =>
+      getGlobeQuestGoals(
+        user([], {
+          tutorialOn,
+          userQuests: [
+            { questId: id, quest: { ...quest, id, content: { objectives } } },
+          ],
+          questData: [
+            {
+              id,
+              goals: [
+                { id: pup, done: true, collected, selectedNextObjectiveId: sanctuary },
+                { id: sanctuary, done, sector: 227, longitude: 9, latitude: 6 },
+              ],
+            },
+          ],
+        }),
+      );
+    expect(goals(false, false)).toEqual([]);
+    expect(goals(true, false)).toMatchObject([
+      { sector: TUTORIAL_WAKE_SECTOR, tile: undefined },
+    ]);
+    expect(goals(true, false, true)).toEqual([]);
+    expect(goals(true, true)).toEqual([]);
   });
   it("marks a dialog objective only at the destination that names it", () => {
     const traveller = user([
@@ -287,6 +374,20 @@ describe("globe quest goals", () => {
 });
 
 describe("personal structure lifecycle", () => {
+  it("scopes structure exclusions to their quest and active target while keeping lesson ids", () => {
+    const actor = user([
+      { ...arrival, done: true, selectedNextObjectiveId: "dialog" },
+      { id: "dialog", done: false },
+    ]);
+    const active = getQuestMapLocations(actor, []);
+    expect(active[0]?.id).toBe("quest:q1:arrival");
+    const lesson = STARTER_QUEST_OBJECTIVES.pup;
+    const ids = getUnmarkedObjectiveIds(
+      [...active, ...publicQuestLocations([quest])],
+      [lesson],
+    );
+    expect([...ids].sort()).toEqual([lesson, "quest:q1:dialog"].sort());
+  });
   it("does not show private structures to visitors", () => {
     expect(getQuestMapLocations(user([], { userQuests: [] }), [])).toEqual([]);
   });
@@ -324,7 +425,6 @@ describe("personal structure lifecycle", () => {
           { id: "end", task: "win_quest" },
         ],
         reward: {},
-        sceneCharacters: ["guide"],
       },
     });
     expect(verifyQuestContentForSave(definition.content.objectives, true).check).toBe(
@@ -409,6 +509,75 @@ describe("personal structure lifecycle", () => {
       objectiveId: "dialog",
       active: true,
     });
+  });
+  it.each([
+    { sector: 728, longitude: 8, latitude: 6 },
+    { sector: 724, longitude: 8, latitude: 6 },
+  ])("leaves only neutral scenery behind a walking dialog at %j", (destination) => {
+    const actor = structuredClone(
+      user(
+        [
+          {
+            ...arrival,
+            done: true,
+            collected: true,
+            selectedNextObjectiveId: "dialog",
+          },
+          { ...arrival, id: "dialog" },
+        ],
+        { tutorialOn: false },
+      ),
+    );
+    const mission = actor.userQuests[0]!.quest;
+    mission.content.objectives[1] = {
+      ...dialog,
+      journey: { label: "Meet the scout", destination },
+    };
+    expect(getGlobeQuestGoals(actor)).toMatchObject([
+      {
+        sector: destination.sector,
+        tile: { col: destination.longitude, row: destination.latitude },
+      },
+    ]);
+    expect(getQuestMapLocations(actor, [])).toEqual([]);
+    const scenery = publicQuestLocations([mission]);
+    expect(scenery).toHaveLength(1);
+    expect(getQuestMapLocations(actor, scenery)).toEqual(scenery);
+  });
+  it("leaves the previous tile when walking to a dialogue meeting", async () => {
+    const meeting = {
+      placementId: "guide",
+      sector: arrival.sector,
+      longitude: 8,
+      latitude: 6,
+      label: "Ask the guide",
+    };
+    const player = structuredClone(
+      user(
+        [
+          {
+            ...arrival,
+            done: true,
+            collected: true,
+            selectedNextObjectiveId: "dialog",
+          },
+          { ...arrival, id: "dialog" },
+        ],
+        { tutorialOn: false },
+      ),
+    );
+    const mission = player.userQuests[0]!.quest;
+    mission.questType = "event";
+    mission.content.postDialogue = { meeting, topics: [] };
+    mission.content.objectives[1] = {
+      ...dialog,
+      image: "guide.webp",
+      journey: { label: "Visit the guide" },
+    };
+    const actor = getPublicQuestUser(player);
+    expect(getGlobeQuestGoals(actor)[0]?.tile).toEqual({ col: 8, row: 6 });
+    expect(getArrivalQuestTriggers(actor, arrival).dialogQuestIds).toEqual([]);
+    expect(await renderThenMove(actor)).toEqual([]);
   });
   it("removes private scenery on departure to another objective location", () => {
     expect(
@@ -1021,7 +1190,6 @@ const locationChain = (
     content: {
       objectives: [starting, ...objectives],
       reward: {},
-      sceneCharacters: ["guide"],
     },
   });
   expect(verifyQuestContentForSave(definition.content.objectives, true).check).toBe(
@@ -1051,7 +1219,7 @@ const locationChain = (
       nextObjectiveId?: string,
       placements: NonNullable<Parameters<typeof getQuestMapLocations>[2]> = [],
       tasks: Parameters<typeof getNewTrackers>[1] = nextObjectiveId
-        ? [{ task: "dialog", contentId: nextObjectiveId }]
+        ? [{ task: "dialog", text: "q1", contentId: nextObjectiveId }]
         : [{ task: "any" }],
     ) => {
       // Each profile read starts with stored authored JSON, never a rendered projection.
@@ -1124,15 +1292,14 @@ const renderThenMove = async (
     });
   group.children = project(locations);
   const sprites = [...group.children];
-  const recipes = travelActorRecipes({
+  const { actors: recipes } = travelActorPlacements({
     grid,
     viewer: actor,
     users: [],
     sector: actor.sector,
     bracketFilter: null,
     showUsers: true,
-    friendlyAttack: false,
-    unmarkedObjectiveIds: new Set(locations.map((location) => location.objectiveId)),
+    unmarkedObjectiveIds: getUnmarkedObjectiveIds(locations),
   });
   expect(recipes.filter((recipe) => recipe.questId)).toEqual([]);
   const client = new QueryClient();
@@ -1152,7 +1319,7 @@ const renderThenMove = async (
     expect(moved.userQuests).toBe(actor.userQuests);
     expect(refreshed).toEqual(locations);
     expect(group.children).toEqual(sprites);
-    expect(group.children).toHaveLength(groupMapLocations(locations).length * 2);
+    expect(group.children).toHaveLength(groupMapLocations(locations).length);
     expect(actor).toEqual(original);
     return refreshed;
   } finally {

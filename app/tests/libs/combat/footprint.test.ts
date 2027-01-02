@@ -19,10 +19,6 @@ import { move, redirection } from "@/libs/combat/tags";
 import { placeTutorialOpponentsNearby } from "@/libs/combat/tutorialPlacement";
 import { getTutorialCombatTile } from "@/libs/combat/tutorialTile";
 import { findUser, getAffectedTiles, getBattleGrid } from "@/libs/combat/util";
-import {
-  combatActorParts,
-  combatFrameBounds,
-} from "@/libs/rendering/scenes/combatActors";
 import { shuffle } from "@/utils/array";
 import { aleaUint32, secureRandomInt } from "@/utils/math";
 import { insertAiSchema } from "@/validators/aiInput";
@@ -513,21 +509,6 @@ describe("AI battlefield footprints", () => {
     expect(combatFootprintDistance(hero!, boss!)).toBe(1);
   });
 
-  it("scales portraits and clones while keeping their feet planted", () => {
-    const battle = fight();
-    const tile = getBattleGrid(1, battle).getHex({ col: 6, row: 4 })!;
-    for (const isOriginal of [true, false]) {
-      const normal = combatActorParts({ ...giant(0), isOriginal }, tile, battle).find(
-        (part) => ["aiAvatar", "avatar"].includes(part.kind),
-      )!;
-      const large = combatActorParts({ ...giant(1), isOriginal }, tile, battle).find(
-        (part) => part.kind === normal.kind,
-      )!;
-      expect(large.size).toBeCloseTo(normal.size * 3);
-      expect(large.y - large.size / 2).toBeCloseTo(normal.y - normal.size / 2);
-    }
-  });
-
   it("preserves tutorial distance and points its attack lesson at an occupied edge tile", () => {
     const battle = fight(2);
     placeTutorialOpponentsNearby(
@@ -638,37 +619,5 @@ describe("AI battlefield footprints", () => {
     expect(trackers.second!.originalDamage).toBeLessThan(
       trackers.giant!.originalDamage!,
     );
-  });
-  it("frames oversized artwork and its meters at every field edge", () => {
-    const battle = fight(2),
-      grid = getBattleGrid(1, battle, { x: -0.5, y: -0.5 });
-    const normal = combatFrameBounds(
-      { ...battle, usersState: [{ ...giant(0) }] },
-      grid,
-      20,
-      15,
-    );
-    expect(normal).toEqual({ minX: 0, minY: 0, maxX: 20, maxY: 15, minimumZoom: 1 });
-    for (const [col, row] of [
-      [2, 2],
-      [9, 2],
-      [2, 7],
-      [9, 7],
-    ] as const) {
-      const actor = giant(2, col, row);
-      const tile = grid.getHex({ col, row })!;
-      const bounds = combatFrameBounds(
-        { ...battle, usersState: [actor] },
-        grid,
-        20,
-        15,
-      );
-      const art = combatActorParts(actor, tile, battle).find(
-        (part) => part.kind === "aiAvatar",
-      )!;
-      expect(bounds.maxY).toBeGreaterThan(-tile.center.y + art.y + art.size / 2);
-      expect(bounds.maxX).toBeGreaterThan(-tile.center.x + art.x + art.size / 2);
-      expect(bounds.minimumZoom).toBeLessThanOrEqual(1);
-    }
   });
 });

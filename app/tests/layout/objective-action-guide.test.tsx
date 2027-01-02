@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
-import { MAP_WAR_TORN_BATTLEGROUND_SECTOR } from "@/drizzle/constants";
+import {
+  MAP_WAR_TORN_BATTLEGROUND_SECTOR,
+  SECTOR_MAP_MAX_DIMENSION,
+} from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as image from "@/layout/Image";
 import * as link from "@/layout/Link";
@@ -64,6 +67,248 @@ describe("objective action guide", () => {
         acceptsQuickPvp={acceptsQuickPvp}
       />,
     );
+
+  it("distinguishes cleared field fights by the sector the player visited", () => {
+    const recap = (sector?: number, overrides = {}, compact = true) => (
+      <Objective
+        compact={compact}
+        titlePrefix="Objective: "
+        objective={AllObjectives.parse({
+          id: "field",
+          task: "defeat_opponents",
+          sectorType: "specific",
+          locationType: "specific",
+          sector: 83,
+          longitude: 9,
+          latitude: 7,
+          ...overrides,
+        })}
+        questType="story"
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "field", done: true, sector }],
+        })}
+        checkRewards={vi.fn()}
+      />
+    );
+    const view = render(recap(254));
+    expect(view.container.textContent).toContain("Defeat · Sector 254");
+    expect(view.container.querySelector("a")).toBeNull();
+    view.rerender(recap(0));
+    expect(view.container.textContent).toContain("Defeat · Sector 0");
+    for (const card of [
+      recap(),
+      recap(254, { hideLocation: true }),
+      recap(254, { battleResultOnly: true }),
+      recap(254, { overworldPlacementId: "patrol" }),
+      recap(254, { completionOutcome: "Lose" }),
+      recap(254, {}, false),
+    ]) {
+      view.rerender(card);
+      expect(view.container.textContent).not.toContain("· Sector");
+    }
+  });
+
+  it("offers a paused field fight in place and directions away from it", () => {
+    const tile = { sector: 5, longitude: 2, latitude: 8 };
+    const battle = AllObjectives.parse({
+      id: "field",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      sectorType: "specific",
+      locationType: "specific",
+      ...tile,
+    });
+    const card = (goal: object = {}, grayedOut = false) => (
+      <Objective
+        objective={battle}
+        questType="event"
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "field", recentlyDied: true, ...goal }],
+        })}
+        checkRewards={vi.fn()}
+        grayedOut={grayedOut}
+      />
+    );
+    const move = (longitude: number) =>
+      mockUserContextValue({
+        data: {
+          userId: "runner",
+          role: "USER",
+          status: "AWAKE",
+          tutorialOn: false,
+          ...tile,
+          longitude,
+        },
+        timeDiff: 0,
+      } as never);
+    move(1);
+    const view = render(card());
+    const retry = () => view.queryByRole("button", { name: "Retry Battle" });
+    expect(retry()).toBeNull();
+    expect(view.getByRole("link", { name: "Take me there" })).toBeTruthy();
+    move(2);
+    view.rerender(card());
+    expect(retry()).toBeTruthy();
+    expect(view.queryByRole("link")).toBeNull();
+    for (const element of [
+      card({ done: true }),
+      card({ recentlyDied: false }),
+      card({}, true),
+    ]) {
+      view.rerender(element);
+      expect(retry()).toBeNull();
+    }
+  });
+
+  it("offers a concealed search tile only during a visit to its sector", () => {
+    const player = {
+      userId: "scout",
+      role: "USER",
+      tutorialOn: false,
+      status: "AWAKE",
+      sector: 5,
+    };
+    const visit = (override: object = {}) =>
+      mockUserContextValue({
+        data: { ...player, ...override },
+        timeDiff: 0,
+      } as never);
+    const card = (goal: object, override: object = {}, grayedOut = false) => (
+      <Objective
+        objective={AllObjectives.parse({
+          id: "search",
+          task: "move_to_location",
+          sector: 5,
+          longitude: 3,
+          latitude: 8,
+          hideLocation: true,
+          ...override,
+        })}
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "search", ...goal }],
+        })}
+        checkRewards={vi.fn()}
+        grayedOut={grayedOut}
+      />
+    );
+    const tile = { sector: 5, longitude: 0, latitude: 14 };
+    visit({ sector: 7 });
+    const view = render(card(tile));
+    const hidden = () => {
+      expect(view.getByText("Location:")).toBeTruthy();
+      expect(view.queryByRole("link")).toBeNull();
+    };
+    hidden();
+    visit();
+    view.rerender(card(tile));
+    expect(view.getByRole("link", { name: "Take me there" }).getAttribute("href")).toBe(
+      "/travel?sector=5&longitude=0&latitude=14",
+    );
+    view.rerender(card({ sector: 5, longitude: 28, latitude: 12 }));
+    expect(view.getByRole("link", { name: "Take me there" }).getAttribute("href")).toBe(
+      "/travel?sector=5&longitude=28&latitude=12",
+    );
+    visit({ sector: 7 });
+    view.rerender(card(tile));
+    hidden();
+    for (const override of [{ status: "TRAVEL" }, { tutorialOn: true }]) {
+      visit(override);
+      view.rerender(card(tile));
+      hidden();
+    }
+    visit();
+    for (const goal of [
+      {},
+      { ...tile, done: true },
+      { ...tile, sector: undefined },
+      { ...tile, longitude: undefined },
+      { ...tile, latitude: undefined },
+      { ...tile, longitude: SECTOR_MAP_MAX_DIMENSION },
+      { ...tile, latitude: SECTOR_MAP_MAX_DIMENSION },
+      { ...tile, longitude: 1337 },
+      { ...tile, latitude: 1337 },
+    ]) {
+      view.rerender(card(goal));
+      hidden();
+    }
+    view.rerender(card(tile, {}, true));
+    hidden();
+    view.rerender(card(tile, { overworldPlacementId: "roamer" }));
+    hidden();
+    view.rerender(card(tile, { task: "collect_item" }));
+    hidden();
+  });
+
+  it("names independent event goals from their topics and keeps objective details", () => {
+    const duel = AllObjectives.parse({
+      id: "guard",
+      task: "defeat_opponents",
+      completionOutcome: "Win",
+      hideLocation: true,
+      sectorType: "specific",
+      locationType: "specific",
+      description: "Win against the guard.",
+    });
+    const job = AllObjectives.parse({
+      id: "trade",
+      task: "complete_specific_quest",
+      completeQuestIds: ["supplies"],
+      value: 2,
+    });
+    const quest = {
+      questType: "event",
+      consecutiveObjectives: false,
+      teamEnabled: false,
+      content: {
+        objectives: [duel, job],
+        postDialogue: {
+          briefing: { line: "Work to do." },
+          topics: [
+            { objectiveId: "trade", label: "Bring supplies" },
+            { objectiveId: "guard", label: "Challenge the guard" },
+          ],
+        },
+      },
+    };
+    mockUserContextValue({
+      data: {
+        userId: "watch",
+        role: "USER",
+        status: "AWAKE",
+        autoWakeUp: true,
+        userQuests: [{ questId: "log", quest }],
+      },
+      timeDiff: 0,
+    } as never);
+    const card = (objective: typeof duel, id = "log") => (
+      <Objective
+        questType="event"
+        objective={objective}
+        tracker={QuestTracker.parse({ id, goals: [{ id: objective.id }] })}
+        checkRewards={vi.fn()}
+      />
+    );
+    const view = render(card(duel));
+    expect(view.getByText("Challenge the guard")).toBeTruthy();
+    expect(view.queryByText("Location:")).toBeNull();
+    expect(view.getByLabelText("Objective details")).toBeTruthy();
+    view.rerender(card(job));
+    expect(view.getByText("Bring supplies")).toBeTruthy();
+    view.rerender(card(duel, "other"));
+    expect(view.getByText("Location:")).toBeTruthy();
+    expect(view.queryByText("Challenge the guard")).toBeNull();
+  });
+
+  it("points timed training to the queues that award minutes", () => {
+    const v = renderObjective("minutes_training", 0, false, "daily");
+    expect(
+      v.getByRole("link", { name: "Open the training grounds" }).getAttribute("href"),
+    ).toBe("/traininggrounds");
+    expect(v.getByText(/Masteries or Elements/)).toBeTruthy();
+  });
 
   it("keeps the defense conditions with one result above the reward", () => {
     const objective = AllObjectives.parse({
@@ -193,7 +438,7 @@ describe("objective action guide", () => {
       );
       expect(!!view.queryByText(/You placed Cinder Field/)).toBe(visible);
       if (lesson === "Tinman") {
-        expect(view.getByText(/Break through Lemu/)).toBeTruthy();
+        expect(view.getByText(/Guard that stops/)).toBeTruthy();
         expect(view.queryByText(/Clear strips|Clear stripped/)).toBeNull();
       }
     },
@@ -213,7 +458,8 @@ describe("objective action guide", () => {
 
   it("tells cooks that meals need crops from the farm or the Auction House", () => {
     const guide = objectives.getObjectiveActionGuide({ task: "cook_meal" });
-    expect(guide?.href).toBe("/home");
+    expect(guide?.href).toBe("/home?panel=kitchen");
+    expect(guide?.hint).toContain("A queued meal counts when cooking starts.");
     expect(guide?.hint).toContain("press Farm to plant, water and harvest");
     expect(guide?.hint).toContain("farm Market");
     expect(guide?.hint).toContain("Auction House");

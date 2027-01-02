@@ -15,6 +15,7 @@ import AcceptWarning from "@/layout/AcceptWarning";
 import { ActiveSessionBoundary } from "@/layout/ActiveSessionBoundary";
 import ActivityStreakPopup from "@/layout/ActivityStreakPopup";
 import { AdClickConsentWatcher } from "@/layout/AdClickConsentWatcher";
+import { AutomaticLevelUp } from "@/layout/AutomaticLevelUp";
 import { CookieConsentManager } from "@/layout/CookieConsentManager";
 import { EventTournamentNotice } from "@/layout/EventTournamentNotice";
 import { ExperimentSpeedInsights } from "@/layout/ExperimentSpeedInsights";
@@ -27,11 +28,7 @@ import StructuredData from "@/layout/StructuredData";
 import { TavernActivity } from "@/layout/TavernActivity";
 import { WebAnalytics } from "@/layout/WebAnalytics";
 import { CONSENT_BOOTSTRAP } from "@/libs/consentConfig";
-import {
-  getGameLayout,
-  getGameLayoutScript,
-  getInitialGameLayout,
-} from "@/libs/gameLayouts";
+import { getFrameLayout, getGameLayout, getGameLayoutScript } from "@/libs/gameLayouts";
 import {
   DEFAULT_FONT_SCALE,
   FONT_SCALE_COOKIE,
@@ -119,7 +116,7 @@ export default async function RootLayout({
   if (!variant) notFound();
   const initialIsSignedIn = variant.signedIn;
   const initialLayout = variant.layout;
-  const initialPresentation = getInitialGameLayout(initialLayout);
+  const initialPresentation = getFrameLayout(initialLayout, initialIsSignedIn);
   const isNativeShell = variant.client !== "web";
 
   return (
@@ -225,6 +222,7 @@ export default async function RootLayout({
                   </ReadingPreferencesProvider>
                   <Toaster />
                   <AcceptWarning />
+                  <AutomaticLevelUp />
                   <ActivityStreakPopup />
                   <RewardChoiceModal />
                   <EventTournamentNotice />

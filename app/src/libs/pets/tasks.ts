@@ -26,7 +26,7 @@ export const petTaskRequirementsText = (ownerRank: UserRank) => {
       : max === PET_TASK_MIN_RANK
         ? `companion rank ${PET_TASK_MIN_RANK}`
         : `companion rank ${PET_TASK_MIN_RANK}+ (needs a higher shinobi rank)`;
-  return `Requirements: Hunter or Gatherer job, awake and out of combat, ${range}, appearance ready.`;
+  return `Sending a companion requires an awake Hunter or Gatherer out of combat, ${range}, and a finished appearance.`;
 };
 
 /** Why a dispatched companion cannot return yet; the task panel shows its countdown instead. */

@@ -4,13 +4,16 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import * as farmControllerModule from "@/hooks/farm-controller";
 import * as FarmCanvas from "@/layout/FarmCanvas";
 import * as FarmHUD from "@/layout/FarmHUD";
+import * as Logbook from "@/layout/Logbook";
 import OccupationFarming from "@/layout/OccupationFarming";
 import type { FarmPlotState, FarmStateResponse } from "@/validators/farming";
+import { QuestTracker } from "@/validators/objectives";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
   swapProperty,
 } from "../setup/browserGlobals";
+import { trackerQuest, trackerUser } from "../setup/quest";
 import { testRouter } from "../setup/router";
 
 const refetch = vi.fn(async () => undefined);
@@ -186,4 +189,60 @@ describe("OccupationFarming layout", () => {
     expect(window.scrollBy).toHaveBeenCalled();
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
+});
+
+it("holds the next field note for a supply claim and resumes it beside the plots", () => {
+  const questId = "farm";
+  const quest = trackerUser([
+    trackerQuest(
+      questId,
+      [
+        {
+          id: "plant",
+          task: "seeds_planted",
+          value: 2,
+          reward_money: 1,
+          nextObjectiveId: "note",
+        },
+        {
+          id: "note",
+          task: "dialog",
+          description: "Water growing crops.",
+          nextObjectiveId: [{ text: "Read the fold", nextObjectiveId: "water" }],
+        },
+        { id: "water", task: "plants_watered", value: 2 },
+      ],
+      "starter",
+      { consecutiveObjectives: true },
+    ),
+  ]).userQuests[0]?.quest;
+  const tracker = QuestTracker.parse({
+    id: questId,
+    goals: [
+      { id: "plant", done: true, value: 2, selectedNextObjectiveId: "note" },
+      { id: "note" },
+      { id: "water" },
+    ],
+  });
+  controller.farmState = newFarm;
+  const checkRewards = vi.fn();
+  vi.spyOn(Logbook, "useCheckRewards").mockReturnValue({
+    checkRewards,
+    isCheckingRewards: false,
+  });
+  vi.spyOn(farmControllerModule, "useFarmController").mockImplementation((() => ({
+    ...farmControllerState(),
+    lesson: { quest, tracker, blocked: null },
+  })) as never);
+  const view = renderFarm();
+  expect(view.queryByText("Read the fold")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Collect supplies" }));
+  expect(checkRewards).toHaveBeenCalledWith({ questId });
+  view.unmount();
+  const first = tracker.goals[0];
+  if (first) first.collected = true;
+  const reopened = renderFarm();
+  expect(reopened.getByTestId("farm-canvas")).toBeTruthy();
+  fireEvent.click(reopened.getByRole("button", { name: "Read the fold" }));
+  expect(checkRewards).toHaveBeenCalledWith({ questId, nextObjectiveId: "water" });
 });

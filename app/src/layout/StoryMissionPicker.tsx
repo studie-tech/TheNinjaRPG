@@ -1,5 +1,6 @@
 "use client";
 
+import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
 import QuestPicker from "@/layout/QuestPicker";
 import { isLeadQuest } from "@/libs/storyGuidance";
 
@@ -11,8 +12,9 @@ export const StoryMissionPicker: React.FC = () => (
   <QuestPicker
     questType="story"
     title="Story Missions"
-    subtitle="Global Anbu HQ"
-    introduction="Story missions are special assignments that advance the game's narrative. They can only be started here at the Global Anbu HQ."
+    subtitle="Global ANBU HQ"
+    startAt={{ sector: MAP_WAKE_ISLAND_SECTOR, name: "Wake Island" }}
+    introduction="Visit Global ANBU HQ on Wake Island to accept a story mission. You can follow your active assignment from here."
     initialBreak={true}
     filterQuest={(quest) => !isLeadQuest(quest.id)}
   />

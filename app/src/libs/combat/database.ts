@@ -7,6 +7,7 @@ import {
   BALANCE_EXCLUSION_IDS,
   ENERGY_PVP_LOSS_REWARD,
   ENERGY_PVP_WIN_REWARD,
+  ENERGY_QUEST_REWARDS,
   ITEM_XP_TO_LEVEL,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   MPVP_QUEUE_BATTLE_TYPES,
@@ -350,6 +351,14 @@ export const updateBattle = async (
       return null;
     }
   } else {
+    // Reserve an early exit's share alongside leftBattle in the same version claim.
+    if (
+      result &&
+      user &&
+      newBattle.battleType === "RAID" &&
+      newBattle.extraState.raidQuestId
+    )
+      user.raidDamageShare = getRaidDamageShare(newBattle, userId);
     newBattle.version = Math.max(newBattle.version, fetchedVersion + 1);
     const updateBattleState = (database: DrizzleClient) =>
       updateBattleForUpdateBattleState(
@@ -409,6 +418,7 @@ export const updateBattle = async (
       const cypherClaim = newBattle.extraState.cypherBoss?.queueClaim;
       const deleteQueueAfterSeats =
         !cypherClaim && MPVP_QUEUE_BATTLE_TYPES.includes(newBattle.battleType);
+      const releasedTeammates: BattleUserState[] = [];
       await Promise.all([
         ...(dutyReward ? [creditVillageDutyVictory(client, dutyReward)] : []),
         ...(finishCypherHunt ? [finishCypherHunt(client)] : []),
@@ -473,20 +483,23 @@ export const updateBattle = async (
             );
             // Raid deletion prevents teammates from polling their own settlement.
             // The battle claim and guarded release exclude stale or prior claims.
-            if (raidBossDefeated && released.rowsAffected > 0) {
-              // Result calculation marks departure; preserve the cleanup snapshot.
-              const teammateResult = calcBattleResult(
-                structuredClone(newBattle),
-                teammate.userId,
-                newBattle.extraState.settings,
-              );
-              await updateVillageAnbuClan(
-                client,
-                newBattle,
-                teammateResult,
-                teammate.userId,
-              );
-            }
+            if (!released.rowsAffected) return;
+            releasedTeammates.push(teammate);
+            if (newBattle.battleType !== "RAID") return;
+            // A boss kill or team wipe can end the fight before this player acts.
+            // Settle their damage under the same participation guard as a normal exit.
+            const progress = updateRaidProgress(client, newBattle, teammate.userId);
+            if (!raidBossDefeated) return progress;
+            // Result calculation marks departure. Preserve the cleanup snapshot.
+            const teammateResult = calcBattleResult(
+              structuredClone(newBattle),
+              teammate.userId,
+              newBattle.extraState.settings,
+            );
+            await Promise.all([
+              progress,
+              updateVillageAnbuClan(client, newBattle, teammateResult, teammate.userId),
+            ]);
           }),
       ]);
 
@@ -506,12 +519,13 @@ export const updateBattle = async (
         pusher &&
         (raidBossDefeated || territoryGuardianEnded || caravanSideDefeated)
       ) {
-        humanTeammates
-          .filter((u) => u.userId !== userId && !u.fledBattle)
+        releasedTeammates
+          .filter((u) => !u.fledBattle)
           .forEach((teammate) => {
             if (needsHospital(teammate)) return;
             void updateUserOnMap(pusher, teammate.sector, {
               ...teammate,
+              stealthActive: false,
               longitude: teammate.originalLongitude,
               latitude: teammate.originalLatitude,
               // Escorts leave their caravan's fight back in its queue, as leaveCombatStatus writes.
@@ -737,7 +751,7 @@ export const createAction = async (
         userId: entry.userId ?? "unknown",
         description: entry.description,
         replay: entry.replay ?? null,
-        // Health tags only pace the live replay; the log keeps its text.
+        // The replay stores public numbers separately. Keep raw health tags out of log text.
         appliedEffects: entry.appliedEffects.map(({ hp: _, ...effect }) => effect),
       };
     });
@@ -1270,63 +1284,43 @@ export const updateVillageAnbuClan = async (
   ]);
 };
 
-/**
- * Update raid boss progress and participation records after a RAID battle ends.
- * Handles boss HP reduction, damage tracking per player, and defeat notifications.
- *
- * Protection against duplicate processing:
- * 1. Each user deducts only their share of damage (totalDamage / numAttackers)
- * 2. battleCount is the optimistic lock: first battle inserts, later battles
- *    UPDATE only while battleCount still equals the start-of-battle value
- * 3. A duplicate unique key or a missed battleCount UPDATE skips HP and inbox writes
- * 4. This ensures each user's damage is only counted once, regardless of how
- *    many times their endpoint is called
- */
+/** Divide outstanding whole points in roster order, including any last HP below team size. */
+const getRaidDamageShare = (battle: CompleteBattle, userId: string) => {
+  const attackers = battle.usersState.filter((u) => !u.isAi && !u.isSummon);
+  const reserved = attackers.find((u) => u.userId === userId)?.raidDamageShare;
+  if (reserved !== undefined) return reserved;
+
+  const pending = attackers.filter((u) => u.raidDamageShare === undefined);
+  const index = pending.findIndex((u) => u.userId === userId);
+  const boss = battle.usersState.find((u) => u.isAi && !u.isSummon);
+  const initialHp = battle.extraState.raidInitialBossHp ?? 0;
+  if (!boss || index < 0 || initialHp <= 0) return 0;
+
+  // Cap HP loss by all attackers' damage so a boss forfeit cannot grant damage.
+  const hpLost = Math.max(0, initialHp - Math.max(0, boss.curHealth));
+  const attackerDamage = attackers.reduce((sum, u) => sum + (u.damageDealt ?? 0), 0);
+  const totalDamage = Math.floor(Math.min(hpLost, attackerDamage));
+  const allocated = attackers.reduce((sum, u) => sum + (u.raidDamageShare ?? 0), 0);
+  const remaining = Math.max(0, totalDamage - allocated);
+  return (
+    Math.floor(remaining / pending.length) +
+    (index < remaining % pending.length ? 1 : 0)
+  );
+};
+
+/** Claim one fighter's raid damage before reducing shared boss HP and notifying them. */
 export const updateRaidProgress = async (
   client: DrizzleClient,
   curBattle: CompleteBattle,
   userId: string,
 ) => {
-  // Guard: Only process RAID battles with a raid quest ID
   if (curBattle.battleType !== "RAID" || !curBattle.extraState.raidQuestId) {
     return;
   }
 
   const raidQuestId = curBattle.extraState.raidQuestId;
-  const raidInitialBossHp = curBattle.extraState.raidInitialBossHp ?? 0;
-
-  // Find the boss in the battle state (exclude summons, which also have isAi=true)
-  const boss = curBattle.usersState.find((u) => u.isAi && !u.isSummon);
-
-  // Find this user in the battle
-  const user = curBattle.usersState.find(
-    (u) => u.userId === userId && !u.isAi && !u.isSummon,
-  );
-
-  // Get all human players (attackers) for damage distribution calculation
-  const attackers = curBattle.usersState.filter((u) => !u.isAi && !u.isSummon);
-
-  if (!boss || !user || raidInitialBossHp <= 0 || attackers.length === 0) {
-    return;
-  }
-
-  // Calculate total damage dealt to the boss this battle, capped by the damage the
-  // attackers were actually credited with so that an HP loss not caused by them
-  // (e.g. an AI give-up or forfeit) can never be counted as raid damage
-  const hpLost = Math.max(0, raidInitialBossHp - Math.max(0, boss.curHealth));
-  const attackerDamage = attackers.reduce((sum, u) => sum + (u.damageDealt ?? 0), 0);
-  const totalDamage = Math.min(hpLost, attackerDamage);
-
-  // Only record damage if it's positive
-  if (totalDamage <= 0) {
-    return;
-  }
-
-  // Calculate this user's share of damage (equal distribution)
-  const userDamage = Math.floor(totalDamage / attackers.length);
-  if (userDamage <= 0) {
-    return;
-  }
+  const userDamage = getRaidDamageShare(curBattle, userId);
+  if (userDamage <= 0) return;
 
   // Get the battleCount at the start of this battle (0 if user hasn't participated before)
   const startBattleCount = curBattle.extraState.raidStartBattleCount?.[userId] ?? 0;
@@ -1551,8 +1545,19 @@ export const updateUser = async (
     (curBattle.extraState.tournamentGameId || curBattle.extraState.combatLesson)
   ) {
     const lesson = curBattle.extraState.combatLesson;
-    if (lesson && result.outcome !== "Won")
-      result.notifications.push(curriculum[lesson].tip);
+    if (lesson && result.outcome !== "Won") {
+      const plan = curriculum[lesson];
+      // A knockout is still a failed demonstration if the effects never overlapped.
+      const missedCombo =
+        plan.stanceFinish === "overlap" &&
+        curBattle.round <= plan.rounds &&
+        curBattle.usersState.some((fighter) => fighter.isAi && fighter.curHealth <= 0);
+      result.notifications.push(
+        missedCombo
+          ? "A knockout alone won’t count. Strike while Attack boost is active on you and Exposed is active on Lemu."
+          : (plan.challenge ?? plan.practiceTip ?? plan.tip),
+      );
+    }
     const lessonTrackers = curBattle.extraState.combatLesson
       ? settleCombatLesson(curBattle.extraState, userId, result.outcome === "Won")
       : undefined;
@@ -1577,9 +1582,13 @@ export const updateUser = async (
       if (result.outcome === "Won")
         updatedQuestIds.push(curBattle.extraState.questBattleSource.questId);
       result.notifications.push(
-        result.outcome === "Won"
-          ? "Lesson complete. Claim your quest in the logbook."
-          : "Open your quest to retry the lesson.",
+        curBattle.extraState.lessonAtPost
+          ? result.outcome === "Won"
+            ? "Return to your instructor to finish the lesson."
+            : "Speak to your instructor to try again."
+          : result.outcome === "Won"
+            ? "Lesson complete. Claim your quest in the logbook."
+            : "Open your quest to retry the lesson.",
       );
     }
     if (curBattle.extraState.combatLesson && !curBattle.extraState.questBattleSource)
@@ -1730,7 +1739,30 @@ export const updateUser = async (
         ),
       },
     );
-    updatedQuestIds.push(...questIdsUpdated);
+    // A failed attempt leaves its notice on the result screen. Only live
+    // objectives may reopen their logbook card while the profile refreshes.
+    for (const id of questIdsUpdated) {
+      if (!consequences.some((c) => c.type === "fail_quest" && c.ids.includes(id))) {
+        updatedQuestIds.push(id);
+      }
+    }
+    // Only the quest that started the fight can explain its own completion reward.
+    const sourceId = curBattle.extraState.questBattleSource?.questId;
+    if (
+      curBattle.battleType === "QUEST" &&
+      result.outcome === "Won" &&
+      sourceId &&
+      updatedQuestIds.includes(sourceId)
+    ) {
+      const source = hydratedUser.userQuests.find(
+        (entry) => entry.questId === sourceId,
+      );
+      const energy = source && ENERGY_QUEST_REWARDS[source.quest.questType];
+      if (energy)
+        result.notifications.push(
+          `When you complete this quest, claiming its rewards restores up to ${energy} Energy.`,
+        );
+    }
     // The battle omits unrelated achievement definitions, but owns their preloaded progress.
     const updatedQuestData = filterQuestTrackersForDbPersist(
       trackers,
@@ -1997,7 +2029,7 @@ export const updateUser = async (
         regeneration,
         settledAt,
         questData: publicUser.questData,
-        removedQuestIds: hydratedUser.userQuests
+        removedQuestIds: publicUser.userQuests
           .filter((entry) => !trackers.some((tracker) => tracker.id === entry.questId))
           .map((entry) => entry.questId),
         rewardPetId,
@@ -2006,11 +2038,21 @@ export const updateUser = async (
       });
     }
     // Update map status
-    if (result.curHealth > 0 || SPARRING_BATTLE_TYPES.includes(curBattle.battleType)) {
+    if (
+      userSettlementCommitted &&
+      (result.curHealth > 0 ||
+        curBattle.forceKeepPools ||
+        SPARRING_BATTLE_TYPES.includes(curBattle.battleType))
+    ) {
       // The database writes remain parallel; office presence follows the guarded succession result.
       const didTransferKageSeat = await kageSettlement;
       void updateUserOnMap(pusher, user.sector, {
         ...user,
+        stealthActive: false,
+        // Scripted combat pools belong to the fight and must not reach sector observers.
+        ...(curBattle.forceKeepPools
+          ? { curHealth: undefined, maxHealth: undefined }
+          : {}),
         // A skipped transfer cannot validate the frozen office; canonical profile recovery owns it.
         ...(didTransferKageSeat === false ? { isElder: undefined } : {}),
         longitude: user.originalLongitude,

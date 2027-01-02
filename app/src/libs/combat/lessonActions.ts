@@ -12,7 +12,14 @@ import {
   type LessonMove,
   type LessonPlan,
 } from "./curriculum";
-import type { CombatAction, CompleteBattle, ReturnedUserState } from "./types";
+import type {
+  ActionEffect,
+  CombatAction,
+  CompleteBattle,
+  ReturnedBattle,
+  ReturnedUserState,
+} from "./types";
+import { hasActiveEffectOfType } from "./util";
 
 export const LESSON_CHAKRA_COST = 10;
 
@@ -95,7 +102,12 @@ const borrowed: Record<
     () => [hit(), tag("wound", 20), tag("damage", 2, 3, { calculation: "static" })],
   ],
   drain: ["Pool Drain", "OTHER_USER", () => [tag("drain", 3)]],
-  seal: ["Heal Prevent", "OTHER_USER", () => [tag("healprevent", 100)]],
+  // Prevention only applies to effects created after the casting round.
+  seal: [
+    "Heal Prevent",
+    "OTHER_USER",
+    () => [tag("healprevent", 100, 3, { instant: false })],
+  ],
   guard: ["Heavy Guard", "SELF", () => [tag("decreasedamagetaken", 30)]],
   strike: ["Reckless Strike", "OTHER_USER", () => [hit(), tag("recoil", 80, 1, self)]],
 };
@@ -138,37 +150,82 @@ export function lessonActions(
       effects: [FleeTag.parse({ power: 100, rounds: 0 })],
     });
   for (const id of moves) {
-    if (!(id in borrowed)) continue;
-    const key = id as keyof typeof borrowed;
-    const entry = borrowed[key];
-    const lastUsedRound =
-      user.basicActions?.find((a) => a.id === id)?.lastUsedRound ?? -10;
-    const item = id === "tonic";
-    if (item && lastUsedRound > 0) continue;
-    const [name, target, effects] = entry;
-    result.push({
-      id,
-      name,
-      image: ACADEMY_ACTION_IMAGES[key],
-      target,
-      effects: effects(),
-      battleDescription: `%user uses ${name} on %target`,
-      type: item ? "item" : "jutsu",
-      quantity: item ? 1 : undefined,
-      method: "SINGLE",
-      range: target === "SELF" ? 0 : 4,
-      healthCost: 0,
-      chakraCost: item ? 0 : LESSON_CHAKRA_COST,
-      staminaCost: 0,
-      actionCostPerc: 20,
-      updatedAt: 0,
-      cooldown: 2,
-      originalCooldown: 2,
-      lastUsedRound,
-      level: user.level,
-    });
+    const action = borrowedLessonAction(id, user);
+    if (action && (action.type !== "item" || (action.lastUsedRound ?? 0) <= 0))
+      result.push(action);
   }
   return result;
+}
+
+/** Practice supplies still have a history entry after they leave the action bar. */
+export function borrowedLessonAction(
+  id: string,
+  user: ReturnedUserState,
+): CombatAction | undefined {
+  if (!Object.hasOwn(borrowed, id)) return;
+  const key = id as keyof typeof borrowed;
+  const lastUsedRound =
+    user.basicActions?.find((a) => a.id === id)?.lastUsedRound ?? -10;
+  const item = id === "tonic";
+  const [name, target, effects] = borrowed[key];
+  return {
+    id,
+    name,
+    image: ACADEMY_ACTION_IMAGES[key],
+    target,
+    effects: effects(),
+    // Only a move against another fighter needs a name alongside the tile.
+    battleDescription:
+      target === "OTHER_USER" ? `%user uses ${name} on %target` : `%user uses ${name}`,
+    type: item ? "item" : "jutsu",
+    quantity: item ? 1 : undefined,
+    description: item
+      ? "One dose per attempt. Using it consumes your only supply."
+      : undefined,
+    method: "SINGLE",
+    range: target === "SELF" ? 0 : 4,
+    healthCost: 0,
+    chakraCost: item ? 0 : LESSON_CHAKRA_COST,
+    staminaCost: 0,
+    actionCostPerc: 20,
+    updatedAt: 0,
+    cooldown: item ? 0 : 2,
+    originalCooldown: item ? 0 : 2,
+    lastUsedRound,
+    level: user.level,
+  };
+}
+
+/** The crossing drill leaves space for a final step before striking. */
+export const lessonJumpDistance = (lesson: CombatLesson) =>
+  lesson === "Crossing" ? 2 : 1;
+
+/** Keep the instructor and scorer on the same step when a one-round boost expires. */
+export function currentLessonProgress(
+  battle: CompleteBattle | ReturnedBattle,
+  playerId: string,
+) {
+  const { combatLesson, lessonProgress } = battle.extraState;
+  if (!combatLesson || !lessonProgress || battle.activeUserId !== playerId)
+    return lessonProgress;
+  const { steps, stanceFinish } = curriculum[combatLesson];
+  if (!stanceFinish) return lessonProgress;
+  const strike = steps.length - 1;
+  if (lessonProgress.step !== strike) return lessonProgress;
+  const ready =
+    hasActiveEffectOfType(playerId, battle.usersEffects, "increasedamagegiven") &&
+    (stanceFinish === "boost" ||
+      hasActiveEffectOfType(
+        battle.usersState.find((user) => user.isAi)?.userId,
+        battle.usersEffects,
+        "increasedamagetaken",
+      ));
+  if (ready) return lessonProgress;
+  return {
+    step: steps.findIndex(([move]) => move === "offensiveStance"),
+    feedback:
+      "Your boost wore off. Take Offensive Stance again, then strike on your next turn.",
+  };
 }
 
 /** Record only resolved actions. Aim and position matter even when the action itself was legal. */
@@ -178,28 +235,56 @@ export function recordLessonMove(
   action: CombatAction,
   x: number,
   y: number,
+  effects: ActionEffect[],
 ) {
   const lesson = battle.extraState.combatLesson;
   const player = battle.usersState.find((u) => u.userId === actorId);
   const foe = battle.usersState.find((u) => u.isAi);
-  if (!lesson || !player || player.isAi || !foe) return;
+  if (!lesson || !player || !foe) return;
+  const plan = curriculum[lesson];
+  const step = currentLessonProgress(battle, actorId)?.step ?? 0;
+  const expected = plan.steps[step]?.[0];
+  // In the counter drill handing over the turn only invites a hit. Lemu can spend
+  // her turn moving, and the student may already have a shield from a prior hit.
+  if (player.isAi) {
+    if (
+      lesson === "Counters" &&
+      expected === "wait" &&
+      action.id === "basicAttack" &&
+      effects.some(({ hp }) => hp?.userId === actorId && hp.amount < 0) &&
+      hasActiveEffectOfType(
+        battle.usersState.find((u) => !u.isAi)?.userId,
+        battle.usersEffects,
+        "siphon",
+      )
+    )
+      battle.extraState.lessonProgress = { step: step + 1 };
+    return;
+  }
   if (action.type !== "basic") {
     player.basicActions = player.basicActions.filter((a) => a.id !== action.id);
     player.basicActions.push({ id: action.id, lastUsedRound: battle.round });
   }
-  const plan = curriculum[lesson];
-  const step = battle.extraState.lessonProgress?.step ?? 0;
-  const expected = plan.steps[step]?.[0];
+  if (lesson === "Counters" && expected === "wait") return;
   const distance = oddQHexDistance(x, y, foe.longitude, foe.latitude);
   const valid =
     action.id === expected &&
     (expected !== "field" || distance === 0) &&
     (expected !== "move" || (lesson === "Recovery" ? distance > 1 : distance === 1)) &&
-    (expected !== "replacementTechnique" ||
-      distance === (lesson === "Crossing" ? 2 : 1));
+    (expected !== "replacementTechnique" || distance === lessonJumpDistance(lesson));
+  // Spending the last AP hands the turn to Lemu just like pressing End Turn.
+  const next = step + Number(valid);
+  const autoEnd =
+    lesson !== "Counters" &&
+    player.actionPoints === 0 &&
+    action.id !== "wait" &&
+    action.id !== "flee" &&
+    plan.steps[next]?.[0] === "wait";
   const feedback =
-    valid || !expected ? undefined : lessonFeedback(action.id, plan, expected);
-  battle.extraState.lessonProgress = { step: step + Number(valid), feedback };
+    valid || autoEnd || !expected
+      ? undefined
+      : lessonFeedback(action.id, plan, expected);
+  battle.extraState.lessonProgress = { step: next + Number(autoEnd), feedback };
 }
 
 function lessonFeedback(id: string, plan: LessonPlan, expected: LessonMove) {
@@ -209,6 +294,8 @@ function lessonFeedback(id: string, plan: LessonPlan, expected: LessonMove) {
         ? "The field missed. Target the tile under the rival."
         : plan.tip;
     case "move":
+      // Closing a replay gap is part of the current step. Keep its specific hint.
+      return expected === "move" ? plan.goal : undefined;
     case "replacementTechnique":
       return `Check the distance to your rival. ${plan.goal}`;
     case "cleanse":
@@ -218,10 +305,9 @@ function lessonFeedback(id: string, plan: LessonPlan, expected: LessonMove) {
     case "bind":
       return "Inspect Stun Prevent before spending AP on control.";
     case "wait":
-      return "Your rival gets a turn. Check your remaining rounds.";
-    case "tonic":
-      return "Your only tonic is spent. Leave the lesson and retry to restore your supply.";
+      // Lemu has already replied by the time the player sees the next hint.
+      return undefined;
     default:
-      return plan.tip;
+      return plan.practiceTip ?? plan.tip;
   }
 }

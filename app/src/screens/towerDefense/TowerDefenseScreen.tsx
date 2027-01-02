@@ -2,22 +2,19 @@
 
 import { ScrollText, Trophy } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import {
-  ID_ANIMATION_HIT,
-  ID_ANIMATION_SMOKE,
-  TD_SFX,
-  type TdSfx,
-} from "@/drizzle/constants";
+import { TD_SFX } from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
+import { useMinigameSounds } from "@/hooks/useMinigameSounds";
 import { useTowerDefenseRun } from "@/hooks/useTowerDefenseRun";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import { WorldStageContext } from "@/hooks/useWorldStage";
 import ContentBox from "@/layout/ContentBox";
-import { useGameSettings } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { MinigameProtection } from "@/layout/MinigameProtection";
+import { MinigameRun } from "@/layout/MinigameRun";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { TowerDefenseChallenge } from "@/layout/TowerDefenseChallenge";
@@ -30,11 +27,11 @@ import {
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import { tdDailyDutyDone } from "@/libs/towerDefense/balance";
 import { TD_GAME_NAME } from "@/libs/towerDefense/landing";
-import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Render the towerDefense screen independently of its route adapter. */
 export function TowerDefenseScreen() {
+  const world = useContext(WorldStageContext);
   const {
     data: user,
     isClerkLoaded,
@@ -45,7 +42,7 @@ export function TowerDefenseScreen() {
     userId: profile.userId,
     level: profile.level,
     ...pickSpriteUser(profile),
-    // Sound follows the same "Combat sounds" preference and volume as battles.
+    // Sound follows the same "Game sounds" preference and volume as battles.
     musicOn: profile.musicOn,
     buttonSfxOn: profile.buttonSfxOn,
     sfxOn: profile.sfxOn,
@@ -62,32 +59,12 @@ export function TowerDefenseScreen() {
   }));
   const userId = user?.userId;
   const utils = api.useUtils();
+  const sources = useCharacterModelSources();
   const run = useTowerDefenseRun(userId);
   const progress = api.towerDefense.getProgress.useQuery(undefined, {
     enabled: !!userId,
   });
-  const roster = api.towerDefense.getRoster.useQuery(undefined, {
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  const { data: assets } = api.misc.getAllGameAssetNames.useQuery({
-    ids: [ID_ANIMATION_HIT, ID_ANIMATION_SMOKE, ...Object.values(TD_SFX)],
-  });
-  const { sfxOn, setSfxEnabled } = useGameSettings(user);
-  const sounds = useMemo(() => {
-    const urls = new Map<TdSfx, string>();
-    for (const [cue, id] of Object.entries(TD_SFX) as [TdSfx, string][]) {
-      const url = assets?.find((asset) => asset.id === id)?.url;
-      if (url) urls.set(cue, url);
-    }
-    return urls;
-  }, [assets]);
-  useEffect(() => {
-    if (sfxOn && sounds.size > 0) void preloadAudioBuffers([...sounds.values()]);
-  }, [sfxOn, sounds]);
-  const playSound = (cue: TdSfx, volume: number) => {
-    const url = sounds.get(cue);
-    if (sfxOn && url) void playPreloadedAudio(url, savedSfxVolume() * volume);
-  };
+  const { sfxOn, setSfxEnabled, playSound } = useMinigameSounds(TD_SFX, user);
   const appearance = useMemo(
     () => resolveSpriteAppearance(user ?? { gender: "Male" }),
     [user],
@@ -190,21 +167,17 @@ export function TowerDefenseScreen() {
   }
 
   return (
-    <ContentBox
+    <MinigameRun
+      onBack={world ? run.leave : undefined}
+      backDisabled={!!world && run.phase === "claiming"}
       title={state?.config.challenge ? "Hold Your Ground" : "Tower Defense"}
       subtitle={state ? `Wave ${state.wave}` : "Run"}
-      defaultBackHref="/minigames"
-      noRightAlign
-      padding={false}
     >
       <TowerDefensePlayfield
-        stageHeader={<MinigameProtection protection={run.protection} />}
         run={run}
         Arena={TowerDefenseArena}
         appearance={appearance}
-        roster={roster.isPending ? undefined : (roster.data ?? [])}
-        hitAsset={assets?.find((asset) => asset.id === ID_ANIMATION_HIT)}
-        smokeAsset={assets?.find((asset) => asset.id === ID_ANIMATION_SMOKE)}
+        sources={sources}
         sfxOn={!!sfxOn}
         onSound={setSfxEnabled}
         playSound={playSound}
@@ -226,7 +199,7 @@ export function TowerDefenseScreen() {
           )
         }
       />
-    </ContentBox>
+    </MinigameRun>
   );
 }
 

@@ -249,8 +249,6 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
               SimpleObjective.parse({ id: "kills", task: "pvp_kills", value: 3 }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -507,8 +505,6 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -563,8 +559,6 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
               SimpleObjective.parse({ id: task, task, durationSeconds: 30, value: 10 }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);

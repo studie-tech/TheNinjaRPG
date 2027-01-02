@@ -122,18 +122,18 @@ export const projectQuestParty = (
 /**
  * Settle due queued training on the participant snapshots, as an account refresh would.
  * `energyCapacity` follows mastery completions that unlock worn capacity gear.
- * Tournament games settle every human so their real pool recovery survives the exhibition.
+ * Fights with temporary pools settle recovery on admission, before normalizing combat stats.
  */
 export const settleQueuedBattleTraining = (
   participants: BattleParticipant[],
   settings: GameSetting[],
   energyCapacity: Record<string, number>,
-  isTournamentGame: boolean,
+  settlePoolRecovery: boolean,
 ) =>
   participants.flatMap((user) => {
     if (
       user.isAi ||
-      (!isTournamentGame &&
+      (!settlePoolRecovery &&
         user.queue.length === 0 &&
         !user.currentlyTrainingMastery &&
         !user.currentlyTrainingElement)
@@ -166,7 +166,7 @@ export const settleQueuedBattleTraining = (
       new Date(),
       regenerationGain,
     );
-    if (!energy && !mastery && !isTournamentGame) return [];
+    if (!energy && !mastery && !settlePoolRecovery) return [];
     const amount = energy?.totalGain ?? 0;
     const minutes =
       mastery?.completed.reduce((sum, entry) => sum + entry.minutes, 0) ?? 0;

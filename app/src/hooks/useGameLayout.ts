@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { confirmLayoutChange } from "@/hooks/useUnsavedChangesGuard";
 import {
   GAME_LAYOUT_ATTRIBUTE,
   GAME_LAYOUT_FRAME_ATTRIBUTE,
@@ -13,8 +14,10 @@ import {
   LAYOUT_PREFERENCE_COOKIE,
   persistLayoutPreferenceCookie,
 } from "@/libs/layoutPreference";
+import { getEffectiveColorTheme } from "@/libs/themePreference";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useChangeLayout } from "@/utils/LayoutContext";
-import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
+import { safeLocalStorageSetItem } from "@/utils/storage";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 export const applyGameLayout = (id: GameLayoutId) => {
@@ -23,9 +26,7 @@ export const applyGameLayout = (id: GameLayoutId) => {
   document.documentElement.setAttribute(GAME_LAYOUT_FRAME_ATTRIBUTE, layout.frame);
   document.documentElement.classList.toggle(
     "dark",
-    layout.supportsColorMode
-      ? safeLocalStorageGetItem("theme") === "dark"
-      : layout.tone === "dark",
+    getEffectiveColorTheme(id) === "dark",
   );
 };
 
@@ -46,6 +47,22 @@ export const useAvailableGameLayouts = () => {
   return GAME_LAYOUTS.filter((layout) => layout.id !== "sector" || canUseSectorLayout);
 };
 
+/** Store a confirmed preference, including the default for a newly created character.
+ * LayoutSwitcher still requires a matching signed-in profile to mount the world. */
+export const useApplyLayoutChoice = () => {
+  const changeLayout = useChangeLayout();
+  const router = useNavigationRouter();
+  return useCallback(
+    (layout: GameLayoutId) => {
+      safeLocalStorageSetItem(LAYOUT_PREFERENCE_COOKIE, JSON.stringify(layout));
+      persistLayoutPreferenceCookie(layout);
+      changeLayout(layout);
+      router.refresh();
+    },
+    [changeLayout, router],
+  );
+};
+
 /**
  * Change presentation in place, then refresh the router so its cache agrees.
  *
@@ -57,18 +74,21 @@ export const useAvailableGameLayouts = () => {
  * new variant, so every later navigation agrees with the choice.
  */
 export const useSelectGameLayout = () => {
-  const changeLayout = useChangeLayout();
+  const applyChoice = useApplyLayoutChoice();
   const canUseSectorLayout = useCanUseSectorLayout();
+  // The world can host the current lesson or battle without interrupting it.
+  const { data: keepPage } = useUserDataSelector(
+    (user) => isTutorialActive(user) || user.status === "BATTLE",
+  );
   const router = useNavigationRouter();
   return useCallback(
     (layout: GameLayoutId) => {
       if (layout === "sector" && !canUseSectorLayout) return;
-      safeLocalStorageSetItem(LAYOUT_PREFERENCE_COOKIE, JSON.stringify(layout));
-      persistLayoutPreferenceCookie(layout);
-      changeLayout(layout);
-      router.refresh();
-      if (layout === "sector") router.replace("/travel");
+      confirmLayoutChange(() => {
+        applyChoice(layout);
+        if (layout === "sector" && !keepPage) router.replace("/travel");
+      });
     },
-    [changeLayout, router, canUseSectorLayout],
+    [applyChoice, router, canUseSectorLayout, keepPage],
   );
 };

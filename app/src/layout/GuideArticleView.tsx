@@ -6,6 +6,7 @@ import type { GuideArticle } from "@/drizzle/schema";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
+import { PageBanner } from "@/layout/PageBanner";
 import { prepareGuideHtml } from "@/libs/guide/html";
 import { parseHtml } from "@/utils/parse";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
@@ -66,7 +67,7 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
           </time>
         </p>
         {article.image && (
-          <Image
+          <PageBanner
             src={article.image}
             alt={article.title}
             width={768}

@@ -36,9 +36,12 @@ export const sliceExpressionAfter = (source: string, start: RegExp) => {
   return source.slice(open, closingIndex(source, open) + 1);
 };
 
+/** Compile a slice once for repeated runs with different hook scopes. */
+export const compileInScope = (code: string) =>
+  new Function("scope", `with (scope) { ${transpiler.transformSync(code)} }`);
+
 /** Transpile TypeScript statements and run them with `scope` standing in for their closure. */
-export const runInScope = (code: string, scope: object) =>
-  new Function("scope", `with (scope) { ${transpiler.transformSync(code)} }`)(scope);
+export const runInScope = (code: string, scope: object) => compileInScope(code)(scope);
 
 /** Transpile a TypeScript expression and return its value, with `bindings` as free variables. */
 export const evaluateExpression = (

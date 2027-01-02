@@ -5,7 +5,9 @@ import { useState } from "react";
 import * as client from "@/app/_trpc/client";
 import type { UserItemWithVariants } from "@/drizzle/schema";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
+import * as characterPreview from "@/layout/CharacterPreview";
 import { ItemVariantModal } from "@/layout/items/ItemVariantModal";
+import { resolveSpriteEquipment } from "@/libs/characterSprites/appearance";
 import * as toast from "@/libs/toast";
 import {
   flushRadixFocus,
@@ -222,3 +224,66 @@ it("buys nothing with the second half of the double tap that opened it", () => {
   fireEvent.click(buy);
   expect(mutate.mock.calls).toEqual([[{ variantId: "gold" }]]);
 });
+
+it.each(["HAND_2", "NONE"] as const)(
+  "tries locked variants in the appropriate hand from %s without selecting them",
+  async (equipped) => {
+    stopClocks();
+    const state = mockCosmetics();
+    state.wardrobe.data.slots = [
+      { slot: "HAND_2", item: { slot: "HAND", characterProfile: "bow" } },
+      { slot: "HAND_1", item: { slot: "HAND", characterProfile: "kunai" } },
+    ] as never;
+    const renderPreview = vi
+      .spyOn(characterPreview, "CharacterPreview")
+      .mockImplementation(({ user }) => (
+        <output data-testid="trial">
+          {JSON.stringify(resolveSpriteEquipment(user.items, user.cosmeticSlots))}
+        </output>
+      ));
+    const row = {
+      ...userItem,
+      equipped,
+      activeVariantId: "old",
+      item: {
+        ...userItem.item,
+        slot: "HAND",
+        itemType: "WEAPON",
+        effects: [],
+        characterProfile: "whip",
+        variants: [
+          {
+            id: "new",
+            name: "Rotbloom",
+            image: "/flail.webp",
+            costType: "VARIANT_TOKEN",
+            characterProfile: "flail",
+            characterColor: "silver",
+          },
+        ],
+      },
+    } as unknown as UserItemWithVariants;
+    render(
+      <AppRouterContext.Provider value={{} as never}>
+        <ItemVariantModal
+          userItem={row}
+          allUserItems={[row, { ...row, id: "twin", equipped: "HAND_1" }]}
+          onClose={onClose}
+        />
+      </AppRouterContext.Provider>,
+    );
+    expect(renderPreview).not.toHaveBeenCalled();
+    waitOutSecondPress();
+    fireEvent.click(screen.getByRole("button", { name: "Preview Rotbloom" }));
+    const trial = await screen.findByTestId("trial");
+    expect(JSON.parse(trial.textContent!)).toMatchObject({
+      row: { slot: "HAND_2", profile: "flail", color: "silver", mirror: true },
+      twin: { slot: "HAND_1", profile: "kunai" },
+    });
+    expect(row.activeVariantId).toBe("old");
+    expect(mutate).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(updateUser).not.toHaveBeenCalled();
+    expect(updateInventory).not.toHaveBeenCalled();
+  },
+);

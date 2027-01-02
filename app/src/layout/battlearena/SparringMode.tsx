@@ -115,6 +115,7 @@ export function SparringMode() {
                 {exam.done} / {exam.target}
               </b>
             </div>
+            <p className="text-sm">Only wins under Normal rules count.</p>
             <div className="h-2 rounded-full bg-amber-200 dark:bg-amber-900">
               <div
                 className="bg-primary h-2 rounded-full"

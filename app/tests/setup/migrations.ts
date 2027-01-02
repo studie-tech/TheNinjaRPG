@@ -15,6 +15,15 @@ export const readMigration = async (file: string) => {
   return migration;
 };
 
+/** Repeatable catalog writes run against the current schema. Sector revisions and
+ * quest content have dedicated fixtures and must not run against catalog tests. */
+export const readCatalogMigration = async () =>
+  (await readMigration("0240_dusty_mole_man.sql"))
+    .split("-- World quest posts", 1)[0]!
+    .split(/;\n/)
+    .filter((statement) => !statement.includes("SectorMap"))
+    .join(";\n");
+
 /**
  * Run a migration test against randomly prefixed copies of tables from one schema snapshot.
  * `baseline` tables start from the snapshot, `created` tables are the ones the migration adds, and
