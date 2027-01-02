@@ -319,6 +319,8 @@ export type TravelActorsSnapshot = {
     /** A local conversation pauses only its own speaker at the validated patrol position. */
     holdAt?: number;
     showDetail?: boolean;
+    /** Enter the shot directly when there is no previous view to transition from. */
+    startInCloseUp?: boolean;
     onFramed?: () => void;
   };
   /** Local story actors stand in for the illustrated objective marker. */

@@ -3645,11 +3645,12 @@ const Sector = (props: SectorProps) => {
         (!follow || oddQHexDistance(cell.col, cell.row, follow.x, follow.y) <= 5));
   }, [guidedSector, sector, nextSector, follow]);
   const warn = !!walkArea && (areaEdge !== "clear" || rejectedTap);
+  const storyCinematic = storyScene.showingChase || storyScene.framingWelcome;
   const inputs = {
     follow,
     walkingWithGuide: !!follow,
     walkArea,
-    dialogueActive: dialogueActive || !!exchange || storyScene.showingChase,
+    dialogueActive: dialogueActive || !!exchange || storyCinematic,
     resources: fieldSites,
     pickupFor,
     pickup: pickup && {
@@ -3719,16 +3720,17 @@ const Sector = (props: SectorProps) => {
     travel.scene.current?.setPaused(!props.isActive && !isWalkingToBuilding);
   }, [props.isActive, isWalkingToBuilding, travel.isReady]);
 
+  const worldLoading = !travel.error && (!travel.isReady || storyScene.framingWelcome);
   const [showWorldLoader, setShowWorldLoader] = useState(false);
   useEffect(() => {
-    if (travel.isReady || travel.error) {
+    if (!worldLoading) {
       setShowWorldLoader(false);
       return;
     }
     // Cached terrain normally renders before loading feedback needs to appear.
     const timer = setTimeout(() => setShowWorldLoader(true), 200);
     return () => clearTimeout(timer);
-  }, [travel.isReady, travel.error]);
+  }, [worldLoading]);
   // Invalidate the paused destination on arrival so character tracking can resume.
   useEffect(() => {
     if (travel.isReady) travel.scene.current?.recenter();
@@ -3966,7 +3968,7 @@ const Sector = (props: SectorProps) => {
         <div
           hidden={travel.error}
           id="tutorial-travel-sector"
-          data-mission-scene={storyScene.showingChase ? "" : undefined}
+          data-mission-scene={!travel.error && storyCinematic ? "" : undefined}
           data-guided-door={door?.route}
           data-guided-walk={
             (door || fieldWalk ? undefined : walking) ??
@@ -3979,8 +3981,11 @@ const Sector = (props: SectorProps) => {
           }
           ref={mountRef}
           tabIndex={-1}
-          aria-busy={!travel.isReady && !travel.error}
-          className={!travel.isReady && !travel.error ? "min-h-60" : undefined}
+          aria-busy={worldLoading}
+          className={cn(
+            worldLoading && "min-h-60",
+            storyScene.framingWelcome && "invisible",
+          )}
         ></div>
         {props.isActive &&
           travel.isReady &&
@@ -4045,7 +4050,7 @@ const Sector = (props: SectorProps) => {
             onPlaced={announceTutorialLayout}
           />
         )}
-        {showWorldLoader && !travel.isReady && !travel.error && (
+        {showWorldLoader && worldLoading && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
             <WorldLoader />
           </div>

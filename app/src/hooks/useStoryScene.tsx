@@ -478,6 +478,20 @@ export const useStoryScene = (info: {
       };
   })();
   const holdShot = !!exchange;
+  // Terrain is ready before the opening cast. Keep the first view on the speaker
+  // and let the lesson proceed even if staging or a model download fails.
+  const welcome = isWorldCentric && guided && opening === "greeting" && !departed;
+  const [welcomeReady, setWelcomeReady] = useState(false);
+  const framingWelcome = !!welcome && !welcomeReady;
+  useEffect(() => {
+    if (!welcome || !scenery) {
+      setWelcomeReady(false);
+      return;
+    }
+    if (welcomeReady || settled !== scenery) return;
+    const timeout = setTimeout(() => setWelcomeReady(true), 2400);
+    return () => clearTimeout(timeout);
+  }, [welcome, scenery, settled, welcomeReady]);
   // At the ridge the courier blocks the pup. In a conversation the first actor
   // speaks and the others share the shot without lip-syncing the speaker's line.
   const rescue = holdShot && scene?.plan.kind === "ridge" && !!art?.[CAST_AI_IDS.pup];
@@ -666,7 +680,8 @@ export const useStoryScene = (info: {
       scene?.plan.kind === "ambush" &&
       !scene.missedChase &&
       !spoken.includes("challenge"),
-    exchange,
+    framingWelcome,
+    exchange: framingWelcome ? undefined : exchange,
     crossing: scene?.plan.crossing,
     follow,
     guideArrivesAt:
@@ -696,7 +711,12 @@ export const useStoryScene = (info: {
       (scene?.plan.kind === "greeting" || walkMarker || mapScene?.offers === "continue")
         ? []
         : lines,
-    closeUp: speakerKey && speakerKey === closeUp?.key ? closeUp : undefined,
+    closeUp:
+      speakerKey && speakerKey === closeUp?.key
+        ? framingWelcome
+          ? { ...closeUp, startInCloseUp: true, onFramed: () => setWelcomeReady(true) }
+          : closeUp
+        : undefined,
     onStoryTap: ((placementId) => {
       if (report && officer && placementId === storyPlacementId(officer.role)) {
         if (!captain) return { walkTo: report.marker };

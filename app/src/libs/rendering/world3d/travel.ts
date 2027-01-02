@@ -1310,7 +1310,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               own,
               now,
               cameraObstacles,
-              reduced,
+              reduced || !!snapshot.speaker?.startInCloseUp,
               snapshot.enabled ? viewer?.speed : 0,
               leap.lift() ?? viewer?.lift,
               // Aim at the post while the model loads so detail selection uses

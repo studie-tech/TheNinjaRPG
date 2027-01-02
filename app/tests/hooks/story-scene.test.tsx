@@ -158,6 +158,14 @@ it("holds the welcome until the player chooses to walk and releases the camera f
     TUTORIAL_STEPS.find((step) => step.id === "arrival-welcome"),
     true,
   );
+  const opening = view.result.current;
+  expect(opening.framingWelcome).toBe(true);
+  expect(opening.exchange).toBeUndefined();
+  const shot = opening.closeUp;
+  if (!shot || !("onFramed" in shot)) throw new Error("Missing opening camera");
+  expect(shot.startInCloseUp).toBe(true);
+  act(() => shot.onFramed());
+  expect(view.result.current.framingWelcome).toBe(false);
   pass(20_000);
   const scene = view.result.current;
   expect(scene.closeUp?.key).toContain("story-lemu");
@@ -181,6 +189,18 @@ it("holds the welcome until the player chooses to walk and releases the camera f
   expect(view.result.current.exchange).toBeUndefined();
   expect(view.result.current.closeUp).toBeUndefined();
   expect(start).not.toHaveBeenCalled();
+});
+
+it("keeps the welcome playable if the speaker does not load", async () => {
+  const step = TUTORIAL_STEPS.find((step) => step.id === "arrival-welcome");
+  const view = await stage(step, true);
+  pass(2500);
+  expect(view.result.current.framingWelcome).toBe(false);
+  expect(view.result.current.exchange?.name).toBe("Lemu");
+  view.unmount();
+  const management = await stage(step);
+  expect(management.result.current.framingWelcome).toBe(false);
+  expect(management.result.current.lines[0]?.speaker).toBe("Lemu");
 });
 
 it("releases the camera for the XP lesson when the student answers Lemu", async () => {
