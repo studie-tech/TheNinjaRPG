@@ -394,8 +394,8 @@ export const HomeScene = ({
   useHomeWalkKeys({
     sceneRef: sceneRef,
     isActive: isLiving && !isCovered,
-    onHold: (key, isDown, isRepeat) => {
-      life.current?.hold(key, isDown);
+    onHold: (key, isDown, isRepeat, button) => {
+      life.current?.hold(key, isDown, button);
       // A key held while the player looks around must not take the view back.
       if (!isDown || isRepeat) return;
       camera.setFollowed("player");

@@ -11,6 +11,9 @@ import { swapProperty } from "../../setup/browserGlobals";
 /** Tells the newest scene whether its mount is in view. */
 let show: (isIntersecting: boolean) => void = () => undefined;
 let init: { mock: { calls: unknown[] } };
+/** Draws the next picture. */
+let draw: (now: number) => void = () => undefined;
+const renderActor = vi.fn((_frame: { reducedMotion: boolean }) => true);
 const onError = vi.fn();
 const games: { dispose: () => void }[] = [];
 let restores: (() => void)[] = [];
@@ -29,7 +32,10 @@ beforeEach(() => {
       }
     },
     ResizeObserver: Observer,
-    requestAnimationFrame: (): number => 1,
+    requestAnimationFrame: (callback: typeof draw): number => {
+      draw = callback;
+      return 1;
+    },
     cancelAnimationFrame: (): void => undefined,
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     // jsdom's canvas listeners only accept jsdom's own signals.
@@ -59,7 +65,7 @@ beforeEach(() => {
     vi.spyOn(WebGLRenderer.prototype, method).mockImplementation(() => undefined);
   vi.spyOn(character, "createLayeredCharacter").mockResolvedValue({
     sprite: new Sprite(),
-    render: () => true,
+    render: renderActor,
   } as never);
   vi.spyOn(framing, "characterPreviewFraming").mockReturnValue({
     x: 0,
@@ -71,6 +77,7 @@ afterEach(() => {
   for (const game of games.splice(0)) game.dispose();
   destroyParkedRenderer();
   vi.restoreAllMocks();
+  localStorage.clear();
   for (const restore of restores) restore();
 });
 
@@ -98,6 +105,16 @@ const openFarm = async () => {
   show(true);
   return farm;
 };
+
+it.each([true, false])(
+  "moves its figure only with sprite animations on: %p",
+  async (isOn) => {
+    localStorage.setItem("showGameAnimations", String(isOn));
+    await showFigure();
+    draw(100);
+    expect(renderActor.mock.lastCall![0].reducedMotion).toBe(!isOn);
+  },
+);
 
 it("leaves the page's decoration running around it", async () => {
   await showFigure();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import type { TRPC_ERROR_CODE_KEY } from "@trpc/server/rpc";
@@ -25,6 +25,19 @@ import type {
   FarmPlotState,
   FarmShopEntryState,
 } from "@/validators/farming";
+
+type FarmWork = {
+  /** Actions whose result is not on the page yet. */
+  actions: Set<Promise<unknown>>;
+  profileRead: Promise<unknown> | null;
+};
+/** Kept beside the cache they change, as both outlive a farm that is closed and reopened. */
+const farmWork = new WeakMap<QueryClient, FarmWork>();
+const getFarmWork = (client: QueryClient) => {
+  const work = farmWork.get(client) ?? { actions: new Set(), profileRead: null };
+  farmWork.set(client, work);
+  return work;
+};
 
 /** Coordinate farm actions and keep controls pending until confirmed changes are reconciled. */
 export function useFarmController() {
@@ -57,9 +70,6 @@ export function useFarmController() {
   const pendingInventoryKeysRef = useRef<Set<string>>(new Set());
   const [announcement, setAnnouncement] = useState("");
   const [announcementSuccess, setAnnouncementSuccess] = useState(true);
-  /** Actions whose result is not on the page yet. */
-  const runningActions = useRef<Set<Promise<unknown>>>(new Set());
-  const profileRead = useRef<Promise<unknown> | null>(null);
   const clockNow = useNow(5_000);
   const [effectEvent, setEffectEvent] = useState<{
     id: number;
@@ -154,21 +164,25 @@ export function useFarmController() {
    * Run an action until its result is on the page. A profile read replaces what an action
    * adds to the profile meanwhile, so neither starts while the other is under way.
    */
-  const runAction = useCallback(async <T>(action: () => Promise<T>) => {
-    while (profileRead.current) await profileRead.current;
-    const running = action();
-    runningActions.current.add(running);
-    try {
-      return await running;
-    } finally {
-      runningActions.current.delete(running);
-    }
-  }, []);
+  const runAction = useCallback(
+    async <T>(action: () => Promise<T>) => {
+      const work = getFarmWork(queryClient);
+      while (work.profileRead) await work.profileRead;
+      const running = action();
+      work.actions.add(running);
+      try {
+        return await running;
+      } finally {
+        work.actions.delete(running);
+      }
+    },
+    [queryClient],
+  );
 
   const waitForActions = useCallback(async () => {
-    while (runningActions.current.size)
-      await Promise.allSettled(runningActions.current);
-  }, []);
+    const { actions } = getFarmWork(queryClient);
+    while (actions.size) await Promise.allSettled(actions);
+  }, [queryClient]);
 
   /**
    * Read what an action without an answer may have changed. The profile brings the XP, coins
@@ -181,19 +195,21 @@ export function useFarmController() {
       const [farm, isProfileRead] = await Promise.all([refetchFarm(), refreshUser()]);
       if (!isProfileRead && farm.isSuccess) await syncNotifications();
     };
-    profileRead.current ??= read().finally(() => {
-      profileRead.current = null;
+    const work = getFarmWork(queryClient);
+    work.profileRead ??= read().finally(() => {
+      work.profileRead = null;
     });
-    await profileRead.current;
-  }, [waitForActions, refetchFarm, refreshUser, syncNotifications]);
+    await work.profileRead;
+  }, [queryClient, waitForActions, refetchFarm, refreshUser, syncNotifications]);
 
   /** Correct the notices after a refusal, once the farm is marked for reading again. */
   const settleRefusal = useCallback(async () => {
     await waitForActions();
     // Changing the notices would cancel a running profile read, which corrects them itself.
-    if (profileRead.current) await profileRead.current;
+    const { profileRead } = getFarmWork(queryClient);
+    if (profileRead) await profileRead;
     else await syncNotifications();
-  }, [waitForActions, syncNotifications]);
+  }, [queryClient, waitForActions, syncNotifications]);
 
   /** Read again what an action that threw may have changed, and no more than that. */
   const settleError = useCallback(

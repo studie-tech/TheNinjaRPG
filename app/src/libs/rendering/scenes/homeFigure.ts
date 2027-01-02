@@ -47,8 +47,13 @@ export const createHomeFigureScene = async (options: {
     let isWalking = false;
     let direction: CharacterDirection = 2;
     game.setUpdate((frame) => {
-      game.setAnimating(!frame.reducedMotion);
-      return actor.render(frame, isWalking ? "walk" : "idle", direction);
+      const reducedMotion = frame.reducedMotion || !game.visualEffects.spriteAnimations;
+      game.setAnimating(!reducedMotion);
+      return actor.render(
+        { ...frame, reducedMotion },
+        isWalking ? "walk" : "idle",
+        direction,
+      );
     });
     game.setAnimating(true);
     return {

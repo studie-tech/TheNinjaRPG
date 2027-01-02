@@ -1608,6 +1608,33 @@ describe("undo and redo", () => {
     },
   );
 
+  it("gives the focus back where the browser takes it as soon as a save disables it", () => {
+    const { update } = setup(start);
+    act(() => button("Undo").focus());
+    // Chrome up to 151 does not wait for the page to be drawn.
+    const setAttribute = Element.prototype.setAttribute;
+    const early = vi
+      .spyOn(HTMLButtonElement.prototype, "setAttribute")
+      .mockImplementation(function (this: HTMLButtonElement, name, value) {
+        setAttribute.call(this, name, value);
+        if (name === "disabled" && document.activeElement === this) this.blur();
+      });
+    update({ isSaving: true });
+    expect(early).toHaveBeenCalledWith("disabled", "");
+    expect(document.activeElement).toBe(document.body);
+    update({ isSaving: false });
+    expect(document.activeElement).toBe(button("Undo"));
+  });
+
+  it("leaves the focus alone after a save when the player had left the bar", () => {
+    const { update } = setup(start);
+    act(() => button("Undo").focus());
+    act(() => button("Undo").blur());
+    update({ isSaving: true });
+    update({ isSaving: false });
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it.each(["its place", "its tools"])(
     "a piece that goes with the undone step leaves the focus from %s to its card",
     (place) => {
@@ -2651,16 +2678,41 @@ describe("room finishes and names", () => {
   it("stops names at twenty characters, as the server does", () => {
     setup();
     fireEvent.click(roomButton());
-    const { maxLength } = nameField();
+    const type = (value: string, caret = value.length) => {
+      const field = nameField();
+      fireEvent.change(field, { target: { value, selectionStart: caret } });
+      return [field.value, field.selectionStart];
+    };
     const payload = (length: number) => ({
       homeType: "NONE",
       revision: 0,
       placements: [],
       styles: [{ room: "main", floor: "original", name: "a".repeat(length) }],
     });
-    expect(maxLength).toBe(20);
+    expect(type("a".repeat(21))).toEqual(["a".repeat(20), 20]);
+    expect(type("🍳".repeat(21))).toEqual(["🍳".repeat(20), 40]);
+    // What is too much goes where it was typed.
+    expect(type(`aab${"c".repeat(18)}`, 3)).toEqual([`aa${"c".repeat(18)}`, 2]);
     expect(homeFurnitureSaveInputSchema.safeParse(payload(20)).success).toBe(true);
     expect(homeFurnitureSaveInputSchema.safeParse(payload(21)).success).toBe(false);
+  });
+
+  it("says so when a name has no room for an emoji of several characters", () => {
+    const { view } = setup();
+    fireEvent.click(roomButton());
+    fireEvent.change(nameField(), { target: { value: `${"a".repeat(15)}👨‍👩‍👧‍👦` } });
+    expect(nameField().value).toBe("a".repeat(15));
+    view.getByText("Up to 20 characters.");
+  });
+
+  it("does not cut a word while it is composed", () => {
+    setup();
+    fireEvent.click(roomButton());
+    const word = "か".repeat(21);
+    fireEvent.input(nameField(), { target: { value: word }, isComposing: true });
+    expect(nameField().value).toBe(word);
+    fireEvent.compositionEnd(nameField());
+    expect(nameField().value).toBe("か".repeat(20));
   });
 
   it("keeps the old name after Escape, and keys typed into the name out of the room", () => {

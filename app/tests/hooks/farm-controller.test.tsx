@@ -202,10 +202,16 @@ const harness = (
       {children}
     </TrpcTestProviders>
   );
-  const view = renderHook(useFarmController, { wrapper });
+  const open = () => renderHook(useFarmController, { wrapper });
+  const view = open();
   return {
     client,
     view,
+    /** The farm closed and opened again, on the same page. */
+    reopen: () => {
+      view.unmount();
+      return open();
+    },
     server,
     requests,
     release,
@@ -822,6 +828,33 @@ describe("after an action that failed", () => {
     expect(test.experience()).toBe(27);
     expect(test.pending()).toEqual([]);
     expect(test.profileReads()).toBe(1);
+  });
+
+  it("sends a sale only after the profile read of the farm that was closed", async () => {
+    const test = unreliableFarm();
+    const profileReady = createDeferred();
+    test.server.ready = profileReady.promise;
+    await test.harvest(plot);
+    await test.settle(() => test.harvests[0]!.reject(lost()));
+    const { result } = test.reopen();
+    await act(async () => void result.current.sell("crop", 1));
+    expect(test.profileReads()).toBe(1);
+    expect(test.harvests).toHaveLength(1);
+    await test.settle(() => {
+      for (const read of test.farmReads) read.resolve(farm);
+      profileReady.resolve();
+    });
+    expect(test.harvests).toHaveLength(2);
+    await test.settle(() =>
+      test.harvests[1]!.resolve({
+        success: true,
+        message: "Sold",
+        userPatch: {},
+        userDelta: { farmCurrency: 5 },
+        farmCurrencyDelta: 5,
+      }),
+    );
+    expect(test.profile()?.farmCurrency).toBe(305);
   });
 
   it.each(["bulk", "sale", "sale of everything"])(

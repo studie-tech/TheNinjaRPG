@@ -39,6 +39,20 @@ export const fitHomeRoomName = (name: string) => {
   }
   return fitting.trim();
 };
+/**
+ * A name still being typed, as long as the schema takes it. What does not fit goes before the
+ * caret, where it was typed, as whole characters. Null when everything fits.
+ */
+export const cutTypedRoomName = (name: string, caret: number) => {
+  const after = name.slice(caret);
+  const before: string[] = name.slice(0, caret).match(SEEN_CHARACTERS) ?? [];
+  const isTooLong = () =>
+    [...before.join(""), ...after].length > HOME_ROOM_NAME_MAX_LENGTH;
+  if (!isTooLong()) return null;
+  while (before.length && isTooLong()) before.pop();
+  const kept = before.join("");
+  return { name: kept + after, caret: kept.length };
+};
 const homeRoomNameSchema = z
   .string()
   .trim()

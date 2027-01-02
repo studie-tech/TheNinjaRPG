@@ -172,7 +172,8 @@ export const HomeLife = ({
   const heightOf = (id: string) =>
     getHomePetHeight(pets.find((pet) => pet.id === id)?.species);
   const pointOfPet = (id: string) => animals.current.get(id)?.point;
-  const keys = useRef(new Set<string>());
+  /** The directions held, each under the button that holds it: W and the up arrow are two. */
+  const keys = useRef(new Map<string, HomeWalkKey>());
   const [stroked, setStroked] = useState<{ id: string; count: number } | null>(null);
 
   const [saying, setSaying] = useState<{ id: string; text: string; at: number } | null>(
@@ -333,12 +334,12 @@ export const HomeLife = ({
         until: performance.now() + 900,
       });
     },
-    hold: (key, isDown) => {
+    hold: (key, isDown, button) => {
       if (!isDown) {
-        keys.current.delete(key);
+        keys.current.delete(button);
         return;
       }
-      keys.current.add(key);
+      keys.current.set(button, key);
       dropRun(walker.current);
     },
     release: () => keys.current.clear(),
@@ -479,8 +480,9 @@ export const HomeLife = ({
       const me = walker.current;
       const before = me.point;
       if (!isAsleep) {
-        const x = Number(keys.current.has("right")) - Number(keys.current.has("left"));
-        const y = Number(keys.current.has("down")) - Number(keys.current.has("up"));
+        const held = new Set(keys.current.values());
+        const x = Number(held.has("right")) - Number(held.has("left"));
+        const y = Number(held.has("down")) - Number(held.has("up"));
         if (x || y) {
           dropRun(me);
           const reach = (KEY_SPEED * scale * delta) / Math.hypot(x, y);
@@ -495,7 +497,9 @@ export const HomeLife = ({
           ])
             if (
               (next.x !== me.point.x || next.y !== me.point.y) &&
-              isHomeGroundFree(ground, next)
+              isHomeGroundFree(ground, next) &&
+              // A slow frame makes a step long enough to cross a thin piece.
+              isHomeLineFree(ground, me.point, next)
             ) {
               me.point = next;
               break;
@@ -821,7 +825,7 @@ export type HomeLifeControls = {
   callPet: (id: string) => void;
   /** Answer being picked: look up, or show that a meal was good. */
   greet: (id: string, isFed?: boolean) => void;
-  hold: (key: HomeWalkKey, isDown: boolean) => void;
+  hold: (key: HomeWalkKey, isDown: boolean, button: string) => void;
   release: () => void;
   point: () => HomePoint;
   /** The figure's place among what stands in the painting, as a z-index. */

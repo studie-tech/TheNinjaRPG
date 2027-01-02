@@ -73,6 +73,8 @@ const setPaused = vi.fn<(isPaused: boolean) => void>();
 const onNavigate = vi.fn();
 let restores: (() => void)[] = [];
 let resize: () => void = () => undefined;
+/** Milliseconds from one frame to the next. */
+let frameTime = 16;
 /** What the last press met or is about to meet; there is no layout to look it up in. */
 let underPointer: Element | null = null;
 /** Everything at the spot of a press on a pet, the topmost first. */
@@ -103,8 +105,9 @@ beforeEach(() => {
     },
     scrollIntoView: true,
     animationFrame: (callback) =>
-      Number(setTimeout(() => callback(performance.now()), 16)),
+      Number(setTimeout(() => callback(performance.now()), frameTime)),
   });
+  frameTime = 16;
   underPointer = null;
   stackUnderPointer = [];
   restores = [
@@ -214,6 +217,38 @@ describe("Walking at home", () => {
     expect(figure().x).toBeGreaterThan(atWall.x + 1);
     expect(figure().y).toBeCloseTo(atWall.y, 0);
   });
+
+  it("walks on while one of the two keys of a direction is still held", () => {
+    const { scene } = renderHome();
+    fireEvent.keyDown(scene, { code: "KeyS" });
+    fireEvent.keyDown(scene, { key: "ArrowDown" });
+    pass(100);
+    const { y } = figure();
+    fireEvent.keyUp(scene, { key: "ArrowDown" });
+    pass(200);
+    expect(figure().y).toBeGreaterThan(y + 2);
+    fireEvent.keyUp(scene, { code: "KeyS" });
+    pass(50);
+    const stopped = figure();
+    pass(300);
+    expect(figure()).toEqual(stopped);
+  });
+
+  it.each([16, 50])(
+    "stops before a thin piece with %i ms from frame to frame",
+    (time) => {
+      frameTime = time;
+      // Where the steps end before the piece depends on how far away it stands.
+      for (let front = 56; front < 58; front += 0.2) {
+        const { scene } = renderHome(withTable({ x: 50, y: front }, 24, 8));
+        fireEvent.keyDown(scene, { code: "KeyS" });
+        pass(800);
+        expect(figure().y).toBeGreaterThan(front - 2);
+        expect(figure().y).toBeLessThan(front);
+        cleanup();
+      }
+    },
+  );
 
   it("stops when the browser window loses the focus with a key held", () => {
     const { scene } = renderHome();
@@ -1613,30 +1648,6 @@ describe("Six pets at home", () => {
   const call = (name: string) => {
     openMenu(petButton(name), 20, 20);
     choose("Call over");
-  };
-
-  /** The town house with a low table whose front edge has its middle at a point. */
-  const withTable = (front: { x: number; y: number }, width = 8, depth = 10) => {
-    const flat = { x: 0, y: 60 - depth, width: 100, height: depth };
-    const table: HomeFurniture = {
-      ...rugDefinition,
-      id: "owned-table",
-      width,
-      isFloor: false,
-      groundAnchor: 60,
-      geometry: { aspectRatio: 4 / 3, visibleBounds: flat, footprint: flat },
-      views: {},
-    };
-    const placeAt = (x: number, y: number) =>
-      ({ id: table.id, x, y, room: "main", rotation: 0 }) as const;
-    const groundAt = (x: number, y: number) =>
-      getHomePieceBounds(table, placeAt(x, y), "TOWN_HOUSE")!.ground;
-    const [zero, hundred] = [groundAt(0, 0), groundAt(100, 100)];
-    const place = placeAt(
-      (100 * (front.x - zero.x - zero.width / 2)) / (hundred.x - zero.x),
-      (100 * (front.y - zero.y - zero.height)) / (hundred.y - zero.y),
-    );
-    return { furniture: [...starterFurniture, table], layout: [bed, place] };
   };
 
   it.each(HomeTypes)(
@@ -3593,6 +3604,30 @@ const renderHome = (
   scene.getBoundingClientRect = () => new DOMRect(0, 0, 900, 675);
   pass(32);
   return { view, scene, props };
+};
+
+/** The town house with a low table whose front edge has its middle at a point. */
+const withTable = (front: { x: number; y: number }, width = 8, depth = 10) => {
+  const flat = { x: 0, y: 60 - depth, width: 100, height: depth };
+  const table: HomeFurniture = {
+    ...rugDefinition,
+    id: "owned-table",
+    width,
+    isFloor: false,
+    groundAnchor: 60,
+    geometry: { aspectRatio: 4 / 3, visibleBounds: flat, footprint: flat },
+    views: {},
+  };
+  const placeAt = (x: number, y: number) =>
+    ({ id: table.id, x, y, room: "main", rotation: 0 }) as const;
+  const groundAt = (x: number, y: number) =>
+    getHomePieceBounds(table, placeAt(x, y), "TOWN_HOUSE")!.ground;
+  const [zero, hundred] = [groundAt(0, 0), groundAt(100, 100)];
+  const place = placeAt(
+    (100 * (front.x - zero.x - zero.width / 2)) / (hundred.x - zero.x),
+    (100 * (front.y - zero.y - zero.height)) / (hundred.y - zero.y),
+  );
+  return { furniture: [...starterFurniture, table], layout: [bed, place] };
 };
 
 /** The open pet card's place in the window; there is no layout here. */

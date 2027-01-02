@@ -38,7 +38,7 @@ import { cn } from "@/libs/shadui";
 import { isInField, openOverlays } from "@/utils/dom";
 import { bunnyImageUrl, transformImageUrl } from "@/utils/image";
 import { capitalizeFirstLetter } from "@/utils/string";
-import type { HomeRoomStyle } from "@/validators/home";
+import { cutTypedRoomName, type HomeRoomStyle } from "@/validators/home";
 
 /** The editor's top row: which room, how full it is, and what to do with the changes. */
 export const EditorBar = ({
@@ -84,11 +84,11 @@ export const EditorBar = ({
   const [isLeaving, setIsLeaving] = useState(false);
   /** The room being named, with the name it had; another can open before the field closes. */
   const [named, setNamed] = useState<Pick<HomeRoom, "id" | "name"> | null>(null);
-  const [nameLength, setNameLength] = useState(0);
+  /** The name field has no room left, or has just refused what did not fit. */
+  const [isNameFull, setIsNameFull] = useState(false);
   /** The control that takes the focus back when what replaced it goes. */
   const [returnTo, setReturnTo] = useState<"room" | "cancel" | null>(null);
   const waitingFor = isSaving ? "Saving…" : isMovingPiece ? "Moving…" : undefined;
-  const isNameFull = !!named && nameLength >= HOME_ROOM_NAME_MAX_LENGTH;
   const keep = () => {
     setReturnTo("cancel");
     setIsLeaving(false);
@@ -96,16 +96,16 @@ export const EditorBar = ({
   const nameRef = useRef<HTMLInputElement>(null);
   const questionRef = useRef<HTMLDivElement>(null);
   const secondPressGuard = useSecondPressGuard(isLeaving);
+  /** The bar's control that had the focus last, unless the player left it. */
+  const heldFocus = useRef<HTMLButtonElement | null>(null);
   const lostFocus = useRef<HTMLButtonElement | null>(null);
-  // Browsers take the focus from a control that a save disables; its answer gives it back.
+  // Browsers take the focus from a control that a save disables, some before this runs; the
+  // answer gives it back.
   useLayoutEffect(() => {
     const { activeElement } = document;
-    if (
-      activeElement instanceof HTMLButtonElement &&
-      activeElement.disabled &&
-      barRef.current?.contains(activeElement)
-    )
-      lostFocus.current = activeElement;
+    const held = heldFocus.current;
+    if (held?.disabled && [held, document.body].includes(activeElement as HTMLElement))
+      lostFocus.current = held;
     else if (activeElement !== document.body) lostFocus.current = null;
     const lost = lostFocus.current;
     if (!lost || isSaving) return;
@@ -114,6 +114,18 @@ export const EditorBar = ({
     const next = lost.disabled ? lost.previousElementSibling : lost;
     if (next instanceof HTMLElement) next.focus({ preventScroll: true });
   });
+  /** `maxLength` would count an emoji as two or more characters, unlike the server. */
+  const limitName = (field: HTMLInputElement) => {
+    const cut = cutTypedRoomName(
+      field.value,
+      field.selectionStart ?? field.value.length,
+    );
+    if (cut) {
+      field.value = cut.name;
+      field.setSelectionRange(cut.caret, cut.caret);
+    }
+    setIsNameFull(!!cut || [...field.value].length >= HOME_ROOM_NAME_MAX_LENGTH);
+  };
   const endNaming = (field: HTMLInputElement) => {
     setReturnTo("room");
     field.blur();
@@ -139,15 +151,23 @@ export const EditorBar = ({
     return true;
   });
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: It only notes which control has the focus.
     <div
       ref={barRef}
+      onFocus={({ target }) => {
+        heldFocus.current = target instanceof HTMLButtonElement ? target : null;
+      }}
+      onBlur={({ target }) => {
+        if (!(target instanceof HTMLButtonElement && target.disabled))
+          heldFocus.current = null;
+      }}
       // Above the drawer's zoom buttons, which reach up to the bar in a low window.
       className="pointer-events-none absolute inset-x-[8px] top-[8px] z-[11] flex items-start justify-between gap-[5px]"
     >
       <p
         role="status"
         className={
-          isNameFull
+          named && isNameFull
             ? cn(
                 PLATE,
                 "text-scaled-12/16 absolute top-[calc(100%+6px)] left-0 rounded-[10px] px-[10px] py-[5px]",
@@ -155,7 +175,7 @@ export const EditorBar = ({
             : "sr-only"
         }
       >
-        {isNameFull
+        {named && isNameFull
           ? `Up to ${HOME_ROOM_NAME_MAX_LENGTH} characters.`
           : `${room?.name}, ${count} of ${limit} pieces`}
       </p>
@@ -180,14 +200,18 @@ export const EditorBar = ({
             autoFocus
             aria-label="Room name"
             defaultValue={named.name}
-            maxLength={HOME_ROOM_NAME_MAX_LENGTH}
             // Safari zooms the page into a field whose text is smaller than 16 pixels.
             className={cn(
               ROOM_WIDTH,
               "text-scaled-16/20 @min-[560px]:text-scaled-14/18 mx-[4px] h-[34px] min-w-0 rounded-[8px] border border-amber-200/50 bg-stone-950 px-[8px] text-center font-bold text-amber-50 outline-none focus:border-amber-300 @max-[560px]:w-[150px] @min-[560px]:mx-0 pointer-coarse:h-[44px] pointer-coarse:text-[length:max(16px,calc(16px*var(--font-scale,1)))]",
             )}
             onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => setNameLength(event.currentTarget.value.length)}
+            onChange={(event) => {
+              // A word being composed is measured once it is there.
+              if (!(event.nativeEvent as InputEvent).isComposing)
+                limitName(event.currentTarget);
+            }}
+            onCompositionEnd={(event) => limitName(event.currentTarget)}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               // The room button has the focus next, and this press must not reach it.
@@ -216,7 +240,7 @@ export const EditorBar = ({
             onClick={() => {
               if (!room) return;
               setReturnTo(null);
-              setNameLength(room.name.length);
+              setIsNameFull([...room.name].length >= HOME_ROOM_NAME_MAX_LENGTH);
               setNamed(room);
             }}
           >

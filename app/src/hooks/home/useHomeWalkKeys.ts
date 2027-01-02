@@ -16,8 +16,16 @@ export const useHomeWalkKeys = ({
 }: {
   sceneRef: RefObject<HTMLElement | null>;
   isActive: boolean;
-  /** `isRepeat`: the keyboard repeats a key that is held already. */
-  onHold: (key: HomeWalkKey, isDown: boolean, isRepeat: boolean) => void;
+  /**
+   * `button` tells the two keys of a direction apart. `isRepeat`: the keyboard repeats a key
+   * that is held already.
+   */
+  onHold: (
+    key: HomeWalkKey,
+    isDown: boolean,
+    isRepeat: boolean,
+    button: string,
+  ) => void;
   onRelease: () => void;
   onUse: () => void;
 }) => {
@@ -35,8 +43,9 @@ export const useHomeWalkKeys = ({
         (isInScene || !isDown
           ? ARROW_KEYS[event.key as keyof typeof ARROW_KEYS]
           : undefined);
+      const button = event.code || event.key;
       if (!isDown) {
-        if (direction) onHold(direction, false, false);
+        if (direction) onHold(direction, false, false, button);
         return;
       }
       if (
@@ -51,7 +60,7 @@ export const useHomeWalkKeys = ({
       if (direction) {
         event.preventDefault();
         event.stopPropagation();
-        onHold(direction, true, event.repeat);
+        onHold(direction, true, event.repeat, button);
       } else if (event.code === "KeyE" && !event.repeat) {
         event.preventDefault();
         onUse();
