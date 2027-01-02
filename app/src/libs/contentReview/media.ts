@@ -228,7 +228,7 @@ export const deleteStoredFiles = async (keys: string[]) => {
 const skipped =
   <T>(what: string, fallback: T) =>
   (error: unknown) => {
-    console.error(`${what} failed; leaving it out of the candidates`, error);
+    console.error("Skipping failed media candidate", what, error);
     return fallback;
   };
 
