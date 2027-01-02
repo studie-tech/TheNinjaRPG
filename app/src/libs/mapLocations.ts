@@ -45,6 +45,9 @@ export const getMapContentRefresh = (
   );
   return {
     publicLocations: !event.kind || event.kind === "quest",
+    // A publish can add the first deposit to a sector with no active quest.
+    fieldSites:
+      !event.kind || (event.kind === "quest" && event.affectsGathering !== false),
     mapAssets: !event.kind || event.kind === "mapAsset",
     dungeons: !event.kind || event.kind === "dungeon",
     profile: (!event.kind || event.kind === "quest") && runsQuest,

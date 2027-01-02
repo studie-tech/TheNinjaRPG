@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { api } from "@/app/_trpc/client";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { getFarmingLevel } from "@/libs/farming";
 import { getGatheringRank } from "@/libs/gathering";
 import { calcMedninRank } from "@/libs/hospital";
@@ -12,6 +13,7 @@ import {
 } from "@/libs/quest/availability";
 import { getSageMasteryDisplayRank } from "@/libs/sageMode";
 import type { UserWithRelations } from "@/routers/profile";
+import { getUtcDayKey, nextUtcDayAt } from "@/utils/time";
 import { shareUserCache } from "@/utils/userCacheSharing";
 
 /** Track quest requirements at their level and rank thresholds so XP within a tier leaves fields alone. */
@@ -56,23 +58,29 @@ export const selectFieldSiteEligibility = (user: NonNullable<UserWithRelations>)
 /** Recheck gathering eligibility on confirmed profile changes, including recovery reads. */
 export const useFieldSiteEligibility = (
   user: ReturnType<typeof selectFieldSiteEligibility>,
+  timeDiff = 0,
 ) => {
   const utils = api.useUtils();
-  const previous = useRef(user);
+  // Quest start and end dates can change eligibility without a profile or editor event.
+  const now = new Date(Date.now() - timeDiff);
+  const day = getUtcDayKey(now);
+  useRefreshAt([nextUtcDayAt(now)], () => undefined, timeDiff, !!user);
+  const previous = useRef({ user, day });
   useEffect(() => {
-    const before = previous.current;
-    previous.current = user;
+    const { user: before, day: previousDay } = previous.current;
+    previous.current = { user, day };
     // Eligibility can change unobserved while the player works another job.
     if (
       before &&
       (!user ||
+        day !== previousDay ||
         shareUserCache(before.thresholds, user.thresholds) !== before.thresholds ||
         // Abandonment and reward settlement already refresh released sites.
         user.contracts.some((id) => !before.contracts.includes(id)) ||
         prerequisitesChanged(before.completedQuests, user.completedQuests))
     )
       void resetFieldSites(utils);
-  }, [user, utils]);
+  }, [user, day, utils]);
 };
 
 // Gathering mutations reset sites on payout and when reopening a prerequisite.

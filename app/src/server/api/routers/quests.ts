@@ -1216,7 +1216,12 @@ export const questsRouter = createTRPCRouter({
           eventAssignment,
         );
       }
-      await notifyMapLocationsChanged({ kind: "quest", questId: entry.id });
+      await notifyMapLocationsChanged({
+        kind: "quest",
+        questId: entry.id,
+        affectsGathering:
+          entry.questType === "gathering" || data.questType === "gathering",
+      });
       await outdateProposalsFor(
         ctx.drizzle,
         "QUEST",
@@ -1314,7 +1319,11 @@ export const questsRouter = createTRPCRouter({
       questData.content.objectives = preparedBindings.objectives;
       await insertQuestForClone(ctx.drizzle, questData);
       await invalidateAchievementCatalogue();
-      await notifyMapLocationsChanged({ kind: "quest", questId: questData.id });
+      await notifyMapLocationsChanged({
+        kind: "quest",
+        questId: questData.id,
+        affectsGathering: questData.questType === "gathering",
+      });
 
       return { success: true, message: questData.id };
     }),
@@ -1360,7 +1369,11 @@ export const questsRouter = createTRPCRouter({
           [entry.id],
           deletedReason("QUEST", entry.name, user.username),
         );
-        await notifyMapLocationsChanged({ kind: "quest", questId: entry.id });
+        await notifyMapLocationsChanged({
+          kind: "quest",
+          questId: entry.id,
+          affectsGathering: entry.questType === "gathering",
+        });
         return { success: true, message: `Quest deleted` };
       } else {
         return { success: false, message: `Not allowed to delete quest` };

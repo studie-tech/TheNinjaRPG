@@ -83,6 +83,7 @@ describe("map-content broadcasts", () => {
       getMapContentRefresh({ revision: 1, kind: "quest", questId: "running" }, running),
     ).toEqual({
       publicLocations: true,
+      fieldSites: true,
       mapAssets: false,
       dungeons: false,
       profile: true,
@@ -96,12 +97,14 @@ describe("map-content broadcasts", () => {
   it("refreshes only the dungeon entrances or the asset library for their edits", () => {
     expect(getMapContentRefresh({ revision: 1, kind: "dungeon" }, running)).toEqual({
       publicLocations: false,
+      fieldSites: false,
       mapAssets: false,
       dungeons: true,
       profile: false,
     });
     expect(getMapContentRefresh({ revision: 1, kind: "mapAsset" }, running)).toEqual({
       publicLocations: false,
+      fieldSites: false,
       mapAssets: true,
       dungeons: false,
       profile: false,
@@ -111,6 +114,7 @@ describe("map-content broadcasts", () => {
   it("refreshes everything for an event that names no kind", () => {
     expect(getMapContentRefresh({ revision: 1 }, running)).toEqual({
       publicLocations: true,
+      fieldSites: true,
       mapAssets: true,
       dungeons: true,
       profile: true,

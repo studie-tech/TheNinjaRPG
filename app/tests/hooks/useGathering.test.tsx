@@ -10,12 +10,15 @@ import {
   MEDNIN_REQUIRED_EXP,
   SAGE_MASTERY_REQUIRED_EXP,
 } from "@/drizzle/constants";
+import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { type FieldSite, useFieldSites, useGathering } from "@/hooks/useGathering";
 import { AutomaticLevelUp } from "@/layout/AutomaticLevelUp";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
+import { getMapContentRefresh } from "@/libs/mapLocations";
 import { calcLevelRequirements } from "@/libs/profile";
 import * as toast from "@/libs/toast";
 import { deferred } from "../setup/deferred";
+import { readSource, runInScope, sliceCall } from "../setup/sourceSlice";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -50,6 +53,100 @@ afterEach(() => {
   cleanup();
   cache.clear();
   vi.restoreAllMocks();
+});
+
+it("discovers deposits published on an empty map and defers hidden reads until return", async () => {
+  Object.assign(vi.spyOn(appClient, "api" as never), {
+    gathering: testApi.gathering,
+    useUtils: testApi.useUtils,
+  });
+  cache = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  cache.setQueryData(sitesKey(302), [site]);
+  const read = vi.fn(() => [] as FieldSite[]);
+  const client = fakeTrpcClient(read);
+  const field = renderHook(
+    (enabled) => ({
+      ...useFieldSites(site.sector, enabled),
+      utils: testApi.useUtils(),
+    }),
+    {
+      initialProps: true,
+      wrapper: ({ children }) => (
+        <TrpcTestProviders client={client} queryClient={cache}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    },
+  );
+  await waitFor(() => expect(field.result.current.fieldSites).toEqual([]));
+  // Exercise the map's event handler without mounting the WebGL scene.
+  const bind = vi.fn();
+  runInScope(
+    sliceCall(
+      readSource("layout/Sector.tsx"),
+      /useEffect\(\(\) => \{\s*if \(!pusher\) return;\s*const channel = pusher.subscribe\("map-content"/,
+    ),
+    {
+      useEffect: (run: () => void) => run(),
+      pusher: { subscribe: () => ({ bind }) },
+      userRef: { current: { userQuests: [] } },
+      utils: field.result.current.utils,
+      contentHandlers: { current: { updatePublicLocations: vi.fn() } },
+      getMapContentRefresh,
+      resetFieldSites,
+    },
+  );
+  const update = bind.mock.calls.find(([name]) => name === "updated")![1];
+  const edit = { kind: "quest", questId: site.questId, revision: Date.now() };
+  read.mockReturnValue([site]);
+  act(() => update({ ...edit, affectsGathering: false }));
+  expect(read).toHaveBeenCalledTimes(1);
+  act(() => update(edit));
+  await waitFor(() => expect(field.result.current.fieldSites).toEqual([site]));
+  expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
+  field.rerender(false);
+  read.mockReturnValue([]);
+  act(() => update({ ...edit, affectsGathering: true }));
+  expect(read).toHaveBeenCalledTimes(2);
+  field.rerender(true);
+  await waitFor(() => expect(field.result.current.fieldSites).toEqual([]));
+  expect(read).toHaveBeenCalledTimes(3);
+});
+
+it("expires cached deposits at server midnight without a profile change", () => {
+  vi.useFakeTimers();
+  const timeDiff = 60_000;
+  let now = Date.UTC(2026, 9, 20, 23, 59, 58) + timeDiff;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const data = {
+    userId: "miner",
+    occupation: "GATHERING",
+    completedQuests: [],
+    status: "BATTLE",
+  };
+  mockUserContextValue({ data, userId: data.userId, isSignedIn: true, timeDiff });
+  Object.assign(vi.spyOn(appClient, "api" as never), { useUtils: testApi.useUtils });
+  cache = new QueryClient();
+  cache.setQueryData(sitesKey(301), []);
+  cache.setQueryData(sitesKey(302), [site]);
+  const read = vi.fn();
+  try {
+    render(
+      <TrpcTestProviders client={fakeTrpcClient(read)} queryClient={cache}>
+        <AutomaticLevelUp />
+      </TrpcTestProviders>,
+    );
+    expect(cache.getQueryData(sitesKey(301))).toEqual([]);
+    now += 3000;
+    act(() => vi.advanceTimersByTime(3000));
+    expect(cache.getQueryData(sitesKey(301))).toBeUndefined();
+    expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 const harvest = async (

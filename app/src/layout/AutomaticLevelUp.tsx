@@ -14,14 +14,14 @@ import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
 
 /** Observe confirmed XP from any source, including a rank unlock or a resumed session. */
 export function AutomaticLevelUp() {
-  const { data, userId, isSignedIn } = useUserDataSelector((user) => ({
+  const { data, userId, isSignedIn, timeDiff } = useUserDataSelector((user) => ({
     userId: user.userId,
     level: user.level,
     fieldEligibility: selectFieldSiteEligibility(user),
     eligible: user.status !== "BATTLE" && !levelUpBlock(user),
   }));
   const current = isSignedIn && data && data.userId === userId ? data : undefined;
-  useFieldSiteEligibility(current?.fieldEligibility);
+  useFieldSiteEligibility(current?.fieldEligibility, timeDiff);
   if (!current?.eligible) return null;
   return (
     <ApplyLevels key={`${current.userId}-${current.level}`} userId={current.userId} />

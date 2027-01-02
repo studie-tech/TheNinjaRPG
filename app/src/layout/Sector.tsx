@@ -44,6 +44,7 @@ import { useNavigationRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
+import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useFieldWalk } from "@/hooks/useFieldWalk";
 import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
 import { useFieldSites } from "@/hooks/useGathering";
@@ -749,6 +750,7 @@ const Sector = (props: SectorProps) => {
       const refresh = getMapContentRefresh(event, userRef.current?.userQuests);
       if (refresh.publicLocations)
         contentHandlers.current.updatePublicLocations(event.revision);
+      if (refresh.fieldSites) void resetFieldSites(utils);
       if (refresh.mapAssets) void utils.mapAsset.getAll.invalidate();
       if (refresh.dungeons) contentHandlers.current.refreshDungeonEntrances();
       if (refresh.profile) void utils.profile.getUser.invalidate();
