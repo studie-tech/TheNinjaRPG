@@ -21,7 +21,10 @@ import {
   userQuestAttempt,
   userQueue,
 } from "@/drizzle/schema";
-import { refreshQuestProgress } from "@/hooks/useQuestRewardCacheUpdate";
+import {
+  refreshQuestProgress,
+  refreshQuestView,
+} from "@/hooks/useQuestRewardCacheUpdate";
 import { updateUserDataForDailyCounters } from "@/queries/profile";
 import { overworldAiRouter } from "@/server/api/routers/overworldAi";
 import { fetchUpdatedUser, profileRouter } from "@/server/api/routers/profile";
@@ -128,10 +131,14 @@ describeWithDatabase("overworld interaction profile updates", () => {
       showOverworldInteractionToast: vi.fn(),
       setNpcDialog: vi.fn(),
       refreshQuestProgress,
+      refreshQuestView,
       utils: {
         travel: { getSectorData: { invalidate: vi.fn() } },
         profile: { getDashboard: { cancel: vi.fn(), invalidate: vi.fn() } },
-        quests: { getQuestHistory: { cancel: vi.fn(), invalidate: vi.fn() } },
+        quests: {
+          getQuestHistory: { cancel: vi.fn(), invalidate: vi.fn() },
+          getPendingRewardChoices: { cancel: vi.fn(), invalidate: vi.fn() },
+        },
       },
       openRewardChoice: vi.fn(),
       prepareInventoryUpdate: vi.fn(),

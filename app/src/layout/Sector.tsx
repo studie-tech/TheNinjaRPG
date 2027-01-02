@@ -55,7 +55,10 @@ import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMovementSound } from "@/hooks/useMovementSound";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
-import { refreshQuestProgress } from "@/hooks/useQuestRewardCacheUpdate";
+import {
+  refreshQuestProgress,
+  refreshQuestView,
+} from "@/hooks/useQuestRewardCacheUpdate";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useSectorOccupationCrossing } from "@/hooks/useSectorOccupationCrossing";
@@ -2457,6 +2460,7 @@ const Sector = (props: SectorProps) => {
           updateUser(undefined, { revision: snapshot.revision }),
           updateInventory(undefined, snapshot.inventory),
           refreshQuestProgress(utils),
+          refreshQuestView(utils.quests.getPendingRewardChoices),
           utils.travel.getSectorData.invalidate({ sector: snapshot.sector }),
         ]);
       },

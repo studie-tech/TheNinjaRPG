@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import { Provider } from "jotai";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { CompanionPostTask, PetTaskDispatch, PetTasks } from "@/layout/PetTasks";
-import * as RewardChoice from "@/layout/RewardChoice";
 import * as toast from "@/libs/toast";
 import { questsRouter } from "@/server/api/routers/quests";
 import { updateUserCache } from "@/utils/userCache";
@@ -83,7 +83,6 @@ beforeEach(() => {
     () =>
       ({ data: owner, timeDiff: 0, prepareUserUpdate: () => 1, updateUser }) as never,
   );
-  vi.spyOn(RewardChoice, "useOpenRewardChoice").mockImplementation(() => vi.fn());
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
   vi.spyOn(toast, "showRewardToast").mockImplementation(() => undefined);
 });
@@ -170,6 +169,7 @@ const mount = (dispatch: boolean | string = false, hasPayout = true) => {
         <PetTasks petId="pet" />
       )}
     </TrpcTestProviders>,
+    { wrapper: Provider },
   );
 };
 
@@ -364,6 +364,38 @@ it("uses the displayed exact attempt when collecting ready results", async () =>
   for (const key of [history, listing])
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 });
+
+it.each(["confirmed", "interrupted"])(
+  "restarts the pending reward choice read once after collection is %s",
+  async (result) => {
+    task = { ...task, task: { ...receipt, finishesAt: Date.now() - 1 } };
+    if (result === "interrupted") collect.mockRejectedValue(new Error("Lost response"));
+    else collect.mockReturnValue({ success: true, rewardChoicePending: true });
+    const view = mount();
+    const button = await view.findByRole("button", { name: "Collect results" });
+    const queryKey = getQueryKey(
+      testApi.quests.getPendingRewardChoices,
+      undefined,
+      "query",
+    );
+    const offer = { choiceId: "offer" };
+    const read = vi.fn(async () => [offer]);
+    const pending = deferred<(typeof offer)[]>();
+    read.mockImplementationOnce(() => pending.promise);
+    const stop = new QueryObserver(queryClient, { queryKey, queryFn: read }).subscribe(
+      () => {},
+    );
+    try {
+      expect(read).toHaveBeenCalledTimes(1);
+      fireEvent.click(button);
+      await waitFor(() => expect(queryClient.getQueryData(queryKey)).toEqual([offer]));
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      pending.resolve([]);
+      stop();
+    }
+  },
+);
 
 it("offers recovery for invalid content and confirms returning without rewards", async () => {
   task = {

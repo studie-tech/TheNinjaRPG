@@ -462,7 +462,7 @@ const usePetTaskFeedback = () => {
           showRewardToast(data.notifications ?? [], data.rewards, data.message);
         else showMutationToast(data, { hideSuccess: true });
         if (data.rewardChoicePending) void openRewardChoice();
-        await Promise.all([refresh(), updateUser(data, { revision })]);
+        await Promise.all([refresh(data), updateUser(data, { revision })]);
       },
       onError: async (error: { message: string }) => {
         setMessage(error.message);

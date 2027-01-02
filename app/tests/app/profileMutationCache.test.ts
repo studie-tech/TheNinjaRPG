@@ -5,7 +5,10 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getUnchargedAvatarUserUpdate } from "@/deltas/avatar";
 import { getInventoryQuantities } from "@/deltas/item";
 import type { UserPatch, UserUpdateOptions } from "@/deltas/profile";
-import { refreshQuestProgress } from "@/hooks/useQuestRewardCacheUpdate";
+import {
+  refreshQuestProgress,
+  refreshQuestView,
+} from "@/hooks/useQuestRewardCacheUpdate";
 import { activeDungeonNotification } from "@/libs/dungeon";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import type { UserWithRelations } from "@/server/api/routers/profile";
@@ -15,6 +18,7 @@ import {
   updateQueryCache,
 } from "@/utils/queryCache";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import { deferred } from "../setup/deferred";
 
 const key = [["profile", "getUser"], { type: "query" }];
 const flows = [
@@ -119,6 +123,7 @@ const flows = [
 /** Execute profile mutation callbacks against a warmed cache and captured revision. */
 const NPC_SECTOR = 724;
 const inventoryKey = ["inventory"];
+const choicesKey = ["choices"];
 const tickets = [{ id: "stack", itemId: "ticket", quantity: 3 }];
 
 const setup = (file: string, procedure: string) => {
@@ -168,7 +173,14 @@ const setup = (file: string, procedure: string) => {
     item: { getUserItems: leaf },
     jutsu: { getUserJutsus: leaf },
     skillTree: { getUserSkills: leaf },
-    quests: { allianceBuilding: leaf, getQuestHistory: leaf },
+    quests: {
+      allianceBuilding: leaf,
+      getQuestHistory: leaf,
+      getPendingRewardChoices: {
+        cancel: () => client.cancelQueries({ queryKey: choicesKey }),
+        invalidate: () => client.invalidateQueries({ queryKey: choicesKey }),
+      },
+    },
     occupation: { getCraftingQueue: leaf },
     raids: { getRaidDetails: leaf, getUserRaidQueue: leaf },
     shrine: { getShrineBattles: leaf },
@@ -265,6 +277,7 @@ const setup = (file: string, procedure: string) => {
     "updateInventory",
     "getInventoryQuantities",
     "refreshQuestProgress",
+    "refreshQuestView",
     "skillCache",
     "showOverworldInteractionToast",
     "handleError",
@@ -318,6 +331,7 @@ const setup = (file: string, procedure: string) => {
     updateInventory,
     getInventoryQuantities,
     refreshQuestProgress,
+    refreshQuestView,
     { prepareReset: vi.fn(), updateReset: vi.fn(), recoverReset: invalidate },
     vi.fn(),
     vi.fn(),
@@ -688,10 +702,19 @@ describe("overworld NPC interaction end", () => {
     }
   });
 
-  it("reports an unconfirmed NPC grant and reconciles the opening snapshots", async () => {
+  it("recovers inventory and pending reward choices after a lost NPC interaction", async () => {
     const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
+    const offer = { choiceId: "offer" };
+    const pending = deferred<(typeof offer)[]>();
+    const readChoices = vi.fn(async () => [offer]);
+    readChoices.mockImplementationOnce(() => pending.promise);
+    const stop = new QueryObserver(test.client, {
+      queryKey: choicesKey,
+      queryFn: readChoices,
+    }).subscribe(() => {});
     try {
       test.client.setQueryData(inventoryKey, tickets);
+      expect(readChoices).toHaveBeenCalledTimes(1);
       const reportError = vi.fn();
       test.client.setDefaultOptions({ mutations: { onError: reportError } });
       const grant = test.client.getMutationCache().build(test.client, {
@@ -702,6 +725,9 @@ describe("overworld NPC interaction end", () => {
       });
       await expect(grant.execute({})).rejects.toThrow("lost response");
       expect(reportError).toHaveBeenCalledTimes(1);
+      pending.resolve([]);
+      expect(readChoices).toHaveBeenCalledTimes(2);
+      expect(test.client.getQueryData(choicesKey)).toEqual([offer]);
       await test.updateInventory.mock.results[0]?.value;
       await test.updateUser.mock.results[0]?.value;
       expect(test.client.getQueryState(inventoryKey)?.isInvalidated).toBe(true);
@@ -710,6 +736,7 @@ describe("overworld NPC interaction end", () => {
       expect(test.invalidate).toHaveBeenCalledTimes(3);
       expect(test.invalidate).toHaveBeenCalledWith({ sector: NPC_SECTOR });
     } finally {
+      stop();
       test.close();
     }
   });
