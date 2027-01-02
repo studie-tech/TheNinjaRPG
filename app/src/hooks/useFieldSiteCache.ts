@@ -13,6 +13,7 @@ import {
 } from "@/libs/quest/availability";
 import { getSageMasteryDisplayRank } from "@/libs/sageMode";
 import type { UserWithRelations } from "@/routers/profile";
+import { SUBSCRIPTION_RECOVERY_FRESH_MS } from "@/utils/queryCache";
 import { getUtcDayKey, nextUtcDayAt } from "@/utils/time";
 import { shareUserCache } from "@/utils/userCacheSharing";
 
@@ -102,14 +103,15 @@ const prerequisitesChanged = (before: History, after: History) => {
 
 /**
  * Contracts and harvests can remove deposits or open previously empty sectors.
- * The first subscription can share the map's opening read. Reconnects must discard
- * even recent or unfinished reads since field sites have no fallback poll.
+ * A prompt first subscription shares the map's opening read. A long handshake or
+ * reconnect discards even unfinished reads since field sites have no fallback poll.
  */
 export const resetFieldSites = (
   utils: ReturnType<typeof api.useUtils>,
   initialSubscriptionAt?: number,
 ) =>
-  initialSubscriptionAt === undefined
+  initialSubscriptionAt === undefined ||
+  Date.now() - initialSubscriptionAt >= SUBSCRIPTION_RECOVERY_FRESH_MS
     ? utils.gathering.sources.reset()
     : utils.gathering.sources.invalidate(undefined, {
         predicate: ({ state }) => state.dataUpdatedAt < initialSubscriptionAt,

@@ -108,13 +108,22 @@ const observeFieldMap = async () => {
     ([name]) => name === "pusher:subscription_succeeded",
   )![1];
   await waitFor(() => expect(field.result.current.fieldSites).toEqual([]));
-  act(() => subscribed());
-  expect(read).toHaveBeenCalledTimes(1);
   return { field, read, update, subscribed };
 };
 
+it("recovers publications missed during a slow initial map subscription", async () => {
+  const { field, read, subscribed } = await observeFieldMap();
+  read.mockReturnValue([site]);
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+  act(() => subscribed());
+  await waitFor(() => expect(field.result.current.fieldSites).toEqual([site]));
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
 it("recovers missed deposits even after a recent read and defers inactive sectors", async () => {
   const { field, read, subscribed } = await observeFieldMap();
+  act(() => subscribed());
+  expect(read).toHaveBeenCalledTimes(1);
   expect(cache.getQueryState(sitesKey(302))?.isInvalidated).toBe(true);
   read.mockReturnValue([site]);
   act(() => subscribed());
