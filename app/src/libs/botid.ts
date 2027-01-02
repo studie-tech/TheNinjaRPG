@@ -78,6 +78,7 @@ export const BOTID_PROTECTED_PROCEDURES = [
   "quests.collectPetTask",
   "coop.dungeon.claim",
   "trial.claimRewards",
+  "trial.claimLeaderboardReward",
   "pvpRank.claimSeasonRewards",
   "towerDefense.claimRun",
   "chakraStorm.claimRun",

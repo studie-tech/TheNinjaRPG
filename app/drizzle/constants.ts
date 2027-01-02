@@ -2695,7 +2695,7 @@ export const TRIAL_MAX_SUB_BOSSES = 4;
 export const TRIAL_MIN_BOSSES = TRIAL_MIN_SUB_BOSSES + 1;
 export const TRIAL_MAX_BOSSES = TRIAL_MAX_SUB_BOSSES + 1;
 export const TRIAL_MAX_LEVEL = 10;
-export const TRIAL_LEADERBOARD_LIMIT = 50;
+export const TRIAL_LEADERBOARD_LIMIT = 10;
 /** Intensity of an arrival cinematic, weakest first. */
 export const TRANSFORMATION_TIERS = [
   {

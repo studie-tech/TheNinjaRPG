@@ -119,8 +119,14 @@ export function ManualTrialsScreen() {
                     <Crown className="inline h-3 w-3 text-amber-500" aria-hidden />{" "}
                     final boss
                   </span>
-                  <span>Stats: +{entry.statScalingPercent}%/lvl</span>
-                  <span>Tags: +{entry.tagScalingPercent}%/lvl</span>
+                  <span>Stats: +{entry.statScalingPercent}% per level</span>
+                  <span>Tags: +{entry.tagScalingPercent}% per level</span>
+                  {entry.startsAt && (
+                    <span>Starts: {new Date(entry.startsAt).toLocaleDateString()}</span>
+                  )}
+                  {entry.endsAt && (
+                    <span>Ends: {new Date(entry.endsAt).toLocaleDateString()}</span>
+                  )}
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">

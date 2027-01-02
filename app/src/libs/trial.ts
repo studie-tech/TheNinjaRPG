@@ -1,7 +1,6 @@
 import { TRIAL_MAX_LEVEL } from "@/drizzle/constants";
 import type { ZodAllTags } from "@/validators/combat";
 import type { ObjectiveRewardType } from "@/validators/rewards";
-import type { TrialBossEntry } from "@/validators/trial";
 
 /** Battle extraState snapshot pinned at Trial battle initiation. */
 export type TrialBattleSnapshot = {
@@ -16,6 +15,8 @@ export type TrialBattleSnapshot = {
   isFinalBoss: boolean;
   statScalingPercent: number;
   tagScalingPercent: number;
+  /** ISO timestamp when competitive leaderboard ranking closes, or null if open-ended. */
+  endsAt: string | null;
 };
 
 /** Progress projection for a player on a single Trial. */
@@ -28,6 +29,28 @@ export type TrialProgressState = {
   completionRewardClaimed: boolean;
   bestFinalBossMs: number | null;
   bestFinalBossAt: Date | null;
+  leaderboardRewardClaimed?: boolean;
+};
+
+/** Whether a Trial's scheduled end date has passed (closing its leaderboard and unlocking rank rewards). */
+export const isTrialEnded = (
+  trial: { endsAt: Date | string | null | undefined },
+  now = new Date(),
+): boolean => {
+  if (!trial.endsAt) return false;
+  const end = trial.endsAt instanceof Date ? trial.endsAt : new Date(trial.endsAt);
+  return now.getTime() >= end.getTime();
+};
+
+/** Whether a Trial has not yet reached its scheduled start date. */
+export const isTrialNotStarted = (
+  trial: { startsAt: Date | string | null | undefined },
+  now = new Date(),
+): boolean => {
+  if (!trial.startsAt) return false;
+  const start =
+    trial.startsAt instanceof Date ? trial.startsAt : new Date(trial.startsAt);
+  return now.getTime() < start.getTime();
 };
 
 /** Canonical key identifying a specific boss and level within a Trial. */
@@ -199,6 +222,21 @@ export const applyTrialVictoryProgress = (
   };
 };
 
+/** Next sequential Trial stage after `(bossIndex, level)`, or null after Final Boss Level 10. */
+export const getNextTrialStage = (
+  bossIndex: number,
+  level: number,
+  bossCount: number,
+): { bossIndex: number; level: number } | null => {
+  if (level < TRIAL_MAX_LEVEL) {
+    return { bossIndex, level: level + 1 };
+  }
+  if (bossIndex < bossCount - 1) {
+    return { bossIndex: bossIndex + 1, level: 1 };
+  }
+  return null;
+};
+
 /** Return all cleared-but-unclaimed level keys and whether completion reward is unclaimed. */
 export const getUnclaimedTrialRewards = (
   progress:
@@ -208,7 +246,7 @@ export const getUnclaimedTrialRewards = (
       >
     | null
     | undefined,
-  bosses: readonly TrialBossEntry[],
+  levelReward: ObjectiveRewardType,
   completionReward: ObjectiveRewardType,
 ): {
   unclaimedLevelKeys: string[];
@@ -228,12 +266,8 @@ export const getUnclaimedTrialRewards = (
 
   for (const key of progress.clearedLevels) {
     if (claimedSet.has(key)) continue;
-    const [bossStr, levelStr] = key.split(":");
-    const bossIdx = Number(bossStr);
-    const lvl = Number(levelStr);
-    const reward = bosses[bossIdx]?.levelRewards[lvl - 1];
     unclaimedLevelKeys.push(key);
-    if (reward) rewards.push(reward);
+    rewards.push(levelReward);
   }
 
   const includeCompletionReward =

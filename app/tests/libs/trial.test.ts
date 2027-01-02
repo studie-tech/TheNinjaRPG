@@ -12,24 +12,29 @@ import { fitsBattleUsage } from "@/libs/combat/participants";
 import {
   applyTrialVictoryProgress,
   formatTrialDuration,
+  getNextTrialStage,
   getTrialScalingMultiplier,
   getUnclaimedTrialRewards,
+  isTrialEnded,
+  isTrialNotStarted,
   isTrialStageUnlocked,
   scaleTrialAiStats,
   scaleTrialAiTags,
   trialLevelKey,
 } from "@/libs/trial";
 import { upsertTrialVictoryProgress } from "@/queries/trial";
+import { canTestAnyTrialStage } from "@/utils/permissions";
 import { DamageTag, IncreaseStatTag } from "@/validators/combat";
 import { ObjectiveReward } from "@/validators/rewards";
-import { emptyTrialReward, TrialValidator } from "@/validators/trial";
+import {
+  emptyTrialLeaderboardRewards,
+  emptyTrialReward,
+  TrialValidator,
+} from "@/validators/trial";
 
-const makeBoss = (aiId: string, isFinalBoss: boolean, moneyPerLevel = 100) => ({
+const makeBoss = (aiId: string, isFinalBoss: boolean) => ({
   aiId,
   isFinalBoss,
-  levelRewards: Array.from({ length: 10 }, (_, idx) =>
-    ObjectiveReward.parse({ reward_money: moneyPerLevel * (idx + 1) }),
-  ),
 });
 
 describe("Trials scaling, progression, rewards, and validation", () => {
@@ -202,11 +207,7 @@ describe("Trials scaling, progression, rewards, and validation", () => {
   });
 
   it("collects only unclaimed level rewards and once-per-character completion reward", () => {
-    const bosses = [
-      makeBoss("ai-1", false, 100),
-      makeBoss("ai-2", false, 200),
-      makeBoss("ai-3", true, 300),
-    ];
+    const levelReward = ObjectiveReward.parse({ reward_money: 250 });
     const completionReward = ObjectiveReward.parse({ reward_money: 5000 });
     const progress = {
       clearedLevels: ["0:1", "0:2", "2:10"],
@@ -214,7 +215,7 @@ describe("Trials scaling, progression, rewards, and validation", () => {
       completedAt: new Date(),
       completionRewardClaimed: false,
     };
-    const unclaimed = getUnclaimedTrialRewards(progress, bosses, completionReward);
+    const unclaimed = getUnclaimedTrialRewards(progress, levelReward, completionReward);
     expect(unclaimed.unclaimedLevelKeys).toEqual(["0:2", "2:10"]);
     expect(unclaimed.includeCompletionReward).toBe(true);
     expect(unclaimed.rewards).toHaveLength(3);
@@ -225,11 +226,16 @@ describe("Trials scaling, progression, rewards, and validation", () => {
         claimedLevels: ["0:1", "0:2", "2:10"],
         completionRewardClaimed: true,
       },
-      bosses,
+      levelReward,
       completionReward,
     );
     expect(alreadyClaimed.unclaimedLevelKeys).toEqual([]);
     expect(alreadyClaimed.includeCompletionReward).toBe(false);
+
+    // Next stage progression helper for Challenge Next Level.
+    expect(getNextTrialStage(0, 1, 3)).toEqual({ bossIndex: 0, level: 2 });
+    expect(getNextTrialStage(0, 10, 3)).toEqual({ bossIndex: 1, level: 1 });
+    expect(getNextTrialStage(2, 10, 3)).toBeNull();
   });
 
   it("validates Trial boss counts (2-4 sub-bosses + 1 final boss at the end)", () => {
@@ -239,6 +245,7 @@ describe("Trials scaling, progression, rewards, and validation", () => {
       status: "HIDDEN" as const,
       statScalingPercent: 15,
       tagScalingPercent: 10,
+      levelReward: emptyTrialReward(),
       completionReward: emptyTrialReward(),
     };
 
@@ -288,6 +295,32 @@ describe("Trials scaling, progression, rewards, and validation", () => {
         ],
       }).success,
     ).toBe(false);
+
+    // Invalid: endsAt before or equal to startsAt
+    expect(
+      TrialValidator.safeParse({
+        ...base,
+        startsAt: new Date("2027-02-10T00:00:00Z"),
+        endsAt: new Date("2027-02-01T00:00:00Z"),
+        leaderboardRewards: emptyTrialLeaderboardRewards(),
+        bosses: [
+          makeBoss("sub-1", false),
+          makeBoss("sub-2", false),
+          makeBoss("final", true),
+        ],
+      }).success,
+    ).toBe(false);
+
+    // Schedule helpers
+    const now = new Date("2027-02-05T12:00:00Z");
+    expect(isTrialNotStarted({ startsAt: new Date("2027-02-06T00:00:00Z") }, now)).toBe(
+      true,
+    );
+    expect(isTrialNotStarted({ startsAt: new Date("2027-02-01T00:00:00Z") }, now)).toBe(
+      false,
+    );
+    expect(isTrialEnded({ endsAt: new Date("2027-02-05T00:00:00Z") }, now)).toBe(true);
+    expect(isTrialEnded({ endsAt: new Date("2027-02-06T00:00:00Z") }, now)).toBe(false);
   });
 
   it("wires TRIAL combat rules and Battle Arena hash routing properly", () => {
@@ -301,5 +334,12 @@ describe("Trials scaling, progression, rewards, and validation", () => {
     expect(arenaModeFromHash("#Trials")).toBe("Trials");
     expect(formatTrialDuration(65_400)).toBe("01:05.4");
     expect(formatTrialDuration(3_661_900)).toBe("1:01:01.9");
+    expect(canTestAnyTrialStage("CONTENT-ADMIN")).toBe(true);
+    expect(canTestAnyTrialStage("CONTENT")).toBe(true);
+    expect(canTestAnyTrialStage("HEAD_CONTENT")).toBe(true);
+    expect(canTestAnyTrialStage("CODER")).toBe(true);
+    expect(canTestAnyTrialStage("CODING-ADMIN")).toBe(true);
+    expect(canTestAnyTrialStage("USER")).toBe(false);
+    expect(canTestAnyTrialStage("MODERATOR")).toBe(false);
   });
 });

@@ -2987,14 +2987,20 @@ export const updateUserDataForUpdateUser2 = (
             weeklyPvpKillsAt: settledAt,
           }
         : {}),
-      ...(!PRACTICE_BATTLE_TYPES.includes(curBattle.battleType) &&
-      !(curBattle.battleType === "TRIAL" && result.outcome !== "Won")
+      ...(curBattle.battleType === "TRIAL" && result.outcome === "Won"
         ? {
-            curHealth: result.curHealth,
-            curStamina: result.curStamina,
-            curChakra: result.curChakra,
+            curHealth: sql`${userData.maxHealth}`,
+            curStamina: sql`${userData.maxStamina}`,
+            curChakra: sql`${userData.maxChakra}`,
           }
-        : {}),
+        : !PRACTICE_BATTLE_TYPES.includes(curBattle.battleType) &&
+            curBattle.battleType !== "TRIAL"
+          ? {
+              curHealth: result.curHealth,
+              curStamina: result.curStamina,
+              curChakra: result.curChakra,
+            }
+          : {}),
       strength: sql`strength + ${result.strength}`,
       intelligence: sql`intelligence + ${result.intelligence}`,
       willpower: sql`willpower + ${result.willpower}`,

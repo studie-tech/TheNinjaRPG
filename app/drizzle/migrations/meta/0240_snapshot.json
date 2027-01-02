@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "ccc4d534-af49-481d-9863-6516a692cc8e",
+  "id": "2fb57a87-3e5e-462a-b8b9-c21f08df5181",
   "prevId": "3194b6d2-ee17-4de8-bf03-93e70334aae8",
   "tables": {
     "AbEvent": {
@@ -20610,6 +20610,20 @@
           "notNull": false,
           "autoincrement": false
         },
+        "startsAt": {
+          "name": "startsAt",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "endsAt": {
+          "name": "endsAt",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "statScalingPercent": {
           "name": "statScalingPercent",
           "type": "double",
@@ -20633,8 +20647,22 @@
           "notNull": true,
           "autoincrement": false
         },
+        "levelReward": {
+          "name": "levelReward",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "completionReward": {
           "name": "completionReward",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "leaderboardRewards": {
+          "name": "leaderboardRewards",
           "type": "json",
           "primaryKey": false,
           "notNull": true,
@@ -26251,6 +26279,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "leaderboardRewardClaimed": {
+          "name": "leaderboardRewardClaimed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "version": {
           "name": "version",

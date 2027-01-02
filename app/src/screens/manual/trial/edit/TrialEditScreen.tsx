@@ -18,8 +18,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   IMG_AVATAR_DEFAULT,
+  TRIAL_LEADERBOARD_LIMIT,
   TRIAL_MAX_BOSSES,
-  TRIAL_MAX_LEVEL,
   TRIAL_MIN_BOSSES,
   type TrialStatus,
   TrialStatuses,
@@ -32,12 +32,21 @@ import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { ObjectiveRewardType } from "@/validators/rewards";
 import {
+  emptyTrialLeaderboardRewards,
   emptyTrialReward,
   type TrialBossEntry,
   TrialValidator,
 } from "@/validators/trial";
 
 type EditableTrialBoss = TrialBossEntry & { localId: string };
+
+const toDateTimeLocal = (value: Date | string | null | undefined): string => {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 interface TrialEditScreenProps {
   params: { trialid: string };
@@ -62,14 +71,21 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
   const [description, setDescription] = useState("");
   const [image, setImage] = useState<string>(IMG_AVATAR_DEFAULT);
   const [status, setStatus] = useState<TrialStatus>("HIDDEN");
+  const [startsAtInput, setStartsAtInput] = useState<string>("");
+  const [endsAtInput, setEndsAtInput] = useState<string>("");
   const [statScalingPercent, setStatScalingPercent] = useState<number>(10);
   const [tagScalingPercent, setTagScalingPercent] = useState<number>(10);
   const [bosses, setBosses] = useState<EditableTrialBoss[]>([]);
+  const [levelReward, setLevelReward] = useState<ObjectiveRewardType>(() =>
+    emptyTrialReward(),
+  );
   const [completionReward, setCompletionReward] = useState<ObjectiveRewardType>(() =>
     emptyTrialReward(),
   );
-  const [activeBossId, setActiveBossId] = useState<string | null>(null);
-  const [activeLevelIdx, setActiveLevelIdx] = useState<number>(0);
+  const [leaderboardRewards, setLeaderboardRewards] = useState<ObjectiveRewardType[]>(
+    () => emptyTrialLeaderboardRewards(),
+  );
+  const [activeRankIdx, setActiveRankIdx] = useState<number>(0);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [hydratedId, setHydratedId] = useState<string | null>(null);
 
@@ -80,20 +96,25 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
     setDescription(entry.description);
     setImage(entry.image);
     setStatus(entry.status);
+    setStartsAtInput(toDateTimeLocal(entry.startsAt));
+    setEndsAtInput(toDateTimeLocal(entry.endsAt));
     setStatScalingPercent(entry.statScalingPercent);
     setTagScalingPercent(entry.tagScalingPercent);
-    const hydratedBosses: EditableTrialBoss[] = entry.bosses.map((boss, idx) => ({
-      localId: nanoid(),
-      aiId: boss.aiId,
-      isFinalBoss: idx === entry.bosses.length - 1,
-      levelRewards: Array.from(
-        { length: TRIAL_MAX_LEVEL },
-        (_, lvl) => boss.levelRewards[lvl] ?? emptyTrialReward(),
-      ),
-    }));
-    setBosses(hydratedBosses);
-    setActiveBossId(hydratedBosses[0]?.localId ?? null);
+    setBosses(
+      entry.bosses.map((boss, idx) => ({
+        localId: nanoid(),
+        aiId: boss.aiId,
+        isFinalBoss: idx === entry.bosses.length - 1,
+      })),
+    );
+    setLevelReward(entry.levelReward ?? emptyTrialReward());
     setCompletionReward(entry.completionReward ?? emptyTrialReward());
+    setLeaderboardRewards(
+      Array.from(
+        { length: TRIAL_LEADERBOARD_LIMIT },
+        (_, idx) => entry.leaderboardRewards?.[idx] ?? emptyTrialReward(),
+      ),
+    );
     setHydratedId(entry.id);
   }, [data, hydratedId]);
 
@@ -152,7 +173,6 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
       localId: nanoid(),
       aiId: allAis?.[0]?.userId ?? "",
       isFinalBoss: false,
-      levelRewards: Array.from({ length: TRIAL_MAX_LEVEL }, () => emptyTrialReward()),
     };
     const next = [...bosses.slice(0, bosses.length - 1), inserted, finalBoss];
     setBosses(normalizeFinalBoss(next));
@@ -160,12 +180,8 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
 
   const removeSubBoss = (idx: number) => {
     if (bosses.length <= TRIAL_MIN_BOSSES || idx === bosses.length - 1) return;
-    const removed = bosses[idx];
     const next = bosses.filter((_, i) => i !== idx);
     setBosses(normalizeFinalBoss(next));
-    if (removed && activeBossId === removed.localId) {
-      setActiveBossId(next[Math.min(idx, next.length - 1)]?.localId ?? null);
-    }
   };
 
   const moveSubBoss = (idx: number, direction: -1 | 1) => {
@@ -192,10 +208,14 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
       description,
       image,
       status,
+      startsAt: startsAtInput ? new Date(startsAtInput) : null,
+      endsAt: endsAtInput ? new Date(endsAtInput) : null,
       statScalingPercent,
       tagScalingPercent,
       bosses: normalized,
+      levelReward,
       completionReward,
+      leaderboardRewards,
     };
     const parsed = TrialValidator.safeParse(payload);
     if (!parsed.success) {
@@ -207,10 +227,6 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
     setValidationError(null);
     updateTrial({ id: trialId, data: parsed.data });
   };
-
-  const resolvedIdx = bosses.findIndex((boss) => boss.localId === activeBossId);
-  const safeBossIdx = Math.max(resolvedIdx, 0);
-  const selectedBoss = bosses[safeBossIdx];
 
   return (
     <ContentBox
@@ -284,8 +300,26 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
             />
           </div>
           <div className="flex flex-col gap-1.5">
+            <Label htmlFor="trial-starts-at">Start Date (optional)</Label>
+            <Input
+              id="trial-starts-at"
+              type="datetime-local"
+              value={startsAtInput}
+              onChange={(e) => setStartsAtInput(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="trial-ends-at">End Date (optional)</Label>
+            <Input
+              id="trial-ends-at"
+              type="datetime-local"
+              value={endsAtInput}
+              onChange={(e) => setEndsAtInput(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="trial-stat-scaling">
-              Stat &amp; Pool Scaling (% per level above 1)
+              Stat &amp; Pool Increase (% per level above 1)
             </Label>
             <Input
               id="trial-stat-scaling"
@@ -299,7 +333,7 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="trial-tag-scaling">
-              AI Tag Scaling (% per level above 1)
+              AI Tag Increase (% per level above 1)
             </Label>
             <Input
               id="trial-tag-scaling"
@@ -343,9 +377,7 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
               return (
                 <div
                   key={boss.localId}
-                  className={`flex flex-wrap items-center gap-2 rounded-lg border p-2.5 ${
-                    idx === safeBossIdx ? "border-primary bg-primary/5" : ""
-                  }`}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5"
                 >
                   <Badge variant={isFinal ? "default" : "secondary"}>
                     {isFinal ? (
@@ -378,17 +410,6 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
                       </SelectContent>
                     </Select>
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={idx === safeBossIdx ? "default" : "outline"}
-                    onClick={() => {
-                      setActiveBossId(boss.localId);
-                      setActiveLevelIdx(0);
-                    }}
-                  >
-                    Edit Level Rewards
-                  </Button>
                   {!isFinal && (
                     <div className="flex items-center gap-1">
                       <Button
@@ -429,46 +450,27 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
           </div>
         </div>
 
-        {/* Per-Level Rewards Editor */}
-        {selectedBoss && (
-          <div className="flex flex-col gap-3 rounded-xl border p-4">
+        {/* Shared Per-Level Reward */}
+        <div className="flex flex-col gap-3 rounded-xl border p-4">
+          <div>
             <h3 className="text-base font-bold">
-              Per-Level Rewards —{" "}
-              {safeBossIdx === bosses.length - 1
-                ? "Final Boss"
-                : `Sub-Boss ${safeBossIdx + 1}`}{" "}
-              (Level {activeLevelIdx + 1})
+              Per-Level Reward (Granted for Every Cleared Boss Level)
             </h3>
-            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
-              {Array.from({ length: TRIAL_MAX_LEVEL }, (_, lvlIdx) => (
-                <Button
-                  key={lvlIdx}
-                  type="button"
-                  size="sm"
-                  variant={lvlIdx === activeLevelIdx ? "default" : "outline"}
-                  onClick={() => setActiveLevelIdx(lvlIdx)}
-                >
-                  Lv {lvlIdx + 1}
-                </Button>
-              ))}
-            </div>
-            <RewardFormWrapper
-              key={`boss-${selectedBoss.localId}-lvl-${activeLevelIdx}`}
-              idx={activeLevelIdx}
-              reward={selectedBoss.levelRewards[activeLevelIdx] ?? emptyTrialReward()}
-              rewards={selectedBoss.levelRewards}
-              setRewards={(nextRewards) => {
-                const nextBosses = [...bosses];
-                nextBosses[safeBossIdx] = {
-                  ...selectedBoss,
-                  levelRewards: nextRewards,
-                };
-                setBosses(nextBosses);
-              }}
-              grouped
-            />
+            <p className="text-muted-foreground text-xs">
+              Awarded once for each boss level (1–10) cleared across the Trial.
+            </p>
           </div>
-        )}
+          <RewardFormWrapper
+            key="trial-level-reward"
+            idx={0}
+            reward={levelReward}
+            rewards={[levelReward]}
+            setRewards={(next) => {
+              if (next[0]) setLevelReward(next[0]);
+            }}
+            grouped
+          />
+        </div>
 
         {/* Final Trial Completion Reward */}
         <div className="flex flex-col gap-3 rounded-xl border p-4">
@@ -489,6 +491,39 @@ export function TrialEditScreen({ params }: TrialEditScreenProps) {
             setRewards={(next) => {
               if (next[0]) setCompletionReward(next[0]);
             }}
+            grouped
+          />
+        </div>
+        {/* Leaderboard Rewards (Rank #1 to #10) */}
+        <div className="flex flex-col gap-3 rounded-xl border p-4">
+          <div>
+            <h3 className="text-base font-bold">
+              Leaderboard Rewards (Rank #{activeRankIdx + 1})
+            </h3>
+            <p className="text-muted-foreground text-xs">
+              Configure individual rewards for Top 10 leaderboard positions (1–10).
+              Claimable on the Trials page once the Trial&apos;s end date has passed.
+            </p>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
+            {Array.from({ length: TRIAL_LEADERBOARD_LIMIT }, (_, rankIdx) => (
+              <Button
+                key={rankIdx}
+                type="button"
+                size="sm"
+                variant={rankIdx === activeRankIdx ? "default" : "outline"}
+                onClick={() => setActiveRankIdx(rankIdx)}
+              >
+                #{rankIdx + 1}
+              </Button>
+            ))}
+          </div>
+          <RewardFormWrapper
+            key={`trial-leaderboard-rank-${activeRankIdx}`}
+            idx={activeRankIdx}
+            reward={leaderboardRewards[activeRankIdx] ?? emptyTrialReward()}
+            rewards={leaderboardRewards}
+            setRewards={setLeaderboardRewards}
             grouped
           />
         </div>

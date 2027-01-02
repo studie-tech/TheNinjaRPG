@@ -25,6 +25,7 @@ import {
 import { getIsolatedPyramid } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
+import { getNextTrialStage } from "@/libs/trial";
 import {
   getTutorialBattleReturnPage,
   getTutorialFightClaim,
@@ -110,6 +111,27 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !!battleRef.current &&
     !!result &&
     sendsToHospital(battleRef.current, result.curHealth);
+
+  const trialMeta = battle?.extraState.trial;
+  const nextTrialStage =
+    battleType === "TRIAL" && trialMeta && result.outcome === "Won"
+      ? getNextTrialStage(trialMeta.bossIndex, trialMeta.level, trialMeta.bossCount)
+      : null;
+
+  const { mutate: startNextTrialLevel, isPending: isStartingNextTrial } =
+    api.trial.startBattle.useMutation({
+      onSuccess: async (data) => {
+        showMutationToast(data);
+        if (data.success) {
+          setBattleState(undefined);
+          await Promise.all([
+            utils.profile.getUser.invalidate(),
+            utils.combat.getBattle.invalidate(),
+          ]);
+          router.push("/combat");
+        }
+      },
+    });
 
   const handleBattleReturn = async (
     event: React.MouseEvent<HTMLAnchorElement>,
@@ -310,11 +332,28 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               <Link href="/battlearena#PVP%20Rank">Back to PvP Queue</Link>
             </Button>
           )}
-          {battleType === "TRIAL" && (
-            <Button asChild id="toTrials" className="w-full">
-              <Link href="/battlearena#Trials">Back to Trials</Link>
-            </Button>
-          )}
+          {battleType === "TRIAL" &&
+            (nextTrialStage && trialMeta ? (
+              <Button
+                id="nextTrialLevel"
+                type="button"
+                className="w-full"
+                disabled={isStartingNextTrial}
+                onClick={() =>
+                  startNextTrialLevel({
+                    trialId: trialMeta.trialId,
+                    bossIndex: nextTrialStage.bossIndex,
+                    level: nextTrialStage.level,
+                  })
+                }
+              >
+                {isStartingNextTrial ? "Starting..." : "Challenge Next Level"}
+              </Button>
+            ) : (
+              <Button asChild id="toTrials" className="w-full">
+                <Link href="/battlearena#Trials">Back to Trials</Link>
+              </Button>
+            ))}
           {battleRef.current?.extraState.dungeon && (
             <Button asChild className="w-full">
               <Link href="/dungeon">Return to party</Link>

@@ -1,7 +1,19 @@
 /**
  * Database statements for Trials, per-player progress, leaderboard queries, and clear receipts.
  */
-import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { TRIAL_LEADERBOARD_LIMIT, type TrialStatus } from "@/drizzle/constants";
 import {
   actionLog,
@@ -108,6 +120,38 @@ export const selectTrialLeaderboard = (
     )
     .limit(limit);
 
+/** Count how many players rank strictly ahead of a player's fastest final-boss clear. */
+export const selectUserTrialRankAhead = (
+  client: Pick<DrizzleClient, "select">,
+  params: {
+    trialId: string;
+    userId: string;
+    bestFinalBossMs: number;
+    bestFinalBossAt: Date;
+  },
+) =>
+  client
+    .select({ ahead: count() })
+    .from(userTrialProgress)
+    .where(
+      and(
+        eq(userTrialProgress.trialId, params.trialId),
+        isNotNull(userTrialProgress.bestFinalBossMs),
+        or(
+          lt(userTrialProgress.bestFinalBossMs, params.bestFinalBossMs),
+          and(
+            eq(userTrialProgress.bestFinalBossMs, params.bestFinalBossMs),
+            lt(userTrialProgress.bestFinalBossAt, params.bestFinalBossAt),
+          ),
+          and(
+            eq(userTrialProgress.bestFinalBossMs, params.bestFinalBossMs),
+            eq(userTrialProgress.bestFinalBossAt, params.bestFinalBossAt),
+            lt(userTrialProgress.userId, params.userId),
+          ),
+        ),
+      ),
+    );
+
 /** Fetch minimal AI display metadata (id, username, avatar, level) for Trial boss cards. */
 export const selectTrialBossAis = (
   client: Pick<DrizzleClient, "select">,
@@ -194,6 +238,7 @@ export const upsertTrialVictoryProgress = (
     level: number;
     bossCount: number;
     isFinalBoss: boolean;
+    recordLeaderboard?: boolean;
     elapsedMs: number;
     now: Date;
     levelKey: string;
@@ -211,6 +256,7 @@ export const upsertTrialVictoryProgress = (
     levelKey,
   } = params;
   const isFinalClear = isFinalBoss && level === 10;
+  const shouldRecordLeaderboard = params.recordLeaderboard ?? isFinalClear;
   const advancesBoss = level === 10 && bossIndex < bossCount - 1;
   const initUnlockedBoss = bossIndex === 0 && level === 1 ? (advancesBoss ? 1 : 0) : 0;
   const initUnlockedLevel =
@@ -231,11 +277,11 @@ export const upsertTrialVictoryProgress = (
     ? sql`COALESCE(${userTrialProgress.completedAt}, ${now})`
     : sql`${userTrialProgress.completedAt}`;
 
-  const bestFinalBossAtExpr = isFinalClear
+  const bestFinalBossAtExpr = shouldRecordLeaderboard
     ? sql`CASE WHEN ${userTrialProgress.bestFinalBossMs} IS NULL OR ${elapsedMs} < ${userTrialProgress.bestFinalBossMs} THEN ${now} ELSE ${userTrialProgress.bestFinalBossAt} END`
     : sql`${userTrialProgress.bestFinalBossAt}`;
 
-  const bestFinalBossMsExpr = isFinalClear
+  const bestFinalBossMsExpr = shouldRecordLeaderboard
     ? sql`CASE WHEN ${userTrialProgress.bestFinalBossMs} IS NULL OR ${elapsedMs} < ${userTrialProgress.bestFinalBossMs} THEN ${elapsedMs} ELSE ${userTrialProgress.bestFinalBossMs} END`
     : sql`${userTrialProgress.bestFinalBossMs}`;
 
@@ -251,6 +297,7 @@ export const upsertTrialVictoryProgress = (
       completionRewardClaimed,
       bestFinalBossMs,
       bestFinalBossAt,
+      leaderboardRewardClaimed,
       version,
       updatedAt
     ) VALUES (
@@ -262,8 +309,9 @@ export const upsertTrialVictoryProgress = (
       ${JSON.stringify([])},
       ${isFinalClear ? now : null},
       ${false},
-      ${isFinalClear ? elapsedMs : null},
-      ${isFinalClear ? now : null},
+      ${shouldRecordLeaderboard ? elapsedMs : null},
+      ${shouldRecordLeaderboard ? now : null},
+      ${false},
       ${1},
       ${now}
     )
@@ -278,6 +326,39 @@ export const upsertTrialVictoryProgress = (
       ${userTrialProgress.updatedAt} = ${now}
   `);
 };
+
+/**
+ * Atomically claim pending Trial rewards using a CAS version guard on `userTrialProgress`.
+ * Callers must check `rowsAffected === 1` before invoking `updateRewards`.
+ */
+/**
+ * Atomically claim a Trial's post-end leaderboard reward using a CAS version guard.
+ * Callers must check `rowsAffected === 1` before invoking `updateRewards`.
+ */
+export const claimUserTrialLeaderboardRewardCas = (
+  client: Pick<DrizzleClient, "update">,
+  params: {
+    trialId: string;
+    userId: string;
+    expectedVersion: number;
+    now: Date;
+  },
+) =>
+  client
+    .update(userTrialProgress)
+    .set({
+      leaderboardRewardClaimed: true,
+      version: sql`${userTrialProgress.version} + 1`,
+      updatedAt: params.now,
+    })
+    .where(
+      and(
+        eq(userTrialProgress.trialId, params.trialId),
+        eq(userTrialProgress.userId, params.userId),
+        eq(userTrialProgress.version, params.expectedVersion),
+        eq(userTrialProgress.leaderboardRewardClaimed, false),
+      ),
+    );
 
 /**
  * Atomically claim pending Trial rewards using a CAS version guard on `userTrialProgress`.

@@ -1,5 +1,5 @@
 import type { CombatResult, CompleteBattle } from "@/libs/combat/types";
-import { trialLevelKey } from "@/libs/trial";
+import { isTrialEnded, trialLevelKey } from "@/libs/trial";
 import { deleteBattleIfVersionMatches } from "@/queries/combat";
 import { insertTrialClearReceipt, upsertTrialVictoryProgress } from "@/queries/trial";
 import type { DrizzleClient } from "@/server/db";
@@ -61,6 +61,10 @@ export const settleTrialBattle = async (
           level: meta.level,
           bossCount: meta.bossCount,
           isFinalBoss: meta.isFinalBoss,
+          recordLeaderboard:
+            meta.isFinalBoss &&
+            meta.level === 10 &&
+            !isTrialEnded({ endsAt: meta.endsAt }, now),
           elapsedMs,
           now,
           levelKey: trialLevelKey(meta.bossIndex, meta.level),

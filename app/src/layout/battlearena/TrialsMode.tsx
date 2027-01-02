@@ -3,6 +3,8 @@
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Crown,
   Flame,
@@ -12,11 +14,11 @@ import {
   Swords,
   Trophy,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { TRIAL_MAX_LEVEL } from "@/drizzle/constants";
+import { TRIAL_LEADERBOARD_LIMIT, TRIAL_MAX_LEVEL } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
 import AvatarImage from "@/layout/Avatar";
 import Image from "@/layout/Image";
@@ -26,9 +28,13 @@ import {
   formatTrialDuration,
   getTrialScalingMultiplier,
   getUnclaimedTrialRewards,
+  isTrialEnded,
+  isTrialNotStarted,
   isTrialStageUnlocked,
   trialLevelKey,
 } from "@/libs/trial";
+import { canTestAnyTrialStage, getContentRole } from "@/utils/permissions";
+import { useUserDataSelector } from "@/utils/UserContext";
 import { hasReward } from "@/validators/rewards";
 
 type TrialsSubView = "active" | "history";
@@ -37,12 +43,21 @@ type TrialsSubView = "active" | "history";
 export function TrialsMode() {
   const router = useNavigationRouter();
   const utils = api.useUtils();
+  const { data: userRoleInfo } = useUserDataSelector((u) => ({
+    role: u.role,
+    playsAsPlayer: u.playsAsPlayer,
+  }));
+  const canTestStages = userRoleInfo
+    ? canTestAnyTrialStage(getContentRole(userRoleInfo))
+    : false;
   const [subView, setSubView] = useState<TrialsSubView>("active");
   const [selectedHistoryTrialId, setSelectedHistoryTrialId] = useState<string | null>(
     null,
   );
   const [selectedBossIndex, setSelectedBossIndex] = useState<number>(0);
   const [selectedLevel, setSelectedLevel] = useState<number>(1);
+  const [resumedTrialKey, setResumedTrialKey] = useState<string | null>(null);
+  const [leaderboardOpen, setLeaderboardOpen] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const {
@@ -113,12 +128,44 @@ export function TrialsMode() {
       },
     });
 
+  const { mutate: claimLeaderboardReward, isPending: isClaimingLeaderboard } =
+    api.trial.claimLeaderboardReward.useMutation({
+      onSuccess: async (data, variables) => {
+        showMutationToast(data);
+        if (data.success) {
+          setActionError(null);
+          await Promise.all([
+            utils.trial.getActive.invalidate(),
+            utils.trial.getHistory.invalidate(),
+            utils.trial.get.invalidate({ id: variables.trialId }),
+            utils.profile.getUser.invalidate(),
+            utils.jutsu.getUserJutsus.invalidate(),
+          ]);
+        } else {
+          setActionError(data.message);
+        }
+      },
+      onError: (err) => {
+        setActionError(err.message);
+      },
+    });
+
   const currentData =
     subView === "active"
       ? activeData
       : selectedHistoryTrialId
         ? selectedHistoryData
         : null;
+
+  // Resume at the boss and currently available level when returning to a Trial.
+  useEffect(() => {
+    if (!currentData) return;
+    const key = `${subView}:${currentData.trial.id}:${currentData.progress.unlockedBossIndex}:${currentData.progress.unlockedLevel}`;
+    if (resumedTrialKey === key) return;
+    setSelectedBossIndex(currentData.progress.unlockedBossIndex);
+    setSelectedLevel(currentData.progress.unlockedLevel);
+    setResumedTrialKey(key);
+  }, [currentData, subView, resumedTrialKey]);
 
   const handleSelectBoss = (
     bossIndex: number,
@@ -226,6 +273,11 @@ export function TrialsMode() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <h3 className="truncate text-base font-bold">{entry.name}</h3>
+                          {entry.status === "HIDDEN" && (
+                            <Badge variant="outline" className="shrink-0">
+                              Hidden
+                            </Badge>
+                          )}
                           {progress.completedAt && (
                             <Badge variant="secondary" className="shrink-0">
                               Completed
@@ -301,7 +353,7 @@ export function TrialsMode() {
           </div>
         ) : (
           (() => {
-            const { trial: entry, progress, leaderboard } = currentData;
+            const { trial: entry, progress, leaderboard, playerRank } = currentData;
             const safeBossIndex = Math.min(
               selectedBossIndex,
               Math.max(0, entry.bossDetails.length - 1),
@@ -310,18 +362,20 @@ export function TrialsMode() {
             const clearedSet = new Set(progress.clearedLevels);
             const unclaimed = getUnclaimedTrialRewards(
               progress,
-              entry.bosses,
+              entry.levelReward,
               entry.completionReward,
             );
             const hasUnclaimed =
               unclaimed.unclaimedLevelKeys.length > 0 ||
               unclaimed.includeCompletionReward;
-            const stageUnlocked = isTrialStageUnlocked(
-              progress,
-              safeBossIndex,
-              selectedLevel,
-              entry.bossDetails.length,
-            );
+            const stageUnlocked =
+              canTestStages ||
+              isTrialStageUnlocked(
+                progress,
+                safeBossIndex,
+                selectedLevel,
+                entry.bossDetails.length,
+              );
             const statMult = getTrialScalingMultiplier(
               selectedLevel,
               entry.statScalingPercent,
@@ -330,7 +384,25 @@ export function TrialsMode() {
               selectedLevel,
               entry.tagScalingPercent,
             );
-            const levelReward = activeBoss?.levelRewards[selectedLevel - 1];
+            const levelReward = entry.levelReward;
+            const notStarted = isTrialNotStarted(entry);
+            const ended = isTrialEnded(entry);
+            const activeLockedBySchedule =
+              !canTestStages && (notStarted || (entry.status === "ACTIVE" && ended));
+            const rankReward =
+              playerRank !== null &&
+              playerRank >= 1 &&
+              playerRank <= TRIAL_LEADERBOARD_LIMIT
+                ? entry.leaderboardRewards?.[playerRank - 1]
+                : undefined;
+            const canClaimLeaderboard =
+              ended &&
+              playerRank !== null &&
+              playerRank >= 1 &&
+              playerRank <= TRIAL_LEADERBOARD_LIMIT &&
+              !progress.leaderboardRewardClaimed &&
+              !!rankReward &&
+              hasReward(rankReward);
 
             return (
               <div className="flex flex-col gap-4">
@@ -347,9 +419,23 @@ export function TrialsMode() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-lg font-bold">{entry.name}</h2>
                       <Badge
-                        variant={entry.status === "ACTIVE" ? "default" : "secondary"}
+                        variant={
+                          entry.status === "HIDDEN"
+                            ? "outline"
+                            : ended
+                              ? "secondary"
+                              : entry.status === "ACTIVE"
+                                ? "default"
+                                : "secondary"
+                        }
                       >
-                        {entry.status === "ACTIVE" ? "Active Trial" : "Trial History"}
+                        {entry.status === "HIDDEN"
+                          ? "Hidden (Staff Test)"
+                          : ended
+                            ? "Trial Ended"
+                            : entry.status === "ACTIVE"
+                              ? "Active Trial"
+                              : "Trial History"}
                       </Badge>
                       {progress.completedAt && (
                         <Badge
@@ -359,42 +445,67 @@ export function TrialsMode() {
                           Completed
                         </Badge>
                       )}
+                      {progress.leaderboardRewardClaimed && (
+                        <Badge variant="outline">Leaderboard Reward Claimed</Badge>
+                      )}
                     </div>
                     <p className="text-muted-foreground mt-1 text-sm">
                       {entry.description}
                     </p>
                     <div className="text-muted-foreground mt-2 flex flex-wrap gap-3 text-xs">
                       <span>
-                        Stat &amp; Pool Scaling: +{entry.statScalingPercent}% / level
+                        Stat &amp; Pool Increase: +{entry.statScalingPercent}% per level
                       </span>
-                      <span>Tag Scaling: +{entry.tagScalingPercent}% / level</span>
+                      <span>Tag Increase: +{entry.tagScalingPercent}% per level</span>
                       <span>
                         Progress: {progress.clearedLevels.length} /{" "}
                         {entry.bossDetails.length * TRIAL_MAX_LEVEL} stages
                       </span>
+                      {entry.startsAt && (
+                        <span>Starts: {new Date(entry.startsAt).toLocaleString()}</span>
+                      )}
+                      {entry.endsAt && (
+                        <span>Ends: {new Date(entry.endsAt).toLocaleString()}</span>
+                      )}
                       <span>Manual combat only · Free retries</span>
                     </div>
                   </div>
-                  {hasUnclaimed && (
-                    <Button
-                      type="button"
-                      disabled={isClaiming}
-                      onClick={() => claimRewards({ trialId: entry.id })}
-                      className="shrink-0"
-                    >
-                      <Gift className="mr-1.5 h-4 w-4" aria-hidden />
-                      {isClaiming
-                        ? "Claiming..."
-                        : `Claim Rewards (${unclaimed.unclaimedLevelKeys.length + (unclaimed.includeCompletionReward ? 1 : 0)})`}
-                    </Button>
-                  )}
+                  <div className="flex shrink-0 flex-col gap-2">
+                    {hasUnclaimed && (
+                      <Button
+                        type="button"
+                        disabled={isClaiming}
+                        onClick={() => claimRewards({ trialId: entry.id })}
+                      >
+                        <Gift className="mr-1.5 h-4 w-4" aria-hidden />
+                        {isClaiming
+                          ? "Claiming..."
+                          : `Claim Rewards (${unclaimed.unclaimedLevelKeys.length + (unclaimed.includeCompletionReward ? 1 : 0)})`}
+                      </Button>
+                    )}
+                    {canClaimLeaderboard && playerRank !== null && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={isClaimingLeaderboard}
+                        onClick={() => claimLeaderboardReward({ trialId: entry.id })}
+                      >
+                        <Trophy className="mr-1.5 h-4 w-4 text-amber-500" aria-hidden />
+                        {isClaimingLeaderboard
+                          ? "Claiming..."
+                          : `Claim Rank #${playerRank} Reward`}
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Boss Selector */}
                 <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
                   {entry.bossDetails.map((boss, idx) => {
                     const bossUnlocked =
-                      !!progress.completedAt || idx <= progress.unlockedBossIndex;
+                      canTestStages ||
+                      !!progress.completedAt ||
+                      idx <= progress.unlockedBossIndex;
                     const bossClearedCount = Array.from(
                       { length: TRIAL_MAX_LEVEL },
                       (_, i) => trialLevelKey(idx, i + 1),
@@ -467,7 +578,9 @@ export function TrialsMode() {
                       </div>
                       <Button
                         type="button"
-                        disabled={!stageUnlocked || isStarting}
+                        disabled={
+                          !stageUnlocked || activeLockedBySchedule || isStarting
+                        }
                         onClick={() =>
                           startBattle({
                             trialId: entry.id,
@@ -479,19 +592,25 @@ export function TrialsMode() {
                         <Swords className="mr-1.5 h-4 w-4" aria-hidden />
                         {isStarting
                           ? "Entering..."
-                          : `Challenge Level ${selectedLevel}`}
+                          : !canTestStages && notStarted
+                            ? "Not Started Yet"
+                            : !canTestStages && entry.status === "ACTIVE" && ended
+                              ? "Trial Ended"
+                              : `Challenge Level ${selectedLevel}`}
                       </Button>
                     </div>
 
                     <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
                       {Array.from({ length: TRIAL_MAX_LEVEL }, (_, i) => {
                         const lvl = i + 1;
-                        const unlocked = isTrialStageUnlocked(
-                          progress,
-                          safeBossIndex,
-                          lvl,
-                          entry.bossDetails.length,
-                        );
+                        const unlocked =
+                          canTestStages ||
+                          isTrialStageUnlocked(
+                            progress,
+                            safeBossIndex,
+                            lvl,
+                            entry.bossDetails.length,
+                          );
                         const cleared = clearedSet.has(
                           trialLevelKey(safeBossIndex, lvl),
                         );
@@ -544,68 +663,102 @@ export function TrialsMode() {
                   </div>
                 )}
 
-                {/* Top 50 Final Boss Leaderboard */}
-                <div className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="flex items-center gap-1.5 text-base font-bold">
+                {/* Collapsible Top 10 Final Boss Leaderboard (closed by default) */}
+                <div className="bg-card flex flex-col rounded-xl border">
+                  <button
+                    type="button"
+                    aria-expanded={leaderboardOpen}
+                    onClick={() => setLeaderboardOpen((open) => !open)}
+                    className="flex w-full flex-wrap items-center justify-between gap-2 p-4 text-left"
+                  >
+                    <span className="flex items-center gap-1.5 text-base font-bold">
                       <Trophy className="h-4 w-4 text-amber-500" aria-hidden />
-                      Final Boss Leaderboard (Top 50)
-                    </h3>
-                    {progress.bestFinalBossMs !== null && (
-                      <span className="text-muted-foreground flex items-center gap-1 text-xs">
-                        <Clock className="h-3.5 w-3.5" aria-hidden />
-                        Your best: {formatTrialDuration(progress.bestFinalBossMs)}
-                      </span>
-                    )}
-                  </div>
-                  {!leaderboard.length ? (
-                    <p className="text-muted-foreground text-sm">
-                      No players have defeated the Final Boss (Level 10) yet. Be the
-                      first!
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-sm">
-                        <thead>
-                          <tr className="text-muted-foreground border-b text-xs">
-                            <th className="py-2 pr-3">#</th>
-                            <th className="py-2 pr-3">Ninja</th>
-                            <th className="py-2 pr-3">Fastest Time</th>
-                            <th className="py-2">Completed</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {leaderboard.map((row, idx) => (
-                            <tr key={row.userId} className="border-b last:border-b-0">
-                              <td className="py-2 pr-3 font-semibold">{idx + 1}</td>
-                              <td className="py-2 pr-3">
-                                <div className="flex items-center gap-2">
-                                  <AvatarImage
-                                    href={row.avatar}
-                                    alt={row.username}
-                                    size={28}
-                                    hover_effect={false}
-                                  />
-                                  <span className="font-medium">{row.username}</span>
-                                  <span className="text-muted-foreground text-xs">
-                                    Lv {row.level}
-                                  </span>
-                                </div>
-                              </td>
-                              <td className="py-2 pr-3 font-mono font-semibold">
-                                {row.bestFinalBossMs !== null
-                                  ? formatTrialDuration(row.bestFinalBossMs)
-                                  : "-"}
-                              </td>
-                              <td className="text-muted-foreground py-2 text-xs">
-                                {row.bestFinalBossAt
-                                  ? new Date(row.bestFinalBossAt).toLocaleDateString()
-                                  : "-"}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                      Final Boss Leaderboard (Top 10)
+                    </span>
+                    <span className="text-muted-foreground flex items-center gap-2 text-xs">
+                      {playerRank !== null && progress.bestFinalBossMs !== null ? (
+                        <span className="flex items-center gap-1 font-medium">
+                          <Clock className="h-3.5 w-3.5" aria-hidden />
+                          Your Rank: #{playerRank} ·{" "}
+                          {formatTrialDuration(progress.bestFinalBossMs)}
+                        </span>
+                      ) : (
+                        <span>Your Rank: Unranked</span>
+                      )}
+                      {leaderboardOpen ? (
+                        <ChevronUp className="h-4 w-4" aria-hidden />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" aria-hidden />
+                      )}
+                    </span>
+                  </button>
+                  {leaderboardOpen && (
+                    <div className="flex flex-col gap-3 border-t p-4 pt-3">
+                      {!leaderboard.length ? (
+                        <p className="text-muted-foreground text-sm">
+                          No players have defeated the Final Boss (Level 10) yet. Be the
+                          first!
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-sm">
+                            <thead>
+                              <tr className="text-muted-foreground border-b text-xs">
+                                <th className="py-2 pr-3">#</th>
+                                <th className="py-2 pr-3">Ninja</th>
+                                <th className="py-2 pr-3">Fastest Time</th>
+                                <th className="py-2">Completed</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {leaderboard.map((row, idx) => (
+                                <tr
+                                  key={row.userId}
+                                  className="border-b last:border-b-0"
+                                >
+                                  <td className="py-2 pr-3 font-semibold">{idx + 1}</td>
+                                  <td className="py-2 pr-3">
+                                    <div className="flex items-center gap-2">
+                                      <AvatarImage
+                                        href={row.avatar}
+                                        alt={row.username}
+                                        size={28}
+                                        hover_effect={false}
+                                      />
+                                      <span className="font-medium">
+                                        {row.username}
+                                      </span>
+                                      <span className="text-muted-foreground text-xs">
+                                        Lv {row.level}
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 pr-3 font-mono font-semibold">
+                                    {row.bestFinalBossMs !== null
+                                      ? formatTrialDuration(row.bestFinalBossMs)
+                                      : "-"}
+                                  </td>
+                                  <td className="text-muted-foreground py-2 text-xs">
+                                    {row.bestFinalBossAt
+                                      ? new Date(
+                                          row.bestFinalBossAt,
+                                        ).toLocaleDateString()
+                                      : "-"}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                      {playerRank !== null &&
+                        playerRank > leaderboard.length &&
+                        progress.bestFinalBossMs !== null && (
+                          <p className="text-muted-foreground border-t pt-2 text-xs">
+                            Your current rank: <b>#{playerRank}</b> (
+                            {formatTrialDuration(progress.bestFinalBossMs)})
+                          </p>
+                        )}
                     </div>
                   )}
                 </div>

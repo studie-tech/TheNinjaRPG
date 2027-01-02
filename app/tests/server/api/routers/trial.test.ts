@@ -12,6 +12,7 @@ import { trialLevelKey } from "@/libs/trial";
 import { upsertTrialVictoryProgress } from "@/queries/trial";
 import { trialRouter } from "@/server/api/routers/trial";
 import { ObjectiveReward } from "@/validators/rewards";
+import { emptyTrialLeaderboardRewards } from "@/validators/trial";
 import { insertUsers } from "../../../setup/factories";
 import {
   callerFor,
@@ -25,12 +26,9 @@ const playerId = "trial-player";
 const rivalId = "trial-rival";
 const bossIds = ["trial-ai-1", "trial-ai-2", "trial-ai-final"] as const;
 
-const makeBossPayload = (aiId: string, isFinalBoss: boolean, money = 250) => ({
+const makeBossPayload = (aiId: string, isFinalBoss: boolean) => ({
   aiId,
   isFinalBoss,
-  levelRewards: Array.from({ length: 10 }, () =>
-    ObjectiveReward.parse({ reward_money: money }),
-  ),
 });
 
 describeWithDatabase("Trials router and progression", () => {
@@ -76,6 +74,7 @@ describeWithDatabase("Trials router and progression", () => {
         makeBossPayload(bossIds[1], false),
         makeBossPayload(bossIds[2], true),
       ],
+      levelReward: ObjectiveReward.parse({ reward_money: 250 }),
       completionReward: ObjectiveReward.parse({ reward_money: 10_000 }),
     };
 
@@ -129,10 +128,11 @@ describeWithDatabase("Trials router and progression", () => {
         statScalingPercent: 20,
         tagScalingPercent: 10,
         bosses: [
-          makeBossPayload(bossIds[0], false, 500),
-          makeBossPayload(bossIds[1], false, 500),
-          makeBossPayload(bossIds[2], true, 1000),
+          makeBossPayload(bossIds[0], false),
+          makeBossPayload(bossIds[1], false),
+          makeBossPayload(bossIds[2], true),
         ],
+        levelReward: ObjectiveReward.parse({ reward_money: 500 }),
         completionReward: ObjectiveReward.parse({ reward_money: 5000 }),
       },
     });
@@ -186,13 +186,15 @@ describeWithDatabase("Trials router and progression", () => {
     const updatedPlayer = await db.query.userData.findFirst({
       where: eq(userData.userId, playerId),
     });
-    // 500 (boss 0 lv 1) + 1000 (boss 2 lv 10) + 5000 (completion) = 6500
-    expect(updatedPlayer?.money).toBe(6500);
+    // 500 * 2 (boss 0 lv 1 + boss 2 lv 10) + 5000 (completion) = 6000
+    expect(updatedPlayer?.money).toBe(6000);
 
-    // Leaderboard orders fastest final-boss clear first.
+    // Leaderboard orders fastest final-boss clear first and reports playerRank.
     const board = await playerCaller.getLeaderboard({ trialId });
     expect(board.map((row) => row.userId)).toEqual([rivalId, playerId]);
     expect(board[0]?.bestFinalBossMs).toBe(18_500);
+    const activeView = await playerCaller.getActive();
+    expect(activeView?.playerRank).toBe(2);
 
     // Structural roster changes (adding/removing or reordering bosses) are rejected once progress exists.
     const structuralEdit = await staffCaller.update({
@@ -204,11 +206,12 @@ describeWithDatabase("Trials router and progression", () => {
         statScalingPercent: 20,
         tagScalingPercent: 10,
         bosses: [
-          makeBossPayload(bossIds[0], false, 500),
-          makeBossPayload(bossIds[1], false, 500),
-          makeBossPayload(bossIds[0], false, 500),
-          makeBossPayload(bossIds[2], true, 1000),
+          makeBossPayload(bossIds[0], false),
+          makeBossPayload(bossIds[1], false),
+          makeBossPayload(bossIds[0], false),
+          makeBossPayload(bossIds[2], true),
         ],
+        levelReward: ObjectiveReward.parse({ reward_money: 500 }),
         completionReward: ObjectiveReward.parse({ reward_money: 5000 }),
       },
     });
@@ -223,10 +226,11 @@ describeWithDatabase("Trials router and progression", () => {
         statScalingPercent: 20,
         tagScalingPercent: 10,
         bosses: [
-          makeBossPayload(bossIds[1], false, 500),
-          makeBossPayload(bossIds[0], false, 500),
-          makeBossPayload(bossIds[2], true, 1000),
+          makeBossPayload(bossIds[1], false),
+          makeBossPayload(bossIds[0], false),
+          makeBossPayload(bossIds[2], true),
         ],
+        levelReward: ObjectiveReward.parse({ reward_money: 500 }),
         completionReward: ObjectiveReward.parse({ reward_money: 5000 }),
       },
     });
@@ -361,5 +365,102 @@ describeWithDatabase("Trials router and progression", () => {
     });
     expect(afterFaster?.bestFinalBossMs).toBe(19_500);
     expect(afterFaster?.bestFinalBossAt).toEqual(t3);
+  });
+
+  it("pays rank-based leaderboard rewards only after endsAt and atomically once", async () => {
+    const staffCaller = await callerFor(trialRouter, staffId);
+    const playerCaller = await callerFor(trialRouter, playerId);
+    const rivalCaller = await callerFor(trialRouter, rivalId);
+
+    const created = await staffCaller.create();
+    expect(created.success).toBe(true);
+    const trialId = created.message;
+
+    const lbRewards = emptyTrialLeaderboardRewards();
+    lbRewards[0] = ObjectiveReward.parse({ reward_money: 20_000 });
+    lbRewards[1] = ObjectiveReward.parse({ reward_money: 10_000 });
+
+    const futureEnd = new Date(Date.now() + 3_600_000);
+    await staffCaller.update({
+      id: trialId,
+      data: {
+        name: "Timed Trial",
+        description: "Leaderboard reward test",
+        status: "ACTIVE",
+        startsAt: new Date(Date.now() - 3_600_000),
+        endsAt: futureEnd,
+        statScalingPercent: 10,
+        tagScalingPercent: 10,
+        bosses: [
+          makeBossPayload(bossIds[0], false),
+          makeBossPayload(bossIds[1], false),
+          makeBossPayload(bossIds[2], true),
+        ],
+        levelReward: ObjectiveReward.parse({ reward_money: 100 }),
+        completionReward: ObjectiveReward.parse({ reward_money: 1000 }),
+        leaderboardRewards: lbRewards,
+      },
+    });
+
+    const db = await getTestDatabase();
+    const now = new Date();
+    await db.insert(userTrialProgress).values([
+      {
+        trialId,
+        userId: rivalId,
+        unlockedBossIndex: 2,
+        unlockedLevel: 10,
+        clearedLevels: ["2:10"],
+        claimedLevels: ["2:10"],
+        completedAt: now,
+        completionRewardClaimed: true,
+        bestFinalBossMs: 15_000,
+        bestFinalBossAt: now,
+        leaderboardRewardClaimed: false,
+        version: 1,
+        updatedAt: now,
+      },
+      {
+        trialId,
+        userId: playerId,
+        unlockedBossIndex: 2,
+        unlockedLevel: 10,
+        clearedLevels: ["2:10"],
+        claimedLevels: ["2:10"],
+        completedAt: now,
+        completionRewardClaimed: true,
+        bestFinalBossMs: 25_000,
+        bestFinalBossAt: now,
+        leaderboardRewardClaimed: false,
+        version: 1,
+        updatedAt: now,
+      },
+    ]);
+
+    // Before endsAt -> rejected.
+    const earlyClaim = await rivalCaller.claimLeaderboardReward({ trialId });
+    expect(earlyClaim.success).toBe(false);
+
+    // Move endsAt into the past -> Rank #1 (rival) gets 20_000, Rank #2 (player) gets 10_000.
+    await db
+      .update(trial)
+      .set({ endsAt: new Date(Date.now() - 1000) })
+      .where(eq(trial.id, trialId));
+
+    const rivalClaims = await Promise.all([
+      rivalCaller.claimLeaderboardReward({ trialId }),
+      rivalCaller.claimLeaderboardReward({ trialId }),
+    ]);
+    expect(rivalClaims.filter((c) => c.success)).toHaveLength(1);
+
+    const playerClaim = await playerCaller.claimLeaderboardReward({ trialId });
+    expect(playerClaim.success).toBe(true);
+
+    const [rivalRow, playerRow] = await Promise.all([
+      db.query.userData.findFirst({ where: eq(userData.userId, rivalId) }),
+      db.query.userData.findFirst({ where: eq(userData.userId, playerId) }),
+    ]);
+    expect(rivalRow?.money).toBe(20_000);
+    expect(playerRow?.money).toBe(10_000);
   });
 });

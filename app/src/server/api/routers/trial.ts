@@ -14,9 +14,15 @@ import {
 } from "@/libs/contentReview/outdate";
 import { postProcessRewards } from "@/libs/quest/rewards";
 import { collapseRewards, withPermittedReputation } from "@/libs/rewards";
-import { getUnclaimedTrialRewards, isTrialStageUnlocked } from "@/libs/trial";
+import {
+  getUnclaimedTrialRewards,
+  isTrialEnded,
+  isTrialNotStarted,
+  isTrialStageUnlocked,
+} from "@/libs/trial";
 import { fetchUser } from "@/queries/profile";
 import {
+  claimUserTrialLeaderboardRewardCas,
   claimUserTrialRewardsCas,
   deleteTrialById,
   demoteActiveTrialsExcept,
@@ -31,6 +37,7 @@ import {
   listUserTrialProgressByTrialIds,
   selectTrialBossAis,
   selectTrialLeaderboard,
+  selectUserTrialRankAhead,
   updateTrialById,
 } from "@/queries/trial";
 import { initiateBattle } from "@/routers/combat";
@@ -45,9 +52,15 @@ import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { calculateContentDiff } from "@/utils/diff";
-import { canAwardReputation, canChangeContent } from "@/utils/permissions";
-import { idSchema } from "@/validators/misc";
 import {
+  canChangeContent,
+  canTestAnyTrialStage,
+  getContentRole,
+} from "@/utils/permissions";
+import { idSchema } from "@/validators/misc";
+import { hasReward } from "@/validators/rewards";
+import {
+  emptyTrialLeaderboardRewards,
   emptyTrialReward,
   TrialValidator,
   type TrialValidatorType,
@@ -64,6 +77,7 @@ const serializeProgress = (progress: UserTrialProgress | undefined) =>
         completionRewardClaimed: progress.completionRewardClaimed,
         bestFinalBossMs: progress.bestFinalBossMs,
         bestFinalBossAt: progress.bestFinalBossAt,
+        leaderboardRewardClaimed: progress.leaderboardRewardClaimed,
       }
     : {
         unlockedBossIndex: 0,
@@ -74,6 +88,7 @@ const serializeProgress = (progress: UserTrialProgress | undefined) =>
         completionRewardClaimed: false,
         bestFinalBossMs: null,
         bestFinalBossAt: null,
+        leaderboardRewardClaimed: false,
       };
 
 const loadBossMap = async (client: DrizzleClient, trials: readonly Trial[]) => {
@@ -129,25 +144,49 @@ const sanitizeReputationForRole = (
   existing?: Trial,
 ): TrialValidatorType => ({
   ...data,
+  levelReward: withPermittedReputation(
+    role,
+    data.levelReward,
+    existing?.levelReward?.reward_reputation ?? 0,
+  ),
   completionReward: withPermittedReputation(
     role,
     data.completionReward,
     existing?.completionReward?.reward_reputation ?? 0,
   ),
-  bosses: data.bosses.map((boss, bossIdx) => ({
-    ...boss,
-    levelRewards: boss.levelRewards.map((reward, lvlIdx) =>
-      withPermittedReputation(
-        role,
-        reward,
-        existing?.bosses[bossIdx]?.levelRewards[lvlIdx]?.reward_reputation ?? 0,
-      ),
+  leaderboardRewards: data.leaderboardRewards.map((reward, idx) =>
+    withPermittedReputation(
+      role,
+      reward,
+      existing?.leaderboardRewards?.[idx]?.reward_reputation ?? 0,
     ),
-  })),
+  ),
 });
 
+const resolvePlayerRank = async (
+  client: DrizzleClient,
+  trialId: string,
+  userId: string,
+  progress: UserTrialProgress | undefined,
+): Promise<number | null> => {
+  if (
+    !progress ||
+    progress.bestFinalBossMs === null ||
+    progress.bestFinalBossAt === null
+  ) {
+    return null;
+  }
+  const rows = await selectUserTrialRankAhead(client, {
+    trialId,
+    userId,
+    bestFinalBossMs: progress.bestFinalBossMs,
+    bestFinalBossAt: progress.bestFinalBossAt,
+  });
+  return (rows[0]?.ahead ?? 0) + 1;
+};
+
 export const trialRouter = createTRPCRouter({
-  /** Fetch the currently active Trial, the signed-in player's progress, and top-50 leaderboard. */
+  /** Fetch the currently active Trial, the signed-in player's progress, top-10 leaderboard, and player rank. */
   getActive: protectedProcedure.query(async ({ ctx }) => {
     const active = await fetchActiveTrial(ctx.drizzle);
     if (!active) return null;
@@ -156,16 +195,28 @@ export const trialRouter = createTRPCRouter({
       selectTrialLeaderboard(ctx.drizzle, active.id, TRIAL_LEADERBOARD_LIMIT),
       loadBossMap(ctx.drizzle, [active]),
     ]);
+    const playerRank = await resolvePlayerRank(
+      ctx.drizzle,
+      active.id,
+      ctx.userId,
+      progress,
+    );
     return {
       trial: attachBossMeta(active, bossMap),
       progress: serializeProgress(progress),
       leaderboard,
+      playerRank,
     };
   }),
 
-  /** Fetch all inactive Trials in Trial History along with the player's progress on each. */
+  /** Fetch inactive Trials in Trial History (plus HIDDEN Trials for content/coding testers). */
   getHistory: protectedProcedure.query(async ({ ctx }) => {
-    const historyTrials = await listTrialsByStatuses(ctx.drizzle, ["HISTORY"]);
+    const user = await fetchUser(ctx.drizzle, ctx.userId);
+    const canTestStages = canTestAnyTrialStage(getContentRole(user));
+    const historyTrials = await listTrialsByStatuses(
+      ctx.drizzle,
+      canTestStages ? ["HISTORY", "HIDDEN"] : ["HISTORY"],
+    );
     if (!historyTrials.length) return [];
     const [progressRows, bossMap] = await Promise.all([
       listUserTrialProgressByTrialIds(
@@ -182,7 +233,7 @@ export const trialRouter = createTRPCRouter({
     }));
   }),
 
-  /** Fetch a single Trial by ID, with player progress and top-50 leaderboard. */
+  /** Fetch a single Trial by ID, with player progress, top-10 leaderboard, and player rank. */
   get: protectedProcedure.input(idSchema).query(async ({ ctx, input }) => {
     const [user, entry] = await Promise.all([
       fetchUser(ctx.drizzle, ctx.userId),
@@ -195,10 +246,17 @@ export const trialRouter = createTRPCRouter({
       selectTrialLeaderboard(ctx.drizzle, entry.id, TRIAL_LEADERBOARD_LIMIT),
       loadBossMap(ctx.drizzle, [entry]),
     ]);
+    const playerRank = await resolvePlayerRank(
+      ctx.drizzle,
+      entry.id,
+      ctx.userId,
+      progress,
+    );
     return {
       trial: attachBossMeta(entry, bossMap),
       progress: serializeProgress(progress),
       leaderboard,
+      playerRank,
     };
   }),
 
@@ -237,7 +295,6 @@ export const trialRouter = createTRPCRouter({
     const defaultBosses = Array.from({ length: TRIAL_MIN_BOSSES }, (_, idx) => ({
       aiId: "",
       isFinalBoss: idx === TRIAL_MIN_BOSSES - 1,
-      levelRewards: Array.from({ length: TRIAL_MAX_LEVEL }, () => emptyTrialReward()),
     }));
     await Promise.all([
       insertTrial(ctx.drizzle, {
@@ -247,10 +304,14 @@ export const trialRouter = createTRPCRouter({
         image: IMG_AVATAR_DEFAULT,
         status: "HIDDEN",
         activeSlot: null,
+        startsAt: null,
+        endsAt: null,
         statScalingPercent: 10,
         tagScalingPercent: 10,
         bosses: defaultBosses,
+        levelReward: emptyTrialReward(),
         completionReward: emptyTrialReward(),
+        leaderboardRewards: emptyTrialLeaderboardRewards(),
         revision: 1,
         createdAt: now,
         updatedAt: now,
@@ -296,18 +357,6 @@ export const trialRouter = createTRPCRouter({
           "Cannot add, remove, or reorder bosses after players have recorded progress on this Trial",
         );
       }
-      const hasProtectedBossReputation = existing.bosses.some((boss) =>
-        boss.levelRewards.some((reward) => (reward.reward_reputation ?? 0) > 0),
-      );
-      if (
-        rosterChanged &&
-        hasProtectedBossReputation &&
-        !canAwardReputation(user.role)
-      ) {
-        return errorResponse(
-          "Only administrators can restructure bosses on a Trial with reputation rewards",
-        );
-      }
       const bossAiIds = Array.from(new Set(input.data.bosses.map((boss) => boss.aiId)));
       const validAis = await selectTrialBossAis(ctx.drizzle, bossAiIds);
       const validAiSet = new Set(validAis.map((row) => row.userId));
@@ -324,10 +373,14 @@ export const trialRouter = createTRPCRouter({
         image: sanitized.image,
         status: sanitized.status,
         activeSlot: sanitized.status === "ACTIVE" ? 1 : null,
+        startsAt: sanitized.startsAt,
+        endsAt: sanitized.endsAt,
         statScalingPercent: sanitized.statScalingPercent,
         tagScalingPercent: sanitized.tagScalingPercent,
         bosses: sanitized.bosses,
+        levelReward: sanitized.levelReward,
         completionReward: sanitized.completionReward,
+        leaderboardRewards: sanitized.leaderboardRewards,
         updatedAt: now,
       };
 
@@ -426,8 +479,18 @@ export const trialRouter = createTRPCRouter({
         fetchTrialById(ctx.drizzle, input.trialId),
         fetchUserTrialProgress(ctx.drizzle, input.trialId, ctx.userId),
       ]);
-      if (!entry || entry.status === "HIDDEN") {
+      const canTestStages = canTestAnyTrialStage(getContentRole(user));
+      if (!entry || (entry.status === "HIDDEN" && !canTestStages)) {
         return errorResponse("This Trial is not available");
+      }
+      const now = new Date();
+      if (!canTestStages && isTrialNotStarted(entry, now)) {
+        return errorResponse("This Trial has not started yet");
+      }
+      if (!canTestStages && entry.status === "ACTIVE" && isTrialEnded(entry, now)) {
+        return errorResponse(
+          "This Trial has ended. Claim any leaderboard rewards or replay it from Trial History once archived.",
+        );
       }
       if (user.status !== "AWAKE" || user.battleId) {
         return errorResponse("You must be awake and out of combat to start a Trial");
@@ -437,6 +500,7 @@ export const trialRouter = createTRPCRouter({
         return errorResponse("Invalid Trial boss selected");
       }
       if (
+        !canTestStages &&
         !isTrialStageUnlocked(
           progress,
           input.bossIndex,
@@ -457,6 +521,7 @@ export const trialRouter = createTRPCRouter({
           client: ctx.drizzle,
           biome: "arena",
           forceKeepPools: true,
+          givePools: 100,
           trial: {
             trialId: entry.id,
             trialName: entry.name,
@@ -469,6 +534,7 @@ export const trialRouter = createTRPCRouter({
             isFinalBoss: boss.isFinalBoss,
             statScalingPercent: entry.statScalingPercent,
             tagScalingPercent: entry.tagScalingPercent,
+            endsAt: entry.endsAt ? entry.endsAt.toISOString() : null,
           },
         },
         "TRIAL",
@@ -500,7 +566,7 @@ export const trialRouter = createTRPCRouter({
         return errorResponse("No Trial progress found");
       }
       const { unclaimedLevelKeys, includeCompletionReward, rewards } =
-        getUnclaimedTrialRewards(progress, entry.bosses, entry.completionReward);
+        getUnclaimedTrialRewards(progress, entry.levelReward, entry.completionReward);
       if (unclaimedLevelKeys.length === 0 && !includeCompletionReward) {
         return errorResponse("No unclaimed Trial rewards");
       }
@@ -556,6 +622,84 @@ export const trialRouter = createTRPCRouter({
         claimedLevels: nextClaimedLevels,
         completionRewardClaimed:
           progress.completionRewardClaimed || includeCompletionReward,
+      };
+    }),
+
+  /** Atomically claim the rank-based leaderboard reward (1-10) after a Trial's end date. */
+  claimLeaderboardReward: protectedProcedure
+    .input(z.object({ trialId: z.string().min(1).max(191) }))
+    .mutation(async ({ ctx, input }) => {
+      const [user, entry, progress] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        fetchTrialById(ctx.drizzle, input.trialId),
+        fetchUserTrialProgress(ctx.drizzle, input.trialId, ctx.userId),
+      ]);
+      if (!entry || entry.status === "HIDDEN") {
+        return errorResponse("This Trial is not available");
+      }
+      const now = new Date();
+      if (!isTrialEnded(entry, now)) {
+        return errorResponse(
+          "Leaderboard rewards can only be claimed after the Trial has ended",
+        );
+      }
+      if (!progress) {
+        return errorResponse("No Trial progress found");
+      }
+      if (progress.leaderboardRewardClaimed) {
+        return errorResponse(
+          "You have already claimed this Trial's leaderboard reward",
+        );
+      }
+      const rank = await resolvePlayerRank(ctx.drizzle, entry.id, ctx.userId, progress);
+      if (rank === null || rank < 1 || rank > TRIAL_LEADERBOARD_LIMIT) {
+        return errorResponse(
+          `Only Top ${TRIAL_LEADERBOARD_LIMIT} players qualify for leaderboard rewards`,
+        );
+      }
+      const rankReward = entry.leaderboardRewards[rank - 1];
+      if (!rankReward || !hasReward(rankReward)) {
+        return errorResponse(`No leaderboard reward is configured for Rank #${rank}`);
+      }
+
+      const processed = postProcessRewards(rankReward, user);
+      // Claiming leaderboardRewardClaimed and granting rewards share one transaction so a
+      // failed grant rolls back the claim flag and leaves the reward retryable.
+      const settled = await retryOnDeadlock(() =>
+        ctx.drizzle.transaction(async (tx) => {
+          const claim = await claimUserTrialLeaderboardRewardCas(tx, {
+            trialId: entry.id,
+            userId: ctx.userId,
+            expectedVersion: progress.version,
+            now,
+          });
+          if (claim.rowsAffected !== 1) return null;
+          const attemptRewards = structuredClone(processed);
+          const granted = await updateRewards({
+            inTransaction: true,
+            client: tx,
+            user,
+            reason: `Trial Leaderboard #${rank}: ${entry.name}`,
+            rewards: attemptRewards,
+            referenceId: `${entry.id}:rank:${rank}`,
+            persistQuestData: false,
+          });
+          return { granted, attemptRewards };
+        }),
+      );
+      if (!settled) {
+        return errorResponse(
+          "Your leaderboard reward was already claimed or updated. Please refresh.",
+        );
+      }
+
+      const named = nameGrantedRewards(settled.attemptRewards, settled.granted);
+      return {
+        success: true,
+        message: `Claimed Rank #${rank} leaderboard reward!`,
+        rewards: named,
+        rank,
+        leaderboardRewardClaimed: true,
       };
     }),
 });

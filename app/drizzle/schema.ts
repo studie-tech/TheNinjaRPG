@@ -9602,10 +9602,16 @@ export const trial = mysqlTable(
       .notNull(),
     status: mysqlEnum("status", consts.TrialStatuses).default("HIDDEN").notNull(),
     activeSlot: tinyint("activeSlot"),
+    startsAt: datetime("startsAt", { mode: "date", fsp: 3 }),
+    endsAt: datetime("endsAt", { mode: "date", fsp: 3 }),
     statScalingPercent: double("statScalingPercent").default(10).notNull(),
     tagScalingPercent: double("tagScalingPercent").default(10).notNull(),
     bosses: json("bosses").$type<TrialBossEntry[]>().notNull(),
+    levelReward: json("levelReward").$type<ObjectiveRewardType>().notNull(),
     completionReward: json("completionReward").$type<ObjectiveRewardType>().notNull(),
+    leaderboardRewards: json("leaderboardRewards")
+      .$type<ObjectiveRewardType[]>()
+      .notNull(),
     revision: int("revision").default(1).notNull(),
     createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
       .default(sql`(CURRENT_TIMESTAMP(3))`)
@@ -9638,6 +9644,9 @@ export const userTrialProgress = mysqlTable(
       .notNull(),
     bestFinalBossMs: int("bestFinalBossMs"),
     bestFinalBossAt: datetime("bestFinalBossAt", { mode: "date", fsp: 3 }),
+    leaderboardRewardClaimed: boolean("leaderboardRewardClaimed")
+      .default(false)
+      .notNull(),
     version: int("version").default(0).notNull(),
     updatedAt: datetime("updatedAt", { mode: "date", fsp: 3 })
       .default(sql`(CURRENT_TIMESTAMP(3))`)
