@@ -104,3 +104,31 @@ it("lets the pup call over Lemu without replacing her and cancels both when the 
   expect(signals.every((signal) => signal.aborted)).toBe(true);
   expect(play.mock.calls[2]?.[0]).toBe(dialogueKey(STORY_LINES.order));
 });
+
+it("lets timed voices finish across cuts, but mutes the whole sequence on dismissal", async () => {
+  const first = new Audio();
+  const next = new Audio();
+  Object.defineProperties(first, {
+    paused: { value: false },
+    currentTime: { value: 1.8 },
+  });
+  const play = vi
+    .spyOn(audio, "playDialogue")
+    .mockReturnValueOnce(first)
+    .mockReturnValueOnce(next);
+  const scene = (line: string, volume: number) => (
+    <>
+      <DialoguePlayer volume={volume} />
+      <DialogueVoice key={line} sequence="chase" line={line} />
+    </>
+  );
+  const view = render(scene("Watch out! Something’s chasing that pup!", 1));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  view.rerender(scene(STORY_LINES.order, 1));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(play.mock.calls.every(([, , signal]) => !signal.aborted)).toBe(true);
+  view.rerender(scene(STORY_LINES.order, 0.3));
+  expect([first.volume, next.volume]).toEqual([0.3, 0.3]);
+  view.unmount();
+  expect(play.mock.calls.every(([, , signal]) => signal.aborted)).toBe(true);
+});

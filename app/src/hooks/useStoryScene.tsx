@@ -16,6 +16,7 @@ import { examOfficer } from "@/libs/quest/villageCast";
 import type { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { getSectorTile, postCells } from "@/libs/sector-map/validation";
+import { tutorialGate } from "@/libs/sector-map/village-walls";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { companionWalk, storyPlacementId } from "@/libs/storyActors";
 import {
@@ -240,6 +241,10 @@ export const useStoryScene = (info: {
             ...ground,
             kind: repeat ? "standoff" : kind,
             previousLemu: lemuRef.current,
+            gate:
+              kind === "ambush" && !repeat && infoRef.current.isWorldCentric
+                ? tutorialGate(map)
+                : undefined,
             destination:
               schoolX !== undefined && schoolY !== undefined
                 ? { x: schoolX, y: schoolY }
@@ -382,6 +387,10 @@ export const useStoryScene = (info: {
                 captain?.name ??
                 step.speaker?.name ??
                 (line.role === "pup" ? undefined : CAST_NAMES[line.role]),
+              voiceSequence:
+                scene?.plan.kind === "ambush"
+                  ? `${step.id}:${scene.startAt}`
+                  : undefined,
               isAnimalCall: line.id === "yelp",
               tone: line.id === "yelp" ? ("shout" as const) : ("say" as const),
               text: typeof text === "string" ? parseHtml(text) : text,
@@ -454,6 +463,7 @@ export const useStoryScene = (info: {
     if (canAttack)
       return {
         title: "Smoke double",
+        voiceSequence: lastLine.voiceSequence,
         name: `${lastLine.speaker}, at your side`,
         line: lastLine.text,
         replies: (

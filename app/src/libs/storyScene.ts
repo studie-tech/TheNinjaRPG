@@ -20,6 +20,7 @@ export type StorySceneKind = "greeting" | "ambush" | "standoff" | "meeting" | "r
 
 /** A hex tile of the sector the scene plays in. */
 type Tile = { x: number; y: number };
+type VillageGate = { tile: Tile; direction: number; interior: Tile[] };
 
 /** The figures of the story's scenes. */
 export type StoryRole =
@@ -103,6 +104,8 @@ export const planStoryScene = (info: {
   previousLemu?: Tile;
   /** A service entrance gives the opening walk and the interception a heading. */
   destination?: Tile;
+  /** A gate edge points from its last interior tile to the road beyond the wall. */
+  gate?: VillageGate;
   /** A ground-level scene needs a clear path between the figures. */
   clearFooting?: (tile: Tile) => boolean;
   clearApproach?: (tile: Tile) => boolean;
@@ -244,6 +247,8 @@ export const planStoryScene = (info: {
           player,
           previousLemu,
           (at) => isOpen(at) && clearFooting(at),
+          info.gate,
+          towards,
         )
       : undefined;
   const double =
@@ -254,7 +259,8 @@ export const planStoryScene = (info: {
     (tile) =>
       reach.has(key(tile)) &&
       distance(tile, double) >= 2 &&
-      !lane?.path.some((at) => key(at) === key(tile)),
+      !lane?.arrival.some((at) => key(at) === key(tile)) &&
+      !lane?.flight.some((at) => key(at) === key(tile)),
   );
   const lemu =
     previousLemu && sides.some((tile) => key(tile) === key(previousLemu))
@@ -273,7 +279,7 @@ export const planStoryScene = (info: {
     };
   }
 
-  // The chase crosses in front of the player and Lemu, from the east edge to the west.
+  // Without a staged lane, use the overhead map’s long east-to-west crossing.
   const isFree = (tile: Tile) =>
     isOpen(tile) && key(tile) !== key(player) && key(tile) !== key(lemu);
   const ground = lane ? undefined : walkFrom(double, isFree, CHASE_TILES + 2);
@@ -285,26 +291,24 @@ export const planStoryScene = (info: {
     );
   const east = far(1);
   const west = far(-1);
-  const arrival = lane
-    ? lane.path.slice(0, 4)
-    : ground && east && pathTo(ground, east).reverse();
-  const flight = lane ? lane.path.slice(3) : ground && west && pathTo(ground, west);
+  const arrival = lane?.arrival ?? (ground && east && pathTo(ground, east).reverse());
+  const flight = lane?.flight ?? (ground && west && pathTo(ground, west));
   if (!arrival || !flight || arrival.length < 3 || flight.length < 3) return undefined;
 
-  // Give the pup a head start in the close shot. Both models can load
-  // immediately without sharing a pose while the camera settles.
+  // Join the chase in stride. The camera picks up the last two tiles of the
+  // approach so a longer run-in never zooms it away from the action.
   const approach = lane ? arrival.slice(1) : arrival;
   const pupPath = [...approach, ...flight.slice(1)];
   const pupWalk = {
     tiles: pupPath,
-    startAt: startAt + (lane ? 660 : PUP_STARTS_AT),
+    startAt: startAt + (lane ? -120 : PUP_STARTS_AT),
     stepMs: lane ? 540 : PUP_STEP_MS,
   };
   // Pass the summoning tile, plant, then throw back towards the player.
   const courierWalk = {
     tiles: arrival.concat(flight.slice(1, 2)),
-    startAt: startAt + (lane ? 950 : COURIER_STARTS_AT),
-    stepMs: lane ? 490 : COURIER_STEP_MS,
+    startAt: startAt + (lane ? -40 : COURIER_STARTS_AT),
+    stepMs: lane ? 600 : COURIER_STEP_MS,
   };
   const orderAt = Math.max(
     WARNING_AT + 3100,
@@ -328,7 +332,14 @@ export const planStoryScene = (info: {
       : [];
   return {
     kind,
-    crossing: lane ? { ...pupWalk, tiles: approach, smokeCast } : undefined,
+    crossing: lane
+      ? {
+          ...pupWalk,
+          tiles: approach.slice(-3),
+          startAt: pupWalk.startAt + (approach.length - 3) * pupWalk.stepMs,
+          smokeCast,
+        }
+      : undefined,
     cast: [
       {
         role: "lemu",
@@ -475,34 +486,68 @@ const crossingLane = (
   player: Tile,
   instructor: Tile | undefined,
   clear: (tile: Tile) => boolean,
+  gate: VillageGate | undefined,
+  towards: (tile: Tile) => number,
 ) => {
   const available = (at: Tile) =>
     !(at.x === player.x && at.y === player.y) &&
     !(at.x === instructor?.x && at.y === instructor.y) &&
     clear(at);
-  const extend = (centre: Tile, side: number) => {
+  const extend = (centre: Tile, side: number, length: number) => {
     const tiles: Tile[] = [];
     let at = centre;
-    for (let i = 0; i < 3; i++) {
-      at = getNeighborCoordinates(at)[side]!;
-      if (!available(at)) return;
-      tiles.push(at);
+    for (let i = 0; i < length; i++) {
+      const next = getNeighborCoordinates(at)[side];
+      if (!next || !available(next)) break;
+      tiles.push(next);
+      at = next;
     }
     return tiles;
   };
-  // Look across the direction of travel so the runners pass in silhouette.
+  // Trace the escape backwards from the gate. The shot follows a straight
+  // approach and one stride past the double before the courier turns to cast.
+  const key = (tile: Tile) => getSectorTileKey(tile.x, tile.y);
+  const road = gate && available(gate.tile) ? extend(gate.tile, gate.direction, 2) : [];
+  const inside = new Set(gate?.interior.map(key));
+  const routes =
+    gate && road.length
+      ? walkFrom(gate.tile, (at) => inside.has(key(at)) && available(at), CHASE_TILES)
+      : undefined;
+  // Each entry is the side opposite its index in getNeighborCoordinates.
+  const opposite = [1, 0, 5, 4, 3, 2];
+  let fallback: { centre: Tile; arrival: Tile[]; flight: Tile[] } | undefined;
   for (const centre of candidates) {
     if (!available(centre)) continue;
-    for (const [a, b] of [
-      [0, 1],
-      [2, 5],
-      [3, 4],
-    ] as const) {
-      const first = extend(centre, a);
-      const last = first && extend(centre, b);
-      if (first && last) return { centre, path: [...first.reverse(), centre, ...last] };
+    const neighbours = getNeighborCoordinates(centre);
+    const directions = neighbours
+      .map((at, side) => ({ side, cost: towards(at) }))
+      .sort((a, b) => a.cost - b.cost);
+    for (const { side } of directions) {
+      const out = opposite[side];
+      if (out === undefined) continue;
+      const run = extend(centre, side, routes ? 4 : 3);
+      if (run.length < 3) continue;
+      const arrival = [...run.reverse(), centre];
+      if (!fallback) {
+        const end = extend(centre, out, 3);
+        if (end.length === 3) {
+          fallback = { centre, arrival, flight: [centre, ...end] };
+          if (!routes) return fallback;
+        }
+      }
+      if (!routes || !arrival.every((at) => inside.has(key(at)))) continue;
+      const plant = neighbours[out];
+      if (!plant) continue;
+      const exit = pathTo(routes, plant).reverse();
+      if (
+        !exit.length ||
+        exit.some((at) => arrival.some((tile) => key(tile) === key(at)))
+      )
+        continue;
+      return { centre, arrival, flight: [centre, ...exit, ...road] };
     }
   }
+  return fallback;
 };
 
 /** What the figures other than Lemu say. */

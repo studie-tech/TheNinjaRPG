@@ -156,6 +156,38 @@ describe("planStoryScene", () => {
     expect(warning.until - warning.from).toBeGreaterThanOrEqual(1600);
   });
 
+  it("runs out through the gate from inside the village, avoiding the player and instructor", () => {
+    const entrance = { x: 13, y: 23 };
+    const student = { x: 13, y: 21 };
+    const instructor = { x: 13, y: 20 };
+    const interior = Array.from({ length: 24 * SIZE }, (_, i) => ({
+      x: i % SIZE,
+      y: Math.floor(i / SIZE),
+    }));
+    const scene = staged("ambush", {
+      player: student,
+      previousLemu: instructor,
+      destination: { x: 11, y: 10 },
+      gate: { tile: entrance, direction: 0, interior },
+      clearFooting: (at) => at.x !== 14 || at.y !== 21,
+    });
+    const pup = scene.cast.find((entry) => entry.role === "pup")!;
+    expect(npcWalkPose(pup.walk, START)?.isMoving).toBe(true);
+    const [hunter, flight] = scene.cast.filter((entry) => entry.role === "courier");
+    expect(npcWalkPose(hunter!.walk, START)?.isMoving).toBe(true);
+    for (const route of [
+      pup.walk.tiles,
+      [...hunter!.walk.tiles, ...flight!.walk.tiles.slice(1)],
+    ]) {
+      expect(route[0]!.y).toBeLessThan(student.y);
+      expect(route.slice(-3)).toEqual([entrance, { x: 13, y: 24 }, { x: 13, y: 25 }]);
+      expect(route).not.toContainEqual(student);
+      expect(route).not.toContainEqual(instructor);
+      expect(route).not.toContainEqual({ x: 14, y: 21 });
+      expect(route.slice(1).every((at, i) => distance(route[i]!, at) === 1)).toBe(true);
+    }
+  });
+
   it("runs the chase step by step past the player, never through them or Lemu", () => {
     const scene = staged("ambush");
     const lemu = standingOf(scene, "lemu");

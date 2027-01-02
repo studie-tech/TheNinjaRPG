@@ -6,7 +6,7 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import { playDialogue } from "@/utils/audio";
 import { nodeText } from "@/utils/nodeText";
 
-type Cue = { text: string; layer: "lesson" | "scene" | "call" };
+type Cue = { text: string; layer: "lesson" | "scene" | "call"; sequence?: string };
 const cues = atom<Cue[]>([]);
 // NPCs own the conversation while a guide may still be visible underneath.
 // Animal calls can overlap dialogue, as in the chase at the village gate.
@@ -14,7 +14,7 @@ const speech = atom((get) => {
   const active = get(cues);
   return (
     active.find((c) => c.layer === "scene") ?? active.find((c) => c.layer === "lesson")
-  )?.text;
+  );
 });
 const call = atom((get) => get(cues).find((c) => c.layer === "call")?.text);
 
@@ -22,10 +22,13 @@ const call = atom((get) => get(cues).find((c) => c.layer === "call")?.text);
 export function DialogueVoice({
   line,
   layer = "scene",
+  sequence,
   delayMs = 0,
 }: {
   line: ReactNode;
   layer?: Cue["layer"];
+  /** Timed speakers in one sequence can finish over the next subtitle. */
+  sequence?: string;
   /** Wait out transient controls during a menu or modal transition. */
   delayMs?: number;
 }) {
@@ -33,7 +36,7 @@ export function DialogueVoice({
   const text = nodeText(line);
   useEffect(() => {
     if (!text) return;
-    const cue = { text, layer };
+    const cue = { text, layer, sequence };
     const speak = () => set((active) => [cue, ...active]);
     const timer = delayMs ? setTimeout(speak, delayMs) : undefined;
     if (!delayMs) speak();
@@ -41,7 +44,7 @@ export function DialogueVoice({
       clearTimeout(timer);
       set((active) => active.filter((c) => c !== cue));
     };
-  }, [text, layer, delayMs, set]);
+  }, [text, layer, sequence, delayMs, set]);
   return null;
 }
 
@@ -53,33 +56,50 @@ export function DialoguePlayer({ volume }: { volume: number }) {
   const [enabled] = useDialoguePreference();
   const words = useAtomValue(speech);
   const sound = useAtomValue(call);
-  useRecording(enabled ? words : undefined, volume);
+  useRecording(enabled ? words?.text : undefined, volume, words?.sequence);
   useRecording(sound, volume * 0.45);
   return null;
 }
 
 const loadDialogueVoices = () => import("@/libs/quest/dialogueVoices");
 
-function useRecording(text: string | undefined, volume: number) {
-  const current = useRef<HTMLAudioElement | null>(null);
+function useRecording(text: string | undefined, volume: number, sequence?: string) {
+  const playing = useRef(new Map<AbortController, HTMLAudioElement>());
   const audible = volume > 0;
   const getVolume = useEffectEvent(() => volume);
+  // A cut within the sequence changes subtitles, not the lifetime of audible voices.
+  // Leaving the scene or muting still stops the entire cast.
+  const group = audible && text ? sequence : undefined;
+  useEffect(() => {
+    if (!group) return;
+    const clips = playing.current;
+    return () => {
+      for (const controller of clips.keys()) controller.abort();
+      clips.clear();
+    };
+  }, [group]);
   useEffect(() => {
     if (!text || !audible) return;
     const controller = new AbortController();
+    const clips = playing.current;
     void loadDialogueVoices()
       .then(({ dialogueKey }) => {
         const key = dialogueKey(text);
         if (!key || controller.signal.aborted) return;
-        current.current = playDialogue(key, getVolume(), controller.signal);
+        const audio = playDialogue(key, getVolume(), controller.signal);
+        if (audio) clips.set(controller, audio);
       })
       .catch(() => undefined); // Subtitles and replies remain usable offline.
     return () => {
+      // Never let an autoplay-blocked or still-buffering line start out of order.
+      const audio = clips.get(controller);
+      if (group && audio && !audio.paused && audio.currentTime > 0 && !audio.ended)
+        return;
       controller.abort();
-      current.current = null;
+      clips.delete(controller);
     };
-  }, [text, audible]);
+  }, [text, audible, group]);
   useEffect(() => {
-    if (current.current) current.current.volume = volume;
+    for (const clip of playing.current.values()) clip.volume = volume;
   }, [volume]);
 }

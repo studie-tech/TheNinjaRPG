@@ -368,13 +368,21 @@ const traceContours = (
 export const tutorialEntrance = (map: NormalizedSectorMap) => {
   const spawn = resolveSectorAnchor(map, "spawn.tutorial");
   if (spawn && isWalkableCoordinate(map, spawn)) return spawn;
+  return tutorialGate(map)?.tile;
+};
+
+/** The opening gate and the boundary the fleeing cast must stay inside until they reach it. */
+export const tutorialGate = (map: NormalizedSectorMap) => {
   const walls = planVillageWalls(
     map,
     (map.buildings ?? []).map(({ x, y }) => ({ longitude: x, latitude: y })),
   );
-  return walls.edges
+  const gate = walls.edges
     .filter((edge) => edge.kind === "gate" && isWalkableCoordinate(map, edge.tile))
-    .sort((a, b) => b.tile.y - a.tile.y)[0]?.tile;
+    .sort((a, b) => b.tile.y - a.tile.y)[0];
+  return (
+    gate && { tile: gate.tile, direction: gate.direction, interior: walls.interior }
+  );
 };
 
 /** Build a deterministic wall, gate and tower plan around village structures present on the map. */

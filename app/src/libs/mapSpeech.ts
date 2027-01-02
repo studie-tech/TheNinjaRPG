@@ -18,6 +18,8 @@ export type MapSpeechLine = {
   tone?: SpeechTone;
   /** Animal calls can sound alongside a speaking character. */
   isAnimalCall?: boolean;
+  /** Timed voices in the same scene may overlap across subtitle changes. */
+  voiceSequence?: string;
   footer?: ReactNode;
 };
 

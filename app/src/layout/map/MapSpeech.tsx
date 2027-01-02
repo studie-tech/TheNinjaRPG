@@ -146,6 +146,7 @@ export const MapSpeech = ({
           key={line.id}
           line={line.text}
           layer={line.isAnimalCall ? "call" : "scene"}
+          sequence={line.voiceSequence}
         />
       ))}
       {subtitles ? (
@@ -294,6 +295,7 @@ export function ConversationPanel({
   label,
   title,
   name,
+  voiceSequence,
   line,
   turn,
   details,
@@ -303,6 +305,7 @@ export function ConversationPanel({
   label: string;
   title: ReactNode;
   name: ReactNode;
+  voiceSequence?: string;
   line: ReactNode;
   details?: ReactNode;
   replies: ReactNode;
@@ -335,7 +338,7 @@ export function ConversationPanel({
             {title}
           </p>
           <h2 className="my-1 font-serif text-3xl font-bold text-white">{name}</h2>
-          <DialogueVoice line={line} />
+          <DialogueVoice line={line} sequence={voiceSequence} />
           <p className="text-[clamp(15px,1.4vw,19px)] leading-snug font-medium">
             {line}
           </p>
