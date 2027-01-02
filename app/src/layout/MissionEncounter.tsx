@@ -46,6 +46,7 @@ import {
   isMissionDialogue,
   missionEncounterAtom,
   missionFocusAtom,
+  missionPanelAtom,
   openPlacedConversationsAtom,
   type ResidentVisit,
   selectMapMissionAtom,
@@ -326,7 +327,7 @@ function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisi
   return <MissionDialogue {...props} greeting={greeting} />;
 }
 
-/** Ending visits are optional. A cancelled walk leaves the earned story in the logbook. */
+/** A walk can lead to a resident’s greeting or a selected ending from the logbook. */
 function ResidentWalk({
   sector,
   moving,
@@ -353,7 +354,8 @@ function ResidentWalk({
     story && "supportingCast" in story.dialogue
       ? story.dialogue.supportingCast
       : undefined;
-  const active = !!story && !!anchor && user?.sector === sector;
+  const label = visit.selection ? story?.label : anchor?.post?.resident?.name;
+  const active = !!label && !!anchor && user?.sector === sector;
   useLayoutEffect(() => {
     if (!active || !anchor || !user) return;
     updateFrame({
@@ -396,7 +398,7 @@ function ResidentWalk({
         className="flex min-h-11 items-center gap-2"
         onClick={() => lookAt?.()}
       >
-        <MapPin size={15} aria-hidden /> {story.label}
+        <MapPin size={15} aria-hidden /> {label}
       </button>
       <button
         type="button"
@@ -459,14 +461,16 @@ function TowerConversation({
       story.selection.questId === visit.selection?.questId &&
       story.selection.attempt === visit.selection?.attempt,
   );
-  const leave = () => {
+  const finishVisit = (next: ResidentVisit | null) => {
     if (store.get(missionEncounterAtom) !== visit) return false;
-    store.set(missionEncounterAtom, null);
+    store.set(missionEncounterAtom, next);
     return true;
   };
-  // A visitor can read their quest in the field even when this village's arena is closed to them.
+  const leave = () => finishVisit(null);
+  // Sector hosts the quest card, so a temporary map keeps the greeting behind it.
   const resume = () => {
-    if (leave()) props.openQuest?.(questId);
+    const next = store.get(missionPanelAtom) ? { post: visit.post } : null;
+    if (finishVisit(next)) props.openQuest?.(questId);
   };
   const freeEntry =
     tower &&
@@ -1191,6 +1195,13 @@ function MissionDialogue({
     setStage(null);
     if (world && offer) void router.push("/missionhall");
   };
+  const approach = () => {
+    if (!anchor) return;
+    // A temporary map needs a live visit through arrival. Travel offers Talk to on the tile.
+    if (store.get(missionPanelAtom)) setStage({ post: anchor.key, walking: true });
+    else leave();
+    walk(anchor);
+  };
   const travelLabel = trip
     ? `${onFoot ? "Walk" : "Travel"} to sector ${trip.sector} · ${route?.label}`
     : route?.label;
@@ -1388,10 +1399,7 @@ function MissionDialogue({
                 type="button"
                 className="mission-choice"
                 disabled={busy || !ready}
-                onClick={() => {
-                  leave();
-                  walk(anchor);
-                }}
+                onClick={approach}
               >
                 <MapPin size={16} /> Approach
               </button>
@@ -1411,10 +1419,7 @@ function MissionDialogue({
                 type="button"
                 className="mission-choice"
                 disabled={busy}
-                onClick={() => {
-                  leave();
-                  walk(anchor);
-                }}
+                onClick={approach}
               >
                 <MapPin size={16} /> Approach
               </button>

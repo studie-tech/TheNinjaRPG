@@ -35,6 +35,7 @@ import {
   mapDialogueActiveAtom,
   missionEncounterAtom,
   missionFocusAtom,
+  missionPanelAtom,
 } from "@/libs/quest/missionEncounter";
 import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
@@ -734,9 +735,12 @@ function renderCopiesEncounter(
   };
 }
 
-it.each(["default", "sector"] as const)(
+it.each(["default", "sector", "temporary"] as const)(
   "offers a free climb at the post and keeps the return tied to an earned clear in %s",
-  (layout) => {
+  (surface) => {
+    const layout = surface === "temporary" ? "default" : surface;
+    const panel = surface === "temporary" ? Symbol() : null;
+    const store = getDefaultStore();
     vi.useFakeTimers();
     const { interact, checkRewards, push } = mockEncounter();
     const openQuest = vi.fn();
@@ -828,6 +832,7 @@ it.each(["default", "sector"] as const)(
 
     expect(view.queryByText("Talk to Keeper")).toBeNull();
     act(() => {
+      if (panel) store.set(missionEncounterAtom, "walking", panel);
       frame.greet?.(storyPlacementId("post:kennel"));
     });
     ready();
@@ -835,9 +840,18 @@ it.each(["default", "sector"] as const)(
     expect(listing).not.toHaveBeenCalled();
     fireEvent.click(view.getByText("Approach"));
     expect(walk).toHaveBeenLastCalledWith(expect.objectContaining({ x: 2, y: 3 }));
+    expect(store.get(missionPanelAtom)).toBe(panel);
+    expect(store.get(mapDialogueActiveAtom)).toBe(false);
+    if (panel)
+      expect(frame.dialogue?.trail).toMatchObject({ longitude: 2, latitude: 3 });
+    else expect(store.get(missionEncounterAtom)).toBeNull();
     Object.assign(user, { longitude: 2 });
     view.rerender(setup());
-    fireEvent.click(view.getByText("Talk to Keeper"));
+    if (panel) {
+      act(() => vi.advanceTimersByTime(100));
+      expect(store.get(missionPanelAtom)).toBe(panel);
+      expect(store.get(mapDialogueActiveAtom)).toBe(true);
+    } else fireEvent.click(view.getByText("Talk to Keeper"));
     ready();
     expect(view.queryByText(ending.label)).toBeNull();
     fireEvent.click(view.getByText(briefing.label));
@@ -881,16 +895,18 @@ it.each(["default", "sector"] as const)(
     act(() => startQuest.mock.calls[0]?.[1].onSuccess({ success: true }));
     expect(push).not.toHaveBeenCalled();
     expect(openQuest).toHaveBeenCalledWith(tower.id);
+    expect(store.get(missionPanelAtom)).toBe(panel);
     Object.assign(info, {
       activeQuest: { questId: tower.id, previousCompletes: 1, quest: tower },
     });
     view.rerender(setup());
-    fireEvent.click(view.getByText("Talk to Keeper"));
+    if (!panel) fireEvent.click(view.getByText("Talk to Keeper"));
     ready();
     fireEvent.click(view.getByText(briefing.label));
     fireEvent.click(view.getByText("Resume climb"));
     expect(openQuest).toHaveBeenCalledTimes(2);
-    fireEvent.click(view.getByText("Talk to Keeper"));
+    expect(store.get(missionPanelAtom)).toBe(panel);
+    if (!panel) fireEvent.click(view.getByText("Talk to Keeper"));
     ready();
     fireEvent.click(view.getByText(ending.label));
     expect(view.getByText(ending.line)).toBeTruthy();
@@ -961,9 +977,12 @@ it("finds a roaming giver by their current tile and resumes the local post after
   expect(greet).toHaveBeenCalledWith(storyPlacementId("post:field:trail"));
 });
 
-it.each(["default", "sector"] as const)(
+it.each(["default", "sector", "temporary"] as const)(
   "approaches a nearby companion contact before dispatch and reads the return in %s",
-  (layout) => {
+  (surface) => {
+    const layout = surface === "temporary" ? "default" : surface;
+    const panel = surface === "temporary" ? Symbol() : null;
+    const store = getDefaultStore();
     vi.useFakeTimers();
     const { interact, checkRewards } = mockEncounter();
     const walk = vi.fn();
@@ -1031,6 +1050,7 @@ it.each(["default", "sector"] as const)(
     fireEvent.click(view.getByText("Find Clerk"));
     expect(walk).toHaveBeenLastCalledWith({ x: 2, y: 3 });
     act(() => {
+      if (panel) store.set(missionEncounterAtom, "walking", panel);
       frame.greet?.(storyPlacementId("post:clerk"));
     });
     ready();
@@ -1038,9 +1058,18 @@ it.each(["default", "sector"] as const)(
     expect(frame.dialogue?.speaker?.showDetail).toBe(true);
     expect(view.queryByText("cargo")).toBeNull();
     fireEvent.click(view.getByText("Approach"));
+    expect(store.get(missionPanelAtom)).toBe(panel);
+    expect(store.get(mapDialogueActiveAtom)).toBe(false);
+    if (panel)
+      expect(frame.dialogue?.trail).toMatchObject({ longitude: 2, latitude: 3 });
+    else expect(store.get(missionEncounterAtom)).toBeNull();
     Object.assign(user, { longitude: 2 });
     view.rerender(setup());
-    fireEvent.click(view.getByText("Talk to Clerk"));
+    if (panel) {
+      act(() => vi.advanceTimersByTime(100));
+      expect(store.get(missionPanelAtom)).toBe(panel);
+      expect(store.get(mapDialogueActiveAtom)).toBe(true);
+    } else fireEvent.click(view.getByText("Talk to Clerk"));
     ready();
     fireEvent.click(view.getByText(companion.prompt));
     expect(view.getByText("cargo")).toBeTruthy();
