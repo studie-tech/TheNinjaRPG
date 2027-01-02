@@ -5,6 +5,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getUnchargedAvatarUserUpdate } from "@/deltas/avatar";
 import { getInventoryQuantities } from "@/deltas/item";
 import type { UserPatch, UserUpdateOptions } from "@/deltas/profile";
+import { refreshQuestProgress } from "@/hooks/useQuestRewardCacheUpdate";
 import { activeDungeonNotification } from "@/libs/dungeon";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import type { UserWithRelations } from "@/server/api/routers/profile";
@@ -155,7 +156,8 @@ const setup = (file: string, procedure: string) => {
   });
   const unsubscribe = observer.subscribe(() => {});
   const invalidate = vi.fn(async () => undefined);
-  const leaf = { invalidate };
+  const cancel = vi.fn(async () => undefined);
+  const leaf = { invalidate, cancel };
   const cancelSwapInfo = vi.fn(async () => undefined);
   const utils = {
     bloodline: {
@@ -262,6 +264,7 @@ const setup = (file: string, procedure: string) => {
     "prepareInventoryUpdate",
     "updateInventory",
     "getInventoryQuantities",
+    "refreshQuestProgress",
     "skillCache",
     "showOverworldInteractionToast",
     "handleError",
@@ -314,6 +317,7 @@ const setup = (file: string, procedure: string) => {
     () => prepareQueryUpdate(client, inventoryKey),
     updateInventory,
     getInventoryQuantities,
+    refreshQuestProgress,
     { prepareReset: vi.fn(), updateReset: vi.fn(), recoverReset: invalidate },
     vi.fn(),
     vi.fn(),
@@ -325,6 +329,7 @@ const setup = (file: string, procedure: string) => {
     client,
     getUser,
     invalidate,
+    cancel,
     cancelSwapInfo,
     updateUser,
     updateInventory,
@@ -647,6 +652,7 @@ describe("overworld NPC interaction end", () => {
         { id: "stack", itemId: "ticket", quantity: 1 },
       ]);
       expect(test.getUser).not.toHaveBeenCalled();
+      expect(test.cancel).toHaveBeenCalledTimes(2);
       expect(test.invalidate).toHaveBeenCalledTimes(3);
       expect(test.invalidate).toHaveBeenCalledWith({ sector: NPC_SECTOR });
       await test.options.onSuccess(
@@ -700,6 +706,7 @@ describe("overworld NPC interaction end", () => {
       await test.updateUser.mock.results[0]?.value;
       expect(test.client.getQueryState(inventoryKey)?.isInvalidated).toBe(true);
       expect(test.getUser).toHaveBeenCalledTimes(1);
+      expect(test.cancel).toHaveBeenCalledTimes(2);
       expect(test.invalidate).toHaveBeenCalledTimes(3);
       expect(test.invalidate).toHaveBeenCalledWith({ sector: NPC_SECTOR });
     } finally {

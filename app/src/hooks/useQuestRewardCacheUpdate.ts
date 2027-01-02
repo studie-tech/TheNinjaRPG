@@ -73,11 +73,7 @@ export const useQuestRewardCacheUpdate = () => {
       ...(snapshot?.gathering && (!result || result.resolved || result.failed)
         ? [resetFieldSites(utils)]
         : []),
-      // Invalidation alone can reuse a first read opened before the claim settled.
-      ...views.map(async (query) => {
-        await query.cancel();
-        await query.invalidate();
-      }),
+      ...views.map(refreshQuestView),
       // Profile projections can include ordinary item rewards; skip only known item-free claims.
       // A profile recovery can grant collection items, so refresh inventory only after it settles.
       ...(update &&
@@ -100,3 +96,19 @@ export const useQuestRewardCacheUpdate = () => {
     isCheckingQuest,
   };
 };
+
+/** Invalidation alone can reuse a first read opened before the quest change settled. */
+export const refreshQuestView = async (query: {
+  cancel: () => Promise<void>;
+  invalidate: () => Promise<void>;
+}) => {
+  await query.cancel();
+  await query.invalidate();
+};
+
+/** Field payouts and NPC interactions can change both the Logbook and dashboard counters. */
+export const refreshQuestProgress = (utils: ReturnType<typeof api.useUtils>) =>
+  Promise.all([
+    refreshQuestView(utils.quests.getQuestHistory),
+    refreshQuestView(utils.profile.getDashboard),
+  ]);

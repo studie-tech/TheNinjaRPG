@@ -13,6 +13,7 @@ import {
   userItem,
   userVote,
 } from "@/drizzle/schema";
+import { refreshQuestView } from "@/hooks/useQuestRewardCacheUpdate";
 import { itemRouter } from "@/server/api/routers/item";
 import { profileRouter } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
@@ -234,11 +235,12 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
       );
       bindings.updateQuestRewards.mockImplementation(
         new Function(
+          "refreshQuestView",
           "dashboard",
           "utils",
           "updateInventory",
           `${code}; return updateQuestRewards;`,
-        )({ updateCache: async () => false }, bindings.utils, () =>
+        )(refreshQuestView, { updateCache: async () => false }, bindings.utils, () =>
           Promise.all([
             bindings.utils.item.getUserItems.invalidate(),
             bindings.utils.item.getUserItemsWithVariants.invalidate(),

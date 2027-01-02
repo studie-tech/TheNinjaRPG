@@ -5,6 +5,10 @@ import { getFieldTimerUpdate } from "@/deltas/gathering";
 import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import {
+  refreshQuestProgress,
+  refreshQuestView,
+} from "@/hooks/useQuestRewardCacheUpdate";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { formatFieldCollection, getGatheringRank } from "@/libs/gathering";
@@ -151,22 +155,22 @@ export const useGathering = (sector: number, sites: Sites) => {
           return applied;
         };
         const profile = reconcileProfile();
+        const resumedTimerOnly = result?.success && result.resumedTimerOnly;
         const reconcileListings = async () => {
           if (input.action === "cancel") return;
-          if (result?.success && result.resumedTimerOnly && (await profile)) return;
-          await utils.quests.specificQuests.invalidate();
+          if (resumedTimerOnly && (await profile)) return;
+          await refreshQuestView(utils.quests.specificQuests);
         };
         await Promise.all([
           reconcileSite,
           profile,
           reconcileListings(),
           reconcileInventory,
-          ...(paid
-            ? [
-                utils.quests.getQuestHistory.invalidate(),
-                utils.profile.getDashboard.invalidate(),
-              ]
-            : []),
+          paid && refreshQuestProgress(utils),
+          // Starting can create or reopen a receipt even if its confirmation was lost.
+          input.action === "start" &&
+            !resumedTimerOnly &&
+            refreshQuestView(utils.quests.getQuestHistory),
         ]);
       } else {
         // Hydration can settle training and crafting before the work is rejected.

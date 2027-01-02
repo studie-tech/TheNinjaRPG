@@ -336,9 +336,33 @@ it("uses the displayed exact attempt when collecting ready results", async () =>
   task = { ...task, task: ready };
   const view = mount();
   const button = await view.findByRole("button", { name: "Collect results" });
+  const history = getQueryKey(
+    testApi.quests.getQuestHistory,
+    { limit: 10 },
+    "infinite",
+  );
+  const listing = getQueryKey(
+    testApi.quests.specificQuests,
+    { level: owner.level, questType: "hunting" },
+    "query",
+  );
+  const late = deferred();
+  const pending = [history, listing].map((queryKey) =>
+    queryClient.prefetchQuery({
+      queryKey,
+      queryFn: async () => {
+        await late.promise;
+        return [];
+      },
+    }),
+  );
   fireEvent.click(button);
   await waitFor(() => expect(collect).toHaveBeenCalledWith(ready));
   await waitFor(() => expect(queryClient.getQueryData(sitesKey(301))).toBeUndefined());
+  late.resolve();
+  await Promise.all(pending);
+  for (const key of [history, listing])
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 });
 
 it("offers recovery for invalid content and confirms returning without rewards", async () => {

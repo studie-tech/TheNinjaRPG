@@ -273,7 +273,22 @@ const harvest = async (
     .fetchQuery({ queryKey: sitesKey(304), queryFn: () => pending.promise })
     .catch(() => undefined);
   const starter = { level: data.level, questType: "starter" } as const;
-  cache.setQueryData(getQueryKey(testApi.quests.specificQuests, starter, "query"), []);
+  const history = getQueryKey(
+    testApi.quests.getQuestHistory,
+    { limit: 10 },
+    "infinite",
+  );
+  const historyPage = (completed: number) => ({
+    data: [{ questId: site.questId, completed }],
+  });
+  // A repeat start can reopen a completed attempt already cached in the Logbook.
+  const resume = outcome === "resume" || outcome === "staleResume";
+  if (action === "start")
+    cache.setQueryData(history, {
+      pages: [historyPage(resume ? 0 : 1)],
+      pageParams: [undefined],
+    });
+  const firstQuestReads = deferred();
   const crafted = outcome === "craft" || outcome === "rejectedCraft";
   const rejectedSettlement =
     outcome === "rejectedCraft" || outcome === "rejectedTraining";
@@ -287,6 +302,8 @@ const harvest = async (
   let variantReads = 0;
   let inventoryReads = 0;
   let listingReads = 0;
+  let historyReads = 0;
+  let dashboardReads = 0;
   const reads: number[] = [];
   const client = fakeTrpcClient((path, input) => {
     if (path === "item.getUserItems")
@@ -295,10 +312,14 @@ const harvest = async (
       variantReads++;
       return [];
     }
-    if (path === "quests.specificQuests") {
-      listingReads++;
-      return [];
-    }
+    if (path === "quests.specificQuests")
+      return ++listingReads === 1 ? firstQuestReads.promise.then(() => []) : [];
+    if (path === "profile.getDashboard")
+      return ++dashboardReads === 1 ? firstQuestReads.promise.then(() => ({})) : {};
+    if (path === "quests.getQuestHistory")
+      return ++historyReads === 1 && action !== "start"
+        ? firstQuestReads.promise.then(() => historyPage(0))
+        : historyPage(action === "finish" ? 1 : 0);
     if (path === "gathering.sources") {
       reads.push((input as { sector: number }).sector);
       return [];
@@ -311,7 +332,7 @@ const harvest = async (
       requiresUserRefresh: rejectedSettlement,
       message: "Ore",
       bonusUnits: 1,
-      resumedTimerOnly: outcome === "resume" || outcome === "staleResume",
+      resumedTimerOnly: resume,
       reopenedPrerequisite: outcome === "reopen",
       promotedTo: outcome === "promoted" || outcome === "stale" ? "C RANK" : undefined,
       ...(waking
@@ -335,13 +356,24 @@ const harvest = async (
       testApi.item.getUserItems.useQuery();
       testApi.item.getUserItemsWithVariants.useQuery();
       testApi.quests.specificQuests.useQuery(starter);
+      testApi.profile.getDashboard.useQuery();
+      testApi.quests.getQuestHistory.useInfiniteQuery(
+        { limit: 10 },
+        {
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+        },
+      );
       const { data } = testApi.gathering.sources.useQuery({ sector: 301 });
       return useGathering(301, data ?? []);
     },
     { wrapper },
   );
   expect(result.current.near?.at).toBe(true);
+  const initial = { historyReads, dashboardReads, listingReads };
   act(() => result.current.interact(site, action));
+  // Release the pre-mutation snapshots after reconciliation starts.
+  if (outcome !== "early") await waitFor(() => expect(updateUser).toHaveBeenCalled());
+  firstQuestReads.resolve();
   await waitFor(() =>
     expect(cache.getMutationCache().getAll()[0]?.state.status).toBe(
       outcome === "lost" ? "error" : "success",
@@ -351,6 +383,13 @@ const harvest = async (
   await late;
   expect(cache.getQueryData(pins)).toEqual(["staff"]);
   const paid = action === "finish" && outcome !== "early" && !rejectedSettlement;
+  const reopened = action === "start" && !resume;
+  expect(dashboardReads - initial.dashboardReads).toBe(paid ? 1 : 0);
+  expect(historyReads - initial.historyReads).toBe(paid || reopened ? 1 : 0);
+  if (paid || reopened)
+    expect(cache.getQueryData(history)).toMatchObject({
+      pages: [historyPage(paid ? 1 : 0)],
+    });
   const changed = crafted || paid || outcome === "lost";
   firstRead.resolve(["original"]);
   await waitFor(() =>
@@ -381,7 +420,7 @@ const harvest = async (
   }
   // Let the shell observe the reconciled profile after the mutation has settled.
   view.rerender(<AutomaticLevelUp />);
-  return { reads, listingReads };
+  return { reads, listingReads: listingReads - initial.listingReads };
 };
 
 it.each(["paid", "lost", "promoted", "stale"] as const)(
