@@ -966,6 +966,51 @@ it("offers only local greetings for story quests", () => {
   expect(change).toHaveBeenCalledWith({ topics: [] });
 });
 
+it("can remove an event reader after switching to a story without losing greetings", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+    profile: { getAllAiNames: { useQuery: () => ({ data: [] }) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const topics = [
+    {
+      objectiveId: "open",
+      greetings: [{ villageId: "v", anchor: "hall", line: "Take this." }],
+    },
+  ];
+  const scene = { topics, field: { after: "pier", resident: dutyOfficer } };
+  const change = vi.fn();
+  const entry = (type: "event" | "story", postDialogue: PostDialogue) => (
+    <PostDialogueEditor
+      quest={
+        trackerQuest(
+          "paper",
+          [
+            { id: "open", task: "dialog" },
+            { id: "pier", task: "move_to_location", nextObjectiveId: "landing" },
+            { id: "landing", task: "dialog" },
+          ],
+          type,
+          { consecutiveObjectives: true, content: { postDialogue } },
+        ) as unknown as ZodQuestFormType
+      }
+      disabled={false}
+      change={change}
+    />
+  );
+  const view = render(entry("event", scene));
+  expect(view.queryByRole("alert")).toBeNull();
+  view.rerender(entry("story", scene));
+  expect(view.getByRole("alert").textContent).toContain("arrivals");
+  fireEvent.click(view.getByRole("button", { name: /Remove field reader/ }));
+  const saved = change.mock.calls[0]?.[0];
+  expect(saved.field).toBeUndefined();
+  expect(saved.topics).toEqual(topics);
+  view.rerender(entry("story", saved));
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.queryByLabelText(/Field reader after arrival/)).toBeNull();
+});
+
 it("preserves the examiner when editing a home greeting and can retarget, edit and remove the reader", () => {
   const resident = {
     ...dutyOfficer,

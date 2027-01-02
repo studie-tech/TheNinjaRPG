@@ -2,6 +2,7 @@ import { api } from "@/app/_trpc/client";
 import { fieldVisitUpdate } from "@/libs/quest/fieldVisit";
 import type { ResidentVisit } from "@/libs/quest/missionEncounter";
 import { residentStory, residentVillage } from "@/libs/quest/residentStory";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import { supportsResidentBriefing } from "@/validators/encounter";
 
@@ -12,6 +13,7 @@ export function useResidentStories(
   permanent: boolean,
   field?: ResidentStory,
 ) {
+  const world = useActiveLayout() === "sector";
   const {
     data: user,
     achievementProgress,
@@ -109,7 +111,7 @@ export function useResidentStories(
     visit,
     update:
       !story && canReadAccount && user?.sector === sector
-        ? fieldVisitUpdate(visit, user.active, user.trackers)
+        ? fieldVisitUpdate(visit, user.active, user.trackers, { sector, world })
         : undefined,
     stories,
     story,

@@ -1384,12 +1384,22 @@ export function PostDialogueEditor({
   return (
     <ContentBox title="Resident dialogue" initialBreak>
       <fieldset className="@container space-y-3 p-3" disabled={disabled}>
-        {FIELD_READER_QUEST_TYPES.includes(quest.questType) && local && (
+        {FIELD_READER_QUEST_TYPES.includes(quest.questType) && local ? (
           <FieldReaderEditor
             objectives={objectives}
             value={scene.field}
             update={(reader) => change({ ...scene, field: reader })}
           />
+        ) : (
+          scene.field && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => change({ ...scene, field: undefined })}
+            >
+              Remove field reader
+            </Button>
+          )
         )}
         <div className="flex flex-wrap gap-2">
           {!local && (

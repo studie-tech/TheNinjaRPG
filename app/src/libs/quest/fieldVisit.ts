@@ -265,6 +265,7 @@ export function fieldVisitUpdate(
   visit: ResidentVisit,
   attempts: readonly UserQuest[],
   trackers?: readonly QuestTrackerType[] | null,
+  missingStory?: { sector: number; world: boolean },
 ) {
   const selected = visit.selection;
   if (!selected?.letter) return;
@@ -281,20 +282,24 @@ export function fieldVisitUpdate(
   )
     return;
   const { quest } = entry;
-  if (visit.returnToCard) {
-    // The card already shows the next objective. Only explain a visit that still has a reply here.
-    const pending = fieldLetter(entry, tracker);
-    if (pending?.story.post !== visit.post) return;
+  // A visit can end because the speaker is missing or because the answer advanced the quest.
+  const pending = (visit.returnToCard || missingStory) && fieldLetter(entry, tracker);
+  if (
+    pending?.story.post === visit.post &&
+    (!missingStory ||
+      (pending.meeting ?? pending.arrival).sector === missingStory.sector)
+  )
     return {
       questId: quest.id,
       title: quest.name,
       message:
-        pending.meeting || quest.questType === "medical"
+        (pending.meeting && !missingStory?.world) || quest.questType === "medical"
           ? "The speaker is unavailable. Use “Read and answer here” in the Logbook."
           : "The speaker is unavailable. You can still answer in the Logbook.",
-      label: undefined,
+      label: visit.returnToCard ? undefined : "Open Logbook",
     };
-  }
+  // The card already shows the next objective when a temporary map closes.
+  if (visit.returnToCard) return;
   if (quest.hidden || hasEndDatePassed(quest.endsAt)) return;
   const step = getActiveObjective(quest, tracker);
   if (!step || hasUnclaimedPredecessorReward(quest, tracker, step.id)) return;
