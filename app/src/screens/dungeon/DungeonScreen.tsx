@@ -31,6 +31,7 @@ import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
+import { DungeonRewardList, nameDungeonDrops } from "@/layout/DungeonRewardList";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
@@ -630,7 +631,7 @@ export function DungeonScreen() {
               available.data?.map((dungeon) => (
                 <div
                   key={dungeon.id}
-                  className="space-y-3 rounded-lg border bg-popover p-4"
+                  className="@container space-y-3 rounded-lg border bg-popover p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -671,25 +672,40 @@ export function DungeonScreen() {
                       Enter solo with pets
                     </Button>
                   </div>
-                  <DungeonRequirements content={dungeon.content} />
-                  <p className="text-xs text-muted-foreground">
-                    {dungeon.admission.attempts.length} lifetime attempts ·{" "}
-                    {dungeon.admission.completions.length} collected completions
-                  </p>
-                  {dungeon.admission.error && (
-                    <p role="status" className="text-sm text-destructive">
-                      {dungeon.admission.error}
-                    </p>
-                  )}
-                  <DungeonRewards rewards={dungeon.content.rewards} />
-                  {dungeon.content.description && (
-                    <details className="text-sm">
-                      <summary className="cursor-pointer text-muted-foreground">
-                        About this dungeon
-                      </summary>
-                      <p className="pt-2">{dungeon.content.description}</p>
-                    </details>
-                  )}
+                  <div className="grid gap-4 @xl:grid-cols-2">
+                    <div className="space-y-3">
+                      <DungeonRequirements content={dungeon.content} />
+                      <p className="text-xs text-muted-foreground">
+                        {dungeon.admission.attempts.length} lifetime attempts ·{" "}
+                        {dungeon.admission.completions.length} collected completions
+                      </p>
+                      {dungeon.admission.error && (
+                        <p role="status" className="text-sm text-destructive">
+                          {dungeon.admission.error}
+                        </p>
+                      )}
+                      {/* Beside the rewards there is room for the description; phones fold it away. */}
+                      {dungeon.content.description && (
+                        <>
+                          <p className="hidden whitespace-pre-wrap break-words text-sm @xl:block">
+                            {dungeon.content.description}
+                          </p>
+                          <details className="text-sm @xl:hidden">
+                            <summary className="cursor-pointer text-muted-foreground">
+                              About this dungeon
+                            </summary>
+                            <p className="whitespace-pre-wrap break-words pt-2">
+                              {dungeon.content.description}
+                            </p>
+                          </details>
+                        </>
+                      )}
+                    </div>
+                    <DungeonEntranceRewards
+                      dungeonId={dungeon.id}
+                      rewards={dungeon.content.rewards}
+                    />
+                  </div>
                 </div>
               ))
             )}
@@ -766,7 +782,7 @@ export function DungeonScreen() {
 /**
  * Show the saved reward roll in completion history, including package-only reward types.
  * Delivered item IDs become guaranteed unit drops for the shared preview formatter.
- * Discovery, claim cards and older receipts retain the configured reward summary.
+ * Claim cards and older receipts retain the configured reward summary.
  */
 const DungeonRewards = ({
   rewards,
@@ -807,6 +823,26 @@ const DungeonRewards = ({
         !rewards.prestige &&
         rewards.drops.length === 0 && <span>No completion rewards</span>}
     </div>
+  );
+};
+
+/**
+ * List every completion reward at the entrance. The public catalogue supplies drop
+ * names; chances and quantities come from the entrance's own definition.
+ */
+const DungeonEntranceRewards = ({
+  dungeonId,
+  rewards,
+}: {
+  dungeonId: string;
+  rewards: DungeonContent["rewards"];
+}) => {
+  const catalogue = api.coop.dungeon.getCatalogue.useQuery(undefined, {
+    staleTime: 60_000,
+  });
+  const named = catalogue.data?.find((entry) => entry.id === dungeonId)?.rewards;
+  return (
+    <DungeonRewardList rewards={nameDungeonDrops(rewards, named)} headingLevel={4} />
   );
 };
 

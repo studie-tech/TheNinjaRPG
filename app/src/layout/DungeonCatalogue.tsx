@@ -8,6 +8,7 @@ import { useRefreshAt } from "@/hooks/useRefreshAt";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
 import { DungeonHallOfFame } from "@/layout/DungeonHallOfFame";
+import { DungeonRewardList } from "@/layout/DungeonRewardList";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { useUserInfo } from "@/utils/UserContext";
@@ -166,63 +167,7 @@ export const DungeonCatalogue = () => {
               ? new Date(selected.expiresAt).toLocaleString()
               : "No expiration"}
           </p>
-          <h3 className="pt-2 font-semibold">Completion rewards</h3>
-          <dl className="grid grid-cols-2 gap-2 text-sm">
-            <dt>Ryo</dt>
-            <dd>{selected.rewards.money.toLocaleString()}</dd>
-            <dt>Experience</dt>
-            <dd>{selected.rewards.experience.toLocaleString()}</dd>
-            <dt>Tokens</dt>
-            <dd>{selected.rewards.tokens.toLocaleString()}</dd>
-            <dt>Prestige</dt>
-            <dd>{selected.rewards.prestige.toLocaleString()}</dd>
-          </dl>
-          <h3 className="pt-2 font-semibold">Possible drops</h3>
-          {selected.rewards.drops.length === 0 ? (
-            <p>No additional drops.</p>
-          ) : (
-            <>
-              <table className="w-full text-sm">
-                <caption className="sr-only">
-                  Reward quantities and drop chances
-                </caption>
-                <thead>
-                  <tr className="border-b text-left">
-                    <th scope="col" className="py-2">
-                      Reward
-                    </th>
-                    <th scope="col" className="px-2">
-                      Quantity
-                    </th>
-                    <th scope="col" className="text-right">
-                      Chance
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selected.rewards.drops.map((drop, index) => (
-                    <tr key={`${drop.type}-${drop.id}-${index}`} className="border-b">
-                      <td className="break-words py-2">
-                        {drop.name}
-                        {drop.onlyOnce && (
-                          <span className="block text-muted-foreground text-xs">
-                            Once per player per dungeon
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-2 tabular-nums">{drop.quantity}</td>
-                      <td className="text-right tabular-nums">{drop.chance}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="text-muted-foreground text-sm">
-                Each drop rolls independently per member when claiming a completion
-                reward. Chances do not need to total 100%. Packages and caches may
-                contain additional random rewards.
-              </p>
-            </>
-          )}
+          <DungeonRewardList rewards={selected.rewards} />
         </Modal>
       )}
     </ContentBox>
