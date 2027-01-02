@@ -78,6 +78,8 @@ const NotificationList: React.FC<NotificationListProps> = ({
           : undefined
       }
       className={layout === "mobile" ? "block w-full" : undefined}
+      // The group popover keeps the game menu open; picking a notice still closes it.
+      data-sidebar-keep-open={isInPopover ? "false" : undefined}
       onClick={onNavigate}
     >
       <div
@@ -140,8 +142,10 @@ const NotificationList: React.FC<NotificationListProps> = ({
           <PopoverTrigger asChild>
             <button
               type="button"
+              // Closing the phone game menu would unmount the popover this opens.
+              data-sidebar-keep-open="true"
               className={cn(
-                "flex cursor-pointer flex-row items-center rounded-lg border-2 border-slate-800 text-left text-xs hover:opacity-70 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring lg:text-base",
+                "flex cursor-pointer flex-row items-center rounded-lg border-2 border-slate-800 text-left text-xs text-white hover:opacity-70 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring lg:text-base",
                 layout === "mobile"
                   ? "w-full shrink-0 whitespace-normal px-3 py-2"
                   : "py-[1px] pl-3",
@@ -155,7 +159,11 @@ const NotificationList: React.FC<NotificationListProps> = ({
               {group} ({count})
             </button>
           </PopoverTrigger>
-          <PopoverContent className="w-96 p-0">
+          <PopoverContent
+            data-sidebar-keep-open="true"
+            collisionPadding={8}
+            className="w-96 max-w-[calc(100vw-1rem)] p-0"
+          >
             <div className="p-4">
               <h4 className="mb-3 font-semibold text-sm">{group}</h4>
               <div className="flex flex-col gap-1">

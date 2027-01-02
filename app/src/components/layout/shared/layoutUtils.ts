@@ -26,10 +26,17 @@ export const keepSheetOpenForClerk = (
   if (isClerkElement(event.target)) event.preventDefault();
 };
 
-/** Keep the sheet open for marked controls inside it and controls portaled outside it. */
-const shouldKeepSidebarOpen = (target: EventTarget | null) =>
-  (target instanceof Element && target.closest("[data-sidebar-keep-open]")) ||
-  isClerkElement(target);
+/**
+ * Keep the sheet open for marked controls inside it and controls portaled outside it.
+ * The nearest mark wins, so `data-sidebar-keep-open="false"` lets a link inside a marked
+ * panel close the sheet again.
+ */
+const shouldKeepSidebarOpen = (target: EventTarget | null) => {
+  const mark =
+    target instanceof Element ? target.closest("[data-sidebar-keep-open]") : null;
+  if (mark) return mark.getAttribute("data-sidebar-keep-open") !== "false";
+  return Boolean(isClerkElement(target));
+};
 
 /** The lesson callout can point into the game menu from outside its sheet. */
 export const keepGameMenuOpen = (event: Pick<Event, "target" | "preventDefault">) => {
