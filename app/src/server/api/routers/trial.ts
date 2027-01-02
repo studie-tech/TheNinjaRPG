@@ -45,7 +45,7 @@ import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { calculateContentDiff } from "@/utils/diff";
-import { canChangeContent } from "@/utils/permissions";
+import { canAwardReputation, canChangeContent } from "@/utils/permissions";
 import { idSchema } from "@/validators/misc";
 import {
   emptyTrialReward,
@@ -296,6 +296,18 @@ export const trialRouter = createTRPCRouter({
           "Cannot add, remove, or reorder bosses after players have recorded progress on this Trial",
         );
       }
+      const hasProtectedBossReputation = existing.bosses.some((boss) =>
+        boss.levelRewards.some((reward) => (reward.reward_reputation ?? 0) > 0),
+      );
+      if (
+        rosterChanged &&
+        hasProtectedBossReputation &&
+        !canAwardReputation(user.role)
+      ) {
+        return errorResponse(
+          "Only administrators can restructure bosses on a Trial with reputation rewards",
+        );
+      }
       const bossAiIds = Array.from(new Set(input.data.bosses.map((boss) => boss.aiId)));
       const validAis = await selectTrialBossAis(ctx.drizzle, bossAiIds);
       const validAiSet = new Set(validAis.map((row) => row.userId));
@@ -502,7 +514,8 @@ export const trialRouter = createTRPCRouter({
 
       // Claiming progress markers and granting rewards share one transaction so a failed
       // reward grant rolls back the claimed markers and leaves the payout retryable.
-      const granted = await retryOnDeadlock(() =>
+      // Clone processed rewards per attempt so deadlock retries never reuse a mutated object.
+      const settled = await retryOnDeadlock(() =>
         ctx.drizzle.transaction(async (tx) => {
           const claim = await claimUserTrialRewardsCas(tx, {
             trialId: entry.id,
@@ -514,24 +527,26 @@ export const trialRouter = createTRPCRouter({
             now,
           });
           if (claim.rowsAffected !== 1) return null;
-          return await updateRewards({
+          const attemptRewards = structuredClone(processed);
+          const granted = await updateRewards({
             inTransaction: true,
             client: tx,
             user,
             reason: `Trial: ${entry.name}`,
-            rewards: processed,
+            rewards: attemptRewards,
             referenceId: entry.id,
             persistQuestData: false,
           });
+          return { granted, attemptRewards };
         }),
       );
-      if (!granted) {
+      if (!settled) {
         return errorResponse(
           "Your Trial rewards were already claimed or updated. Please refresh.",
         );
       }
 
-      const named = nameGrantedRewards(processed, granted);
+      const named = nameGrantedRewards(settled.attemptRewards, settled.granted);
       return {
         success: true,
         message: includeCompletionReward

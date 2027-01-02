@@ -93,16 +93,14 @@ export function TrialsMode() {
 
   const { mutate: claimRewards, isPending: isClaiming } =
     api.trial.claimRewards.useMutation({
-      onSuccess: async (data) => {
+      onSuccess: async (data, variables) => {
         showMutationToast(data);
         if (data.success) {
           setActionError(null);
           await Promise.all([
             utils.trial.getActive.invalidate(),
             utils.trial.getHistory.invalidate(),
-            selectedHistoryTrialId
-              ? utils.trial.get.invalidate({ id: selectedHistoryTrialId })
-              : undefined,
+            utils.trial.get.invalidate({ id: variables.trialId }),
             utils.profile.getUser.invalidate(),
             utils.jutsu.getUserJutsus.invalidate(),
           ]);
