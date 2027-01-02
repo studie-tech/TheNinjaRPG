@@ -98,8 +98,6 @@ describeWithDatabase("Pyramid entry recovery", () => {
           content: {
             isolated,
             entryItems: [],
-            sceneBackground: "",
-            sceneCharacters: [],
             reward: ObjectiveReward.parse({}),
             objectives: [
               DialogObjective.parse({
@@ -175,8 +173,6 @@ describeWithDatabase("Pyramid entry recovery", () => {
             hidden: false,
             content: {
               reward: ObjectiveReward.parse({}),
-              sceneBackground: "",
-              sceneCharacters: [],
               objectives: [
                 InstantNewQuestObjective.parse({
                   id: "grant",
@@ -266,8 +262,6 @@ describeWithDatabase("Pyramid entry recovery", () => {
           content: {
             isolated: true,
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
             objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
           },
         },
@@ -277,8 +271,6 @@ describeWithDatabase("Pyramid entry recovery", () => {
           hidden: false,
           content: {
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
             objectives: [
               InstantNewQuestObjective.parse({
                 id: "grant",
@@ -354,8 +346,6 @@ describeWithDatabase("Pyramid entry recovery", () => {
           content: {
             isolated: true,
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
             objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
           },
         },

@@ -44,8 +44,6 @@ const content = {
     SimpleObjective.parse({ id: "train", task: "stats_trained", value: 10 }),
   ],
   reward: ObjectiveReward.parse({ reward_money: 100, reward_exp: 50 }),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 describeWithDatabase("quest reward inventory reconciliation", () => {
@@ -255,7 +253,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
       const options = new Function(...Object.keys(bindings), `return (${callbacks});`)(
         ...Object.values(bindings),
       ) as {
-        onMutate: () => { userRevision: number | undefined };
+        onMutate: (input: { questId: string }) => { userRevision: number | undefined };
         onSuccess: (
           data: RouterOutputs["quests"]["checkRewards"],
           input: { questId: string },
@@ -263,7 +261,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         ) => Promise<void>;
       };
       try {
-        const context = options.onMutate();
+        const context = options.onMutate({ questId: missionId });
         const result = await quests.checkRewards({ questId: missionId });
         expect(result).toMatchObject({ success: true, resolved: true });
         expect(result.userPatch !== undefined).toBe(fallback !== "withheld");

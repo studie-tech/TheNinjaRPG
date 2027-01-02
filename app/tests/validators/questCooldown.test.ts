@@ -8,7 +8,7 @@ const baseQuest = {
   description: "desc",
   successDescription: "done",
   questType: "mission" as const,
-  content: { objectives: [], reward: {}, sceneBackground: "", sceneCharacters: [] },
+  content: { objectives: [], reward: {} },
   hidden: false,
   consecutiveObjectives: false,
   endsAt: null,

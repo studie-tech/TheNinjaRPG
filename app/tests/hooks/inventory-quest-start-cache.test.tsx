@@ -452,8 +452,6 @@ describeWithDatabase("quest-start discovery reconciliation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         };
         await insertQuests([
           { id: "ordinary", questType: "mastery", content },

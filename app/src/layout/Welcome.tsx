@@ -821,7 +821,7 @@ const CLASSIC_FEATURES = [
   {
     title: "Combat",
     paragraphs: [
-      "Experience the thrill of ninja combat in dynamic, round-based 2D strategic battle system. Every encounter is a test of wit and skill, requiring players to carefully plan their moves, manage resources, and outthink their opponents.",
+      "Fight round by round on a 3D battlefield. Use the terrain, manage your chakra and anticipate your opponent’s next move.",
       "Choose from a wide arsenal of techniques, including powerful jutsu, precise attacks, and defensive maneuvers, to adapt to any situation. Each round challenges you to anticipate your opponent's strategy while leveraging your unique abilities and character build. Timing, positioning, and strategy are key as you engage in battles that demand both tactical decision-making and foresight.",
     ],
     image: IMG_FRONTPAGE_SCREENSHOT_COMBAT,
@@ -839,8 +839,8 @@ const CLASSIC_FEATURES = [
   {
     title: "Sectors",
     paragraphs: [
-      "The 2D travel system brings the ninja world to life, allowing you to explore local sectors, navigate terrain, and engage with players and enemies in real-time. Every move you make across the map opens new opportunities for discovery, combat, and strategy.",
-      "Travel isn't just about getting from one place to another—it's a core part of the game's experience. Whether you're scouting enemy territories, setting up ambushes, or evading rival ninjas, the 2D system gives you the freedom to plan your movements and adapt on the fly. Players can launch surprise attacks, defend key locations, or simply traverse the map to reach mission objectives and hidden rewards.",
+      "Explore villages, forests and remote outposts in a shared 3D world. Meet other players and follow local leads to your next mission.",
+      "Scout enemy territory, set up an ambush or defend a key location. Use the global map to plan longer journeys.",
     ],
     image: IMG_FRONTPAGE_SCREENSHOT_SECTOR,
     alt: "Screenshot from Sector",
@@ -891,8 +891,7 @@ const textSEO = (
         </li>
         <li>
           <h3 className="font-bold">Engage in Strategic Ninja Battles</h3>
-          Compete in intense PvP and team-based combat on a dynamic 2D hex-based
-          battlefield.
+          Compete in PvP and team battles on a 3D hex-grid battlefield.
         </li>
         <li>
           <h3 className="font-bold">Uncover Evolving Storylines</h3>

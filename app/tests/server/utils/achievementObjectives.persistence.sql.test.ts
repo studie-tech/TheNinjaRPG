@@ -117,8 +117,6 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
             getObjectiveSchema(task).parse({ id: task, task, value: 10 }),
           ),
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
       {
@@ -155,8 +153,6 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
             }),
           ],
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);
@@ -195,8 +191,6 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
               }),
             ],
             reward: {},
-            sceneBackground: "",
-            sceneCharacters: [],
           }),
         })
         .where(eq(quest.id, "active-quest"));
@@ -328,8 +322,6 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
             }),
           ),
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);
@@ -409,8 +401,6 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
                 }),
               ],
               reward: {},
-              sceneBackground: "",
-              sceneCharacters: [],
             }),
           },
         ]);

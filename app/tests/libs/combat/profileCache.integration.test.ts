@@ -396,8 +396,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -507,8 +505,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
                 : []),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -671,8 +667,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -842,8 +836,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
         content: {
           objectives: [AllObjectives.parse({ id: "goal", task, value: 10000 })],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })),
     );
@@ -985,8 +977,6 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneCharacters: [],
-          sceneBackground: "",
         },
       },
     ]);

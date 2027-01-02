@@ -147,8 +147,6 @@ const activateFarmQuest = async (task: string, value = 10) => {
         { id: "farm-goal", task, value, description: "", successDescription: "" },
       ],
       reward: {},
-      sceneBackground: "",
-      sceneCharacters: [],
     },
   } as never);
   await database.insert(questHistory).values({
@@ -643,8 +641,6 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
           },
         ],
         reward: {},
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     } as never);
     await database.insert(questHistory).values({
@@ -2439,8 +2435,6 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
           },
         ],
         reward: {},
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     } as never);
     await database.insert(questHistory).values({

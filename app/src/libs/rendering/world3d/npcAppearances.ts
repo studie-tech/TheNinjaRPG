@@ -6912,7 +6912,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         body: "male",
         layers: [{ slot: "body", profile: "mutated-spider", color: "brown" }],
       },
-      files: ["ai-sprite-20261018-cljwj43ij000008ml4c2xho09-main-553094dd3b5c.webp"],
+      files: [
+        "ai-sprite-20261018-BLWL6UByLFSTdgPzJItLJ-main-2418a49c2bcc.webp",
+        "ai-sprite-20261018-cljwj43ij000008ml4c2xho09-main-553094dd3b5c.webp",
+      ],
     },
     {
       appearance: {
@@ -6979,6 +6982,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [{ slot: "body", profile: "tundra-reindeer", color: "brown" }],
       },
       files: [
+        "evQ1a5cx5FUfJZvLsuzdU.png",
         "Hzww9EQvYURJQliNhS6jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
         "Hzww9EQvYURJck9gMtSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
       ],
@@ -7097,6 +7101,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [{ slot: "body", profile: "moonprowler", color: "brown" }],
       },
       files: [
+        "ai-sprite-20261018-n1KapazmeDzkzCOa6lkyi-main-712ba972678c.webp",
         "ai-sprite-20261018-ld7Cd-yHU15NwRKyjToZs-main-712ba972678c.webp",
         "ai-sprite-20261018-ld7Cd-yHU15NwRKyjToZs-thumbnail-735d22a2c5e8.png",
         "ai-sprite-20261018-m5TczoVfGqq-Cd4w3S1_H-main-15e856d42bea.webp",

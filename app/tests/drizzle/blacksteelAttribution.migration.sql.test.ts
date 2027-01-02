@@ -19,7 +19,7 @@ const attribution = migration
   .filter(Boolean);
 
 const ASSET = {
-  type: "SCENE_CHARACTER" as const,
+  type: "STATIC" as const,
   image: "https://ui0arpl8sm.ufs.sh/f/art",
   url: "",
   hidden: true,

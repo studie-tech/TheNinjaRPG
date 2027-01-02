@@ -21,7 +21,6 @@ import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import { ResidentOutfit } from "@/screens/manual/ResidentOutfit";
-import { isFirstPartyMediaUrl } from "@/utils/image";
 import { stripHtmlPreview } from "@/utils/string";
 import {
   briefingAnchor,
@@ -1721,11 +1720,9 @@ function EventMeeting({
 function ReaderDetails({
   resident,
   edit,
-  allowPortrait,
 }: {
   resident: ReaderVisit["reader"]["resident"];
   edit: (patch: Partial<ReaderVisit["reader"]["resident"]>) => void;
-  allowPortrait?: boolean;
 }) {
   return (
     <>
@@ -1761,29 +1758,8 @@ function ReaderDetails({
       <ResidentOutfit
         field={field}
         portrait={resident.npcPortrait}
-        allowPortrait={allowPortrait}
-        onChange={(npcPortrait) =>
-          edit({
-            npcPortrait,
-            ...(allowPortrait ? { showNpcPortrait: undefined } : {}),
-          })
-        }
+        onChange={(npcPortrait) => edit({ npcPortrait })}
       />
-      {allowPortrait &&
-        resident.npcPortrait &&
-        isFirstPartyMediaUrl(resident.npcPortrait) && (
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={!!resident.showNpcPortrait}
-              onChange={(e) =>
-                edit({ showNpcPortrait: e.target.checked ? true : undefined })
-              }
-            />
-            Show the AI portrait when no outfit is available. Leave unchecked to use the
-            custom character.
-          </label>
-        )}
     </>
   );
 }
@@ -2011,7 +1987,6 @@ function SpeakerFields({
         </select>
       </label>
       <ReaderDetails
-        allowPortrait
         resident={reader.resident}
         edit={(patch) =>
           update({

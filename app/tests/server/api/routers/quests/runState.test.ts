@@ -47,8 +47,6 @@ const content = {
     floor,
   ],
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: ["character"],
 };
 const checkpoint = QuestTracker.parse({
   id: "pyramid",

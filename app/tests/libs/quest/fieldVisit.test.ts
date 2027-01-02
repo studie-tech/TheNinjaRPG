@@ -732,21 +732,21 @@ describe("private readers for item-started quests and events", () => {
     }
   });
 
-  it("uses a private speaker’s game portrait only by request and only without a native outfit", () => {
-    const scene = (npcPortrait?: string, showNpcPortrait?: true) => ({
+  it("renders private speakers with their fitted outfit or authored clothing", () => {
+    const scene = (npcPortrait?: string) => ({
       ...visit,
       meeting: {
         ...visit.meeting,
         reader: {
           ...visit.meeting.reader,
-          resident: { ...resident, npcPortrait, showNpcPortrait },
+          resident: { ...resident, npcPortrait },
         },
       },
     });
-    const actor = (npcPortrait?: string, showNpcPortrait?: true) => {
+    const actor = (npcPortrait?: string) => {
       const content = {
         ...intro.content,
-        postDialogue: postDialogue.parse(scene(npcPortrait, showNpcPortrait)),
+        postDialogue: postDialogue.parse(scene(npcPortrait)),
       };
       const history = trackerUser([{ ...intro, content }]).userQuests;
       const staged = stageFieldVisit(shore, history, trackers, clear)!;
@@ -756,13 +756,9 @@ describe("private readers for item-started quests and events", () => {
     const fallback = actor(portrait);
     expect(fallback.avatar).toBeNull();
     expect(fallback.spriteAppearance).toBeDefined();
-    const drawn = actor(portrait, true);
-    expect(drawn.avatar).toBe(portrait);
-    expect(drawn.spriteAppearance).toBeUndefined();
-    expect(drawn.npcInteractionType).toBe("FRIENDLY");
+    expect(fallback.npcInteractionType).toBe("FRIENDLY");
     const fitted = actor(
       "https://ui0arpl8sm.ufs.sh/f/061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png",
-      true,
     );
     expect(fitted.avatar).toBeNull();
     expect(fitted.spriteAppearance?.layers).toContainEqual({
@@ -770,13 +766,10 @@ describe("private readers for item-started quests and events", () => {
       profile: "hood",
       color: "black",
     });
-    for (const invalid of [
-      undefined,
-      "https://example.com/courier.png",
-      "https://ui0arpl8sm.ufs.sh.example.com/f/courier.png",
-      "http://ui0arpl8sm.ufs.sh/f/courier.png",
-    ])
-      expect(postDialogue.safeParse(scene(invalid, true)).success).toBeFalse();
+    const weaver = actor(
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-BLWL6UByLFSTdgPzJItLJ-main-2418a49c2bcc.webp",
+    );
+    expect(weaver.spriteAppearance?.layers[0]?.profile).toBe("mutated-spider");
   });
   it.each(["hunting", "gathering", "pvp"] as const)(
     "offers a private reader for an authored %s route only during its season",
@@ -1110,9 +1103,9 @@ describe("private readers for item-started quests and events", () => {
   });
 });
 
-it("continues a roaming giver’s accepted answer in the illustrated journal", () => {
+it("continues a roaming giver’s accepted answer in the journal when no meeting takes over", () => {
   const first = { ...question("open", "harbour"), liveSpeaker: true };
-  const page = { ...question("harbour", "end"), sceneBackground: "dock" };
+  const page = question("harbour", "end");
   const ready = QuestTracker.parse({
     id: "sea",
     goals: [
@@ -1131,7 +1124,6 @@ it("continues a roaming giver’s accepted answer in the illustrated journal", (
   const read = (step: object) => giverPage("sea", "harbour", entries(step), [ready]);
   expect(read(page)).toBe(true);
   expect(read({ ...page, overworldPlacementId: "other" })).toBeFalsy();
-  expect(read({ ...page, sceneBackground: "" })).toBeFalsy();
   expect(
     read({ id: "harbour", task: "move_to_location", nextObjectiveId: "end" }),
   ).toBeFalsy();

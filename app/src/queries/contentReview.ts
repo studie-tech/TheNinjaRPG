@@ -736,7 +736,7 @@ export const updateContentProposalForMarkOutdated = (
 export const selectGameAssetForBuildAuditSnapshot = (
   client: Pick<DrizzleClient, "select">,
   view: {
-    assets: ("STATIC" | "ANIMATION" | "SCENE_BACKGROUND" | "SCENE_CHARACTER" | "SFX")[];
+    assets: ("STATIC" | "ANIMATION" | "SFX")[];
   },
 ) =>
   client

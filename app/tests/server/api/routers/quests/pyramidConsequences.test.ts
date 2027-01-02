@@ -46,8 +46,6 @@ const base = {
   entryItems: [],
   objectives: [hold, later],
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 const activeRows = (db: DrizzleClient) =>
   db.query.questHistory.findMany({

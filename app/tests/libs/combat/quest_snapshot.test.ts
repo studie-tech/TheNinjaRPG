@@ -165,8 +165,6 @@ const achievement = (id: string, task: string): UserQuest =>
           { id: "goal", task, value: 10, description: "", successDescription: "" },
         ],
         reward: {},
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     } as unknown as Quest,
   }) as UserQuest;

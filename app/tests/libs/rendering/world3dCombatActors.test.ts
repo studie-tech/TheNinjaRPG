@@ -3143,7 +3143,7 @@ it("settles prior health losses when seeking to a different replay frame", async
   expect(f.actors.isAnimating()).toBe(false);
 });
 
-it("wakes reduced-motion combat to replace a temporary portrait without dropping the target", async () => {
+it("wakes reduced-motion combat to retry a missing rig without dropping the target", async () => {
   vi.useFakeTimers();
   try {
     const f = fixture();
@@ -3156,8 +3156,7 @@ it("wakes reduced-motion combat to replace a temporary portrait without dropping
     await f.actors.ready();
     f.update(0, 0, true);
     const fighter = f.actors.records.get("new")!;
-    const portrait = fighter.visual?.fallback?.sprite;
-    expect(portrait?.parent).toBe(fighter.art);
+    expect(fighter.visual).toBeUndefined();
     expect(f.actors.missingAssets).toBe(1);
     expect(f.actors.proxies()).toContain(fighter.proxy);
     f.options.invalidate.mockClear();
@@ -3167,13 +3166,12 @@ it("wakes reduced-motion combat to replace a temporary portrait without dropping
     expect(f.options.invalidate).toHaveBeenCalledTimes(1);
     f.update(30000, 0, true);
     await f.actors.ready();
-    expect(f.image).toHaveBeenCalledTimes(1);
-    expect(fighter.visual?.fallback?.sprite).toBe(portrait);
+    expect(f.image).not.toHaveBeenCalled();
+    expect(fighter.visual).toBeUndefined();
     vi.advanceTimersByTime(30000);
     f.update(60000, 0, true);
     await f.actors.ready();
     expect(fighter.visual?.motion?.root.parent).toBe(fighter.art);
-    expect(portrait?.parent).toBeNull();
     expect(f.actors.missingAssets).toBe(0);
     expect(f.actors.proxies()).toContain(fighter.proxy);
     f.options.invalidate.mockClear();
@@ -3219,7 +3217,7 @@ it("discards a rig that cannot draw its first combat pose", async () => {
   await f.actors.ready();
   const fighter = f.actors.records.get("new")!;
   expect(broken.dispose).toHaveBeenCalledTimes(1);
-  expect(fighter.visual?.fallback?.sprite.parent).toBe(fighter.art);
+  expect(fighter.visual).toBeUndefined();
   expect(f.actors.missingAssets).toBe(1);
 });
 

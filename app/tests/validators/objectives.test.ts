@@ -91,7 +91,6 @@ describe("QuestValidator bloodline collections", () => {
       ...objective,
       bloodlineRanks: ["A", "H"],
       description: "Collect A and H ranks",
-      sceneCharacters: ["character"],
       reward_badges: ["badge"],
     };
     const result = QuestValidator.parse({

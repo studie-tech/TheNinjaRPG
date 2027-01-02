@@ -143,8 +143,6 @@ const startTargetPyramid = async (client?: DrizzleClient) => {
         isolated: true,
         entryItems: [],
         reward: ObjectiveReward.parse({}),
-        sceneBackground: "",
-        sceneCharacters: [],
         objectives: [
           DialogObjective.parse({ id: "enter", task: "dialog", nextObjectiveId: [] }),
         ],
@@ -437,8 +435,6 @@ describeWithDatabase("hospital healing another user", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -652,8 +648,6 @@ describeWithDatabase("hospital healing another user", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         })),
       );

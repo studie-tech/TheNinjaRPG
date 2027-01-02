@@ -266,8 +266,6 @@ describeWithDatabase("Discord event delivery receipts", () => {
         content: {
           objectives: [objective],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: ["character"],
         },
       },
     ]);
@@ -352,8 +350,6 @@ describeWithDatabase("Discord event delivery receipts", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

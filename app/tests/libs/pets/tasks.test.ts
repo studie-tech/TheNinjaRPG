@@ -157,8 +157,6 @@ const taskUser = () => {
         }),
       ],
       reward: QuestReward.parse({ reward_money: 100, reward_hunting_experience: 40 }),
-      sceneBackground: "",
-      sceneCharacters: [],
     },
   };
   return {

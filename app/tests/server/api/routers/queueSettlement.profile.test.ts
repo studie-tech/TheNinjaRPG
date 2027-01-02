@@ -279,8 +279,6 @@ describeWithDatabase("Queue settlement response reconciliation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

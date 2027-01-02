@@ -268,7 +268,7 @@ export const EditContent = <
       watchDisappearSfx,
     ],
   );
-  const { data: previewAssets } = api.gameAsset.getSceneAssets.useQuery(
+  const { data: previewAssets } = api.gameAsset.getByIds.useQuery(
     { assetIds: previewIds },
     { enabled: previewIds.length > 0 },
   );
@@ -318,8 +318,6 @@ export const EditContent = <
         "fleeDescription",
         "drawDescription",
         "completionOutcome",
-        "sceneBackground",
-        "sceneCharacters",
       ].includes(id)
     )
       return "scene";

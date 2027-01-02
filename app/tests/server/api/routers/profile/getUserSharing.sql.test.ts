@@ -19,8 +19,6 @@ const userId = "unchanged-profile";
 const NOW = new Date();
 const scene = {
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 describeWithDatabase("profile.getUser for an unchanged user", () => {

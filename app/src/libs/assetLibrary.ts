@@ -4,8 +4,6 @@ import type { GameAssetType } from "@/drizzle/constants";
 export const assetTypeLabels: Record<GameAssetType, string> = {
   STATIC: "Static artwork",
   ANIMATION: "Animations",
-  SCENE_BACKGROUND: "Backgrounds",
-  SCENE_CHARACTER: "Characters",
   SFX: "Sound effects",
   MUSIC: "Music",
   CHARACTER: "Character models",

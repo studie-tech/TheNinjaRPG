@@ -1,4 +1,4 @@
-/** Automatic audits cannot audition generated sounds or inspect scene art created at submission. */
+/** Automatic audits cannot audition generated sounds. */
 import { readFile } from "node:fs/promises";
 
 const file = process.env.PROPOSALS_FILE;
@@ -10,9 +10,6 @@ for (const [index, proposal] of proposals.entries()) {
       if (!media.generate) continue;
       if (media.kind === "SFX") {
         throw new Error(`Suggestion ${index}: sound generation requires an explicit interactive request`);
-      }
-      if (media.kind === "IMAGE" && /^content\.(?:objectives\.\d+\.)?sceneCharacters\.\d+$/.test(media.path)) {
-        throw new Error(`Suggestion ${index}: generated scene characters require interactive visual inspection`);
       }
     }
   }

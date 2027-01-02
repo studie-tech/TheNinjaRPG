@@ -35,8 +35,6 @@ const key = [["profile", "getUser"], { type: "query" }];
 const content = {
   objectives: [SimpleObjective.parse({ id: "arena", task: "arena_kills", value: 100 })],
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 describeWithDatabase("village membership quest reconciliation", () => {

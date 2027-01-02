@@ -16,7 +16,7 @@ import {
 const horizon = "EU8bqLdzXrtBi0A6jYweg";
 const gate = "An3HqyV6lhWaGeVCkwp8_";
 const steps = ["0hXsXLaSTiIv4E-Ys1JUh", "nNxvaVjDYFyRsj_rSYebW"];
-const statements = (await readMigration("0240_fine_hardball.sql"))
+const statements = (await readMigration("0240_dusty_mole_man.sql"))
   .split(/;\n/)
   .filter(
     (sql) =>

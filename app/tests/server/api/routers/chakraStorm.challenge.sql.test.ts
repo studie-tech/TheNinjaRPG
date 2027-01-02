@@ -141,8 +141,6 @@ describeWithDatabase("chakra storm quest challenges", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

@@ -399,7 +399,7 @@ function previousStop(
     });
 }
 
-/** After a giver's reply, open the illustrated continuation only if the saved page agrees. */
+/** After a giver's reply, open the next journal choice only if the saved page agrees. */
 export function giverPage(
   questId: string,
   next: string,
@@ -425,7 +425,6 @@ export function giverPage(
   return (
     page?.id === next &&
     page.task === "dialog" &&
-    !!page.sceneBackground &&
     !page.overworldPlacementId &&
     !dialogueMeeting(quest, next) &&
     !hasUnclaimedPredecessorReward(quest, tracker, next)

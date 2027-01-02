@@ -233,6 +233,7 @@ const setup = (
       const { data, isPlaceholderData, sectorDungeons } = readSector({
         api: testApi,
         props,
+        storyVisit: undefined,
         sector: props.sector,
         profile,
         userData: { sector: props.sector },
@@ -395,7 +396,7 @@ const setup = (
 };
 
 const rosterStart = source.indexOf("  const [sorrounding, setSorrounding]");
-const rosterEnd = source.indexOf("  const exploring =", rosterStart);
+const rosterEnd = source.indexOf("  const world = useActiveLayout()", rosterStart);
 const publishStart = source.indexOf("  const publishSurroundings = () =>");
 const bindPresence = compileInScope(
   `${source.slice(rosterStart, rosterEnd)}${source.slice(publishStart, updateStart)}\nreturn publishSurroundings;`,

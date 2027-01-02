@@ -71,8 +71,6 @@ describeWithDatabase("startRandom attempt history", () => {
             SimpleObjective.parse({ id: "train", task: "stats_trained", value: 100 }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

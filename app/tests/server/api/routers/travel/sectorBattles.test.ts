@@ -207,8 +207,6 @@ describeWithDatabase("travel.getSectorData quest landmark placements", () => {
             InstantWinLoseObjective.parse({ id: "end", task: "win_quest" }),
           ],
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -268,8 +266,6 @@ describeWithDatabase("travel.getSectorData quest landmark placements", () => {
           content: {
             objectives: [{ ...objective, hideLocation: true }, detail],
             reward: QuestReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         })
         .where(eq(quest.id, "bound-quest"));
@@ -325,8 +321,6 @@ describeWithDatabase("travel.getSectorData quest landmark placements", () => {
             InstantWinLoseObjective.parse({ id: "end", task: "win_quest" }),
           ],
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })
       .where(eq(quest.id, "bound-quest"));

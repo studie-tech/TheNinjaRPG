@@ -28,7 +28,7 @@ import {
   listCharacterAssets,
   listGameAssetForGetAllNames,
   listGameAssetForGetNameTags,
-  listGameAssetForGetSceneAssets,
+  listGameAssetsById,
   selectCharacterLibrary,
   selectDistinctGameAssetTagForGetAllGameAssetContentTagNames,
   selectGameAssetForGetAll,
@@ -273,11 +273,11 @@ export const gameAssetRouter = createTRPCRouter({
         nextCursor: rows.length > limit ? currentCursor + 1 : null,
       };
     }),
-  getSceneAssets: publicProcedure
-    .meta({ mcp: { description: "Get scene assets by IDs" } })
+  getByIds: publicProcedure
+    .meta({ mcp: { description: "Get game assets by IDs" } })
     .input(z.object({ assetIds: z.array(z.string()) }))
     .query(async ({ ctx, input }) => {
-      return await listGameAssetForGetSceneAssets(ctx.drizzle, input);
+      return await listGameAssetsById(ctx.drizzle, input);
     }),
   get: publicProcedure
     .meta({ mcp: { description: "Get a game asset by ID" } })

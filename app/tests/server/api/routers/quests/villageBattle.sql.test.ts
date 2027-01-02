@@ -216,8 +216,6 @@ describeWithDatabase("village battle admission", () => {
       .update(quest)
       .set({
         content: {
-          sceneBackground: "",
-          sceneCharacters: [],
           reward: ObjectiveReward.parse({}),
           objectives,
           encounter: {

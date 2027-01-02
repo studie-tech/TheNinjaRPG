@@ -894,8 +894,6 @@ describe("quest reward commit", () => {
           },
         ],
         reward: {},
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     };
     const userWith = (quests: (typeof medicalQuest)[]) => {

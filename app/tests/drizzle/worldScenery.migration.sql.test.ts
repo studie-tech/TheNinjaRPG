@@ -6,7 +6,7 @@ import { describeWithDatabase } from "../setup/testDatabase";
 const sourceId = "RJl-uOXFYoHlxcgkptJF3";
 const sourceHash = "5885bdf64db8d6304bb156113f3c8bc7f9f278a87dfdbc95254557aa15dd6bb8";
 const fittedId = "WorldSkyglassFitV1";
-const migration = (await readMigration("0240_fine_hardball.sql")).split(/;\n/);
+const migration = (await readMigration("0240_dusty_mole_man.sql")).split(/;\n/);
 const statements = migration.filter((statement) => statement.includes(`'${fittedId}'`));
 if (statements.length !== 2)
   throw new Error("Expected the two map revision statements");

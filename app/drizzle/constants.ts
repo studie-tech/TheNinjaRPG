@@ -102,8 +102,6 @@ export const VOTE_REWARD_REPUTATION = 1;
 export const GameAssetTypes = [
   "STATIC",
   "ANIMATION",
-  "SCENE_BACKGROUND",
-  "SCENE_CHARACTER",
   "SFX",
   "MUSIC",
   "CHARACTER",
@@ -3589,9 +3587,6 @@ export const IMG_FRONTPAGE_SCREENSHOT_SECTOR =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrbqP58huJPmdY8zI2ptZXAoEj1c6BMKvrQOx";
 export const IMG_FRONTPAGE_SCREENSHOT_VILLAGE =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYWrHYFOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d";
-
-export const IMG_SCENE_BACKGROUND =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1HAqWl6bo95WClq4K0wxZUmJcvThgdVenO3P.webp";
 
 /** Objective medallions share a consistent silhouette and palette across activity types. */
 export const IMG_BADGE_RESET_QUEST =

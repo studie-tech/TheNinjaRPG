@@ -94,7 +94,7 @@ export const createPwaManifest = (): MetadataRoute.Manifest => ({
       sizes: "1800x1400",
       type: "image/webp",
       form_factor: "wide",
-      label: "Strategic 2d combat system",
+      label: "Turn-based ninja combat",
     },
     {
       src: IMG_FRONTPAGE_SCREENSHOT_SECTOR,

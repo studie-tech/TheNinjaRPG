@@ -40,7 +40,7 @@ const examQuest = (objectives: unknown[]) => ({
     name: "Genin Exam",
     questType: "exam",
     hidden: false,
-    content: { objectives, reward: {}, sceneBackground: "", sceneCharacters: [] },
+    content: { objectives, reward: {} },
   },
 });
 

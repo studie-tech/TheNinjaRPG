@@ -1,7 +1,6 @@
 /** Generate, inspect and bound companion artwork before the router accepts it. */
 import { PET_GENERATION_TIMEOUT_MS, type PetArtProvider } from "@/drizzle/constants";
 import type { PetSpecies, UserPet } from "@/drizzle/schema";
-import { validateSceneCharacterImage } from "@/libs/contentReview/sceneCharacter";
 import { PIXEL_ART_RENDERING } from "@/libs/imagePrompts";
 import { classifyNsfwImage } from "@/libs/moderator";
 import {
@@ -10,6 +9,7 @@ import {
   PET_PALETTES,
   PET_RANK_APPEARANCES,
 } from "@/libs/pets/catalogue";
+import { validatePetCutout } from "@/libs/pets/cutout";
 import { getPetSexClause } from "@/libs/pets/gender";
 import { getPetRank } from "@/libs/pets/progression";
 import {
@@ -245,9 +245,9 @@ const renderPetSprite = async (config: {
   }
   signal.throwIfAborted();
   if (!validated) {
-    await validateSceneCharacterImage(cutout);
+    await validatePetCutout(cutout);
     if (await hasBackgroundHaze(cutout))
-      throw new Error("Scene character background was not removed cleanly");
+      throw new Error("Pet background was not removed cleanly");
   }
   const image = await normalizePetSprite(cutout);
   signal.throwIfAborted();
@@ -257,7 +257,7 @@ const renderPetSprite = async (config: {
 /** Whether a native-transparency cutout passes the corner and haze checks unaided. */
 const isCleanCutout = async (image: Buffer) => {
   try {
-    await validateSceneCharacterImage(image);
+    await validatePetCutout(image);
   } catch {
     return false;
   }

@@ -40,8 +40,6 @@ export const trackerQuest = (
   content: {
     objectives,
     reward: {},
-    sceneBackground: "",
-    sceneCharacters: [],
     ...content,
   },
 });

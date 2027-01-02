@@ -65,8 +65,6 @@ describeWithDatabase("partial achievement rewards", () => {
             }),
           ),
           reward: { reward_money: 500 },
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);
@@ -156,8 +154,6 @@ describeWithDatabase("partial achievement rewards", () => {
               }),
             ),
             reward: { reward_money: 500 },
-            sceneBackground: "",
-            sceneCharacters: [],
           }),
         },
       ]);

@@ -510,14 +510,11 @@ const planAgentProposal = async (
       // The field shows the first candidate: its final value, or `media:<candidate id>` for a
       // sound that only becomes an asset when the suggestion is approved.
       const preview = media[0] as MediaInsert;
-      const direct = directMediaValue(
-        {
-          ...preview,
-          externalId: preview.externalId ?? null,
-          url: preview.url ?? null,
-        },
-        request.path,
-      );
+      const direct = directMediaValue({
+        ...preview,
+        externalId: preview.externalId ?? null,
+        url: preview.url ?? null,
+      });
       const value = direct === undefined ? mediaPlaceholder(preview.id) : direct;
       const withMedia = applySetOperations(change.entityType, next, [
         { path: request.path, value },

@@ -207,8 +207,6 @@ const insertEspionageQuest = async (db: DrizzleClient) => {
         }),
       ],
       reward: ObjectiveReward.parse({}),
-      sceneBackground: "",
-      sceneCharacters: [],
     },
   });
 };

@@ -51,8 +51,6 @@ const objectiveQuest = {
       },
     ],
     reward: {},
-    sceneBackground: "",
-    sceneCharacters: [],
   },
 };
 

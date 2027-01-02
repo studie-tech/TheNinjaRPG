@@ -143,8 +143,6 @@ describe("Optional resident posts", () => {
       expect(encounterProblem(invalid)).toBeDefined();
       expect(hasBriefingNotes(invalid)).toBe(false);
     }
-    run.content.sceneCharacters = ["watchman"];
-    expect(hasBriefingNotes(run)).toBe(false);
   });
   it("offers a home briefing for one random village delivery without changing its destination", () => {
     const route = trackerQuest(
@@ -496,7 +494,7 @@ describe("Optional resident posts", () => {
       notifications: ["The watch ends."],
     });
   });
-  it("allows scene-free solo starter briefings only when the entire route is unillustrated", () => {
+  it("requires a sequential solo route with a local briefing", () => {
     const draft = { ...daily, questType: "starter", consecutiveObjectives: true };
     const plain = QuestValidator.parse(draft);
     expect(hasBriefingNotes(plain)).toBe(true);
@@ -509,12 +507,6 @@ describe("Optional resident posts", () => {
         content: { ...plain.content, postDialogue: undefined },
       }),
     ).toBe(false);
-    const art = structuredClone(plain);
-    art.content.sceneCharacters = ["watchman"];
-    expect(hasBriefingNotes(art)).toBe(false);
-    art.content.sceneCharacters = [];
-    art.content.objectives[2]!.sceneBackground = "summit";
-    expect(hasBriefingNotes(art)).toBe(false);
   });
   it("keeps the ending and first-time notices without replaying field victories", () => {
     const battle = {
@@ -565,10 +557,10 @@ describe("Optional resident posts", () => {
       rewards: { reward_money: 5 },
     });
   });
-  it.each(["field", "illustrated", "medical", "hidden", "unbound"] as const)(
+  it.each(["field", "eventRoute", "medical", "hidden", "unbound"] as const)(
     "retains unreported notices in a %s victory payout",
     (mode) => {
-      const illustrated = mode === "illustrated";
+      const eventRoute = mode === "eventRoute";
       const battle = (id: string, nextObjectiveId?: string) => ({
         id,
         task: "defeat_opponents",
@@ -585,7 +577,7 @@ describe("Optional resident posts", () => {
         nextObjectiveId,
         opponentAIs: [{ ids: ["guard"], number: 1 }],
       });
-      const steps = illustrated
+      const steps = eventRoute
         ? [battle("spar", "fight"), battle("fight")]
         : [
             {
@@ -597,14 +589,13 @@ describe("Optional resident posts", () => {
             battle("fight", "win"),
             { id: "win", task: "win_quest" },
           ];
-      const type = illustrated ? "event" : mode === "medical" ? "medical" : "story";
+      const type = eventRoute ? "event" : mode === "medical" ? "medical" : "story";
       const order = trackerQuest("report", steps, type, {
         consecutiveObjectives: true,
         hidden: mode === "hidden",
         successDescription: "Both gates are open.",
         content: {
-          sceneBackground: illustrated ? "wood" : undefined,
-          postDialogue: illustrated
+          postDialogue: eventRoute
             ? visit
             : mode === "unbound"
               ? undefined
@@ -638,7 +629,7 @@ describe("Optional resident posts", () => {
       expect(claim.rewards.reward_money).toBe(6);
       expect(claim.userQuest?.quest.successDescription).toBe("Both gates are open.");
       expect(claim.notifications).toEqual(
-        illustrated
+        eventRoute
           ? []
           : mode === "field"
             ? ["The first gate opens."]

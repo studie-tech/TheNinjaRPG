@@ -281,8 +281,6 @@ describe("quest reward saves on an event saved before newer reward fields", () =
     content: {
       objectives: [{ ...route, nextObjectiveId: "win" }, win],
       reward: {},
-      sceneCharacters: ["guide"],
-      sceneBackground: "beach",
     },
   });
   // The stored row lacks the optional reward keys that the editor now sends as undefined.

@@ -177,7 +177,7 @@ const api = {
     getAllNames: names,
     getAllFolders: { useQuery: () => ({ data: [], isPending: false }) },
     getNameTags: { useQuery: () => ({ data: undefined }) },
-    getSceneAssets: names,
+    getByIds: names,
     getAll: { useQuery: () => ({ data: { data: [] } }) },
   },
 };

@@ -27,13 +27,16 @@ const dialog = (...texts: string[]) => {
 };
 
 describe("StoryAnswers", () => {
-  it("gives a conversation's only answer where its words are", () => {
+  it("opens the live conversation before accepting even one reply", () => {
     const { offer, chosen } = dialog("Choose my village");
     const talk = vi.fn();
     const view = render(<StoryAnswers offer={offer} onTalk={talk} />);
+    fireEvent.click(view.getByRole("button", { name: "Answer" }));
+    expect(talk).toHaveBeenCalledTimes(1);
+    expect(chosen).not.toHaveBeenCalled();
+    view.rerender(<StoryAnswers inScene offer={offer} />);
     fireEvent.click(view.getByRole("button", { name: "Choose my village" }));
     expect(chosen).toHaveBeenCalledWith("Choose my village");
-    expect(talk).not.toHaveBeenCalled();
     view.unmount();
   });
 

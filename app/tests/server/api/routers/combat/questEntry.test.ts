@@ -97,8 +97,6 @@ describeWithDatabase("quest battle entry item identity", () => {
           entryItems: [{ ids: ["ticket"], number: fragmented ? 3 : 1 }],
           objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

@@ -69,7 +69,7 @@ beforeEach(() => {
       getAllFolders: { useQuery: () => ({ data: [], isPending: false }) },
       getNameTags: { useQuery: () => ({ data: undefined }) },
       getAll: { useQuery: () => ({ data: { data: [] } }) },
-      getSceneAssets: { useQuery: () => ({ data: [] }) },
+      getByIds: { useQuery: () => ({ data: [] }) },
     },
     skillTree: {
       get: { useQuery: () => ({ data: skill, isPending: false, refetch }) },

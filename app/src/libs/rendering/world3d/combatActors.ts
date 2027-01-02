@@ -1353,7 +1353,6 @@ export const createWorldCombatActors = (options: {
       (async () => {
         let visual: Fighter["visual"];
         let targetKey: string | undefined;
-        const portrait = user.avatar || IMG_AVATAR_DEFAULT;
         if (appearance) {
           try {
             const setup = {
@@ -1463,20 +1462,17 @@ export const createWorldCombatActors = (options: {
             visual = undefined;
             options.onError(error);
           }
-        }
-        // A portrait is permanent for an unmapped actor, temporary for a failed model.
-        // Leave an existing substitute on screen until its replacement has loaded.
-        if (!visual && !(appearance && record.visual?.portrait === portrait)) {
+        } else {
           try {
             // Companion portraits have a transparent margin beneath their paws.
             // Anchor that margin to the tile and leave the master visible beside them.
             const fallback = await loadWorldBillboard(
-              portrait,
+              user.avatar || IMG_AVATAR_DEFAULT,
               user.petId ? 1.45 : 2.4,
               controller.signal,
             );
             if (user.petId) fallback.sprite.center.y = 0.1;
-            visual = { controller, fallback, portrait };
+            visual = { controller, fallback };
           } catch (error) {
             if (!controller.signal.aborted) options.onError(error);
           }
@@ -1496,7 +1492,7 @@ export const createWorldCombatActors = (options: {
           record.fitted = undefined;
           reconcileSheaths();
         }
-        record.missing = appearance ? !visual?.motion : !visual;
+        record.missing = !visual;
         if (!visual) controller.abort();
         if (record.missing) record.retry = scheduleActorRetry(options.invalidate);
         if (visual) {
@@ -3622,7 +3618,6 @@ type Fighter = {
       contact?: (animation: SpriteAction["animation"]) => number | undefined;
     };
     paddedFist?: boolean;
-    portrait?: string;
     fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   };
   missing: boolean;

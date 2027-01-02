@@ -710,8 +710,6 @@ describeWithDatabase("arena readiness reads", () => {
             SimpleObjective.parse({ id: "level", task: "user_level", value: 50 }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

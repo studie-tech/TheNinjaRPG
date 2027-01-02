@@ -2778,7 +2778,7 @@ const Sector = (props: SectorProps) => {
               playerLatitude: userData?.latitude,
             }))
       ) {
-        // A relocated giver leaves the same Logbook answers in the illustrated scene.
+        // Keep the choices available when the giver moves out of view.
         setNpcDialog(
           npcDialog.logbookQuestId ? { ...npcDialog, speaker: undefined } : null,
         );
@@ -3982,7 +3982,7 @@ const Sector = (props: SectorProps) => {
   );
   // A building's card would cover what a story scene or a lesson's target shows on the map.
   const isMapHeldByScene: boolean =
-    !!npcDialog?.speaker ||
+    !!npcDialog ||
     (!!cameraFocus && !door && !missionTrail && !fieldWalk) ||
     openSectorZoomedIn ||
     encounter === "resume" ||
@@ -4690,6 +4690,7 @@ const Sector = (props: SectorProps) => {
         <NpcConversation
           key={npcDialog.logbookQuestId ?? npcDialog.speaker?.at}
           updateFrame={updateMissionFrame}
+          name={pendingNpcInteractRef.current.name}
           speaker={
             npcDialog.speaker &&
             thirdPerson &&
@@ -4698,7 +4699,6 @@ const Sector = (props: SectorProps) => {
             !cameraFocus
               ? {
                   key: pendingNpcInteractRef.current.key,
-                  name: pendingNpcInteractRef.current.name,
                   at: npcDialog.speaker.at,
                   questName: npcDialog.speaker.questName,
                 }
@@ -4707,7 +4707,7 @@ const Sector = (props: SectorProps) => {
           dialog={npcDialog}
           isPending={isInteracting}
           onClose={() => {
-            // The written fallback keeps the same branches. A newer conversation does not.
+            // A delayed close must not dismiss a newer conversation.
             setNpcDialog((current) =>
               current?.branches === npcDialog.branches ? null : current,
             );

@@ -323,7 +323,7 @@ it("walks through the marked entrance during a lesson, including a shared door",
   const enterBuilding = vi.fn();
   const steer = (speaker?: string) =>
     runInScope(
-      `${block("  const isMapHeldByScene:", "  return (")}
+      `${block("  const isMapHeldByScene:", "  const canvas =")}
 ${block("  const isGuidedDoor =", "  const travelCallbacks =")}
 return onDoor;`,
       {
@@ -332,7 +332,7 @@ return onDoor;`,
         entrances: [bank, door, shop],
         enterBuilding,
         cameraFocus: { kind: "tile" },
-        npcDialog: { speaker },
+        npcDialog: speaker ? { speaker } : null,
         openSectorZoomedIn: false,
         encounter: null,
         isMissionDialogue: () => false,

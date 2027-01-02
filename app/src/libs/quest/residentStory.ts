@@ -44,7 +44,7 @@ export function residentVillage(user: NonNullable<UserWithRelations>, quest?: Qu
   return user.village;
 }
 
-/** A local briefing can supply the story when the author leaves every illustrated scene empty. */
+/** Use the local briefing for a sequential quest without a dedicated encounter. */
 export function hasBriefingNotes(
   quest: Pick<
     Quest,
@@ -60,10 +60,7 @@ export function hasBriefingNotes(
     !!content.postDialogue?.briefing &&
     supportsResidentBriefing(quest) &&
     quest.consecutiveObjectives &&
-    !content.encounter &&
-    !content.sceneBackground &&
-    !content.sceneCharacters?.length &&
-    content.objectives.every((o) => !o.sceneBackground && !o.sceneCharacters?.length)
+    !content.encounter
   );
 }
 

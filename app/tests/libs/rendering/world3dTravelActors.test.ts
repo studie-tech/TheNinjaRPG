@@ -2054,7 +2054,7 @@ it("drops the previous look immediately when the traveller becomes masked", asyn
   expect(f.actors.records.get("user:other")?.model).toBeUndefined();
 });
 
-it("removes a personal outfit before the ANBU uniform loads and retries with the squad portrait", async () => {
+it("removes a personal outfit before the ANBU uniform loads and marks the location while retrying", async () => {
   const f = fixture();
   f.visible("near");
   f.update(1000);
@@ -2062,10 +2062,7 @@ it("removes a personal outfit before the ANBU uniform loads and retries with the
   const original = f.actors.records.get("user:other")!;
   const held = deferred<ReturnType<typeof model>>();
   f.load.mockImplementationOnce(() => held.promise);
-  const sprite = new Sprite();
-  const portrait = vi
-    .spyOn(billboards, "loadWorldBillboard")
-    .mockResolvedValue({ sprite, dispose: () => sprite.removeFromParent() });
+  const portrait = vi.spyOn(billboards, "loadWorldBillboard");
   f.snapshot.users[0] = {
     ...f.snapshot.users[0]!,
     isMasked: false,
@@ -2084,8 +2081,8 @@ it("removes a personal outfit before the ANBU uniform loads and retries with the
   held.reject(new Error("Uniform unavailable"));
   await settle();
   expect(masked.model).toBeUndefined();
-  expect(portrait.mock.lastCall?.[0]).toBe("squad");
-  expect(sprite.parent).toBe(masked.root);
+  expect(portrait).not.toHaveBeenCalled();
+  expect(masked.marker?.parent).toBe(masked.root);
   expect(masked.retry).toBeDefined();
 });
 
@@ -2521,7 +2518,7 @@ it("does not attach a late rig after leaving the retention region", async () => 
   expect(f.clip).not.toHaveBeenCalled();
 });
 
-it("backs off failed model and fallback downloads instead of repeating them on every frame", async () => {
+it("backs off failed model downloads without requesting a portrait", async () => {
   vi.spyOn(performance, "now").mockReturnValue(1000);
   const f = fixture();
   f.load.mockRejectedValue(new Error("Unavailable model"));
@@ -2533,11 +2530,11 @@ it("backs off failed model and fallback downloads instead of repeating them on e
   await settle();
   for (let now = 1100; now < 30000; now += 100) f.update(now);
   expect(f.load).toHaveBeenCalledTimes(1);
-  expect(fallback).toHaveBeenCalledTimes(1);
+  expect(fallback).not.toHaveBeenCalled();
   f.update(31000);
   await settle();
   expect(f.load).toHaveBeenCalledTimes(2);
-  expect(fallback).toHaveBeenCalledTimes(2);
+  expect(fallback).not.toHaveBeenCalled();
 });
 
 it("faces a rediscovered quarry once and yields to movement inside the same tile", () => {
@@ -3568,44 +3565,6 @@ it("samples bridge support after crowd offsets and returns to the water surface 
   expect(record.root.position.y).toBe(0);
 });
 
-it("retains a single travel portrait through retries and replaces it with the moving model", async () => {
-  const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
-  const f = fixture();
-  const sprite = new Sprite();
-  const dispose = vi.fn(() => {
-    sprite.removeFromParent();
-    sprite.material.dispose();
-  });
-  const image = vi
-    .spyOn(billboards, "loadWorldBillboard")
-    .mockResolvedValue({ sprite, dispose });
-  const unavailable = new Error("Missing model");
-  f.load.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable);
-  f.visible("near");
-  f.update(1000);
-  await settle();
-  const actor = f.actors.records.get("user:other")!;
-  expect(sprite.parent).toBe(actor.root);
-  f.update(30999);
-  expect(f.load).toHaveBeenCalledTimes(1);
-  clock.mockReturnValue(31000);
-  f.update(31000);
-  await settle();
-  expect(f.load).toHaveBeenCalledTimes(2);
-  expect(image).toHaveBeenCalledTimes(1);
-  expect(sprite.parent).toBe(actor.root);
-  clock.mockReturnValue(61000);
-  f.update(61000);
-  expect(sprite.parent).toBe(actor.root);
-  await settle();
-  expect(actor.model?.root.parent).toBe(actor.root);
-  expect(sprite.parent).toBeNull();
-  expect(dispose).toHaveBeenCalledTimes(1);
-  expect(actor.retry).toBeUndefined();
-  f.update(92000);
-  expect(f.load).toHaveBeenCalledTimes(3);
-});
-
 it.each([true, false])(
   "keeps a pickable map marker when all art fails and removes it on recovery (model %s)",
   async (withModel) => {
@@ -3633,7 +3592,7 @@ it.each([true, false])(
     const hit = f.pickAt(actor.proxy);
     expect(hit).toMatchObject({ type: "avatar", key: "user:other" });
     f.update(30999);
-    expect(image).toHaveBeenCalledTimes(1);
+    expect(image).toHaveBeenCalledTimes(withModel ? 0 : 1);
     clock.mockReturnValue(31000);
     f.update(31000);
     expect(marker?.parent).toBe(actor.root);

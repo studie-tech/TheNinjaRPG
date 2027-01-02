@@ -654,12 +654,6 @@ export const battleObjectiveFields = {
   applyDebuffs: questStartingEffectsSchema(questDebuffTypes),
 };
 
-/** Scene shown behind a quest or objective. */
-const sceneFields = {
-  sceneBackground: z.string().prefault(""),
-  sceneCharacters: z.array(z.string()).prefault([]),
-};
-
 export const FIELD_JOURNEY_MAX_COMPANIONS = 4;
 export const FIELD_JOURNEY_TASKS = [
   "move_to_location",
@@ -761,7 +755,6 @@ export const baseObjectiveFields = {
   description: z.string().prefault(""),
   successDescription: z.string().prefault(""),
   nextObjectiveId: z.string().optional(),
-  ...sceneFields,
   // Default not set, but used for e.g. dialog objectives
   sector: z.coerce.number().optional(),
   longitude: z.coerce.number().optional(),
@@ -937,7 +930,7 @@ export const DialogObjective = z.object({
   ...questRewardFields,
   ...attackerFields,
   task: z.literal("dialog"),
-  /** Frame this speaker in the world. The authored scene remains the illustrated fallback. */
+  /** Frame this speaker in the world. */
   liveSpeaker: z.boolean().optional(),
   image: z.string().prefault(""),
   nextObjectiveId: z
@@ -1354,8 +1347,6 @@ export type QuestContentType = {
   /** Rewards the player picks when `rewardMode` is "choose". */
   rewardPickCount?: number;
   objectives: AllObjectivesType[];
-  sceneBackground: string;
-  sceneCharacters: string[];
 };
 
 export const QuestTracker = z.object({
@@ -1435,7 +1426,6 @@ export const QuestValidatorRawSchema = z.object({
     objectives: z.array(AllObjectives),
     reward: QuestReward,
     ...questRewardModeFields,
-    ...sceneFields,
   }),
   hidden: z.coerce.boolean(),
   teamEnabled: z.boolean().prefault(false),
@@ -1824,13 +1814,11 @@ export type ZodQuestType = z.infer<typeof QuestValidator>;
 // Combined schema for the quest edit form that includes:
 // - All quest fields from QuestValidatorRawSchema
 // - Reward fields at top level (for easy form binding)
-// - Scene fields at top level (for easy form binding)
 // - The superRefine validations
 export const QuestFormRawSchema = QuestValidatorRawSchema.extend({
   ...QuestReward.shape,
   ...questRunFields,
   ...questRewardModeFields,
-  ...sceneFields,
 });
 /**
  * Normalize flattened run settings and milestone-relevant rewards before shared validation.

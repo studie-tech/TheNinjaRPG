@@ -156,8 +156,6 @@ describeWithDatabase("quest recovery committed activity", () => {
                       : fight,
                   ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -173,8 +171,6 @@ describeWithDatabase("quest recovery committed activity", () => {
               entryItems: [],
               objectives: [fight],
               reward: ObjectiveReward.parse({}),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           },
         ]);

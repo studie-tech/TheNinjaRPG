@@ -182,7 +182,6 @@ it("defers an arrival prompt until the retained sector is visible", () => {
     isInteracting: false,
     canAttemptAwakeAction: () => true,
     isBlockingPopupOpen: false,
-    isReadingJournal: false,
     arrivalPromptDecision: vi.fn(() => ({
       prompt: npc,
       lastPromptedPlacementId: "npc",
@@ -207,11 +206,11 @@ it("defers an arrival prompt until the retained sector is visible", () => {
   updatePositionActions();
   expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
   scope.encounter = "walking";
-  scope.isReadingJournal = true;
+  scope.isBlockingPopupOpen = true;
   updatePositionActions();
   expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
   expect(scope.lastPromptedPlacementIdRef.current).toBeNull();
-  scope.isReadingJournal = false;
+  scope.isBlockingPopupOpen = false;
   updatePositionActions();
   expect(scope.offerNpcArrival).toHaveBeenCalledWith(npc);
 });

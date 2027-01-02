@@ -191,8 +191,6 @@ describeWithDatabase("purchase reputation progression", () => {
         .where(eq(userData.userId, userId));
       const content = {
         reward: ObjectiveReward.parse({}),
-        sceneBackground: "",
-        sceneCharacters: [],
       };
       await insertQuests([
         {
@@ -381,8 +379,6 @@ describeWithDatabase("purchase reputation progression", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -412,8 +408,6 @@ describeWithDatabase("purchase reputation progression", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -484,8 +478,6 @@ describeWithDatabase("purchase reputation progression", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -520,8 +512,6 @@ describeWithDatabase("purchase reputation progression", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -568,8 +558,6 @@ describeWithDatabase("purchase reputation progression", () => {
                 }),
               ],
               reward: ObjectiveReward.parse({}),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           },
         ]);
@@ -674,8 +662,6 @@ describeWithDatabase("purchase reputation progression", () => {
                 }),
               ],
               reward: ObjectiveReward.parse({}),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           },
         ]);
@@ -804,8 +790,6 @@ describeWithDatabase("purchase reputation progression", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);

@@ -95,8 +95,6 @@ describeWithDatabase("NPC placement structure bindings", () => {
         content: {
           objectives: [objective],
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -143,8 +141,6 @@ describeWithDatabase("NPC placement structure bindings", () => {
         content: {
           objectives: [{ ...objective, structureAssetId: "" }],
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })
       .where(eq(quest.id, "bound"));
@@ -175,8 +171,6 @@ describeWithDatabase("NPC placement structure bindings", () => {
             { ...objective, id: "other", overworldPlacementId: "other-placement" },
           ],
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })
       .where(eq(quest.id, "bound"));

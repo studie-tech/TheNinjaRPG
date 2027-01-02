@@ -190,8 +190,6 @@ describeWithDatabase("silent blade contracts", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

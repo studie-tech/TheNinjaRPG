@@ -130,7 +130,7 @@ function mockApi() {
       },
     },
     travel: { getSectorData: { useQuery: () => ({ data: undefined }) } },
-    gameAsset: { getSceneAssets: { useQuery: () => ({ data: [] }) } },
+    gameAsset: { getByIds: { useQuery: () => ({ data: [] }) } },
     activityStreak: { getUserStreaks: { useQuery: () => ({ data: undefined }) } },
     quests: {
       retryBattle: {
@@ -1569,7 +1569,7 @@ it("shows a completed tutorial state and still presents available quest guidance
         questType: "starter",
         description: "Follow your quest",
         consecutiveObjectives: false,
-        content: { objectives: [], sceneCharacters: [] },
+        content: { objectives: [] },
       },
     },
   ] as never;

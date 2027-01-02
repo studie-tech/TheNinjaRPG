@@ -126,7 +126,6 @@ const state = {
   notify: vi.fn((_result: Parameters<typeof toast.showMutationToast>[0]) => {}),
   saveStep: vi.fn(async (_input: { step: number }) => ({ success: true })),
   disable: vi.fn(async () => ({ success: true, message: "Saved" })),
-  sceneAssets: vi.fn(),
   checkRewards: vi.fn(),
   retryBattle: vi.fn(),
   setRightSideBarOpen: vi.fn(),
@@ -191,7 +190,6 @@ beforeEach(() => {
     state.notify,
     state.saveStep,
     state.disable,
-    state.sceneAssets,
     state.checkRewards,
     state.setRightSideBarOpen,
   ])
@@ -319,18 +317,6 @@ beforeEach(() => {
     // closes once no day is left to claim.
     activityStreak: {
       getUserStreaks: { useQuery: () => ({ data: state.streaks }) },
-    },
-    gameAsset: {
-      getSceneAssets: {
-        useQuery: (input: unknown, options: unknown) => {
-          state.sceneAssets(input, options);
-          return {
-            data: [
-              { type: "SCENE_CHARACTER", image: "https://example.com/proctor.png" },
-            ],
-          };
-        },
-      },
     },
   });
   spies.push(api as never);
@@ -2965,14 +2951,12 @@ describe("quest steps", () => {
           description: `About ${questId}`,
           consecutiveObjectives: true,
           content: {
-            sceneCharacters: ["scene-character"],
             reward: { reward_rank: "NONE", reward_exp: 0, reward_money: 0 },
             objectives: [
               {
                 id: objectiveId,
                 task: "dialog",
                 description: `Say yes to ${questId}`,
-                sceneCharacters: [],
                 nextObjectiveId: [
                   { text: "Yes", nextObjectiveId: "after" },
                   { text: "Leave" },
@@ -4067,7 +4051,6 @@ describe("quest steps", () => {
         questId: "high",
         nextObjectiveId: "after",
       });
-      expect(state.sceneAssets).not.toHaveBeenCalled();
       expect(region.textContent).not.toContain("Lemu");
 
       fireEvent.click(view.getByTitle("Sort quest priorities"));
@@ -4090,7 +4073,6 @@ describe("quest steps", () => {
       await waitFor(() => lesson(view, "Quest done"));
       fireEvent.click(view.getByRole("button", { name: "Collect Reward" }));
       expect(state.checkRewards).toHaveBeenCalledWith({ questId: "done" });
-      expect(state.sceneAssets).not.toHaveBeenCalled();
     });
 
     it.each([true, false])(
@@ -4102,11 +4084,9 @@ describe("quest steps", () => {
           quest: {
             consecutiveObjectives: boolean;
             description: string;
-            content: { objectives: { sceneCharacters: readonly string[] }[] };
           };
         }[];
         entry!.quest.consecutiveObjectives = consecutiveObjectives;
-        entry!.quest.content.objectives[0]!.sceneCharacters = ["objective-character"];
         const view = show(
           TUTORIAL_STEPS_COUNT,
           { rank: "GENIN", ...quest },
@@ -4116,7 +4096,6 @@ describe("quest steps", () => {
         expect(region.textContent).toContain(
           consecutiveObjectives ? "Say yes to cast" : "About cast",
         );
-        expect(state.sceneAssets).not.toHaveBeenCalled();
       },
     );
 

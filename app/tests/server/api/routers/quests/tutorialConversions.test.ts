@@ -57,8 +57,6 @@ describeWithDatabase("tutorial conversion receipts", () => {
             InstantWinLoseObjective.parse({ id: "win", task: "win_quest" }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })),
     );

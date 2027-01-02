@@ -262,8 +262,6 @@ describeWithDatabase("Territory War participation", () => {
                   }),
                 ],
                 reward: ObjectiveReward.parse({}),
-                sceneBackground: "",
-                sceneCharacters: [],
               },
             },
           ]);

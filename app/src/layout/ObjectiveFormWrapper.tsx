@@ -107,16 +107,6 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       fields.includes("useItemIds"),
   });
 
-  const { data: sceneBackgrounds } = api.gameAsset.getAllNames.useQuery(
-    { type: "SCENE_BACKGROUND", folderPrefix: true },
-    { enabled: fields.includes("sceneBackground") },
-  );
-
-  const { data: sceneCharacters } = api.gameAsset.getAllNames.useQuery(
-    { type: "SCENE_CHARACTER", folderPrefix: true },
-    { enabled: fields.includes("sceneCharacters") },
-  );
-
   const { data: quests } = api.quests.getAllNames.useQuery(undefined, {
     enabled: fields.includes("newQuestIds") || fields.includes("completeQuestIds"),
   });
@@ -526,21 +516,6 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
         return {
           id: value,
           values: jutsuData,
-          multiple: true,
-          label: FORM_LABEL_MAP[value] ?? value,
-          type: "db_values",
-        };
-      } else if (["sceneBackground"].includes(value) && sceneBackgrounds) {
-        return {
-          id: value,
-          values: sceneBackgrounds,
-          label: FORM_LABEL_MAP[value] ?? value,
-          type: "db_values",
-        };
-      } else if (["sceneCharacters"].includes(value) && sceneCharacters) {
-        return {
-          id: value,
-          values: sceneCharacters,
           multiple: true,
           label: FORM_LABEL_MAP[value] ?? value,
           type: "db_values",

@@ -3,7 +3,6 @@ import * as Sentry from "@sentry/nextjs";
 import { Moderations } from "openai/resources/moderations";
 import sharp from "sharp";
 import { PET_RANKS } from "@/drizzle/constants";
-import * as sceneCharacter from "@/libs/contentReview/sceneCharacter";
 import { PIXEL_ART_RENDERING } from "@/libs/imagePrompts";
 import * as moderator from "@/libs/moderator";
 import {
@@ -17,6 +16,7 @@ import {
   PET_PALETTES,
   PET_RANK_APPEARANCES,
 } from "@/libs/pets/catalogue";
+import * as petCutout from "@/libs/pets/cutout";
 import * as quality from "@/libs/pets/quality";
 import * as sprite from "@/libs/pets/sprite";
 import * as replicate from "@/libs/replicate";
@@ -101,7 +101,7 @@ describe("companion provider pipeline", () => {
 
   it("validates transparency and haze only once for a clean native GPT cutout", async () => {
     vi.spyOn(replicate, "generateSpriteGPT").mockResolvedValue(await cutout());
-    const validate = vi.spyOn(sceneCharacter, "validateSceneCharacterImage");
+    const validate = vi.spyOn(petCutout, "validatePetCutout");
     const haze = vi.spyOn(sprite, "hasBackgroundHaze");
     await generatePetAppearance(pet, "GPT", async () => {});
     expect(validate).toHaveBeenCalledTimes(1);

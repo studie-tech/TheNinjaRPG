@@ -260,8 +260,6 @@ describeWithDatabase("location quest inventory recovery", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -352,8 +350,6 @@ describeWithDatabase("location quest inventory recovery", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

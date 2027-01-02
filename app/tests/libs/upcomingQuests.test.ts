@@ -24,7 +24,7 @@ const tower = (overrides: Record<string, unknown> = {}) =>
     gatheringRank: null,
     startsAt: null,
     endsAt: null,
-    content: { objectives: [], reward: {}, sceneBackground: "", sceneCharacters: [] },
+    content: { objectives: [], reward: {} },
     ...overrides,
   }) as never;
 

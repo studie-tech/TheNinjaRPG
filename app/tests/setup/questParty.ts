@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { quest, village, villageStructure } from "@/drizzle/schema";
+import { type quest, village, villageStructure } from "@/drizzle/schema";
 import { questPartyRouter } from "@/server/api/routers/questParty";
 import { ObjectiveReward } from "@/validators/rewards";
 import { insertQuests, insertUsers } from "./factories";
@@ -59,8 +59,6 @@ export const teamQuest = (objectives: Objectives, overrides: QuestRow = {}) => (
   content: {
     objectives,
     reward: ObjectiveReward.parse({}),
-    sceneBackground: "",
-    sceneCharacters: [],
   },
   ...overrides,
 });

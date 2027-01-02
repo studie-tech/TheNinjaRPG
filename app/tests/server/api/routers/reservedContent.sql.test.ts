@@ -262,7 +262,6 @@ describeWithDatabase("reserved quest placement guards", () => {
           SimpleObjective.parse({ id: "report", task: "stats_trained", value: 1 }),
         ],
         reward: {},
-        sceneCharacters: ["character"],
       },
     });
 

@@ -708,8 +708,6 @@ export const insertQuestForCreate = (
     hidden: true,
     prerequisiteQuestId: "",
     content: {
-      sceneBackground: "",
-      sceneCharacters: [],
       objectives: [],
       reward: ObjectiveReward.parse({}),
     },

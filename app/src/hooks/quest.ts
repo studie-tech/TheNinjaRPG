@@ -79,7 +79,7 @@ export const useRetryQuestBattle = () => {
 
 /**
  * Normalize quest rows and save payloads to the stored schema for no-op comparisons,
- * excluding form-only flattened reward and scene fields.
+ * excluding form-only flattened reward fields.
  */
 const storedQuest = (value: object) => {
   const parsed = QuestValidator.safeParse(value);
@@ -103,8 +103,6 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
     ...quest.content.reward,
     entryItems: quest.content.entryItems ?? [],
     isolated: quest.content.isolated ?? false,
-    sceneBackground: quest.content.sceneBackground,
-    sceneCharacters: quest.content.sceneCharacters,
     rewardMode: quest.content.rewardMode ?? "all",
     rewardPickCount: quest.content.rewardPickCount ?? 1,
     endsAt: endsAt,
@@ -132,20 +130,12 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   const { data: villages, isPending: l4 } = api.village.getAllNames.useQuery(undefined);
   const { data: badges, isPending: l5 } = api.badge.getAll.useQuery(undefined);
   const { data: quests, isPending: l6 } = api.quests.getAllNames.useQuery(undefined);
-  const { data: sceneBackgrounds, isPending: l7 } = api.gameAsset.getAllNames.useQuery({
-    type: "SCENE_BACKGROUND",
-    folderPrefix: true,
-  });
-  const { data: sceneCharacters, isPending: l8 } = api.gameAsset.getAllNames.useQuery({
-    type: "SCENE_CHARACTER",
-    folderPrefix: true,
-  });
-  const { data: bloodlines, isPending: l9 } =
+  const { data: bloodlines, isPending: l7 } =
     api.bloodline.getAllNames.useQuery(undefined);
-  const { data: sageModes, isPending: l10 } =
+  const { data: sageModes, isPending: l8 } =
     api.sageMode.getAllNames.useQuery(undefined);
 
-  const { data: titles, isPending: l11 } = api.title.getAllNames.useQuery();
+  const { data: titles, isPending: l9 } = api.title.getAllNames.useQuery();
 
   // Mutation for updating the quest
   const utils = api.useUtils();
@@ -230,8 +220,6 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
         postDialogue: data.content.postDialogue,
         entryItems: data.content.entryItems,
         isolated: data.content.isolated,
-        sceneBackground: data.sceneBackground,
-        sceneCharacters: data.sceneCharacters,
         objectives: newObjectives,
         rewardMode: data.rewardMode,
         rewardPickCount: data.rewardPickCount,
@@ -329,7 +317,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   );
 
   // Are we loading data
-  const loading = l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9 || l10 || l11;
+  const loading = l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9;
 
   // Watch for changes
   const imageUrl = useWatch({
@@ -383,19 +371,6 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       label: "Required Farming Level",
     },
     { id: "maxLevel", type: "number", label: "Max Level" },
-    {
-      id: "sceneBackground",
-      type: "db_values",
-      values: sceneBackgrounds,
-      label: "Background (if not sequential)",
-    },
-    {
-      id: "sceneCharacters",
-      type: "db_values",
-      values: sceneCharacters,
-      multiple: true,
-      label: "Characters (if not sequential)",
-    },
   ];
 
   if (items && !isSharedRunQuestType(questType))

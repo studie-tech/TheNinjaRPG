@@ -156,8 +156,6 @@ describeWithDatabase("ranked reward progression recovery", () => {
           content: {
             objectives: [SimpleObjective.parse({ id: "reward-goal", task, value: 1 })],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -212,8 +210,6 @@ describeWithDatabase("ranked reward progression recovery", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

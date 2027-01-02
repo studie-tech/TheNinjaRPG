@@ -36,8 +36,7 @@ import {
 } from "@/libs/contentReview/outdate";
 import {
   getAtPath,
-  isSceneCharacterPath,
-  questSceneAssetIds,
+  isMediaPath,
   setAtPath,
   topLevelField,
 } from "@/libs/contentReview/paths";
@@ -255,26 +254,14 @@ export const contentReviewRouter = createTRPCRouter({
         const value = entity ? getAtPath(entity.editable, path) : undefined;
         return typeof value === "string" && value ? value : null;
       };
-      // Resolve catalog media and both versions of scene pictures in one asset query.
       const assetIds = new Set(
         proposal.media.flatMap((media) => [
           ...(media.source === "CATALOG" && media.externalId ? [media.externalId] : []),
-          ...(media.kind !== "IMAGE" || isSceneCharacterPath(media.path)
+          ...(media.kind !== "IMAGE"
             ? [currentAt(media.changeId, media.path) ?? ""]
             : []),
         ]),
       );
-      for (const change of proposal.changes) {
-        const entity = entityOfChange(entities, change);
-        for (const fields of [
-          entity?.payload,
-          change.before,
-          change.after,
-          change.applied,
-        ]) {
-          for (const id of questSceneAssetIds(fields)) assetIds.add(id);
-        }
-      }
       assetIds.delete("");
       const assets = assetIds.size
         ? await selectGameAssetForGetProposal(ctx.drizzle, assetIds)
@@ -734,6 +721,11 @@ const applyProposal = async (
       const field = topLevelField(path);
       const pick = candidates.find((media) => chosen.has(media.id)) ?? candidates[0];
       if (!(field in fields) || !pick) continue;
+      // Pending suggestions can outlive the fields they were submitted for.
+      if (!isMediaPath(pick.kind, path))
+        return errorResponse(
+          `${path} no longer accepts ${pick.kind.toLowerCase()} media.`,
+        );
       const { value, asset } = materializeChoice(pick, ctx.userId);
       fields = {
         ...fields,

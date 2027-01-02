@@ -1888,8 +1888,8 @@ export const useCheckRewards = (automatic = false) => {
       onMutate: (input) => ({
         userRevision: prepareUserUpdate(),
         quests: prepareQuestRewardUpdate(
-          input?.questId,
-          lessonStep?.relatedValue === input?.questId && isWorldFrame()
+          input.questId,
+          lessonStep?.relatedValue === input.questId && isWorldFrame()
             ? lessonStep?.spokenObjectiveId
             : undefined,
         ),

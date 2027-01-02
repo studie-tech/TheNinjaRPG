@@ -47,8 +47,6 @@ describeWithDatabase("Elite Jonin milestone claims", () => {
         content: {
           objectives: [],
           reward: QuestReward.parse({ reward_level: 101, reward_stats: 20_000 }),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -111,8 +109,6 @@ describeWithDatabase("Elite Jonin milestone claims", () => {
         content: {
           objectives: [],
           reward: QuestReward.parse({ reward_level: 101, reward_stats: 20_000 }),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })),
     );
@@ -212,8 +208,6 @@ describeWithDatabase("Elite Jonin milestone claims", () => {
         maxLevel: 110,
         content: {
           reward: QuestReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
           objectives: [
             AllObjectives.parse({
               id: "level",

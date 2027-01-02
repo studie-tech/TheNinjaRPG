@@ -109,17 +109,7 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
   // Start with empty array
   const formData: FormEntry<keyof ZodGameAssetType>[] = [];
 
-  // Scene artwork keeps landscape backgrounds and portrait characters at 512px.
-  if (type === "SCENE_BACKGROUND" || type === "SCENE_CHARACTER") {
-    formData.push({
-      id: "image",
-      label: "Artwork",
-      type: "avatar",
-      href: imageUrl,
-      size: type === "SCENE_BACKGROUND" ? "landscape" : "portrait",
-      maxDim: 512,
-    });
-  } else if (type !== "SFX" && type !== "CHARACTER") {
+  if (type !== "SFX" && type !== "CHARACTER") {
     formData.push({
       id: "image",
       label: "Artwork",

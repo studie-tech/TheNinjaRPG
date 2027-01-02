@@ -11,7 +11,6 @@ import * as battlefieldPreview from "@/layout/BattlefieldPreview";
 import * as ContentImage from "@/layout/ContentImage";
 import { ContentReviewDetail } from "@/layout/ContentReviewDetail";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
-import * as preview from "@/layout/QuestScenePreview";
 import { spyOnToasts } from "../setup/toastMock";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -19,7 +18,7 @@ const state: {
   before: Record<string, unknown>;
   after: Record<string, unknown>;
   applied: Record<string, unknown> | null;
-  media: ReturnType<typeof sceneCandidate>[];
+  media: ReturnType<typeof imageCandidate>[];
   payload: Record<string, unknown> | null;
 } = { before: {}, after: {}, applied: null, media: [], payload: null };
 let canReview = false;
@@ -30,20 +29,16 @@ let undoResult: { success: boolean; message: string } | undefined;
 const approve = vi.fn();
 const unreject = vi.fn();
 
-const sceneCandidate = (
-  id: string,
-  externalId: string | null = null,
-  chosen = false,
-) => ({
+const imageCandidate = (id: string) => ({
   id,
-  path: "content.sceneCharacters.0",
+  path: "image",
   kind: "IMAGE",
-  source: externalId ? "CATALOG" : "GENERATED",
-  externalId,
+  source: "GENERATED",
+  externalId: null,
   title: id,
-  url: externalId ? "https://example.com/new.webp" : `https://example.com/${id}.webp`,
+  url: `https://example.com/${id}.webp`,
   lengthMs: null,
-  chosen,
+  chosen: false,
   currentValue: "old",
 });
 
@@ -58,17 +53,13 @@ const api = {
           status,
           canReview,
           category: "VISUAL",
-          title: "Update scene",
-          rationale: "Show the cast",
+          title: "Update quest image",
+          rationale: "Show the quest emblem",
           createdAt: new Date().toISOString(),
           statusChangedAt: revision,
           targets: [],
           basis: [],
-          assets: {
-            old: { name: "Old character", image: "https://example.com/old.webp" },
-            next: { name: "New character", image: "https://example.com/new.webp" },
-            background: { name: "Forest", image: "https://example.com/forest.webp" },
-          },
+          assets: {},
           changes: [
             {
               id: "change",
@@ -118,16 +109,6 @@ describe("proposal review detail", () => {
       image: string;
       alt: string;
     }) => <img src={image} alt={alt} />) as never);
-    vi.spyOn(preview, "QuestScenePreview").mockImplementation(
-      ({ background, characters }) => (
-        <div data-scene="true">
-          <img src={background} alt="Background" />
-          {characters.map((image) => (
-            <img key={image} src={image} alt="Character" />
-          ))}
-        </div>
-      ),
-    );
     mockUserContextValue({
       prepareUserUpdate: vi.fn(),
       updateUser: vi.fn(),
@@ -211,44 +192,6 @@ describe("proposal review detail", () => {
     ).toBe(false);
   });
 
-  it("shows both character images when a quest scene changes", () => {
-    state.before = { content: { sceneCharacters: ["old"] } };
-    state.after = { content: { sceneCharacters: ["next"] } };
-    const html = render();
-    expect(html).toContain('src="https://example.com/old.webp"');
-    expect(html).toContain('src="https://example.com/new.webp"');
-    expect(html).toContain("Current");
-    expect(html).toContain("Proposed");
-  });
-
-  it("shows additions and removals in nested objective scenes", () => {
-    state.before = { content: { objectives: [{ sceneCharacters: ["old"] }] } };
-    state.after = {
-      content: { objectives: [{ sceneCharacters: [], sceneBackground: "background" }] },
-    };
-    const html = render();
-    expect(html).toContain('src="https://example.com/old.webp"');
-    expect(html).toContain('src="https://example.com/forest.webp"');
-    expect(html).toContain("No image");
-  });
-
-  it("resolves top-level backgrounds and the fields actually applied", () => {
-    state.before = { sceneBackground: "old" };
-    state.after = { sceneBackground: "next" };
-    state.applied = { sceneBackground: "background" };
-    const html = render();
-    expect(html).toContain('src="https://example.com/forest.webp"');
-    expect(html).not.toContain('src="https://example.com/new.webp"');
-  });
-
-  it("keeps a readable fallback for missing catalog assets", () => {
-    state.after = { content: { sceneCharacters: ["missing-asset"] } };
-    const html = render();
-    expect(html).toContain("Image unavailable");
-    expect(html).toContain("missing-asset");
-    expect(html).not.toContain('src="missing-asset"');
-  });
-
   it("previews nested image URLs while keeping unrelated IDs as text", () => {
     state.after = {
       content: {
@@ -260,45 +203,13 @@ describe("proposal review detail", () => {
     expect(html).not.toContain('src="https://example.com/new.webp"');
   });
 
-  it("renders the proposed scene below the quest diff", () => {
-    state.before = { content: { sceneCharacters: ["old"] } };
-    state.after = {
-      content: { sceneBackground: "background", sceneCharacters: ["next"] },
-    };
-    const html = render();
-    expect(html).toContain("Quest scene");
-    expect(html).toContain('data-scene="true"');
-  });
-
-  it("previews the chosen generated character and the current catalog cast", () => {
-    canReview = true;
-    state.payload = { content: { sceneCharacters: ["old"] } };
-    state.after = { content: { sceneCharacters: ["media:first"] } };
-    state.media = [sceneCandidate("first"), sceneCandidate("second", null, true)];
-    const view = renderInteractive(
-      <ContentReviewDetail
-        id="proposal"
-        position={{ index: 0, total: 1 }}
-        onMove={vi.fn()}
-        onDecided={vi.fn()}
-      />,
-    );
-    const scene = () => view.container.querySelector('[data-scene="true"]');
-    expect(scene()?.innerHTML).toContain("https://example.com/second.webp");
-    fireEvent.click(view.getAllByRole("radio")[0]!);
-    expect(scene()?.innerHTML).toContain("https://example.com/first.webp");
-    fireEvent.click(view.getByRole("button", { name: "Current" }));
-    expect(scene()?.innerHTML).toContain("https://example.com/old.webp");
-    expect(scene()?.innerHTML).not.toContain("https://example.com/first.webp");
-  });
-
   it("clears media picks, exclusions and approval confirmation on a refined revision", () => {
     canReview = true;
     state.after = {
       description: "Proposed description",
-      content: { sceneCharacters: ["media:first"] },
+      image: "https://example.com/first.webp",
     };
-    state.media = [sceneCandidate("first"), sceneCandidate("second")];
+    state.media = [imageCandidate("first"), imageCandidate("second")];
     const detail = (
       <ContentReviewDetail
         id="proposal"

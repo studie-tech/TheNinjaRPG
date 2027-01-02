@@ -49,8 +49,6 @@ const content = {
     reward_exp: 20,
     reward_hunting_experience: 40,
   }),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 describeWithDatabase("companion profession task dispatch and rewards", () => {

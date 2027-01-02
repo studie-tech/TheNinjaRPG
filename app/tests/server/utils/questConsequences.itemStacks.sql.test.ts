@@ -86,8 +86,6 @@ describeWithDatabase("collected quest items", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -159,8 +157,6 @@ describeWithDatabase("collected quest items", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         })),
       );

@@ -113,14 +113,12 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
         content: {
           reward: ObjectiveReward.parse({ reward_tokens: 100_000 }),
           objectives: [SimpleObjective.parse(objective)],
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })),
     );
   });
 
-  it("saves a Village Mission without scenes while retaining ordinary quest scene validation", async () => {
+  it("saves both village and ordinary missions without scene artwork", async () => {
     const db = await getTestDatabase();
     await db
       .update(userData)
@@ -154,8 +152,7 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
           },
         },
       });
-      expect(result.success).toBe(false);
-      expect(result.message).toContain("sceneCharacters");
+      expect(result.success).toBe(true);
     } finally {
       discord.mockRestore();
     }
@@ -594,8 +591,6 @@ describeWithDatabase("Village Missions and maintenance on real MySQL", () => {
           content: {
             reward: ObjectiveReward.parse({ reward_tokens: rewardTokens }),
             objectives: [SimpleObjective.parse(objective)],
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         })
         .where(eq(quest.questType, "village_mission"));

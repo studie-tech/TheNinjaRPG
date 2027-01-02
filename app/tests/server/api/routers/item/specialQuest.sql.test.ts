@@ -83,8 +83,6 @@ describeWithDatabase("item-only Special quest grants", () => {
         content: {
           objectives: [contractObjective],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

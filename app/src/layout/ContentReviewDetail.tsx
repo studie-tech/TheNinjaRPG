@@ -36,7 +36,6 @@ import ContentImage from "@/layout/ContentImage";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { QuestScenePreview } from "@/layout/QuestScenePreview";
 import { WelcomeBoard } from "@/layout/WelcomeBoard";
 import { battlefieldSceneOf } from "@/libs/contentReview/battlefield";
 import {
@@ -47,13 +46,10 @@ import {
 import {
   directMediaValue,
   isMediaPath,
-  isSceneAssetPath,
-  isSceneCharacterPath,
   mediaPlaceholder,
   setAtPath,
   topLevelField,
 } from "@/libs/contentReview/paths";
-import { questSceneOf } from "@/libs/contentReview/questScene";
 import { showMutationToast } from "@/libs/toast";
 import { formatSoundLength, formatTimeAgo } from "@/utils/time";
 import { useRequiredUserInfo } from "@/utils/UserContext";
@@ -610,7 +606,6 @@ const ChangeReview: React.FC<{
               ) : (
                 <FieldDiff
                   path={field}
-                  assets={assets}
                   before={change.before[field] ?? null}
                   after={choices.edits[key] ?? values[field] ?? null}
                   hidePaths={mediaPaths
@@ -637,7 +632,6 @@ const ChangeReview: React.FC<{
       ))}
       <InTheGame
         change={change}
-        assets={assets}
         proposed={{ ...change.payload, ...proposedFields(change, choices) }}
         mode={preview}
         onModeChange={onPreviewChange}
@@ -652,25 +646,12 @@ const ChangeReview: React.FC<{
  */
 const FieldDiff: React.FC<{
   path: string;
-  assets: Record<string, Asset>;
   before: unknown;
   after: unknown;
   hidePaths: string[];
   isEditing: boolean;
   onEdit: (value: string) => void;
-}> = ({ path: fieldPath, assets, before, after, hidePaths, isEditing, onEdit }) => {
-  if (isSceneAssetPath(fieldPath)) {
-    return (
-      <ImageDiff
-        before={before}
-        after={after}
-        assets={assets}
-        isAssetReference
-        isEditing={false}
-        onEdit={onEdit}
-      />
-    );
-  }
+}> = ({ path: fieldPath, before, after, hidePaths, isEditing, onEdit }) => {
   if (typeof after === "string" && (typeof before === "string" || before === null)) {
     return (
       <div className="flex flex-col gap-2">
@@ -739,17 +720,14 @@ const FieldDiff: React.FC<{
       <tbody>
         {rows.map((path) => {
           const fullPath = path ? `${fieldPath}.${path}` : fieldPath;
-          const isAssetReference = isSceneAssetPath(fullPath);
           return (
             <tr key={path} className="border-t first:border-t-0">
               <td className="break-all py-1 pr-2 align-top font-mono">{path}</td>
-              {isAssetReference || isMediaPath("IMAGE", fullPath) ? (
+              {isMediaPath("IMAGE", fullPath) ? (
                 <td colSpan={2} className="py-1">
                   <ImageDiff
                     before={old.get(path)}
                     after={next.get(path)}
-                    assets={assets}
-                    isAssetReference={isAssetReference}
                     isEditing={false}
                     onEdit={onEdit}
                   />
@@ -774,11 +752,9 @@ const FieldDiff: React.FC<{
 const ImageDiff: React.FC<{
   before: unknown;
   after: unknown;
-  assets?: Record<string, Asset>;
-  isAssetReference?: boolean;
   isEditing: boolean;
   onEdit: (value: string) => void;
-}> = ({ before, after, assets = {}, isAssetReference = false, isEditing, onEdit }) => {
+}> = ({ before, after, isEditing, onEdit }) => {
   const pictures = [
     ["Current", typeof before === "string" ? before : ""],
     ["Proposed", typeof after === "string" ? after : ""],
@@ -793,10 +769,8 @@ const ImageDiff: React.FC<{
         />
       )}
       <div className="flex flex-wrap gap-4">
-        {pictures.map(([label, value]) => {
-          const asset = isAssetReference ? assets[value] : undefined;
-          const url = isAssetReference ? asset?.image : value;
-          return label === "Current" && !value ? null : (
+        {pictures.map(([label, url]) => {
+          return label === "Current" && !url ? null : (
             <figure key={label} className="flex flex-col gap-1">
               <figcaption className="font-bold text-xs uppercase opacity-70">
                 {label}
@@ -805,19 +779,12 @@ const ImageDiff: React.FC<{
                 <div className="h-32 w-32">
                   <ContentImage
                     image={url}
-                    alt={asset?.name ?? `${label} image`}
+                    alt={`${label} image`}
                     className="object-contain"
                   />
                 </div>
               ) : (
-                <p className="text-xs opacity-70">
-                  {value ? "Image unavailable" : "No image"}
-                </p>
-              )}
-              {isAssetReference && value && (
-                <span className="max-w-32 break-all text-xs">
-                  {asset?.name ?? value}
-                </span>
+                <p className="text-xs opacity-70">No image</p>
               )}
             </figure>
           );
@@ -848,19 +815,11 @@ const MediaChoice: React.FC<{
         <div className="rounded-lg border bg-card p-2 text-card-foreground">
           <p className="font-bold text-xs uppercase opacity-70">Current</p>
           <p className="truncate font-bold text-sm">
-            {kind === "IMAGE" && !isSceneCharacterPath(path)
-              ? "Current image"
-              : (current?.name ?? "Nothing set")}
+            {kind === "IMAGE" ? "Current image" : (current?.name ?? "Nothing set")}
           </p>
           <MediaPreview
             kind={kind}
-            url={
-              kind === "IMAGE"
-                ? isSceneCharacterPath(path)
-                  ? (current?.image ?? null)
-                  : currentId
-                : null
-            }
+            url={kind === "IMAGE" ? currentId : null}
             asset={current}
           />
         </div>
@@ -949,17 +908,15 @@ const MediaPreview: React.FC<{
 };
 
 /**
- * The change as players meet it: its card, quest scene or battlefield, current or proposed.
+ * The change as players meet it: its card or battlefield, current or proposed.
  * Renders nothing when the entity has neither.
  */
 const InTheGame: React.FC<{
   change: Change;
-  assets: Record<string, Asset>;
   proposed: Record<string, unknown>;
   mode: PreviewMode;
   onModeChange: (mode: PreviewMode) => void;
-}> = ({ change, assets, proposed, mode, onModeChange }) => {
-  const [questSceneLabel, setQuestSceneLabel] = useState("");
+}> = ({ change, proposed, mode, onModeChange }) => {
   const current = change.payload;
   const fields = mode === "current" ? current : proposed;
   const sounds = Object.fromEntries(
@@ -975,39 +932,7 @@ const InTheGame: React.FC<{
   const hasBattlefield = [current, proposed].some(
     (entry) => entry && battlefieldSceneOf(change.entityType, change.entityId, entry),
   );
-  const questScenes: { label: string; objectiveIndex?: number }[] =
-    change.entityType === "QUEST"
-      ? [
-          { label: "Quest scene" },
-          ...(
-            (proposed.content as { objectives?: unknown[] } | undefined)?.objectives ??
-            []
-          ).map((_, objectiveIndex) => ({
-            label: `Objective ${objectiveIndex + 1}`,
-            objectiveIndex,
-          })),
-        ]
-      : [];
-  const activeQuestScene =
-    questScenes.find((scene) => scene.label === questSceneLabel) ?? questScenes[0];
-  const questScene =
-    fields && activeQuestScene
-      ? questSceneOf(
-          fields,
-          {
-            ...assets,
-            ...Object.fromEntries(
-              change.media.flatMap((media) =>
-                media.kind === "IMAGE" && isSceneCharacterPath(media.path) && media.url
-                  ? [[mediaPlaceholder(media.id), { image: media.url }]]
-                  : [],
-              ),
-            ),
-          },
-          activeQuestScene.objectiveIndex,
-        )
-      : null;
-  if (!splash && !hasCard && !hasBattlefield && questScenes.length === 0) return null;
+  if (!splash && !hasCard && !hasBattlefield) return null;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
@@ -1045,49 +970,6 @@ const InTheGame: React.FC<{
           item={fields as Parameters<typeof ItemWithEffects>[0]["item"]}
           hideDates
         />
-      )}
-      {activeQuestScene && (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="font-bold text-xs opacity-70">Quest scene</h4>
-            {questScenes.length > 1 && (
-              <Select value={activeQuestScene.label} onValueChange={setQuestSceneLabel}>
-                <SelectTrigger className="h-8 w-auto" aria-label="Scene to preview">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {questScenes.map(({ label }) => (
-                    <SelectItem key={label} value={label}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {questScenes.length === 1 &&
-              activeQuestScene.objectiveIndex !== undefined && (
-                <span className="text-xs opacity-70">{activeQuestScene.label}</span>
-              )}
-          </div>
-          {questScene ? (
-            <>
-              <div className="overflow-hidden rounded-lg border">
-                <QuestScenePreview
-                  background={questScene.background}
-                  characters={questScene.characters}
-                  description={questScene.description}
-                />
-              </div>
-              {questScene.missing.length > 0 && (
-                <p className="text-xs opacity-70">
-                  Scene assets unavailable: {questScene.missing.join(", ")}
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="text-xs opacity-70">It does not exist yet.</p>
-          )}
-        </div>
       )}
       {hasBattlefield && (
         <div className="flex flex-col gap-1">
@@ -1249,11 +1131,8 @@ const proposedFields = (change: Change, choices: ReviewChoices) => {
     if (!(field in fields) || !pick) continue;
     // A sound outside the catalog stays a placeholder that names the chosen candidate, so the
     // battlefield can play it from that candidate's URL.
-    const direct = directMediaValue(pick, path);
-    const placeholder =
-      pick.kind === "SFX" || isSceneCharacterPath(path)
-        ? mediaPlaceholder(pick.id)
-        : null;
+    const direct = directMediaValue(pick);
+    const placeholder = pick.kind === "SFX" ? mediaPlaceholder(pick.id) : null;
     const value = direct === undefined ? placeholder : direct;
     if (value) fields = setAtPath(fields, path, value);
   }

@@ -194,8 +194,6 @@ describeWithDatabase("raid join committed queue", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -538,8 +536,6 @@ describeWithDatabase("raid join committed queue", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

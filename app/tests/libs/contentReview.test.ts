@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
-import sharp from "sharp";
 import { ContentAuditFocuses } from "@/drizzle/constants";
 import { ENTITY_CONFIG, normalizeEditable } from "@/libs/contentReview/entities";
 import * as epidemic from "@/libs/contentReview/epidemic";
@@ -14,7 +13,6 @@ import {
   getAtPath,
   isMediaPath,
   mediaPlaceholder,
-  questSceneAssetIds,
   setAtPath,
   topLevelField,
 } from "@/libs/contentReview/paths";
@@ -76,20 +74,6 @@ describe("paths", () => {
     expect(setAtPath(original, "effects.1", { power: 1 }).effects).toHaveLength(2);
     expect(() => setAtPath(original, "effects.5.power", 1)).toThrow(/out of range/);
     expect(() => setAtPath(original, "__proto__.polluted", 1)).toThrow(/not allowed/);
-  });
-
-  it("collects only nonempty scene references at any nesting level", () => {
-    expect(
-      questSceneAssetIds({
-        content: {
-          sceneBackground: "background",
-          sceneCharacters: ["old", ""],
-          objectives: [{ sceneCharacters: ["next"], targetId: "unrelated" }],
-          image: "https://example.com/image.webp",
-        },
-      }),
-    ).toEqual(["background", "old", "next"]);
-    expect(questSceneAssetIds(null)).toEqual([]);
   });
 });
 
@@ -263,29 +247,17 @@ describe("media values", () => {
   const candidate = { url: "https://cdn/a.png", externalId: "asset" };
 
   it("writes image URLs and catalog ids directly", () => {
-    expect(
-      directMediaValue({ ...candidate, kind: "IMAGE", source: "GENERATED" }, "image"),
-    ).toBe(candidate.url);
-    expect(
-      directMediaValue(
-        { ...candidate, kind: "SFX", source: "CATALOG" },
-        "effects.0.appearSfx",
-      ),
-    ).toBe("asset");
+    expect(directMediaValue({ ...candidate, kind: "IMAGE", source: "GENERATED" })).toBe(
+      candidate.url,
+    );
+    expect(directMediaValue({ ...candidate, kind: "SFX", source: "CATALOG" })).toBe(
+      "asset",
+    );
   });
 
   it("leaves candidates that become assets on approval to a placeholder", () => {
     expect(
-      directMediaValue(
-        { ...candidate, kind: "SFX", source: "EPIDEMIC" },
-        "effects.0.appearSfx",
-      ),
-    ).toBeUndefined();
-    expect(
-      directMediaValue(
-        { ...candidate, kind: "IMAGE", source: "GENERATED" },
-        "content.sceneCharacters.0",
-      ),
+      directMediaValue({ ...candidate, kind: "SFX", source: "EPIDEMIC" }),
     ).toBeUndefined();
     expect(mediaPlaceholder("abc")).toBe("media:abc");
   });
@@ -477,98 +449,5 @@ describe("audit output schema", () => {
       ],
     });
     expect(parsed.success).toBe(true);
-  });
-});
-
-describe("scene cast media", () => {
-  it("uses indexed IMAGE media for main and objective casts, not whole arrays", () => {
-    expect(isMediaPath("IMAGE", "content.sceneCharacters.0")).toBe(true);
-    expect(isMediaPath("IMAGE", "content.objectives.2.sceneCharacters.1")).toBe(true);
-    expect(isMediaPath("IMAGE", "content.sceneCharacters")).toBe(false);
-    expect(isMediaPath("SFX", "content.sceneCharacters.0")).toBe(false);
-  });
-  it("writes catalog character ids and creates character assets for generated cutouts", () => {
-    const path = "content.sceneCharacters.0";
-    const base = {
-      kind: "IMAGE" as const,
-      path,
-      title: "Village representative",
-      url: "https://example.com/elder.png",
-    };
-    expect(
-      materializeChoice({ ...base, source: "CATALOG", externalId: "elder" }, "staff"),
-    ).toEqual({ value: "elder", asset: null });
-    const generated = materializeChoice(
-      { ...base, source: "GENERATED", externalId: null },
-      "staff",
-    );
-    expect(generated.asset).toMatchObject({
-      id: generated.value,
-      type: "SCENE_CHARACTER",
-      image: base.url,
-      createdByUserId: "staff",
-    });
-    expect(
-      materializeChoice(
-        { ...base, path: "image", source: "GENERATED", externalId: null },
-        "staff",
-      ),
-    ).toEqual({ value: base.url, asset: null });
-  });
-});
-
-describe("generated scene candidates", () => {
-  afterEach(() => vi.restoreAllMocks());
-  it("uses cutout generation for quest casts and rejects opaque output", async () => {
-    const generate = vi
-      .spyOn(replicate, "txt2imgNanoBanana")
-      .mockResolvedValue(["https://example.com/character.png"]);
-    const pixels = Buffer.alloc(128 * 128 * 4);
-    for (let y = 20; y < 110; y += 1)
-      for (let x = 40; x < 90; x += 1) pixels[(y * 128 + x) * 4 + 3] = 255;
-    const cutout = await sharp(pixels, {
-      raw: { width: 128, height: 128, channels: 4 },
-    })
-      .png()
-      .toBuffer();
-    const fetchImage = vi.fn().mockResolvedValue(new Response(cutout));
-    vi.spyOn(globalThis, "fetch").mockImplementation(fetchImage);
-    const request = {
-      kind: "IMAGE" as const,
-      path: "content.objectives.0.sceneCharacters.0",
-      catalogIds: [],
-      search: null,
-      generate: "A dignified village representative",
-    };
-    const candidates = await collectCandidates(
-      {} as DrizzleClient,
-      request,
-      { searches: 0, generations: 1 },
-      "quest",
-    );
-    expect(generate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        removeBg: true,
-        width: 341,
-        height: 512,
-        size: "portrait",
-        preprompt: expect.stringContaining("scene character"),
-      }),
-    );
-    expect(candidates).toHaveLength(1);
-    const opaque = await sharp({
-      create: { width: 128, height: 128, channels: 3, background: "white" },
-    })
-      .png()
-      .toBuffer();
-    fetchImage.mockResolvedValue(new Response(opaque));
-    expect(
-      await collectCandidates(
-        {} as DrizzleClient,
-        request,
-        { searches: 0, generations: 1 },
-        "quest",
-      ),
-    ).toEqual([]);
   });
 });

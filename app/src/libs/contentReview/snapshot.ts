@@ -28,7 +28,6 @@ import {
 } from "./entities";
 import { isEpidemicConfigured } from "./epidemic";
 import { expireStaleEvidence } from "./outdate";
-import { questSceneAssetIds } from "./paths";
 import { contentVersion } from "./version";
 
 /**
@@ -261,11 +260,6 @@ const ownerCounts = async (client: DrizzleClient) => {
 const countAssetUse = (entities: ContentEntity[]) => {
   const used = new Map<string, number>();
   for (const entity of entities) {
-    if (entity.type === "QUEST") {
-      for (const id of questSceneAssetIds(entity.editable.content)) {
-        used.set(id, (used.get(id) ?? 0) + 1);
-      }
-    }
     const effects = entity.editable.effects;
     if (!Array.isArray(effects)) continue;
     for (const effect of effects as Record<string, unknown>[]) {
@@ -485,7 +479,7 @@ const VIEWS: Record<ContentAuditFocus, View> = {
             "rank",
           ]),
     hasUsage: true,
-    assets: ["SCENE_CHARACTER", "SCENE_BACKGROUND"],
+    assets: [],
   },
   consistency: {
     types: ["JUTSU", "ITEM", "BLOODLINE", "QUEST"],
@@ -497,7 +491,7 @@ const VIEWS: Record<ContentAuditFocus, View> = {
             effects: effectsWith(entity.editable.effects, isMechanicKey),
           },
     hasUsage: false,
-    assets: ["SCENE_CHARACTER", "SCENE_BACKGROUND"],
+    assets: [],
   },
   new_content: {
     types: ["JUTSU", "ITEM", "QUEST", "AI"],
@@ -518,7 +512,7 @@ const VIEWS: Record<ContentAuditFocus, View> = {
         "primaryElement",
       ]),
     hasUsage: false,
-    assets: ["SFX", "ANIMATION", "SCENE_CHARACTER", "SCENE_BACKGROUND"],
+    assets: ["SFX", "ANIMATION"],
   },
 };
 
@@ -538,7 +532,7 @@ type View = {
   types: ContentProposalEntityType[];
   fields: (entity: ContentEntity) => Record<string, unknown>;
   hasUsage: boolean;
-  assets: ("SFX" | "ANIMATION" | "STATIC" | "SCENE_CHARACTER" | "SCENE_BACKGROUND")[];
+  assets: ("SFX" | "ANIMATION" | "STATIC")[];
 };
 
 /** Casts, and the share of decided battles won; null when no battle was decided. */

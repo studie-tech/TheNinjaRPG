@@ -139,7 +139,7 @@ beforeEach(() => {
       getCharacterCatalog: { useQuery: () => ({ data: [], error: null }) },
       getAllFolders: { useQuery: () => ({ data: [], isPending: false }) },
       getNameTags: { useQuery: () => ({ data: undefined }) },
-      getSceneAssets: { useQuery: () => ({ data: [] }) },
+      getByIds: { useQuery: () => ({ data: [] }) },
       getAll: { useQuery: () => ({ data: { data: [] } }) },
     },
   });

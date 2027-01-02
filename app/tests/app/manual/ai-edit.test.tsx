@@ -123,7 +123,7 @@ beforeEach(() => {
     gameAsset: {
       getAllFolders: { useQuery: () => ({ data: [], isPending: false }) },
       getNameTags: names,
-      getSceneAssets: names,
+      getByIds: names,
       getAll: { useQuery: () => ({ data: { data: [] } }) },
     },
   });

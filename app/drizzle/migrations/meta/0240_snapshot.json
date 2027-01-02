@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "796409bf-ea10-40d0-9853-e6c7ce7bf6fb",
+  "id": "a5a4a728-5f21-4cef-a1c3-24c6345bf113",
   "prevId": "3194b6d2-ee17-4de8-bf03-93e70334aae8",
   "tables": {
     "AbEvent": {
@@ -8088,7 +8088,7 @@
         },
         "type": {
           "name": "type",
-          "type": "enum('STATIC','ANIMATION','SCENE_BACKGROUND','SCENE_CHARACTER','SFX','MUSIC','CHARACTER')",
+          "type": "enum('STATIC','ANIMATION','SFX','MUSIC','CHARACTER')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false

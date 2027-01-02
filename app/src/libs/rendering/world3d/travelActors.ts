@@ -436,24 +436,11 @@ export const createWorldTravelActors = (options: {
     record.pending = pending;
     const { signal } = controller;
     const user = record.placement.user;
-    const portrait = user ? travelAvatar(user) : IMG_AVATAR_DEFAULT;
-    const showImage = async (url: string) => {
-      const fallback = await loadWorldBillboard(url, 1.8, signal);
-      if (signal.aborted) {
-        fallback.dispose();
-        return;
-      }
-      clearVisual(record);
-      record.fallback = fallback;
-      record.root.add(fallback.sprite);
-      options.invalidate();
-    };
     const invalidate = () => {
       // A decoded mesh or clip must bind on the very next presentation.
       record.poseFrame = undefined;
       options.invalidate();
     };
-    let triedPortrait = false;
     try {
       const appearance = user && resolveWorldActorAppearance(user);
       if (appearance) {
@@ -490,30 +477,25 @@ export const createWorldTravelActors = (options: {
         return;
       }
       if (record.placement.duelSide) return;
-      const image = record.placement.objective?.image ?? portrait;
-      triedPortrait = image === portrait;
-      await showImage(image);
+      const image =
+        record.placement.objective?.image ??
+        (user ? travelAvatar(user) : IMG_AVATAR_DEFAULT);
+      const billboard = await loadWorldBillboard(image, 1.8, signal);
+      if (signal.aborted) {
+        billboard.dispose();
+        return;
+      }
+      clearVisual(record);
+      record.fallback = billboard;
+      record.root.add(billboard.sprite);
+      options.invalidate();
     } catch (error) {
       if (signal.aborted) return;
       pending.detail = undefined;
       reportRendererFailure(error, { surface: "travel", phase: "init" });
-      // The pin remains usable if a guard model cannot load.
-      if (record.placement.duelSide) {
-        record.retry = scheduleActorRetry(options.invalidate);
-        return;
-      }
-      // Keep the substitute while a model or objective marker is retried.
-      if (!triedPortrait && !record.fallback && !record.model) {
-        try {
-          await showImage(portrait);
-        } catch (error) {
-          if (!signal.aborted)
-            reportRendererFailure(error, { surface: "travel", phase: "init" });
-        }
-      }
-      if (signal.aborted) return;
       record.retry = scheduleActorRetry(options.invalidate);
-      // A selectable actor still needs a visible location when both CDN requests fail.
+      // The spectate pin already marks a duel. Other actors need a selectable location during retries.
+      if (record.placement.duelSide) return;
       if (!record.model && !record.fallback && !record.marker) {
         markerGeometry ??= new OctahedronGeometry(0.32);
         markerMaterial ??= new MeshLambertMaterial({

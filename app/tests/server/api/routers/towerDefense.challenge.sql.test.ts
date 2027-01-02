@@ -125,8 +125,6 @@ describeWithDatabase("tower defense quest challenges", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

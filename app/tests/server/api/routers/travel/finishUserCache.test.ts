@@ -108,8 +108,6 @@ describeWithDatabase("confirmed arrival profile updates", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })),
     );
@@ -292,8 +290,6 @@ describeWithDatabase("confirmed arrival profile updates", () => {
             content: {
               objectives: [objective],
               reward: ObjectiveReward.parse({}),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           })
           .where(eq(quest.id, "hidden-2"));
@@ -426,8 +422,6 @@ describeWithDatabase("confirmed arrival profile updates", () => {
           content: {
             objectives: [objective],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         })
         .where(eq(quest.id, "hidden-2"));
@@ -473,8 +467,6 @@ describeWithDatabase("confirmed arrival profile updates", () => {
               AllObjectives.parse({ id: "wait", task: "stats_trained", value: 100 }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -934,8 +926,6 @@ describeWithDatabase("confirmed arrival profile updates", () => {
           content: {
             objectives: [objective],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         })
         .where(eq(quest.id, "hidden-2"));
@@ -986,8 +976,6 @@ describeWithDatabase("confirmed arrival profile updates", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -1048,8 +1036,6 @@ describeWithDatabase("confirmed arrival profile updates", () => {
         content: {
           objectives: [gatheringObjective],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       })
       .where(eq(quest.id, "hidden-2"));

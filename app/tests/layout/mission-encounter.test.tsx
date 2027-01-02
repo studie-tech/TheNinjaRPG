@@ -23,7 +23,6 @@ import {
   NearbyMissionPost,
   PlacedConversation,
 } from "@/layout/MissionEncounter";
-import * as npcModal from "@/layout/NpcDialogModal";
 import * as companions from "@/layout/PetTasks";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjective } from "@/libs/objectives";
@@ -2135,17 +2134,10 @@ it.each(["default", "sector"] as const)(
 );
 
 it.each([true, false])(
-  "holds the speaker locally and offers illustrated replies on a missing frame (framed: %s)",
+  "keeps the same replies even when the camera misses the speaker (framed: %s)",
   (framed) => {
     vi.useFakeTimers();
     mockEncounter();
-    const fallback = vi
-      .spyOn(npcModal, "NpcDialogModal")
-      .mockImplementation(({ answers }) => (
-        <button type="button" onClick={answers[0]!.choose}>
-          Illustrated reply
-        </button>
-      ));
     const frame: MissionFrame = {};
     const key = "npc:guide:1:0";
     const choose = vi.fn();
@@ -2154,7 +2146,8 @@ it.each([true, false])(
         <PlacedConversation
           turn={id}
           dialog={{ description: "Which way?" }}
-          speaker={{ key, name: "Guide", questName: "Journey", at: 500 }}
+          name="Guide"
+          speaker={{ key, questName: "Journey", at: 500 }}
           answers={[{ text: "Uphill", choose }]}
           isPending={false}
           onClose={vi.fn()}
@@ -2165,24 +2158,20 @@ it.each([true, false])(
     const view = render(turn("greet"));
     expect(frame.npcSpeaker).toMatchObject({ key, holdAt: 500 });
     expect(getDefaultStore().get(mapDialogueActiveAtom)).toBe(true);
-    expect(fallback).not.toHaveBeenCalled();
     expect(
       view.getByText("Loading world…").closest("[data-mission-scene]"),
     ).toBeTruthy();
     if (framed) act(() => frame.npcSpeaker?.onFramed?.());
     act(() => vi.advanceTimersByTime(2800));
+    expect(view.getByRole("heading", { name: "Guide" })).toBeTruthy();
+    expect(view.getByText("Which way?")).toBeTruthy();
     if (framed) {
-      expect(view.getByRole("heading", { name: "Guide" })).toBeTruthy();
-      expect(view.getByText("Which way?")).toBeTruthy();
-      expect(fallback).not.toHaveBeenCalled();
       const panel = () => view.container.querySelector(".overflow-y-auto")!;
       panel().scrollTop = 320;
       view.rerender(turn("answer"));
       expect(panel().scrollTop).toBe(0);
     } else expect(frame.npcSpeaker).toBeUndefined();
-    fireEvent.click(
-      view.getByRole("button", { name: framed ? "Uphill" : "Illustrated reply" }),
-    );
+    fireEvent.click(view.getByRole("button", { name: "Uphill" }));
     expect(choose).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(frame.npcSpeaker).toBeUndefined();

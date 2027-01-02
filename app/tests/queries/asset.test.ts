@@ -22,13 +22,13 @@ describe("asset library queries", () => {
   });
   it("counts complete folders for the selected media type without pagination", () => {
     const query = selectGameAssetForGetAllFolders(client, {
-      type: "SCENE_BACKGROUND",
+      type: "STATIC",
     }).toSQL();
     expect(query.sql).toContain("count(*)");
     expect(query.sql).toContain("`GameAsset`.`type` = ?");
     expect(query.sql).toContain("group by `GameAsset`.`folder`");
     expect(query.sql).not.toContain("limit");
-    expect(query.params).toEqual(["SCENE_BACKGROUND"]);
+    expect(query.params).toEqual(["STATIC"]);
     expect(selectGameAssetForGetAllFolders(client).toSQL().params).toEqual([]);
   });
   it("includes every media type in the unified library while preserving picker defaults", () => {

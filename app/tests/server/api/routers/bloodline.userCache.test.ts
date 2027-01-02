@@ -102,8 +102,6 @@ describeWithDatabase("lineage acquisition profile reconciliation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -196,8 +194,6 @@ describeWithDatabase("lineage acquisition profile reconciliation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         };
         await db.update(quest).set({ content }).where(eq(quest.id, questId));
       } else if (scenario === "completed goal") {
@@ -378,8 +374,6 @@ describeWithDatabase("lineage acquisition profile reconciliation", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -523,8 +517,6 @@ describeWithDatabase("lineage acquisition profile reconciliation", () => {
         SimpleObjective.parse({ id: "arena", task: "arena_kills", value: 100 }),
       ],
       reward: ObjectiveReward.parse({}),
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     await insertQuests(
       ["old", "new"].flatMap((prefix) =>
@@ -616,8 +608,6 @@ describeWithDatabase("lineage acquisition profile reconciliation", () => {
           SimpleObjective.parse({ id: "arena", task: "arena_kills", value: 100 }),
         ],
         reward: ObjectiveReward.parse({}),
-        sceneBackground: "",
-        sceneCharacters: [],
       };
       await insertQuests(
         (["achievement", "mission"] as const).map((questType) => ({
@@ -687,8 +677,6 @@ describeWithDatabase("lineage acquisition profile reconciliation", () => {
         SimpleObjective.parse({ id: "arena", task: "arena_kills", value: 100 }),
       ],
       reward: ObjectiveReward.parse({}),
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     await insertQuests(
       (["achievement", "mission"] as const).map((questType) => ({

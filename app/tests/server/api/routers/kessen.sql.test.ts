@@ -269,8 +269,6 @@ const assignTableChallenge = async (rules: object, omit: readonly string[] = [])
           ) as ReturnType<typeof WinKessenChallenge.parse>,
         ],
         reward: ObjectiveReward.parse({}),
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     },
   ]);
@@ -1310,8 +1308,6 @@ describeWithDatabase("kessen router", () => {
             objective("kage", { tier: "KAGE" }),
           ],
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);
@@ -1648,8 +1644,6 @@ describeWithDatabase("kessen router", () => {
         content: QuestValidatorRawSchema.shape.content.parse({
           objectives: [{ id: "any", task: "win_card_duel", value: 1 }],
           reward: {},
-          sceneBackground: "",
-          sceneCharacters: [],
         }),
       },
     ]);

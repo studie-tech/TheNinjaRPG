@@ -35,8 +35,6 @@ describeWithDatabase("allianceBuilding entry stock", () => {
           objectives: [],
           reward: ObjectiveReward.parse({ reward_money: 100 }),
           entryItems: [{ ids: ["ticket"], number: 2 }],
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

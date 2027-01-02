@@ -67,8 +67,6 @@ describeWithDatabase("Pyramid reward and content publication races", () => {
           isolated: true,
           entryItems: [],
           reward: ObjectiveReward.parse({ reward_money: 100 }),
-          sceneBackground: "",
-          sceneCharacters: ["character"],
           objectives: [
             InstantWinLoseObjective.parse({ id: "finish", task: "win_quest" }),
           ],
@@ -250,8 +248,6 @@ describeWithDatabase("Pyramid reward and content publication races", () => {
           objectives: [
             SimpleObjective.parse({ id: "wait", task: "stats_trained", value: 100 }),
           ],
-          sceneCharacters: ["character"],
-          sceneBackground: "",
         },
       },
     ]);

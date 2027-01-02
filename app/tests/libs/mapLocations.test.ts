@@ -425,7 +425,6 @@ describe("personal structure lifecycle", () => {
           { id: "end", task: "win_quest" },
         ],
         reward: {},
-        sceneCharacters: ["guide"],
       },
     });
     expect(verifyQuestContentForSave(definition.content.objectives, true).check).toBe(
@@ -1191,7 +1190,6 @@ const locationChain = (
     content: {
       objectives: [starting, ...objectives],
       reward: {},
-      sceneCharacters: ["guide"],
     },
   });
   expect(verifyQuestContentForSave(definition.content.objectives, true).check).toBe(

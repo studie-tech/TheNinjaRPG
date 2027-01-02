@@ -89,8 +89,6 @@ describeWithDatabase("war mission completion", () => {
           }),
         ],
         reward: ObjectiveReward.parse({}),
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     });
   });

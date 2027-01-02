@@ -156,8 +156,6 @@ describeWithDatabase("social mutation profile projections", () => {
             AllObjectives.parse({ id: "level", task: "user_level", value: 100 }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

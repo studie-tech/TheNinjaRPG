@@ -115,8 +115,6 @@ describe("reward packages", () => {
       rewardMode: "choose",
       rewardPickCount: 1,
       objectives: [],
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     expect(verifyRewardChoiceForSave(content).check).toBe(true);
     expect(
@@ -433,8 +431,6 @@ describe("reward packages", () => {
     const content = {
       reward: QuestReward.parse({ reward_packages: [pack] }),
       objectives: [],
-      sceneBackground: "",
-      sceneCharacters: [],
     } satisfies QuestContentType;
     const source = [
       {
@@ -642,8 +638,6 @@ describe("reward packages", () => {
     const existing = {
       reward: QuestReward.parse({}),
       objectives: [objective],
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     const content = { ...existing, objectives: copied.objectives };
     const sources = objective.reward_packages!.map((pack) => ({
@@ -690,8 +684,6 @@ describe("reward packages", () => {
       const existing = {
         reward: QuestReward.parse({}),
         objectives: [objective],
-        sceneBackground: "",
-        sceneCharacters: [],
       };
       const content = {
         ...existing,
@@ -757,8 +749,6 @@ describe("reward packages", () => {
     const existing = {
       reward: QuestReward.parse({}),
       objectives: [objective],
-      sceneBackground: "",
-      sceneCharacters: [],
     };
     const content = {
       ...existing,

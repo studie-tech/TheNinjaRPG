@@ -293,8 +293,6 @@ describeWithDatabase("overworld interaction profile updates", () => {
               AllObjectives.parse({ id: "train", task: "stats_trained", value: 50 }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -424,8 +422,6 @@ describeWithDatabase("overworld interaction profile updates", () => {
               AllObjectives.parse({ id: "train", task: "stats_trained", value: 50 }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -474,8 +470,6 @@ describeWithDatabase("overworld interaction profile updates", () => {
             AllObjectives.parse({ id: "train", task: "stats_trained", value: 50 }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -522,8 +516,6 @@ describeWithDatabase("overworld interaction profile updates", () => {
             AllObjectives.parse({ id: "train", task: "stats_trained", value: 50 }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -589,8 +581,6 @@ describeWithDatabase("overworld interaction profile updates", () => {
               AllObjectives.parse({ id: "train", task: "stats_trained", value: 50 }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -679,8 +669,6 @@ describeWithDatabase("overworld interaction profile updates", () => {
             AllObjectives.parse({ id: "train", task: "stats_trained", value: 1000 }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -749,8 +737,6 @@ describeWithDatabase("overworld interaction profile updates", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -884,8 +870,6 @@ describeWithDatabase("overworld interaction profile updates", () => {
             ),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

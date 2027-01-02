@@ -20,7 +20,6 @@ import {
   storyActorKey,
   storyActorUser,
 } from "@/libs/storyActors";
-import { isFirstPartyMediaUrl } from "@/utils/image";
 import {
   postResident,
   type ReaderVisit,
@@ -103,20 +102,12 @@ export function stageResident(
   at: SectorCoordinate,
   person: Pick<
     ReaderVisit["reader"]["resident"],
-    "name" | "gender" | "clothing" | "npcPortrait" | "showNpcPortrait"
+    "name" | "gender" | "clothing" | "npcPortrait"
   > & { attributes?: string[] },
   side?: number,
   follow?: number | NpcWalk,
 ) {
   const outfit = resolveNpcOutfit({ avatar: person.npcPortrait })?.appearance;
-  // Private readers can use their battle art when no fitted character exists.
-  const avatar =
-    !outfit &&
-    person.showNpcPortrait &&
-    person.npcPortrait &&
-    isFirstPartyMediaUrl(person.npcPortrait)
-      ? person.npcPortrait
-      : undefined;
   return storyActorUser({
     id,
     at,
@@ -134,18 +125,16 @@ export function stageResident(
             stepMs: 1,
             facing: side === undefined ? undefined : facingApproach[side],
           },
-    avatar,
-    appearance: avatar
-      ? undefined
-      : (outfit ??
-        resolveSpriteAppearance({
-          gender: person.gender,
-          attributes: person.attributes ?? [],
-          spriteWardrobe: {
-            clothing: person.clothing,
-            accessories: defaultSpriteAccessories,
-          },
-        })),
+    appearance:
+      outfit ??
+      resolveSpriteAppearance({
+        gender: person.gender,
+        attributes: person.attributes ?? [],
+        spriteWardrobe: {
+          clothing: person.clothing,
+          accessories: defaultSpriteAccessories,
+        },
+      }),
   });
 }
 

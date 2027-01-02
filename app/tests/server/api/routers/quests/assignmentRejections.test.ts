@@ -35,8 +35,6 @@ const content = {
   entryItems: [{ ids: ["ticket"], number: 1 }],
   objectives: [DialogObjective.parse({ id: "wait", task: "dialog" })],
   reward: ObjectiveReward.parse({}),
-  sceneBackground: "",
-  sceneCharacters: [],
 };
 
 /** Every start branch rejects without keeping a partial slot, attempt or item debit. */

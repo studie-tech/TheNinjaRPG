@@ -292,8 +292,6 @@ describeWithDatabase(
               AllObjectives.parse({ id: "goal", task: "stats_trained", value: 10 }),
             ],
             reward: ObjectiveReward.parse({ reward_money: 50 }),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -361,8 +359,6 @@ describeWithDatabase(
                 AllObjectives.parse({ id: "goal", task: "stats_trained", value: 10 }),
               ],
               reward: ObjectiveReward.parse({ reward_money: 50 }),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           },
         ]);
@@ -436,8 +432,6 @@ describeWithDatabase(
             reward: { ...ObjectiveReward.parse({ reward_money: 50, reward_exp: 100 }) },
             rewardMode: "choose",
             rewardPickCount: 1,
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -2284,8 +2278,6 @@ describeWithDatabase(
               }),
             ],
             reward: ObjectiveReward.parse({ reward_money: 100 }),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -2394,8 +2386,6 @@ describeWithDatabase(
               }),
             ],
             reward: ObjectiveReward.parse({ reward_money: 100 }),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -2471,8 +2461,6 @@ describeWithDatabase(
               AllObjectives.parse({ id: "goal", task: "stats_trained", value: 1 }),
             ],
             reward: ObjectiveReward.parse({ reward_money: 100 }),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -2545,8 +2533,6 @@ describeWithDatabase(
               AllObjectives.parse({ id: "goal", task: "stats_trained", value: 1 }),
             ],
             reward: ObjectiveReward.parse({ reward_money: 100 }),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -2745,8 +2731,6 @@ describeWithDatabase(
                 }),
               ],
               reward: ObjectiveReward.parse({ reward_money: 100 }),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           },
         ]);
@@ -2859,8 +2843,6 @@ describeWithDatabase(
                 reward_money: 100,
                 reward_gathering_items: true,
               }),
-              sceneBackground: "",
-              sceneCharacters: [],
             },
           },
         ]);
@@ -3049,8 +3031,6 @@ const collectionChainFixture = async () => {
       content: {
         objectives: [AllObjectives.parse({ id: "finish", task: "win_quest" })],
         reward: ObjectiveReward.parse({ reward_money: 25 }),
-        sceneBackground: "",
-        sceneCharacters: [],
       },
     },
   ]);

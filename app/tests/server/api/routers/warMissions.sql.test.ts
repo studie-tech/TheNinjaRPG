@@ -19,7 +19,7 @@ describeWithDatabase("concurrent war mission authoring", () => {
     await insertUsers([{ userId: "editor", username: "war-editor", role: "OWNER" }]);
   });
   for (const task of ["espionage", "sabotage"] as const) {
-    it(`saves authored ${task} parameters without unused quest scenes`, async () => {
+    it(`saves ${task} and PvP objectives without scene artwork`, async () => {
       const db = await getTestDatabase();
       await insertQuests([
         {
@@ -37,8 +37,6 @@ describeWithDatabase("concurrent war mission authoring", () => {
               }),
             ],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -72,8 +70,7 @@ describeWithDatabase("concurrent war mission authoring", () => {
             },
           },
         });
-        expect(result.success).toBe(false);
-        expect(result.message).toContain("sceneCharacters");
+        expect(result.success).toBe(true);
       } finally {
         discord.mockRestore();
       }

@@ -411,7 +411,7 @@ const takes: [string, string][] = [
     "You need to reach level 5 before you can take the exam. Open the game menu and choose Assign XP.",
     "Hzww9EQvYURJdbZlyVIP62PI3ciLaYzgVX8FopBADxSrGmvQ",
   ],
-  // Illustrated encounters and the exam briefing
+  // Encounters and the exam briefing
   [
     "The proctor sets down a pen and raises two fingers. A clone steps out of the smoke. “Beat my clone and you pass.”",
     "Hzww9EQvYURJScUFon3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",

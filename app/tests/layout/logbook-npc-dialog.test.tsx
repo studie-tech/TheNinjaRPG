@@ -9,8 +9,8 @@ import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import * as logbook from "@/layout/Logbook";
+import { PlacedConversation } from "@/layout/MissionEncounter";
 import * as Modal from "@/layout/Modal";
-import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjectives, getNewTrackers } from "@/libs/quest";
@@ -1004,7 +1004,6 @@ it.each(["sector", "default"] as const)(
           id: "brief",
           task: "dialog",
           description: "A scout bursts in.",
-          sceneCharacters: ["scout"],
           nextObjectiveId: [{ text: "I'll find it.", nextObjectiveId: "go" }],
         },
         { id: "go", task: "win_quest" },
@@ -1012,15 +1011,10 @@ it.each(["sector", "default"] as const)(
       "starter",
       {
         consecutiveObjectives: true,
-        content: { sceneBackground: "academy", sceneCharacters: ["lemu"] },
       },
     );
     const user = trackerUser([quest], [], { status: "AWAKE", tutorialOn: false });
     mockUserContextValue({ data: user });
-    const useQuery = vi.fn(() => ({ data: [] }));
-    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
-      getSceneAssets: { useQuery },
-    };
     render(
       <LayoutContextProvider value={layout} isPixelLanding={false}>
         <logbook.LogbookEntry
@@ -1035,23 +1029,23 @@ it.each(["sector", "default"] as const)(
     expect(screen.getByText("I'll find it.")).toBeTruthy();
     expect(screen.queryByAltText("SceneBackground")).toBeNull();
     expect(screen.queryByAltText("Character")).toBeNull();
-    expect(useQuery).not.toHaveBeenCalled();
   },
 );
 
 it("keeps a missing speaker's dialogue and reply available without artwork", () => {
   const choose = vi.fn();
   render(
-    <NpcDialogModal
+    <PlacedConversation
+      name="Scout"
+      updateFrame={vi.fn()}
+      turn="report"
       dialog={{ description: "Meet the <b>scout</b>." }}
       answers={[{ text: "I’m ready.", choose }]}
       isPending={false}
       onClose={vi.fn()}
     />,
   );
-  expect(screen.getByText("scout").closest("[data-reading-text]")?.textContent).toBe(
-    "Meet the scout.",
-  );
+  expect(screen.getByText("scout").closest("p")?.textContent).toBe("Meet the scout.");
   fireEvent.click(screen.getByText("I’m ready."));
   expect(choose).toHaveBeenCalledTimes(1);
   expect(screen.queryByAltText("SceneBackground")).toBeNull();
@@ -1521,7 +1515,6 @@ describe("quest update travel", () => {
             task: "win_quest",
             description: "The servant catches the forks.",
             ...(questPayout ? {} : prize),
-            sceneBackground: "hall",
             sector: 180,
             longitude: 5,
             latitude: 23,
@@ -1852,7 +1845,6 @@ describe("quest update travel", () => {
       const visit = "postDialogue" in quest.content && quest.content.postDialogue;
       if (!visit) throw new Error("Missing local letter");
       Object.assign(visit, { field: { after: "work" } });
-      Object.assign(quest.content.objectives[0]!, { sceneCharacters: ["cook"] });
       const { entry } = letterEntry(layout, { ...quest, questType: "event" });
       render(entry());
       expect(screen.getByText("Field notes")).toBeTruthy();
@@ -1978,7 +1970,6 @@ describe("quest update travel", () => {
         description: "Find the missing crew.",
         consecutiveObjectives: true,
         content: {
-          sceneBackground: "forest",
           postDialogue: {
             briefing: { anchor: "hall", line: "A report.", questions: [] },
             topics: [
@@ -2015,62 +2006,55 @@ describe("quest update travel", () => {
     expect(screen.getByText("Return to Home · Visit")).toBeTruthy();
   });
 
-  it.each(["notes", "quest", "stop"])(
-    "uses a field briefing or its authored %s scene",
-    (art) => {
-      vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
-        testRouter("tally") as never,
-      );
-      const quest = trackerQuest(
-        "tally",
-        [
-          {
-            id: "mark",
-            task: "move_to_location",
-            description: "A slate in the sand.",
-            sector: 2,
-            longitude: 5,
-            latitude: 5,
-            sceneCharacters: art === "stop" ? ["spirit"] : [],
-          },
-        ],
-        "starter",
+  it("shows field notes for a local briefing", () => {
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+      testRouter("tally") as never,
+    );
+    const quest = trackerQuest(
+      "tally",
+      [
         {
-          consecutiveObjectives: true,
-          content: {
-            sceneBackground: art === "quest" ? "office" : "",
-            postDialogue: {
-              briefing: { anchor: "hall", line: "A report.", questions: [] },
-              topics: [
-                { objectiveId: "mark", label: "Ask", line: "A name.", questions: [] },
-              ],
-            },
+          id: "mark",
+          task: "move_to_location",
+          description: "A slate in the sand.",
+          sector: 2,
+          longitude: 5,
+          latitude: 5,
+        },
+      ],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A report.", questions: [] },
+            topics: [
+              { objectiveId: "mark", label: "Ask", line: "A name.", questions: [] },
+            ],
           },
         },
-      );
-      const user = trackerUser([quest], [{ id: quest.id, goals: [{ id: "mark" }] }], {
-        status: "AWAKE",
-        tutorialOn: false,
-        sector: 2,
-        village: { id: "v1", type: "VILLAGE", sector: 1 },
-      });
-      mockUserContextValue({ data: user });
-      render(
-        <LayoutContextProvider value="sector" isPixelLanding={false}>
-          <logbook.LogbookEntry
-            userQuest={user.userQuests[0]!}
-            tracker={user.questData![0]!}
-            showNarrative
-          />
-        </LayoutContextProvider>,
-      );
-      expect(screen.queryByAltText("SceneBackground")).toBeNull();
-      expect(!!screen.queryByRole("region", { name: "Field notes" })).toBe(
-        art === "notes",
-      );
-      expect(screen.getByText("A slate in the sand.")).toBeTruthy();
-    },
-  );
+      },
+    );
+    const user = trackerUser([quest], [{ id: quest.id, goals: [{ id: "mark" }] }], {
+      status: "AWAKE",
+      tutorialOn: false,
+      sector: 2,
+      village: { id: "v1", type: "VILLAGE", sector: 1 },
+    });
+    mockUserContextValue({ data: user });
+    render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <logbook.LogbookEntry
+          userQuest={user.userQuests[0]!}
+          tracker={user.questData![0]!}
+          showNarrative
+        />
+      </LayoutContextProvider>,
+    );
+    expect(screen.queryByAltText("SceneBackground")).toBeNull();
+    expect(!!screen.queryByRole("region", { name: "Field notes" })).toBe(true);
+    expect(screen.getByText("A slate in the sand.")).toBeTruthy();
+  });
 
   it("keeps a timed pickup visible without suggesting a trip home until it ends", () => {
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
@@ -2213,14 +2197,12 @@ it.each([true, false])(
           task: "dialog",
           liveSpeaker: true,
           description: "On the road",
-          sceneBackground: "forest",
           nextObjectiveId: [{ text: "Open the book", nextObjectiveId: "page" }],
         },
         {
           id: "page",
           task: "dialog",
           description: "A boat",
-          sceneBackground: "harbour",
           nextObjectiveId: [{ text: "Read on", nextObjectiveId: "end" }],
         },
         { id: "end", task: "win_quest" },

@@ -115,8 +115,6 @@ describeWithDatabase("quest teams on real SQL", () => {
             AllObjectives.parse({ id: "goal", task: "stats_trained", value: 10 }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import sharp from "sharp";
-import { validateSceneCharacterImage } from "@/libs/contentReview/sceneCharacter";
+import { validatePetCutout } from "@/libs/pets/cutout";
 
 const cutout = async (corner = false) => {
   const data = Buffer.alloc(128 * 128 * 4);
@@ -18,9 +18,9 @@ const cutout = async (corner = false) => {
     .toBuffer();
 };
 
-describe("scene character cutouts", () => {
+describe("pet cutouts", () => {
   it("accepts a visible figure with transparent margins", async () => {
-    await expect(validateSceneCharacterImage(await cutout())).resolves.toBeUndefined();
+    await expect(validatePetCutout(await cutout())).resolves.toBeUndefined();
   });
   it("rejects opaque, empty and incompletely removed backgrounds", async () => {
     const opaque = await sharp({
@@ -38,9 +38,9 @@ describe("scene character cutouts", () => {
     })
       .png()
       .toBuffer();
-    await expect(validateSceneCharacterImage(opaque)).rejects.toThrow(/transparent/);
-    await expect(validateSceneCharacterImage(empty)).rejects.toThrow(/empty/);
-    await expect(validateSceneCharacterImage(await cutout(true))).rejects.toThrow(
+    await expect(validatePetCutout(opaque)).rejects.toThrow(/transparent/);
+    await expect(validatePetCutout(empty)).rejects.toThrow(/empty/);
+    await expect(validatePetCutout(await cutout(true))).rejects.toThrow(
       /removed cleanly/,
     );
   });

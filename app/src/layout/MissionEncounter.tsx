@@ -2,14 +2,7 @@ import "../styles/mission-encounter.css";
 
 import { useAtom, useSetAtom, useStore } from "jotai";
 import { ChevronLeft, ChevronRight, MapPin, PawPrint, X } from "lucide-react";
-import {
-  type ComponentProps,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
@@ -26,7 +19,6 @@ import Link from "@/layout/Link";
 import { WorldLoader } from "@/layout/Loader";
 import { useCheckRewards } from "@/layout/Logbook";
 import { ConversationPanel, revealConversation } from "@/layout/map/MapSpeech";
-import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { CompanionPostTask } from "@/layout/PetTasks";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { oddQHexDistance } from "@/libs/hexgrid";
@@ -1126,10 +1118,10 @@ function MissionDialogue({
     timer,
   ]);
   useEffect(() => {
-    // A failed model and portrait must never block the text or the assignment.
+    // Keep the assignment accessible if the camera cannot frame the speaker.
     if (!pending) return;
-    const fallback = setTimeout(() => setFramed(pending), 2500);
-    return () => clearTimeout(fallback);
+    const frameTimeout = setTimeout(() => setFramed(pending), 2500);
+    return () => clearTimeout(frameTimeout);
   }, [pending]);
   useEffect(() => {
     if (!talking) setFramed(undefined);
@@ -1454,9 +1446,14 @@ export function PlacedConversation({
   speaker,
   updateFrame,
   ...props
-}: ComponentProps<typeof NpcDialogModal> & {
+}: {
   turn: string;
-  speaker?: { key: string; name: string; at: number; questName: string };
+  name: string;
+  dialog: { description?: string | null };
+  answers: { text: string; choose: () => void }[];
+  isPending: boolean;
+  onClose: () => void;
+  speaker?: { key: string; at: number; questName: string };
   updateFrame: Props["updateFrame"];
 }) {
   const countConversations = useSetAtom(openPlacedConversationsAtom);
@@ -1465,11 +1462,11 @@ export function PlacedConversation({
     return () => countConversations((count) => count - 1);
   }, [countConversations]);
   const [framed, setFramed] = useState(false);
-  const [fallback, setFallback] = useState(false);
+  const [cameraExpired, setCameraExpired] = useState(false);
   const key = speaker?.key;
   const at = speaker?.at;
   useLayoutEffect(() => {
-    if (!key || at === undefined || fallback) return;
+    if (!key || at === undefined || cameraExpired) return;
     updateFrame({
       npcSpeaker: {
         key,
@@ -1480,15 +1477,14 @@ export function PlacedConversation({
       },
     });
     return () => updateFrame({ npcSpeaker: undefined });
-  }, [key, at, updateFrame, framed, fallback]);
+  }, [key, at, updateFrame, framed, cameraExpired]);
   useEffect(() => {
-    if (!key || framed || fallback) return;
+    if (!key || framed || cameraExpired) return;
     // A missing model must leave the dialogue and all its answers available.
-    const timeout = setTimeout(() => setFallback(true), 2400);
+    const timeout = setTimeout(() => setCameraExpired(true), 2400);
     return () => clearTimeout(timeout);
-  }, [key, framed, fallback]);
-  if (!speaker || fallback) return <NpcDialogModal {...props} />;
-  if (!framed) return <ConversationLoader />;
+  }, [key, framed, cameraExpired]);
+  if (speaker && !framed && !cameraExpired) return <ConversationLoader />;
   return (
     <ConversationPanel
       key={turn}
@@ -1496,11 +1492,11 @@ export function PlacedConversation({
       onClose={() => {
         if (!props.isPending) props.onClose();
       }}
-      title={speaker.questName}
-      name={speaker.name}
+      title={speaker?.questName}
+      name={props.name}
       line={parseHtml(props.dialog.description ?? "")}
       replies={
-        <>
+        <div id="tutorial-npc-answers" className="flex flex-col gap-2">
           {props.answers.map((answer, index) => (
             <button
               key={`${index}-${answer.text}`}
@@ -1521,7 +1517,7 @@ export function PlacedConversation({
             <X size={15} />
             Leave conversation
           </button>
-        </>
+        </div>
       }
     />
   );

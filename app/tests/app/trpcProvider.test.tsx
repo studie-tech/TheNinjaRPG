@@ -645,7 +645,7 @@ it("coalesces a retired account's late batch while every query and mutation sett
     () => trpc.war.getWarCampNotices.query(),
     () => trpc.profile.getDashboard.query(),
     () => trpc.bank.getPendingInterest.query(),
-    () => trpc.gameAsset.getSceneAssets.query({ assetIds: [] }),
+    () => trpc.gameAsset.getByIds.query({ assetIds: [] }),
   ];
   const pendingQueries = queries.map((queryFn, i) =>
     queryClient.fetchQuery({

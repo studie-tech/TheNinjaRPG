@@ -242,8 +242,6 @@ describeWithDatabase("confirmed dungeon reward progression", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -611,8 +609,6 @@ describeWithDatabase("confirmed dungeon reward progression", () => {
           content: {
             objectives: [SimpleObjective.parse({ id: "reward", task, value: 1 })],
             reward: ObjectiveReward.parse({}),
-            sceneBackground: "",
-            sceneCharacters: [],
           },
         },
       ]);
@@ -1370,8 +1366,6 @@ describeWithDatabase("confirmed dungeon reward progression", () => {
             }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);

@@ -303,8 +303,8 @@ export const selectGameAssetForGetAll = (
     .limit(limit)
     .offset(skip);
 
-/** Build the `gameAsset` listing for `getSceneAssets`, using predicates on `id`. */
-export const listGameAssetForGetSceneAssets = (
+/** Build the `gameAsset` listing for `getByIds`, using predicates on `id`. */
+export const listGameAssetsById = (
   client: Pick<DrizzleClient, "query">,
   input: { assetIds: string[] },
 ) =>

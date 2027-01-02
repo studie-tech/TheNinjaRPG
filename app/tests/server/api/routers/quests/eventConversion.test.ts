@@ -37,8 +37,6 @@ describeWithDatabase("converting a quest into an event", () => {
             SimpleObjective.parse({ id: "train", task: "stats_trained", value: 10 }),
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: ["character"],
         },
       },
     ]);
