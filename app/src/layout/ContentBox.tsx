@@ -3,14 +3,13 @@
 import { ChevronsLeft } from "lucide-react";
 import type React from "react";
 import { useRef } from "react";
-import { useNavigationRouter } from "@/hooks/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import {
   ContentBoxHeaderActions,
   ContentBoxPriorityActions,
   type HeaderActionItem,
 } from "@/layout/ContentBoxHeaderActions";
 import { cn } from "@/libs/shadui";
-import { hasInAppPreviousEntry } from "@/utils/routing";
 
 export interface ContentBoxProps {
   children: React.ReactNode;
@@ -45,16 +44,7 @@ const ContentBox: React.FC<ContentBoxProps> = (props) => {
   const headerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
 
-  const router = useNavigationRouter();
-
-  /** Preserve in-app history and list state; direct entries use the configured parent route. */
-  const handleBack = () => {
-    if (hasInAppPreviousEntry()) {
-      router.back();
-    } else if (props.defaultBackHref) {
-      router.push(props.defaultBackHref);
-    }
-  };
+  const handleBack = useGoBack(props.defaultBackHref);
 
   // Title to be shown
   // The 48px touch target is taller than the title line. The negative margin

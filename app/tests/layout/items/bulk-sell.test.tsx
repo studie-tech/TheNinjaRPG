@@ -69,7 +69,7 @@ beforeEach(() => {
     isPending: false,
   } as never);
   vi.spyOn(homeMove, "useHomeStorageMove").mockReturnValue({
-    moveItems: vi.fn(),
+    moveItems: vi.fn(() => true),
     isMoving: false,
   });
   installBrowserGlobals({

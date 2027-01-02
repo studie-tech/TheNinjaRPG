@@ -10,10 +10,12 @@ import {
   getFarmHarvestExperience,
   getFarmingLevel,
   getFarmingLevelProgress,
+  getFarmNotifications,
   getFarmPlantExperience,
   getFarmPlotStatus,
   getFarmPrimaryAction,
   getFarmQuantityPrice,
+  getFarmTasks,
   getFertilizerExperience,
   getLivePlotTiming,
   getMaxExtractors,
@@ -446,5 +448,24 @@ describe("stored farm fertilizers", () => {
       { itemId: "large", name: "Large Fertilizer Bag", quantity: 10 },
       { itemId: "medium", name: "Medium Fertilizer Bag", quantity: 4 },
     ]);
+  });
+});
+
+describe("getFarmTasks", () => {
+  it.each([
+    [0, 0],
+    [1, 0],
+    [0, 4],
+    [3, 2],
+  ])("reads %i ripe and %i thirsty plots back from the notices", (ripe, thirsty) => {
+    const others = [{ href: "/farm", name: "Another notice" }];
+    expect(getFarmTasks([...others, ...getFarmNotifications(ripe, thirsty)])).toEqual({
+      ripe,
+      thirsty,
+    });
+  });
+
+  it("finds nothing before the profile has notices", () => {
+    expect(getFarmTasks(undefined)).toEqual({ ripe: 0, thirsty: 0 });
   });
 });

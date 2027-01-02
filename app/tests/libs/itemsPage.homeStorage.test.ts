@@ -5,6 +5,7 @@ import {
   homeStorageBlockReason,
   homeStorageMoveBlockReason,
   homeStorageMoveMessage,
+  homeStorageParts,
   planBulkHomeStorageMove,
   planHomeStorageMove,
   storageTotal,
@@ -401,6 +402,30 @@ describe("planBulkHomeStorageMove", () => {
       userItemIds: [],
       staying: [{ userItemId: "ore-a", reason: "Your home materials storage is full" }],
     });
+  });
+});
+
+describe("homeStorageParts", () => {
+  it("counts what is stored in its own part and leaves furniture out", () => {
+    const stored = { storedAtHome: true };
+    const parts = homeStorageParts(
+      [
+        row("sword", stored),
+        row("shield", stored),
+        row("carried"),
+        row("ore", stored, { itemType: "MATERIAL" }),
+        row("rice", stored, { itemType: "COOKING" }),
+        row("stew", stored, { itemType: "MEAL" }),
+        row("cake", stored, { itemType: "MEAL" }),
+        row("bed", stored, { itemType: "FURNITURE" }),
+      ],
+      12,
+    );
+    expect(parts).toEqual([
+      { value: "normal", count: 2, max: 12, over: false },
+      { value: "materials", count: 1, max: 2, over: false },
+      { value: "cooking", count: 3, max: 2, over: true },
+    ]);
   });
 });
 

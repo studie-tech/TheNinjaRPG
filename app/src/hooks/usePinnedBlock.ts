@@ -2,6 +2,7 @@
 
 import type React from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { isMotionReduced } from "@/utils/dom";
 
 /**
  * Moves the Items page's pinned block as a phone's browser moves its bar. Scrolling down,
@@ -90,7 +91,7 @@ export const usePinnedBlock = ({
       if (!wasIn && now.isIn) now.limit = 0;
       const isStaying = isNeeded || isFrozen || !!now.held;
       const handedOver = handOver({ ...place, height, gone });
-      const isStill = prefersStill();
+      const isStill = isMotionReduced();
       // Left half out in the list, the block goes to the nearer end.
       if (isSettling && now.isIn && !isFrozen && now.limit < handedOver) {
         if (now.limit < gone / 2) now.isIn = false;
@@ -306,9 +307,6 @@ export const handOver = ({
 /** Typed in, reached by keyboard, or with a menu of its own open. */
 const isInUse = (part: HTMLElement | null) =>
   !!part?.querySelector('input:focus, :focus-visible, [data-state="open"]');
-
-const prefersStill = () =>
-  !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const AT_REST = {
   isIn: false,

@@ -27,6 +27,11 @@ export type HomeArtPlan = {
   floors: readonly HomeArtRect[];
   lawn: HomeArtRect;
   garden: HomeArtRect;
+  /**
+   * Ground the saved yard positions are measured on, where it differs from the usable ground:
+   * the yard keeps this frame, so nothing placed there moves.
+   */
+  yardFrame?: { lawn: HomeArtRect; garden: HomeArtRect };
   /** Finish contours follow floor joins and notch around door leaves, posts and fixtures. */
   floorSurfaces: readonly (readonly HomeArtPolygon[])[];
   /** Ground depth interleaves the original wall silhouettes with furniture. */
@@ -238,7 +243,8 @@ export const HOME_ART_PLANS: Record<HomeType, HomeArtPlan> = {
       [65, 46, 83, 57],
     ],
     lawn: [20, 73, 37, 82],
-    garden: [65, 74, 83, 81.5],
+    garden: [65, 71.6, 83, 82.4],
+    yardFrame: { lawn: [20, 73, 37, 82], garden: [65, 74, 83, 81.5] },
     floorSurfaces: [
       [
         [[38.7431, 23.4807], [60.8425, 23.4807], [61.0497, 56.814], [58.2873, 56.814], [58.2873, 55.6169], [56.2845, 55.6169], [56.2845, 58.011], [54.3508, 58.011], [54.3508, 58.8398], [45.6492, 58.8398], [45.6492, 58.011], [43.5773, 58.011], [43.5773, 55.6169], [41.4365, 55.6169], [41.4365, 56.814], [38.605, 56.814], [38.605, 52.0258], [38.1215, 51.3812], [38.1906, 48.8029], [38.605, 48.1584], [38.674, 31.86], [38.1906, 31.3076], [38.1906, 29.558], [38.605, 29.0055], [38.674, 28.0847], [38.9503, 27.8085], [38.9503, 27.256], [38.674, 26.8877]],
@@ -313,7 +319,8 @@ export const HOME_ART_PLANS: Record<HomeType, HomeArtPlan> = {
       [72, 52, 81, 61],
     ],
     lawn: [15, 74, 34, 82],
-    garden: [64, 74, 85, 82],
+    garden: [64, 72, 85, 82],
+    yardFrame: { lawn: [15, 74, 34, 82], garden: [64, 74, 85, 82] },
     floorSurfaces: [
       [
         [[41.7969, 46.875], [57.9427, 46.875], [57.9427, 60.7422], [55.7292, 60.7422], [55.7292, 56.1523], [53.3203, 56.1523], [53.3203, 58.5938], [52.0833, 58.1055], [50.7812, 57.7148], [49.4792, 57.5195], [48.1771, 57.6172], [46.875, 57.8125], [45.5729, 58.1055], [44.401, 58.5938], [44.401, 56.1523], [42.1875, 56.1523], [42.1875, 60.3516], [41.7969, 60.3516]],
@@ -351,6 +358,9 @@ export const HOME_ART_PLANS: Record<HomeType, HomeArtPlan> = {
       { depth: 52.5, polygon: [[62, 48], [69, 48], [69, 52.5], [62, 52.5]] },
       { depth: 50, polygon: [[69, 46.875], [84, 46.875], [84, 50], [69, 50]] },
       { depth: 70, polygon: [[70, 62.5], [85, 62.5], [85, 70], [70, 70]] },
+      // Lamp pillars where the patio steps lead to the side lawns.
+      { depth: 29, polygon: [[28, 23.6], [30.2, 23.6], [30.2, 29], [28, 29]] },
+      { depth: 29, polygon: [[66, 23.6], [68.2, 23.6], [68.2, 29], [66, 29]] },
     ],
     paint: [
       [
@@ -473,6 +483,16 @@ function palaceArtPlan(size: number, roomCount: number): HomeArtPlan {
     floorSurfaces: floorSurfaces.slice(0, roomCount),
     paint: paint.slice(0, roomCount),
     foreground: [
+      // The porch arch over the front door.
+      {
+        depth: 57,
+        polygon: [
+          [46, 51],
+          [54, 51],
+          [54, 57],
+          [46, 57],
+        ],
+      },
       {
         depth: 43,
         polygon: [

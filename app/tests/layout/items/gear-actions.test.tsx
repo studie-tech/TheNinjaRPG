@@ -190,6 +190,58 @@ it("keeps only bag actions under ⋯ in Home", () => {
   expect(buttons(moreActions(), /Buy an extra Gear bag slot/)).toHaveLength(1);
 });
 
+it("merges stored stacks apart from carried ones while Home's storage is in reach", () => {
+  const stored = (id: string, quantity: number) => ({
+    ...kunai(id, quantity),
+    storedAtHome: true,
+  });
+  const userItems = [
+    kunai("kunai-1", 3),
+    kunai("kunai-2", 4),
+    stored("stored-1", 2),
+    stored("stored-2", 5),
+  ];
+  const labels = () =>
+    buttons(moreActions(), /^Merge/).map((button) => button.textContent);
+  const view = render(<ItemsMenu mode="home" canReachStorage userItems={userItems} />);
+  expect(labels()).toEqual([
+    "Merge stacks in Storage (1)",
+    "Merge stacks in Backpack (1)",
+  ]);
+  // The button counts both merges, also when only stored stacks can merge.
+  const toggle = () => screen.getByRole("button", { name: /^More item actions/ });
+  expect(toggle().textContent).toBe("2");
+  view.rerender(
+    <ItemsMenu mode="home" canReachStorage userItems={userItems.slice(2)} />,
+  );
+  expect(toggle().getAttribute("aria-label")).toBe(
+    "More item actions, stacks of 1 item can merge",
+  );
+  // Cards are never merged, wherever they are.
+  const storedCard = (id: string) => {
+    const row = stored(id, 1);
+    return { ...row, itemId: "card", item: { ...row.item, itemType: "CARD" as const } };
+  };
+  view.rerender(
+    <ItemsMenu
+      mode="home"
+      canReachStorage
+      userItems={[storedCard("card-1"), storedCard("card-2")]}
+    />,
+  );
+  expect(labels()).toEqual([]);
+  // Packed stored stacks have nothing to merge.
+  view.rerender(
+    <ItemsMenu mode="home" canReachStorage userItems={userItems.slice(0, 3)} />,
+  );
+  expect(labels()).toEqual(["Merge stacks in Backpack (1)"]);
+  // Away from home, and with the character in view, only the backpack merges.
+  view.rerender(<ItemsMenu mode="home" userItems={userItems} />);
+  expect(labels()).toEqual(["Merge stacks (1)"]);
+  view.rerender(<ItemsMenu mode="gear" canReachStorage userItems={userItems} />);
+  expect(labels()).toEqual(["Merge stacks (1)"]);
+});
+
 it("has no ⋯ in Look, where nothing of it applies", () => {
   render(
     <ItemsMenu

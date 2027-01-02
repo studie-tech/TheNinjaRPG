@@ -4274,6 +4274,8 @@ export const HOME_ROOM_IDS = [
 ] as const;
 /** A property's room limit includes its yard; room identities remain stable across tiers. */
 export const HOME_MAX_ROOMS = HOME_ROOM_IDS.length;
+/** Longest name a player can give a room. */
+export const HOME_ROOM_NAME_MAX_LENGTH = 20;
 export const HOME_MAX_INVITATIONS = 100;
 /** Pending home invitations follow the request cleaner’s one-day retention. */
 export const HOME_INVITATION_EXPIRY_SECONDS = 24 * 3600;

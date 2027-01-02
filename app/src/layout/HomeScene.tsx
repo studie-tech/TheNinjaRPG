@@ -1,60 +1,87 @@
 "use client";
 
+import { Paintbrush, Settings, Users } from "lucide-react";
 import {
-  BedDouble,
-  ChefHat,
-  Maximize,
-  Minus,
-  Package,
-  Plus,
-  RotateCcw,
-  RotateCw,
-  Save,
-  Sprout,
-} from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import {
   type CombatBiome,
-  HOME_FLOOR_TILES,
   HOME_FURNITURE_MAX_PLACEMENTS,
-  HOME_FURNITURE_ROTATION_DEGREES,
-  HOME_WALL_PAINTS,
-  type HomeFurnitureRotation,
   type HomeType,
   type UserStatus,
 } from "@/drizzle/constants";
-import { HomePropertyBackdrop } from "@/layout/HomePropertyBackdrop";
-import Image from "@/layout/Image";
-import { SleepStatus } from "@/layout/SleepStatus";
-import { getGameLayout } from "@/libs/gameLayouts";
+import { TOOLS_ROW, useHomeCamera } from "@/hooks/home/useHomeCamera";
 import {
-  fitHomeFurniturePlacement,
-  getHomeFurnitureGeometry,
+  type HomeDraft,
+  type HomeEditorControls,
+  TRAY,
+  useHomeEditor,
+} from "@/hooks/home/useHomeEditor";
+import { useHomeWalkKeys } from "@/hooks/home/useHomeWalkKeys";
+import { useSamePlaceGuard } from "@/hooks/home/useSamePlaceGuard";
+import { useLocalStorage } from "@/hooks/localstorage";
+import { useIsSecondPress } from "@/hooks/useSecondPressGuard";
+import { UnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import { EditorBar, EditorTray, PieceTools } from "@/layout/HomeEditor";
+import { HomeFarmBubble } from "@/layout/HomeFarmBubble";
+import { HomeFloors } from "@/layout/HomeFloors";
+import {
+  HomeDock,
+  HomePlate,
+  HomeSettings,
+  HomeZoom,
+  HudButton,
+  HudNotice,
+  HudPanel,
+  PANEL_SPACE,
+  PetPortrait,
+} from "@/layout/HomeHud";
+import {
+  HomeLife,
+  type HomeLifeControls,
+  type HomeNear,
+  type HomePet,
+  type HomeSpot,
+} from "@/layout/HomeLife";
+import { HomeMenu, type HomeMenuTarget } from "@/layout/HomeMenu";
+import { HomePetCard } from "@/layout/HomePetCard";
+import {
+  HomePetHint,
+  HomePetHintPortrait,
+  type PetHintState,
+} from "@/layout/HomePetHint";
+import { HomePiece, homePieceLayer, NUDGES } from "@/layout/HomePiece";
+import { HomePropertyBackdrop, homeArtUrl } from "@/layout/HomePropertyBackdrop";
+import Image from "@/layout/Image";
+import type { SpriteUser } from "@/libs/characterSprites/appearance";
+import type { FarmTasks } from "@/libs/farming";
+import {
   getHomeFurnitureRotations,
-  getHomeFurnitureView,
+  getHomePieceBounds,
   type HomeFurniture,
   projectHomePlacement,
-  recoverHomeLayout,
-  unprojectHomePlacement,
 } from "@/libs/home";
 import { isPointInHomePolygon } from "@/libs/homeFloorGeometry";
 import {
-  boundHomeCamera,
-  getHomeOverviewCamera,
   getHomePlacementRoom,
-  getHomeRoomCamera,
-  getHomeRooms,
-  type HomeCamera,
   type HomeRoomId,
   homeCameraTransform,
-  moveHomeCamera,
-  zoomHomeCameraTo,
 } from "@/libs/homeProperty";
-import { HOME_ART_PLANS } from "@/libs/homeRoomGeometry";
+import { HOME_ART_PLANS, type HomePoint } from "@/libs/homeRoomGeometry";
+import {
+  getHomeWalkStart,
+  type HomeWalkRect,
+  homeFigureScale,
+  homeRectCenter,
+} from "@/libs/homeWalk";
 import { cn } from "@/libs/shadui";
-import { bunnyImageUrl } from "@/utils/image";
-import { useActiveLayout } from "@/utils/LayoutContext";
 import type { HomePlacement, HomeRoomStyle } from "@/validators/home";
 
 /** A furnished residence with a reversible draft; the page owns persistence and game actions. */
@@ -64,6 +91,7 @@ export const HomeScene = ({
   isGuest,
   sleepStatus,
   isTogglingSleep,
+  isCovered = false,
   onSleep,
   onStorage,
   onKitchen,
@@ -75,1236 +103,1215 @@ export const HomeScene = ({
   revision = 0,
   canDecorate = false,
   isSaving = false,
+  isMovingPiece = false,
   isRefreshingFurniture = false,
   furnitureError,
+  onDraftChange,
   onSave,
   styles = [],
   isVisiting = false,
+  owner,
+  pets = [],
+  hud,
+  editorTools,
+  editorRef,
+  onNavigate,
 }: HomeSceneProps) => {
-  const { frame } = getGameLayout(useActiveLayout());
   const isAsleep = sleepStatus === "ASLEEP";
   const canToggleSleep = sleepStatus === "AWAKE" || isAsleep;
-  // Keep SVG clip paths unique across rendered scene instances.
-  const floorClipId = useId();
-  const sceneRef = useRef<HTMLFieldSetElement>(null);
-  const dragRef = useRef<{
-    placement: HomePlacement;
-    clientX: number;
-    clientY: number;
-    pointerId: number;
-  } | null>(null);
-  const rooms = getHomeRooms(homeType);
-  const [activeRoom, setActiveRoom] = useState<HomeRoomId>("main");
-  const [camera, setCamera] = useState(() => getHomeOverviewCamera(homeType));
-  const cameraPointers = useRef(
-    new Map<
-      number,
-      { x: number; y: number; startX: number; startY: number; canPan: boolean }
-    >(),
-  );
-  const hasPinched = useRef(false);
-  const hasPanned = useRef(false);
-  // A pan or pinch moves the camera layer directly and commits the camera when the last
-  // pointer lifts, so the scene does not re-render at pointer rate. The scene rect is
-  // measured once per gesture.
-  const cameraLayerRef = useRef<HTMLDivElement>(null);
-  const cameraGesture = useRef<{ rect: DOMRect; camera: HomeCamera } | null>(null);
-  const cameraCommitFrame = useRef<number | null>(null);
-  /** Forget a lifted pointer and commit the gesture's camera once none remain. */
-  const releaseCameraPointer = (pointerId: number) => {
-    cameraPointers.current.delete(pointerId);
-    const gesture = cameraGesture.current;
-    if (cameraPointers.current.size > 0 || !gesture) return;
-    cameraGesture.current = null;
-    if (cameraCommitFrame.current !== null) {
-      cancelAnimationFrame(cameraCommitFrame.current);
-      cameraCommitFrame.current = null;
-    }
-    setCamera(gesture.camera);
-  };
-  /** Inventory selection frames the piece’s room without changing the decoration draft. */
-  const focusRoom = (id: HomeRoomId) => {
-    if (!rooms.some((room) => room.id === id)) return;
-    setActiveRoom(id);
-    setCamera(getHomeRoomCamera(homeType, id));
-  };
-  /** Translate local furniture bounds into the continuous property's coordinate system. */
-  const roomBounds = (piece: HomeFurniture, placement: HomePlacement) => {
-    const room = rooms.find(({ id }) => id === getHomePlacementRoom(placement));
-    const bounds = getHomeFurnitureGeometry(piece, placement, homeType).visibleBounds;
-    return {
-      ...bounds,
-      width: (bounds.width * (room?.width ?? 100)) / 100,
-      x: (bounds.x * (room?.width ?? 100)) / 100 + (room?.x ?? 0),
-      height: (bounds.height * (room?.height ?? 100)) / 100,
-      y: (bounds.y * (room?.height ?? 100)) / 100 + (room?.y ?? 0),
-    };
-  };
-  useEffect(() => {
-    cameraPointers.current.clear();
-    cameraGesture.current = null;
-    hasPinched.current = false;
-    setCamera(getHomeOverviewCamera(homeType));
-    setActiveRoom("main");
-  }, [homeType]);
-  useEffect(() => {
-    const scene = sceneRef.current;
-    if (!scene) return;
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const rect = scene.getBoundingClientRect();
-      if (!(rect.width > 0 && rect.height > 0)) return;
-      const x = ((event.clientX - rect.left) / rect.width) * 100;
-      const y = ((event.clientY - rect.top) / rect.height) * 100;
-      setCamera((current) =>
-        zoomHomeCameraTo(
-          current,
-          current.scale * (event.deltaY > 0 ? 0.9 : 1.1),
-          homeType,
-          { x, y },
+  const canSleep = canToggleSleep && !isTogglingSleep;
+  const hasFigures = !!owner && !isVisiting && !isGuest;
+  // The player and pets walk here while nobody decorates.
+  const isLiving = hasFigures && !isDecorating;
+  const unit = HOME_ART_PLANS[homeType].size / 100;
+  const figureScale = homeFigureScale(homeType);
+  /** The camera looks at a figure's middle rather than at its feet. */
+  const middleOf = ({ x, y }: HomePoint) => ({ x, y: y - 4 * figureScale });
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const life = useRef<HomeLifeControls | null>(null);
+  /** The control that takes the focus once it shows: the first of these that is there. */
+  const focusNext = useRef<string[] | null>(null);
+  const settleFocus = () => {
+    const control = focusNext.current
+      ?.map((name) =>
+        rootRef.current?.querySelector<HTMLElement>(
+          `[data-home-control="${CSS.escape(name)}"]`,
         ),
-      );
-    };
-    // A non-passive listener keeps wheel zoom from scrolling the surrounding page.
-    scene.addEventListener("wheel", wheel, { passive: false });
-    return () => scene.removeEventListener("wheel", wheel);
-  }, [homeType]);
-  const [failedHomeType, setFailedHomeType] = useState<HomeType | null>(null);
-  const [draft, setDraft] = useState<HomeDraft | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [storageTargetId, setStorageTargetId] = useState<string | null>(null);
-  const [placementError, setPlacementError] = useState<string | null>(null);
-  const furnitureById = new Map(furniture.map((piece) => [piece.id, piece]));
-  const placements =
-    draft?.placements ?? recoverHomeLayout(layout, furniture, homeType);
-  const selectedFurniture = selectedId ? furnitureById.get(selectedId) : undefined;
-  const selected = placements.find((placement) => placement.id === selectedId);
-  const isEditing = isDecorating && draft !== null;
-  const isTierChanged = draft !== null && draft.homeType !== homeType;
-  const hasMissingFurniture =
-    isEditing && placements.some((placement) => !furnitureById.has(placement.id));
-  const saveError = isTierChanged
-    ? "Your home tier changed. Cancel and reopen the editor for this home."
-    : hasMissingFurniture
-      ? "Some furniture is no longer in your inventory. Undo changes to continue."
-      : placementError || furnitureError;
-  const isMovementDisabled = isSaving || isTierChanged || !canDecorate;
-  const countRoomPieces = (room: HomeRoomId, excludedId?: string) =>
-    placements.filter(
-      (placement) =>
-        placement.id !== excludedId && getHomePlacementRoom(placement) === room,
-    ).length;
-  const isRoomFull = (room: HomeRoomId, excludedId?: string) =>
-    countRoomPieces(room, excludedId) >= HOME_FURNITURE_MAX_PLACEMENTS;
-  const placementRoomFor = (piece: HomeFurniture) =>
-    piece.action === "farm" ? "yard" : activeRoom;
-  const hasPlacementLimit = isRoomFull(activeRoom);
-  const hasImageError = failedHomeType === homeType;
-  const sleepLabel = isTogglingSleep
-    ? "Please wait…"
-    : isAsleep
-      ? "Wake up"
-      : "Go to sleep";
-
-  /** Restart the draft from the saved layout with the active room's first piece selected. */
-  const resetDraft = () => {
-    const placements = recoverHomeLayout(layout, furniture, homeType);
-    setDraft({ homeType, revision, placements, styles });
-    setSelectedId(
-      placements.find((placement) => getHomePlacementRoom(placement) === activeRoom)
-        ?.id ?? null,
-    );
-    setPlacementError(null);
+      )
+      .find((element) => !!element);
+    if (!control) return false;
+    focusNext.current = null;
+    control.focus({ preventScroll: true });
+    return true;
   };
-
-  // Capture the revision only when editing begins; subsequent query refreshes must not rebase unsaved edits.
-  useEffect(() => {
-    if (isDecorating && !draft && !isRefreshingFurniture) {
-      resetDraft();
-    } else if (!isDecorating && draft) {
-      dragRef.current = null;
-      cameraPointers.current.clear();
-      hasPinched.current = false;
-      setDraft(null);
-      setStorageTargetId(null);
-    }
-  }, [
-    isDecorating,
-    draft,
+  /** Whether the player went on elsewhere on the page, and keeps the focus there. */
+  const isFocusElsewhere = () => {
+    const { activeElement } = document;
+    const root = rootRef.current;
+    // The body or a dialog around the page has it once its control is gone. A menu of the
+    // scene lies outside of the scene's element.
+    return (
+      !!activeElement &&
+      !activeElement.contains(root) &&
+      !root?.contains(activeElement) &&
+      !activeElement.closest("[role=menu]")
+    );
+  };
+  /**
+   * The pet whose card is open, or the hint in its place; the camera stays with a pet until
+   * the player moves on.
+   */
+  const [openPetId, setOpenPetId] = useState<string | null>(null);
+  const openPet = pets.find(({ id }) => id === openPetId);
+  const openHint = hasFigures && openPetId === PET_HINT ? hud?.petHint : undefined;
+  const camera = useHomeCamera({
+    homeType,
+    barRef,
+    trayRef,
+    cardRef,
+    isCardOpen: !!openPet && !isDecorating,
+    isCloseUp: !!hud && !isDecorating,
+    openOn: () => middleOf(life.current?.point() ?? getHomeWalkStart(homeType)),
+  });
+  const { sceneRef, layerRef, view, viewHeight, zoomBy, showWholeHouse } = camera;
+  const editor = useHomeEditor({
+    homeType,
     layout,
     furniture,
-    homeType,
+    styles,
     revision,
+    canDecorate,
+    isDecorating,
+    isSaving,
     isRefreshingFurniture,
-    activeRoom,
-  ]);
+    camera,
+    trayRef,
+    onDecoratingChange,
+    onDraftChange,
+    editorRef,
+    onFocusNext: (controls) => {
+      focusNext.current = controls;
+    },
+    onSave,
+  });
+  const { isEditing, rooms, furnitureById, selectedId, carried } = editor;
+  const [failedHomeType, setFailedHomeType] = useState<HomeType | null>(null);
+  const hasImageError = failedHomeType === homeType;
+  const [near, setNear] = useState<HomeNear | null>(null);
+  const [isWalkSkipped, setIsWalkSkipped] = useLocalStorage("home:skip-walking", false);
+  const [isPetsStill, setIsPetsStill] = useLocalStorage("home:pets-still", false);
+  const [isHintSeen, setIsHintSeen] = useLocalStorage("home:hint-seen", false);
+  const [panel, setPanel] = useState<"visitors" | "settings" | null>(null);
+  /** The sheet that shows: a link can ask for the visitors before the home could be read. */
+  const openPanel = panel === "visitors" && !hud?.visitors ? null : panel;
+  /** What a right click or a long press landed on. */
+  const [menuTarget, setMenuTarget] = useState<HomeMenuTarget>({ kind: "ground" });
+  /** What the mouse has rested on for a moment, named with what it does. */
+  const [pointed, setPointed] = useState<HomeNear | null>(null);
+  const [enteredRoom, setEnteredRoom] = useState<{ name: string; at: number } | null>(
+    null,
+  );
+  /** The bed the player asked for, and the one slept in. */
+  const usedBed = useRef<string | null>(null);
+  const [lyingIn, setLyingIn] = useState<string | null>(null);
+  /** Whether the player was asleep when they last asked to change that. */
+  const askedFrom = useRef<boolean | null>(null);
+  const isSecondPress = useIsSecondPress(isAsleep);
 
-  /** Change placements without replacing the draft's optimistic concurrency snapshot. */
-  const updatePlacements = (
-    transform: (placements: HomePlacement[]) => HomePlacement[],
-  ) => {
-    if (isMovementDisabled) return;
-    setPlacementError(null);
-    setDraft(
-      (current) => current && { ...current, placements: transform(current.placements) },
-    );
-  };
-
-  /** Merge one finish into its room while retaining other finishes and the original save revision. */
-  const updateRoomStyle = (
-    changes: Partial<Pick<HomeRoomStyle, "paint" | "floor">>,
-  ) => {
-    setDraft(
-      (current) =>
-        current && {
-          ...current,
-          styles: [
-            ...current.styles.filter(({ room }) => room !== activeRoom),
-            {
-              room: activeRoom,
-              paint: "ivory",
-              floor: "original",
-              ...current.styles.find(({ room }) => room === activeRoom),
-              ...changes,
+  const describe = (placements: HomePlacement[]) =>
+    placements.flatMap((placement) => {
+      const piece = furnitureById.get(placement.id);
+      const bounds = piece && getHomePieceBounds(piece, placement, homeType);
+      return bounds ? [{ piece, placement, ...bounds }] : [];
+    });
+  const placed = describe(editor.placements);
+  // People keep to the saved arrangement, so an unfinished draft does not push them about.
+  const settled = describe(editor.saved);
+  const farm = hud?.farm;
+  const hasFarmTasks = !!farm && farm.ripe + farm.thirsty > 0;
+  const sleepLabel = isTogglingSleep ? "Please wait…" : isAsleep ? "Wake up" : "Sleep";
+  const spots: HomeSpot[] = settled.flatMap(({ piece, ground, art }) =>
+    piece.action
+      ? [
+          {
+            id: piece.id,
+            name: piece.name,
+            rect: ground,
+            art: {
+              x: art.x / unit,
+              y: art.y / unit,
+              width: art.width / unit,
+              height: art.height / unit,
             },
-          ],
-        },
-    );
+            label: {
+              sleep: sleepLabel,
+              storage: "Storage",
+              kitchen: "Kitchen",
+              farm: farm?.ripe ? "Harvest" : farm?.thirsty ? "Water" : "Farm",
+            }[piece.action],
+            hasBubble: piece.action === "farm" && hasFarmTasks,
+          },
+        ]
+      : [],
+  );
+  /** Where a piece stands, in the property's coordinates. */
+  const depthOf = (placement: HomePlacement) => {
+    const room = rooms.find(({ id }) => id === getHomePlacementRoom(placement));
+    return room && room.y + (projectHomePlacement(placement).y * room.height) / 100;
   };
+  const beds = settled
+    .filter(({ piece }) => piece.action === "sleep")
+    .map(({ piece, ground }) => ({ id: piece.id, rect: ground }));
 
-  /** Furniture moves use the same painted floor and collision rules as saving. */
-  const moveFurniture = (id: string, x: number, y: number, room?: HomeRoomId) => {
-    const piece = furnitureById.get(id);
-    const placement = placements.find((placement) => placement.id === id);
-    if (!piece || !placement || isMovementDisabled) return;
-    if (room && isRoomFull(room, id)) return;
-    const fitted = fitHomeFurniturePlacement(
-      { ...placement, x, y, ...(room ? { room } : {}) },
-      piece,
-      placements,
-      furniture,
-      homeType,
-    );
-    if (!fitted) return;
-    updatePlacements((current) =>
-      current.map((placement) => (placement.id === id ? fitted : placement)),
-    );
-    if (room) setActiveRoom(room);
-    return fitted;
+  /** Without a bed of the player's choice the nearest one is used. */
+  const sleep = (bedId: string | null = null) => {
+    if (!canSleep) return;
+    usedBed.current = bedId;
+    askedFrom.current = isAsleep;
+    onSleep();
   };
-
-  /** Removing a placement keeps the owned inventory row and its quantity unchanged. */
-  const storeFurniture = (id: string) => {
-    if (dragRef.current) cameraPointers.current.delete(dragRef.current.pointerId);
-    dragRef.current = null;
-    setStorageTargetId(null);
-    updatePlacements((placements) =>
-      placements.filter((placement) => placement.id !== id),
+  /**
+   * Sleep and Wake up are one control that the answer turns round. The second half of a double
+   * press on it ends after that, and must not undo what the first half asked for.
+   */
+  const isTurningBack = (event: React.MouseEvent) =>
+    event.detail > 0 &&
+    askedFrom.current === !isAsleep &&
+    isSecondPress(event.nativeEvent);
+  const pieceElement = (id: string) =>
+    rootRef.current?.querySelector<HTMLButtonElement>(
+      `[data-home-piece="${CSS.escape(id)}"]`,
     );
+  /** The function of a piece, for its button, its hotspot and the use key alike. */
+  const runAction = (id: string) => {
+    const action = furnitureById.get(id)?.action;
+    const trigger = pieceElement(id);
+    if (action === "sleep") sleep(id);
+    else if (action === "storage") onStorage();
+    else if (!trigger) return;
+    else if (action === "kitchen") onKitchen(trigger);
+    else if (action === "farm") onFarm(trigger);
   };
-
-  /** A drop onto another storage fixture takes precedence over floor collision fitting. */
-  const findStorageTarget = (id: string, clientX: number, clientY: number) => {
-    const drag = dragRef.current;
-    // Tall art can cover the armory; selecting it must not count as a storage drop.
-    if (!drag || Math.hypot(clientX - drag.clientX, clientY - drag.clientY) < 4)
-      return null;
-    const scene = sceneRef.current?.getBoundingClientRect();
-    if (!scene?.width || !scene.height) return null;
-    const x = (((clientX - scene.left) / scene.width) * 100 - camera.x) / camera.scale;
-    const y = (((clientY - scene.top) / scene.height) * 100 - camera.y) / camera.scale;
-    return (
-      placements.find((placement) => {
-        const piece = furnitureById.get(placement.id);
-        if (placement.id === id || piece?.action !== "storage") return false;
-        const bounds = roomBounds(piece, placement);
-        return (
-          x >= bounds.x &&
-          x <= bounds.x + bounds.width &&
-          y >= bounds.y &&
-          y <= bounds.y + bounds.height
-        );
-      })?.id ?? null
-    );
-  };
-
-  /** Cancellation restores the starting placement; a completed armory drop returns it to inventory. */
-  const finishDrag = (
-    id: string,
-    pointerId: number,
-    shouldRestore = false,
-    targetId: string | null = null,
-  ) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== pointerId || drag.placement.id !== id) return;
-    dragRef.current = null;
-    setStorageTargetId(null);
-    if (shouldRestore) {
-      updatePlacements((placements) =>
-        placements.map((placement) =>
-          placement.id === id ? drag.placement : placement,
-        ),
-      );
-      setActiveRoom(getHomePlacementRoom(drag.placement));
-    } else if (targetId) storeFurniture(id);
-  };
-
-  /** Place an owned piece on nearby free ground; a full room leaves it safely in inventory. */
-  const selectFurniture = (id: string) => {
-    setSelectedId(id);
-    const existing = placements.find((placement) => placement.id === id);
-    if (existing) focusRoom(getHomePlacementRoom(existing));
-    const piece = furnitureById.get(id);
+  const runningTo = useRef<string | null>(null);
+  /** Whatever the player does instead of a run to a piece also calls the run off. */
+  const stopRun = () => life.current?.stop();
+  /** Run to a piece and use it; a second press, the setting or a sleeper uses it at once. */
+  const approach = (id: string) => {
+    const spot = spots.find((candidate) => candidate.id === id);
     if (
-      !piece ||
-      placements.some((placement) => placement.id === id) ||
-      isRoomFull(placementRoomFor(piece)) ||
-      isMovementDisabled
-    )
+      !spot ||
+      isWalkSkipped ||
+      isAsleep ||
+      runningTo.current === id ||
+      !life.current
+    ) {
+      stopRun();
+      runAction(id);
       return;
-    const targetRoom = placementRoomFor(piece);
-    const placement = fitHomeFurniturePlacement(
-      {
-        id,
-        ...(targetRoom !== "main" ? { room: targetRoom } : {}),
-        x: 50,
-        y: piece.action === "farm" ? 95 : 50,
-        rotation: 0,
+    }
+    runningTo.current = id;
+    camera.setFollowed("player");
+    life.current.walkTo(frontOf(spot.rect, figureScale), {
+      within: RUN_SECONDS,
+      beside: homeRectCenter(spot.rect),
+      onArrive: () => {
+        runningTo.current = null;
+        runAction(id);
       },
-      piece,
-      placements,
-      furniture,
-      homeType,
-    );
-    if (placement) {
-      updatePlacements((placements) => [...placements, placement]);
-      focusRoom(targetRoom);
-    } else
-      setPlacementError(
-        `${piece.name} does not fit. Store or move another piece to make room.`,
-      );
+      onDropped: () => {
+        if (runningTo.current === id) runningTo.current = null;
+      },
+    });
   };
+  /** A press on a piece of furniture, also through what lies over it. */
+  const pressPiece = (id: string, event: React.MouseEvent) => {
+    const isBed = furnitureById.get(id)?.action === "sleep";
+    if (isBed && (!canSleep || isTurningBack(event))) return;
+    if (isLiving && event.detail > 0) approach(id);
+    else runAction(id);
+  };
+  /** `beside`: what stands there, when the walk is to a piece. */
+  const walkToPoint = (point: HomePoint, beside?: HomePoint) => {
+    if (isAsleep) return;
+    camera.setFollowed("player");
+    setIsHintSeen(true);
+    life.current?.walkTo(point, { beside });
+  };
+  /** Walk up to a pet and stroke it. */
+  const visitPet = (id: string) => {
+    if (isAsleep) return;
+    camera.setFollowed("player");
+    life.current?.visitPet(id);
+  };
+  /**
+   * The furniture or pet a press is meant for. A pet takes presses around its picture too, for
+   * fingers, and there what shows comes first: another pet or a useful piece. `isThrough` lets
+   * the press through every pet, as a sleeper's pets do nothing.
+   */
+  const meantBy = (event: React.MouseEvent, isThrough = isAsleep) => {
+    const met = (event.target as HTMLElement).closest<HTMLElement>(THING);
+    if (!met?.dataset.homePet) return met;
+    for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
+      const thing = element.closest<HTMLElement>(THING);
+      if (!thing) continue;
+      const { homePiece } = thing.dataset;
+      if (homePiece) return furnitureById.get(homePiece)?.action ? thing : met;
+      if (!isThrough && isInBounds(thing, event)) return thing;
+    }
+    return met;
+  };
+  const pressPet = (id: string, event: React.MouseEvent) => {
+    if (event.detail === 0) {
+      visitPet(id);
+      return;
+    }
+    if (camera.isGesture()) return;
+    const below = thingUnder(meantBy(event, true));
+    const isSecondHalf =
+      below?.kind === "piece" &&
+      furnitureById.get(below.id)?.action === "sleep" &&
+      isTurningBack(event);
+    const meant = isSecondHalf ? below : thingUnder(meantBy(event));
+    if (meant?.kind === "piece") pressPiece(meant.id, event);
+    else visitPet(meant?.id ?? id);
+  };
+  /** Use what is in reach; on the way elsewhere it comes instead. */
+  const takeNear = () => {
+    if (!near) return;
+    stopRun();
+    life.current?.use();
+  };
+  useEffect(() => {
+    if (!isCovered) return;
+    // What was begun before the window opened must not go on behind it.
+    life.current?.stop();
+    life.current?.release();
+  }, [isCovered]);
+  useHomeWalkKeys({
+    sceneRef: sceneRef,
+    isActive: isLiving && !isCovered,
+    onHold: (key, isDown, isRepeat) => {
+      life.current?.hold(key, isDown);
+      // A key held while the player looks around must not take the view back.
+      if (!isDown || isRepeat) return;
+      camera.setFollowed("player");
+      if (!isHintSeen) setIsHintSeen(true);
+    },
+    onRelease: () => life.current?.release(),
+    onUse: takeNear,
+  });
 
-  /** Keep the occupied floor center steady when changing between independently painted directions. */
-  const rotateFurniture = () => {
-    if (!selected || !selectedFurniture || isMovementDisabled) return;
-    const rotations = getHomeFurnitureRotations(selectedFurniture);
-    const rotation =
-      rotations[(rotations.indexOf(selected.rotation) + 1) % rotations.length] ?? 0;
-    const next = { ...selected, rotation };
-    const before = getHomeFurnitureGeometry(
-      selectedFurniture,
-      selected,
-      homeType,
-    ).footprint;
-    const after = getHomeFurnitureGeometry(selectedFurniture, next, homeType).footprint;
-    const anchor = projectHomePlacement(next);
-    const candidate = {
-      ...next,
-      ...unprojectHomePlacement({
-        x: anchor.x + before.x + before.width / 2 - after.x - after.width / 2,
-        y: anchor.y + before.y + before.height / 2 - after.y - after.height / 2,
-      }),
-    };
-    const fitted = fitHomeFurniturePlacement(
-      candidate,
-      selectedFurniture,
-      placements,
-      furniture,
-      homeType,
-    );
-    if (fitted)
-      updatePlacements((placements) =>
-        placements.map((placement) =>
-          placement.id === selected.id ? fitted : placement,
+  /** The room whose floor holds a point of the painting. */
+  const roomUnder = (point: HomePoint) =>
+    rooms.find(({ interior, x, y, width, height }) =>
+      interior.some((region) =>
+        isPointInHomePolygon(
+          {
+            x: ((point.x * unit - x) * 100) / width,
+            y: ((point.y * unit - y) * 100) / height,
+          },
+          region,
         ),
-      );
-    else
-      setPlacementError(
-        "This view does not fit here. Move or store another piece first.",
-      );
+      ),
+    );
+  const lastRoom = useRef<{ id: HomeRoomId | null; at: number }>({ id: null, at: 0 });
+  /** Greet the player in a room they named, as games do with the name of a place. */
+  const announceRoom = (point: HomePoint) => {
+    const now = performance.now();
+    if (now - lastRoom.current.at < 250) return;
+    lastRoom.current.at = now;
+    const room = roomUnder(point);
+    if (!room || room.id === lastRoom.current.id) return;
+    lastRoom.current.id = room.id;
+    const name = styles.find((style) => style.room === room.id)?.name;
+    if (name) setEnteredRoom({ name, at: Date.now() });
+  };
+  useEffect(() => {
+    if (!enteredRoom) return;
+    const timer = setTimeout(() => setEnteredRoom(null), 2200);
+    return () => clearTimeout(timer);
+  }, [enteredRoom]);
+
+  const pointing = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(
+    null,
+  );
+  const stopPointing = () => {
+    if (!pointing.current) return;
+    clearTimeout(pointing.current.timer);
+    pointing.current = null;
+    setPointed(null);
+  };
+  const pointAt = (event: React.PointerEvent<HTMLElement>) => {
+    const target = thingUnder(meantBy(event));
+    if (target && pointing.current?.id === target.id) return;
+    stopPointing();
+    if (!target || event.pointerType !== "mouse" || event.buttons || runningTo.current)
+      return;
+    const { kind, id } = target;
+    const spot = spots.find((candidate) => candidate.id === id);
+    const name =
+      kind === "pet"
+        ? pets.find((pet) => pet.id === id)?.name
+        : spot && `${spot.name}: ${spot.label}`;
+    if (!name) return;
+    const near: HomeNear = {
+      id,
+      kind: kind === "pet" ? "pet" : "furniture",
+      label: name,
+    };
+    pointing.current = { id, timer: setTimeout(() => setPointed(near), 350) };
+  };
+  useEffect(() => () => clearTimeout(pointing.current?.timer), []);
+  // What a press does there changes with the player's sleep, and so does the name.
+  const forgetPointed = useEffectEvent(stopPointing);
+  useEffect(() => forgetPointed(), [isAsleep]);
+  /** Remember what the pointer is on, for the menu that may open there. */
+  const aimMenu = (event: React.MouseEvent) => {
+    const { clientX, clientY, button, ctrlKey } = event;
+    const point = camera.pointAt(clientX, clientY);
+    const me = isLiving ? life.current?.point() : undefined;
+    const isSelf =
+      !!me &&
+      !!point &&
+      Math.abs(point.x - me.x) < 2 * figureScale &&
+      point.y < me.y + figureScale &&
+      point.y > me.y - 9 * figureScale;
+    // The menu key means what has the focus, whatever stands before it; Chromium sends it as a
+    // mouse without a button. A pet's menu opens for a sleeper too.
+    const { pointerType } = event.nativeEvent as PointerEvent;
+    const isPointed =
+      button === 2 || ctrlKey || pointerType === "touch" || pointerType === "pen";
+    const thing = isPointed
+      ? meantBy(event, false)
+      : (event.target as HTMLElement).closest<HTMLElement>(THING);
+    // The figure lets the pointer through, so what lies behind it is hit instead.
+    const isBehindMe =
+      isPointed &&
+      !isAsleep &&
+      Number(thing?.style.zIndex) < (life.current?.depth() ?? 0);
+    setMenuTarget(
+      isSelf && (!thing || isBehindMe)
+        ? { kind: "self" }
+        : (thingUnder(thing) ?? { kind: "ground", point: point ?? undefined }),
+    );
   };
 
-  /** Preserve rejected drafts; only an accepted guarded save closes the editor. */
-  const saveLayout = async () => {
-    if (!draft || !onSave || isMovementDisabled || hasMissingFurniture) return;
-    dragRef.current = null;
-    setStorageTargetId(null);
-    if (await onSave(draft)) onDecoratingChange(false);
+  const dropCard = () => {
+    camera.leavePet();
+    setOpenPetId(null);
   };
+  /** Open the editor in the room the player stands in, or with one piece picked. */
+  const decorate = (pieceId?: string) => {
+    const me = life.current?.point();
+    stopRun();
+    setPanel(null);
+    dropCard();
+    editor.open(me && roomUnder(me)?.id, pieceId);
+  };
+  const togglePanel = (name: "visitors" | "settings") => {
+    stopRun();
+    setPanel(openPanel === name ? null : name);
+  };
+  /** Give the focus back to what opened a sheet, unless it is in the picture by now. */
+  const returnFocus = (controls: string[]) => {
+    if (!sceneRef.current?.contains(document.activeElement) && !isFocusElsewhere())
+      focusNext.current = controls;
+  };
+  const closePanel = () => {
+    if (panel) returnFocus([panel]);
+    setPanel(null);
+  };
+  /** Show a pet's card or the hint; a narrow window has room for one sheet. */
+  const openCard = (id: string) => {
+    if (!camera.isWide) setPanel(null);
+    setOpenPetId(id);
+  };
+  /** Open a pet's card and look at the pet. */
+  const watchPet = (id: string) => {
+    stopRun();
+    openCard(id);
+    camera.setFollowed("pet");
+    life.current?.greet(id);
+  };
+  const shownPetId = useRef(openPetId);
+  useEffect(() => {
+    shownPetId.current = openPetId;
+  });
+  /**
+   * An answer can come after the card closed or gave way to another pet's; the view is the
+   * player's or that pet's by then.
+   */
+  const followCard = (id: string) => {
+    if (shownPetId.current === id) camera.setFollowed("pet");
+  };
+  const closePet = () => {
+    // While the pets are read, a wheel without a button stands in the hint's place.
+    if (openPetId) returnFocus([`pet:${openPetId}`, "settings"]);
+    dropCard();
+  };
+  // However a panel came to show in a narrow window, it takes the card's place there.
+  const isCardCovered = !!openPanel && !camera.isWide && !!openPetId;
+  // A window that changes its size can put the panel over the control with the focus.
+  useLayoutEffect(() => {
+    const { activeElement } = document;
+    if (!openPanel || !rootRef.current?.contains(activeElement)) return;
+    if (
+      activeElement?.closest("[inert]") ||
+      (isCardCovered && cardRef.current?.contains(activeElement))
+    )
+      focusNext.current = ["panel"];
+  }, [openPanel, isCardCovered, camera.width]);
+  const coverCard = useEffectEvent(dropCard);
+  useEffect(() => {
+    if (isCardCovered) coverCard();
+  }, [isCardCovered]);
+  // Pets that could be read after all take the place of the open hint.
+  const firstPetId = openPetId === PET_HINT ? pets[0]?.id : undefined;
+  useEffect(() => {
+    if (!firstPetId) return;
+    if (document.activeElement === document.body)
+      focusNext.current = [`pet:${firstPetId}`];
+    setOpenPetId(null);
+  }, [firstPetId]);
+  const visitorsRequest = hud?.visitorsRequest ?? 0;
+  useEffect(() => {
+    if (visitorsRequest) setPanel("visitors");
+  }, [visitorsRequest]);
+  // A sleeper is in bed, wherever the picture was looking.
+  const showPlayer = useRef(() => {});
+  useEffect(() => {
+    showPlayer.current = () => camera.setFollowed("player");
+  });
+  useEffect(() => showPlayer.current(), [isAsleep]);
 
-  // Share the visible selection projection between its actions and collision-free camera controls.
-  const selectedScreenBounds = (() => {
-    if (!isEditing || !selected || !selectedFurniture) return null;
-    const bounds = roomBounds(selectedFurniture, selected);
-    const left = camera.x + bounds.x * camera.scale;
-    const top = camera.y + bounds.y * camera.scale;
-    const width = bounds.width * camera.scale;
-    const height = bounds.height * camera.scale;
-    if (left + width < 0 || left > 100 || top + height < 0 || top > 100) return null;
-    return { left, top, width };
-  })();
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current !== isEditing && !isFocusElsewhere())
+      focusNext.current = isEditing ? [`piece:${selectedId}`, "room"] : ["decorate"];
+    wasEditing.current = isEditing;
+    // An open menu keeps the focus and hands it on when it closes.
+    if (document.querySelector("[role=menu]")) return;
+    // A control that shows up late must not take the focus from where the player is by then.
+    if (isFocusElsewhere()) focusNext.current = null;
+    if (!settleFocus() && rootRef.current?.contains(document.activeElement))
+      focusNext.current = null;
+  });
+
+  const selected = placed.find(({ piece }) => piece.id === selectedId);
+  const { x, y, scale } = view;
+  /** Pixels of the window for one percent of the painting's height. */
+  const pixels = camera.width / HOME_ART_PLANS[homeType].aspectRatio / 100;
+  // Where the selected piece shows in the window, for the tools at it.
+  const tools = selected && {
+    middle: x + (selected.art.x + selected.art.width / 2) * scale,
+    ...placeTools(
+      {
+        top: (y + selected.art.y * scale) * pixels,
+        bottom: (y + (selected.art.y + selected.art.height) * scale) * pixels,
+      },
+      { top: camera.openTop, bottom: camera.openBottom },
+    ),
+    isInView:
+      x + (selected.art.x + selected.art.width) * scale >= 0 &&
+      x + selected.art.x * scale <= 100 &&
+      y + (selected.art.y + selected.art.height) * scale >= 0 &&
+      y + selected.art.y * scale <= viewHeight,
+  };
+  const zoom = { onZoom: zoomBy, onWholeHouse: showWholeHouse };
+  const { onManage } = hud ?? {};
+  const manage =
+    onManage &&
+    ((trigger: HTMLButtonElement) => {
+      stopRun();
+      onManage(trigger);
+    });
+
+  const samePlaceGuard = useSamePlaceGuard(`${isEditing}:${openPanel}:${openPetId}`);
 
   return (
-    <div className="space-y-3">
-      <fieldset
-        ref={sceneRef}
-        aria-label="Home scene"
-        style={{ aspectRatio: HOME_ART_PLANS[homeType].aspectRatio }}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: The scene supports keyboard camera panning.
-        tabIndex={0}
-        className={cn(
-          "relative w-full overflow-hidden rounded-lg border border-stone-700/40 bg-[#24211c] shadow-md",
-          "touch-none outline-none focus-visible:ring-2 focus-visible:ring-primary",
-        )}
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget) return;
-          const direction = FURNITURE_DIRECTIONS.find(({ key }) => key === event.key);
-          if (!direction) return;
-          event.preventDefault();
-          setCamera((current) =>
-            boundHomeCamera(
-              {
-                ...current,
-                x: current.x - direction.dx * 10,
-                y: current.y - direction.dy * 10,
-              },
-              homeType,
-            ),
-          );
+    <div
+      ref={rootRef}
+      {...samePlaceGuard}
+      className={cn(
+        "@container relative isolate overflow-hidden rounded-lg border border-stone-900/60 shadow-md",
+        hud
+          ? // The site's header and bar around the window grow with the text.
+            "h-[max(460px,calc(100dvh-164px*var(--font-scale,1)))] min-[600px]:h-[clamp(500px,calc(100dvh-190px*var(--font-scale,1)),660px)] [@media(max-height:500px)]:h-[calc(100dvh-64px*var(--font-scale,1))]"
+          : "aspect-[3/2] max-h-[calc(100dvh-16px)] w-full [@media(max-height:500px)]:max-h-[calc(100dvh-64px*var(--font-scale,1))]",
+        carried && "[&_*]:cursor-grabbing!",
+        // An open menu or list switches the page below it off with an inline style: the body, and
+        // a dialog around the page, which is `auto` again once it is on top. Controls that take
+        // presses themselves have to follow, so that a press beside the list only closes it.
+        "[[style*='pointer-events:_none']_&:not([style*='pointer-events:_auto']_*)_*]:pointer-events-none!",
+      )}
+    >
+      <ContextMenu
+        onOpenChange={(isOpen) => {
+          if (!isOpen) return;
+          // The press that opened the menu must not also walk, use or carry something.
+          stopPointing();
+          stopRun();
+          camera.abandonPointers();
+          editor.cancelDrag();
         }}
-        onPointerDownCapture={(event) => {
-          if (
-            event.button !== 0 ||
-            (event.target as HTMLElement).closest("[data-home-controls]")
-          )
-            return;
-          if (cameraPointers.current.size === 0) {
-            hasPinched.current = false;
-            hasPanned.current = false;
-          }
-          const canPan = !(event.target as HTMLElement).closest(
-            "button:not([data-home-room])",
-          );
-          cameraPointers.current.set(event.pointerId, {
-            x: event.clientX,
-            y: event.clientY,
-            startX: event.clientX,
-            startY: event.clientY,
-            canPan,
-          });
-          // A second pointer turns a furniture drag into navigation, preserving its starting placement.
-          if (cameraPointers.current.size > 1) {
-            hasPinched.current = true;
-            const drag = dragRef.current;
-            if (drag) finishDrag(drag.placement.id, drag.pointerId, true);
-          }
-          if (canPan || hasPinched.current) {
-            // Capture on a room's button so a stationary pointer still clicks that room.
-            const target =
-              (event.target as HTMLElement).closest<HTMLElement>("[data-home-room]") ??
-              event.currentTarget;
-            target.setPointerCapture(event.pointerId);
-          }
-        }}
-        onPointerMove={(event) => {
-          const previous = cameraPointers.current.get(event.pointerId);
-          const rect =
-            cameraGesture.current?.rect ?? sceneRef.current?.getBoundingClientRect();
-          if (!previous || !rect || !(rect.width > 0 && rect.height > 0)) return;
-          const others = [...cameraPointers.current.entries()].filter(
-            ([id]) => id !== event.pointerId,
-          );
-          const other = others[0]?.[1];
-          cameraPointers.current.set(event.pointerId, {
-            ...previous,
-            x: event.clientX,
-            y: event.clientY,
-          });
-          if (!other && !previous.canPan && !hasPinched.current) return;
-          if (
-            Math.hypot(
-              event.clientX - previous.startX,
-              event.clientY - previous.startY,
-            ) > 4
-          )
-            hasPanned.current = true;
-          const next = moveHomeCamera(
-            cameraGesture.current?.camera ?? camera,
-            homeType,
-            rect,
-            previous,
-            { x: event.clientX, y: event.clientY },
-            other,
-          );
-          cameraGesture.current = { rect, camera: next };
-          if (cameraLayerRef.current)
-            cameraLayerRef.current.style.transform = homeCameraTransform(next);
-          // The selected piece's actions follow the camera, so editing commits once a frame.
-          if (selectedScreenBounds && cameraCommitFrame.current === null) {
-            cameraCommitFrame.current = requestAnimationFrame(() => {
-              cameraCommitFrame.current = null;
-              const gesture = cameraGesture.current;
-              if (gesture) setCamera(gesture.camera);
-            });
-          }
-        }}
-        onPointerUp={(event) => releaseCameraPointer(event.pointerId)}
-        onPointerCancel={(event) => releaseCameraPointer(event.pointerId)}
-        onLostPointerCapture={(event) => releaseCameraPointer(event.pointerId)}
       >
-        <div
-          ref={cameraLayerRef}
-          className="absolute inset-0 origin-top-left"
-          data-home-camera
-          style={{ transform: homeCameraTransform(camera) }}
-        >
-          {!hasImageError && (
-            <HomePropertyBackdrop
-              homeType={homeType}
-              cameraScale={camera.scale}
-              biome={biome}
-              styles={draft?.styles ?? styles}
-              onError={() => setFailedHomeType(homeType)}
-            />
-          )}
-          {/* Full-art targets include measured wings outside the saved room frames. */}
-          {isEditing &&
-            rooms.map((room) => (
-              <button
-                key={room.id}
-                type="button"
-                data-home-room={room.id}
-                aria-label={`Decorate ${room.name}`}
-                aria-pressed={activeRoom === room.id}
-                disabled={isSaving || !canDecorate}
-                className="absolute cursor-grab focus-visible:bg-amber-200/20 active:cursor-grabbing"
-                style={{
-                  left: room.isYard ? `${room.x}%` : 0,
-                  top: room.isYard ? `${room.y}%` : 0,
-                  width: `${room.isYard ? room.width : HOME_ART_PLANS[homeType].size}%`,
-                  height: `${room.isYard ? room.height : HOME_ART_PLANS[homeType].size}%`,
-                  clipPath: room.isYard ? undefined : `url(#${floorClipId}-${room.id})`,
-                }}
-                onClick={(event) => {
-                  // Finishing a camera gesture must not select the room beneath the pointer.
-                  if (event.detail > 0 && (hasPanned.current || hasPinched.current))
-                    return;
-                  setActiveRoom(room.id);
-                  setSelectedId(null);
-                }}
-              >
-                {!room.isYard && (
-                  <svg aria-hidden className="absolute h-0 w-0">
-                    <defs>
-                      <clipPath
-                        id={`${floorClipId}-${room.id}`}
-                        clipPathUnits="objectBoundingBox"
-                      >
-                        {room.interior.map((polygon, index) => (
-                          <polygon
-                            key={index}
-                            points={polygon
-                              .map(
-                                ({ x, y }) =>
-                                  `${(room.x + (x * room.width) / 100) / HOME_ART_PLANS[homeType].size},${(room.y + (y * room.height) / 100) / HOME_ART_PLANS[homeType].size}`,
-                              )
-                              .join(" ")}
-                          />
-                        ))}
-                      </clipPath>
-                    </defs>
-                  </svg>
-                )}
-              </button>
-            ))}
-          {placements.map((placement) => {
-            const details = furnitureById.get(placement.id);
-            // Inventory can change while editing; preserve the draft and give a recoverable save error below.
-            if (!details) return null;
-            const bounds = roomBounds(details, placement);
-            const room = rooms.find(({ id }) => id === getHomePlacementRoom(placement));
-            if (!room) return null;
-            const depth =
-              room.y + (projectHomePlacement(placement).y * room.height) / 100;
-            const isSelected = isEditing && selectedId === placement.id;
-            const label = isEditing
-              ? `Move ${details.name}`
-              : details.action === "sleep"
-                ? `${details.name}: ${sleepLabel}`
-                : details.action === "storage"
-                  ? `${details.name}: ${isGuest ? "Home storage is in your own village" : "Open home storage"}`
-                  : details.action === "kitchen"
-                    ? `${details.name}: Open kitchen`
-                    : details.action === "farm"
-                      ? `${details.name}: Open farm`
-                      : details.name;
-            const style = {
-              left: `${bounds.x}%`,
-              top: `${bounds.y}%`,
-              width: `${bounds.width}%`,
-              height: `${bounds.height}%`,
-              zIndex: details.isFloor ? 1 : Math.round(depth * 10) + 2,
-            };
-            const className = cn(
-              "group absolute rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-white",
-              isEditing
-                ? "cursor-grab touch-none active:cursor-grabbing"
-                : "cursor-pointer transition-[filter] hover:brightness-125",
-              isSelected && "ring-2 ring-amber-300",
-              storageTargetId === placement.id && "ring-4 ring-emerald-400",
-              "disabled:cursor-not-allowed disabled:opacity-60",
-            );
-            const image = (
-              <FurnitureImage
-                furniture={details}
-                rotation={placement.rotation}
-                isInScene
-              />
-            );
-            if (!isEditing && (!details.action || isVisiting))
-              return (
-                <div
-                  key={placement.id}
-                  {...(isVisiting ? { role: "img", "aria-label": details.name } : {})}
-                  className="pointer-events-none absolute"
-                  style={style}
-                >
-                  {image}
-                </div>
-              );
-            return (
-              <button
-                key={placement.id}
-                type="button"
-                aria-label={label}
-                aria-pressed={isEditing ? isSelected : undefined}
-                aria-description={
-                  isEditing && details.action === "storage"
-                    ? "Drop furniture here to store it"
-                    : undefined
-                }
-                disabled={
-                  isVisiting ||
-                  (isEditing && isMovementDisabled) ||
-                  (!isEditing &&
-                    ((details.action === "storage" && isGuest) ||
-                      (details.action === "sleep" &&
-                        (!canToggleSleep || isTogglingSleep))))
-                }
-                className={className}
-                style={style}
-                onClick={(event) => {
-                  if (isVisiting || (hasPinched.current && event.detail > 0)) return;
-                  if (isEditing) {
-                    setSelectedId(placement.id);
-                    setActiveRoom(getHomePlacementRoom(placement));
-                  } else if (details.action === "sleep") onSleep();
-                  else if (details.action === "storage") onStorage(event.currentTarget);
-                  else if (details.action === "kitchen") onKitchen(event.currentTarget);
-                  else if (details.action === "farm") onFarm(event.currentTarget);
-                }}
-                onPointerDown={(event) => {
-                  if (
-                    !isEditing ||
-                    isMovementDisabled ||
-                    event.button !== 0 ||
-                    hasPinched.current ||
-                    dragRef.current
-                  )
-                    return;
-                  event.stopPropagation();
-                  setSelectedId(placement.id);
-                  setActiveRoom(getHomePlacementRoom(placement));
-                  dragRef.current = {
-                    placement,
-                    clientX: event.clientX,
-                    clientY: event.clientY,
-                    pointerId: event.pointerId,
-                  };
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-                onPointerMove={(event) => {
-                  const drag = dragRef.current;
-                  const scene = sceneRef.current?.getBoundingClientRect();
-                  if (
-                    isMovementDisabled ||
-                    hasPinched.current ||
-                    !drag ||
-                    drag.pointerId !== event.pointerId ||
-                    drag.placement.id !== placement.id ||
-                    !scene
-                  )
-                    return;
-                  setStorageTargetId(
-                    findStorageTarget(placement.id, event.clientX, event.clientY),
-                  );
-                  const origin = rooms.find(
-                    ({ id }) => id === getHomePlacementRoom(drag.placement),
-                  );
-                  const anchor = projectHomePlacement(drag.placement);
-                  const point = {
-                    x:
-                      (origin?.x ?? 0) +
-                      (anchor.x * (origin?.width ?? 100)) / 100 +
-                      ((event.clientX - drag.clientX) / (scene.width * camera.scale)) *
-                        100,
-                    y:
-                      (origin?.y ?? 0) +
-                      (anchor.y * (origin?.height ?? 100)) / 100 +
-                      ((event.clientY - drag.clientY) / (scene.height * camera.scale)) *
-                        100,
-                  };
-                  const target = rooms.find((room) =>
-                    (details.action === "farm" ? [room.outdoor] : room.interior).some(
-                      (region) =>
-                        isPointInHomePolygon(
-                          {
-                            x: ((point.x - room.x) * 100) / room.width,
-                            y: ((point.y - room.y) * 100) / room.height,
-                          },
-                          region,
-                        ),
-                    ),
-                  );
-                  if (!target) return;
-                  const local = unprojectHomePlacement({
-                    x: ((point.x - target.x) * 100) / target.width,
-                    y: ((point.y - target.y) * 100) / target.height,
-                  });
-                  moveFurniture(placement.id, local.x, local.y, target.id);
-                }}
-                onPointerUp={(event) =>
-                  finishDrag(
-                    placement.id,
-                    event.pointerId,
-                    false,
-                    findStorageTarget(placement.id, event.clientX, event.clientY),
-                  )
-                }
-                onPointerCancel={(event) =>
-                  finishDrag(placement.id, event.pointerId, true)
-                }
-                onLostPointerCapture={(event) =>
-                  finishDrag(placement.id, event.pointerId)
-                }
-                onKeyDown={(event) => {
-                  if (!isEditing || isMovementDisabled) return;
-                  const direction = FURNITURE_DIRECTIONS.find(
-                    (direction) => direction.key === event.key,
-                  );
-                  if (!direction) return;
-                  event.preventDefault();
-                  setSelectedId(placement.id);
-                  setActiveRoom(getHomePlacementRoom(placement));
-                  moveFurniture(
-                    placement.id,
-                    placement.x + direction.dx,
-                    placement.y + direction.dy,
-                  );
-                }}
-              >
-                {image}
-                {isAsleep && !isEditing && details.action === "sleep" && (
-                  // A decorative cue follows the bed's painted bounds; reduced motion keeps the letters still.
-                  <span
-                    aria-hidden
-                    className="pointer-events-none absolute bottom-full left-1/2 flex -translate-x-1/2 items-end font-bold text-amber-100 text-xl drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)] sm:text-2xl"
-                  >
-                    {["z", "z", "Z"].map((letter, index) => (
-                      <span
-                        key={index}
-                        className="inline-block motion-safe:animate-home-sleep"
-                        style={{
-                          animationDelay: `${-index}s`,
-                          fontSize: `${0.7 + index * 0.2}em`,
-                        }}
-                      >
-                        {letter}
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        {isEditing && !selectedScreenBounds && (
-          <span className="pointer-events-none absolute top-3 left-3 z-[10000] rounded-full bg-slate-950/85 px-3 py-1 font-semibold text-amber-200 text-xs">
-            Decorating
-          </span>
-        )}
-        {hasImageError && (
-          <p
-            role="status"
-            className="pointer-events-none absolute inset-x-4 top-4 z-[10000] text-center text-sm text-white"
-          >
-            Home artwork is unavailable. Your furniture and text controls still work.
-          </p>
-        )}
-        {selectedScreenBounds &&
-          selected &&
-          selectedFurniture &&
-          (() => {
-            const rotations = getHomeFurnitureRotations(selectedFurniture);
-            const { left, top, width } = selectedScreenBounds;
-            // Clamp each highlight corner independently so an off-scene corner cannot shift the visible action.
-            return (
-              <fieldset
-                aria-label="Furniture controls"
-                data-home-controls
-                className="pointer-events-none absolute z-[10000] min-w-8"
-                style={{
-                  left: `clamp(1rem, ${left}%, calc(100% - 3rem))`,
-                  right: `clamp(1rem, ${100 - left - width}%, calc(100% - 3rem))`,
-                  top: `clamp(1rem, ${top}%, calc(100% - 1rem))`,
-                }}
-              >
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="pointer-events-auto absolute top-0 left-0 h-8 w-8 -translate-x-1/2 -translate-y-1/2 shadow-md"
-                  aria-label="Rotate clockwise"
-                  aria-description={`Current orientation: ${HOME_FURNITURE_ROTATION_DEGREES[selected.rotation]}°`}
-                  hoverText="Rotate clockwise"
-                  disabled={
-                    isMovementDisabled ||
-                    (rotations.length === 1 && rotations.includes(selected.rotation))
-                  }
-                  onClick={rotateFurniture}
-                >
-                  <RotateCw className="h-3.5 w-3.5" aria-hidden />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="pointer-events-auto absolute top-0 right-0 h-8 w-8 translate-x-1/2 -translate-y-1/2 shadow-md"
-                  aria-label="Store"
-                  hoverText="Store in inventory"
-                  disabled={isMovementDisabled}
-                  onClick={() => storeFurniture(selected.id)}
-                >
-                  <Package className="h-3.5 w-3.5" aria-hidden />
-                </Button>
-              </fieldset>
-            );
-          })()}
-        <fieldset
-          aria-label="Property navigation"
-          data-home-controls
-          // Bottom-left stays clear of the starter fixtures (the garden that opens the farm sits
-          // bottom-right); flip to the top when a selected piece's action row needs the bottom.
-          className={cn(
-            "absolute left-2 z-[10000] flex items-center gap-1 rounded-md bg-slate-950/85 p-1 shadow-md",
-            selectedScreenBounds && selectedScreenBounds.top > 50
-              ? "top-2"
-              : "bottom-2",
-          )}
-        >
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            aria-label="Zoom out"
-            onClick={() =>
-              setCamera((current) =>
-                zoomHomeCameraTo(current, current.scale / 1.2, homeType, {
-                  x: 50,
-                  y: 50,
-                }),
-              )
-            }
-          >
-            <Minus className="h-3.5 w-3.5" aria-hidden />
-          </Button>
-          <output
-            aria-label="Camera zoom"
-            className="min-w-10 text-center text-white text-xs tabular-nums"
-          >
-            {Math.round((camera.scale / getHomeOverviewCamera(homeType).scale) * 100)}%
-          </output>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            aria-label="Zoom in"
-            onClick={() =>
-              setCamera((current) =>
-                zoomHomeCameraTo(current, current.scale * 1.2, homeType, {
-                  x: 50,
-                  y: 50,
-                }),
-              )
-            }
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            aria-label="Reset view"
-            hoverText="Reset view"
-            onClick={() => setCamera(getHomeOverviewCamera(homeType))}
-          >
-            <Maximize className="h-3.5 w-3.5" aria-hidden />
-          </Button>
-        </fieldset>
-      </fieldset>
-      <p className="px-3 text-muted-foreground text-xs">
-        Drag empty space to pan. Pinch or scroll to zoom. Use arrow keys to pan.
-        {isEditing && " Select a room to change its finishes."}
-      </p>
-      {isEditing && (
-        <div className="mx-3 space-y-3 rounded-lg border bg-muted/40 p-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm">
-              {rooms.find(({ id }) => id === activeRoom)?.name} ·{" "}
-              {countRoomPieces(activeRoom)}/{HOME_FURNITURE_MAX_PLACEMENTS} pieces
-            </span>
-            {activeRoom !== "yard" && (
-              <label className="text-sm">
-                Wall paint{" "}
-                <select
-                  aria-label="Wall paint"
-                  className="rounded border bg-background p-2"
-                  disabled={isMovementDisabled}
-                  value={
-                    (draft?.styles ?? styles).find(({ room }) => room === activeRoom)
-                      ?.paint ?? "ivory"
-                  }
-                  onChange={(event) =>
-                    updateRoomStyle({
-                      paint: event.target.value as HomeRoomStyle["paint"],
-                    })
-                  }
-                >
-                  {Object.keys(HOME_WALL_PAINTS).map((paint) => (
-                    <option key={paint} value={paint}>
-                      {paint}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {activeRoom !== "yard" && (
-              <label className="text-sm">
-                Floor tiles{" "}
-                <select
-                  aria-label="Floor tiles"
-                  className="rounded border bg-background p-2"
-                  disabled={isMovementDisabled}
-                  value={
-                    (draft?.styles ?? styles).find(({ room }) => room === activeRoom)
-                      ?.floor ?? "original"
-                  }
-                  onChange={(event) =>
-                    updateRoomStyle({
-                      floor: event.target.value as HomeRoomStyle["floor"],
-                    })
-                  }
-                >
-                  {Object.keys(HOME_FLOOR_TILES).map((floor) => (
-                    <option key={floor} value={floor}>
-                      {floor}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {selected && (
-              <label className="text-sm">
-                Move selected to{" "}
-                <select
-                  aria-label="Furniture room"
-                  className="rounded border bg-background p-2"
-                  disabled={isMovementDisabled}
-                  value={getHomePlacementRoom(selected)}
-                  onChange={(event) => {
-                    const room = event.target.value as HomeRoomId;
-                    const piece = furnitureById.get(selected.id);
-                    if (!piece) return;
-                    if (isRoomFull(room)) {
-                      setPlacementError("This room is full");
-                      return;
-                    }
-                    const fitted = moveFurniture(
-                      selected.id,
-                      selected.x,
-                      selected.y,
-                      room,
-                    );
-                    if (fitted) focusRoom(room);
-                    else setPlacementError("This furniture does not fit in that room");
-                  }}
-                >
-                  {rooms.map((room) => (
-                    <option key={room.id} value={room.id}>
-                      {room.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
+        <ContextMenuTrigger asChild disabled={isVisiting}>
           <fieldset
-            aria-label="Owned furniture"
-            className="flex min-w-0 gap-2 overflow-x-auto pb-1"
+            ref={sceneRef}
+            aria-label="Home scene"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: The scene supports keyboard camera panning.
+            tabIndex={0}
+            className={cn(
+              "absolute inset-0 isolate overflow-hidden select-none [-webkit-touch-callout:none]",
+              biome === "ground" ? "bg-[#41601f]" : "bg-[#8f8468]",
+              "touch-none outline-none",
+              // The painting covers a ring of the element's own.
+              "after:pointer-events-none after:absolute after:inset-0 after:z-[10001] after:rounded-lg focus-visible:after:shadow-[inset_0_0_0_2px_#fff,inset_0_0_0_4px_#1c1917]",
+            )}
+            onKeyDown={(event) => {
+              if (isLiving || event.target !== event.currentTarget) return;
+              const direction = NUDGES[event.key as keyof typeof NUDGES];
+              if (!direction) return;
+              event.preventDefault();
+              camera.panBy(direction[0] * 10, direction[1] * 10);
+            }}
+            onScroll={camera.absorbScroll}
+            onContextMenu={aimMenu}
+            onPointerOver={pointAt}
+            onPointerLeave={stopPointing}
+            onPointerDownCapture={(event) => {
+              stopPointing();
+              aimMenu(event);
+              if (event.button === 0) camera.press(event);
+            }}
+            onPointerMove={(event) => camera.drag(event, !!tools?.isInView)}
+            onLostPointerCapture={(event) => camera.release(event.pointerId)}
+            onClick={(event) => {
+              if (
+                !isLiving ||
+                isAsleep ||
+                camera.isGesture() ||
+                (event.target as HTMLElement).closest("button")
+              )
+                return;
+              const point = camera.pointAt(event.clientX, event.clientY);
+              if (point) walkToPoint(point);
+            }}
           >
-            {furniture.map((piece) => {
-              const copies = furniture.filter((other) => other.itemId === piece.itemId);
-              const isPlaced = placements.some(
-                (placement) => placement.id === piece.id,
-              );
-              return (
-                <button
-                  key={piece.id}
-                  type="button"
-                  aria-pressed={selectedId === piece.id}
-                  disabled={
-                    isMovementDisabled ||
-                    (!isPlaced && isRoomFull(placementRoomFor(piece)))
-                  }
-                  className={cn(
-                    "flex w-24 shrink-0 flex-col rounded-lg border bg-background p-2 text-xs focus-visible:outline-2 focus-visible:outline-primary",
-                    selectedId === piece.id && "border-primary ring-1 ring-primary",
-                  )}
-                  onClick={() => selectFurniture(piece.id)}
-                >
-                  <div className="relative mb-1 aspect-[4/3] w-full">
-                    <FurnitureImage furniture={piece} rotation={0} />
-                  </div>
-                  <span className="line-clamp-2 min-h-8">{piece.name}</span>
-                  {copies.length > 1 && (
-                    <span className="text-muted-foreground">
-                      {copies.findIndex((other) => other.id === piece.id) + 1} /{" "}
-                      {copies.length}
-                    </span>
-                  )}
-                  {piece.quantity > 1 && (
-                    <span className="text-muted-foreground">
-                      Quantity: {piece.quantity}
-                    </span>
-                  )}
-                  <span className="mt-auto pt-1 text-muted-foreground">
-                    {isPlaced ? "Placed" : "Place"}
-                  </span>
-                </button>
-              );
-            })}
-            {furniture.length === 0 && (
-              <p className="text-muted-foreground text-sm">
-                Buy furniture in the item shop to furnish your home.
+            {!hasImageError && (
+              // Around a painting smaller than the window, its own colours continue.
+              <Image
+                src={homeArtUrl(homeType, biome, 96)}
+                alt=""
+                fill
+                unoptimized
+                className="pointer-events-none scale-125 object-cover blur-[14px] brightness-75 select-none"
+              />
+            )}
+            <div
+              ref={layerRef}
+              className="absolute top-0 left-0 w-full origin-top-left"
+              data-home-camera
+              style={
+                {
+                  aspectRatio: HOME_ART_PLANS[homeType].aspectRatio,
+                  transform: homeCameraTransform(view),
+                  "--home-zoom": scale,
+                } as React.CSSProperties
+              }
+            >
+              {!hasImageError && (
+                <HomePropertyBackdrop
+                  homeType={homeType}
+                  cameraScale={scale}
+                  biome={biome}
+                  styles={editor.finishes}
+                  onError={() => setFailedHomeType(homeType)}
+                />
+              )}
+              {isEditing && (
+                <HomeFloors
+                  homeType={homeType}
+                  rooms={rooms}
+                  activeRoom={editor.activeRoom}
+                  isDisabled={isSaving || !canDecorate}
+                  grounds={placed.map(({ piece, ground }) => ({
+                    id: piece.id,
+                    rect: ground,
+                  }))}
+                  selectedId={selectedId}
+                  isCarrying={!!carried}
+                  onOpen={(id, event) => {
+                    // Finishing a camera gesture must not select the room beneath the pointer.
+                    if (event.detail === 0 || !camera.isGesture()) editor.openRoom(id);
+                  }}
+                />
+              )}
+              {placed.map(({ piece, placement, art }) => {
+                const { id } = piece;
+                const depth = depthOf(placement);
+                if (depth === undefined) return null;
+                return (
+                  <HomePiece
+                    key={id}
+                    piece={piece}
+                    placement={placement}
+                    art={art}
+                    depth={depth}
+                    label={
+                      isEditing
+                        ? `Move ${piece.name}`
+                        : isVisiting
+                          ? piece.name
+                          : pieceLabel(piece, sleepLabel, farm)
+                    }
+                    use={
+                      isVisiting
+                        ? "none"
+                        : isEditing || piece.action
+                          ? "button"
+                          : isLiving
+                            ? "menu"
+                            : "none"
+                    }
+                    isEditing={isEditing}
+                    isDisabled={
+                      isEditing
+                        ? !editor.canChange
+                        : piece.action === "sleep" && !canToggleSleep
+                    }
+                    isWaiting={
+                      !isEditing && piece.action === "sleep" && isTogglingSleep
+                    }
+                    isBusy={isSaving || isTogglingSleep}
+                    isGlowing={!isDecorating && piece.action === "farm" && !!farm?.ripe}
+                    isSelected={isEditing && selectedId === id}
+                    isCarried={carried?.id === id}
+                    isLeaving={carried?.id === id && carried.target === TRAY}
+                    isStorageTarget={carried?.target === id}
+                    isSleptIn={
+                      isAsleep &&
+                      !isEditing &&
+                      piece.action === "sleep" &&
+                      (!lyingIn || lyingIn === id)
+                    }
+                    onPress={(event) => {
+                      if (event.detail > 0 && camera.isGesture()) return;
+                      if (isEditing) editor.selectPiece(id);
+                      else pressPiece(id, event);
+                    }}
+                    onGrab={(event) => {
+                      if (isEditing && !camera.isGesture())
+                        editor.startDrag(id, event, false);
+                    }}
+                    onNudge={(dx, dy) => editor.nudge(id, dx, dy)}
+                  />
+                );
+              })}
+              {hasFigures && (
+                <HomeLife
+                  key={homeType}
+                  ref={life}
+                  homeType={homeType}
+                  obstacles={settled
+                    .filter(({ piece }) => !piece.isFloor)
+                    .map(({ ground, placement }) => ({
+                      ...ground,
+                      layer: homePieceLayer(depthOf(placement) ?? 0),
+                    }))}
+                  user={owner}
+                  pets={pets}
+                  spots={spots}
+                  beds={beds}
+                  usedBedRef={usedBed}
+                  isAsleep={isAsleep}
+                  isAway={isDecorating}
+                  isCovered={isCovered}
+                  isPetsStill={isPetsStill}
+                  near={near}
+                  pointed={pointed}
+                  onNear={setNear}
+                  onUse={runAction}
+                  onPressPet={pressPet}
+                  onWalk={(point) => {
+                    announceRoom(point);
+                    camera.follow(middleOf(point), "player");
+                  }}
+                  onLie={setLyingIn}
+                  watchedPetId={openPetId}
+                  onWatch={(point) => camera.follow(middleOf(point), "pet")}
+                />
+              )}
+              {hasFarmTasks &&
+                !isDecorating &&
+                settled
+                  .filter(({ piece }) => piece.action === "farm")
+                  .map(({ piece, art }) => (
+                    <HomeFarmBubble
+                      key={piece.id}
+                      pieceId={piece.id}
+                      art={art}
+                      tasks={farm}
+                      isYielding={
+                        near?.id === piece.id && (!pointed || pointed.id === near.id)
+                      }
+                      onPress={() => {
+                        if (camera.isGesture()) return;
+                        if (isLiving) approach(piece.id);
+                        else runAction(piece.id);
+                      }}
+                    />
+                  ))}
+            </div>
+            {hasImageError && (
+              <p
+                role="status"
+                className="pointer-events-none absolute top-[66px] left-1/2 z-[10000] w-max max-w-[calc(100%-144px)] -translate-x-1/2 rounded-[16px] bg-stone-950/80 px-[14px] py-[6px] text-center text-sm text-white"
+              >
+                The picture of your home did not load. All buttons still work.
               </p>
             )}
           </fieldset>
-          {hasPlacementLimit && (
-            <p role="status" className="text-muted-foreground text-sm">
-              Each room can display up to {HOME_FURNITURE_MAX_PLACEMENTS} pieces. Store
-              a piece to make room.
-            </p>
-          )}
-          {saveError && (
-            <p role="alert" className="text-destructive text-sm">
-              {saveError}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-10 w-10"
-              aria-label="Undo changes"
-              hoverText="Undo changes"
-              disabled={isSaving}
-              onClick={() => {
-                dragRef.current = null;
-                setStorageTargetId(null);
-                resetDraft();
-              }}
-            >
-              <RotateCcw className="h-4 w-4" aria-hidden />
-            </Button>
-            <Button
-              variant="outline"
-              className="h-10"
-              disabled={isSaving}
-              onClick={() => onDecoratingChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              className="h-10"
-              aria-label={isSaving ? "Saving…" : "Save layout"}
-              disabled={isMovementDisabled || hasMissingFurniture}
-              onClick={() => void saveLayout()}
-            >
-              <Save className="mr-2 h-4 w-4" aria-hidden />
-              {isSaving ? "Saving…" : "Save changes"}
-            </Button>
+        </ContextMenuTrigger>
+        <HomeMenu
+          target={menuTarget}
+          isEditing={isEditing}
+          pieceName={
+            menuTarget.kind === "piece"
+              ? furnitureById.get(menuTarget.id)?.name
+              : undefined
+          }
+          pieceAction={
+            menuTarget.kind === "piece"
+              ? spots.find(({ id }) => id === menuTarget.id)?.label
+              : undefined
+          }
+          otherRooms={
+            menuTarget.kind === "piece" &&
+            furnitureById.get(menuTarget.id)?.action !== "farm"
+              ? rooms.filter(
+                  ({ id }) =>
+                    id !==
+                    getHomePlacementRoom(
+                      placed.find(({ piece }) => piece.id === menuTarget.id)
+                        ?.placement ?? {},
+                    ),
+                )
+              : []
+          }
+          petName={
+            menuTarget.kind === "pet"
+              ? pets.find(({ id }) => id === menuTarget.id)?.name
+              : undefined
+          }
+          sleepLabel={sleepLabel}
+          canSleep={canSleep}
+          canUse={
+            canSleep ||
+            menuTarget.kind !== "piece" ||
+            furnitureById.get(menuTarget.id)?.action !== "sleep"
+          }
+          canDecorate={canDecorate}
+          canWalk={isLiving && !isAsleep}
+          onUse={(id) => (isLiving ? approach(id) : runAction(id))}
+          onWalk={walkToPoint}
+          onWalkToPiece={(id) => {
+            const target = settled.find(({ piece }) => piece.id === id);
+            if (target)
+              walkToPoint(
+                frontOf(target.ground, figureScale),
+                homeRectCenter(target.ground),
+              );
+          }}
+          onDecorate={decorate}
+          onRotate={editor.turn}
+          onStore={editor.store}
+          onMoveToRoom={editor.placeInRoom}
+          onStroke={visitPet}
+          onCall={(id) => life.current?.callPet(id)}
+          onOpenPet={(id) => {
+            focusNext.current = ["pet-card"];
+            watchPet(id);
+          }}
+          onSleep={() => sleep()}
+          onWholeHouse={showWholeHouse}
+          onNavigate={onNavigate}
+          onCloseAutoFocus={(event) => {
+            if (settleFocus()) event.preventDefault();
+          }}
+        />
+      </ContextMenu>
+      {!hud && <HomeZoom {...zoom} className="right-[8px] bottom-[8px]" />}
+      {hud && !isEditing && (
+        <>
+          <div className="pointer-events-none absolute top-[8px] left-[8px] z-10 flex max-w-[calc(100%-90px)] flex-col items-start gap-[8px] [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap">
+            <HomePlate
+              title={hud.title}
+              subtitle={hud.subtitle}
+              isAsleep={isAsleep}
+              onBack={hud.onBack}
+              onOpen={manage}
+            />
+            {hasFigures && hud.petHint && (
+              <HomePetHintPortrait
+                isLoading={hud.petHint.isLoading}
+                error={hud.petHint.error}
+                isOpen={openPetId === PET_HINT}
+                data-home-control={`pet:${PET_HINT}`}
+                onClick={() => {
+                  if (openPetId === PET_HINT) closePet();
+                  else openCard(PET_HINT);
+                }}
+              />
+            )}
+            {hasFigures && pets.length > 0 && (
+              <ul
+                aria-label="Your pets"
+                className="flex flex-col gap-[6px] [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap"
+              >
+                {pets.map((pet) => (
+                  <li key={pet.id}>
+                    <PetPortrait
+                      data-home-control={`pet:${pet.id}`}
+                      name={pet.name}
+                      image={pet.image}
+                      isActive={pet.isActive}
+                      isOpen={openPetId === pet.id}
+                      onClick={() => {
+                        if (openPetId === pet.id) closePet();
+                        else watchPet(pet.id);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </div>
-      )}
-      {!isVisiting && canToggleSleep && (
-        <div
-          className={cn(
-            "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2",
-            // The sidebar or sector HUD already shows the character's sleep state.
-            frame === "sector"
-              ? "hidden"
-              : frame === "panel"
-                ? "min-[1100px]:hidden"
-                : "md:hidden",
+          {(openPet || openHint) && (
+            // Above the dock, which reaches up to the cards in a low window.
+            <div
+              ref={cardRef}
+              className="absolute top-[66px] left-[62px] z-20 max-h-[calc(100%-74px)] overflow-y-auto rounded-[16px] [@media(max-height:500px)]:left-[8px]"
+            >
+              {openPet && (
+                <HomePetCard
+                  key={openPet.id}
+                  pet={openPet}
+                  isAsleep={isAsleep}
+                  // Its answer shows beside the card, so the view stays with the pet.
+                  onCall={() => {
+                    followCard(openPet.id);
+                    life.current?.callPet(openPet.id);
+                  }}
+                  onStroke={() => {
+                    followCard(openPet.id);
+                    life.current?.visitPet(openPet.id);
+                  }}
+                  onFed={() => {
+                    followCard(openPet.id);
+                    life.current?.greet(openPet.id, true);
+                  }}
+                  onKitchen={(trigger) => {
+                    stopRun();
+                    onKitchen(trigger);
+                  }}
+                  onProfile={() =>
+                    onNavigate?.(
+                      `/profile?tab=pet&petId=${encodeURIComponent(openPet.id)}`,
+                    )
+                  }
+                  onClose={closePet}
+                />
+              )}
+              {openHint && <HomePetHint {...openHint} onClose={closePet} />}
+            </div>
           )}
-        >
-          {/* Local changes already announce their result through the mutation toast. */}
-          <span
-            role="status"
-            aria-live={isTogglingSleep ? "off" : "polite"}
-            aria-atomic="true"
+          {/* What an open sheet covers is out of reach for the Tab key too. */}
+          <div
+            className="pointer-events-none absolute top-[8px] right-[8px] z-10 flex flex-col gap-[6px]"
+            inert={!!openPanel && camera.isWide}
           >
-            <SleepStatus status={sleepStatus} />
-          </span>
-          {isAsleep && (
-            <p className="text-muted-foreground text-sm">
-              Resting restores your energy.
-            </p>
+            {canDecorate && (
+              <HudButton
+                data-home-control="decorate"
+                icon={Paintbrush}
+                label="Decorate"
+                onClick={() => decorate()}
+              />
+            )}
+            {hud.visitors && (
+              <HudButton
+                data-home-control="visitors"
+                icon={Users}
+                label="Visitors"
+                badge={hud.invitations ? String(hud.invitations) : undefined}
+                aria-label={
+                  hud.invitations
+                    ? `Visitors, ${hud.invitations} ${hud.invitations === 1 ? "invitation" : "invitations"}`
+                    : undefined
+                }
+                badgeTone="urgent"
+                aria-expanded={openPanel === "visitors"}
+                onClick={() => togglePanel("visitors")}
+              />
+            )}
+            {hasFigures && (
+              <HudButton
+                data-home-control="settings"
+                icon={Settings}
+                label="Settings"
+                aria-expanded={openPanel === "settings"}
+                onClick={() => togglePanel("settings")}
+              />
+            )}
+          </div>
+          <div inert={!!openPanel}>
+            <HomeZoom
+              {...zoom}
+              className="right-[8px] bottom-[76px] @min-[560px]:bottom-[8px]"
+            />
+          </div>
+          <div inert={!!openPanel && !camera.isWide}>
+            <HomeDock
+              isAsleep={isAsleep}
+              isTogglingSleep={isTogglingSleep}
+              sleepLabel={sleepLabel}
+              canToggleSleep={canToggleSleep}
+              isGuest={isGuest}
+              storage={hud.storage}
+              farm={hud.farm}
+              isKitchenNew={hud.isKitchenNew}
+              freeSpace={
+                openPanel && camera.isWide ? camera.width / 2 - PANEL_SPACE : undefined
+              }
+              onSleep={(event) => {
+                if (isTurningBack(event)) return;
+                stopRun();
+                sleep();
+              }}
+              onStorage={() => {
+                stopRun();
+                onStorage();
+              }}
+              onKitchen={(trigger) => {
+                stopRun();
+                onKitchen(trigger);
+              }}
+              onFarm={(trigger) => {
+                stopRun();
+                onFarm(trigger);
+              }}
+            />
+            {isLiving && near && (
+              // Touch has no use key, so what is in reach gets a button under the thumb.
+              <button
+                // Another control for each thing, so that no double press goes on to the next.
+                key={near.id}
+                type="button"
+                className="text-scaled-15/22 absolute bottom-[80px] left-1/2 z-10 hidden min-h-[52px] w-max max-w-[calc(100%-124px)] -translate-x-1/2 items-center rounded-[26px] border-2 border-amber-100 bg-amber-300 px-[22px] font-bold wrap-anywhere text-stone-950 shadow-lg active:scale-95 pointer-coarse:flex"
+                onClick={(event) => {
+                  // Somebody who gets up can stand nearer to something else than to the bed.
+                  if (!isTurningBack(event)) takeNear();
+                }}
+              >
+                {near.label}
+              </button>
+            )}
+          </div>
+          {isLiving && !isHintSeen && !near && (
+            <HudNote>
+              <span className="pointer-coarse:hidden">
+                Walk with WASD or click the floor. Right-click anything for more.
+              </span>
+              <span className="hidden pointer-coarse:inline">
+                Tap the floor to walk. Hold anything for more.
+              </span>
+            </HudNote>
           )}
+          {hud.note && <HudNote>{hud.note}</HudNote>}
           <p role="status" className="sr-only">
+            {/* The result is announced by its toast. */}
             {isTogglingSleep ? "Changing sleep status…" : ""}
           </p>
-        </div>
+          {enteredRoom && !openPet && (
+            <p
+              key={enteredRoom.at}
+              className="animate-in fade-in slide-in-from-top-2 text-scaled-22/33 pointer-events-none absolute top-[72px] left-1/2 z-10 w-max max-w-[calc(100%-16px)] -translate-x-1/2 text-center font-bold break-words text-amber-50 duration-300 [text-shadow:0_2px_6px_rgba(0,0,0,0.9)] motion-reduce:animate-none"
+            >
+              {enteredRoom.name}
+            </p>
+          )}
+          {openPanel === "visitors" && (
+            <HudPanel title="Visitors" onClose={closePanel}>
+              {hud.visitors}
+            </HudPanel>
+          )}
+          {openPanel === "settings" && (
+            <HudPanel title="Settings" onClose={closePanel}>
+              <HomeSettings
+                hasPets={pets.length > 0}
+                isWalking={!isWalkSkipped}
+                isPetsMoving={!isPetsStill}
+                onWalkingChange={(isOn) => setIsWalkSkipped(!isOn)}
+                onPetsMovingChange={(isOn) => setIsPetsStill(!isOn)}
+                onManage={manage}
+              />
+            </HudPanel>
+          )}
+        </>
       )}
-      {!isEditing && !isVisiting && (
-        <HomeActions
-          sleepLabel={sleepLabel}
-          isGuest={isGuest}
-          sleepDisabled={!canToggleSleep || isTogglingSleep}
-          onSleep={onSleep}
-          onStorage={onStorage}
-          onKitchen={onKitchen}
-          onFarm={onFarm}
-        />
+      {hud && <HudNotice notice={hud.notice} />}
+      {isEditing && (
+        <>
+          <UnsavedChangesGuard isDirty={editor.isDirty} />
+          <EditorBar
+            barRef={barRef}
+            room={rooms.find(({ id }) => id === editor.activeRoom)}
+            count={editor.countPieces(editor.activeRoom)}
+            limit={HOME_FURNITURE_MAX_PLACEMENTS}
+            canUndo={editor.canUndo}
+            canRedo={editor.canRedo}
+            isDirty={editor.isDirty}
+            isPiecePicked={!!selectedId || !!carried}
+            isSaving={isSaving}
+            isMovingPiece={isMovingPiece}
+            canSave={editor.canChange}
+            onStepRoom={editor.stepRoom}
+            onRename={editor.renameRoom}
+            onUndo={editor.undo}
+            onRedo={editor.redo}
+            onCancel={() => onDecoratingChange(false)}
+            onSave={() => void editor.save()}
+          />
+          {selected && tools?.isInView && !carried && (
+            <PieceTools
+              name={selected.piece.name}
+              position={{
+                // Half the tools' width and, on the right, the zoom buttons beside them.
+                left: `clamp(135px, ${tools.middle}%, calc(100% - 190px))`,
+                top: `${tools.top}px`,
+              }}
+              isBelow={tools.isBelow}
+              canTurn={getHomeFurnitureRotations(selected.piece).length > 1}
+              isDisabled={!editor.canChange}
+              onTurn={() => editor.turn(selected.piece.id)}
+              onStore={() => editor.store(selected.piece.id)}
+              onDone={() => {
+                focusNext.current = [`piece:${selected.piece.id}`];
+                editor.selectPiece(null);
+              }}
+            />
+          )}
+          <EditorTray
+            ref={trayRef}
+            furniture={furniture}
+            placedRooms={
+              new Map(
+                (carried?.trayOrder ?? editor.placements).map((entry) => [
+                  entry.id,
+                  getHomePlacementRoom(entry),
+                ]),
+              )
+            }
+            rooms={rooms}
+            selectedId={selectedId}
+            isDisabled={!editor.canChange}
+            isDropTarget={carried?.target === TRAY}
+            style={editor.activeFinish}
+            isYard={editor.activeRoom === "yard"}
+            error={editor.problem ?? furnitureError}
+            tools={editorTools}
+            zoom={<HomeZoom {...zoom} className="right-0 bottom-[calc(100%+8px)]" />}
+            onPick={editor.pick}
+            onGrab={(id, event) => editor.startDrag(id, event, true)}
+            onStyle={editor.styleRooms}
+          />
+        </>
       )}
     </div>
   );
 };
 
-/** Owner game actions, shown while not decorating. */
-const HomeActions = ({
-  sleepLabel,
-  isGuest,
-  sleepDisabled,
-  onSleep,
-  onStorage,
-  onKitchen,
-  onFarm,
-}: Pick<
-  HomeSceneProps,
-  "isGuest" | "onSleep" | "onStorage" | "onKitchen" | "onFarm"
-> & { sleepLabel: string; sleepDisabled: boolean }) => (
-  <fieldset
-    aria-label="Home actions"
-    className="grid grid-cols-2 gap-2 px-3 pb-3 sm:grid-cols-4"
-  >
-    <Button onClick={onSleep} disabled={sleepDisabled} className="h-11 px-2">
-      <BedDouble className="mr-2 h-4 w-4" aria-hidden />
-      {sleepLabel}
-    </Button>
-    <Button
-      onClick={(event) => onStorage(event.currentTarget)}
-      disabled={isGuest}
-      className="h-11 px-2"
-    >
-      <Package className="mr-2 h-4 w-4" aria-hidden />
-      Home storage
-    </Button>
-    <Button onClick={(event) => onKitchen(event.currentTarget)} className="h-11 px-2">
-      <ChefHat className="mr-2 h-4 w-4" aria-hidden />
-      Kitchen
-    </Button>
-    <Button onClick={(event) => onFarm(event.currentTarget)} className="h-11 px-2">
-      <Sprout className="mr-2 h-4 w-4" aria-hidden />
-      Farm
-    </Button>
-  </fieldset>
+/** One line above the dock, clear of the button for the whole house. */
+const HudNote = ({ children }: { children: ReactNode }) => (
+  <p className="text-scaled-12/18 pointer-events-none absolute bottom-[80px] left-1/2 z-10 w-max max-w-[calc(100%-124px)] -translate-x-1/2 rounded-[16px] bg-stone-950/80 px-[14px] py-[6px] text-center text-amber-50">
+    {children}
+  </p>
 );
 
-/** Tight alpha bounds crop transparent margins in CSS; every painted direction keeps its native proportions. */
-const FurnitureImage = ({
-  furniture,
-  rotation,
-  isInScene = false,
-}: {
-  furniture: HomeFurniture;
-  rotation: HomeFurnitureRotation;
-  isInScene?: boolean;
-}) => {
-  const view = getHomeFurnitureView(furniture, rotation);
-  const bounds = view.geometry.visibleBounds;
-  const aspectRatio = (view.geometry.aspectRatio * bounds.width) / bounds.height;
-  return (
-    <div
-      className={cn(
-        "pointer-events-none relative overflow-hidden",
-        isInScene ? "h-full w-full" : "mx-auto max-h-full max-w-full",
-      )}
-      style={
-        isInScene
-          ? undefined
-          : {
-              aspectRatio,
-              width: aspectRatio < 4 / 3 ? `${(aspectRatio / (4 / 3)) * 100}%` : "100%",
-            }
-      }
-    >
-      <picture
-        className="absolute"
-        style={{
-          width: `${10000 / bounds.width}%`,
-          height: `${10000 / bounds.height}%`,
-          left: `${(-bounds.x / bounds.width) * 100}%`,
-          top: `${(-bounds.y / bounds.height) * 100}%`,
-        }}
-      >
-        <source
-          srcSet={[128, 256, 400, 768]
-            .map((width) => `${bunnyImageUrl(view.image, width)} ${width}w`)
-            .join(", ")}
-          sizes={
-            isInScene
-              ? `(max-width: 768px) ${view.width}vw, ${Math.round(view.width * 7.68)}px`
-              : "80px"
-          }
-        />
-        <Image
-          src={bunnyImageUrl(view.image, isInScene ? 400 : 128)}
-          alt=""
-          width={400}
-          height={Math.round(400 / view.geometry.aspectRatio)}
-          className="h-full w-full select-none"
-          draggable={false}
-        />
-      </picture>
-    </div>
-  );
+/**
+ * A piece's tools go above it, or below it where the bar leaves no room there. Between a bar
+ * and a drawer too close for either, they take the side with more. All in the window's pixels.
+ */
+const placeTools = (
+  piece: { top: number; bottom: number },
+  open: { top: number; bottom: number },
+) => {
+  const highest = open.top + TOOLS_ROW - 2;
+  const lowest = open.bottom - TOOLS_ROW + 6;
+  const above = piece.top - 6;
+  const below = Math.max(piece.bottom + 6, open.top + 4);
+  if (above >= highest) return { top: above, isBelow: false };
+  return below <= lowest || open.bottom - piece.bottom > piece.top - open.top
+    ? { top: Math.min(below, lowest), isBelow: true }
+    : { top: highest, isBelow: false };
 };
 
-/** Keyboard users retain precise movement without a second visible movement toolbar. */
-const FURNITURE_DIRECTIONS = [
-  { key: "ArrowLeft", dx: -2, dy: 0 },
-  { key: "ArrowUp", dx: 0, dy: -2 },
-  { key: "ArrowDown", dx: 0, dy: 2 },
-  { key: "ArrowRight", dx: 2, dy: 0 },
-] as const;
+/** Stands for a pet's id while the hint about pets is open. */
+const PET_HINT = "hint";
 
-/** A draft captures its home tier and revision once; refreshes cannot silently rebase unsaved edits. */
-export type HomeDraft = {
-  homeType: HomeType;
-  revision: number;
-  placements: HomePlacement[];
-  styles: HomeRoomStyle[];
+/** Furniture and pets in the painting. */
+const THING = "[data-home-piece],[data-home-pet]";
+
+/** Whether a pointer is on an element itself rather than on something that sticks out of it. */
+const isInBounds = (element: HTMLElement, { clientX, clientY }: React.MouseEvent) => {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
 };
+
+/** Which furniture or pet an element of the painting is. */
+const thingUnder = (
+  thing: HTMLElement | null,
+): Extract<HomeMenuTarget, { id: string }> | null => {
+  const { homePiece, homePet } = thing?.dataset ?? {};
+  if (homePiece) return { kind: "piece", id: homePiece };
+  return homePet ? { kind: "pet", id: homePet } : null;
+};
+
+/** What a piece does, for those who cannot see it. */
+const pieceLabel = (piece: HomeFurniture, sleepLabel: string, farm?: FarmTasks) => {
+  if (!piece.action) return piece.name;
+  const use = {
+    sleep: sleepLabel,
+    storage: "Open storage",
+    kitchen: "Open kitchen",
+    farm: "Open farm",
+  }[piece.action];
+  const tasks = piece.action === "farm" && farm ? describeFarmTasks(farm) : "";
+  return `${piece.name}: ${tasks && `${tasks}. `}${use}`;
+};
+
+/** The farm's tasks in words, empty without any. */
+const describeFarmTasks = ({ ripe, thirsty }: FarmTasks) =>
+  [
+    ripe > 0 && `${ripe} ${ripe === 1 ? "crop" : "crops"} ready to harvest`,
+    thirsty > 0 && `${thirsty} ${thirsty === 1 ? "plant" : "plants"} to water`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+/** Where somebody stands to use a piece. */
+const frontOf = (rect: HomeWalkRect, scale: number): HomePoint => ({
+  x: rect.x + rect.width / 2,
+  y: rect.y + rect.height + 1.4 * scale,
+});
+
+/** Longest run to a piece of furniture, however far it is. */
+const RUN_SECONDS = 1.1;
 
 /** Draft editing covers placements and finishes; the page owns persistence and game actions. */
 type HomeSceneProps = {
@@ -1315,10 +1322,12 @@ type HomeSceneProps = {
   isGuest: boolean;
   sleepStatus?: UserStatus;
   isTogglingSleep: boolean;
+  /** A window of the page lies over the home, so everything in it waits. */
+  isCovered?: boolean;
   isDecorating: boolean;
   onDecoratingChange: (isDecorating: boolean) => void;
   onSleep: () => void;
-  onStorage: (trigger: HTMLButtonElement) => void;
+  onStorage: () => void;
   onKitchen: (trigger: HTMLButtonElement) => void;
   onFarm: (trigger: HTMLButtonElement) => void;
   layout?: HomePlacement[];
@@ -1326,8 +1335,43 @@ type HomeSceneProps = {
   revision?: number;
   canDecorate?: boolean;
   isSaving?: boolean;
+  /** A piece is on its way between home and backpack, and saving waits for it. */
+  isMovingPiece?: boolean;
   isRefreshingFurniture?: boolean;
   furnitureError?: string | null;
+  /** The player changed the draft, so why the last save failed no longer matters. */
+  onDraftChange?: () => void;
   /** Return success only after the guarded server save; rejection preserves the draft. */
   onSave?: (draft: HomeDraft) => Promise<boolean>;
+  /** The player walking at home, with their pets; omitted for visitors and guests. */
+  owner?: SpriteUser;
+  pets?: HomePet[];
+  /** The page's own controls, laid over the picture; a visited home has none. */
+  hud?: {
+    title: string;
+    subtitle: string;
+    onBack: () => void;
+    onManage?: (trigger: HTMLButtonElement) => void;
+    visitors?: ReactNode;
+    /** Invitations waiting for an answer. */
+    invitations?: number;
+    /** Each new number opens the visitors' panel, for links that lead there. */
+    visitorsRequest?: number;
+    /** A short confirmation that leaves by itself; a new `id` shows it again. */
+    notice?: { id: number; message: string; onOver: () => void };
+    /** Something to know the whole time. */
+    note?: string;
+    /** Stands in for the pets' portraits while there are none. */
+    petHint?: PetHintState;
+    /** Stored stacks and room for them. */
+    storage?: { used: number; size: number };
+    /** What waits on the farm, also shown at every garden. */
+    farm?: FarmTasks;
+    /** The kitchen is unlocked, and was never opened so far. */
+    isKitchenNew?: boolean;
+  };
+  /** More for the editor's drawer, next to its filters. */
+  editorTools?: ReactNode;
+  editorRef?: RefObject<HomeEditorControls | null>;
+  onNavigate?: (href: string) => void;
 };

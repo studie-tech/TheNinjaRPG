@@ -53,7 +53,7 @@ beforeEach(() => {
     configurable: true,
     value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   });
-  moveItems = vi.fn();
+  moveItems = vi.fn(() => true);
   containerWidth = 1000;
   inspectorProps = undefined;
   vi.spyOn(homeMove, "useHomeStorageMove").mockImplementation((({ onMoved } = {}) => {
@@ -172,6 +172,8 @@ const renderWorkspace = ({
   carried = [pill, scroll],
   stored = [ore, herb],
   lastVisit = null as Date | null,
+  initialMode = undefined as "home" | undefined,
+  note = undefined as string | undefined,
 } = {}) => {
   // The Items page owns which inventory is active for selection.
   function Page(lists: {
@@ -187,6 +189,7 @@ const renderWorkspace = ({
         bagItems={lists.carried.filter((ui) => ui.equipped === "NONE")}
         bag="all"
         lastVisit={lastVisit}
+        initialMode={initialMode}
         renderMenu={(mode) => <p>Menu in {mode}</p>}
         home={
           withHome
@@ -201,6 +204,7 @@ const renderWorkspace = ({
                 count: 2,
                 capacity: 15,
                 unreachableReason,
+                note,
                 blockReason,
                 planMove,
                 bagTabs: <p>Home bags</p>,
@@ -422,6 +426,22 @@ it("marks stacks received since the last visit as New in the backpack only", () 
 it("offers no home storage without a home", () => {
   renderWorkspace({ withHome: false });
   expect(screen.queryByRole("button", { name: "Home" })).toBeNull();
+});
+
+it("opens on home storage when asked to, with the way back to the gear", () => {
+  renderWorkspace({ initialMode: "home" });
+  expect(homeToggle().getAttribute("aria-pressed")).toBe("true");
+  expect(storage().getByRole("button", { name: /^Iron Ore/ })).toBeDefined();
+  expect(backpack().getByRole("button", { name: /^Chakra Pill/ })).toBeDefined();
+  expect(screen.getByText("Menu in home")).toBeDefined();
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Gear" })));
+  expect(screen.queryByRole("region", { name: "Storage" })).toBeNull();
+});
+
+it("says in Storage where the pieces it leaves out are", () => {
+  renderWorkspace({ initialMode: "home", stored: [], note: "Furniture is elsewhere" });
+  expect(storage().getByText("Furniture is elsewhere")).toBeDefined();
+  expect(backpack().queryByText("Furniture is elsewhere")).toBeNull();
 });
 
 it("swaps home storage in for the character and keeps the backpack beside it", () => {
@@ -833,4 +853,20 @@ it("offers storing away from home only in Home, which says why it cannot", () =>
     blockedReason: "Go home",
     isUnreachable: true,
   });
+});
+
+it("tells about the move that was sent, not about one pressed while it ran", () => {
+  const toastSpy = vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
+  renderWorkspace();
+  openStorage();
+  act(() => fireEvent.click(card("Iron Ore")));
+  act(() => inspectorProps?.homeMove?.onMove());
+  moveItems.mockReturnValue(false);
+  act(() => fireEvent.click(card("Chakra Pill")));
+  act(() => inspectorProps?.homeMove?.onMove());
+  expect(moveItems).toHaveBeenLastCalledWith(["Chakra Pill"], true);
+  act(() =>
+    finishMove({ success: true, refused: [], movedUserItemIds: ["a", "b"] } as never),
+  );
+  expect(toastSpy.mock.calls.at(-1)?.[0].message).toStartWith("Took out 2");
 });

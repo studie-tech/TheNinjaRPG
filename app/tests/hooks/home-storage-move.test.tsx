@@ -23,6 +23,7 @@ afterEach(() => {
 });
 
 const renderMove = (response: Result) => {
+  const send = vi.fn(async (_input: Input) => response);
   const queryClient = new QueryClient();
   const invalidateInventory = vi.fn(async () => undefined);
   const updateInventory = vi.fn(async () => undefined);
@@ -36,7 +37,7 @@ const renderMove = (response: Result) => {
     home: {
       moveUserItems: {
         useMutation: (options: UseMutationOptions<Result, Error, Input, undefined>) =>
-          useMutation({ ...options, mutationFn: async () => response }),
+          useMutation({ ...options, mutationFn: send }),
       },
     },
   });
@@ -44,7 +45,7 @@ const renderMove = (response: Result) => {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useHomeStorageMove(), { wrapper });
-  return { result, invalidateInventory, updateInventory, queryClient };
+  return { result, send, invalidateInventory, updateInventory, queryClient };
 };
 
 it("patches the confirmed stacks into home storage", async () => {
@@ -166,6 +167,7 @@ it("reads the inventory again when the joined stacks are withheld", async () => 
 });
 
 const renderToggle = (response: ToggleResult) => {
+  const send = vi.fn(async (_input: ToggleInput) => response);
   const queryClient = new QueryClient();
   const invalidateInventory = vi.fn(async () => undefined);
   const updateInventory = vi.fn(async () => undefined);
@@ -179,9 +181,16 @@ const renderToggle = (response: ToggleResult) => {
   Object.assign(vi.spyOn(client, "api" as never), {
     home: {
       toggleStoreItem: {
+        // The key the real hook gives its mutation.
+        _def: () => ({ path: ["home", "toggleStoreItem"] }),
         useMutation: (
           options: UseMutationOptions<ToggleResult, Error, ToggleInput, undefined>,
-        ) => useMutation({ ...options, mutationFn: async () => response }),
+        ) =>
+          useMutation({
+            ...options,
+            mutationKey: [["home", "toggleStoreItem"]],
+            mutationFn: send,
+          }),
       },
     },
   });
@@ -189,7 +198,14 @@ const renderToggle = (response: ToggleResult) => {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useHomeStorageToggle({ onToggled }), { wrapper });
-  return { result, invalidateInventory, updateInventory, onToggled, queryClient };
+  return {
+    result,
+    send,
+    invalidateInventory,
+    updateInventory,
+    onToggled,
+    queryClient,
+  };
 };
 
 it("moves a toggled stack to its confirmed side without reading the inventory", async () => {
@@ -233,5 +249,61 @@ it("leaves the caches alone when a toggle is rejected", async () => {
   await waitFor(() => expect(toggle.onToggled).toHaveBeenCalledTimes(1));
   expect(toggle.updateInventory).not.toHaveBeenCalled();
   expect(toggle.invalidateInventory).not.toHaveBeenCalled();
+  toggle.queryClient.clear();
+});
+
+it.each([true, false])(
+  "sends one move for a double press, and the next one after it (accepted: %p)",
+  async (success) => {
+    const move = renderMove({
+      success,
+      message: "",
+      movedUserItemIds: [],
+      refused: [],
+    });
+    const starts: boolean[] = [];
+    const press = (id: string) =>
+      starts.push(move.result.current.moveItems([id], true));
+    act(() => {
+      press("ore");
+      press("pill");
+    });
+    await waitFor(() => expect(move.send).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(move.result.current.isMoving).toBe(false));
+    act(() => void press("pill"));
+    await waitFor(() => expect(move.send).toHaveBeenCalledTimes(2));
+    expect(starts).toEqual([true, false, true]);
+    expect(move.send.mock.calls.map(([{ userItemIds }]) => userItemIds)).toEqual([
+      ["ore"],
+      ["pill"],
+    ]);
+    await waitFor(() => expect(move.result.current.isMoving).toBe(false));
+    move.queryClient.clear();
+  },
+);
+
+it("sends one toggle for a double press, and the next one after it", async () => {
+  const toggle = renderToggle({ success: false, message: "Your backpack is full" });
+  const press = () => toggle.result.current.toggleStoreItem("ore");
+  act(() => {
+    press();
+    press();
+  });
+  await waitFor(() => expect(toggle.onToggled).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(toggle.result.current.togglingId).toBeUndefined());
+  expect(toggle.send).toHaveBeenCalledTimes(1);
+  act(press);
+  await waitFor(() => expect(toggle.onToggled).toHaveBeenCalledTimes(2));
+  toggle.queryClient.clear();
+});
+
+it("takes the next toggle after one that got no answer", async () => {
+  const toggle = renderToggle({ success: false, message: "" });
+  toggle.send.mockRejectedValueOnce(new Error("Failed to fetch"));
+  act(() => toggle.result.current.toggleStoreItem("ore"));
+  await waitFor(() => expect(toggle.invalidateInventory).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(toggle.result.current.togglingId).toBeUndefined());
+  act(() => toggle.result.current.toggleStoreItem("ore"));
+  await waitFor(() => expect(toggle.send).toHaveBeenCalledTimes(2));
   toggle.queryClient.clear();
 });

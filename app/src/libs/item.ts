@@ -1118,31 +1118,6 @@ export const countMergeableStackTypes = (
   return mergeable.size;
 };
 
-/**
- * ActionSelector badge lists for user items: amber stack quantity (bottom-right)
- * for every stack, red ownership level (bottom-left) for leveling gear.
- */
-export const userItemActionBadges = <
-  T extends {
-    id: string;
-    quantity: number;
-    level: number;
-    item: { itemType: string; slot: string };
-  },
->(
-  userItems: T[] | undefined,
-): {
-  counts: { id: string; quantity: number }[] | undefined;
-  levels: { id: string; level: number }[] | undefined;
-} => ({
-  counts: userItems
-    ?.filter((ui) => ui.quantity > 1)
-    .map((ui) => ({ id: ui.id, quantity: ui.quantity })),
-  levels: userItems
-    ?.filter((ui) => showsItemLevelBadge(ui.item))
-    .map((ui) => ({ id: ui.id, level: ui.level })),
-});
-
 /** Crystal fields needed to decide if an imbuement can move onto another item. */
 export type ImbuementTransferCrystal = {
   name: string;

@@ -15,7 +15,11 @@ import {
   userRequest,
   village,
 } from "@/drizzle/schema";
-import { clampHomeFurniturePlacement } from "@/libs/home";
+import {
+  clampHomeFurniturePlacement,
+  homeLayoutPlacementError,
+  recoverHomeLayout,
+} from "@/libs/home";
 import { fetchHomeFurnitureUser } from "@/queries/home";
 import { homeRouter } from "@/server/api/routers/home";
 import { itemRouter } from "@/server/api/routers/item";
@@ -1405,6 +1409,59 @@ describeWithDatabase("owned furniture persistence", () => {
     },
   );
 
+  it("leaves a piece in the backpack when a layout is saved without it", async () => {
+    const api = await callerFor(homeRouter, userId);
+    const pieceOf = async (id: string) =>
+      (await snapshot()).inventory.find((owned) => owned.id === id);
+    expect((await api.toggleStoreItem({ userItemId: "cabinet-a" })).success).toBe(true);
+    expect(await pieceOf("cabinet-a")).toMatchObject({
+      storedAtHome: false,
+      homeX: 25,
+      homeY: 30,
+    });
+    // Everything else fills the furniture storage, so the carried piece must not count.
+    await insertUserItems(
+      Array.from({ length: HOME_FURNITURE_STORAGE_CAPACITY - 5 }, (_, index) => ({
+        id: `stored-${index}`,
+        userId,
+        itemId: "rug",
+        storedAtHome: true,
+      })),
+    );
+    const placements = layout().filter(({ id }) => !id.startsWith("cabinet"));
+    expect(
+      (await api.saveFurnitureLayout({ homeType: "NONE", revision: 0, placements }))
+        .success,
+    ).toBe(true);
+    const unplaced = { homeX: null, homeY: null, homeRotation: 0, homeRoom: "main" };
+    expect(await pieceOf("cabinet-a")).toMatchObject({
+      storedAtHome: false,
+      ...unplaced,
+    });
+    expect(await pieceOf("cabinet-b")).toMatchObject({
+      storedAtHome: true,
+      ...unplaced,
+    });
+    expectLayout((await api.getUserHome())?.layout, placements);
+  });
+
+  it("stores a carried piece that is placed", async () => {
+    const api = await callerFor(homeRouter, userId);
+    expect((await api.toggleStoreItem({ userItemId: "cabinet-a" })).success).toBe(true);
+    expect(
+      (
+        await api.saveFurnitureLayout({
+          homeType: "NONE",
+          revision: 0,
+          placements: layout(),
+        })
+      ).success,
+    ).toBe(true);
+    expect(
+      (await snapshot()).inventory.find(({ id }) => id === "cabinet-a"),
+    ).toMatchObject({ storedAtHome: true, homeX: 30, homeY: 40 });
+  });
+
   it("stores every furnishing when saving an empty layout and preserves the empty room", async () => {
     const api = await callerFor(homeRouter, userId);
     expect(
@@ -1659,5 +1716,394 @@ describeWithDatabase("owned furniture persistence", () => {
       { id: "cabinet-b", x: 70, y: 60, rotation: 1 },
       ...essentialLayout,
     ]);
+  });
+
+  /** A garden bed and a folding screen as published, narrower than they are shown. */
+  const insertPublishedPieces = async () => {
+    const drawn = (
+      visibleBounds: { x: number; y: number; width: number; height: number },
+      footprint = visibleBounds,
+    ) => ({ aspectRatio: 4 / 3, visibleBounds, footprint });
+    const bed = drawn({ x: 3.6458, y: 49.3056, width: 93.099, height: 38.8889 });
+    const screen = drawn(
+      { x: 5.0781, y: 25.5208, width: 89.974, height: 60.9375 },
+      { x: 6.8776, y: 71.224, width: 86.375, height: 15.2344 },
+    );
+    await insertItems([
+      {
+        ...FURNITURE_ITEM_DEFAULTS,
+        id: "home-garden",
+        name: "Garden",
+        itemType: "FURNITURE",
+        furnitureData: {
+          ...DEFAULT_FURNITURE_DATA,
+          action: "farm",
+          width: 13.2,
+          groundAnchor: 88.1944,
+          geometry: bed,
+          views: {
+            "90": { image: "/garden-90.webp", width: 10, geometry: bed },
+            "180": { image: "/garden-180.webp", geometry: bed },
+          },
+        },
+      },
+      {
+        ...FURNITURE_ITEM_DEFAULTS,
+        id: "home-screen",
+        name: "Folding Screen",
+        itemType: "FURNITURE",
+        furnitureData: {
+          ...DEFAULT_FURNITURE_DATA,
+          width: 24,
+          groundAnchor: 86.4583,
+          geometry: screen,
+        },
+      },
+    ]);
+  };
+
+  /** Replace the owner's inventory with exactly these placed rows. */
+  const furnish = async (itemId: string, placements: HomePlacement[]) => {
+    await insertUserItems(
+      placements.map(({ id, x, y, rotation, room }) => ({
+        id,
+        userId,
+        itemId,
+        homeX: x,
+        homeY: y,
+        homeRotation: rotation,
+        homeRoom: room ?? "main",
+        storedAtHome: true,
+      })),
+    );
+  };
+
+  const emptyHome = async () => {
+    const database = await getTestDatabase();
+    await database.delete(userItem).where(eq(userItem.userId, userId));
+    await database
+      .update(userHome)
+      .set({ isPublic: true })
+      .where(eq(userHome.userId, userId));
+  };
+
+  it.each([
+    {
+      name: "a corrected garden bed",
+      itemId: "home-garden",
+      placement: {
+        id: "turned",
+        room: "yard",
+        x: 82.36855994987468,
+        y: 74.9999300020423,
+        rotation: 2,
+      },
+      width: 36.96,
+      own: { degrees: "90", width: 28 },
+      bare: "180",
+    },
+    {
+      name: "an uncorrected cabinet",
+      itemId: "cabinet",
+      placement: { id: "turned", x: 30, y: 40, rotation: 1 },
+      width: 28,
+      own: { degrees: "180", width: 18 },
+      bare: "90",
+    },
+  ] as const)(
+    "shows $name at its size and keeps a view without a width usable",
+    async ({ itemId, placement, width, own, bare }) => {
+      await insertPublishedPieces();
+      await emptyHome();
+
+      await furnish(itemId, [{ ...placement, rotation: 0 }]);
+      const api = await callerFor(homeRouter, userId);
+      expect(
+        (
+          await api.saveFurnitureLayout({
+            homeType: "NONE",
+            revision: 0,
+            placements: [placement],
+          })
+        ).success,
+      ).toBe(true);
+      const home = (await api.getUserHome())!;
+      const visit = await (await callerFor(homeRouter, "other-owner")).getVisitedHome({
+        userId,
+      });
+      expectLayout(home.layout, [placement]);
+      expectLayout(visit.home?.layout, [placement]);
+      for (const furniture of [home.furniture, visit.home!.furniture]) {
+        const piece = furniture[0]!;
+        expect(piece.width).toBeCloseTo(width, 6);
+        expect(piece.views?.[own.degrees]?.width).toBeCloseTo(own.width, 6);
+        expect(piece.views?.[bare]?.image).toEndWith(".webp");
+        expect(piece.views?.[bare]).not.toHaveProperty("width");
+      }
+    },
+  );
+
+  it("corrects a look with the piece it belongs to, whatever width the look has", async () => {
+    await insertPublishedPieces();
+    await emptyHome();
+    const database = await getTestDatabase();
+    await furnish("home-screen", [{ id: "screen", x: 50, y: 50, rotation: 0 }]);
+    await database.insert(itemVariant).values({
+      id: "wide-screen",
+      itemId: "home-screen",
+      name: "Wide Screen",
+      image: "/wide-screen.webp",
+      costType: "MONEY",
+      furnitureData: { width: 10, groundAnchor: 92, views: {} },
+    });
+    await database
+      .update(userItem)
+      .set({ activeVariantId: "wide-screen" })
+      .where(eq(userItem.id, "screen"));
+    const api = await callerFor(homeRouter, userId);
+    const shown = async () => (await api.getUserHome())?.furniture[0];
+    expect(await shown()).toMatchObject({ name: "Wide Screen", width: 13 });
+    // Staff publish another width for the piece itself, which ends its correction.
+    await database
+      .update(item)
+      .set({ furnitureData: { ...DEFAULT_FURNITURE_DATA, width: 25 } })
+      .where(eq(item.id, "home-screen"));
+    expect(await shown()).toMatchObject({ name: "Wide Screen", width: 10 });
+  });
+
+  it("keeps the exact position of a garden bed in the yard through read, save and read", async () => {
+    await insertPublishedPieces();
+    await emptyHome();
+    const saved: HomePlacement = {
+      id: "garden-a",
+      room: "yard",
+      x: 82.36855994987468,
+      y: 74.9999300020423,
+      rotation: 0,
+    };
+    await furnish("home-garden", [saved]);
+    const api = await callerFor(homeRouter, userId);
+    const visitor = await callerFor(homeRouter, "other-owner");
+    const read = (await api.getUserHome())!;
+    expect(read.layout).toEqual([saved]);
+    expect((await visitor.getVisitedHome({ userId })).home?.layout).toEqual([saved]);
+    expect(
+      (
+        await api.saveFurnitureLayout({
+          homeType: "NONE",
+          revision: read.furnitureRevision,
+          placements: read.layout,
+        })
+      ).success,
+    ).toBe(true);
+    expect((await api.getUserHome())?.layout).toEqual([saved]);
+    expect((await visitor.getVisitedHome({ userId })).home?.layout).toEqual([saved]);
+  });
+
+  // Each arrangement is valid at the published width and too tight at the corrected one.
+  const bed = (id: string, x: number, y: number): HomePlacement => ({
+    id,
+    room: "yard",
+    x,
+    y,
+    rotation: 0,
+  });
+  const crates = [8, 20, 32, 44, 56, 68].map(
+    (y, index): HomePlacement => ({ id: `crate-${index}`, x: 36, y, rotation: 0 }),
+  );
+
+  const outgrown: {
+    name: string;
+    grown: string;
+    publishedWidth: number;
+    rows: { itemId: string; placements: HomePlacement[] }[];
+    shown: HomePlacement[];
+    dropped: string;
+  }[] = [
+    {
+      name: "a third garden bed",
+      grown: "home-garden",
+      publishedWidth: 13.2,
+      rows: [
+        {
+          itemId: "home-garden",
+          placements: [
+            bed("garden-a", 80, 74.99997500204242),
+            bed("garden-b", 80, 65.2777506721813),
+            bed("garden-c", 88.34157647243107, 74.99997500204242),
+          ],
+        },
+      ],
+      shown: [
+        // Both move onto free ground of the clearing.
+        bed("garden-a", expect.closeTo(82.3686, 3), expect.closeTo(74.9999, 3)),
+        bed("garden-b", expect.closeTo(82.3686, 3), expect.closeTo(47.7777, 3)),
+      ],
+      dropped: "garden-c",
+    },
+    {
+      name: "a folding screen between crates",
+      grown: "home-screen",
+      publishedWidth: 24,
+      rows: [
+        { itemId: "crate", placements: crates },
+        {
+          itemId: "home-screen",
+          placements: [{ id: "screen", x: 81, y: 41, rotation: 0 }],
+        },
+      ],
+      shown: crates,
+      dropped: "screen",
+    },
+  ];
+
+  it.each(outgrown)(
+    "stores $name that no longer fits when the player saves what is shown",
+    async ({ grown, publishedWidth, rows, shown, dropped }) => {
+      await insertPublishedPieces();
+      await insertItems([
+        {
+          ...FURNITURE_ITEM_DEFAULTS,
+          id: "crate",
+          name: "Crate",
+          itemType: "FURNITURE",
+          furnitureData: { ...DEFAULT_FURNITURE_DATA, width: 40, groundAnchor: 92 },
+        },
+      ]);
+      await emptyHome();
+      for (const row of rows) await furnish(row.itemId, row.placements);
+      const saved = rows.flatMap((row) => row.placements);
+      const api = await callerFor(homeRouter, userId);
+      const home = (await api.getUserHome())!;
+      // The owner's read repairs nothing; the editor and visitors recover the layout.
+      expectLayout(home.layout, saved);
+      expect(
+        homeLayoutPlacementError(
+          saved,
+          home.furniture.map((piece) =>
+            piece.itemId === grown ? { ...piece, width: publishedWidth } : piece,
+          ),
+          "NONE",
+        ),
+      ).toBeNull();
+      const recovered = recoverHomeLayout(home.layout, home.furniture, home.homeType);
+      expectLayout(recovered, shown);
+      const visit = await (await callerFor(homeRouter, "other-owner")).getVisitedHome({
+        userId,
+      });
+      expectLayout(visit.home?.layout, shown);
+      const save = (placements: HomePlacement[]) =>
+        api.saveFurnitureLayout({
+          homeType: "NONE",
+          revision: home.furnitureRevision,
+          placements,
+        });
+      expect((await save(home.layout)).success).toBe(false);
+      expect((await save(recovered)).success).toBe(true);
+      expect(
+        (await snapshot()).inventory.find(({ id }) => id === dropped),
+      ).toMatchObject({
+        userId,
+        quantity: 1,
+        storedAtHome: true,
+        homeX: null,
+        homeY: null,
+      });
+      const after = (await api.getUserHome())!;
+      expectLayout(after.layout, shown);
+      expect(after.furniture.map(({ id }) => id)).toContain(dropped);
+    },
+  );
+
+  it("shows room names, trimmed, to the owner only", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userHome)
+      .set({ isPublic: true })
+      .where(eq(userHome.userId, userId));
+    const api = await callerFor(homeRouter, userId);
+    const longest = "Twenty letters long!";
+    expect(longest).toHaveLength(20);
+    expect(
+      (
+        await api.saveFurnitureLayout({
+          homeType: "NONE",
+          revision: 0,
+          placements: essentialLayout,
+          styles: [
+            { room: "main", paint: "sage", floor: "oak", name: "  Den  " },
+            { room: "yard", floor: "slate", name: longest },
+          ],
+        })
+      ).success,
+    ).toBe(true);
+    const owned = (await api.getUserHome())?.styles;
+    expect(owned).toStrictEqual([
+      { room: "main", paint: "sage", floor: "oak", name: "Den" },
+      { room: "yard", floor: "slate", name: longest },
+    ]);
+    const visit = await (await callerFor(homeRouter, "other-owner")).getVisitedHome({
+      userId,
+    });
+    expect(visit.home?.styles).toEqual([
+      { room: "main", paint: "sage", floor: "oak" },
+      { room: "yard", paint: undefined, floor: "slate" },
+    ]);
+    for (const style of visit.home!.styles) expect(style).not.toHaveProperty("name");
+    expect(visit.home!.styles[1]?.paint).toBeUndefined();
+  });
+
+  it("keeps a name on a room with otherwise original finishes", async () => {
+    const api = await callerFor(homeRouter, userId);
+    const styles = [{ room: "main" as const, floor: "original" as const, name: "Den" }];
+    expect(
+      (
+        await api.saveFurnitureLayout({
+          homeType: "NONE",
+          revision: 0,
+          placements: essentialLayout,
+          styles,
+        })
+      ).success,
+    ).toBe(true);
+    expect((await api.getUserHome())?.styles).toStrictEqual(styles);
+    // A save that says nothing about finishes keeps them.
+    expect(
+      (
+        await api.saveFurnitureLayout({
+          homeType: "NONE",
+          revision: 1,
+          placements: essentialLayout,
+        })
+      ).success,
+    ).toBe(true);
+    expect((await api.getUserHome())?.styles).toStrictEqual(styles);
+  });
+
+  it.each([
+    ["21 characters", "x".repeat(21)],
+    ["nothing", ""],
+    ["only spaces", "   "],
+    ["a bell character", "De\u0007n"],
+    ["a line break", "De\nn"],
+    ["a zero-width space", "De\u200Bn"],
+  ])("refuses a room name of %s without changing anything", async (_, name) => {
+    const database = await getTestDatabase();
+    const api = await callerFor(homeRouter, userId);
+    const save = (revision: number, roomName: string) =>
+      api.saveFurnitureLayout({
+        homeType: "NONE",
+        revision,
+        placements: essentialLayout,
+        styles: [{ room: "main", floor: "oak", name: roomName }],
+      });
+    expect((await save(0, "Den")).success).toBe(true);
+    const stored = async () => [
+      await snapshot(),
+      await database.select().from(userHome).where(eq(userHome.userId, userId)),
+    ];
+    const before = await stored();
+    await expect(save(1, name)).rejects.toThrow("name");
+    expect(await stored()).toEqual(before);
   });
 });

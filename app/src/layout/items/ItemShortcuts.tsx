@@ -10,6 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { openOverlays } from "@/utils/dom";
 
 /**
  * The Shortcuts and tips button: what the mouse does on the Items page and the keys that act
@@ -244,19 +245,14 @@ export const isTyping = () => {
   );
 };
 
-/** Whether a menu or dialog is open over the page, which can stand in a dialog itself. */
-export const isOverlayOpen = () => openOverlays().length > 0;
+/** Whether a menu or dialog is open over the page. */
+export const isOverlayOpen = () => openOverlays(itemsPage()).length > 0;
 
 /** The same for the item keys, which go on in the page's own sheet. */
 const isPageCovered = () =>
-  openOverlays().some((overlay) => !overlay.matches("[data-item-sheet]"));
+  openOverlays(itemsPage()).some((overlay) => !overlay.matches("[data-item-sheet]"));
 
-const openOverlays = () =>
-  [
-    ...document.querySelectorAll(
-      "[role=dialog][data-state=open],[role=alertdialog],[role=menu][data-state=open],[role=listbox][data-state=open]",
-    ),
-  ].filter((overlay) => !overlay.querySelector("[data-items-page]"));
+const itemsPage = () => document.querySelector("[data-items-page]");
 
 const MOUSE_TIPS: [string, string][] = [
   ["Shift + hover", "Quick summary: comparison with what you wear, sell value"],

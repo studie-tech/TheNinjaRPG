@@ -285,6 +285,7 @@ export type RendererSurface =
   | "combat"
   | "farm"
   | "globe"
+  | "home-preview"
   | "sector-preview"
   | "silent-blade"
   | "tower-defense"

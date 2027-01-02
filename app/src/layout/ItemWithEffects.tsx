@@ -315,9 +315,9 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
   // Furniture, cards and card packs never enter combat, so their combat stats and effects
   // are hidden.
   const isNonCombatItem = isFurniture || isCard || isCardPack;
-  // Without a title or header controls, Kessen goods skip the empty header strip.
-  const showHeader =
-    !hideTitle || !!showStatistic || !!showEdit || !(isCard || isCardPack);
+  // Without a title or header controls, Kessen goods and furniture skip the empty header
+  // strip.
+  const showHeader = !hideTitle || !!showStatistic || !!showEdit || !isNonCombatItem;
 
   // Get bloodline / sage-mode names for requirement labels
   const { data: bloodlinesData } = api.bloodline.getAllNames.useQuery();

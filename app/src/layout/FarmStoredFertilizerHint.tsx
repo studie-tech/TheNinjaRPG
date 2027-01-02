@@ -22,10 +22,7 @@ export function FarmStoredFertilizerHint({
   return (
     <p className={cn("text-muted-foreground text-xs", className)}>
       {list} {one ? "is" : "are"} in home storage.{" "}
-      <Link
-        href="/home?panel=storage"
-        className="font-medium text-foreground underline"
-      >
+      <Link href="/items?view=home" className="text-foreground font-medium underline">
         Move {one ? "it" : "them"} to your inventory
       </Link>{" "}
       to use {one ? "it" : "them"} here.

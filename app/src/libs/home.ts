@@ -124,6 +124,34 @@ export const getHomeFurnitureGeometry = (
   };
 };
 
+/**
+ * Where a placed piece shows on the whole property: its art in the property's coordinates and
+ * the ground under it in percent of the painting. Null when the home lacks its room.
+ */
+export const getHomePieceBounds = (
+  furniture: HomeFurniture,
+  placement: HomePlacement,
+  homeType: HomeType,
+) => {
+  const room = getHomeRoom(homeType, getHomePlacementRoom(placement));
+  if (!room) return null;
+  const { visibleBounds, footprint } = getHomeFurnitureGeometry(
+    furniture,
+    placement,
+    homeType,
+  );
+  const inProperty = (rect: FurnitureImageBounds, unit = 1) => ({
+    x: (room.x + (rect.x * room.width) / 100) / unit,
+    y: (room.y + (rect.y * room.height) / 100) / unit,
+    width: (rect.width * room.width) / 100 / unit,
+    height: (rect.height * room.height) / 100 / unit,
+  });
+  return {
+    art: inProperty(visibleBounds),
+    ground: inProperty(footprint, HOME_ART_PLANS[homeType].size / 100),
+  };
+};
+
 /** Reject only the proposed arrangement; expected placement failures have recoverable messages. */
 export const homeLayoutPlacementError = (
   placements: HomePlacement[],

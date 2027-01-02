@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { validateNumberInputs } from "@/components/ui/number-input";
 import { useHeaderActionsFocus } from "@/hooks/useHeaderActionsFocus";
-import { useIsSecondPress, useSecondPressGuard } from "@/hooks/useSecondPressGuard";
+import { useDialogPressGuard } from "@/hooks/useSecondPressGuard";
 import { cn } from "@/libs/shadui";
 
 /** How long an accepted action may take to report loading before the dialog closes. */
@@ -60,7 +60,10 @@ interface ModalProps {
    */
   closeWhenSettled?: boolean;
   proceedDisabled?: boolean;
-  /** Ignore the second half of a double tap, or a held Enter, on what opened the dialog. */
+  /**
+   * Ignore the second half of a double tap, inside or beside the dialog, or a held Enter, on
+   * what opened it.
+   */
   guardsSecondPress?: boolean;
   isOpen: boolean;
   setIsOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -102,8 +105,10 @@ export const Modal: React.FC<ModalProps> = (props) => {
     null,
   );
   const { isLoading, isOpen, setIsOpen } = props;
-  const secondPressGuard = useSecondPressGuard(isOpen, !!props.guardsSecondPress);
-  const isSecondPress = useIsSecondPress(isOpen);
+  const { contentProps, isSecondPress } = useDialogPressGuard(
+    isOpen,
+    !!props.guardsSecondPress,
+  );
 
   // Follow the accepted action: close once it has loaded and settled, or straight away
   // when the accept did not start loading.
@@ -205,7 +210,7 @@ export const Modal: React.FC<ModalProps> = (props) => {
         id={props.id ? `${props.id}-content` : undefined}
         data-modal=""
         closeDisabled={props.isLoading}
-        {...secondPressGuard}
+        {...contentProps}
         className={cn(
           props.className || "",
           modalViewportClassName,
@@ -225,7 +230,11 @@ export const Modal: React.FC<ModalProps> = (props) => {
           if (props.isLoading) event.preventDefault();
         }}
         onInteractOutside={(event) => {
-          if (props.isLoading || props.dismissOnInteractOutside === false) {
+          if (
+            props.isLoading ||
+            props.dismissOnInteractOutside === false ||
+            (props.guardsSecondPress && isSecondPress(event.detail.originalEvent))
+          ) {
             event.preventDefault();
           }
         }}

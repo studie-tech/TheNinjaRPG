@@ -1,5 +1,6 @@
 import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { getHomeMoveUserUpdate } from "@/deltas/home";
 import type { HomeType, UserRequestState, UserStatus } from "@/drizzle/constants";
 import {
   HOME_DOWNGRADE_REFUND_PERCENT,
@@ -20,6 +21,7 @@ import {
   homeLayoutPlacementError,
   recoverHomeLayout,
 } from "@/libs/home";
+import { homeFurnitureSizeFactor } from "@/libs/homeFurnitureSize";
 import { getHomeRooms, homeRoomStylesError } from "@/libs/homeProperty";
 import {
   applyActiveVariant,
@@ -81,8 +83,12 @@ import {
   homeUpgradeInputSchema,
 } from "@/validators/home";
 import { inventoryQuantityChangeSchema } from "@/validators/inventory";
-import { DEFAULT_FURNITURE_DATA } from "@/validators/itemFurniture";
+import {
+  DEFAULT_FURNITURE_DATA,
+  type FurnitureViews,
+} from "@/validators/itemFurniture";
 import { idSchema } from "@/validators/misc";
+import { userDeltaResponseSchema } from "@/validators/userCache";
 
 /** The router checks visibility or invitation membership for the requested owner. */
 const homeVisitInputSchema = z.strictObject({
@@ -146,7 +152,12 @@ export const homeRouter = createTRPCRouter({
           username: owner.username,
           homeType: owner.homeType,
           biome: getHomeBiome(owner),
-          styles: owner.home?.roomStyles ?? [],
+          // Room names are the owner's own; visitors see the finishes only.
+          styles: (owner.home?.roomStyles ?? []).map(({ room, paint, floor }) => ({
+            room,
+            paint,
+            floor,
+          })),
           layout,
           furniture: furniture.filter(({ id }) => placed.has(id)),
         },
@@ -419,8 +430,7 @@ export const homeRouter = createTRPCRouter({
           owned.item.itemType === "FURNITURE" &&
           !owned.item.hidden &&
           (owned.storedAtHome ||
-            (isAvailableOwnedFurniture(owned) &&
-              (owned.homeX !== null || placedIds.has(owned.id)))),
+            (isAvailableOwnedFurniture(owned) && placedIds.has(owned.id))),
       ).length;
       if (projectedStorage > HOME_FURNITURE_STORAGE_CAPACITY)
         return errorResponse(
@@ -472,11 +482,11 @@ export const homeRouter = createTRPCRouter({
   upgradeHome: protectedProcedure
     .meta({ mcp: { description: "Upgrade or downgrade home" } })
     .input(homeUpgradeInputSchema)
-    .output(baseServerResponse)
+    .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Query
       // Read the account snapshot before inventory so its CAS detects concurrent storage changes.
-      const { user } = await fetchUpdatedUser({
+      const { user, settings, requiresUserRefresh } = await fetchUpdatedUser({
         client: ctx.drizzle,
         userId: ctx.userId,
       });
@@ -496,6 +506,13 @@ export const homeRouter = createTRPCRouter({
         user.homeType,
         input.homeType,
       );
+      const userUpdate = getHomeMoveUserUpdate({
+        updatedUserRequiresUserRefresh: requiresUserRefresh,
+        user,
+        homeType: input.homeType,
+        ryo: downgradeRefund - upgradeCost,
+        settings,
+      });
       // Upgrading or downgrading
       if (isUpgrade) {
         if (user.money < upgradeCost) return errorResponse("Not enough Ryo");
@@ -511,7 +528,11 @@ export const homeRouter = createTRPCRouter({
             "Not enough Ryo or home inventory changed. Refresh and try again",
           );
         }
-        return { success: true, message: `Upgraded to ${targetHome.name}` };
+        return {
+          success: true,
+          message: `Upgraded to ${targetHome.name}`,
+          ...userUpdate,
+        };
       } else {
         const retainedRooms = new Set(getHomeRooms(input.homeType).map(({ id }) => id));
         const projectedFurnitureStorage = useritems.filter(
@@ -560,7 +581,11 @@ export const homeRouter = createTRPCRouter({
         if (result.rowsAffected === 0) {
           return errorResponse("Home inventory changed. Refresh and try again");
         }
-        return { success: true, message: `Downgraded to ${targetHome.name}` };
+        return {
+          success: true,
+          message: `Downgraded to ${targetHome.name}`,
+          ...userUpdate,
+        };
       }
     }),
 
@@ -841,7 +866,7 @@ const isAvailableOwnedFurniture = (owned: HomeFurnitureUser["items"][number]) =>
 
 /**
  * Publish placements, finishes and their revision together.
- * Saves store newly placed or removed pieces, preserving unplaced carried inventory.
+ * Placed pieces are stored; pieces left out keep their side, so a carried one stays carried.
  * Omitted styles retain the saved finishes.
  */
 const publishHomeFurnitureLayout = async (
@@ -893,18 +918,27 @@ const homeFurnitureDetails = (
 ): HomeFurniture => {
   const content = applyActiveVariant(owned);
   const data = content.furnitureData ?? DEFAULT_FURNITURE_DATA;
+  // The piece's own width decides, so every look of it gets the same correction.
+  const size = homeFurnitureSizeFactor(owned.itemId, owned.item.furnitureData?.width);
+  const views: FurnitureViews = { ...data.views };
+  for (const degrees of ["90", "180", "270"] as const) {
+    const view = views[degrees];
+    // A view without a width of its own takes the piece's.
+    if (view?.width !== undefined)
+      views[degrees] = { ...view, width: view.width * size };
+  }
   return {
     id: owned.id,
     itemId: owned.itemId,
     name: content.name,
     image: content.image,
-    width: data.width,
+    width: data.width * size,
     groundAnchor: data.groundAnchor,
     geometry: data.geometry,
     action: data.action,
     isFloor: data.isFloor,
     quantity: owned.quantity,
-    views: data.views ?? {},
+    views,
   };
 };
 

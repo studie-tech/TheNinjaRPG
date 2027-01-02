@@ -477,11 +477,13 @@ describe("syncFarmNotifications", () => {
     href: "/farm",
     name: "5 farm crops are ready to harvest",
     color: "green",
+    farmPlots: { state: "ripe", count: 5 },
   } as const;
   const waterNotice = {
     href: "/farm",
     name: "1 farm plant is ready to water",
     color: "blue",
+    farmPlots: { state: "thirsty", count: 1 },
   } as const;
 
   it("drops the farm notices once nothing is ready or waits for water", () => {
@@ -499,7 +501,12 @@ describe("syncFarmNotifications", () => {
         now,
       ),
     ).toEqual([
-      { href: "/farm", name: "1 farm crop is ready to harvest", color: "green" },
+      {
+        href: "/farm",
+        name: "1 farm crop is ready to harvest",
+        color: "green",
+        farmPlots: { state: "ripe", count: 1 },
+      },
       waterNotice,
       poll,
     ]);
@@ -518,7 +525,12 @@ describe("syncFarmNotifications", () => {
         now,
       ),
     ).toEqual([
-      { href: "/farm", name: "1 farm crop is ready to harvest", color: "green" },
+      {
+        href: "/farm",
+        name: "1 farm crop is ready to harvest",
+        color: "green",
+        farmPlots: { state: "ripe", count: 1 },
+      },
     ]);
   });
 

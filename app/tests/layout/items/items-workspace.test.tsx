@@ -124,7 +124,7 @@ beforeEach(() => {
     isSelling: false,
   });
   vi.spyOn(homeMove, "useHomeStorageMove").mockReturnValue({
-    moveItems: vi.fn(),
+    moveItems: vi.fn(() => true),
     isMoving: false,
   });
   setFinePointer(true);

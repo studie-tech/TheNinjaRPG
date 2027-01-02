@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import { COST_EXTRA_ITEM_SLOT, INVENTORY_BASE_SLOTS } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
@@ -47,6 +48,9 @@ beforeEach(() => {
       buyItemSlot: { useMutation: () => ({ mutate: buyItemSlot, isPending: false }) },
     },
   });
+  vi.spyOn(navigation, "useSearchParams").mockImplementation(
+    () => new URLSearchParams() as never,
+  );
   vi.spyOn(lastVisit, "useItemsLastVisit").mockReturnValue(null);
   vi.spyOn(contentBox, "default").mockImplementation(({ children }) => (
     <main>{children}</main>
@@ -164,8 +168,9 @@ it("says where a stack goes at home and back, and which storage is over its limi
   expect(to(ore, true)).toMatchObject({ label: "Materials storage", used: 0 });
   expect(to(ore, false)).toMatchObject({ label: "Materials bag", used: 2 });
   expect(shown.home?.count).toBe(16);
-  expect(shown.home?.note).toBe(
-    "Main storage is 1 over the limit. Until it is back under it, you cannot store more there.",
+  // The limit comes first, then where the furniture is.
+  expect(render(<p>{shown.home?.note}</p>).container.textContent).toBe(
+    "Main storage is 1 over the limit. Until it is back under it, you cannot store more there.Your furniture is on the Home page, under Decorate.",
   );
   expect(shown.backpackNote).toBe("");
 });

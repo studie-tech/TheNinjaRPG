@@ -14,6 +14,15 @@ import { STRUCTURE_GROUND_TERRAIN } from "@/libs/sector-map/terrains";
 import { bunnyImageUrl, transformImageUrl } from "@/utils/image";
 import type { HomeRoomStyle } from "@/validators/home";
 
+/** One home's painting on its biome's ground, at a width. */
+export const homeArtUrl = (homeType: HomeType, biome: CombatBiome, width: number) =>
+  bunnyImageUrl(
+    IMG_HOME_PROPERTIES[homeType][
+      STRUCTURE_GROUND_TERRAIN[biome] as keyof (typeof IMG_HOME_PROPERTIES)[HomeType]
+    ],
+    width,
+  );
+
 /** One complete painting supplies the property and depth masks, so walls and scenery always join. */
 export const HomePropertyBackdrop = ({
   homeType,
@@ -30,23 +39,21 @@ export const HomePropertyBackdrop = ({
 }) => {
   const id = useId();
   const plan = HOME_ART_PLANS[homeType];
-  const terrain = STRUCTURE_GROUND_TERRAIN[
-    biome
-  ] as keyof (typeof IMG_HOME_PROPERTIES)[HomeType];
-  const src = IMG_HOME_PROPERTIES[homeType][terrain];
+  const painted = styles.filter(({ paint }) => paint);
   // A single media-selected URL keeps the painting and every depth mask pixel-identical.
   // Zoomed views use the original dimensions rather than magnifying the mobile overview.
-  const mobileSrc = bunnyImageUrl(
-    src,
+  const mobileSrc = homeArtUrl(
+    homeType,
+    biome,
     Math.round(plan.size * cameraScale) > 100 ? 1448 : 960,
   );
-  const fullSrc = bunnyImageUrl(src, 1448);
+  const fullSrc = homeArtUrl(homeType, biome, 1448);
   const size = { width: `${plan.size}%`, height: `${plan.size}%` };
   return (
     <>
       <div
         data-home-art={homeType}
-        data-home-biome={terrain}
+        data-home-biome={STRUCTURE_GROUND_TERRAIN[biome]}
         className="pointer-events-none absolute"
         style={size}
       >
@@ -141,7 +148,7 @@ export const HomePropertyBackdrop = ({
             />
           </picture>
           {/* The foreground restores original artwork, so its wall finish must share this depth. */}
-          {styles.flatMap((style) =>
+          {painted.flatMap((style) =>
             (plan.paint[HOME_ROOM_IDS.indexOf(style.room)] ?? [])
               .filter((panel) => homeArtBoundsOverlap(panel, polygon))
               .map((panel, index) => (
@@ -156,7 +163,7 @@ export const HomePropertyBackdrop = ({
           )}
         </div>
       ))}
-      {styles.flatMap((style) =>
+      {painted.flatMap((style) =>
         (plan.paint[HOME_ROOM_IDS.indexOf(style.room)] ?? []).map((polygon, panel) => (
           <HomeWallPaint
             key={`${style.room}-${panel}`}
@@ -202,7 +209,7 @@ const HomeWallPaint = ({
   >
     <polygon
       points={polygon.map(([x, y]) => `${x},${y}`).join(" ")}
-      fill={HOME_WALL_PAINTS[roomStyle.paint]}
+      fill={roomStyle.paint && HOME_WALL_PAINTS[roomStyle.paint]}
       fillRule="evenodd"
     />
   </svg>

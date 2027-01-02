@@ -288,7 +288,10 @@ export const executeResultForMoveUserItems = (
     )}
   `);
 
-/** Execute the database statement for `publishHomeFurnitureLayout`. */
+/**
+ * Execute the database statement for `publishHomeFurnitureLayout`. Placed pieces are kept at
+ * home from then on; any other piece loses its spot and stays where it is, stored or carried.
+ */
 export const executeRowsForPublishHomeFurnitureLayout = (
   client: Pick<DrizzleClient, "execute">,
 
@@ -310,14 +313,14 @@ export const executeRowsForPublishHomeFurnitureLayout = (
     SET ${userData.homeFurnitureRevision} = ${userData.homeFurnitureRevision} + 1,
         ${userData.updatedAt} = ${getNextUserSnapshotAt(user.updatedAt)},
         ${userHome.roomStyles} = ${JSON.stringify(styles ?? user.home?.roomStyles ?? [])},
-        ${userItem.storedAtHome} = CASE WHEN (${userItem.homeX} IS NOT NULL ${
+        ${userItem.storedAtHome} = ${
           placements.length
-            ? sql`OR ${inArray(
+            ? sql`CASE WHEN ${inArray(
                 userItem.id,
                 placements.map(({ id }) => id),
-              )}`
-            : sql``
-        }) THEN ${true} ELSE ${userItem.storedAtHome} END,
+              )} THEN ${true} ELSE ${userItem.storedAtHome} END`
+            : userItem.storedAtHome
+        },
         ${userItem.homeRoom} = ${placementCase("room")},
         ${userItem.homeX} = ${placementCase("x")},
         ${userItem.homeY} = ${placementCase("y")},

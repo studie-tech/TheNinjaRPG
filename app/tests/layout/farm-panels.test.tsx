@@ -188,7 +188,7 @@ describe("FarmOverview", () => {
       view
         .getByRole("link", { name: "Move them to your inventory" })
         .getAttribute("href"),
-    ).toBe("/home?panel=storage");
+    ).toBe("/items?view=home");
     expect(view.queryByText(/Nothing to do right now/)).toBeNull();
     view.rerender(
       <FarmOverview

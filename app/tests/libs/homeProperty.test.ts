@@ -2094,6 +2094,22 @@ describe("painted home properties", () => {
     expect(homeRoomLayoutError(other, "NONE")).toContain("no longer");
   });
 
+  it("lets the painting lie lower for the headroom, without a jump as the window grows taller than it", () => {
+    const { size } = HOME_ART_PLANS.NONE;
+    const headroom = 20;
+    /** Where the painting ends up in a window that is `spare` taller than it. */
+    const bound = (y: number, spare: number, room = headroom) =>
+      boundHomeCamera({ x: 0, y, scale: 1 }, "NONE", size + spare, room).y;
+    expect([bound(99, 30), bound(17, 30), bound(-99, 30)]).toEqual([20, 17, 15]);
+    // With more to spare than the headroom, and without any, it lies in the middle.
+    for (const y of [99, -99]) {
+      expect(bound(y, 60)).toBe(30);
+      expect(bound(y, 30, 0)).toBe(15);
+    }
+    for (const y of [99, 5, -99])
+      expect(Math.abs(bound(y, 0.01) - bound(y, -0.01))).toBeLessThan(0.02);
+  });
+
   it("fits the complete painting and bounds pan/zoom to its edges", () => {
     for (const homeType of HomeTypes) {
       const size = HOME_ART_PLANS[homeType].size;

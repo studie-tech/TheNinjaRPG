@@ -518,7 +518,11 @@ describe("furniture catalog integration", () => {
       expect.anything(),
     );
     fireEvent.click(view.getByRole("button", { name: /Painted Cabinet/ }));
-    expect(view.getByText("Furniture is delivered to your home storage.")).toBeTruthy();
+    expect(
+      view.getByText(
+        "Furniture is delivered to your home. Press Decorate on the Home page to place it.",
+      ),
+    ).toBeTruthy();
     await act(async () =>
       fireEvent.click(view.getByRole("button", { name: "Buy for 100 ryo" })),
     );

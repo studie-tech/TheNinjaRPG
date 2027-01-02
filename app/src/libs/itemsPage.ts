@@ -791,6 +791,21 @@ export const overLimitNote = <T extends string>(
 };
 
 /**
+ * How full each part of home storage is. Furniture is left out: the home's decorating keeps it.
+ */
+export const homeStorageParts = (
+  userItems: { storedAtHome: boolean; item: { itemType: ItemType } }[],
+  homeStorage: number,
+) =>
+  (["normal", "materials", "cooking"] as const).map((value) => {
+    const count = userItems.filter(
+      (ui) => ui.storedAtHome && getHomeStorageBucket(ui.item) === value,
+    ).length;
+    const max = getHomeStorageBucketCapacity(value, homeStorage);
+    return { value, count, max, over: count > max };
+  });
+
+/**
  * Slots used and available across storage parts (bag buckets or home buckets), each with
  * its own limit: the total counts against the sum, and is over only while a part is.
  */

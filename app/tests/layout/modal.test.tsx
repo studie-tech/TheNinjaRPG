@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, createEvent, fireEvent, render } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import * as dialogComponents from "@/components/ui/dialog";
 import { NumberInput } from "@/components/ui/number-input";
 import Modal, {
@@ -13,7 +13,13 @@ import {
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
 import { stubDialog } from "../setup/dialog";
-import { stampedAt, stopClocks, waitOutSecondPress } from "../setup/secondPress";
+import {
+  passTime,
+  pressBesideDialog,
+  stampedAt,
+  stopClocks,
+  waitOutSecondPress,
+} from "../setup/secondPress";
 
 let restoreDialog: () => void;
 beforeEach(() => {
@@ -288,6 +294,105 @@ describe("Modal", () => {
       rerender(modal(true, false));
       fireEvent.click(getByRole("button", { name: "Sell" }));
       expect(onAccept).toHaveBeenCalledTimes(3);
+    } finally {
+      cleanup();
+      await flushRadixFocus();
+      vi.restoreAllMocks();
+      restoreBrowserGlobals();
+    }
+  });
+
+  it("stays open for a second press beside a guarded dialog, and for no longer", async () => {
+    restoreDialog();
+    installBrowserGlobals({ resizeObserver: true });
+    const setIsOpen = vi.fn();
+    const onRead = vi.fn();
+    const modal = (isOpen: boolean, content: ReactNode, guardsSecondPress = true) => (
+      <Modal
+        isOpen={isOpen}
+        setIsOpen={setIsOpen}
+        title="Kitchen"
+        guardsSecondPress={guardsSecondPress}
+      >
+        {content}
+      </Modal>
+    );
+    try {
+      stopClocks();
+      const { getByRole, rerender } = render(modal(false, "Loading"));
+      rerender(modal(true, "Loading"));
+      await pressBesideDialog();
+      expect(setIsOpen).not.toHaveBeenCalled();
+      // Escape is no press on what opened it.
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(setIsOpen.mock.calls).toEqual([[false]]);
+      waitOutSecondPress();
+      // Content that arrives late does not start the moment anew.
+      rerender(modal(true, <button onClick={onRead}>Recipe</button>));
+      fireEvent.click(getByRole("button", { name: "Recipe" }));
+      expect(onRead).toHaveBeenCalledTimes(1);
+      await pressBesideDialog();
+      expect(setIsOpen).toHaveBeenCalledTimes(2);
+      // Without the prop the first press beside a dialog closes it.
+      rerender(modal(false, "Loading", false));
+      rerender(modal(true, "Loading", false));
+      await pressBesideDialog();
+      expect(setIsOpen).toHaveBeenCalledTimes(3);
+    } finally {
+      cleanup();
+      await flushRadixFocus();
+      vi.restoreAllMocks();
+      restoreBrowserGlobals();
+    }
+  });
+
+  it("counts the moment from when a slow dialog stands in the page, each time it opens", async () => {
+    restoreDialog();
+    installBrowserGlobals({ resizeObserver: true });
+    const setIsOpen = vi.fn();
+    const onRead = vi.fn();
+    const onAccept = vi.fn();
+    /** Takes 700 ms to draw, between the state that opens the dialog and its content. */
+    const SlowRecipe = () => {
+      useState(() => passTime(700));
+      return <button onClick={onRead}>Recipe</button>;
+    };
+    const modal = (isOpen: boolean) => (
+      <Modal
+        isOpen={isOpen}
+        setIsOpen={setIsOpen}
+        title="Kitchen"
+        proceed_label="Cook"
+        onAccept={onAccept}
+        keepOpenOnAccept
+        guardsSecondPress
+      >
+        <SlowRecipe />
+        <input aria-label="Amount" />
+      </Modal>
+    );
+    try {
+      stopClocks();
+      const { getByRole, rerender } = render(modal(false));
+      const press = async () => {
+        fireEvent.click(getByRole("button", { name: "Recipe" }));
+        getByRole("textbox", { name: "Amount" }).focus();
+        fireEvent.keyDown(getByRole("textbox", { name: "Amount" }), { key: "Enter" });
+        await pressBesideDialog();
+        return [onRead, onAccept, setIsOpen].map((spy) => spy.mock.calls.length);
+      };
+      for (const round of [1, 2]) {
+        const pressedAt = performance.now();
+        rerender(modal(true));
+        expect(performance.now() - pressedAt).toBeCloseTo(700);
+        passTime(200);
+        expect(await press()).toEqual([round - 1, round - 1, round - 1]);
+        // Drawing it again is no new dialog.
+        rerender(modal(true));
+        passTime(400);
+        expect(await press()).toEqual([round, round, round]);
+        rerender(modal(false));
+      }
     } finally {
       cleanup();
       await flushRadixFocus();
