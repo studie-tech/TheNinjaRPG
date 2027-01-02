@@ -16,6 +16,38 @@ import {
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
 import { periodStart } from "@/utils/time";
+import { useUserInfo } from "@/utils/UserContext";
+
+/** Settle the profile before reconciling quest listings and entry costs, even after a lost response. */
+export const useQuestStartReconciliation = () => {
+  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const { prepareQuestStartUpdate, updateQuestStart } = useQuestStartCacheUpdate();
+  const prepareStart = () => ({
+    userRevision: prepareUserUpdate(),
+    quests: prepareQuestStartUpdate(),
+  });
+  const reconcileStart = async (
+    result: QuestStartResult | undefined,
+    snapshot: ReturnType<typeof prepareStart>,
+  ) => {
+    const revision = snapshot.userRevision;
+    const profileApplied = await updateUser(result, { revision });
+    // Waking up can confirm activity without projecting the new assignment.
+    if (!profileApplied && result?.success && result.userRecovery)
+      await updateUser(undefined, { revision });
+    await updateQuestStart(result, snapshot.quests, profileApplied);
+  };
+  // Keep the global transport error toast while recovering a start that may have committed.
+  const onSettled = (
+    _result: QuestStartResult | undefined,
+    error: unknown,
+    _input: unknown,
+    snapshot: ReturnType<typeof prepareStart> | undefined,
+  ) => {
+    if (error && snapshot) return reconcileStart(undefined, snapshot);
+  };
+  return { prepareStart, reconcileStart, onSettled };
+};
 
 /** Reconcile quest discovery and both inventory views after profile settlement. */
 export const useQuestStartCacheUpdate = () => {
@@ -33,10 +65,7 @@ export const useQuestStartCacheUpdate = () => {
    * Unconfirmed starts and listings that may predate an eligibility change refetch.
    */
   const updateQuestStart = async (
-    result:
-      | RouterOutputs["quests"]["startQuest"]
-      | RouterOutputs["quests"]["startRandom"]
-      | undefined,
+    result: QuestStartResult | undefined,
     snapshot: ReturnType<typeof prepareQuestStartUpdate>,
     profileApplied: boolean,
   ) => {
@@ -144,6 +173,8 @@ const captureDiscovery = (client: QueryClient) => {
     }
   return captured;
 };
+
+type QuestStartResult = RouterOutputs["quests"]["startQuest" | "startRandom"];
 
 type DiscoveryRow =
   | RouterOutputs["quests"]["missionHall"][number]

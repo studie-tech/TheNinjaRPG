@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
+import { useQuestStartReconciliation } from "@/hooks/useQuestStartCacheUpdate";
 import { hasQuestAttemptsLeft } from "@/libs/quest/availability";
 import { questTypeConcurrentBlockMessage } from "@/libs/quest/missionHall";
 import { showMutationToast } from "@/libs/toast";
@@ -10,8 +10,8 @@ import { useRequiredUserData } from "@/utils/UserContext";
 
 /** The arena and a resident introducing a tower share entry rules and reconciliation. */
 export function useBattlePyramid() {
-  const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
-  const { prepareQuestStartUpdate, updateQuestStart } = useQuestStartCacheUpdate();
+  const { data: userData } = useRequiredUserData();
+  const { prepareStart, reconcileStart, onSettled } = useQuestStartReconciliation();
   const [startError, setStartError] = useState<{
     questId: string;
     message: string;
@@ -35,12 +35,10 @@ export function useBattlePyramid() {
   const { mutate: startQuest, isPending } = api.quests.startQuest.useMutation({
     onMutate: () => {
       setStartError(null);
-      return {
-        userRevision: prepareUserUpdate(),
-        quests: prepareQuestStartUpdate(),
-      };
+      return prepareStart();
     },
-    onSuccess: async (data, variables, snapshot) => {
+    onSettled,
+    onSuccess: (data, variables, snapshot) => {
       // Failures show above the towers, so only successes get a toast.
       showMutationToast(data.success ? data : { ...data, message: "" }, {
         hideSuccess: true,
@@ -57,10 +55,7 @@ export function useBattlePyramid() {
               : data.message,
         });
       }
-      const profileApplied = await updateUser(data, {
-        revision: snapshot?.userRevision,
-      });
-      await updateQuestStart(data, snapshot.quests, profileApplied);
+      return reconcileStart(data, snapshot);
     },
   });
 

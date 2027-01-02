@@ -336,6 +336,22 @@ it("reconciles tower starts with the profile and inventory revisions captured be
   expect(updateQuestStart).toHaveBeenCalledWith(response, { inventory: 3 }, true);
 });
 
+it("recovers the profile and entry costs if the tower start response is lost", async () => {
+  render(<PyramidMode />);
+  const input = { questId: "t-open", userSector: 4, supportsAnnouncements: true };
+  const snapshot = await mutationOptions.onMutate?.(input, {} as never);
+  updateUser.mockResolvedValueOnce(false);
+  await mutationOptions.onSettled?.(
+    undefined,
+    new Error("Connection lost") as never,
+    input,
+    snapshot,
+    {} as never,
+  );
+  expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 7 });
+  expect(updateQuestStart).toHaveBeenCalledWith(undefined, { inventory: 3 }, false);
+});
+
 it("shows guaranteed units and treats a bundle as one alternative in a choice", () => {
   const reward = QuestReward.parse({
     reward_money: 100000,

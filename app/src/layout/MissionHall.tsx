@@ -33,7 +33,7 @@ import {
   WAR_MISSIONS_PER_DAY,
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
-import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
+import { useQuestStartReconciliation } from "@/hooks/useQuestStartCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import Image from "@/layout/Image";
@@ -67,7 +67,6 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { capitalizeFirstLetter } from "@/utils/string";
-import { useUserInfo } from "@/utils/UserContext";
 import { briefingAnchor } from "@/validators/encounter";
 import { getTravelHref } from "@/validators/travel";
 
@@ -77,8 +76,7 @@ interface MissionHallProps {
 
 /** Start mission and crime runs while reconciling entry costs, discovery lists and announcements. */
 export default function MissionHall({ userData }: MissionHallProps) {
-  const { prepareQuestStartUpdate, updateQuestStart } = useQuestStartCacheUpdate();
-  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const { prepareStart, reconcileStart } = useQuestStartReconciliation();
   const activeContext = `${userData.userId}:${userData.sector}`;
   const activeUserIdRef = useRef(userData.userId);
   activeUserIdRef.current = userData.userId;
@@ -162,8 +160,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
       userSector: userData.sector,
     };
     const started = await startFlight.run(request, async () => {
-      const userRevision = prepareUserUpdate();
-      const questSnapshot = prepareQuestStartUpdate();
+      const snapshot = prepareStart();
       try {
         const data = await startQuest({
           questId: request.questId,
@@ -180,11 +177,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
         // The server has committed a mutually-exclusive mission. Suppress every stale start action
         // before cache work; failed invalidation must not expose another start on old hall data.
         setCommittedStart({ context: request.context, questId: request.questId });
-        void Promise.allSettled([
-          updateUser(data, { revision: userRevision }).then((profileApplied) =>
-            updateQuestStart(data, questSnapshot, profileApplied),
-          ),
-        ]);
+        void Promise.allSettled([reconcileStart(data, snapshot)]);
         return true;
       } catch (error) {
         if (activeContextRef.current === request.context) {
@@ -192,6 +185,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
             error,
             "Could not start this quest. Check your connection and try again.",
           );
+          await reconcileStart(undefined, snapshot);
         }
         return false;
       }

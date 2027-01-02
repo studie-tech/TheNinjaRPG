@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LOCAL_GREETING_QUEST_TYPES, type QuestType } from "@/drizzle/constants";
 import { useTutorialStep } from "@/hooks/tutorial";
-import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
+import { useQuestStartReconciliation } from "@/hooks/useQuestStartCacheUpdate";
 import Accordion from "@/layout/Accordion";
 import ContentBox from "@/layout/ContentBox";
 import ItemWithEffects from "@/layout/ItemWithEffects";
@@ -61,7 +61,7 @@ interface QuestPickerProps {
 /** Start a selected quest and reconcile its profile, entry costs and discovery lists. */
 const QuestPicker: React.FC<QuestPickerProps> = (props) => {
   // Utils
-  const { prepareQuestStartUpdate, updateQuestStart } = useQuestStartCacheUpdate();
+  const { prepareStart, reconcileStart, onSettled } = useQuestStartReconciliation();
 
   // State
   const [startError, setStartError] = useState<{
@@ -71,7 +71,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
     concurrent: boolean;
   } | null>(null);
   const [localActiveElement, setLocalActiveElement] = useState<string>("");
-  const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
+  const { data: userData } = useRequiredUserData();
   const { openMeeting, openVisit, viewport, isMeetingOpen } = useVillageMeeting(
     props.title,
   );
@@ -121,12 +121,10 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
   const { mutate: startQuest, isPending } = api.quests.startQuest.useMutation({
     onMutate: () => {
       setStartError(null);
-      return {
-        userRevision: prepareUserUpdate(),
-        quests: prepareQuestStartUpdate(),
-      };
+      return prepareStart();
     },
-    onSuccess: async (data, variables, context) => {
+    onSettled,
+    onSuccess: async (data, variables, snapshot) => {
       // Failures are shown in the notice above the list, which stays put and can point
       // at the blocking run, so only successes get a toast. Announcements still go out.
       showMutationToast(data.success ? data : { ...data, message: "" }, {
@@ -144,10 +142,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
             data.message === questTypeConcurrentBlockMessage(quest, userData),
         });
       }
-      const profileApplied = await updateUser(data, {
-        revision: context?.userRevision,
-      });
-      await updateQuestStart(data, context.quests, profileApplied);
+      await reconcileStart(data, snapshot);
       if (
         data.success &&
         !variables.replayLesson &&
