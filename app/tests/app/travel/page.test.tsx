@@ -541,6 +541,26 @@ it("opens the sector to resume a route and allows the globe while walking", () =
   expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
 });
 
+it("reveals a resident walk once and returns to the sector for the conversation", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+    </TravelNavigationHarness>,
+  );
+  const store = getDefaultStore();
+  const globe = view.getByRole("button", { name: "Show global map" });
+  const visit = { post: "hall", selection: { questId: "quest", attempt: "ending" } };
+  const walk = { ...visit, walking: true } as const;
+  fireEvent.click(globe);
+  act(() => store.set(missionEncounterAtom, walk));
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+  fireEvent.click(globe);
+  expect(view.getByRole("button", { name: "Show sector map" })).toBe(globe);
+  expect(store.get(missionEncounterAtom)).toBe(walk);
+  act(() => store.set(missionEncounterAtom, visit));
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+});
+
 it("keeps the global view during an active journey", () => {
   actor.status = "TRAVEL";
   actor.travelFinishAt = new Date(Date.now() + 60_000);

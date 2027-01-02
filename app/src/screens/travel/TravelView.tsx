@@ -71,7 +71,10 @@ import { WarFieldActions } from "@/layout/WarFieldActions";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { nonCombatConsume } from "@/libs/item";
 import { getItemConsumeInput } from "@/libs/itemConsumption";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import {
+  missionEncounterAtom,
+  type ResidentVisit,
+} from "@/libs/quest/missionEncounter";
 import { hasRequiredRank } from "@/libs/rank";
 import {
   calcGlobalTravelTime,
@@ -218,12 +221,21 @@ export function TravelView({
   const encounter = useAtomValue(missionEncounterAtom);
   const destination = navigation?.destination;
   const setDestination = navigation?.setDestination;
+  const revealedWalk = useRef<ResidentVisit | null>(null);
   useEffect(() => {
-    // A resumed route opens the sector. Once walking, the player can consult the globe.
-    const needsSector = destination || (encounter && encounter !== "walking");
+    // A resident visit can start directly in walking mode. Reveal its trail once,
+    // then let the player consult the globe until the conversation starts.
+    if (encounter !== revealedWalk.current) revealedWalk.current = null;
+    const needsSector =
+      destination ||
+      (encounter && encounter !== "walking" && encounter !== revealedWalk.current);
     if (!needsSector || !isInteractive) return;
     if (isTraveling || !sectorLink) setDestination?.(null);
-    else if (isGlobal) setActiveTab(sectorLink);
+    else {
+      if (typeof encounter === "object" && encounter?.walking)
+        revealedWalk.current = encounter;
+      if (isGlobal) setActiveTab(sectorLink);
+    }
   }, [
     destination,
     encounter,
