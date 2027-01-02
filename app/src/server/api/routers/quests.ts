@@ -6,6 +6,8 @@ import {
   getCancelPetTaskUserUpdate,
   getClaimedRewardChoiceUserUpdate,
   getCollectPetTaskUserUpdate,
+  getPostSettlementChanges,
+  getPostUserUpdate,
   getQuestRewardCacheUpdate,
   getQuestRewardProjectionUpdate,
   getQuestStartUserUpdate,
@@ -2139,21 +2141,23 @@ export const questsRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const {
-        user: initial,
-        settings,
-        isPyramidIsolated,
-      } = await fetchUpdatedUser({
+      const snapshot = await fetchUpdatedUser({
         client: ctx.drizzle,
         userId: ctx.userId,
         hideInformation: false,
         rejectIsolatedPyramid: true,
       });
+      const { user: initial, settings, isPyramidIsolated } = snapshot;
       if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
+      const settlement = getPostSettlementChanges(snapshot);
+      const reject = (message: string) => ({
+        ...errorResponse(message),
+        ...settlement,
+      });
       if (!initial || initial.isBanned || isTutorialActive(initial))
-        return errorResponse("You cannot interact here right now.");
+        return reject("You cannot interact here right now.");
       const readiness = prepareActionReadiness(initial, settings);
-      if (readiness.error) return errorResponse(readiness.error);
+      if (readiness.error) return reject(readiness.error);
       const user = readiness.user;
       const quest = getUserQuests(user).find((q) => q.id === input.questId);
       const step =
@@ -2173,7 +2177,7 @@ export const questsRouter = createTRPCRouter({
         !isVillageStop(objective) ||
         !isLocationObjective(user, objective)
       )
-        return errorResponse("Return to the active quest location and try again.");
+        return reject("Return to the active quest location and try again.");
       // A patrol’s fallback coordinates alone cannot establish that the visitor is there.
       if (
         (objective.task === "start_battle" ||
@@ -2181,9 +2185,7 @@ export const questsRouter = createTRPCRouter({
             objective.sectorType === "from_list")) &&
         (!goal.locationChecked || goal.checkedPost !== step.anchor)
       )
-        return errorResponse(
-          "The field post is unavailable. Reopen the quest and try again.",
-        );
+        return reject("The field post is unavailable. Reopen the quest and try again.");
       const now = new Date();
       if (objective.task === "dialog") {
         if (
@@ -2192,19 +2194,18 @@ export const questsRouter = createTRPCRouter({
           isFarmLesson(quest) &&
           hasUnclaimedPredecessorReward(quest, tracker, objective.id)
         )
-          return errorResponse("Collect your supplies before continuing.");
+          return reject("Collect your supplies before continuing.");
         if (
           input.action !== "finish" ||
           !input.nextObjectiveId ||
           !goal.locationChecked ||
           goal.checkedPost !== step.anchor
         )
-          return errorResponse("Return to the speaker and choose a reply.");
-      } else if (input.nextObjectiveId)
-        return errorResponse("This objective has no replies.");
+          return reject("Return to the speaker and choose a reply.");
+      } else if (input.nextObjectiveId) return reject("This objective has no replies.");
       const seconds = postPickupSeconds(objective) || step.seconds;
       if (input.action === "start" && !seconds)
-        return errorResponse("This action is instant.");
+        return reject("This action is instant.");
       if (
         input.action === "cancel"
           ? !input.start || input.start !== goal.timestamp
@@ -2219,7 +2220,7 @@ export const questsRouter = createTRPCRouter({
                 seconds,
               ))
       )
-        return errorResponse("This action expired. Please start again.");
+        return reject("This action expired. Please start again.");
       goal.timestamp = input.action === "start" ? now.toISOString() : undefined;
       // The post owns this timer, including when a tile pickup was already underway.
       delete goal.collectDeadline;
@@ -2232,7 +2233,7 @@ export const questsRouter = createTRPCRouter({
         const attempt = user.userQuests.find(
           (q) => q.questId === input.questId && !q.endAt,
         );
-        if (!attempt) return errorResponse("The assignment has ended.");
+        if (!attempt) return reject("The assignment has ended.");
         const { consequences } = getNewTrackers({ ...user, userQuests: [attempt] }, [
           {
             task: objective.task,
@@ -2251,8 +2252,7 @@ export const questsRouter = createTRPCRouter({
               c.questId === input.questId &&
               c.objectiveId === input.objectiveId,
           );
-          if (!opponent)
-            return errorResponse("The encounter changed. Reopen the quest.");
+          if (!opponent) return reject("The encounter changed. Reopen the quest.");
           // Combat settles recovery on its own fresh participant snapshot.
           const result = await startSoloQuestBattle(
             ctx.drizzle,
@@ -2260,23 +2260,23 @@ export const questsRouter = createTRPCRouter({
             opponent,
             attempt,
           );
-          if (!result.success || !result.battleId) return errorResponse(result.message);
+          if (!result.success || !result.battleId) return reject(result.message);
           return {
             ...result,
+            ...settlement,
             success: true as const,
             battleId: result.battleId,
             start: undefined,
           };
         }
-        if (!goal.done)
-          return errorResponse("The objective changed. Reopen the quest.");
+        if (!goal.done) return reject("The objective changed. Reopen the quest.");
         if (objective.task === "dialog") {
           const villageBlock = await getVillageChoiceBlock(
             ctx.drizzle,
             attempt.quest.content,
             input.nextObjectiveId,
           );
-          if (villageBlock) return errorResponse(villageBlock);
+          if (villageBlock) return reject(villageBlock);
           // A branch belongs to the definition that offered the choice.
           where.push(questAttemptIsActive(ctx.drizzle, attempt, getContentRole(user)));
         }
@@ -2298,17 +2298,16 @@ export const questsRouter = createTRPCRouter({
             },
           );
           if (!claimed)
-            return errorResponse("Your position or quest changed. Please try again.");
+            return reject("Your position or quest changed. Please try again.");
           return actionReadinessResponse(
             {
               success: true as const,
               message: "OK",
               start: undefined,
-              questData: getPublicQuestUser(user).questData,
-              updatedAt: user.updatedAt,
-              itemsChanged: consequences.some(
-                (c) => c.type === "add_item" && c.ids.length > 0,
-              ),
+              ...getPostUserUpdate(snapshot, user, user.updatedAt),
+              itemsChanged:
+                settlement.itemsChanged ||
+                consequences.some((c) => c.type === "add_item" && c.ids.length > 0),
             },
             readiness,
             ctx.drizzle,
@@ -2324,14 +2323,14 @@ export const questsRouter = createTRPCRouter({
         set: { questData: filterQuestTrackersForDbPersist(user.questData ?? [], user) },
       });
       if (!claim.success)
-        return errorResponse("Your position or quest changed. Please try again.");
+        return reject("Your position or quest changed. Please try again.");
       return actionReadinessResponse(
         {
           success: true as const,
           message: "OK",
           start: goal.timestamp,
-          questData: getPublicQuestUser(user).questData,
-          updatedAt: claim.claimedAt,
+          ...getPostUserUpdate(snapshot, user, claim.claimedAt),
+          itemsChanged: settlement.itemsChanged,
         },
         readiness,
         ctx.drizzle,

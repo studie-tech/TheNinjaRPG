@@ -5,14 +5,65 @@ import { getUserProgressionUpdate } from "@/deltas/profile";
 import type { Quest, QuestHistory, UserItem } from "@/drizzle/schema";
 import { getQuestTargetSectorsToCheck, type QuestConsequence } from "@/libs/quest";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
+import { getPublicQuestUser } from "@/libs/quest/projection";
 import type { GetRewardResult, postProcessRewards } from "@/libs/quest/rewards";
 import { hasEnergyQueue } from "@/libs/queue";
+import type { fetchUpdatedUser } from "@/routers/profile";
 import { getNextUserSnapshotAt, periodStart } from "@/utils/time";
 import type { InventoryQuantityChange } from "@/validators/inventory";
 import type { QuestTrackerType } from "@/validators/objectives";
 import type { PetTask } from "@/validators/petTasks";
 import { hasPromotionRank, MASTERY_EXPERIENCE_FIELDS } from "@/validators/rewards";
 import type { UserCachePatch, UserDelta } from "@/validators/userCache";
+
+type PostSettlement = Pick<
+  Awaited<ReturnType<typeof fetchUpdatedUser>>,
+  | "requiresUserRefresh"
+  | "requiresProgressionRefresh"
+  | "publishedAchievementIds"
+  | "craftingItemsChanged"
+  | "failRewardItemsGranted"
+  | "trackerResults"
+>;
+
+/** Hydration can commit changes even if the post refuses the action or hands off to combat. */
+export const getPostSettlementChanges = (snapshot: PostSettlement) => {
+  const itemsChanged =
+    snapshot.craftingItemsChanged ||
+    snapshot.failRewardItemsGranted ||
+    snapshot.trackerResults?.consequences.some(
+      (entry) =>
+        (entry.type === "add_item" || entry.type === "remove_item") && entry.ids.length,
+    );
+  return {
+    ...(itemsChanged ? { itemsChanged: true } : {}),
+    ...(snapshot.requiresUserRefresh || snapshot.requiresProgressionRefresh
+      ? { requiresUserRefresh: true }
+      : {}),
+  };
+};
+
+/** Keep ordinary post updates small and include settled training only for a complete progression snapshot. */
+export const getPostUserUpdate = (
+  snapshot: PostSettlement,
+  user: Parameters<typeof getUserProgressionUpdate>[0],
+  updatedAt: Date,
+) => {
+  // Crafting services can change balances and equipment outside the progression projection.
+  if (
+    snapshot.requiresProgressionRefresh ||
+    user.requiresProgressionRefresh ||
+    snapshot.craftingItemsChanged ||
+    snapshot.failRewardItemsGranted
+  )
+    return { userPatch: undefined };
+  if (snapshot.requiresUserRefresh)
+    return getUserProgressionUpdate(
+      { ...user, updatedAt },
+      snapshot.publishedAchievementIds,
+    );
+  return { userPatch: { questData: getPublicQuestUser(user).questData, updatedAt } };
+};
 
 /** Project only confirmed quest deliveries; grants, nested starts and combat need recovery. */
 export const getQuestConsequenceInventoryUpdate = (

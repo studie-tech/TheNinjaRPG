@@ -10,7 +10,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
 import type { Quest } from "@/drizzle/schema";
@@ -637,6 +637,7 @@ function MissionDialogue({
     data: user,
     canReadAccount,
     prepareUserUpdate,
+    refreshUser,
     updateUser,
   } = useRequiredUserDataSelector((u) => ({
     level: u.level,
@@ -726,10 +727,20 @@ function MissionDialogue({
   const objectiveAt = (id: string) =>
     quest?.content.objectives.find((o) => o.id === id);
   // Every post finish can advance the quest in another tab or before a response is lost.
-  const reconcileInteraction = async (id: string, revision?: number) => {
+  const reconcileInteraction = async (
+    input: RouterInputs["quests"]["interactAtPost"],
+    revision?: number,
+    result?: RouterOutputs["quests"]["interactAtPost"],
+  ) => {
+    const finish = input.action === "finish";
+    const changed =
+      result && "requiresUserRefresh" in result && result.requiresUserRefresh;
+    const itemsChanged = result && "itemsChanged" in result && result.itemsChanged;
     await Promise.all([
-      updateUser(undefined, { revision }),
-      objectiveAt(id)?.task === "collect_item" && invalidateInventory(),
+      (finish || changed) && updateUser(undefined, { revision }),
+      (itemsChanged ||
+        (finish && objectiveAt(input.objectiveId)?.task === "collect_item")) &&
+        invalidateInventory(),
     ]);
   };
   const interaction = api.quests.interactAtPost.useMutation({
@@ -742,28 +753,31 @@ function MissionDialogue({
       if (!result.success) {
         setError(result.message);
         setTimer(undefined);
-        if (input.action === "finish")
-          await reconcileInteraction(input.objectiveId, revision);
+        await reconcileInteraction(input, revision, result);
         return;
       }
       showActionReadinessToast(result);
+      // Post pickups and passive grants may create stacks the client has never seen.
+      if (result.itemsChanged) void invalidateInventory();
       if ("battleId" in result) {
         loadBattle(result.battleId, result.battle);
         setStage(null);
-        await updateUser(result, { revision });
+        if (result.requiresUserRefresh) await refreshUser();
+        else await updateUser(result, { revision });
         pushToCombat(router, result.battleId);
         return;
       }
-      // Pickups may open a new stack whose row is unknown to the client.
-      if ("itemsChanged" in result && result.itemsChanged) void invalidateInventory();
       if (input.action === "finish") setPrevious(step);
-      const applied = await updateUser(
-        { questData: result.questData, updatedAt: result.updatedAt },
-        { revision, userRecovery: result.userRecovery },
-      );
+      // A confirmed read can resume timed work even when hydration withheld a patch.
+      const needsRefresh =
+        !result.userPatch || result.userRecovery?.requiresUserRefresh;
+      const applied = needsRefresh
+        ? await refreshUser()
+        : await updateUser(result, { revision });
       setTimer(applied && input.action === "start" ? result.start : undefined);
       if (!applied) {
-        if (result.userRecovery) await updateUser(undefined, { revision });
+        if (!needsRefresh && result.userRecovery)
+          await updateUser(undefined, { revision });
         setError("Your quest changed. Check your current objective.");
         return;
       }
@@ -785,8 +799,7 @@ function MissionDialogue({
       setError(
         "Could not confirm the action. Check the current objective before retrying.",
       );
-      if (input.action === "finish")
-        await reconcileInteraction(input.objectiveId, revision);
+      await reconcileInteraction(input, revision);
     },
     onSettled: () => choice.release(),
   });

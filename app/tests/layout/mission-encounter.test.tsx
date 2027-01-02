@@ -624,7 +624,8 @@ function renderCopiesEncounter(
   narrated = false,
   onClose?: () => void,
 ) {
-  const { interact, checkRewards, useMutation } = mockEncounter();
+  const { interact, checkRewards, useMutation, invalidateInventory } = mockEncounter();
+  const refreshUser = vi.fn(async () => true);
   const updateUser = vi.fn(async () => true);
   const line = { line: "Which copy?", questions: [] };
   const encounter = {
@@ -677,7 +678,7 @@ function renderCopiesEncounter(
     ...post,
     tutorialOn: false,
   });
-  mockUserContextValue({ data: user, updateUser });
+  mockUserContextValue({ data: user, updateUser, refreshUser });
   const map = sectorMap(6, 6);
   map.anchors.push({
     key: "desk",
@@ -719,6 +720,8 @@ function renderCopiesEncounter(
     checkRewards,
     useMutation,
     updateUser,
+    refreshUser,
+    invalidateInventory,
     quest,
     post,
     goals,
@@ -1470,8 +1473,7 @@ it("keeps the temporary map open until timed work finishes", async () => {
     const handlers = useMutation.mock.calls.at(-1)![0];
     const result = {
       success: true,
-      questData: [{ id: quest.id, goals }],
-      updatedAt: new Date(),
+      userPatch: { questData: [{ id: quest.id, goals }], updatedAt: new Date() },
     };
     await act(() => handlers.onSuccess({ ...result, start }, input, 1));
     expect(view.getByRole("progressbar")).toBeTruthy();
@@ -1496,6 +1498,32 @@ it("keeps the temporary map open until timed work finishes", async () => {
   } finally {
     restoreBrowserGlobals();
   }
+});
+
+it("keeps a confirmed post timer after refreshing a settled craft", async () => {
+  vi.useFakeTimers();
+  const {
+    useMutation,
+    interact,
+    refreshUser,
+    updateUser,
+    invalidateInventory,
+    quest,
+    arrival,
+    view,
+  } = renderCopiesEncounter("arrival", true);
+  const input = { questId: quest.id, objectiveId: arrival.id, action: "start" };
+  const handlers = useMutation.mock.calls.at(-1)![0];
+  const start = new Date().toISOString();
+  await act(() =>
+    handlers.onSuccess({ success: true, start, itemsChanged: true }, input, 1),
+  );
+  expect(refreshUser).toHaveBeenCalledTimes(1);
+  expect(updateUser).not.toHaveBeenCalled();
+  expect(invalidateInventory).toHaveBeenCalledTimes(1);
+  expect(view.getByRole("progressbar")).toBeTruthy();
+  act(() => vi.advanceTimersByTime(30000));
+  expect(interact).toHaveBeenLastCalledWith({ ...input, action: "finish", start });
 });
 
 it("clears the timer and open question as another tab advances at the same post", async () => {
@@ -1526,8 +1554,7 @@ it("clears the timer and open question as another tab advances at the same post"
       {
         success: true,
         start,
-        questData: [{ id: quest.id, goals }],
-        updatedAt: new Date(),
+        userPatch: { questData: [{ id: quest.id, goals }], updatedAt: new Date() },
       },
       input,
       1,
@@ -1560,7 +1587,10 @@ it("keeps the previous stop's follow-up after the local action finishes", async 
   arrival.done = true;
   await act(() =>
     handlers.onSuccess(
-      { success: true, questData: [{ id: quest.id, goals }], updatedAt: new Date() },
+      {
+        success: true,
+        userPatch: { questData: [{ id: quest.id, goals }], updatedAt: new Date() },
+      },
       { questId: quest.id, objectiveId: arrival.id, action: "finish" },
       1,
     ),
@@ -1628,9 +1658,9 @@ it("waits for one explicit reply at the post and keeps replies that lead to the 
       ],
     },
   ];
-  const patch = { questData, updatedAt: new Date() };
+  const patch = { success: true, userPatch: { questData, updatedAt: new Date() } };
   await act(async () => {
-    await handlers.onSuccess({ success: true, ...patch }, retry, 2);
+    await handlers.onSuccess(patch, retry, 2);
     handlers.onSettled();
   });
   expect(updateUser).toHaveBeenLastCalledWith(patch, { revision: 2 });
@@ -1925,6 +1955,15 @@ it.each(["default", "sector"] as const)(
     );
     expect(updateUser).toHaveBeenCalledTimes(3);
     expect(invalidateInventory).toHaveBeenCalledTimes(1);
+    await act(() =>
+      handlers.onSuccess(
+        { success: false, message: "Expired", itemsChanged: true },
+        { ...delivery, action: "cancel" },
+        revision,
+      ),
+    );
+    expect(updateUser).toHaveBeenCalledTimes(3);
+    expect(invalidateInventory).toHaveBeenCalledTimes(2);
   },
 );
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import {
+  getPostSettlementChanges,
+  getPostUserUpdate,
   getQuestRewardCacheUpdate,
   getQuestRewardDashboardUpdate,
   getQuestStartDiscoveryUpdate,
@@ -9,9 +11,62 @@ import {
   getRewardUserDelta,
 } from "@/deltas/quests";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { trackerUser } from "../setup/quest";
 
 const reward = (input: Record<string, unknown> = {}) =>
   PostProcessedRewardSchema.parse(input);
+
+describe("post interaction settlement", () => {
+  const snapshot = {
+    requiresUserRefresh: false,
+    requiresProgressionRefresh: false,
+    publishedAchievementIds: [],
+    craftingItemsChanged: false,
+    failRewardItemsGranted: false,
+    trackerResults: null,
+  };
+  const user = trackerUser([], [], {
+    updatedAt: new Date(0),
+    offence: 23,
+    energyQueueHead: 7,
+    queue: [],
+  }) as Parameters<typeof getPostUserUpdate>[1];
+  const claimedAt = new Date(5000);
+
+  it("only patches quest progress unless hydration also settled training", () => {
+    expect(getPostSettlementChanges(snapshot)).toEqual({});
+    expect(getPostUserUpdate(snapshot, user, claimedAt)).toEqual({
+      userPatch: { questData: [], updatedAt: claimedAt },
+    });
+    const trained = { ...snapshot, requiresUserRefresh: true };
+    expect(getPostUserUpdate(trained, user, claimedAt).userPatch).toMatchObject({
+      offence: 23,
+      energyQueueHead: 7,
+      queue: [],
+      questData: [],
+      updatedAt: claimedAt,
+    });
+    expect(getPostSettlementChanges(trained)).toEqual({ requiresUserRefresh: true });
+  });
+
+  it.each(["craftingItemsChanged", "failRewardItemsGranted"] as const)(
+    "reconciles inventory and withholds an incomplete patch after %s",
+    (flag) => {
+      const settled = { ...snapshot, requiresUserRefresh: true, [flag]: true };
+      expect(getPostSettlementChanges(settled)).toEqual({
+        requiresUserRefresh: true,
+        itemsChanged: true,
+      });
+      expect(getPostUserUpdate(settled, user, claimedAt).userPatch).toBeUndefined();
+    },
+  );
+
+  it("withholds the revision for unresolved progression without rereading inventory", () => {
+    const unresolved = { ...snapshot, requiresProgressionRefresh: true };
+    expect(getPostSettlementChanges(unresolved)).toEqual({ requiresUserRefresh: true });
+    expect(getPostUserUpdate(unresolved, user, claimedAt).userPatch).toBeUndefined();
+  });
+});
 
 describe("confirmed reward cache deltas", () => {
   it("returns the granted currencies and earned XP with a paid catch-up debit", () => {
