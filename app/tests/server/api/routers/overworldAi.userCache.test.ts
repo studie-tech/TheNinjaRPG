@@ -934,6 +934,42 @@ describeWithDatabase("overworld interaction profile updates", () => {
     expect(await db.select().from(userQuestAttempt)).toHaveLength(0);
   });
 
+  it.each(["slotted", "unslotted", "bound"] as const)(
+    "reports passive item settlement while reopening a %s dialog",
+    async (opening) => {
+      await dialogChain(opening === "bound" ? true : "giver");
+      const db = await getTestDatabase();
+      const userId = "npc-cache-actor";
+      const questId = "cache-dialog-chain";
+      await db.insert(questHistory).values({
+        id: "open-dialog",
+        userId,
+        questId,
+        questType: "overworld",
+      });
+      if (opening === "slotted")
+        await db
+          .update(userData)
+          .set({ activeNpcQuestId: questId })
+          .where(eq(userData.userId, userId));
+      const { caller, snapshot } = await prepared();
+      stubProfile("fetchUpdatedUser", async () => ({
+        ...snapshot,
+        requiresUserRefresh: true,
+        failRewardItemsGranted: opening === "slotted",
+        craftingItemsChanged: opening !== "slotted",
+      }));
+      const result = await caller.interactWithOverworldAi({
+        placementId: "cache-giver",
+        positionVersion: 0,
+      });
+      expect(result.dialog?.objectiveId).toBe("greet");
+      expect(result.grantedQuestId).toBeUndefined();
+      expect(result.itemsChanged).toBe(true);
+      expect(result.userPatch).toBeUndefined();
+    },
+  );
+
   it("reopens a giver's question without another roll and accepts the Logbook reply after relocation", async () => {
     await dialogChain("giver");
     const db = await getTestDatabase();
@@ -951,6 +987,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
     expect(first.dialog?.speaker?.visit).toBeUndefined();
     const reopened = await approach(0);
     expect(reopened.grantedQuestId).toBeUndefined();
+    expect(reopened.itemsChanged).toBeUndefined();
     expect(reopened.dialog?.objectiveId).toBe("greet");
     await db
       .update(overworldAiPlacement)

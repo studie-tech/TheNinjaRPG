@@ -2428,7 +2428,7 @@ const Sector = (props: SectorProps) => {
         ) {
           void Promise.allSettled([
             updateInventory(
-              profileApplied && data.inventoryChanges
+              profileApplied && !data.itemsChanged && data.inventoryChanges
                 ? (rows) => getInventoryQuantities(rows, data.inventoryChanges)
                 : undefined,
               snapshot.inventory,
@@ -2436,6 +2436,8 @@ const Sector = (props: SectorProps) => {
             utils.profile.getDashboard.invalidate(),
             utils.quests.getQuestHistory.invalidate(),
           ]);
+        } else if (data.itemsChanged) {
+          void updateInventory(undefined, snapshot.inventory);
         }
         if (!data.success || granted || (!data.battleId && !data.dialog)) {
           // Placements and public quest locations can change with the interaction. The

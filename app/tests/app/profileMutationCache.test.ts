@@ -620,6 +620,27 @@ describe("overworld NPC interaction end", () => {
     }
   });
 
+  it("refreshes inventory when a giver replay settles items without a new grant", async () => {
+    const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
+    try {
+      test.client.setQueryData(inventoryKey, tickets);
+      await test.options.onSuccess(
+        {
+          success: true,
+          dialog: { objectiveId: "greet", logbookQuestId: "quest" },
+          itemsChanged: true,
+        },
+        {},
+        test.options.onMutate(),
+      );
+      await test.updateInventory.mock.results[0]?.value;
+      expect(test.client.getQueryState(inventoryKey)?.isInvalidated).toBe(true);
+      expect(test.invalidate).not.toHaveBeenCalled();
+    } finally {
+      test.close();
+    }
+  });
+
   it("reconciles an unconfirmed NPC grant against the opening snapshots", async () => {
     const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
     try {

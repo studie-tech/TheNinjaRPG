@@ -7,7 +7,10 @@ import {
   getOverworldUnchangedPatch,
 } from "@/deltas/overworldAi";
 import { getUserProgressionUpdate } from "@/deltas/profile";
-import { getQuestRewardProjectionUpdate } from "@/deltas/quests";
+import {
+  getQuestRewardProjectionUpdate,
+  getQuestSettlementChanges,
+} from "@/deltas/quests";
 import { type OverworldHabitat, OverworldHabitats } from "@/drizzle/constants";
 import { overworldAiPlacement, type UserQuest } from "@/drizzle/schema";
 import { isCarriedUserItem } from "@/libs/item";
@@ -437,6 +440,7 @@ export const overworldAiRouter = createTRPCRouter({
       userDeltaResponseSchema.extend({
         battleId: z.string().optional(),
         grantedQuestId: z.string().optional(),
+        itemsChanged: z.boolean().optional(),
         inventoryChanges: z.array(inventoryQuantityChangeSchema).optional(),
         /** The interaction completed a quest whose reward the player now picks. */
         rewardChoicePending: z.boolean().optional(),
@@ -470,18 +474,7 @@ export const overworldAiRouter = createTRPCRouter({
       // relations + settings. The battle snapshot is re-fetched/regenerated inside
       // initiateBattle, reward paths use atomic SQL increments, and isolated quest
       // assignment settles pending pools in its guarded entry write.
-      const [
-        storedPlacement,
-        {
-          user: initialUser,
-          settings,
-          requiresUserRefresh,
-          requiresProgressionRefresh,
-          publishedAchievementIds,
-          progressionQuestCandidates,
-        },
-        useritems,
-      ] = await Promise.all([
+      const [storedPlacement, snapshot, useritems] = await Promise.all([
         fetchPlacement(ctx.drizzle, input.placementId),
         fetchUpdatedUser({
           client: ctx.drizzle,
@@ -491,27 +484,42 @@ export const overworldAiRouter = createTRPCRouter({
         fetchUserItems(ctx.drizzle, ctx.userId),
       ]);
 
+      const {
+        user: initialUser,
+        settings,
+        requiresUserRefresh,
+        requiresProgressionRefresh,
+        publishedAchievementIds,
+        progressionQuestCandidates,
+      } = snapshot;
+      // Hydration can settle items before a dialog, battle or rejection.
+      const settlement = getQuestSettlementChanges(snapshot);
+      const reject = (message: string) => ({
+        ...errorResponse(message),
+        ...settlement,
+      });
+
       // Validate placement: must exist, be active, bind a still-AI template, and the
       // client's position version must match the authoritative server placement.
       if (!storedPlacement?.isActive || !storedPlacement.aiTemplate?.isAi) {
-        return errorResponse("This NPC is no longer here");
+        return reject("This NPC is no longer here");
       }
       if (storedPlacement.interactionType === "AMBIENT") {
-        return errorResponse("It pays you no attention");
+        return reject("It pays you no attention");
       }
       if (storedPlacement.positionVersion !== input.positionVersion) {
-        return errorResponse("The NPC has moved - refresh the map");
+        return reject("The NPC has moved - refresh the map");
       }
-      if (!initialUser) return errorResponse("User does not exist");
+      if (!initialUser) return reject("User does not exist");
       const readiness = prepareActionReadiness(initialUser, settings);
-      if (readiness.error) return errorResponse(readiness.error);
+      if (readiness.error) return reject(readiness.error);
       const activeUser = readiness.user;
 
       // Validate actor state. The server derives where the NPC copy stands from its seed and the
       // clock; client coordinates are never trusted.
-      if (activeUser.isBanned) return errorResponse("You are banned");
+      if (activeUser.isBanned) return reject("You are banned");
       if (activeUser.travelFinishAt && activeUser.travelFinishAt > new Date()) {
-        return errorResponse("You are travelling");
+        return reject("You are travelling");
       }
       const held = input.visit && verifyRunToken(input.visit, speakerVisit);
       const now = Date.now();
@@ -522,7 +530,7 @@ export const overworldAiRouter = createTRPCRouter({
           now < held.at ||
           now - held.at >= NPC_VISIT_MS)
       )
-        return errorResponse(staleReply);
+        return reject(staleReply);
       const at = held ? held.at : now;
       const onStoredTile =
         input.copy === 0 &&
@@ -549,7 +557,7 @@ export const overworldAiRouter = createTRPCRouter({
                   })
                 : onStoredTile,
             );
-      if (!inReach) return errorResponse("You are not standing on the NPC's tile");
+      if (!inReach) return reject("You are not standing on the NPC's tile");
       // Encounters happen where the player stands, wherever the NPC has roamed.
       const placement = {
         ...storedPlacement,
@@ -601,7 +609,7 @@ export const overworldAiRouter = createTRPCRouter({
             ? !held || held.turn !== speakerTurn(visit, bound.questId, source.id)
             : !!held)
         )
-          return errorResponse(staleReply);
+          return reject(staleReply);
       }
 
       if (bound) {
@@ -618,6 +626,7 @@ export const overworldAiRouter = createTRPCRouter({
             });
             return {
               ...battle,
+              ...settlement,
               ...getOverworldBattleResponseUpdate({
                 requiresUserRefresh,
                 requiresProgressionRefresh,
@@ -629,7 +638,7 @@ export const overworldAiRouter = createTRPCRouter({
             bound.objective.task === "dialog" &&
             activeUser.questParty.leaderId !== ctx.userId
           )
-            return errorResponse("The quest team leader chooses dialog branches");
+            return reject("The quest team leader chooses dialog branches");
         }
         // Defeat target: start a battle vs the placement's AI. The win is recorded by
         // the normal post-battle tracker path (updateUser -> getNewTrackers): the
@@ -665,6 +674,7 @@ export const overworldAiRouter = createTRPCRouter({
           return battle.success
             ? {
                 success: true,
+                ...settlement,
                 message: battle.message,
                 actionNotice: battle.actionNotice,
                 battleId: battle.battleId,
@@ -674,13 +684,13 @@ export const overworldAiRouter = createTRPCRouter({
                   battle,
                 }),
               }
-            : errorResponse(battle.message);
+            : reject(battle.message);
         }
 
         // Two-step dialog: the first call returns the available branches; the user
         // picks one and re-submits with dialogContentId to advance + pay.
         if (bound.objective.task === "dialog" && !input.dialogContentId) {
-          return recoverIdleInteraction(ctx.drizzle, readiness, {
+          const result = await recoverIdleInteraction(ctx.drizzle, readiness, {
             success: true,
             // Empty message suppresses showMutationToast on the client (see item.ts /
             // combat.ts convention); the dialog modal opens off `data.dialog`, not the message.
@@ -688,6 +698,7 @@ export const overworldAiRouter = createTRPCRouter({
             userPatch: noUserChange,
             dialog: toNpcDialog(bound, visit),
           });
+          return { ...result, ...settlement };
         }
         const villageBlock = await getVillageChoiceBlock(
           ctx.drizzle,
@@ -695,7 +706,7 @@ export const overworldAiRouter = createTRPCRouter({
             ?.content,
           input.dialogContentId,
         );
-        if (villageBlock) return errorResponse(villageBlock);
+        if (villageBlock) return reject(villageBlock);
 
         // getReward advances trackers (it internally calls getNewTrackers with the
         // dialog contentId + useritems on the user), marks the completed objective as
@@ -752,16 +763,16 @@ export const overworldAiRouter = createTRPCRouter({
         // was granted then, so surface it as success rather than a spurious "state changed" toast.
         // Only not_found / state_changed are genuinely retryable errors.
         if (claim.outcome === "already_completed") {
-          return { success: true, message: "Interaction complete" };
+          return { success: true, message: "Interaction complete", ...settlement };
         }
         if (claim.outcome === "choice_pending") {
           return {
-            ...errorResponse(REWARD_CHOICE_PENDING_MESSAGE),
+            ...reject(REWARD_CHOICE_PENDING_MESSAGE),
             rewardChoicePending: true,
           };
         }
         if (claim.outcome !== "claimed") {
-          return errorResponse("Quest state changed, please try again");
+          return reject("Quest state changed, please try again");
         }
         const messages = claim.rewardChoicePending
           ? [...claim.postNotifications, REWARD_CHOICE_READY_MESSAGE]
@@ -789,6 +800,7 @@ export const overworldAiRouter = createTRPCRouter({
         return actionReadinessResponse(
           {
             success: true,
+            ...settlement,
             message: messages.join(" ") || (nextDialog ? "" : "Interaction complete"),
             rewardChoicePending: claim.rewardChoicePending,
             dialog: nextDialog,
@@ -839,6 +851,7 @@ export const overworldAiRouter = createTRPCRouter({
         return battle.success
           ? {
               success: true,
+              ...settlement,
               message: battle.message,
               actionNotice: battle.actionNotice,
               battleId: battle.battleId,
@@ -848,7 +861,7 @@ export const overworldAiRouter = createTRPCRouter({
                 battle,
               }),
             }
-          : errorResponse(battle.message);
+          : reject(battle.message);
       }
 
       // A reachable delivery with missing items is still the intended interaction. Detect it
@@ -863,11 +876,11 @@ export const overworldAiRouter = createTRPCRouter({
       if (missingDelivery?.objective.task === "deliver_item") {
         const source = missingDelivery.objective.source;
         const itemName = "item_name" in source ? source.item_name : "the required item";
-        return errorResponse(`You don't have ${itemName} to deliver.`);
+        return reject(`You don't have ${itemName} to deliver.`);
       }
 
       // 3) Quest-giver sub-path: only reached when no bound objective is actionable.
-      return rollOverworldQuestGiver({
+      const result = await rollOverworldQuestGiver({
         ctx,
         visit,
         placement,
@@ -876,6 +889,7 @@ export const overworldAiRouter = createTRPCRouter({
         requiresProgressionRefresh,
         publishedAchievementIds,
       });
+      return { ...result, ...settlement };
     }),
 });
 
