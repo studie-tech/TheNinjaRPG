@@ -424,7 +424,7 @@ function TowerConversation({
 }) {
   const { userData, towers, activeQuest, startQuest, startError, isPending, listing } =
     useBattlePyramid();
-  const setStage = useSetAtom(missionEncounterAtom);
+  const store = useStore();
   const { questId } = contact;
   const tower = towers?.find((row) => row.id === questId);
   const active = activeQuest?.questId === questId ? activeQuest : undefined;
@@ -459,11 +459,14 @@ function TowerConversation({
       story.selection.questId === visit.selection?.questId &&
       story.selection.attempt === visit.selection?.attempt,
   );
-  const leave = () => setStage((stage) => (stage === visit ? null : stage));
+  const leave = () => {
+    if (store.get(missionEncounterAtom) !== visit) return false;
+    store.set(missionEncounterAtom, null);
+    return true;
+  };
   // A visitor can read their quest in the field even when this village's arena is closed to them.
   const resume = () => {
-    leave();
-    props.openQuest?.(questId);
+    if (leave()) props.openQuest?.(questId);
   };
   const freeEntry =
     tower &&
@@ -488,7 +491,6 @@ function TowerConversation({
         <button
           type="button"
           className="mission-choice"
-          disabled={isPending}
           onClick={() => {
             if (props.moving()) return;
             if (active) return resume();
@@ -502,8 +504,7 @@ function TowerConversation({
             );
           }}
         >
-          <ChevronRight size={16} />{" "}
-          {isPending ? "Please wait…" : active ? "Resume climb" : "Climb tower"}
+          <ChevronRight size={16} /> {active ? "Resume climb" : "Climb tower"}
         </button>
       ) : (
         tower &&
@@ -525,6 +526,7 @@ function TowerConversation({
     <MissionDialogue
       {...props}
       towerAction={action}
+      towerPending={isPending}
       greeting={{
         ...greeting,
         stories: [...greeting.stories, ...stories],
@@ -617,8 +619,10 @@ function MissionDialogue({
   greeting,
   field: linkedField,
   towerAction,
+  towerPending = false,
 }: Props & {
   towerAction?: ReactNode;
+  towerPending?: boolean;
   greeting?: ReturnType<typeof useResidentStories>;
 }) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
@@ -854,7 +858,11 @@ function MissionDialogue({
         : undefined;
   const speakerKey = npc ? travelActorKey(npc) : role && storyActorKey(role);
   const busy =
-    draw.isPending || interaction.isPending || choice.isPending || isCheckingRewards;
+    towerPending ||
+    draw.isPending ||
+    interaction.isPending ||
+    choice.isPending ||
+    isCheckingRewards;
   const canDismiss = !busy && !timer;
   const dismissGuard = useContext(ScreenDismissContext);
   // A temporary map hosts the dialog outside this panel. Dismissing it stops the finish timer.

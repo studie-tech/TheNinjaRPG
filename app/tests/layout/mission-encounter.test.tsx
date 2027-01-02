@@ -40,6 +40,10 @@ import { getReward } from "@/libs/quest/rewards";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { missionRouteTargetId } from "@/libs/tutorial";
+import {
+  ScreenDismissContext,
+  type ScreenDismissGuard,
+} from "@/screens/ScreenNavigationContext";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { letterQuest, trackerQuest, trackerUser } from "../setup/quest";
@@ -736,6 +740,7 @@ it.each(["default", "sector"] as const)(
     vi.useFakeTimers();
     const { interact, checkRewards, push } = mockEncounter();
     const openQuest = vi.fn();
+    const dismiss: { current: ScreenDismissGuard | null } = { current: null };
     const walk = vi.fn();
     const user = trackerUser([], [], {
       sector: 1,
@@ -762,6 +767,7 @@ it.each(["default", "sector"] as const)(
       towers: [tower],
       listing: {},
       startQuest,
+      isPending: false,
       activeQuest: undefined,
     };
     const listing = vi
@@ -800,16 +806,18 @@ it.each(["default", "sector"] as const)(
           sector={1}
           moving={() => false}
         />
-        <MissionEncounter
-          openQuest={openQuest}
-          active
-          sector={1}
-          map={map}
-          covered={() => false}
-          moving={() => false}
-          updateFrame={(changes) => Object.assign(frame, changes)}
-          walk={walk}
-        />
+        <ScreenDismissContext value={dismiss}>
+          <MissionEncounter
+            openQuest={openQuest}
+            active
+            sector={1}
+            map={map}
+            covered={() => false}
+            moving={() => false}
+            updateFrame={(changes) => Object.assign(frame, changes)}
+            walk={walk}
+          />
+        </ScreenDismissContext>
       </LayoutContextProvider>
     );
     const ready = () => {
@@ -861,6 +869,15 @@ it.each(["default", "sector"] as const)(
       { questId: tower.id, userSector: 1, supportsAnnouncements: true },
       expect.anything(),
     );
+    info.isPending = true;
+    view.rerender(setup());
+    expect(view.getByText("Back to greeting").hasAttribute("disabled")).toBe(true);
+    expect(view.queryByText("Farewell")).toBeNull();
+    expect(view.getByText("Please wait…").hasAttribute("disabled")).toBe(true);
+    const close = vi.fn();
+    dismiss.current!(close);
+    expect(close).not.toHaveBeenCalled();
+    info.isPending = false;
     act(() => startQuest.mock.calls[0]?.[1].onSuccess({ success: true }));
     expect(push).not.toHaveBeenCalled();
     expect(openQuest).toHaveBeenCalledWith(tower.id);
@@ -878,6 +895,9 @@ it.each(["default", "sector"] as const)(
     fireEvent.click(view.getByText(ending.label));
     expect(view.getByText(ending.line)).toBeTruthy();
     expect(view.queryByText("Climb tower")).toBeNull();
+    // A reply from a different visit must not open another dialog over this one.
+    act(() => startQuest.mock.calls[0]?.[1].onSuccess({ success: true }));
+    expect(openQuest).toHaveBeenCalledTimes(2);
     fireEvent.click(view.getByText(ending.prompt));
     expect(view.getByText(ending.answer)).toBeTruthy();
     fireEvent.click(view.getByText("Back"));

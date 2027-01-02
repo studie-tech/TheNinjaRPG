@@ -1633,6 +1633,14 @@ function EventMeeting({
   const { data, error } = api.overworldAi.getAllPlacementNames.useQuery();
   const options = data?.filter((p) => p.meeting) ?? [];
   const meeting = scene?.meeting;
+  const current = options.find((p) => p.id === meeting?.placementId)?.meeting;
+  // A field visit requires the saved tile as well as the placement ID.
+  const stale =
+    meeting &&
+    (!current ||
+      current.sector !== meeting.sector ||
+      current.longitude !== meeting.longitude ||
+      current.latitude !== meeting.latitude);
   return (
     <ContentBox title="Map conversation" initialBreak>
       <div className="p-3">
@@ -1645,9 +1653,11 @@ function EventMeeting({
           <select
             className={field}
             disabled={disabled || !data}
-            value={meeting?.placementId ?? ""}
+            value={stale ? "saved" : meeting ? `placement:${meeting.placementId}` : ""}
             onChange={(e) => {
-              const place = options.find((p) => p.id === e.target.value)?.meeting;
+              const place = options.find(
+                (p) => `placement:${p.id}` === e.target.value,
+              )?.meeting;
               change(
                 place
                   ? {
@@ -1659,8 +1669,14 @@ function EventMeeting({
             }}
           >
             <option value="">None</option>
+            {stale && (
+              <option value="saved" disabled>
+                {meeting.placementId} (
+                {!data ? "saved" : current ? "moved" : "unavailable"})
+              </option>
+            )}
             {options.map((p) => (
-              <option key={p.id} value={p.id}>
+              <option key={p.id} value={`placement:${p.id}`}>
                 {p.label}
               </option>
             ))}

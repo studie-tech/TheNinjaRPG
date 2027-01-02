@@ -686,6 +686,44 @@ it.each(["hunting", "gathering"] as const)(
   },
 );
 
+it("keeps a stale event placement selectable for removal or relocation", () => {
+  const saved = { placementId: "guide", sector: 2, longitude: 0, latitude: 3 };
+  const meeting = { ...saved, label: "Read news", prop: "campfire" as const };
+  const guide = {
+    id: saved.placementId,
+    label: "Guide",
+    meeting: { ...saved, longitude: 4 },
+  };
+  const data = [guide];
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({}) } },
+    overworldAi: { getAllPlacementNames: { useQuery: () => ({ data }) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const quest = trackerQuest("event", [{ id: "open", task: "dialog" }], "event", {
+    content: { postDialogue: { topics: [], meeting } },
+  }) as unknown as ZodQuestFormType;
+  const change = vi.fn();
+  const entry = () => (
+    <PostDialogueEditor quest={quest} disabled={false} change={change} />
+  );
+  const view = render(entry());
+  const select = view.getByLabelText("Stationary character") as HTMLSelectElement;
+  expect(select.selectedOptions[0]?.textContent).toContain("moved");
+  fireEvent.change(select, {
+    target: { value: (view.getByText("Guide") as HTMLOptionElement).value },
+  });
+  expect(change).toHaveBeenCalledWith({
+    topics: [],
+    meeting: { ...meeting, ...guide.meeting },
+  });
+  data.pop();
+  view.rerender(entry());
+  expect(select.selectedOptions[0]?.textContent).toContain("unavailable");
+  fireEvent.change(select, { target: { value: "" } });
+  expect(change).toHaveBeenLastCalledWith(undefined);
+});
+
 it("offers an event's private speaker as an alternative to an existing character", () => {
   Object.assign(vi.spyOn(client, "api" as never), {
     worldMap: { encounterPosts: { useQuery: () => ({}) } },
