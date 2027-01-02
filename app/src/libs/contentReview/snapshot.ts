@@ -432,6 +432,7 @@ const TEXT_FIELDS: Record<ContentProposalEntityType, string[]> = {
   SPLASH: ["name", "description", "topicKey", "enabled"],
   GAME_ASSET: ["name"],
   AI: ["username", "npcTitle", "level"],
+  TRIAL: ["name", "description"],
 };
 
 /** What the audit reads for each focus: only what that focus judges, so the catalog fits. */

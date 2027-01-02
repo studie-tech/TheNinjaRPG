@@ -206,6 +206,7 @@ const maskBattleExtraState = (
           expiresAt: state.dungeon.expiresAt,
         }
       : undefined,
+    trial: state?.trial,
     jutsus,
     bloodrightChanges: Object.fromEntries(
       actionUsers.flatMap((user) => {

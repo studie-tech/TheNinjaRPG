@@ -17,6 +17,7 @@ export const ENTITY_LABELS: Record<ContentProposalEntityType, string> = {
   SPLASH: "Welcome board",
   GAME_ASSET: "Asset",
   AI: "AI",
+  TRIAL: "Trial",
 };
 
 /** Display name of each suggestion source, on the review desk and its statistics. */

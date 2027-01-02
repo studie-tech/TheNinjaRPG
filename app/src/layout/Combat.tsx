@@ -871,6 +871,13 @@ const Combat: React.FC<CombatProps> = (props) => {
             utils.clan.invalidate(),
           ]
         : []),
+      ...(props.battleState.battle?.battleType === "TRIAL"
+        ? [
+            utils.trial.getActive.invalidate(),
+            utils.trial.getHistory.invalidate(),
+            utils.trial.get.invalidate(),
+          ]
+        : []),
       // RAID also covers Cypher bosses. The hunt ID stays private, so refresh
       // cached notices and lobbies on their next visit.
       ...(props.battleState.battle?.battleType === "RAID"

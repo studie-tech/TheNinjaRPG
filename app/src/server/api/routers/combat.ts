@@ -46,6 +46,7 @@ import {
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   MAX_PLAYER_LEVEL,
   ManualStartBattleTypes,
+  NO_AUTO_COMBAT_BATTLE_TYPES,
   NonActionItemTypes,
   PoolTypes,
   PvpBattleTypes,
@@ -259,6 +260,11 @@ import {
 import { regenerationBuffs, titleCombatTag } from "@/libs/titles";
 import { isActiveEventEntrant } from "@/libs/tournament/events";
 import { getBiomeFromTileType } from "@/libs/travel";
+import {
+  scaleTrialAiStats,
+  scaleTrialAiTags,
+  type TrialBattleSnapshot,
+} from "@/libs/trial";
 import { isTutorialGuidedBattle } from "@/libs/tutorial";
 import { listAiTransformations } from "@/queries/ai";
 import {
@@ -2112,6 +2118,12 @@ export const combatRouter = createTRPCRouter({
         ) {
           return errorResponse("This battle is always fought by your AI profile");
         }
+        if (
+          input.enabled &&
+          NO_AUTO_COMBAT_BATTLE_TYPES.includes(userBattle.battleType)
+        ) {
+          return errorResponse("Auto combat is not allowed in Trials");
+        }
         if (user.leftBattle || user.fledBattle || user.curHealth <= 0) {
           return errorResponse("You are no longer fighting in this battle");
         }
@@ -2556,6 +2568,8 @@ export const initiateBattle = async (
     coop?: CoopEncounter;
     /** Current rules, guarded session/allowance versions and rewards preloaded for settlement. */
     hunting?: HuntingBattleState;
+    /** Pinned Trial boss/level metadata for stat & tag scaling and atomic settlement. */
+    trial?: TrialBattleSnapshot;
     userStatDistribution?: AssignableUserStats;
     targetStatDistribution?: AssignableUserStats;
     scaleTarget?: boolean;
@@ -3681,6 +3695,19 @@ export const initiateBattle = async (
       isRankedBattle || battleType === "QUICK_PVP" ? "ELITE JONIN" : user.rank,
     );
 
+    // Apply cumulative Trial level scaling to all opposing AI forms (including transformations).
+    if (info.trial && i >= leftSideUserCount && user.isAi) {
+      Object.assign(
+        user,
+        scaleTrialAiStats(user, info.trial.level, info.trial.statScalingPercent),
+      );
+      user.effects = scaleTrialAiTags(
+        user.effects,
+        info.trial.level,
+        info.trial.tagScalingPercent,
+      );
+    }
+
     // Add achievements to users for tracking
     user.userQuests.push(...mockAchievementHistoryEntries(achievements, user));
   }
@@ -3889,7 +3916,9 @@ export const initiateBattle = async (
   // on either side, who opted in with defaultPvpAutoCombat. Scheduled title
   // fights keep the mode agreed before the match.
   const pvpAutoCombatUserIds =
-    ManualStartBattleTypes.includes(battleType) && !info.kageMatch
+    ManualStartBattleTypes.includes(battleType) &&
+    !NO_AUTO_COMBAT_BATTLE_TYPES.includes(battleType) &&
+    !info.kageMatch
       ? users
           .filter(
             (u) =>
@@ -3899,14 +3928,16 @@ export const initiateBattle = async (
           )
           .map((u) => u.userId)
       : [];
-  const startingAutoUserIds = [
-    ...(AutoCombatBattleTypes.includes(battleType) ||
-    info.tournamentGame ||
-    info.kageMatch?.ai
-      ? autoCombatUserIds
-      : []),
-    ...pvpAutoCombatUserIds,
-  ];
+  const startingAutoUserIds = NO_AUTO_COMBAT_BATTLE_TYPES.includes(battleType)
+    ? []
+    : [
+        ...(AutoCombatBattleTypes.includes(battleType) ||
+        info.tournamentGame ||
+        info.kageMatch?.ai
+          ? autoCombatUserIds
+          : []),
+        ...pvpAutoCombatUserIds,
+      ];
   if (startingAutoUserIds.length) {
     usersState.forEach((user) => {
       if (
@@ -4294,6 +4325,7 @@ export const initiateBattle = async (
           settings,
           initialDurability,
           hunting: info.hunting,
+          trial: info.trial,
           questBattleSource: info.questBattleSource,
           warCamp: info.warCamp,
           privateWarCampUserId,

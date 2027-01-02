@@ -66,6 +66,7 @@ import type {
 } from "@/libs/spriteAnimations";
 import type { TerritoryBattleState } from "@/libs/territoryWar";
 import type { RegenerationPeriod } from "@/libs/timedBuffs";
+import type { TrialBattleSnapshot } from "@/libs/trial";
 import type { ActivityCompletions } from "@/server/utils/achievementObjectives";
 import type { BloodrightAppliedChange } from "@/validators/bloodright";
 import type {
@@ -653,6 +654,8 @@ export type ExtraState = {
   sectorExclusiveRaids?: Quest[];
   // Ranked PvP: top Legend LP values for Sannin determination (loaded at initiation)
   topPlayersLP?: number[];
+  /** Pinned Trial fight metadata for atomic victory settlement and leaderboard timing. */
+  trial?: TrialBattleSnapshot;
 };
 
 /** Cypher boss identity supplied before the initiating battle reads its starting HP. */

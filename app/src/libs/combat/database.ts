@@ -162,6 +162,7 @@ import {
   settleTerritoryWarCombat,
   territoryWarAwards,
 } from "@/server/utils/territoryWar";
+import { settleTrialBattle } from "@/server/utils/trial";
 import {
   applyVillageMissionShrineDamage,
   recordVillageMissionProgress,
@@ -231,6 +232,18 @@ export const updateBattle = async (
           },
         }
       : null;
+  }
+  if (newBattle.extraState.trial && result) {
+    if (!pusher) throw new Error("Trial settlement requires combat transport");
+    const settled = await settleTrialBattle(
+      client,
+      newBattle,
+      result,
+      fetchedVersion,
+      (tx, playerBattle, playerResult) =>
+        updateUser(tx, pusher, playerBattle, playerResult, userId, true),
+    );
+    return settled ? { battleOver: true, finishBattle: async () => {} } : null;
   }
   if (result) {
     result.villageMissionPvpKills = claimVillageMissionPvpKills(
@@ -1408,7 +1421,8 @@ export const settlementWrites = (
   const hasSharedSettlement =
     !battle.extraState.combatLesson &&
     !battle.extraState.dungeon &&
-    !battle.extraState.hunting;
+    !battle.extraState.hunting &&
+    !battle.extraState.trial;
   const kageSettlement = hasSharedSettlement
     ? updateKage(client, battle, result)
     : Promise.resolve(undefined);
@@ -1541,7 +1555,8 @@ export const updateUser = async (
   kageSettlement?: Promise<boolean | undefined>,
 ) => {
   const updatedQuestIds: string[] = [];
-  if (curBattle.extraState.hunting && !settlingHunt) return { updatedQuestIds };
+  if ((curBattle.extraState.hunting || curBattle.extraState.trial) && !settlingHunt)
+    return { updatedQuestIds };
   // Party settlement restores every member together, bypassing single-player combat rewards.
   if (curBattle.extraState.dungeon) return { updatedQuestIds };
   const user = curBattle.usersState.find((u) => u.userId === userId);

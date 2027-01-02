@@ -70,6 +70,10 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
   const { data: queueCount } = api.pvpRank.getRankedQueueCount.useQuery(undefined, {
     enabled: canReadAccount,
   });
+  const { data: activeTrial, isError: trialError } = api.trial.getActive.useQuery(
+    undefined,
+    { enabled: canReadAccount },
+  );
 
   if (!userData) return null;
 
@@ -115,6 +119,26 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       detail: `Fights today: ${userData.dailyArenaFights}`,
       action: "Choose opponent",
       wide: true,
+    },
+    {
+      mode: "Trials",
+      title: "Trials",
+      image: activeTrial?.trial.image ?? IMG_ARENA_MODE_PYRAMID,
+      description:
+        "Defeat scaling bosses through level 10 and compete on the final boss speed leaderboard.",
+      status:
+        activeTrial === undefined
+          ? trialError
+            ? null
+            : undefined
+          : activeTrial
+            ? `Active: ${activeTrial.trial.name}`
+            : "No active Trial · Browse Trial History",
+      statusMuted: !activeTrial,
+      detail: activeTrial
+        ? `${activeTrial.progress.clearedLevels.length} / ${activeTrial.trial.bosses.length * 10} stages cleared`
+        : null,
+      action: "Enter Trials",
     },
     {
       mode: "Sparring",

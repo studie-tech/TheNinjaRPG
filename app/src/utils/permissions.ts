@@ -99,6 +99,19 @@ const REPORT_MODERATORS: Record<BanState, readonly UserRole[]> = {
 
 export const canChangeContent = (role: UserRole) => CONTENT_EDITOR_ROLES.includes(role);
 
+const TRIAL_TESTER_ROLES: readonly UserRole[] = [
+  "OWNER",
+  "CONTENT-ADMIN",
+  "CONTENT",
+  "HEAD_CONTENT",
+  "CODER",
+  "CODING-ADMIN",
+];
+
+/** Content and coding staff may challenge any Trial boss and level for testing. */
+export const canTestAnyTrialStage = (role: UserRole) =>
+  TRIAL_TESTER_ROLES.includes(role);
+
 export const isStaffMember = (user: Pick<UserData, "staffAccount">) => {
   return user.staffAccount;
 };

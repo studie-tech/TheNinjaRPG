@@ -1674,6 +1674,13 @@
       "when": 1798630270359,
       "tag": "0239_late_sue_storm",
       "breakpoints": false
+    },
+    {
+      "idx": 240,
+      "version": "5",
+      "when": 1798907631424,
+      "tag": "0240_yummy_lady_mastermind",
+      "breakpoints": false
     }
   ]
 }

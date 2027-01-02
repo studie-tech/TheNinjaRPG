@@ -16,9 +16,11 @@ import {
   metaConsent,
   metaTracking,
   surveyResponse,
+  trialClearReceipt,
   userCosmetic,
   userCosmeticSlot,
   userCraftingRecipe,
+  userTrialProgress,
   warehouseDepositLedger,
   warehouseMember,
 } from "@/drizzle/schema";
@@ -256,6 +258,8 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
       kessenProgress,
       kessenNpcProgress,
       kessenRankedQueue,
+      userTrialProgress,
+      trialClearReceipt,
     ].map((table) => deleteRowsForUser(client, table, userId)),
     deleteKessenMatchForDeleteUserInternal(client, userId),
     deleteAiSpriteAnimationBindings(client, userId),
@@ -375,4 +379,10 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
 
   // Final batch: Delete main userData record (must be last)
   await deleteUserDataForDeleteUserInternal(client, userId);
+
+  // Clear any Trial progress/receipts written by a settlement that raced before UserData deletion.
+  await Promise.all([
+    deleteRowsForUser(client, userTrialProgress, userId),
+    deleteRowsForUser(client, trialClearReceipt, userId),
+  ]);
 };

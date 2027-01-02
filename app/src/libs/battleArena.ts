@@ -6,6 +6,7 @@ import type { ObjectiveTrackerType } from "@/validators/objectives";
 /** Arena modes, named as their URL hashes (`/battlearena#PVP%20Rank`). */
 export const ARENA_MODES = [
   "Arena",
+  "Trials",
   "Sparring",
   "Training",
   "PVP Rank",
@@ -17,6 +18,7 @@ export type ArenaMode = (typeof ARENA_MODES)[number];
 /** Short tab labels for each mode. */
 export const ARENA_MODE_LABELS: Record<ArenaMode, string> = {
   Arena: "Arena",
+  Trials: "Trials",
   Sparring: "Sparring",
   Training: "Training",
   "PVP Rank": "Ranked",

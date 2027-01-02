@@ -135,6 +135,7 @@ export const ContentTypes = [
   "mapTerrain",
   "quest",
   "sageMode",
+  "trial",
   "user",
   "skillTree",
   "guide",
@@ -384,6 +385,7 @@ export const ContentProposalEntityTypes = [
   "GAME_ASSET",
   "AI",
   "SPLASH",
+  "TRIAL",
 ] as const;
 export type ContentProposalEntityType = (typeof ContentProposalEntityTypes)[number];
 /** Whether a change edits an existing entity or creates a new one. */
@@ -1160,6 +1162,7 @@ export const BattleTypes = [
   "HUNTING",
   "CARAVAN",
   "QUICK_PVP",
+  "TRIAL",
 ] as const;
 export type BattleType = (typeof BattleTypes)[number];
 
@@ -1186,6 +1189,7 @@ export const BattleTypeLabels: Record<BattleType, string> = {
   RAID: "Raid",
   OVERWORLD: "Overworld",
   CARAVAN: "Caravan",
+  TRIAL: "Trial",
 };
 
 /** PvP lobbies that fight with the player's own loadouts, so the lobby lets them switch. */
@@ -1243,10 +1247,11 @@ export const PRACTICE_BATTLE_TYPES: BattleType[] = [
   "RANKED_PVP",
   "RANKED_SPARRING",
 ];
-/** Battles that grant no money, mastery or other rewards: practice battles plus training. */
+/** Battles that grant no money, mastery or other rewards: practice battles, training, and trials (which pay configured Trial rewards). */
 export const NO_REWARD_BATTLE_TYPES: BattleType[] = [
   ...PRACTICE_BATTLE_TYPES,
   "TRAINING",
+  "TRIAL",
 ];
 /** Spars, ranked or not: no PvP outcome and the loser stays on the map. */
 export const SPARRING_BATTLE_TYPES: BattleType[] = ["SPARRING", "RANKED_SPARRING"];
@@ -1303,7 +1308,14 @@ export const AutoBattleTypes: readonly BattleType[] = ["KAGE_AI", "CLAN_CHALLENG
  * stays out of PvpBattleTypes because that list also drives the lobby timer,
  * initiative order and PvP rewards, which shrine battles deliberately do not share.
  */
-export const ManualStartBattleTypes: BattleType[] = [...PvpBattleTypes, "SHRINE_WAR"];
+export const ManualStartBattleTypes: BattleType[] = [
+  ...PvpBattleTypes,
+  "SHRINE_WAR",
+  "TRIAL",
+];
+
+/** Battle types where auto-combat is completely disallowed, both at start and mid-battle. */
+export const NO_AUTO_COMBAT_BATTLE_TYPES: readonly BattleType[] = ["TRIAL"];
 
 /**
  * Battle types that may be STARTED with auto combat already enabled, from the
@@ -2673,7 +2685,17 @@ export const BossFightBattleTypes: BattleType[] = [
   "RANDOM_ENCOUNTER",
   "HUNTING",
   "OVERWORLD",
+  "TRIAL",
 ];
+
+export const TrialStatuses = ["ACTIVE", "HISTORY", "HIDDEN"] as const;
+export type TrialStatus = (typeof TrialStatuses)[number];
+export const TRIAL_MIN_SUB_BOSSES = 2;
+export const TRIAL_MAX_SUB_BOSSES = 4;
+export const TRIAL_MIN_BOSSES = TRIAL_MIN_SUB_BOSSES + 1;
+export const TRIAL_MAX_BOSSES = TRIAL_MAX_SUB_BOSSES + 1;
+export const TRIAL_MAX_LEVEL = 10;
+export const TRIAL_LEADERBOARD_LIMIT = 10;
 /** Intensity of an arrival cinematic, weakest first. */
 export const TRANSFORMATION_TIERS = [
   {

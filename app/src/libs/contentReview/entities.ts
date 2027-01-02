@@ -12,6 +12,7 @@ import {
   selectJutsuForLoad,
   selectQuestForLoad,
   selectTitleForFindNames,
+  selectTrialForLoad,
 } from "@/queries/contentReview";
 import { findSplashNames, listSplashEntries } from "@/queries/splash";
 import type { DrizzleClient } from "@/server/db";
@@ -28,6 +29,7 @@ import {
 import { QuestValidator, QuestValidatorRawSchema } from "@/validators/objectives";
 import { splashSchema } from "@/validators/splash";
 import { TitleValidator } from "@/validators/title";
+import { TrialValidator, TrialValidatorRawSchema } from "@/validators/trial";
 import { contentVersion } from "./version";
 
 /**
@@ -358,6 +360,24 @@ export const ENTITY_CONFIG: Record<ContentProposalEntityType, EntityConfig> = {
     },
     // Usernames are unique across players and AI, so a new AI cannot take a player's either.
     findNames: findNamesOf("AI"),
+  },
+  TRIAL: {
+    contentType: "trial",
+    // Status changes can demote another active Trial, so activation stays a direct staff action.
+    editableKeys: keysOf(TrialValidatorRawSchema).filter((key) => key !== "status"),
+    validator: TrialValidator,
+    detailHref: (id) => `/manual/trial/edit/${id}`,
+    load: async (client, ids) => {
+      const rows = await selectTrialForLoad(client, ids);
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        image: row.image,
+        isHidden: row.status === "HIDDEN",
+        payload: { ...row },
+      }));
+    },
+    findNames: findNamesOf("TRIAL"),
   },
 };
 

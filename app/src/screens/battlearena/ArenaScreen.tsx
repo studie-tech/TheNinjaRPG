@@ -16,6 +16,7 @@ import { QuickPvpMode } from "@/layout/battlearena/QuickPvpMode";
 import { RankedMode } from "@/layout/battlearena/RankedMode";
 import { SparringMode } from "@/layout/battlearena/SparringMode";
 import { TrainingMode } from "@/layout/battlearena/TrainingMode";
+import { TrialsMode } from "@/layout/battlearena/TrialsMode";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
@@ -92,6 +93,7 @@ export function ArenaScreen() {
           {view === "Quick PvP" && <QuickPvpMode />}
           {view === "PVP Rank" && <RankedMode />}
           {view === "Battle Pyramid" && <PyramidMode />}
+          {view === "Trials" && <TrialsMode />}
         </ArenaModeShell>
       )}
     </ContentBox>
@@ -100,6 +102,7 @@ export function ArenaScreen() {
 
 const MODE_SUBTITLES = {
   Arena: "Fight creatures picked for your level",
+  Trials: "Climb scaling boss gauntlets and race the final boss leaderboard",
   Sparring: "Spar with ninja from any village, with no consequences",
   Training: "An unbeatable dummy that self-destructs. Practice with no risk",
   "Quick PvP": "Capped stats, your current loadout and open-world rewards",
