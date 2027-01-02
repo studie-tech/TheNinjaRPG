@@ -27,31 +27,44 @@ const TravelScreen = dynamic(
 export function useVillageMeeting(title: string) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const focus = useSetAtom(selectMissionAtom);
-  const [openedHere, setOpenedHere] = useState<{ letter?: ResidentVisit }>();
-  const letter = openedHere?.letter;
+  const [openedHere, setOpenedHere] = useState<{ panel?: symbol }>();
+  const panel = openedHere?.panel;
   const world = useActiveLayout() === "sector";
   const onTravel = usePublicPathname() === "/travel";
   const router = useNavigationRouter();
 
   // Back can unmount the panel without dismissing its dialog. Leave any newer visit alone.
   useEffect(() => {
-    if (!letter) return;
-    return () => setStage((current) => (current === letter ? null : current));
-  }, [letter, setStage]);
-  if (openedHere && (!stage || (letter && letter !== stage))) setOpenedHere(undefined);
-  const showMap = (visit?: ResidentVisit) => {
+    if (!panel) return;
+    return () =>
+      setStage((current) =>
+        current && typeof current === "object" && current.panel === panel
+          ? null
+          : current,
+      );
+  }, [panel, setStage]);
+  if (
+    openedHere &&
+    (!stage || (panel && (typeof stage !== "object" || stage.panel !== panel)))
+  )
+    setOpenedHere(undefined);
+  const showMap = (owner?: symbol) => {
     if (onTravel) return;
     if (world) void router.push("/travel");
-    else setOpenedHere({ letter: visit?.selection?.letter ? visit : undefined });
+    else setOpenedHere({ panel: owner });
   };
   const openVisit = (visit: ResidentVisit, closeUpdate?: () => void) => {
     const next: ResidentVisit =
-      !world && !onTravel && visit.selection?.letter
-        ? { ...visit, returnToCard: true }
+      !world && !onTravel
+        ? {
+            ...visit,
+            panel: Symbol(),
+            returnToCard: visit.selection?.letter ? true : undefined,
+          }
         : visit;
     setStage(next);
     if (onTravel) closeUpdate?.();
-    showMap(next);
+    showMap(next.panel);
   };
   const openMeeting = (
     questId: string | undefined,

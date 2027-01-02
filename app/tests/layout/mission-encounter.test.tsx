@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
+import * as dialog from "@/components/ui/dialog";
 import * as notices from "@/components/ui/use-toast";
 import * as combat from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
@@ -1323,9 +1324,14 @@ it("shows only the public listing of an open event missing its equipped bloodlin
   expect(view.queryByText("Equip Astral to return.")).toBeNull();
 });
 
-it.each(["starter", "event"] as const)(
-  "replays a claimed %s ending from History without requesting a catalogue",
-  (kind) => {
+it.each<["starter" | "event", "default" | "sector"]>([
+  ["starter", "sector"],
+  ["event", "sector"],
+  ["event", "default"],
+])(
+  "replays a claimed %s ending from History in %s without requesting a catalogue",
+  (kind, layout) => {
+    vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);
     const quest = trackerQuest(
       "chapter",
       kind === "starter"
@@ -1380,7 +1386,7 @@ it.each(["starter", "event"] as const)(
     direct.rerender();
     expect(direct.result.current.stories).toEqual([]);
     const view = render(
-      <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <LayoutContextProvider value={layout} isPixelLanding={false}>
         <Logbook.LogbookHistory />
       </LayoutContextProvider>,
     );
@@ -1394,6 +1400,10 @@ it.each(["starter", "event"] as const)(
     expect(replay.result.current.story).toBeUndefined();
     expect(catalogue.mock.calls.some(([input]) => input.questType === kind)).toBe(
       false,
+    );
+    view.unmount();
+    expect(getDefaultStore().get(missionEncounterAtom)).toBe(
+      layout === "default" ? null : visit,
     );
   },
 );

@@ -21,6 +21,8 @@ export type ResidentVisit = {
   /** A requested walk to a resident keeps map controls open until arrival. */
   walking?: true;
   selection?: { questId: string; attempt: string; letter?: boolean };
+  /** A temporary map owns its visit across topic changes, even at a shared post. */
+  panel?: symbol;
   /** A temporary map closes onto the quest card that already shows the next route. */
   returnToCard?: true;
   /** History already loaded the quest. Only its owner can reopen this ending. */

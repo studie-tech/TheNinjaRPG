@@ -827,9 +827,21 @@ const renderLongConversation = (
   compact?: boolean,
   description = "",
   reader: boolean | "medical" | "giver" = false,
+  localStatus?: "AWAKE" | "ASLEEP" | "HOSPITALIZED",
 ) => {
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
+    testRouter("notes") as never,
+  );
   mockUserContextValue({
-    data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
+    data: {
+      userId: "viewer",
+      role: "USER",
+      status: localStatus ?? "AWAKE",
+      sector: localStatus ? 42 : undefined,
+      tutorialOn: false,
+      autoWakeUp: true,
+      dailyMissions: 0,
+    },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
@@ -918,6 +930,32 @@ describe("logbook earlier dialogue", () => {
     expect(screen.queryByRole("link", { name: /Visit the officer/ })).toBeNull();
   });
 
+  it.each(["ASLEEP", "HOSPITALIZED"] as const)(
+    "offers the local reader's written reply directly while %s",
+    (status) => {
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      renderLongConversation(false, "Terms", true, status);
+      expect(screen.queryByText(/Visit the officer/)).toBeNull();
+      expect(screen.queryByText("Read and answer here")).toBeNull();
+      expect(screen.getByText("fourth words")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "After fourth" }));
+      expect(checkRewards).toHaveBeenCalledWith({
+        questId: "saga",
+        nextObjectiveId: "end",
+      });
+    },
+  );
+
+  it("offers a local reader's live visit while awake", () => {
+    renderLongConversation(false, "Terms", true, "AWAKE");
+    expect(screen.getByRole("button", { name: "Visit the officer" })).toBeTruthy();
+    expect(screen.getByText("Read and answer here")).toBeTruthy();
+  });
+
   it("keeps the private reader’s conditions in the same scroll as the choices", () => {
     renderLongConversation(false, "Terms", true);
     const words = screen.getByText("fourth words");
@@ -934,9 +972,6 @@ describe("logbook earlier dialogue", () => {
   });
 
   it("keeps medical case notes and their choices on one scroll with a visiting reader", () => {
-    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
-      testRouter("medical") as never,
-    );
     renderLongConversation(false, "Terms", "medical");
     expect(
       screen.getByText("fourth words").closest("[data-reading-text]"),
@@ -1737,6 +1772,35 @@ describe("quest update travel", () => {
     expect(screen.queryByText("Village map")).toBeNull();
     next.unmount();
     expect(store.get(missionEncounterAtom)).toBe(visit);
+  });
+
+  it("keeps a management visit open through topic changes and releases it on exit", () => {
+    vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);
+    const quest = trackerQuest(
+      "report",
+      [{ id: "mark", task: "errands_total", value: 1 }],
+      "starter",
+      {
+        consecutiveObjectives: true,
+        content: {
+          postDialogue: {
+            briefing: { anchor: "hall", line: "A report.", questions: [] },
+            topics: [
+              { objectiveId: "mark", label: "Ask", line: "A name.", questions: [] },
+            ],
+          },
+        },
+      },
+    );
+    const { entry, store } = letterEntry("default", quest);
+    const view = render(entry());
+    fireEvent.click(screen.getByText("Ask"));
+    const visit = store.get(missionEncounterAtom);
+    if (!visit || typeof visit !== "object") throw new Error("Missing visit");
+    act(() => store.set(missionEncounterAtom, { ...visit, topic: "mark" }));
+    expect(screen.getByText("Village map")).toBeTruthy();
+    view.unmount();
+    expect(store.get(missionEncounterAtom)).toBeNull();
   });
 
   it.each(["sector", "default"] as const)(

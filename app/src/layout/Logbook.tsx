@@ -523,6 +523,7 @@ function ResidentVisitButton({
 }) {
   const { data: user } = useRequiredUserDataSelector((u) => ({
     home: residentVillage(u, userQuest.quest),
+    status: u.status,
     sector: u.sector,
     hasPendingTimer: hasPendingQuestTimer(u.questData),
   }));
@@ -539,7 +540,7 @@ function ResidentVisitButton({
   const destination = pending?.meeting ?? pending?.arrival ?? user?.home;
   // Keep the map mounted until it sees the next objective and releases its conversation.
   if (
-    !user ||
+    user?.status !== "AWAKE" ||
     (!user.home && !reader) ||
     !story ||
     !destination ||

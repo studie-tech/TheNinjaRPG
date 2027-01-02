@@ -549,7 +549,7 @@ function ResidentTopics({
       }))
     : stories.map((s) => ({
         label: sharedLetters && s.letter ? `${s.label} · ${s.name}` : s.label,
-        next: { post: visit.post, selection: s.selection },
+        next: { post: visit.post, panel: visit.panel, selection: s.selection },
       }));
   return (
     <>
@@ -574,6 +574,7 @@ function ResidentTopics({
           onClick={() =>
             setStage({
               post: visit.post,
+              panel: visit.panel,
               selection: topic ? visit.selection : undefined,
             })
           }
