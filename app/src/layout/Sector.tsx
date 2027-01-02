@@ -613,13 +613,13 @@ const Sector = (props: SectorProps) => {
   lightingPreviewRef.current = canPreviewSky ? lightingPreviewDate : null;
   weatherPreviewRef.current = canPreviewSky ? weatherPreview : null;
   skyRef.current = sky;
-  const { data, isPlaceholderData } = api.travel.getSectorData.useQuery(
+  const { data, isPlaceholderData, isError } = api.travel.getSectorData.useQuery(
     { sector: sector },
     {
       // Prepare an uncached destination offscreen, then sleep until its scene is visible.
       enabled: (query) => props.isActive || query.state.data === undefined,
       placeholderData: (previous) => previous,
-      notifyOnChangeProps: ["data", "isPlaceholderData"],
+      notifyOnChangeProps: ["data", "isPlaceholderData", "isError"],
       // Keep own vitals/appearance and all other presence reactive; own coordinates come from the scene.
       select: (data) => {
         const own = data.users?.find((user) => user.userId === profile?.userId);
@@ -890,6 +890,7 @@ const Sector = (props: SectorProps) => {
       ? encounterQuest.id
       : undefined;
   const deferNpcArrival = !!(
+    storyVisit ||
     (logbookModalQuestId && logbookModalQuestId !== liveQuestId) ||
     encounter === "resume" ||
     isMissionDialogue(encounter)
@@ -3424,7 +3425,11 @@ const Sector = (props: SectorProps) => {
       footings.delete(id);
     }
   }, [fetchedUsers, arrivalRevision, travel.isReady]);
-  // The tutorial's scenes, staged around the player.
+  // A building visit can show the same replies as its written version. Only a reply
+  // can wake the player or check them out of the hospital.
+  const canStageStory = storyVisit
+    ? canAttemptAwakeAction(profile)
+    : profile?.status === "AWAKE";
   const storyScene = useStoryScene({
     isWorldCentric: hasMinimap || !!storyVisit,
     academy:
@@ -3433,7 +3438,7 @@ const Sector = (props: SectorProps) => {
         : undefined,
     userId: profile?.userId,
     step:
-      props.isActive && profile?.status === "AWAKE" && !hasForegroundDialog
+      props.isActive && canStageStory && !hasForegroundDialog
         ? (storyVisit ?? currentStep)
         : undefined,
     trials,
@@ -3605,6 +3610,7 @@ const Sector = (props: SectorProps) => {
         : undefined,
     [showFieldRoute, mapObjectives, userQuests, questData, data?.overworldAis, focus],
   );
+  const hasSectorRoster = !isPlaceholderData && data?.viewer?.sector === sector;
   const {
     route,
     walk: fieldWalk,
@@ -3615,7 +3621,7 @@ const Sector = (props: SectorProps) => {
   } = useFieldWalk(
     routeFor,
     sector === userSector && sectorMap?.sector === sector ? sectorMap : undefined,
-    !isPlaceholderData && data?.viewer?.sector === sector,
+    hasSectorRoster,
     minimapGoals,
     setLogbookModalQuestId,
   );
@@ -3927,6 +3933,7 @@ const Sector = (props: SectorProps) => {
   const field = useMemo(
     () =>
       exploring &&
+      hasSectorRoster &&
       sectorMap?.sector === sector &&
       userSector === sector &&
       userQuests &&
@@ -3948,6 +3955,7 @@ const Sector = (props: SectorProps) => {
       userQuests,
       questData,
       isMissionTileCovered,
+      hasSectorRoster,
       data?.overworldAis,
       fieldQuestId,
     ],
@@ -4058,6 +4066,7 @@ const Sector = (props: SectorProps) => {
             <MissionEncounter
               sector={sector}
               field={field?.story}
+              fieldPending={!hasSectorRoster && !isError}
               companions={fieldWalk?.guests}
               openQuest={setLogbookModalQuestId}
               map={field?.map ?? sectorMap}

@@ -1,4 +1,5 @@
 import { expect, it, vi } from "bun:test";
+import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { isMissionDialogue } from "@/libs/quest/missionEncounter";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -170,6 +171,7 @@ it("defers an arrival prompt until the retained sector is visible", () => {
     npcDialog: null,
     logbookModalQuestId: null as string | null,
     liveQuestId: undefined,
+    storyVisit: false,
     isMissionDialogue,
     encounter: null as string | { post: string } | null,
     get deferNpcArrival() {
@@ -197,6 +199,10 @@ it("defers an arrival prompt until the retained sector is visible", () => {
   expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
   expect(scope.offerNpcArrival).not.toHaveBeenCalled();
   scope.isActiveRef.current = true;
+  scope.storyVisit = true;
+  updatePositionActions();
+  expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
+  scope.storyVisit = false;
   scope.logbookModalQuestId = "journal";
   updatePositionActions();
   expect(scope.arrivalPromptDecision).not.toHaveBeenCalled();
@@ -213,6 +219,22 @@ it("defers an arrival prompt until the retained sector is visible", () => {
   scope.isBlockingPopupOpen = false;
   updatePositionActions();
   expect(scope.offerNpcArrival).toHaveBeenCalledWith(npc);
+});
+
+it("allows recovery when answering a building visit and keeps map lessons awake-only", () => {
+  const available = (storyVisit: boolean, status: string, autoWakeUp = true) =>
+    runInScope(
+      block("  const canStageStory =", "  const storyScene =") +
+        "\nreturn canStageStory;",
+      { storyVisit, profile: { status, autoWakeUp }, canAttemptAwakeAction },
+    );
+  for (const status of ["ASLEEP", "HOSPITALIZED"]) {
+    expect(available(true, status)).toBe(true);
+    expect(available(false, status)).toBe(false);
+  }
+  expect(available(true, "ASLEEP", false)).toBe(false);
+  expect(available(true, "BATTLE")).toBe(false);
+  expect(available(false, "AWAKE")).toBe(true);
 });
 
 it("releases a claimed journal when the last answer removes its tracker", () => {

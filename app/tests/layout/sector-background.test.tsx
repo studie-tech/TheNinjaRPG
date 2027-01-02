@@ -50,7 +50,7 @@ import { mockUserContextValue } from "../setup/userContext";
 // Exercise the production query and pursuit bindings without mounting the WebGL scene.
 const source = readSource("layout/Sector.tsx");
 const start = source.indexOf(
-  "  const { data, isPlaceholderData } = api.travel.getSectorData.useQuery(",
+  "  const { data, isPlaceholderData, isError } = api.travel.getSectorData.useQuery(",
 );
 const end = source.indexOf("  const villageStructures = useSectorStructures(", start);
 const dungeonStart = source.indexOf("  const {\n    mapEntrances,", end);

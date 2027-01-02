@@ -2078,11 +2078,12 @@ it.each(["default", "sector"] as const)(
     const map = sectorMap(6, 6),
       frame: MissionFrame = {};
     const field = stageFieldVisit(map, user.userQuests, user.questData!, () => false)!;
-    const scene = (arrived: boolean) => (
+    const scene = (arrived: boolean, fieldPending = false) => (
       <LayoutContextProvider value={layout} isPixelLanding={false}>
         <MissionEncounter
           active
           sector={1}
+          fieldPending={fieldPending}
           map={arrived ? field.map : map}
           field={arrived ? field.story : undefined}
           openQuest={openQuest}
@@ -2093,10 +2094,18 @@ it.each(["default", "sector"] as const)(
         />
       </LayoutContextProvider>
     );
-    const view = render(scene(true));
-    act(() => {
-      frame.greet?.(storyPlacementId(`post:${field.story.post}`));
-    });
+    const visit = { post: field.story.post, selection: field.story.selection };
+    const store = getDefaultStore();
+    if (layout === "default") store.set(missionEncounterAtom, visit);
+    const view = render(layout === "default" ? scene(false, true) : scene(true));
+    if (layout === "default") {
+      expect(store.get(missionEncounterAtom)).toBe(visit);
+      view.rerender(scene(true));
+    } else {
+      act(() => {
+        frame.greet?.(storyPlacementId(`post:${field.story.post}`));
+      });
+    }
     act(() => frame.dialogue?.speaker?.onFramed?.());
     act(() => vi.advanceTimersByTime(430));
     expect(view.getByText("Masked proctor")).toBeTruthy();

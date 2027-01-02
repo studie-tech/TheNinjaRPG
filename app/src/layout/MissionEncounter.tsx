@@ -163,8 +163,17 @@ export function MissionEncounter(props: Props) {
     return () => updateFrame({ cast: undefined, greet: undefined });
   }, [cast, map, setStage, updateFrame, visitResident, field]);
   if (!active || !cast) return null;
-  if (stage && typeof stage === "object")
+  if (stage && typeof stage === "object") {
+    // A selected letter needs the live roster before a missing speaker can mean
+    // the visit is over. A failed read leaves the written reply in the Logbook.
+    if (
+      props.fieldPending &&
+      stage.selection?.letter &&
+      stage.post.startsWith("field:")
+    )
+      return <ConversationLoader />;
     return <ResidentConversation {...props} visit={stage} />;
+  }
   return <MissionDialogue key={quest?.id} {...props} />;
 }
 
@@ -1573,6 +1582,7 @@ type Props = {
   active: boolean;
   quest?: Quest;
   field?: NonNullable<ReturnType<typeof stageFieldVisit>>["story"];
+  fieldPending?: boolean;
   openQuest?: (questId: string) => void;
   visitResident?: (key: string) => boolean;
   progress?: QuestTrackerType;
