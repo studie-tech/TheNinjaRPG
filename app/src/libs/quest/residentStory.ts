@@ -6,7 +6,6 @@ import {
 import type { Quest, QuestHistory } from "@/drizzle/schema";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
-  findPredecessor,
   getActiveObjective,
   hasUnclaimedPredecessorReward,
   isObjectiveComplete,
@@ -17,6 +16,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { hasEndDatePassed } from "@/utils/time";
 import {
   briefingAnchor,
+  hasOpeningGreeting,
   supportsResidentBriefing,
   usesEncounterPosts,
   type VillagePost,
@@ -76,13 +76,7 @@ export function hasFieldNotes(quest: Quest) {
     visit.briefing
   )
     return false;
-  const { objectives } = quest.content;
-  const opening = objectives.find((o) => !findPredecessor(objectives, o.id));
-  return (
-    opening?.task === "dialog" &&
-    !opening.overworldPlacementId &&
-    visit.topics.some((t) => t.objectiveId === opening.id && "greetings" in t)
-  );
+  return hasOpeningGreeting(quest.content.objectives, visit);
 }
 
 function localGreeting(quest: Quest, objectiveId: string, villageId: string) {

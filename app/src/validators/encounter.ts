@@ -11,6 +11,7 @@ import {
   VILLAGE_SYNDICATE_ID,
   VILLAGE_WAKE_ISLAND_ID,
 } from "@/drizzle/constants";
+import { findPredecessor } from "@/libs/quest/objectiveLinks";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { objectKeys } from "@/utils/typeutils";
 import { starterClothingValidator } from "@/validators/spriteWardrobe";
@@ -376,6 +377,19 @@ export function fieldReaderStops<T extends ReaderStep>(objectives: readonly T[])
 /** Match by stable village ID. The published anchor supplies the resident's identity. */
 export function homeGreetings(visit: PostDialogue) {
   return visit.topics.flatMap((t) => ("greetings" in t ? t.greetings : []));
+}
+
+/** Field readers carry forward a letter introduced by a resident at the start of the quest. */
+export function hasOpeningGreeting(
+  objectives: EncounterQuest["content"]["objectives"],
+  visit: PostDialogue,
+) {
+  const opening = objectives.find((o) => !findPredecessor(objectives, o.id));
+  return (
+    opening?.task === "dialog" &&
+    !opening.overworldPlacementId &&
+    visit.topics.some((t) => t.objectiveId === opening.id && "greetings" in t)
+  );
 }
 
 /** A shared errand can name a Syndicate resident in place of its village speaker. */
@@ -765,6 +779,8 @@ export function encounterProblem(quest: EncounterQuest) {
         !arrivals.every((id) => available.some((o) => o.id === id))
       )
         return "Choose distinct arrivals followed by letters on a starter, ANBU assignment, medical mission or event.";
+      if (!hasOpeningGreeting(objectives, visit))
+        return "A field reader needs a local greeting on the opening dialogue without an overworld placement.";
     }
     const ids = new Set(objectives.map((o) => o.id));
     if (

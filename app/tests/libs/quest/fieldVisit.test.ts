@@ -74,6 +74,31 @@ const map = sectorMap(5, 5, () => ({ zone: "water", terrain: "ocean" }));
 const clear = () => false;
 
 describe("private field readers", () => {
+  it("requires a local greeting on the unplaced opening dialogue only for field readers", () => {
+    const row = structuredClone(attempt[0]!);
+    const { objectives } = row.quest.content;
+    const visit = row.quest.content.postDialogue!;
+    const opening = objectives[0]!;
+    objectives.reverse();
+    visit.topics.unshift({ ...visit.topics[0]!, objectiveId: "first" });
+    expect(encounterProblem(row.quest)).toBeUndefined();
+    expect(fieldLetter(row, progress()[0])?.letter.id).toBe("last");
+
+    const greeting = visit.topics.pop()!;
+    expect(postDialogue.safeParse(visit).success).toBe(true);
+    expect(fieldLetter(row, progress()[0])).toBeUndefined();
+    expect(encounterProblem(row.quest)).toContain("opening dialogue");
+
+    delete visit.field;
+    expect(encounterProblem(row.quest)).toBeUndefined();
+
+    visit.field = field;
+    visit.topics.push(greeting);
+    opening.overworldPlacementId = "giver";
+    expect(fieldLetter(row, progress()[0])).toBeUndefined();
+    expect(encounterProblem(row.quest)).toContain("opening dialogue");
+  });
+
   it("binds to a completed move and follows the selected route even if a question was added", () => {
     const def = attempt[0]?.quest;
     if (!def) throw new Error("Missing quest");

@@ -10,6 +10,12 @@ import type { Quest, UserData, UserQuest } from "@/drizzle/schema";
 import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import {
+  findPredecessor,
+  leadsTo,
+  type ObjectiveLink,
+  objectiveLinks,
+} from "@/libs/quest/objectiveLinks";
+import {
   buildRewardChoiceCards,
   formatRewardChoicePreview,
   getFixedChoiceRewards,
@@ -42,6 +48,8 @@ import {
   ObjectiveReward,
   type ObjectiveRewardType,
 } from "@/validators/rewards";
+
+export { findPredecessor, objectiveLinks };
 
 /**
  * Content id a dialog choice reports. A terminal branch has no follow-up objective, so it
@@ -266,47 +274,6 @@ export const isObjectiveComplete = (
 export const canRetryQuestBattle = (
   goal: Pick<ObjectiveTrackerType, "recentlyDied" | "done"> | undefined,
 ) => !!goal?.recentlyDied && !goal.done;
-
-/**
- * Outgoing links of an objective, in display order: next (a string, or one per dialog branch),
- * then fail, then reset. Unset and empty ids are left out.
- */
-export const objectiveLinks = (objective: AllObjectivesType): ObjectiveLink[] => {
-  const { nextObjectiveId, failObjectiveId, resetObjectiveId } = objective as {
-    nextObjectiveId?: unknown;
-    failObjectiveId?: unknown;
-    resetObjectiveId?: unknown;
-  };
-  const nextIds: unknown[] = Array.isArray(nextObjectiveId)
-    ? nextObjectiveId.map((branch) => branch?.nextObjectiveId)
-    : [nextObjectiveId];
-  return [
-    ...nextIds.map((target) => ({ target, kind: "next" as const })),
-    { target: failObjectiveId, kind: "fail" as const },
-    { target: resetObjectiveId, kind: "reset" as const },
-  ].filter(
-    (link): link is ObjectiveLink => !!link.target && typeof link.target === "string",
-  );
-};
-
-type ObjectiveLink = { target: string; kind: "next" | "fail" | "reset" };
-
-/** Whether completing or failing `objective` can lead to `targetId`; a reset is not progress. */
-const leadsTo = (objective: AllObjectivesType, targetId: string) =>
-  objectiveLinks(objective).some(
-    (link) => link.kind !== "reset" && link.target === targetId,
-  );
-
-/**
- * Finds the predecessor objective for a given target objective id.
- * @param objectives - The list of all objectives.
- * @param targetId - The id of the objective whose predecessor to find.
- * @returns The predecessor objective, or undefined if none exists.
- */
-export const findPredecessor = (
-  objectives: AllObjectivesType[],
-  targetId: string,
-): AllObjectivesType | undefined => objectives.find((obj) => leadsTo(obj, targetId));
 
 /** Order prerequisites before successors, choosing ready objectives in authored order. */
 export const orderObjectivesByPrerequisites = (objectives: AllObjectivesType[]) => {
