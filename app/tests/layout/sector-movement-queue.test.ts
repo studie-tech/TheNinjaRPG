@@ -299,6 +299,7 @@ return onDoor;`,
             profile: { sector: 1, villageId: "guest", village: { sector: 2 } },
             enterBuilding,
             isMapHeldByScene: false,
+            door: undefined,
             useSectorVillage: () => ({ sectorVillage }),
             villageStructures,
             structures: [...villageStructures, shrine],
@@ -314,6 +315,36 @@ return onDoor;`,
     expect(enterBuilding).toHaveBeenLastCalledWith(shrine);
   },
 );
+
+it("walks through the marked entrance during a lesson, including a shared door", () => {
+  const { scope } = setup();
+  const door = { ...bank, id: "academy", route: "/academy", hasPage: 1 };
+  const shop = { ...bank, id: "shop", longitude: 5 };
+  const enterBuilding = vi.fn();
+  const steer = (speaker?: string) =>
+    runInScope(
+      `${block("  const isMapHeldByScene:", "  return (")}
+${block("  const isGuidedDoor =", "  const travelCallbacks =")}
+return onDoor;`,
+      {
+        ...scope,
+        door,
+        entrances: [bank, door, shop],
+        enterBuilding,
+        cameraFocus: { kind: "tile" },
+        npcDialog: { speaker },
+        openSectorZoomedIn: false,
+        encounter: null,
+        isMissionDialogue: () => false,
+      },
+    ) as (id: string) => boolean;
+  expect(steer("Lemu")(door.id)).toBeFalse();
+  const walk = steer();
+  expect(walk(shop.id)).toBeFalse();
+  expect(walk(bank.id)).toBeTrue();
+  expect(enterBuilding).toHaveBeenCalledTimes(1);
+  expect(enterBuilding).toHaveBeenCalledWith(door);
+});
 
 it("queues entry behind an existing move and keeps the route closed until confirmation", () => {
   const test = setup();

@@ -3175,11 +3175,23 @@ const Sector = (props: SectorProps) => {
       ),
     [structures, villageStructures, profile, sectorVillage, sector],
   );
-  const onDoor = (id: string) =>
-    sectorRef.current === sector &&
-    !isMapHeldByScene &&
-    !buildingEntryRef.current &&
-    buildingSelection.walkInto(id, entrances, enterBuilding);
+  // The guide names one service, even when the mesh represents a shared entrance.
+  const isGuidedDoor = (id: string | null) =>
+    !!door &&
+    entrances.some(
+      (entry) =>
+        entry.id === id &&
+        entry.longitude === door.longitude &&
+        entry.latitude === door.latitude,
+    );
+  const onDoor = (id: string) => {
+    if (sectorRef.current !== sector || isMapHeldByScene || buildingEntryRef.current)
+      return false;
+    if (!door) return buildingSelection.walkInto(id, entrances, enterBuilding);
+    if (!isGuidedDoor(id)) return false;
+    enterBuilding(door);
+    return true;
+  };
   const travelCallbacks = useRef({
     onMovementSound,
     characterActionSnapshot,
@@ -3535,19 +3547,7 @@ const Sector = (props: SectorProps) => {
   // marked doorway, including services sharing the same entrance.
   const atDoor = useSyncExternalStore(
     buildingSelection.subscribe,
-    () => {
-      if (!door) return false;
-      const nearby = buildingSelection.get().nearby;
-      return (
-        !!nearby &&
-        entrances.some(
-          (entry) =>
-            entry.id === nearby &&
-            entry.longitude === door.longitude &&
-            entry.latitude === door.latitude,
-        )
-      );
-    },
+    () => isGuidedDoor(buildingSelection.get().nearby),
     () => false,
   );
   const nearbyDoor = atDoor ? door : undefined;
@@ -3959,7 +3959,7 @@ const Sector = (props: SectorProps) => {
   // A building's card would cover what a story scene or a lesson's target shows on the map.
   const isMapHeldByScene: boolean =
     !!npcDialog?.speaker ||
-    (!!cameraFocus && !missionTrail && !fieldWalk) ||
+    (!!cameraFocus && !door && !missionTrail && !fieldWalk) ||
     openSectorZoomedIn ||
     encounter === "resume" ||
     isMissionDialogue(encounter);
@@ -4279,7 +4279,7 @@ const Sector = (props: SectorProps) => {
           }}
         />
       )}
-      {props.isActive && !isMapHeldByScene && (
+      {props.isActive && !door && !isMapHeldByScene && (
         <TravelBuildingControl
           selection={buildingSelection}
           structures={entrances}
