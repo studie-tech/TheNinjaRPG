@@ -1143,4 +1143,13 @@ it("preserves the examiner when editing a home greeting and can retarget, edit a
   expect(last?.field?.after).toBe("wake");
   expect(last?.field?.resident.name).toBe("Guide");
   expect(last?.topics).toEqual(saved);
+
+  expect(view.getByText("Shirohana · ✓ Ready")).toBeTruthy();
+  input(/Resident post/, "");
+  expect(last?.topics).toEqual([initial.topics[1]]);
+  expect(view.getByRole("alert").textContent).toContain("opening dialogue");
+  expect(view.queryByText(/✓ Ready/)).toBeNull();
+  input(/Field reader after arrival/, "");
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.getByText("Shirohana · ✓ Ready")).toBeTruthy();
 });

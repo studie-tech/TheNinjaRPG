@@ -1570,11 +1570,15 @@ export function PostDialogueEditor({
             {data && !villages.length && (
               <p role="alert">Choose a playable home village.</p>
             )}
-            {villages.map((v) => (
-              <p key={v.id}>
-                {v.name} · {missingPost(scene, v.anchors, v.id) ?? "✓ Ready"}
-              </p>
-            ))}
+            {villages.map((v) => {
+              const issue = missingPost(scene, v.anchors, v.id);
+              if (!issue && (error || problem)) return null;
+              return (
+                <p key={v.id}>
+                  {v.name} · {issue ?? "✓ Ready"}
+                </p>
+              );
+            })}
           </div>
         </div>
       </fieldset>
