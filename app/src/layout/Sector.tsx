@@ -2448,8 +2448,9 @@ const Sector = (props: SectorProps) => {
           void openRewardChoice();
         }
       },
-      onError: (_error, variables, snapshot) => {
-        // A lost response can hide a committed grant or a spent dialog branch.
+      onSettled: (_data, error, variables, snapshot) => {
+        if (!error) return;
+        // Keep the default error toast while reconciling a possible grant or spent dialog branch.
         if (variables.dialogContentId) setNpcDialog(null);
         if (!snapshot) return;
         void Promise.allSettled([

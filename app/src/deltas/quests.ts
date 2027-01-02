@@ -27,8 +27,12 @@ type QuestSettlement = Pick<
 >;
 
 /** Hydration can commit changes even when a quest action is rejected or hands off to combat. */
-export const getQuestSettlementChanges = (snapshot: QuestSettlement) => {
+export const getQuestSettlementChanges = (
+  snapshot: QuestSettlement,
+  inventoryRecovered = false,
+) => {
   const itemsChanged =
+    inventoryRecovered ||
     snapshot.craftingItemsChanged ||
     snapshot.failRewardItemsGranted ||
     snapshot.trackerResults?.consequences.some(

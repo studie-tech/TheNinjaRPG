@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { eq } from "drizzle-orm";
+import { getInventoryQuantities } from "@/deltas/item";
 import type { UserPatch, UserUpdateOptions } from "@/deltas/profile";
 import { OVERWORLD_QUEST_ROLLS_PER_DAY } from "@/drizzle/constants";
 import {
@@ -38,6 +37,11 @@ import {
 } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import { resetServerModuleStubs, stubProfile } from "../../../setup/serverModules";
+import {
+  evaluateExpression,
+  readSource,
+  sliceExpressionAfter,
+} from "../../../setup/sourceSlice";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -112,47 +116,27 @@ describeWithDatabase("overworld interaction profile updates", () => {
 
   /** Capture the production NPC callback with the real profile cache updater. */
   const npcCallbacks = (cache: QueryClient, key: string[]) => {
-    const source = readFileSync(
-      join(import.meta.dirname, "../../../../src/layout/Sector.tsx"),
-      "utf8",
+    const callbacks = sliceExpressionAfter(
+      readSource("layout/Sector.tsx"),
+      /api\.overworldAi\.interactWithOverworldAi\.useMutation\(\s*/,
     );
-    const call = source.indexOf("api.overworldAi.interactWithOverworldAi.useMutation(");
-    const callbacks = source
-      .slice(call)
-      .match(/useMutation\((\{[\s\S]*?\n {4}\})\);/)?.[1];
-    if (!callbacks) throw new Error("NPC callbacks were not found");
-    const transpiler = new (require("bun").Transpiler)({ loader: "tsx" });
-    const factory = transpiler.transformSync(
-      `function callbacks() { return (${callbacks}); }`,
-    );
-    const updateUser = (patch: UserPatch | undefined, options: UserUpdateOptions) =>
-      updateUserCache(cache, key, patch, options);
-    return new Function(
-      "prepareUserUpdate",
-      "updateUser",
-      "showOverworldInteractionToast",
-      "setNpcDialog",
-      "utils",
-      "openRewardChoice",
-      "prepareInventoryUpdate",
-      "updateInventory",
-      "sector",
-      `${factory}\nreturn callbacks();`,
-    )(
-      () => prepareUserUpdate(cache, key),
-      updateUser,
-      vi.fn(),
-      vi.fn(),
-      {
+    return evaluateExpression(callbacks, {
+      prepareUserUpdate: () => prepareUserUpdate(cache, key),
+      updateUser: (patch: UserPatch | undefined, options: UserUpdateOptions) =>
+        updateUserCache(cache, key, patch, options),
+      showOverworldInteractionToast: vi.fn(),
+      setNpcDialog: vi.fn(),
+      utils: {
         travel: { getSectorData: { invalidate: vi.fn() } },
         profile: { getDashboard: { invalidate: vi.fn() } },
         quests: { getQuestHistory: { invalidate: vi.fn() } },
       },
-      vi.fn(),
-      vi.fn(),
-      vi.fn(async () => undefined),
-      0,
-    ) as {
+      openRewardChoice: vi.fn(),
+      prepareInventoryUpdate: vi.fn(),
+      updateInventory: vi.fn(async () => undefined),
+      getInventoryQuantities,
+      sector: 0,
+    }) as {
       onMutate: () => unknown;
       onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<void>;
     };
@@ -884,6 +868,59 @@ describeWithDatabase("overworld interaction profile updates", () => {
       chance: 100,
     });
   };
+
+  it("reconciles the profile when crafting settles during a grant or dialog reward", async () => {
+    await dialogChain(true);
+    const { caller, snapshot } = await prepared();
+    stubProfile("fetchUpdatedUser", async () => ({
+      ...snapshot,
+      requiresUserRefresh: true,
+      requiresProgressionRefresh: false,
+      craftingItemsChanged: true,
+    }));
+    const input = { placementId: "cache-giver", positionVersion: 0 };
+    const grant = await caller.interactWithOverworldAi(input);
+    expect(grant.grantedQuestId).toBe("cache-dialog-chain");
+    snapshot.user!.activeNpcQuestId = grant.grantedQuestId!;
+    const reply = await caller.interactWithOverworldAi({
+      ...input,
+      visit: grant.dialog?.speaker?.visit,
+      dialogContentId: "ask",
+    });
+    expect(reply.dialog?.objectiveId).toBe("ask");
+    for (const result of [grant, reply]) {
+      expect(result.itemsChanged).toBe(true);
+      expect(result.userPatch).toBeUndefined();
+      expect(result.userDelta).toBeUndefined();
+    }
+  });
+
+  it("refreshes inventory only on the visit that restores an abandoned merge", async () => {
+    await dialogChain("giver", "battle");
+    await insertItems([
+      { id: "ticket" },
+      { id: "herb", canStack: true, stackSize: 10 },
+    ]);
+    const userId = "npc-cache-actor";
+    await insertUserItems([
+      { id: "stack", itemId: "ticket", userId, quantity: 3 },
+      { id: "merge", itemId: "herb", userId, quantity: -4, updatedAt: new Date(1000) },
+    ]);
+    const { caller, db, snapshot } = await prepared();
+    const input = { placementId: "cache-giver", positionVersion: 0 };
+    const grant = await caller.interactWithOverworldAi(input);
+    expect(grant.grantedQuestId).toBe("cache-dialog-chain");
+    expect(grant.itemsChanged).toBe(true);
+    expect(grant.inventoryChanges).toBeUndefined();
+    expect(grant.userPatch?.activeNpcQuestId).toBe(grant.grantedQuestId);
+    expect(
+      await db.query.userItem.findFirst({ where: eq(userItem.id, "merge") }),
+    ).toHaveProperty("quantity", 4);
+    snapshot.user!.activeNpcQuestId = grant.grantedQuestId!;
+    const reopened = await caller.interactWithOverworldAi(input);
+    expect(reopened.dialog?.objectiveId).toBe("greet");
+    expect(reopened.itemsChanged).toBeUndefined();
+  });
 
   it("reports the paid entry stack with a giver's opening question", async () => {
     await dialogChain("giver", "battle");

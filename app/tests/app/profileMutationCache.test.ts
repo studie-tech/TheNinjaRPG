@@ -319,7 +319,6 @@ const setup = (file: string, procedure: string) => {
     vi.fn(),
   ) as {
     onMutate: () => unknown;
-    onError: (error: unknown, input: unknown, snapshot: unknown) => void;
     onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<void>;
   };
   return {
@@ -641,11 +640,20 @@ describe("overworld NPC interaction end", () => {
     }
   });
 
-  it("reconciles an unconfirmed NPC grant against the opening snapshots", async () => {
+  it("reports an unconfirmed NPC grant and reconciles the opening snapshots", async () => {
     const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
     try {
       test.client.setQueryData(inventoryKey, tickets);
-      test.options.onError(new Error("lost response"), {}, test.options.onMutate());
+      const reportError = vi.fn();
+      test.client.setDefaultOptions({ mutations: { onError: reportError } });
+      const grant = test.client.getMutationCache().build(test.client, {
+        ...test.options,
+        mutationFn: async () => {
+          throw new Error("lost response");
+        },
+      });
+      await expect(grant.execute({})).rejects.toThrow("lost response");
+      expect(reportError).toHaveBeenCalledTimes(1);
       await test.updateInventory.mock.results[0]?.value;
       await test.updateUser.mock.results[0]?.value;
       expect(test.client.getQueryState(inventoryKey)?.isInvalidated).toBe(true);

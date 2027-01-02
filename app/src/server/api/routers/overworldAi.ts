@@ -8,6 +8,7 @@ import {
 } from "@/deltas/overworldAi";
 import { getUserProgressionUpdate } from "@/deltas/profile";
 import {
+  canProjectQuestProgression,
   getQuestRewardProjectionUpdate,
   getQuestSettlementChanges,
 } from "@/deltas/quests";
@@ -474,6 +475,7 @@ export const overworldAiRouter = createTRPCRouter({
       // relations + settings. The battle snapshot is re-fetched/regenerated inside
       // initiateBattle, reward paths use atomic SQL increments, and isolated quest
       // assignment settles pending pools in its guarded entry write.
+      let inventoryRecovered = false;
       const [storedPlacement, snapshot, useritems] = await Promise.all([
         fetchPlacement(ctx.drizzle, input.placementId),
         fetchUpdatedUser({
@@ -481,7 +483,11 @@ export const overworldAiRouter = createTRPCRouter({
           userId: ctx.userId,
           forceRegen: false,
         }),
-        fetchUserItems(ctx.drizzle, ctx.userId),
+        fetchUserItems(ctx.drizzle, ctx.userId, {
+          onStaleMergeClaimRecovery: () => {
+            inventoryRecovered = true;
+          },
+        }),
       ]);
 
       const {
@@ -493,7 +499,7 @@ export const overworldAiRouter = createTRPCRouter({
         progressionQuestCandidates,
       } = snapshot;
       // Hydration can settle items before a dialog, battle or rejection.
-      const settlement = getQuestSettlementChanges(snapshot);
+      const settlement = getQuestSettlementChanges(snapshot, inventoryRecovered);
       const reject = (message: string) => ({
         ...errorResponse(message),
         ...settlement,
@@ -823,7 +829,10 @@ export const overworldAiRouter = createTRPCRouter({
               : {}),
             ...getQuestRewardProjectionUpdate({
               user: userForTrackers,
-              requiresProgressionRefresh,
+              requiresProgressionRefresh: !canProjectQuestProgression(
+                snapshot,
+                activeUser,
+              ),
               userCacheEligible: claim.userCacheEligible,
               delta: claim.userDelta,
               consequences: refreshed.consequences,
@@ -885,9 +894,8 @@ export const overworldAiRouter = createTRPCRouter({
         visit,
         placement,
         readiness,
-        requiresUserRefresh,
-        requiresProgressionRefresh,
-        publishedAchievementIds,
+        snapshot,
+        itemsChanged: settlement.itemsChanged,
       });
       return { ...result, ...settlement };
     }),
@@ -1000,18 +1008,17 @@ const rollOverworldQuestGiver = async ({
   visit,
   placement,
   readiness,
-  requiresUserRefresh,
-  requiresProgressionRefresh,
-  publishedAchievementIds,
+  snapshot,
+  itemsChanged,
 }: {
   ctx: { drizzle: DrizzleClient; userId: string };
   visit: SpeakerVisit;
   placement: NonNullable<Awaited<ReturnType<typeof fetchPlacement>>>;
   readiness: ActionReadiness<OverworldActor>;
-} & Pick<
-  Awaited<ReturnType<typeof fetchUpdatedUser>>,
-  "requiresUserRefresh" | "requiresProgressionRefresh" | "publishedAchievementIds"
->) => {
+  snapshot: Awaited<ReturnType<typeof fetchUpdatedUser>>;
+  itemsChanged?: boolean;
+}) => {
+  const { requiresUserRefresh, publishedAchievementIds } = snapshot;
   const activeUser = readiness.user;
   const noUserChange = getOverworldUnchangedPatch(requiresUserRefresh);
   const poolQuestIds = placement.questPool.map((p) => p.questId);
@@ -1245,7 +1252,7 @@ const rollOverworldQuestGiver = async ({
       : null;
   const cacheUpdate =
     result.userCacheEligible &&
-    !requiresProgressionRefresh &&
+    canProjectQuestProgression(snapshot, activeUser) &&
     chosen.quest.questType !== "war"
       ? getUserProgressionUpdate(activeUser, publishedAchievementIds)
       : undefined;
@@ -1262,7 +1269,8 @@ const rollOverworldQuestGiver = async ({
         ? {
             ...cacheUpdate,
             // Passive settlement can change stacks beyond the quest's entry cost.
-            inventoryChanges: requiresUserRefresh ? undefined : result.inventoryChanges,
+            inventoryChanges:
+              requiresUserRefresh || itemsChanged ? undefined : result.inventoryChanges,
             ...getAssignedOverworldQuestUserUpdate({
               cacheUpdateUserPatch: cacheUpdate.userPatch,
               chosenQuestId: chosen.quest.id,
