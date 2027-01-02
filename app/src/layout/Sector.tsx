@@ -586,8 +586,7 @@ const Sector = (props: SectorProps) => {
     },
     500,
   );
-  const { prepareInventoryUpdate, updateInventory, invalidateInventory } =
-    useInventoryCacheUpdate();
+  const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
   const appearanceSignature = useMemo(
     () => JSON.stringify(resolveSpriteAppearance(userData ?? {})),
     [userData],
@@ -2401,9 +2400,13 @@ const Sector = (props: SectorProps) => {
   const { mutate: interactNpc, isPending: isInteracting } =
     api.overworldAi.interactWithOverworldAi.useMutation({
       /** Applies battle/dialog results and refreshes state after an overworld NPC interaction. */
-      onMutate: prepareUserUpdate,
-      onSuccess: async (data, variables, revision) => {
-        await updateUser(data, { revision });
+      onMutate: () => ({
+        revision: prepareUserUpdate(),
+        inventory: prepareInventoryUpdate(),
+        sector,
+      }),
+      onSuccess: async (data, variables, snapshot) => {
+        const profileApplied = await updateUser(data, { revision: snapshot.revision });
         showOverworldInteractionToast(data);
         // A dialog choice either continues with the NPC's next dialog or ends the conversation.
         if (data.success && data.dialog) {
@@ -2411,31 +2414,44 @@ const Sector = (props: SectorProps) => {
         } else if (variables.dialogContentId) {
           setNpcDialog(null);
         }
+        // A giver can charge entry items and open the first dialog in the same visit.
+        const granted = !!data.grantedQuestId;
         if (
           data.success &&
           !data.battleId &&
-          (variables.dialogContentId || !data.dialog)
+          (granted || variables.dialogContentId || !data.dialog)
         ) {
-          // A claimed objective can pay items and profile rewards; refresh their views now
-          // rather than leaving them stale until a page reload.
           void Promise.allSettled([
-            invalidateInventory(),
+            updateInventory(
+              profileApplied && data.inventoryChanges
+                ? (rows) => getInventoryQuantities(rows, data.inventoryChanges)
+                : undefined,
+              snapshot.inventory,
+            ),
             utils.profile.getDashboard.invalidate(),
             utils.quests.getQuestHistory.invalidate(),
           ]);
         }
-        if (!data.success || (!data.battleId && !data.dialog)) {
+        if (!data.success || granted || (!data.battleId && !data.dialog)) {
           // Placements and public quest locations can change with the interaction. The
           // server rechecks the next interaction, so the controls need not wait for this read.
-          void utils.travel.getSectorData.invalidate({ sector });
+          void utils.travel.getSectorData.invalidate({ sector: snapshot.sector });
         }
         if (data.rewardChoicePending) {
           void openRewardChoice();
         }
       },
-      onError: (_error, variables) => {
-        // A failed choice must not leave a dialog whose branch may already be spent.
+      onError: (_error, variables, snapshot) => {
+        // A lost response can hide a committed grant or a spent dialog branch.
         if (variables.dialogContentId) setNpcDialog(null);
+        if (!snapshot) return;
+        void Promise.allSettled([
+          updateUser(undefined, { revision: snapshot.revision }),
+          updateInventory(undefined, snapshot.inventory),
+          utils.profile.getDashboard.invalidate(),
+          utils.quests.getQuestHistory.invalidate(),
+          utils.travel.getSectorData.invalidate({ sector: snapshot.sector }),
+        ]);
       },
     });
 

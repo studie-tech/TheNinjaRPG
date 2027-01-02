@@ -134,7 +134,8 @@ describeWithDatabase("overworld interaction profile updates", () => {
       "setNpcDialog",
       "utils",
       "openRewardChoice",
-      "invalidateInventory",
+      "prepareInventoryUpdate",
+      "updateInventory",
       "sector",
       `${factory}\nreturn callbacks();`,
     )(
@@ -148,15 +149,12 @@ describeWithDatabase("overworld interaction profile updates", () => {
         quests: { getQuestHistory: { invalidate: vi.fn() } },
       },
       vi.fn(),
+      vi.fn(),
       vi.fn(async () => undefined),
       0,
     ) as {
-      onMutate: () => number | undefined;
-      onSuccess: (
-        data: unknown,
-        input: unknown,
-        revision: number | undefined,
-      ) => Promise<void>;
+      onMutate: () => unknown;
+      onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<void>;
     };
   };
 
@@ -825,7 +823,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
 
   const dialogChain = async (
     liveSpeaker: boolean | "giver" = false,
-    end: "loop" | "win" | "train" = "train",
+    end: "loop" | "win" | "train" | "battle" = "train",
   ) => {
     const db = await getTestDatabase();
     await insertQuests([
@@ -837,6 +835,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
         maxAttempts: 10,
         maxCompletes: 10,
         content: {
+          entryItems: end === "battle" ? [{ ids: ["ticket"], number: 2 }] : [],
           objectives: [
             AllObjectives.parse({
               id: "greet",
@@ -854,19 +853,25 @@ describeWithDatabase("overworld interaction profile updates", () => {
               nextObjectiveId: [{ text: "I will help", nextObjectiveId: "train" }],
             }),
             AllObjectives.parse(
-              end === "win"
-                ? { id: "train", task: "win_quest" }
-                : end === "loop"
-                  ? {
-                      id: "train",
-                      task: "reset_quest",
-                      resetObjectiveId: "greet",
-                    }
-                  : {
-                      id: "train",
-                      task: "stats_trained",
-                      value: 1000,
-                    },
+              end === "battle"
+                ? {
+                    id: "train",
+                    task: "start_battle",
+                    opponentAIs: [{ ids: ["npc-cache-template"], number: 1 }],
+                  }
+                : end === "win"
+                  ? { id: "train", task: "win_quest" }
+                  : end === "loop"
+                    ? {
+                        id: "train",
+                        task: "reset_quest",
+                        resetObjectiveId: "greet",
+                      }
+                    : {
+                        id: "train",
+                        task: "stats_trained",
+                        value: 1000,
+                      },
             ),
           ],
           reward: ObjectiveReward.parse({}),
@@ -879,6 +884,29 @@ describeWithDatabase("overworld interaction profile updates", () => {
       chance: 100,
     });
   };
+
+  it("reports the paid entry stack with a giver's opening question", async () => {
+    await dialogChain("giver", "battle");
+    await insertItems([{ id: "ticket", name: "Ticket", itemType: "WEAPON" }]);
+    await insertUserItems([
+      { id: "stack", itemId: "ticket", userId: "npc-cache-actor", quantity: 3 },
+    ]);
+    const { caller, db } = await prepared();
+    const result = await caller.interactWithOverworldAi({
+      placementId: "cache-giver",
+      positionVersion: 0,
+    });
+    expect(result).toMatchObject({
+      grantedQuestId: "cache-dialog-chain",
+      dialog: { objectiveId: "greet" },
+      inventoryChanges: [
+        { id: "stack", itemId: "ticket", beforeQuantity: 3, quantity: 1 },
+      ],
+    });
+    expect(
+      await db.query.userItem.findFirst({ where: eq(userItem.id, "stack") }),
+    ).toHaveProperty("quantity", 1);
+  });
 
   it("resumes a saved opening without an NPC slot or another daily roll", async () => {
     await dialogChain("giver");

@@ -99,6 +99,7 @@ import {
   getContentRole,
 } from "@/utils/permissions";
 import type { ZodAllTags } from "@/validators/combat";
+import { inventoryQuantityChangeSchema } from "@/validators/inventory";
 import { idSchema } from "@/validators/misc";
 import { OverworldPlacementSchema } from "@/validators/overworldAi";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -436,6 +437,7 @@ export const overworldAiRouter = createTRPCRouter({
       userDeltaResponseSchema.extend({
         battleId: z.string().optional(),
         grantedQuestId: z.string().optional(),
+        inventoryChanges: z.array(inventoryQuantityChangeSchema).optional(),
         /** The interaction completed a quest whose reward the player now picks. */
         rewardChoicePending: z.boolean().optional(),
         dialog: z
@@ -1245,6 +1247,8 @@ const rollOverworldQuestGiver = async ({
       ...(cacheUpdate
         ? {
             ...cacheUpdate,
+            // Passive settlement can change stacks beyond the quest's entry cost.
+            inventoryChanges: requiresUserRefresh ? undefined : result.inventoryChanges,
             ...getAssignedOverworldQuestUserUpdate({
               cacheUpdateUserPatch: cacheUpdate.userPatch,
               chosenQuestId: chosen.quest.id,

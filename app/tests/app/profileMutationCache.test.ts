@@ -3,10 +3,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getUnchargedAvatarUserUpdate } from "@/deltas/avatar";
+import { getInventoryQuantities } from "@/deltas/item";
 import type { UserPatch, UserUpdateOptions } from "@/deltas/profile";
 import { activeDungeonNotification } from "@/libs/dungeon";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import type { UserWithRelations } from "@/server/api/routers/profile";
+import {
+  prepareQueryUpdate,
+  type QueryCacheUpdate,
+  updateQueryCache,
+} from "@/utils/queryCache";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 
 const key = [["profile", "getUser"], { type: "query" }];
@@ -111,6 +117,8 @@ const flows = [
 
 /** Execute profile mutation callbacks against a warmed cache and captured revision. */
 const NPC_SECTOR = 724;
+const inventoryKey = ["inventory"];
+const tickets = [{ id: "stack", itemId: "ticket", quantity: 3 }];
 
 const setup = (file: string, procedure: string) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -175,6 +183,12 @@ const setup = (file: string, procedure: string) => {
   };
   const updateUser = vi.fn((patch: UserPatch | undefined, options: UserUpdateOptions) =>
     updateUserCache(client, key, patch, options),
+  );
+  const updateInventory = vi.fn(
+    (
+      update: QueryCacheUpdate<typeof tickets> | undefined,
+      revision: number | undefined,
+    ) => updateQueryCache(client, inventoryKey, update, { revision }),
   );
   const source = readFileSync(join(import.meta.dirname, "../../src", file), "utf8");
   const call = source.indexOf(`api.${procedure}.useMutation(`);
@@ -245,6 +259,9 @@ const setup = (file: string, procedure: string) => {
     "actionFeedback",
     "sector",
     "invalidateInventory",
+    "prepareInventoryUpdate",
+    "updateInventory",
+    "getInventoryQuantities",
     "skillCache",
     "showOverworldInteractionToast",
     "handleError",
@@ -294,11 +311,15 @@ const setup = (file: string, procedure: string) => {
     { report: vi.fn() },
     NPC_SECTOR,
     invalidate,
+    () => prepareQueryUpdate(client, inventoryKey),
+    updateInventory,
+    getInventoryQuantities,
     { prepareReset: vi.fn(), updateReset: vi.fn(), recoverReset: invalidate },
     vi.fn(),
     vi.fn(),
   ) as {
     onMutate: () => unknown;
+    onError: (error: unknown, input: unknown, snapshot: unknown) => void;
     onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<void>;
   };
   return {
@@ -307,6 +328,7 @@ const setup = (file: string, procedure: string) => {
     invalidate,
     cancelSwapInfo,
     updateUser,
+    updateInventory,
     options,
     profile,
     value: () => client.getQueryData<typeof profile>(key),
@@ -562,6 +584,58 @@ const admissionFlows = [
 ];
 
 describe("overworld NPC interaction end", () => {
+  it("applies a giver's entry charge while opening the dialog and leaves a replay alone", async () => {
+    const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
+    try {
+      test.client.setQueryData(inventoryKey, tickets);
+      const dialog = { objectiveId: "greet", logbookQuestId: "quest" };
+      await test.options.onSuccess(
+        {
+          success: true,
+          userPatch: { activeNpcQuestId: "quest" },
+          grantedQuestId: "quest",
+          dialog,
+          inventoryChanges: [
+            { id: "stack", itemId: "ticket", beforeQuantity: 3, quantity: 1 },
+          ],
+        },
+        {},
+        test.options.onMutate(),
+      );
+      expect(test.client.getQueryData(inventoryKey)).toEqual([
+        { id: "stack", itemId: "ticket", quantity: 1 },
+      ]);
+      expect(test.getUser).not.toHaveBeenCalled();
+      expect(test.invalidate).toHaveBeenCalledTimes(3);
+      expect(test.invalidate).toHaveBeenCalledWith({ sector: NPC_SECTOR });
+      await test.options.onSuccess(
+        { success: true, userPatch: {}, dialog },
+        {},
+        test.options.onMutate(),
+      );
+      expect(test.updateInventory).toHaveBeenCalledTimes(1);
+      expect(test.invalidate).toHaveBeenCalledTimes(3);
+    } finally {
+      test.close();
+    }
+  });
+
+  it("reconciles an unconfirmed NPC grant against the opening snapshots", async () => {
+    const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
+    try {
+      test.client.setQueryData(inventoryKey, tickets);
+      test.options.onError(new Error("lost response"), {}, test.options.onMutate());
+      await test.updateInventory.mock.results[0]?.value;
+      await test.updateUser.mock.results[0]?.value;
+      expect(test.client.getQueryState(inventoryKey)?.isInvalidated).toBe(true);
+      expect(test.getUser).toHaveBeenCalledTimes(1);
+      expect(test.invalidate).toHaveBeenCalledTimes(3);
+      expect(test.invalidate).toHaveBeenCalledWith({ sector: NPC_SECTOR });
+    } finally {
+      test.close();
+    }
+  });
+
   it("releases the NPC controls before its sector read, which covers only that sector", async () => {
     const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
     try {
