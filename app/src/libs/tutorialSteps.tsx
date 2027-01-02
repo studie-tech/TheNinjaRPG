@@ -532,7 +532,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     worldVisit: {
       page: "/academy",
       cast: ["lemu"],
-      says: "Two short yelps… Why did he stop at two? While the scout follows his tracks, you have three trials. Learn a jutsu, win an arena bout, then take a field mission. Let’s start at the Training Grounds.",
+      says: "Three trials before you graduate. Learn a jutsu, win an arena bout, then take a field mission. Let’s start at the Training Grounds.",
     },
     description:
       "You’ve earned your first reward. Your logbook tracks the <b>Academy Trials</b> from here.",

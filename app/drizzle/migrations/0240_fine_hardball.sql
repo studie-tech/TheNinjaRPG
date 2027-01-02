@@ -14398,7 +14398,7 @@ UPDATE `Quest` SET
     '$.objectives[1].failDescription', 'Lemu drives the double back. “Catch your breath. It’s coming round again. I’ll stay with you.”',
     '$.objectives[1].fleeDescription', 'You get clear of the smoke double. It still blocks the way.',
     '$.objectives[1].successDescription', 'The double unravels. Violet smoke curls around your wrist, then clears. Lemu is beside you.',
-    '$.objectives[2].description', '“Two short yelps,” Lemu says. “That hunter was right on his heels. Why stop at two? I’ve sent a scout to follow his tracks. Three trials before you graduate. Learn a jutsu, win a bout in the arena, then take a field mission. Let’s get you ready.”',
+    '$.objectives[2].description', 'Three trials before you graduate. Learn a jutsu, win an arena bout, then take a field mission. Let’s start at the Training Grounds.',
     '$.objectives[2].nextObjectiveId', CAST('[{"text":"I’m ready, Sensei.","nextObjectiveId":"tJtsu"}]' AS JSON),
     '$.objectives[3].description', 'At the Training Grounds, open Jutsu, choose Sonic Slash and select Learn.',
     '$.objectives[3].successDescription', 'First trial passed. You’ve learned Sonic Slash. Try it in the Battle Arena.',

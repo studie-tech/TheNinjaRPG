@@ -247,8 +247,8 @@ const takes: [string, string][] = [
     "Hzww9EQvYURJIdEhInxfOewksxBoS1HQCihpL7c42Ky9uUFv",
   ],
   [
-    "Two short yelps… Why did he stop at two? While the scout follows his tracks, you have three trials. Learn a jutsu, win an arena bout, then take a field mission. Let’s start at the Training Grounds.",
-    "Hzww9EQvYURJpuMrtybKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+    "Three trials before you graduate. Learn a jutsu, win an arena bout, then take a field mission. Let’s start at the Training Grounds.",
+    "Hzww9EQvYURJSnqzjE3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
   ],
   [
     "The scout heard those same two yelps on the eastern ridge. The pup’s cornered, and the masked hunter is closing in. This is your last trial. Get between them.",
@@ -350,10 +350,6 @@ const takes: [string, string][] = [
   [
     "Tsukimori. Knock softly at the mission hall. Captain Shino’s got half the night patrol asleep upstairs.",
     "Hzww9EQvYURJHrXTVeQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-  ],
-  [
-    "“Two short yelps,” Lemu says. “That hunter was right on his heels. Why stop at two? I’ve sent a scout to follow his tracks. Three trials before you graduate. Learn a jutsu, win a bout in the arena, then take a field mission. Let’s get you ready.”",
-    "Hzww9EQvYURJ3999zUl8pYHJX5rdkUTfOKtvu2eGIELmSWqB",
   ],
   [
     "A scout stops in the Academy doorway, gasping. “Two little yelps. Then I saw him, cornered on the eastern ridge. The masked one’s almost there.” Lemu turns to you. “Your last trial. Get between them.”",
