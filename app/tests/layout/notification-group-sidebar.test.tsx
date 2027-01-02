@@ -42,7 +42,7 @@ const renderInGameMenu = () => {
 
 beforeEach(() => {
   installBrowserGlobals();
-  localStorage.clear();
+  localStorage.removeItem("notificationsCollapsed");
   vi.spyOn(useSize, "useSize").mockReturnValue({ width: 0, height: 0 });
 });
 
@@ -75,15 +75,23 @@ describe("grouped notifications in the game menu", () => {
 
 describe("shouldCloseRightSidebar", () => {
   it("lets the nearest keep-open mark decide", () => {
-    document.body.innerHTML = `
-      <div data-sidebar-keep-open="true">
-        <button id="kept">Tab</button>
-        <a id="released" href="/profile" data-sidebar-keep-open="false">Go</a>
-      </div>
-      <button id="plain">Plain</button>`;
-    const byId = (id: string) => document.getElementById(id) as HTMLElement;
-    expect(shouldCloseRightSidebar(byId("kept"))).toBe(false);
-    expect(shouldCloseRightSidebar(byId("released"))).toBe(true);
-    expect(shouldCloseRightSidebar(byId("plain"))).toBe(true);
+    const view = render(
+      <>
+        <div data-sidebar-keep-open="true">
+          <button type="button">Tab</button>
+          <a href="/profile" data-sidebar-keep-open="false">
+            Go
+          </a>
+        </div>
+        <button type="button">Plain</button>
+      </>,
+    );
+    expect(shouldCloseRightSidebar(view.getByRole("button", { name: "Tab" }))).toBe(
+      false,
+    );
+    expect(shouldCloseRightSidebar(view.getByRole("link", { name: "Go" }))).toBe(true);
+    expect(shouldCloseRightSidebar(view.getByRole("button", { name: "Plain" }))).toBe(
+      true,
+    );
   });
 });
