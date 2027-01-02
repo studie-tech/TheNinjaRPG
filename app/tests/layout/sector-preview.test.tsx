@@ -548,7 +548,7 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
   expect(checkbox()).toBeNull();
 });
 
-it("assigns a second story speaker without changing the original post", () => {
+function storySpeakerEditor() {
   Object.assign(vi.spyOn(client, "api" as never), {
     worldMap: { encounterPosts: { useQuery: () => ({}) } },
     profile: { getAllAiNames: { useQuery: () => ({ data: [] }) } },
@@ -568,6 +568,34 @@ it("assigns a second story speaker without changing the original post", () => {
     ) as unknown as ZodQuestFormType;
     return <PostDialogueEditor quest={quest} disabled={false} change={change} />;
   };
+  return { entry, change };
+}
+
+it("keeps the remaining speaker's outfit when an earlier speaker is removed", () => {
+  const { entry, change } = storySpeakerEditor();
+  const ids = ["dock", "archive", "council"];
+  const view = render(entry(undefined, ids));
+  fireEvent.click(view.getByText("Add private speaker"));
+  const meeting = change.mock.calls[0]?.[0].meeting;
+  const speakers = ["archive", "council"].map((id) => ({
+    ...meeting,
+    objectives: [id],
+    reader: {
+      ...meeting.reader,
+      resident: { ...dutyOfficer, npcPortrait: `https://utfs.io/f/${id}.png` },
+    },
+  }));
+  view.rerender(entry({ topics: [], meeting: { ...meeting, speakers } }, ids));
+  fireEvent.click(view.getAllByText("Return choices to main speaker")[0]!);
+  view.rerender(entry(change.mock.calls.at(-1)?.[0], ids));
+  expect(view.getByRole("combobox", { name: "AI outfit" })).toHaveProperty(
+    "value",
+    "https://utfs.io/f/council.png",
+  );
+});
+
+it("assigns a second story speaker without changing the original post", () => {
+  const { entry, change } = storySpeakerEditor();
   const view = render(entry());
   fireEvent.click(view.getByText("Add private speaker"));
   const first = change.mock.calls[0]?.[0];

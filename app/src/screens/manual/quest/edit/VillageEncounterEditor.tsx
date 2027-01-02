@@ -1756,6 +1756,7 @@ function ReaderDetails({
         />
       </label>
       <ResidentOutfit
+        key={resident.npcPortrait}
         field={field}
         portrait={resident.npcPortrait}
         onChange={(npcPortrait) => edit({ npcPortrait })}
