@@ -23,6 +23,8 @@ export interface NavBarDropdownLink {
   icon?: ReactNode;
   group?: string;
   notificationCount?: number;
+  /** The plots a farm notice is about, for screens that show them without its words. */
+  farmPlots?: { state: "ripe" | "thirsty"; count: number };
   /** If true, notification will be shown even when user is on the same page as href */
   alwaysShow?: boolean;
 }

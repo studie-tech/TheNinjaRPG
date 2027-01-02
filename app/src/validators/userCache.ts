@@ -4,6 +4,7 @@ import {
   ElementNames,
   FederalStatuses,
   GuidanceLevels,
+  HomeTypes,
   MASTERY_RANKS,
   MasteryNames,
   OCCUPATIONS,
@@ -176,6 +177,7 @@ export const userPatchSchema = z.object({
   titles: z.custom<NonNullable<UserWithRelations>["titles"]>(Array.isArray).optional(),
 
   updatedAt: z.date().optional(),
+  homeType: z.enum(HomeTypes).optional(),
   petExperience: z.number().optional(),
   experience: z.number().optional(),
   earnedExperience: z.number().optional(),
@@ -355,6 +357,7 @@ export const userPatchSchema = z.object({
 export const userExpectedSchema = userPatchSchema.pick({
   status: true,
   battleId: true,
+  homeType: true,
   activeDungeonRunId: true,
   dungeonsCompleted: true,
   clanId: true,

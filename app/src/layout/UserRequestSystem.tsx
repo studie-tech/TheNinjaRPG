@@ -29,6 +29,8 @@ interface UserRequestSystemProps {
   /** Actions for requests whose accepted state remains active, such as shared access. */
   renderAcceptedActions?: (request: ReturnedRequest) => React.ReactNode;
   compact?: boolean;
+  /** Show what waits for this user's answer above what they sent. */
+  isReceivedFirst?: boolean;
 }
 
 const UserRequestSystem: React.FC<UserRequestSystemProps> = (props) => {
@@ -70,11 +72,12 @@ const UserRequestSystem: React.FC<UserRequestSystemProps> = (props) => {
     { key: "actions", header: "Actions", type: "jsx" },
   ];
 
+  const sent = challengesSent.length > 0 && (
+    <Table data={challengesSent} columns={sentColumns} compact={props.compact} />
+  );
   return (
     <div>
-      {challengesSent.length > 0 && (
-        <Table data={challengesSent} columns={sentColumns} compact={props.compact} />
-      )}
+      {!props.isReceivedFirst && sent}
       {challengesReceived.length > 0 && (
         <Table
           data={challengesReceived}
@@ -82,6 +85,7 @@ const UserRequestSystem: React.FC<UserRequestSystemProps> = (props) => {
           compact={props.compact}
         />
       )}
+      {props.isReceivedFirst && sent}
     </div>
   );
 };

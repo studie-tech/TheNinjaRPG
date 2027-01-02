@@ -1,7 +1,8 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,12 +24,12 @@ import { GearActions } from "@/layout/items/GearActions";
 import { ItemShortcutsButton } from "@/layout/items/ItemShortcuts";
 import { ItemsMenu } from "@/layout/items/ItemsMenu";
 import { type ItemsPlace, ItemsWorkspace } from "@/layout/items/ItemsWorkspace";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import {
   countInventoryBucketSlots,
   countsTowardInventoryStorage,
   getHomeStorageBucket,
-  getHomeStorageBucketCapacity,
   getInventoryBucket,
   getInventoryBucketCapacity,
   type HomeStorageBucket,
@@ -39,6 +40,7 @@ import {
   countUnlistedBagStacks,
   homeStorageBlockReason,
   homeStorageMoveBlockReason,
+  homeStorageParts,
   isInBag,
   overLimitNote,
   planBulkHomeStorageMove,
@@ -48,8 +50,19 @@ import {
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserData } from "@/utils/UserContext";
 
-/** Carried inventory, equipment loadouts, and item actions across capacity buckets. */
+/** The Items page; `/items?view=home` opens it on home storage. */
 export function MyItemsScreen() {
+  return (
+    <Suspense fallback={<Loader explanation="Loading items" />}>
+      <OwnedItems />
+    </Suspense>
+  );
+}
+
+/** Carried inventory, equipment loadouts, and item actions across capacity buckets. */
+function OwnedItems() {
+  const isHomeLink = useSearchParams().get("view") === "home";
+
   // State
   const {
     data: userData,
@@ -59,6 +72,12 @@ export function MyItemsScreen() {
   } = useRequiredUserData();
   const [activeTab, setActiveTab] = useState("all");
   const [place, setPlace] = useState<ItemsPlace>("backpack");
+  // The workspace opens anew when a link changes the view, so its list starts anew too.
+  const [placeLink, setPlaceLink] = useState(isHomeLink);
+  if (placeLink !== isHomeLink) {
+    setPlaceLink(isHomeLink);
+    setPlace("backpack");
+  }
   const [homeTab, setHomeTab] = useState("all");
   const [isBuyItemSlotOpen, setIsBuyItemSlotOpen] = useState(false);
   const buyItemSlotInFlight = useRef(false);
@@ -157,13 +176,10 @@ export function MyItemsScreen() {
   const storedItems =
     userItems?.filter((ui) => ui.storedAtHome && ui.item.itemType !== "FURNITURE") ??
     [];
-  const homeBags = (["normal", "materials", "cooking"] as const).map((value) => {
-    const count = storedItems.filter(
-      (ui) => getHomeStorageBucket(ui.item) === value,
-    ).length;
-    const max = getHomeStorageBucketCapacity(value, homeStorage);
-    return { value, count, max, over: count > max };
-  });
+  const hasStoredFurniture = userItems?.some(
+    (ui) => ui.storedAtHome && ui.item.itemType === "FURNITURE",
+  );
+  const homeBags = homeStorageParts(storedItems, homeStorage);
   const homeTotal = storageTotal(homeBags);
   // Said in full, as a red number alone does not explain what stops working.
   const bagLimitNote = overLimitNote(
@@ -177,6 +193,32 @@ export function MyItemsScreen() {
     HOME_BUCKET_LABELS,
     () => "you cannot store more there",
   );
+  const furnitureNote = hasStoredFurniture ? (
+    <>
+      Your furniture is on the{" "}
+      {isHomeShown ? (
+        <Link
+          href="/home"
+          className="font-semibold underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-[44px] pointer-coarse:items-center"
+        >
+          Home page
+        </Link>
+      ) : (
+        "Home page"
+      )}
+      , under Decorate.
+    </>
+  ) : null;
+  const homeNote =
+    homeLimitNote && furnitureNote ? (
+      <>
+        {homeLimitNote}
+        <br />
+        {furnitureNote}
+      </>
+    ) : (
+      (homeLimitNote ?? furnitureNote)
+    );
   /** The bucket or bag a stack would move into, with how full it is. */
   const destinationOf = (userItem: UserItemWithRelations, toHome: boolean) => {
     if (toHome) {
@@ -245,6 +287,9 @@ export function MyItemsScreen() {
               </div>
             )}
             <ItemsWorkspace
+              // Following a link to the other view while the page is open switches to it.
+              key={isHomeLink ? "home" : "gear"}
+              initialMode={isHomeLink ? "home" : "gear"}
               userData={userData}
               userItems={availableItems ?? []}
               lastVisit={lastVisit}
@@ -270,7 +315,7 @@ export function MyItemsScreen() {
                         homeMoveBlockReason(userItemId, toHome),
                       planMove: planHomeMove,
                       destinationOf,
-                      note: homeLimitNote,
+                      note: homeNote,
                       bagTabs: (
                         <BagTabs
                           bags={[
@@ -330,6 +375,7 @@ export function MyItemsScreen() {
                     mode={mode}
                     onBuyItemSlot={() => setIsBuyItemSlotOpen(true)}
                     isBuyingItemSlot={isBuyingItemSlot}
+                    canReachStorage={isHomeShown}
                   />
                 </>
               )}

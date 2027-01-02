@@ -48,8 +48,14 @@ const ACCOUNT_MESSAGES: readonly string[] = [
   SIGN_IN_REQUIRED_MUTATION_MESSAGE,
 ];
 
-/** Why a save failed; without an answer from the server the cause is technical. */
-export const saveErrorMessage = (error: { message: string; data?: unknown }) =>
+/**
+ * Why a save failed. Without an answer from the server the cause is technical and says
+ * nothing to a player, so `unconfirmed` stands for it.
+ */
+export const saveErrorMessage = (
+  error: { message: string; data?: unknown },
+  unconfirmed = "Could not confirm the save. Check your connection and try again.",
+) =>
   error.data || ACCOUNT_MESSAGES.includes(error.message)
     ? formatTrpcErrorMessage(error)
-    : "Could not confirm the save. Check your connection and try again.";
+    : unconfirmed;

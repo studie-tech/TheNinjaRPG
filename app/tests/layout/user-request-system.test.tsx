@@ -43,13 +43,14 @@ const statusBoxes: Record<string, string | null> = {
 };
 
 const router = testRouter("user-request-system");
-const mount = (requests: Request[]) =>
+const mount = (requests: Request[], isReceivedFirst?: boolean) =>
   render(
     <AppRouterContext.Provider value={router}>
       <UserRequestSystem
         requests={requests}
         userId="me"
         isLoading={false}
+        isReceivedFirst={isReceivedFirst}
         onAccept={vi.fn()}
         onReject={vi.fn()}
         onCancel={vi.fn()}
@@ -82,5 +83,22 @@ describe("user request status", () => {
         request("received", "PENDING", "other"),
       ]).container.querySelectorAll("table"),
     ).toHaveLength(2);
+  });
+
+  it("shows what was sent first unless asked otherwise", () => {
+    const requests = [
+      request("sent", "PENDING", "me"),
+      request("received", "PENDING", "other"),
+    ];
+    const heads = (isReceivedFirst?: boolean) => {
+      const { container } = mount(requests, isReceivedFirst);
+      const names = [...container.querySelectorAll("th:first-child")].map(
+        (head) => head.textContent,
+      );
+      cleanup();
+      return names;
+    };
+    expect(heads()).toEqual(["Receiver", "Sender"]);
+    expect(heads(true)).toEqual(["Sender", "Receiver"]);
   });
 });

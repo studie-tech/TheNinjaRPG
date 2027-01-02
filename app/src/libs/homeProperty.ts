@@ -42,17 +42,29 @@ export const getHomeOverviewCamera = (homeType: HomeType): HomeCamera => ({
 });
 
 /** A rectangular painting bounds navigation without snapping between unrelated room centers. */
-export const boundHomeCamera = (camera: HomeCamera, homeType: HomeType): HomeCamera => {
+export const boundHomeCamera = (
+  camera: HomeCamera,
+  homeType: HomeType,
+  /** Height of the window, where 100 is the whole painting fitted to its width. */
+  viewHeight = 100,
+  /** How far the painting may lie below the window's upper edge, in the same measure. */
+  headroom = 0,
+): HomeCamera => {
   const scale = clamp(
     camera.scale,
     getHomeOverviewCamera(homeType).scale,
     HOME_CAMERA_MAX_SCALE,
   );
   const extent = HOME_ART_PLANS[homeType].size * scale;
+  const spare = viewHeight - extent;
   return {
     scale,
     x: clamp(camera.x, 100 - extent, 0),
-    y: clamp(camera.y, 100 - extent, 0),
+    // A window taller than the painting keeps it in the middle, or lower for the headroom.
+    y:
+      spare > 0.001
+        ? clamp(camera.y, spare / 2, Math.max(spare / 2, headroom))
+        : clamp(camera.y, Math.min(spare, 0), headroom),
   };
 };
 
@@ -117,6 +129,8 @@ export const zoomHomeCameraTo = (
   homeType: HomeType,
   before: { x: number; y: number },
   after = before,
+  viewHeight = 100,
+  headroom = 0,
 ) =>
   boundHomeCamera(
     zoomHomeCamera(
@@ -126,6 +140,8 @@ export const zoomHomeCameraTo = (
       after,
     ),
     homeType,
+    viewHeight,
+    headroom,
   );
 
 /** The CSS transform that places the property under a camera. */
@@ -143,6 +159,8 @@ export const moveHomeCamera = (
   previous: { x: number; y: number },
   next: { x: number; y: number },
   other?: { x: number; y: number },
+  viewHeight = 100,
+  headroom = 0,
 ) => {
   const before = other ? Math.hypot(previous.x - other.x, previous.y - other.y) : 0;
   if (other && before > 0) {
@@ -158,6 +176,8 @@ export const moveHomeCamera = (
       homeType,
       toView(previous),
       toView(next),
+      viewHeight,
+      headroom,
     );
   }
   return boundHomeCamera(
@@ -167,6 +187,8 @@ export const moveHomeCamera = (
       y: camera.y + ((next.y - previous.y) / rect.height) * 100,
     },
     homeType,
+    viewHeight,
+    headroom,
   );
 };
 
@@ -207,10 +229,11 @@ export const getHomeRooms = (homeType: HomeType): HomeRoom[] => {
     };
   });
   // Both yard regions share a canvas so decorative furniture cannot occupy the cultivation clearing.
-  const left = Math.min(plan.lawn[0], plan.garden[0]);
-  const top = Math.min(plan.lawn[1], plan.garden[1]);
-  const right = Math.max(plan.lawn[2], plan.garden[2]);
-  const bottom = Math.max(plan.lawn[3], plan.garden[3]);
+  const { lawn, garden } = plan.yardFrame ?? plan;
+  const left = Math.min(lawn[0], garden[0]);
+  const top = Math.min(lawn[1], garden[1]);
+  const right = Math.max(lawn[2], garden[2]);
+  const bottom = Math.max(lawn[3], garden[3]);
   const width = ((right - left) * unit) / 0.78;
   const height = ((bottom - top) * unit) / 0.54;
   const x = left * unit - width * 0.12;

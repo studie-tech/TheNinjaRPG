@@ -4,8 +4,7 @@ import { cn } from "@/libs/shadui";
 
 type SleepState = "AWAKE" | "ASLEEP";
 
-/** The home scene provides its own bed interaction. */
-export function SleepStatus({ status }: { status: SleepState }) {
+function SleepStatus({ status }: { status: SleepState }) {
   const isAsleep = status === "ASLEEP";
   const Icon = isAsleep ? Moon : Sun;
   return (

@@ -304,6 +304,56 @@ it("shows sent and received history with accepted visit and revoke actions", asy
   expect(view.queryByRole("button", { name: "Accept" })).toBeNull();
 });
 
+it("shows what the player received before what they sent", async () => {
+  const view = setup((path) => {
+    if (path === "home.getHomeRequests")
+      return [
+        request({ id: "sent" }),
+        request({
+          id: "received",
+          senderId: "host",
+          sender: player("Host"),
+          receiverId: "owner",
+        }),
+      ];
+    throw new Error(`Unexpected procedure ${path}`);
+  });
+  await view.findByRole("button", { name: "Accept" });
+  const [first, second] = view.getAllByRole("table") as [HTMLElement, HTMLElement];
+  expect(within(first).getByText("Host")).toBeTruthy();
+  expect(within(second).getByText("Visitor")).toBeTruthy();
+});
+
+for (const place of ["the panel", "a field elsewhere"]) {
+  it(`shows the answer to a press and leaves the focus in ${place}`, async () => {
+    const answered = deferred<void>();
+    const text = "This invitation is no longer available";
+    const view = setup(
+      async (path) => {
+        if (path === "home.getHomeRequests") return [request()];
+        await answered.promise;
+        return { success: false, message: text };
+      },
+      { userId: "visitor" },
+    );
+    const chat = document.body.appendChild(document.createElement("input"));
+    try {
+      const accept = await view.findByRole("button", { name: "Accept" });
+      accept.focus();
+      fireEvent.click(accept);
+      // Every action turns into a wheel, the pressed one with the focus on it.
+      await waitFor(() => expect(accept.isConnected).toBe(false));
+      expect(document.activeElement).toBe(document.body);
+      if (place !== "the panel") chat.focus();
+      await act(async () => answered.resolve());
+      const answer = await view.findByText(text);
+      expect(document.activeElement).toBe(place === "the panel" ? answer : chat);
+    } finally {
+      chat.remove();
+    }
+  });
+}
+
 it("keeps visibility controls pending through revision recovery and retries with the refreshed revision", async () => {
   const { promise: refreshReady, resolve: finishRefresh } = deferred<void>();
   const sharing = vi.fn(
@@ -369,6 +419,26 @@ it("shows invitation loading and recovers a failed query from its nearby retry c
   expect(view.queryByRole("alert")).toBeNull();
   expect(queries).toBe(2);
 });
+
+it.each([true, false])(
+  "keeps the focus in the sheet after a retry that works: %p",
+  async (works) => {
+    let queries = 0;
+    const view = setup(() => {
+      if (++queries === 1 || !works) throw new Error("Invitations unavailable");
+      return [];
+    });
+    // The sheet of the home that shows these controls.
+    view.container.dataset.homeSheet = "";
+    view.container.tabIndex = -1;
+    const retry = await view.findByRole("button", { name: "Retry invitations" });
+    act(() => retry.focus());
+    fireEvent.click(retry);
+    await waitFor(() => expect(queries).toBe(2));
+    if (works) await waitFor(() => expect(retry.isConnected).toBe(false));
+    expect(document.activeElement).toBe(view.container);
+  },
+);
 
 it("retains invitation input and clears pending state after a transport failure", async () => {
   const invite = vi.fn(() => {

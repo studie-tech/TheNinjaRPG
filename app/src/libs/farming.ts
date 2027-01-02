@@ -238,6 +238,7 @@ export const getFarmNotifications = (
               ? "1 farm crop is ready to harvest"
               : `${ready} farm crops are ready to harvest`,
           color: "green" as const,
+          farmPlots: { state: "ripe" as const, count: ready },
         },
       ]
     : []),
@@ -250,10 +251,22 @@ export const getFarmNotifications = (
               ? "1 farm plant is ready to water"
               : `${waterable} farm plants are ready to water`,
           color: "blue" as const,
+          farmPlots: { state: "thirsty" as const, count: waterable },
         },
       ]
     : []),
 ];
+
+/** What waits on the farm: crops to harvest and plants to water. */
+export type FarmTasks = { ripe: number; thirsty: number };
+
+/** Read the farm's tasks back from the profile's notices. */
+export const getFarmTasks = (notifications: NavBarDropdownLink[] = []): FarmTasks => {
+  const count = (state: keyof FarmTasks) =>
+    notifications.find(({ farmPlots }) => farmPlots?.state === state)?.farmPlots
+      ?.count ?? 0;
+  return { ripe: count("ripe"), thirsty: count("thirsty") };
+};
 
 /** Earliest harvest and pre-harvest watering times across growing plots; null when none. */
 export const getNextFarmEvents = (plots: FarmPlotState[], now = new Date()) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,13 @@ export const HomeSharing = ({
   const [username, setUsername] = useState("");
   const [message, setMessage] = useState("");
   const [isChanging, setIsChanging] = useState(false);
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  // Whatever was pressed waits as a wheel or is disabled, which loses the focus. The answer
+  // takes it over and comes into view, unless the player went on elsewhere.
+  useEffect(() => {
+    const answer = messageRef.current;
+    if (message && answer && document.activeElement?.contains(answer)) answer.focus();
+  }, [message]);
   const requests = api.home.getHomeRequests.useQuery(undefined, { staleTime: 0 });
   const sharing = api.home.setHomeSharing.useMutation();
   const invite = api.home.inviteHomeVisitor.useMutation();
@@ -54,33 +61,25 @@ export const HomeSharing = ({
   };
 
   return (
-    <section
-      id="home-invitations"
-      aria-label="Home visitors"
-      className="space-y-3 rounded-lg border p-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">Home visitors</h3>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isChanging}
-            onClick={() =>
-              void change(
-                () => sharing.mutateAsync({ isPublic: !isPublic, revision }),
-                { refreshHome: true },
-              )
-            }
-          >
-            {isPublic ? "Make private" : "Make public"}
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/home/visit/${encodeURIComponent(userId)}`}>
-              Preview home visit
-            </Link>
-          </Button>
-        </div>
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isChanging}
+          onClick={() =>
+            void change(() => sharing.mutateAsync({ isPublic: !isPublic, revision }), {
+              refreshHome: true,
+            })
+          }
+        >
+          {isPublic ? "Make private" : "Make public"}
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/home/visit/${encodeURIComponent(userId)}`}>
+            Preview home visit
+          </Link>
+        </Button>
       </div>
       <p className="text-muted-foreground text-sm">
         {isPublic
@@ -110,7 +109,12 @@ export const HomeSharing = ({
         </Button>
       </form>
       {message && (
-        <p role="status" className="text-sm">
+        <p
+          ref={messageRef}
+          role="status"
+          tabIndex={-1}
+          className="text-sm outline-none"
+        >
           {message}
         </p>
       )}
@@ -122,7 +126,13 @@ export const HomeSharing = ({
             variant="outline"
             size="sm"
             disabled={requests.isFetching || isChanging}
-            onClick={() => void requests.refetch()}
+            onClick={(event) => {
+              // It is disabled at once and leaves with the answer; the sheet keeps the focus.
+              event.currentTarget
+                .closest<HTMLElement>("[data-home-sheet]")
+                ?.focus({ preventScroll: true });
+              void requests.refetch();
+            }}
           >
             Retry invitations
           </Button>
@@ -130,6 +140,7 @@ export const HomeSharing = ({
       )}
       <UserRequestSystem
         compact
+        isReceivedFirst
         requests={requests.data ?? []}
         userId={userId}
         isLoading={isChanging}
@@ -158,6 +169,6 @@ export const HomeSharing = ({
           )
         }
       />
-    </section>
+    </div>
   );
 };

@@ -37,6 +37,7 @@ import {
   toObjectiveIds,
 } from "@/libs/tutorial";
 import type { TutorialMapScene, TutorialStepConfig } from "@/libs/tutorialSteps";
+import { isMotionReduced } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
 
 /** True while the ambush plays on the map, when its lesson has nothing to answer yet. */
@@ -148,7 +149,7 @@ export const useStoryScene = (info: {
     const player = getPosition();
     const { step: lesson } = infoRef.current;
     if (!map || !player) return;
-    const isReduced = prefersReducedMotion();
+    const isReduced = isMotionReduced();
     const now = getNow();
     const startAt = isReduced ? now - REDUCED_HEAD_START_MS : now;
     const ground = {
@@ -388,7 +389,3 @@ const lineText = (id: Exclude<StoryLineId, "meeting">, step: TutorialStepConfig)
 
 /** Long enough before now that a scene staged without motion has ended. */
 const REDUCED_HEAD_START_MS = 60_000;
-
-const prefersReducedMotion = () =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;

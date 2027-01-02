@@ -18,13 +18,15 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
 
 /**
  * The page's ⋯ menu in Gear and Home: the bag's actions (an extra slot,
- * merging all stacks) and, while the gear shows, Unequip all behind its confirmation.
+ * merging all stacks), in Home the merge of stored stacks as well, and, while the gear
+ * shows, Unequip all behind its confirmation.
  */
 export function ItemsMenu({
   userItems,
   mode,
   onBuyItemSlot,
   isBuyingItemSlot = false,
+  canReachStorage = false,
 }: ItemsMenuProps) {
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
@@ -68,14 +70,22 @@ export function ItemsMenu({
       },
     });
 
-  // Carried item types the merge would change, counted on the menu button; the entry hides
-  // while stacks are packed.
   // Card stacks stay apart once their surplus is separated, so they never prompt a merge.
+  const mergeableItems = (userItems ?? []).filter((ui) => ui.item?.itemType !== "CARD");
+  // Carried item types the merge would change; the entry hides while stacks are packed.
   const mergeableStackTypes = countMergeableStackTypes(
-    (userItems ?? []).filter((ui) => ui.item?.itemType !== "CARD"),
+    mergeableItems,
     false,
     new Date(),
   );
+
+  // Home storage is merged on its own, from the page that shows it.
+  const isAtStorage = mode === "home" && canReachStorage;
+  const mergeableStoredTypes = isAtStorage
+    ? countMergeableStackTypes(mergeableItems, true, new Date())
+    : 0;
+  // The menu button counts every merge the menu offers.
+  const mergeableCount = mergeableStackTypes + mergeableStoredTypes;
 
   // Cosmetics have none of these actions.
   if (mode === "look") return null;
@@ -88,19 +98,19 @@ export function ItemsMenu({
           size="icon"
           className="bg-card relative h-[36px] w-[36px] rounded-[10px] pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
           aria-label={
-            mergeableStackTypes > 0
-              ? `More item actions, stacks of ${mergeableStackTypes} ${mergeableStackTypes === 1 ? "item" : "items"} can merge`
+            mergeableCount > 0
+              ? `More item actions, stacks of ${mergeableCount} ${mergeableCount === 1 ? "item" : "items"} can merge`
               : "More item actions"
           }
           hoverText="More item actions"
         >
           <Ellipsis className="size-[18px]" aria-hidden />
-          {mergeableStackTypes > 0 && (
+          {mergeableCount > 0 && (
             <span
               aria-hidden
               className="bg-primary text-primary-foreground dark:ring-ring text-scaled-11 leading-scaled-16 absolute -top-[6px] -right-[6px] min-w-[16px] rounded-full px-[4px] text-center font-bold tabular-nums dark:ring-1"
             >
-              {mergeableStackTypes}
+              {mergeableCount}
             </span>
           )}
         </Button>
@@ -153,11 +163,18 @@ export function ItemsMenu({
             Buy an extra Gear bag slot
           </Button>
         )}
+        {mergeableStoredTypes > 0 && (
+          <MergeAllStacksButton
+            storedAtHome
+            count={mergeableStoredTypes}
+            label="Merge stacks in Storage"
+          />
+        )}
         {mergeableStackTypes > 0 && (
           <MergeAllStacksButton
             storedAtHome={false}
             count={mergeableStackTypes}
-            variant="menu"
+            label={isAtStorage ? "Merge stacks in Backpack" : undefined}
           />
         )}
       </PopoverContent>
@@ -166,11 +183,13 @@ export function ItemsMenu({
 }
 
 interface ItemsMenuProps {
-  /** Every carried item, for the stacks that can merge. */
+  /** Every owned item, carried or stored, for the stacks that can merge. */
   userItems: UserItemWithRelations[] | undefined;
   /** What the page shows; Unequip all needs the worn gear in view. */
   mode: ItemsMode;
   /** Opens the purchase of an extra Gear bag slot. */
   onBuyItemSlot?: () => void;
   isBuyingItemSlot?: boolean;
+  /** The player is home, so stored stacks can merge too. */
+  canReachStorage?: boolean;
 }

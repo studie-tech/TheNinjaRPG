@@ -65,7 +65,6 @@ for (const procedure of [
     });
     const showMutationToast = vi.fn();
     const onSettled = vi.fn();
-    const onMerged = vi.fn();
     const loadoutRequestInFlightRef = { current: true };
     const bindings = {
       prepareInventoryUpdate: vi.fn(),
@@ -88,7 +87,6 @@ for (const procedure of [
       },
       showMutationToast,
       onSettled,
-      onMerged,
       loadoutRequestInFlightRef,
     };
     const options = new Function(...Object.keys(bindings), `return (${callbacks});`)(
@@ -132,7 +130,6 @@ for (const procedure of [
       }
       expect(mutation.getCurrentResult().isPending).toBe(false);
       expect(onSettled).toHaveBeenCalledTimes(isMergeAll ? 0 : 1);
-      expect(onMerged).not.toHaveBeenCalled();
       if (isPackMerge) {
         expect(bindings.reconcileCardMoves).toHaveBeenCalledWith(["CONSUMABLE"]);
       }

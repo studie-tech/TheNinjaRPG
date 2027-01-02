@@ -274,7 +274,7 @@ describe("FarmPlotInspector", () => {
       view
         .getByRole("link", { name: "Move it to your inventory" })
         .getAttribute("href"),
-    ).toBe("/home?panel=storage");
+    ).toBe("/items?view=home");
     view.rerender(
       <FarmPlotInspector
         plot={{ ...growing, fertilizerApplied: true }}

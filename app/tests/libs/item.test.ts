@@ -51,7 +51,6 @@ import {
   isImbuing,
   isUnsellableCard,
   showsItemLevelBadge,
-  userItemActionBadges,
   userItemDisplay,
 } from "@/libs/item";
 import type { MasteryRequirementFields } from "@/libs/mastery";
@@ -121,36 +120,6 @@ describe("isEquippableUserItem", () => {
         NOW,
       ),
     ).toBe(true);
-  });
-});
-
-describe("userItemActionBadges", () => {
-  it("shows both quantity and level badges for a stack of leveling equipment", () => {
-    const badges = userItemActionBadges([
-      {
-        id: "stacked-weapon",
-        quantity: 5,
-        level: 12,
-        item: { itemType: "WEAPON", slot: "HAND" },
-      },
-    ]);
-
-    expect(badges.counts).toEqual([{ id: "stacked-weapon", quantity: 5 }]);
-    expect(badges.levels).toEqual([{ id: "stacked-weapon", level: 12 }]);
-  });
-
-  it("does not show a quantity badge for a single leveling item", () => {
-    const badges = userItemActionBadges([
-      {
-        id: "single-weapon",
-        quantity: 1,
-        level: 12,
-        item: { itemType: "WEAPON", slot: "HAND" },
-      },
-    ]);
-
-    expect(badges.counts).toEqual([]);
-    expect(badges.levels).toEqual([{ id: "single-weapon", level: 12 }]);
   });
 });
 
@@ -1058,14 +1027,6 @@ describe("FURNITURE item type", () => {
     expect(getInventoryBucket(furniture)).toBe("normal");
     expect(getHomeStorageBucket(furniture)).toBe("furniture");
     expect(showsItemLevelBadge(furniture)).toBe(false);
-    expect(
-      userItemActionBadges([
-        { id: "chair-row", quantity: 2, level: 20, item: furniture },
-      ]),
-    ).toEqual({
-      counts: [{ id: "chair-row", quantity: 2 }],
-      levels: [],
-    });
   });
 });
 

@@ -7,10 +7,60 @@ import {
   HOME_FURNITURE_ROTATIONS,
   HOME_MAX_ROOMS,
   HOME_ROOM_IDS,
+  HOME_ROOM_NAME_MAX_LENGTH,
   HOME_WALL_PAINTS,
   HomeTypes,
 } from "@/drizzle/constants";
 import { objectKeys } from "@/utils/typeutils";
+
+/**
+ * Characters nobody sees go first, so that what is left can be trimmed. Those that hold one
+ * emoji together stay: a joiner between two, and the letters behind the flag of a region.
+ */
+const cleanHomeRoomName = (name: string) =>
+  name
+    .replace(
+      /(\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*\u200D(?=\p{Extended_Pictographic})|\u{1F3F4}[\u{E0061}-\u{E007A}]{5}\u{E007F})|[\p{Cc}\p{Cf}]/gu,
+      "$1",
+    )
+    .trim();
+/** What a player sees as one character: a flag, an emoji of several, a letter with its marks. */
+const SEEN_CHARACTERS =
+  /\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\p{M}\p{Emoji_Modifier}\u{E0061}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}[\p{M}\p{Emoji_Modifier}]*)*|.\p{M}*/gsu;
+/**
+ * A cleaned name as long as the schema takes it, which counts code points. A field can count
+ * whole emoji instead. What does not fit goes as a whole character.
+ */
+export const fitHomeRoomName = (name: string) => {
+  let fitting = "";
+  for (const character of cleanHomeRoomName(name).match(SEEN_CHARACTERS) ?? []) {
+    if ([...fitting, ...character].length > HOME_ROOM_NAME_MAX_LENGTH) break;
+    fitting += character;
+  }
+  return fitting.trim();
+};
+/**
+ * A name still being typed, as long as the schema takes it. What does not fit goes before the
+ * caret, where it was typed, as whole characters. Null when everything fits.
+ */
+export const cutTypedRoomName = (name: string, caret: number) => {
+  const after = name.slice(caret);
+  const before: string[] = name.slice(0, caret).match(SEEN_CHARACTERS) ?? [];
+  let excess = [...name].length - HOME_ROOM_NAME_MAX_LENGTH;
+  if (excess <= 0) return null;
+  while (before.length && excess > 0) excess -= [...(before.pop() ?? "")].length;
+  const kept = before.join("");
+  return { name: kept + after, caret: kept.length };
+};
+const homeRoomNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(HOME_ROOM_NAME_MAX_LENGTH)
+  .refine(
+    (name) => cleanHomeRoomName(name) === name,
+    "Room names cannot contain control characters.",
+  );
 
 /** Placement belongs to one UserItem row, so multiple copies of the same content item remain independent. */
 export const homePlacementSchema = z.strictObject({
@@ -52,8 +102,11 @@ export const homeFurnitureSaveInputSchema = z.strictObject({
     .array(
       z.strictObject({
         room: z.enum(HOME_ROOM_IDS),
-        paint: z.enum(objectKeys(HOME_WALL_PAINTS)),
+        /** Omitted while the walls keep the colour of the painting. */
+        paint: z.enum(objectKeys(HOME_WALL_PAINTS)).optional(),
         floor: z.enum(objectKeys(HOME_FLOOR_TILES)),
+        /** The player's own name for the room; only its owner sees it. */
+        name: homeRoomNameSchema.optional(),
       }),
     )
     .max(HOME_MAX_ROOMS)

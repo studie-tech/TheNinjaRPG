@@ -135,6 +135,7 @@
   --radius-sm: calc(var(--radius) - 4px);
 
   --animate-home-sleep: home-sleep 3s ease-in-out infinite;
+  --animate-home-bob: home-bob 2.4s ease-in-out infinite;
   /* Calls to action pulse a ring around the button and keep full opacity, unlike disabled ones. */
   --animate-cta-pulse: cta-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   /* The tutorial spotlight's ring pulses a fixed 10px outward, whatever the size of the control it surrounds. */
@@ -224,6 +225,12 @@
     100% {
       opacity: 0;
       transform: scale(var(--hex-ping-x), var(--hex-ping-y));
+    }
+  }
+
+  @keyframes home-bob {
+    50% {
+      transform: translateY(-4px);
     }
   }
 

@@ -23,6 +23,31 @@ export const getScrollBehavior = (): ScrollBehavior =>
     ? "smooth"
     : "auto";
 
+/** Whether the visitor asked for less motion right now. Browser only. */
+export const isMotionReduced = () =>
+  !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * The menus and dialogs open over a page, given any element of it. What stands around that
+ * element is not over it: the sector layout shows whole pages in a dialog. Browser only.
+ */
+export const openOverlays = (page: Element | null) =>
+  [
+    // Radix popovers are dialogs too. Windows of other libraries carry no state, and can stay
+    // in the page marked as hidden, as the cookie settings do.
+    ...document.querySelectorAll(
+      "[role=dialog]:not([data-state=closed]),[role=alertdialog],[role=menu]:not([data-state=closed]),[role=listbox][data-state=open]",
+    ),
+  ].filter(
+    (overlay) =>
+      !overlay.contains(page) && overlay.getAttribute("aria-hidden") !== "true",
+  );
+
+/** Whether a key was pressed in a field, which has its own use for it. Browser only. */
+export const isInField = (target: EventTarget | null) =>
+  target instanceof Element &&
+  !!target.closest("input,textarea,select,[contenteditable=true]");
+
 /** Save rows as a CSV file. Browser only. */
 export const downloadCsv = (rows: readonly (string | number)[][], filename: string) => {
   const csv = rows.map((row) => row.join(",")).join("\r\n");
