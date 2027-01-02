@@ -3,14 +3,18 @@ import "../styles/mission-encounter.css";
 
 import { useAtom, useSetAtom } from "jotai";
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { createContext, type ReactNode, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { WorldLoader } from "@/layout/Loader";
 import {
   missionEncounterAtom,
   type ResidentVisit,
   selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
+import type { TutorialStepConfig } from "@/libs/tutorialSteps";
+import { visitScene } from "@/libs/tutorialWay";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { usePublicPathname } from "@/utils/routing";
 
@@ -57,10 +61,90 @@ export function useVillageMeeting(title: string) {
     showMap();
   };
   const viewport = !world && openedHere && stage && (
+    <MeetingDialog
+      title={title}
+      onClose={() => setStage((current) => (current === stage ? null : current))}
+    >
+      <TravelScreen immersive />
+    </MeetingDialog>
+  );
+  return { openMeeting, openVisit, viewport, isMeetingOpen: !!stage };
+}
+
+/** Only an embedded Travel page lends its existing canvas to a dialog. */
+export const TravelSurfaceContext = createContext<HTMLDivElement | null>(null);
+
+const StorySector = dynamic(
+  () => import("@/layout/Sector").then((m) => m.StorySector),
+  { ssr: false },
+);
+
+/** Mount travel only for an available reply, never for a journal summary or a past turn. */
+export function StoryMeeting({
+  step,
+  sector,
+  children,
+}: {
+  step: TutorialStepConfig;
+  sector: number;
+  children: ReactNode;
+}) {
+  const [mode, setMode] = useState<"live" | "closed" | "read">("live");
+  const pathname = usePublicPathname();
+  const world = useActiveLayout() === "sector";
+  const visit = step.worldVisit;
+  if (world || !visit || pathname !== visit.page) return children;
+  if (mode === "read") return children;
+  if (mode === "closed")
+    return (
+      <>
+        <Button
+          id="tutorial-dialog-options"
+          variant="outline"
+          className="w-full"
+          onClick={() => setMode("live")}
+        >
+          Resume conversation
+        </Button>
+        <Button variant="link" onClick={() => setMode("read")}>
+          Read and answer here
+        </Button>
+      </>
+    );
+  return (
+    <MeetingDialog title={step.title} onClose={() => setMode("closed")}>
+      <div data-travel-viewport="" className="story-visit h-full" data-mission-scene="">
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2">
+          <WorldLoader />
+          <Button
+            variant="link"
+            className="text-amber-100"
+            onClick={() => setMode("read")}
+          >
+            Read and answer here
+          </Button>
+        </div>
+        <StorySector step={visitScene(step, visit, sector)} sector={sector} />
+      </div>
+    </MeetingDialog>
+  );
+}
+
+/** Building visits and conversations on Travel share the same accessible, bounded viewport. */
+export function MeetingDialog({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) setStage((current) => (current === stage ? null : current));
+        if (!open) onClose();
       }}
     >
       <DialogContent
@@ -68,9 +152,8 @@ export function useVillageMeeting(title: string) {
         className="mission-viewport block h-dvh overflow-hidden border-amber-200/50 bg-slate-950 p-0 text-white sm:h-[min(82dvh,720px)] md:max-w-[min(94vw,1120px)]"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        <TravelScreen immersive />
+        {children}
       </DialogContent>
     </Dialog>
   );
-  return { openMeeting, openVisit, viewport, isMeetingOpen: !!stage };
 }

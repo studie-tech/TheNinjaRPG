@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { SECTOR_MAP_MAX_DIMENSION } from "@/drizzle/constants";
 import { placementToSectorUser } from "@/libs/overworldAi";
-import { fieldVisitUpdate, giverPage, stageFieldVisit } from "@/libs/quest/fieldVisit";
+import {
+  fieldLetter,
+  fieldVisitUpdate,
+  giverPage,
+  stageFieldVisit,
+} from "@/libs/quest/fieldVisit";
 import { villageCast } from "@/libs/quest/villageCast";
 import { dutyOfficer } from "@/libs/quest/villageOfficer";
 import { getNeighborCoordinates, postCells } from "@/libs/sector-map/validation";
@@ -612,6 +617,9 @@ describe("event conversations at a friendly placement", () => {
     expect(postDialogue.parse(talk)).toEqual(talk);
     const opening = stageFieldVisit(shore, attempts, trackers, clear, [npc]);
     expect(opening?.map).toBe(shore);
+    const invitation = fieldLetter(attempts[0]!, trackers[0]);
+    expect(invitation?.story.post).toBe(opening?.story.post);
+    expect(invitation?.story.selection).toEqual(opening?.story.selection);
     expect(opening?.story.meeting?.npc).toBe(npc);
     expect(opening?.story.label).toBe("Ask about the wreck");
     expect(opening?.story.letter.id).toBe("intro");

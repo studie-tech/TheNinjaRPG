@@ -1,12 +1,10 @@
 import { useSetAtom } from "jotai";
 import { ChevronRight, Swords } from "lucide-react";
-import type { ComponentProps } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import { useQuestFight } from "@/hooks/useQuestFight";
 import { type StoryOffer, useStoryOffer } from "@/hooks/useStoryOffer";
-import type { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { StoryAnswers } from "@/layout/StoryAnswers";
 import { activityDockRequestAtom } from "@/libs/activityDock";
 import type { MapAnchor } from "@/libs/mapAnchors";
@@ -334,12 +332,13 @@ export const useStoryScene = (info: {
   const isVillageChoice = stepId === TUTORIAL_VILLAGE_CHOICE_STEP_ID;
   const setVillageChoiceHidden = useSetAtom(villageChoiceHiddenAtom);
   const requestActivity = useSetAtom(activityDockRequestAtom);
-  const [talkingId, setTalkingId] = useState<string>();
+  // Dismissing a shot returns to the same map action without choosing an answer.
+  const [dialogOpen, setDialogOpen] = useState<boolean>();
   const [choiceHidden, setChoiceHidden] = useState(false);
   const delayedTalk = useRef<ReturnType<typeof setTimeout>>(undefined);
   useLayoutEffect(() => {
     setChoiceHidden(false);
-    setTalkingId(undefined);
+    setDialogOpen(undefined);
     return () => clearTimeout(delayedTalk.current);
   }, [scene, stepId, offer?.dialog?.id]);
   const canTalk =
@@ -348,7 +347,7 @@ export const useStoryScene = (info: {
     mapScene?.offers === "answer" &&
     spoken.includes("meeting");
   const talk = () => {
-    if (!isVillageChoice) setTalkingId(offer?.dialog?.id);
+    if (!isVillageChoice) setDialogOpen(true);
     else if (guided) {
       // The chooser lives in the tutorial tab, unmounted while Activity is closed or on Quests.
       setVillageChoiceHidden(false);
@@ -421,7 +420,8 @@ export const useStoryScene = (info: {
   // available and let the highlighted clone take the challenge on the map.
   const canPrepare = isWorldCentric && isRematch;
   const exchange = (() => {
-    if (!guided || !scene || !step || !isWorldCentric || departed) return;
+    if (!scene || !step || departed || !(dialogOpen ?? guided)) return;
+    if (!isWorldCentric && (walkMarker || scene.plan.kind === "ridge")) return;
     const { plan } = scene;
     if (
       plan.kind === "greeting" ||
@@ -490,7 +490,11 @@ export const useStoryScene = (info: {
   const holdShot = !!exchange;
   // Terrain is ready before the opening cast. Keep the first view on the speaker
   // and let the lesson proceed even if staging or a model download fails.
-  const welcome = isWorldCentric && guided && opening === "greeting" && !departed;
+  const welcome =
+    isWorldCentric &&
+    guided &&
+    (opening === "greeting" || (!!step?.worldVisit && !!mapScene)) &&
+    !departed;
   const [welcomeReady, setWelcomeReady] = useState(false);
   const framingWelcome = !!welcome && !welcomeReady;
   useEffect(() => {
@@ -511,7 +515,7 @@ export const useStoryScene = (info: {
     : holdShot && canAttack
       ? storyRoleKey(foe)
       : !dismissed &&
-          (!guided || !!isWorldCentric) &&
+          (!guided || !!isWorldCentric || holdShot) &&
           speaking?.kind === "actor" &&
           (holdShot ||
             (!guided && spoken.includes("challenge")) ||
@@ -543,13 +547,12 @@ export const useStoryScene = (info: {
       company,
       holdAt: rescue ? infoRef.current.getNow() : undefined,
     });
-    const timer =
-      talkingId || holdShot ? undefined : setTimeout(() => setCloseUp(undefined), 3500);
+    const timer = holdShot ? undefined : setTimeout(() => setCloseUp(undefined), 3500);
     return () => {
       clearTimeout(timer);
       setCloseUp(undefined);
     };
-  }, [speakerKey, scene, holdShot, talkingId, refocus, silent, company, rescue]);
+  }, [speakerKey, scene, holdShot, refocus, silent, company, rescue]);
 
   // Only Lemu walks on the player's reply. Hold the final pose for as long
   // as the player wants to look around or approach from another direction.
@@ -689,7 +692,15 @@ export const useStoryScene = (info: {
       !scene.missedChase &&
       !spoken.includes("challenge"),
     framingWelcome,
-    exchange: framingWelcome ? undefined : exchange,
+    exchange:
+      !framingWelcome && exchange
+        ? {
+            ...exchange,
+            onClose: () => {
+              if (!offer?.isPending && !fight?.isPending) setDialogOpen(false);
+            },
+          }
+        : undefined,
     crossing: scene?.plan.crossing,
     follow,
     guideArrivesAt:
@@ -714,7 +725,7 @@ export const useStoryScene = (info: {
         : undefined,
     // A walking instruction heard in the close-up would cover the waypoint.
     lines:
-      isWorldCentric &&
+      (isWorldCentric || departed) &&
       guided &&
       (scene?.plan.kind === "greeting" || walkMarker || mapScene?.offers === "continue")
         ? []
@@ -768,20 +779,6 @@ export const useStoryScene = (info: {
             onHide: () => setChoiceHidden(true),
           }
         : undefined,
-    conversation:
-      !isVillageChoice &&
-      canTalk &&
-      offer?.dialog &&
-      talkingId === offer.dialog.id &&
-      speaker
-        ? ({
-            title: CAST_NAMES[speaker],
-            dialog: offer.dialog,
-            answers: offer.dialog.answers,
-            isPending: offer.isPending,
-            onClose: () => setTalkingId(undefined),
-          } satisfies ComponentProps<typeof NpcDialogModal>)
-        : null,
     isAttacking: !!fight?.isPending,
     // Keep the written objective as a fallback if the pup could not load.
     ridge: scene?.plan.kind === "ridge" && art?.[CAST_AI_IDS.pup] ? marker : null,

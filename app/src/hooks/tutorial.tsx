@@ -42,8 +42,8 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
 import {
   getTutorialWay,
-  isAwayFromSanctuary,
   type TutorialWay,
+  visitScene,
   WORLD_VILLAGE_ACTION,
 } from "@/libs/tutorialWay";
 import { useActiveLayout } from "@/utils/LayoutContext";
@@ -358,18 +358,7 @@ export const useTutorialStep = () => {
         };
       if (way) return getWayStep(staticStep, way);
       if (isWorldCentric && staticStep.worldVisit?.page === pathname)
-        return {
-          ...staticStep,
-          mapScene: {
-            // The instructor can debrief a returning player away from Wake.
-            // Supporting residents stay at their own building.
-            cast: isAwayFromSanctuary(staticStep.worldVisit.page, sector)
-              ? staticStep.worldVisit.cast.slice(0, 1)
-              : staticStep.worldVisit.cast,
-            offers: "answer",
-            says: staticStep.worldVisit.says ?? { from: "lesson" },
-          },
-        } satisfies TutorialStepConfig;
+        return visitScene(staticStep, staticStep.worldVisit, sector);
       if (isWorldCentric && staticStep.elementIds?.includes("tutorial-village"))
         return { ...staticStep, action: WORLD_VILLAGE_ACTION, requiresGameMenu: false };
       return staticStep;

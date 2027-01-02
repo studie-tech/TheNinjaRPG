@@ -200,6 +200,10 @@ it("keeps the welcome playable if the speaker does not load", async () => {
   view.unmount();
   const management = await stage(step);
   expect(management.result.current.framingWelcome).toBe(false);
+  expect(management.result.current.exchange?.name).toBe("Lemu");
+  act(() => management.result.current.exchange?.onClose());
+  expect(management.result.current.exchange).toBeUndefined();
+  expect(management.result.current.follow).toBeUndefined();
   expect(management.result.current.lines[0]?.speaker).toBe("Lemu");
 });
 
@@ -532,7 +536,7 @@ it("keeps the proctor through a free choice and cancels taps when the conversati
   view.result.current.onStoryTap(proctor);
   pass(110);
   expect(view.result.current.villageChooser?.options).toBe(villageChoice.options);
-  expect(view.result.current.conversation).toBeNull();
+  expect(view.result.current.exchange).toBeUndefined();
   view.result.current.onStoryTap(proctor);
   id = "exam-joined";
   talk(GENIN_QUEST_OBJECTIVES.join[0]);

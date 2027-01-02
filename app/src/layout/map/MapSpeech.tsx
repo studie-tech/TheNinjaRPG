@@ -2,6 +2,8 @@
 
 import {
   type ReactNode,
+  useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -11,6 +13,7 @@ import {
 import { DialogueVoice } from "@/layout/DialogueVoice";
 import { SpeechBubble } from "@/layout/map/SpeechBubble";
 import { reserveToastSpace } from "@/layout/tutorial/Spotlight";
+import { MeetingDialog, TravelSurfaceContext } from "@/layout/VillageMeeting";
 import {
   type AnchoredBox,
   anchoredRect,
@@ -27,7 +30,6 @@ import {
   type SpeechSide,
   speakerRect,
 } from "@/libs/mapSpeech";
-import { useActiveLayout } from "@/utils/LayoutContext";
 import { dialogueText } from "@/utils/nodeText";
 
 /** Marks one of the map's own panels, which speech bubbles keep clear of. */
@@ -326,7 +328,9 @@ export function ConversationPanel({
   turn,
   details,
   replies,
+  onClose,
 }: {
+  onClose?: () => void;
   turn?: string;
   label: string;
   title: ReactNode;
@@ -336,18 +340,29 @@ export function ConversationPanel({
   details?: ReactNode;
   replies: ReactNode;
 }) {
-  const world = useActiveLayout() === "sector";
+  const surface = useContext(TravelSurfaceContext);
+  // Radix mounts portal content after its parent. Return the surface before detaching the slot.
+  const borrowSurface = useCallback(
+    (slot: HTMLDivElement | null) => {
+      const home = surface?.parentElement;
+      if (!surface || !home || !slot) return;
+      slot.append(surface);
+      return () => {
+        home.append(surface);
+      };
+    },
+    [surface],
+  );
   const panel = useRef<HTMLDivElement>(null);
   const turnKey = turn ?? (typeof line === "string" ? line : undefined);
   // Reveal the next line without remounting the focused reply or scrolling the map.
   useLayoutEffect(() => {
     if (panel.current) panel.current.scrollTop = 0;
   }, [turnKey]);
-  return (
+  const panelContent = (
     <section
       data-map-hud=""
       data-mission-scene=""
-      ref={world ? undefined : revealConversation}
       aria-label={label}
       className="absolute inset-0 z-30 flex flex-col justify-end bg-linear-to-t from-[#030811]/95 via-[#040812]/10 to-transparent text-amber-50"
     >
@@ -375,6 +390,17 @@ export function ConversationPanel({
         </div>
       </div>
     </section>
+  );
+  if (!surface || !onClose) return panelContent;
+  return (
+    <MeetingDialog title={label} onClose={onClose}>
+      <div
+        data-travel-viewport=""
+        className="conversation-surface h-full"
+        ref={borrowSurface}
+      />
+      {panelContent}
+    </MeetingDialog>
   );
 }
 

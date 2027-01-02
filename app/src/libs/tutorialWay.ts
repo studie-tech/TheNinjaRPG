@@ -1,4 +1,23 @@
 import { getTutorialStepPath, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
+import type { TutorialStepConfig } from "@/libs/tutorialSteps";
+
+/** Stage the same building visit in either layout. Only the instructor travels outside Wake. */
+export function visitScene(
+  step: TutorialStepConfig,
+  visit: NonNullable<TutorialStepConfig["worldVisit"]>,
+  sector: number | undefined,
+): TutorialStepConfig {
+  return {
+    ...step,
+    mapScene: {
+      cast: isAwayFromSanctuary(visit.page, sector)
+        ? visit.cast.slice(0, 1)
+        : visit.cast,
+      offers: "answer",
+      says: visit.says ?? { from: "lesson" },
+    },
+  };
+}
 
 export const WORLD_VILLAGE_ACTION = "Tap Village on the bottom bar.";
 

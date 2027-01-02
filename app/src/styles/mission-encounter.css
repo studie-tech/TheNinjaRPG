@@ -82,3 +82,18 @@ html:not([data-game-layout="sector"]) [data-map-root]:has([data-sector-touch-con
   }
   & [data-travel-minimap] { display: none; }
 }
+
+/* A borrowed map keeps its renderer, controls and observed mount together. */
+.conversation-surface > div,
+.conversation-surface #tutorial-travel-sector,
+.story-visit #tutorial-travel-sector {
+  height: 100%;
+}
+
+/* Keep navigation and the initial camera position out of a building conversation. */
+.story-visit:not(:has(section[data-mission-scene])) #tutorial-travel-sector {
+  visibility: hidden;
+}
+.story-visit:has(section[data-mission-scene], [role="alert"]) > div:first-child {
+  display: none;
+}

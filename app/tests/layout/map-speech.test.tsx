@@ -3,6 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { ConversationPanel, MapSpeech } from "@/layout/map/MapSpeech";
 import { SpeechBubble } from "@/layout/map/SpeechBubble";
+import { TravelSurfaceContext } from "@/layout/VillageMeeting";
 import {
   createMapAnchors,
   type MapAnchorPoint,
@@ -12,7 +13,17 @@ import {
 import type { MapSpeechLine } from "@/libs/mapSpeech";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
 
-afterEach(cleanup);
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
+
+afterEach(async () => {
+  cleanup();
+  await act(flushRadixFocus);
+  restoreBrowserGlobals();
+});
 
 const point = (patch: Partial<MapAnchorPoint> = {}): MapAnchorPoint => ({
   x: 350,
@@ -103,6 +114,34 @@ it("announces each character's line and drops the ones that end", () => {
   expect([...anchors.wanted().values()]).toHaveLength(1);
   view.unmount();
   expect(anchors.wanted().size).toBe(0);
+});
+
+it("borrows one Travel canvas across turns and returns it when the dialog closes", () => {
+  const dock = document.createElement("div");
+  const surface = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  surface.append(canvas);
+  dock.append(surface);
+  const exchange = (line: string) => (
+    <TravelSurfaceContext value={surface}>
+      <ConversationPanel
+        label="Lesson"
+        title="Village gate"
+        name="Lemu"
+        line={line}
+        replies={<button type="button">Continue</button>}
+        onClose={() => {}}
+      />
+    </TravelSurfaceContext>
+  );
+  installBrowserGlobals({ events: ["Event", "CustomEvent"] });
+  const view = render(exchange("Ready?"));
+  const dialog = view.getByRole("dialog");
+  expect(dialog.querySelector("canvas")).toBe(canvas);
+  view.rerender(exchange("Follow me."));
+  expect(dialog.querySelector("canvas")).toBe(canvas);
+  view.unmount();
+  expect(dock.querySelector("canvas")).toBe(canvas);
 });
 
 it("reveals a new lesson line while keeping the scroll position during reply updates", () => {

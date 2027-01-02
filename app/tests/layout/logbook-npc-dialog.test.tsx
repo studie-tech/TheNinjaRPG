@@ -1748,7 +1748,7 @@ describe("quest update travel", () => {
 
   it.each(["sector", "default"] as const)(
     "keeps a written medical reply behind the local visit in %s",
-    (layout) => {
+    async (layout) => {
       const checkRewards = vi.fn();
       vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
         checkRewards,
@@ -1763,9 +1763,10 @@ describe("quest update travel", () => {
       const summary = screen.getByText("Read and answer here");
       const fallback = summary.closest("details");
       expect(fallback?.open).toBe(false);
-      expect(fallback?.contains(screen.getByText("your eyes only"))).toBe(true);
+      expect(screen.queryByText("your eyes only")).toBeNull();
       fireEvent.click(summary);
       expect(fallback?.open).toBe(true);
+      expect(fallback?.contains(await screen.findByText("your eyes only"))).toBe(true);
       fireEvent.click(screen.getByText("Turn it over"));
       expect(checkRewards).toHaveBeenCalledTimes(1);
       expect(checkRewards).toHaveBeenCalledWith({

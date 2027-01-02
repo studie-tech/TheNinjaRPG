@@ -41,7 +41,7 @@ import { QuestTeams } from "@/layout/QuestTeams";
 import { PendingRewardChoices, useOpenRewardChoice } from "@/layout/RewardChoice";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { ExamVillageButton } from "@/layout/VillageChooser";
-import { useVillageMeeting } from "@/layout/VillageMeeting";
+import { StoryMeeting, useVillageMeeting } from "@/layout/VillageMeeting";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
@@ -532,16 +532,15 @@ function ResidentVisitButton({
   const onTravel = useContext(ObjectiveTravelContext);
   const world = useActiveLayout() === "sector";
   const ending = userQuest.quest.content.postDialogue?.ending;
-  const pending = userQuest.quest.content.postDialogue?.field
-    ? fieldLetter(userQuest, tracker)
-    : undefined;
+  const pending = fieldLetter(userQuest, tracker);
   const reader = pending?.story;
   const story =
     reader ?? residentStory(user?.home, userQuest.quest, userQuest, tracker);
-  const destination = pending?.arrival ?? user?.home;
+  const destination = pending?.meeting ?? pending?.arrival ?? user?.home;
   // Keep the map mounted until it sees the next objective and releases its conversation.
   if (
-    !user?.home ||
+    !user ||
+    (!user.home && !reader) ||
     !story ||
     !destination ||
     (story.letter && (isMeetingOpen || (!reader && user.sector !== destination.sector)))
@@ -566,7 +565,7 @@ function ResidentVisitButton({
         >
           {reader
             ? `${story.label} · Sector ${destination.sector}`
-            : `Return to ${user.home.name} · ${story.label}`}
+            : `Return to ${user.home?.name} · ${story.label}`}
         </Link>
       </Button>
     );
@@ -605,14 +604,22 @@ function ResidentVisitButton({
       </Button>
       {viewport}
       {alternative && (
-        <details key={story.selection.attempt}>
-          <summary className="cursor-pointer p-3 font-semibold">
-            Read and answer here
-          </summary>
-          {alternative}
-        </details>
+        <WrittenReply key={story.selection.attempt}>{alternative}</WrittenReply>
       )}
     </>
+  );
+}
+
+/** Only mount the written dialogue and its voice cue while the player is reading it. */
+function WrittenReply({ children }: { children: React.ReactNode }) {
+  const [reading, setReading] = useState(false);
+  return (
+    <details onToggle={(event) => setReading(event.currentTarget.open)}>
+      <summary className="cursor-pointer p-3 font-semibold">
+        Read and answer here
+      </summary>
+      {reading && children}
+    </details>
   );
 }
 
@@ -1218,9 +1225,32 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         </div>
       </div>
     );
-  // Only fold the written alternative while the same reply is available at a home post.
+  const visit =
+    !world &&
+    answers &&
+    isTrialsQuest &&
+    props.onMeet &&
+    props.showNarrative &&
+    isLogbookDialog &&
+    TUTORIAL_STEPS.find(
+      (step) =>
+        step.worldVisit &&
+        step.relatedValue === quest.id &&
+        step.objectiveId === activeObjective.id &&
+        (!userData?.tutorialActive || step === TUTORIAL_STEPS[userData.tutorialStep]),
+    );
+  // A local reader can present the same turn in a temporary sector. A distant one
+  // still needs the travel link, and a missing post must leave the reply accessible.
+  const localMeeting =
+    !world &&
+    !userData?.tutorialActive &&
+    !!meeting &&
+    meeting.sector === userData?.sector &&
+    !!answers;
+
   const writtenReply =
-    fieldNotes && !isPaused && quest.questType === "medical" && passage && answers ? (
+    localMeeting ||
+    (fieldNotes && !isPaused && quest.questType === "medical" && passage && answers) ? (
       <>
         {passage}
         {answers}
@@ -1429,16 +1459,24 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {props.compact
           ? !claimAfterObjectives && questAction
           : !focusesTutorialClaim && questSummary}
-        {(fieldNotes || quest.content.postDialogue?.briefing) && !isPaused && (
-          <ResidentVisitButton
-            userQuest={userQuest}
-            tracker={tracker}
-            alternative={writtenReply}
-            besideAbandon={showNarrative && hideTitle && showAbandonControl}
-            closeUpdate={props.showNarrative ? onTravel : undefined}
-          />
+        {(localMeeting || fieldNotes || quest.content.postDialogue?.briefing) &&
+          !isPaused && (
+            <ResidentVisitButton
+              userQuest={userQuest}
+              tracker={tracker}
+              alternative={writtenReply}
+              besideAbandon={showNarrative && hideTitle && showAbandonControl}
+              closeUpdate={props.showNarrative ? onTravel : undefined}
+            />
+          )}
+        {visit && userData ? (
+          <StoryMeeting key={visit.id} step={visit} sector={userData.sector}>
+            {passage}
+            {answers}
+          </StoryMeeting>
+        ) : (
+          !writtenReply && passage
         )}
-        {!writtenReply && passage}
         {!compactClaim && dialogueSection}
         {progressBlockedMessage && (
           <p
@@ -1457,7 +1495,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {canProgress &&
           !holdsDialogForClaim &&
           !isAnsweredInLesson &&
-          ((isLogbookDialog && meeting) || dialogWalk) && (
+          ((isLogbookDialog && meeting && !localMeeting) || dialogWalk) && (
             <Button
               asChild
               variant="outline"
@@ -1499,7 +1537,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             </Link>
           </Button>
         )}
-        {!writtenReply && answers}
+        {!visit && !writtenReply && answers}
         {canProgress &&
           !holdsDialogForClaim &&
           isAnsweredInLesson &&

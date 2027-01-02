@@ -56,7 +56,21 @@ export function fieldLetter(history: UserQuest, tracker?: QuestTrackerType) {
     letter: true,
   };
   const meeting = dialogueMeeting(quest, letter.id);
-  if (meeting) return { selection, letter, meeting };
+  if (meeting)
+    return {
+      selection,
+      letter,
+      meeting,
+      story: {
+        post: `field:${meeting.readerQuestId ?? quest.id}`,
+        selection,
+        name: quest.name,
+        label: meeting.label,
+        dialogue: { line: "", questions: [] },
+        topics: [],
+        letter,
+      },
+    };
   if (!field) return;
   // Only the last stop on this branch can supply the speaker. Old saves can
   // skip questions or retain completed goals from a different branch.
@@ -117,19 +131,10 @@ export function stageFieldVisit(
       trackers.find((t) => t.id === quest.id),
     );
     if (!pending) continue;
-    const { selection, letter, meeting, field, arrival } = pending;
-    if (meeting && meeting.sector !== map.sector) continue;
-    const key = `field:${meeting?.readerQuestId ?? quest.id}`;
+    const { story, meeting, field, arrival } = pending;
+    const key = story.post;
     if (meeting) {
-      const story = {
-        post: key,
-        selection,
-        name: quest.name,
-        label: meeting.label,
-        dialogue: { line: "", questions: [] },
-        topics: [],
-        letter,
-      };
+      if (meeting.sector !== map.sector) continue;
       if (meeting.reader) {
         const at = { x: meeting.longitude, y: meeting.latitude };
         const reader = { key, ...at, post: meeting.reader };

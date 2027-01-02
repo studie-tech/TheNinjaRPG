@@ -16,6 +16,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { useMap } from "@/hooks/map";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
@@ -61,7 +63,7 @@ import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { useSectorVillage } from "@/hooks/useSectorVillage";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { type StorySceneTap, useStoryScene } from "@/hooks/useStoryScene";
-import type { SectorWindowData } from "@/hooks/useTravelWindow";
+import { type SectorWindowData, useTravelWindow } from "@/hooks/useTravelWindow";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import AvatarImage from "@/layout/Avatar";
@@ -94,7 +96,6 @@ import {
 } from "@/layout/map/MapSpeech";
 import { TravelStick } from "@/layout/map/TravelControls";
 import { TravelMinimap } from "@/layout/map/TravelMinimap";
-import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import { QuestChallengeAction } from "@/layout/QuestChallengeAction";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
@@ -112,6 +113,7 @@ import {
 import { TravelUserCard } from "@/layout/TravelUserCard";
 import { reserveToastSpace } from "@/layout/tutorial/Spotlight";
 import { ExamVillageChooser } from "@/layout/VillageChooser";
+import { TravelSurfaceContext } from "@/layout/VillageMeeting";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
@@ -238,9 +240,11 @@ import {
   tutorialTravelDestination,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
-import { getContentRole, isStaffRole } from "@/utils/permissions";
+import { useActiveLayout } from "@/utils/LayoutContext";
+import { canChangeContent, getContentRole, isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
 import {
   blockingPopupOpenAtom,
@@ -506,9 +510,21 @@ const Sector = (props: SectorProps) => {
     );
   // Guided play still owns quest interactions. Only the camera and movement
   // follow the layout, so a nearby errand cannot replace a lesson.
-  const exploring = !isTutorialActive(profile);
+  const { storyVisit } = props;
+  const world = useActiveLayout() === "sector";
+  // Keep the renderer and its event bindings on one DOM surface as the dialog opens.
+  const [surface] = useState(() =>
+    props.onOpenWorldMap || storyVisit ? null : document.createElement("div"),
+  );
+  const dockSurface = useCallback(
+    (dock: HTMLDivElement | null) => {
+      if (dock && surface) dock.append(surface);
+    },
+    [surface],
+  );
+  const exploring = !storyVisit && !isTutorialActive(profile);
   const hasMinimap = !!props.onOpenWorldMap;
-  const thirdPerson = exploring || hasMinimap;
+  const thirdPerson = exploring || hasMinimap || !!storyVisit;
   // A final answer can claim a quest and remove its tracker without a close click.
   const logbookModalQuestId =
     requestedQuestId &&
@@ -524,10 +540,22 @@ const Sector = (props: SectorProps) => {
   );
   const trials = useMemo(
     () =>
-      props.isActive && profile && !hasForegroundDialog && sectorMap?.sector === sector
+      !storyVisit &&
+      props.isActive &&
+      profile &&
+      !hasForegroundDialog &&
+      sectorMap?.sector === sector
         ? getTrialsMapScene(profile, sector, currentStep?.id)
         : undefined,
-    [props.isActive, profile, hasForegroundDialog, sectorMap, sector, currentStep?.id],
+    [
+      storyVisit,
+      props.isActive,
+      profile,
+      hasForegroundDialog,
+      sectorMap,
+      sector,
+      currentStep?.id,
+    ],
   );
   const inExam = trials?.id.startsWith("exam-");
   const shareFooting = useSceneMutation({
@@ -610,7 +638,7 @@ const Sector = (props: SectorProps) => {
       },
       // Only the visible sector polls, and sooner after a failed read.
       refetchInterval: (query) =>
-        props.isActive
+        props.isActive && !storyVisit
           ? query.state.status === "error"
             ? SECTOR_POLL_RETRY_MS
             : SECTOR_POLL_MS
@@ -679,7 +707,7 @@ const Sector = (props: SectorProps) => {
     onContentSubscribed: recoverDungeonEntrances,
   } = useDungeonAvailability(
     sector,
-    props.isActive && userData?.sector === sector,
+    props.isActive && !storyVisit && userData?.sector === sector,
     timeDiff,
   );
   const sectorDungeons = userData?.sector === sector ? mapEntrances : undefined;
@@ -723,7 +751,7 @@ const Sector = (props: SectorProps) => {
   // Query for raids in this sector (only when user is in this sector)
   const { data: sectorRaidsData } = api.raids.getAvailableRaids.useQuery(
     { sector: sector },
-    { enabled: userData?.sector === sector },
+    { enabled: !storyVisit && userData?.sector === sector },
   );
   const activeRaid = sectorRaidsData?.raids?.[0] ?? null;
 
@@ -731,7 +759,7 @@ const Sector = (props: SectorProps) => {
     data: publicLocations = [],
     updatePublicLocations,
     onContentSubscribed: recoverPublicLocations,
-  } = usePublicQuestLocations(timeDiff, props.isActive);
+  } = usePublicQuestLocations(timeDiff, props.isActive && !storyVisit);
   // Read current handlers without restarting the subscription when scene activity changes.
   const contentHandlers = useRef({
     updatePublicLocations,
@@ -3398,7 +3426,7 @@ const Sector = (props: SectorProps) => {
   }, [fetchedUsers, arrivalRevision, travel.isReady]);
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
-    isWorldCentric: hasMinimap,
+    isWorldCentric: hasMinimap || !!storyVisit,
     academy:
       hasMinimap && isTutorialArrivalStep(currentStep)
         ? villageStructures?.find((s) => s.route === "/academy")
@@ -3406,7 +3434,7 @@ const Sector = (props: SectorProps) => {
     userId: profile?.userId,
     step:
       props.isActive && profile?.status === "AWAKE" && !hasForegroundDialog
-        ? currentStep
+        ? (storyVisit ?? currentStep)
         : undefined,
     trials,
     atReport:
@@ -3647,7 +3675,7 @@ const Sector = (props: SectorProps) => {
   }, [guidedSector, sector, nextSector, follow]);
   const warn = !!walkArea && (areaEdge !== "clear" || rejectedTap);
   const storyCinematic = storyScene.showingChase || storyScene.framingWelcome;
-  const inConversation = dialogueActive || !!exchange || storyCinematic;
+  const inConversation = dialogueActive || !!exchange || storyCinematic || !!storyVisit;
   const inputs = {
     follow,
     walkingWithGuide: !!follow,
@@ -3660,7 +3688,7 @@ const Sector = (props: SectorProps) => {
       start: Date.parse(pickup.started),
       deadline: Date.parse(pickup.deadline),
     },
-    thirdPerson,
+    thirdPerson: thirdPerson || !!exchange,
     liveQuestId,
     autoAttackMode,
     showUsers: showActive,
@@ -3959,7 +3987,43 @@ const Sector = (props: SectorProps) => {
     openSectorZoomedIn ||
     encounter === "resume" ||
     isMissionDialogue(encounter);
-  return (
+  const canvas = (
+    <div
+      hidden={travel.error}
+      id="tutorial-travel-sector"
+      data-mission-scene={!travel.error && storyCinematic ? "" : undefined}
+      data-guided-door={door?.route}
+      data-guided-walk={
+        (door || fieldWalk ? undefined : walking) ??
+        (hasMinimap &&
+        currentStep?.advanceOn === "sectorWalk" &&
+        !travel.isReady &&
+        !travel.error
+          ? "loading"
+          : undefined)
+      }
+      ref={mountRef}
+      tabIndex={-1}
+      aria-busy={worldLoading}
+      className={cn(
+        worldLoading && "min-h-60",
+        storyScene.framingWelcome && "invisible",
+      )}
+    ></div>
+  );
+  if (storyVisit)
+    return (
+      <div data-map-root="" className="relative h-full">
+        {canvas}
+        {exchange && <ConversationPanel label={exchange.title} {...exchange} />}
+        {travel.error && !exchange && (
+          <p role="alert" className="p-6">
+            The scene could not load. Close this dialog to read the conversation.
+          </p>
+        )}
+      </div>
+    );
+  const viewport = (
     <div
       data-map-root=""
       data-spotlight-scene=""
@@ -3973,28 +4037,14 @@ const Sector = (props: SectorProps) => {
             </div>
           </div>
         )}
-        <div
-          hidden={travel.error}
-          id="tutorial-travel-sector"
-          data-mission-scene={!travel.error && storyCinematic ? "" : undefined}
-          data-guided-door={door?.route}
-          data-guided-walk={
-            (door || fieldWalk ? undefined : walking) ??
-            (hasMinimap &&
-            currentStep?.advanceOn === "sectorWalk" &&
-            !travel.isReady &&
-            !travel.error
-              ? "loading"
-              : undefined)
-          }
-          ref={mountRef}
-          tabIndex={-1}
-          aria-busy={worldLoading}
-          className={cn(
-            worldLoading && "min-h-60",
-            storyScene.framingWelcome && "invisible",
-          )}
-        ></div>
+        {surface ? (
+          <>
+            <div ref={dockSurface} />
+            {createPortal(canvas, surface)}
+          </>
+        ) : (
+          canvas
+        )}
         {props.isActive &&
           travel.isReady &&
           profile?.status === "AWAKE" &&
@@ -4455,7 +4505,8 @@ const Sector = (props: SectorProps) => {
         {hasMinimap && props.showSorrounding && clock && (
           <div className="minimap-caption world-glass">{clock}</div>
         )}
-        {props.onOpenWorldMap &&
+        {world &&
+          props.onOpenWorldMap &&
           props.isActive &&
           profile &&
           travel.isReady &&
@@ -4658,7 +4709,7 @@ const Sector = (props: SectorProps) => {
           dialog={npcDialog}
           isPending={isInteracting}
           onClose={() => {
-            // The illustrated fallback keeps the same branches. A newer conversation does not.
+            // The written fallback keeps the same branches. A newer conversation does not.
             setNpcDialog((current) =>
               current?.branches === npcDialog.branches ? null : current,
             );
@@ -4686,14 +4737,53 @@ const Sector = (props: SectorProps) => {
       {props.isActive && storyScene.villageChooser && (
         <ExamVillageChooser key={trials?.key} {...storyScene.villageChooser} />
       )}
-      {props.isActive && storyScene.conversation && (
-        <NpcDialogModal {...storyScene.conversation} />
-      )}
     </div>
   );
+  return <TravelSurfaceContext value={surface}>{viewport}</TravelSurfaceContext>;
 };
 
 export default Sector;
+
+/** A stationary building visit needs scenery and actors, without global travel, pins or player controls. */
+export function StorySector({
+  step,
+  sector,
+}: {
+  step: TutorialStepConfig;
+  sector: number;
+}) {
+  const { data: editor } = useRequiredUserDataSelector((u) => canChangeContent(u.role));
+  const { globe, mapError } = useMap();
+  const window = useTravelWindow(sector, !!editor);
+  const tile = globe?.tiles[sector];
+  if (mapError)
+    return (
+      <p role="alert" className="p-6">
+        Could not load the village. Close this dialog to read the conversation.
+      </p>
+    );
+  if (!tile || !window?.currentSectorMap) return null;
+  return (
+    <Sector
+      storyVisit={step}
+      tile={tile}
+      sector={sector}
+      sectorWindow={window}
+      isActive
+      target={null}
+      showSorrounding={false}
+      showActive={false}
+      isTraveling={false}
+      autoAttackMode={false}
+      cameraFocusRevision={0}
+      setShowSorrounding={ignoreNavigation}
+      setPosition={ignoreNavigation}
+      onBuildingEntry={ignoreNavigation}
+    />
+  );
+}
+
+const ignoreNavigation = () => {};
 
 /** The giver's unbound opener is a Logbook reply even when the actor has walked away. */
 function NpcConversation({
@@ -4806,6 +4896,7 @@ type NpcDialog = NonNullable<
 >;
 
 interface SectorProps {
+  storyVisit?: TutorialStepConfig;
   /** World Centric opens the globe directly from the local map. */
   onOpenWorldMap?: (sector?: number) => void;
   /** Current lesson instruction at the perimeter, shared with the globe guard. */

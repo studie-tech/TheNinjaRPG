@@ -1272,6 +1272,9 @@ function MissionDialogue({
   return (
     <ConversationPanel
       label="Village conversation"
+      onClose={() => {
+        if (!busy && !timer) leave();
+      }}
       turn={JSON.stringify([step?.objectiveId, letter?.id, questionIndex, line])}
       title={
         <>
@@ -1490,6 +1493,9 @@ export function PlacedConversation({
     <ConversationPanel
       key={turn}
       label="Conversation"
+      onClose={() => {
+        if (!props.isPending) props.onClose();
+      }}
       title={speaker.questName}
       name={speaker.name}
       line={parseHtml(props.dialog.description ?? "")}

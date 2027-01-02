@@ -35,6 +35,7 @@ import Loader from "@/layout/Loader";
 import { PetAppearanceButton } from "@/layout/PetAppearanceButton";
 import { QueryError } from "@/layout/QueryError";
 import { StoryAnswers } from "@/layout/StoryAnswers";
+import { StoryMeeting } from "@/layout/VillageMeeting";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
   type PetAppearanceOption,
@@ -380,6 +381,9 @@ export function PetAcquisition() {
   const canOfferPup =
     !isReplacement && data.pets.length === 0 && data.canAdoptSanctuaryPup;
   const isPupOffered = canOfferPup && isPupHandedOver;
+  const lesson = isTutorialActive(userData)
+    ? TUTORIAL_STEPS[userData.tutorialStep]
+    : undefined;
   const inSanctuary =
     userData.sector === TUTORIAL_WAKE_SECTOR &&
     !isTutorialActive(userData) &&
@@ -469,8 +473,17 @@ export function PetAcquisition() {
           )}
         </div>
       )}
+      {lesson?.worldVisit?.page === "/pets" &&
+        (userData.sector === TUTORIAL_WAKE_SECTOR || lesson.id === "genin-debrief") && (
+          <SanctuaryConversation
+            key={lesson.id}
+            id={lesson.id}
+            sector={userData.sector}
+          />
+        )}
       {inSanctuary && (isReturningPup || isPupHandedOver) && (
         <SanctuaryConversation
+          sector={userData.sector}
           id={
             isReturningPup
               ? "bond-return-pup"
@@ -965,7 +978,7 @@ export function PetAcquisition() {
 }
 
 /** The same speakers and quest replies as the lesson, in the Sanctuary itself. */
-function SanctuaryConversation({ id }: { id: string }) {
+function SanctuaryConversation({ id, sector }: { id: string; sector: number }) {
   const step = TUTORIAL_STEPS.find((entry) => entry.id === id);
   const offer = useStoryOffer(step);
   if (!step || (!offer && id !== "bond-adopt")) return null;
@@ -975,7 +988,7 @@ function SanctuaryConversation({ id }: { id: string }) {
   if (id === "genin-debrief") {
     lines.unshift({ ...BONDKEEPER_SIGNAL, offer: undefined });
   }
-  return lines.map(({ speaker, description, offer }) => (
+  const copy = lines.map(({ speaker, description, offer }) => (
     <section
       key={speaker}
       aria-label={speaker}
@@ -986,6 +999,13 @@ function SanctuaryConversation({ id }: { id: string }) {
       {offer && <StoryAnswers offer={offer} />}
     </section>
   ));
+  return step.worldVisit ? (
+    <StoryMeeting key={id} step={step} sector={sector}>
+      {copy}
+    </StoryMeeting>
+  ) : (
+    copy
+  );
 }
 
 /** Accessible single-choice controls whose values remain the catalogue's persisted trait IDs. */

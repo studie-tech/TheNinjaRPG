@@ -6,8 +6,8 @@ import type { StoryOffer } from "@/hooks/useStoryOffer";
 
 /**
  * The answers, or the reward, a scene's speaker waits for, as the controls of a speech
- * bubble or a dialog. `onTalk` opens the conversation instead where it has several answers,
- * which need more room than a bubble. The element's id is what a lesson points at.
+ * bubble or a dialog. A map bubble opens the speaker’s scene before accepting an answer.
+ * The element's id is what a lesson points at.
  */
 export const StoryAnswers = ({
   inScene,
@@ -24,10 +24,7 @@ export const StoryAnswers = ({
     <Loader2 className="mr-2 size-4 shrink-0 animate-spin" aria-hidden="true" />
   ) : null;
   const controls =
-    offer.claim ||
-    (onTalk &&
-      offer.dialog &&
-      (offer.dialog.villageChoice || offer.dialog.answers.length > 1))
+    offer.claim || (onTalk && offer.dialog)
       ? [
           offer.claim
             ? { text: offer.claim.label, choose: offer.claim.claim }

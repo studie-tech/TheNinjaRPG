@@ -1100,7 +1100,7 @@ it.each(["default", "sector"] as const)(
     fireEvent.click(view.getByText("Back"));
     expect(view.getByText("A signed slip.")).toBeTruthy();
     expect(panel.scrollTop).toBe(0);
-    expect(scroll).toHaveBeenCalledTimes(layout === "sector" ? 0 : 1);
+    expect(scroll).not.toHaveBeenCalled();
     fireEvent.click(view.getByText("Maybe later"));
     act(() => {
       frame.greet?.(storyPlacementId("post:hall"));
@@ -1956,7 +1956,7 @@ it.each(["default", "sector"] as const)(
     expect(frame.dialogue?.speaker?.showDetail).toBeFalsy();
     fireEvent.click(view.getByRole("button", { name: "Back" }));
     expect(view.getByText("A false seal")).toBeTruthy();
-    expect(scroll).toHaveBeenCalledTimes(layout === "sector" ? 0 : 1);
+    expect(scroll).not.toHaveBeenCalled();
     expect(interact).not.toHaveBeenCalled();
     fireEvent.click(fight());
     const input = { questId: "courier", objectiveId: "escort", action: "finish" };
