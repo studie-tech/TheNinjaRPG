@@ -93,18 +93,28 @@ export function SectorDock({
     const shortcut = (event: KeyboardEvent) => {
       if (event.repeat || event.shiftKey || isTravelKeyBlocked(event)) return;
       const key = event.key.toLowerCase();
-      if (key === "r") setPanel("wheel");
-      else if (key === "m" || key === "/") {
+      const isWheelKey = key === "r";
+      const isSearchKey = key === "m" || key === "/";
+      if (!isWheelKey && !isSearchKey && !/^[v1-8]$/.test(key)) return;
+      // Tutorial scenes and guided walks hide the dock without opening an NPC encounter.
+      if (
+        dock.current
+          ?.closest(".sector-game")
+          ?.querySelector("[data-mission-scene], [data-guided-walk]")
+      )
+        return;
+      if (isWheelKey) setPanel("wheel");
+      else if (isSearchKey) {
         // Keyboard shortcuts skip the outside press that closes map controls.
         dock.current
           ?.querySelector('[data-content-box-actions][data-expanded="true"]')
           ?.dispatchEvent(new Event(DISMISS_HEADER_ACTIONS));
         onRightSideBarOpenChange(true);
-      } else if (key === "v" || /^[1-8]$/.test(key))
+      } else {
         dock.current
           ?.querySelector<HTMLElement>(`[data-key="${key}"] :is(button,a)`)
           ?.click();
-      else return;
+      }
       event.preventDefault();
     };
     document.addEventListener("keydown", shortcut);

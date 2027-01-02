@@ -1040,6 +1040,33 @@ describe("responsive sector menus", () => {
     },
   );
 
+  it.each(["data-mission-scene", "data-guided-walk"])(
+    "pauses dock shortcuts while %s hides the dock on this map",
+    (attribute) => {
+      const input = props();
+      const view = render(
+        <>
+          <div data-mission-scene="" data-guided-walk="" />
+          <SectorGameLayout {...input} />
+        </>,
+      );
+      const map = view.getByLabelText("Map host");
+      const first = view.container.querySelector<HTMLElement>('[data-key="1"] a')!;
+      const navigate = vi.spyOn(first, "click").mockImplementation(() => {});
+      map.setAttribute(attribute, "");
+      for (const key of "mrv/12345678") {
+        expect(fireEvent.keyDown(document.body, { key })).toBe(true);
+      }
+      expect(navigate).not.toHaveBeenCalled();
+      expect(input.onRightSideBarOpenChange).not.toHaveBeenCalled();
+      expect(view.queryByRole("dialog")).toBeNull();
+
+      map.removeAttribute(attribute);
+      fireEvent.keyDown(document.body, { key: "1" });
+      expect(navigate).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("opens the twelve game links before personalized pins and leaves typing alone", async () => {
     const input = props();
     input.mobileNavConfig = { left: ["bank"], right: ["itemshop", "items", "tavern"] };
