@@ -149,8 +149,8 @@ import {
   filterQuestTrackersForDbPersist,
   getNewTrackers,
   getQuestTargetSectorsToCheck,
+  getTrackedQuestHistory,
 } from "@/libs/quest";
-import { isAvailableUserQuests } from "@/libs/quest/availability";
 import {
   getPublicQuestUser,
   mockAchievementHistoryEntries,
@@ -1076,10 +1076,9 @@ export const profileRouter = createTRPCRouter({
         maxChakra: calcCP(newLevel),
         maxEnergy: calcEnergy(newLevel),
       };
-      progressedUser.userQuests = progressionQuestCandidates.filter(
-        (entry) =>
-          isAvailableUserQuests({ ...entry.quest, ...entry }, progressedUser, true)
-            .check,
+      progressedUser.userQuests = getTrackedQuestHistory(
+        progressedUser,
+        progressionQuestCandidates,
       );
       const { trackers, consequences, notifications } = getNewTrackers(progressedUser, [
         { task: "user_level", value: newLevel },
@@ -3486,12 +3485,7 @@ const fetchUpdatedUserOnce = async (
     user.userQuests = user.userQuests.filter((entry) => entry.quest);
     user.userQuests.push(...mockAchievementHistoryEntries(achievements, user));
     progressionQuestCandidates = [...user.userQuests];
-    // Retain paused/invalid run history so isolation and abandonment stay accessible.
-    user.userQuests = user.userQuests.filter(
-      (q) =>
-        ((q.questType === "battlepyramid" || q.isolated) && !q.endAt && !q.completed) ||
-        isAvailableUserQuests({ ...q.quest, ...q }, user, true).check,
-    );
+    user.userQuests = getTrackedQuestHistory(user, progressionQuestCandidates);
     // Retired or deleted content cannot leave a player between floors indefinitely.
     // Recheck persisted isolation with the status claim so a fresh run wins the race.
     if (user.status === "BATTLE" && !user.battleId && !getIsolatedPyramid(user)) {

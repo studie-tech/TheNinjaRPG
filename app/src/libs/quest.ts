@@ -87,6 +87,32 @@ import {
   type QuestTrackerType,
 } from "@/validators/objectives";
 
+/** Keep open attempts recoverable while a prerequisite or another requirement is unmet. */
+const shouldKeepPausedAttempt = (entry: UserQuest, tracker?: QuestTrackerType) =>
+  !entry.completed &&
+  !entry.endAt &&
+  (entry.questType === "battlepyramid" ||
+    entry.isolated ||
+    (entry.questType === "gathering" &&
+      !!entry.startedAt &&
+      tracker?.fieldWork?.historyId === entry.id &&
+      tracker.fieldWork.startedAt === new Date(entry.startedAt).getTime()));
+
+/** History needed for tracker updates, including paused attempts that cannot advance. */
+export const getTrackedQuestHistory = <T extends UserQuest>(
+  user: NonNullable<UserWithRelations>,
+  candidates: T[],
+) =>
+  candidates.filter(
+    (entry) =>
+      entry.quest &&
+      (isAvailableUserQuests({ ...entry.quest, ...entry }, user, true).check ||
+        shouldKeepPausedAttempt(
+          entry,
+          user.questData?.find((tracker) => tracker.id === entry.questId),
+        )),
+  );
+
 /** Select playable definitions; raw history remains available for isolation and recovery controls. */
 export const getUserQuests = (
   user: QuestAvailabilityUser &
@@ -1542,17 +1568,14 @@ export const getNewTrackers = (
     return questTracker;
   });
 
-  // Attempts kept for abandonment can temporarily fail a requirement. Keep
-  // their checkpoint without evaluating it until the run is playable again.
+  // Keep paused checkpoints and field receipts without evaluating their objectives.
   trackers.push(
     ...questData.filter((tracker) =>
       user.userQuests.some(
         (entry) =>
           entry.questId === tracker.id &&
-          (entry.questType === "battlepyramid" || entry.isolated) &&
+          shouldKeepPausedAttempt(entry, tracker) &&
           entry.quest &&
-          !entry.completed &&
-          !entry.endAt &&
           !hasQuestContentChanged(entry) &&
           !activeQuests.some((quest) => quest.id === tracker.id),
       ),

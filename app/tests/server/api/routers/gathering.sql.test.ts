@@ -180,7 +180,25 @@ describeWithDatabase("personal gathering", () => {
     const start = await caller.gathering.work({ ...site, action: "start" });
     if (!start.success || !start.timer) throw new Error(start.message);
     const finish = { ...site, action: "finish" as const, timerId: start.timer.id };
-    return { db, caller, site, timer: start.timer, finish, start };
+    const walk = async (x: number, y: number) => {
+      const user = await db.query.userData.findFirst();
+      if (!user) throw new Error("Missing collector");
+      const move = await caller.travel.moveInSector({
+        sector,
+        curLongitude: user.longitude,
+        curLatitude: user.latitude,
+        longitude: x,
+        latitude: y,
+        villageId: user.villageId,
+        level: user.level,
+        avatar: IMG_AVATAR_DEFAULT,
+        avatarLight: IMG_AVATAR_DEFAULT,
+        username: user.username,
+      });
+      expect(move.success, move.message).toBe(true);
+      return move;
+    };
+    return { db, caller, site, timer: start.timer, finish, start, walk };
   };
   it("skips terrain scans for empty catalogs, locked sources and stale work", async () => {
     const db = await getTestDatabase();
@@ -641,8 +659,8 @@ describeWithDatabase("personal gathering", () => {
       stopped.userPatch?.questData?.find((row) => row.id === questId)?.fieldWork?.timer,
     ).toBeUndefined();
   });
-  it("closes dependent deposits when a completed collection reopens, even after stopping", async () => {
-    const { db, caller, timer, finish } = await setup();
+  it("suspends a dependent field attempt until its reopened prerequisite is finished", async () => {
+    const { db, caller, timer, finish, walk } = await setup();
     const definition = await db.query.quest.findFirst();
     if (!definition) throw new Error("Missing definition");
     const iron = "HPUZcNvaep3HcymPIFbOC";
@@ -655,10 +673,12 @@ describeWithDatabase("personal gathering", () => {
     const copper = sites.find((site) => site.questId === questId);
     const dependent = sites.find((site) => site.questId === iron);
     if (!copper || !dependent) throw new Error("Missing unlocked deposits");
-    await db
-      .update(userData)
-      .set({ longitude: copper.x, latitude: copper.y })
-      .where(eq(userData.userId, userId));
+    await walk(dependent.x, dependent.y);
+    const started = await caller.gathering.work({ ...dependent, action: "start" });
+    if (!started.success || !started.timer) throw new Error(started.message);
+    expect((await walk(copper.x, copper.y)).interruptedFieldTimerId).toBe(
+      started.timer.id,
+    );
     const retry = await caller.gathering.work({ ...copper, action: "start" });
     if (!retry.success || !retry.timer) throw new Error(retry.message);
     const stopped = await caller.gathering.work({
@@ -668,10 +688,7 @@ describeWithDatabase("personal gathering", () => {
     });
     expect(stopped.success).toBe(true);
     expect(await caller.gathering.sources({ sector })).toEqual([copper]);
-    await db
-      .update(userData)
-      .set({ longitude: dependent.x, latitude: dependent.y })
-      .where(eq(userData.userId, userId));
+    await walk(dependent.x, dependent.y);
     expect(
       await caller.gathering.work({ ...dependent, action: "start" }),
     ).toMatchObject({
@@ -679,6 +696,22 @@ describeWithDatabase("personal gathering", () => {
       message: expect.stringContaining("prerequisite"),
     });
     expect(retry.reopenedPrerequisite).toBe(true);
+    await walk(copper.x, copper.y);
+    const resumed = await caller.gathering.work({ ...copper, action: "start" });
+    if (!resumed.success || !resumed.timer) throw new Error(resumed.message);
+    setSystemTime(new Date(resumed.timer.deadline));
+    expect(
+      await caller.gathering.work({
+        ...copper,
+        action: "finish",
+        timerId: resumed.timer.id,
+      }),
+    ).toMatchObject({ success: true });
+    expect(await caller.gathering.sources({ sector })).toContainEqual(dependent);
+    await walk(dependent.x, dependent.y);
+    expect(
+      await caller.gathering.work({ ...dependent, action: "start" }),
+    ).toMatchObject({ success: true, resumedTimerOnly: true });
   });
   it("keeps unreleased deposits out of both ordinary and staff play-as-player rotations", async () => {
     const db = await getTestDatabase();
@@ -984,23 +1017,9 @@ describeWithDatabase("personal gathering", () => {
     expect(saved?.questData?.[1]?.fieldWork).toEqual({ ...field, timer: undefined });
   });
   it("cancels work on a silent round trip, including stale finish and cancel actions", async () => {
-    const { db, caller, site, timer, finish } = await setup();
+    const { db, caller, site, timer, finish, walk } = await setup();
     for (const x of [5, 4]) {
-      const user = await db.query.userData.findFirst();
-      if (!user) throw new Error("Missing collector");
-      const move = await caller.travel.moveInSector({
-        sector,
-        curLongitude: user.longitude,
-        curLatitude: user.latitude,
-        longitude: x,
-        latitude: 3,
-        villageId: user.villageId,
-        level: user.level,
-        avatar: IMG_AVATAR_DEFAULT,
-        avatarLight: IMG_AVATAR_DEFAULT,
-        username: user.username,
-      });
-      expect(move.success, move.message).toBe(true);
+      const move = await walk(x, 3);
       expect(move.interruptedFieldTimerId).toBe(x === 5 ? timer.id : undefined);
     }
     setSystemTime(new Date(timer.deadline));

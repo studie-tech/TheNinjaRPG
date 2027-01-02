@@ -51,10 +51,10 @@ import {
   filterQuestTrackersForDbPersist,
   getNewTrackers,
   getQuestTargetSectorsToCheck,
+  getTrackedQuestHistory,
   getUserQuests,
   snapQuestTargetsToReachable,
 } from "@/libs/quest";
-import { isAvailableUserQuests } from "@/libs/quest/availability";
 import { questHasOverworldObjectives } from "@/libs/quest/projection";
 import { ISOLATED_PYRAMID_MESSAGE } from "@/libs/questRun";
 import { hasEnergyQueue } from "@/libs/queue";
@@ -933,14 +933,7 @@ export const travelRouter = createTRPCRouter({
       );
       const projectedQuestIds = projectedQuests.map((entry) => entry.questId);
       const knownIds = new Set(projectedQuestIds);
-      const visible = projectedQuests.filter(
-        (entry) =>
-          entry.quest &&
-          (((entry.questType === "battlepyramid" || entry.isolated) &&
-            !entry.endAt &&
-            !entry.completed) ||
-            isAvailableUserQuests({ ...entry.quest, ...entry }, user, true).check),
-      );
+      const visible = getTrackedQuestHistory(user, projectedQuests);
       const arrival = {
         ...user,
         status: "AWAKE" as const,
