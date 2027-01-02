@@ -281,17 +281,20 @@ export function ProfileEdit() {
     {
       id: "display",
       title: "Display & navigation",
-      description: "Game layout, text size, reading comfort, and mobile shortcuts",
+      description: isWorld
+        ? "Game layout, text size, reading comfort, and dock shortcuts"
+        : "Game layout, text size, reading comfort, and mobile shortcuts",
       icon: Settings,
       settings: [
         {
           id: "layout",
+          alias: isWorld ? "mobile" : undefined,
           title: "Game layout",
           description: isWorld
             ? "Layout and dock shortcuts"
             : "Layout, lighter layout, and sidebars",
           keywords: isWorld
-            ? "theme template skin design pins wheel"
+            ? "theme template skin design pins wheel mobile phone buttons menu"
             : "theme template skin design sidebar",
           icon: LayoutTemplate,
           content: (
@@ -320,14 +323,18 @@ export function ProfileEdit() {
           icon: Settings,
           content: <FontScaleSettings />,
         },
-        {
-          id: "mobile",
-          title: "Mobile navigation",
-          description: "Choose the shortcuts in your mobile navigation bar",
-          keywords: "phone buttons menu",
-          icon: Smartphone,
-          content: <MobileNavSettings />,
-        },
+        ...(isWorld
+          ? []
+          : [
+              {
+                id: "mobile",
+                title: "Mobile navigation",
+                description: "Choose the shortcuts in your mobile navigation bar",
+                keywords: "phone buttons menu",
+                icon: Smartphone,
+                content: <MobileNavSettings />,
+              },
+            ]),
       ],
     },
     {

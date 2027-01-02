@@ -11,12 +11,21 @@ import { Settings, Shield, UserRound } from "lucide-react";
 import * as navigation from "next/navigation";
 import { useSyncExternalStore } from "react";
 import * as client from "@/app/_trpc/client";
+import { WorldShortcutsProvider } from "@/components/layout/WorldShortcuts";
+import * as nativeEntry from "@/components/native/NativeSettingsEntry";
+import * as audio from "@/layout/GlobalAudioProvider";
 import * as Link from "@/layout/Link";
 import { ProfileEdit } from "@/layout/ProfileEdit";
 import {
   type ProfileSettingsGroup,
   ProfileSettingsNavigation,
 } from "@/layout/ProfileSettingsNavigation";
+import {
+  DEFAULT_MOBILE_NAV_CONFIG,
+  MOBILE_NAV_STORAGE_KEY,
+} from "@/libs/mobileNavConfig";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
 const mounted = vi.fn();
@@ -108,6 +117,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  restoreBrowserGlobals();
+  window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -204,6 +215,51 @@ it.each(["Sound & music", "Help & tutorial"])(
     expect(within(row).getAllByText(title)).toHaveLength(1);
   },
 );
+
+it("opens the active layout's shortcuts from mobile navigation bookmarks and search", () => {
+  installBrowserGlobals();
+  window.history.replaceState(
+    null,
+    "",
+    "/profile?tab=edit&settings=display&setting=mobile",
+  );
+  mockUserContextValue({ data: { userId: "actor", role: "USER", rank: "JONIN" } });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    misc: { getPersonalEmailReminder: { useQuery: () => ({}) } },
+    discord: { getStatus: { useQuery: () => ({}) } },
+    profile: { updatePreferences: { useMutation: () => ({ mutate: vi.fn() }) } },
+  });
+  vi.spyOn(navigation, "useRouter").mockReturnValue({} as never);
+  vi.spyOn(audio, "useGlobalAudio").mockReturnValue({} as never);
+  vi.spyOn(nativeEntry, "NativeSettingsEntry").mockReturnValue(null as never);
+  const view = render(<ProfileEdit />);
+  expect(view.getByText("Backup")).toBeTruthy();
+  const management = window.localStorage.getItem(MOBILE_NAV_STORAGE_KEY);
+  const key = "world-dock-actor";
+  const pins = ["bank", "jutsus", "items", "inbox", "tavern", "travel", "settings"];
+  window.localStorage.setItem(key, JSON.stringify(pins));
+  view.rerender(
+    <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <WorldShortcutsProvider userId="actor" config={DEFAULT_MOBILE_NAV_CONFIG}>
+        <ProfileEdit />
+      </WorldShortcutsProvider>
+    </LayoutContextProvider>,
+  );
+  expect(view.queryByText("Backup")).toBeNull();
+  const pin = view.getByLabelText("Shortcut 1") as HTMLSelectElement;
+  expect(pin.value).toBe("bank");
+  fireEvent.change(pin, { target: { value: "hospital" } });
+  expect(JSON.parse(window.localStorage.getItem(key) ?? "[]")[0]).toBe("hospital");
+  expect(window.localStorage.getItem(MOBILE_NAV_STORAGE_KEY)).toBe(management);
+  fireEvent.click(view.getByRole("link", { name: "All settings" }));
+  fireEvent.change(view.getByRole("searchbox"), {
+    target: { value: "mobile navigation" },
+  });
+  expect(view.getByRole("status").textContent).toBe("1 setting found");
+  expect(
+    view.getByRole("link", { name: /Game layout/ }).getAttribute("href"),
+  ).toContain("setting=layout");
+});
 
 it("finds the graphics controls in the profile catalog by quality and performance terms", () => {
   mockUserContextValue({
