@@ -430,8 +430,10 @@ it("masks hidden quest targets without mutating the committed farming trackers",
     ],
     userQuests: [
       {
+        questType: "story" as const,
         quest: {
           id: "hidden",
+          hidden: false,
           content: {
             objectives: [
               AllObjectives.parse({

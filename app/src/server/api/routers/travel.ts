@@ -55,7 +55,10 @@ import {
   getUserQuests,
   snapQuestTargetsToReachable,
 } from "@/libs/quest";
-import { questHasOverworldObjectives } from "@/libs/quest/projection";
+import {
+  isPrivateGatheringAttempt,
+  questHasOverworldObjectives,
+} from "@/libs/quest/projection";
 import { ISOLATED_PYRAMID_MESSAGE } from "@/libs/questRun";
 import { hasEnergyQueue } from "@/libs/queue";
 import {
@@ -931,8 +934,7 @@ export const travelRouter = createTRPCRouter({
           entry.questType !== "achievement" ||
           (entry.quest && questHasOverworldObjectives(entry.quest)),
       );
-      const projectedQuestIds = projectedQuests.map((entry) => entry.questId);
-      const knownIds = new Set(projectedQuestIds);
+      const knownIds = new Set(projectedQuests.map((entry) => entry.questId));
       const visible = getTrackedQuestHistory(user, projectedQuests);
       const arrival = {
         ...user,
@@ -1030,7 +1032,9 @@ export const travelRouter = createTRPCRouter({
             : "OK",
         ...(canProject
           ? {
-              projectedQuestIds,
+              projectedQuestIds: projectedQuests
+                .filter((entry) => !isPrivateGatheringAttempt(entry, user))
+                .map((entry) => entry.questId),
               ...getFinishGlobalMoveUserUpdate({
                 claimSuccess: claim.success,
                 claimClaimedAt: claim.claimedAt,

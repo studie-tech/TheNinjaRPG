@@ -25,6 +25,7 @@ import type { Quest, UserData } from "@/drizzle/schema";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { calcMedninRank } from "@/libs/hospital";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
+import { isPrivateGatheringAttempt } from "@/libs/quest/projection";
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { isVillageInvolvedInAnyWar } from "@/libs/war";
@@ -305,7 +306,10 @@ export const questTypeConcurrentBlockMessage = (
 ): string | null => {
   /** Returns the user's unfinished quests for a specific quest type. */
   const activeOfType = (type: string) =>
-    user.userQuests?.filter((q) => q.quest.questType === type && !q.endAt) ?? [];
+    user.userQuests?.filter(
+      (q) =>
+        q.quest.questType === type && !q.endAt && !isPrivateGatheringAttempt(q, user),
+    ) ?? [];
   switch (quest.questType) {
     case "story":
     case "hunting":

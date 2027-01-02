@@ -713,6 +713,74 @@ describeWithDatabase("personal gathering", () => {
       await caller.gathering.work({ ...dependent, action: "start" }),
     ).toMatchObject({ success: true, resumedTimerOnly: true });
   });
+  it("keeps interrupted work private while its deposit is hidden and resumes it on publication", async () => {
+    const { db, caller, timer, site, walk } = await setup();
+    const definition = await db.query.quest.findFirst();
+    if (!definition) throw new Error("Missing definition");
+    const iron = "HPUZcNvaep3HcymPIFbOC";
+    await insertQuests([{ ...definition, id: iron, name: "Iron" }]);
+    await walk(5, 3);
+    const paused = (await db.query.userData.findFirst())?.questData?.[0];
+    if (!paused?.fieldWork) throw new Error("Missing paused receipt");
+    const publish = (hidden: boolean, revision: number) =>
+      db
+        .update(quest)
+        .set({ hidden, updatedAt: new Date(revision) })
+        .where(eq(quest.id, questId));
+    await publish(true, timer.deadline);
+    const sources = await caller.gathering.sources({ sector });
+    expect(sources.map((source) => source.questId)).toEqual([iron]);
+    const [other] = sources;
+    if (!other) throw new Error("Missing iron");
+    await walk(other.x, other.y);
+    const started = await caller.gathering.work({ ...other, action: "start" });
+    if (!started.success || !started.userPatch) throw new Error(started.message);
+    const { userData: profile } = await caller.profile.getUser();
+    for (const response of [started.userPatch, profile]) {
+      expect(response?.userQuests?.map((q) => q.questId)).toEqual([iron]);
+      expect(response?.questData?.map((t) => t.id)).toEqual([iron]);
+    }
+    await walk(site.x, site.y);
+    expect(
+      (
+        await caller.gathering.work({
+          ...site,
+          revision: timer.deadline,
+          action: "start",
+        })
+      ).success,
+    ).toBe(false);
+    await publish(false, timer.deadline + 1000);
+    const { user } = await fetchUpdatedUser({ client: db, userId });
+    expect(user?.questData?.find((t) => t.id === questId)).toEqual(paused);
+    const copper = (await caller.gathering.sources({ sector })).find(
+      (source) => source.questId === questId,
+    );
+    if (!copper) throw new Error("Missing republished copper");
+    expect(copper.timer).toBeUndefined();
+    expect(await caller.gathering.work({ ...copper, action: "start" })).toMatchObject({
+      success: true,
+      resumedTimerOnly: true,
+    });
+  });
+  it.each(["closed", "restarted", "replaced"])(
+    "drops hidden field work when its history was %s",
+    async (change) => {
+      const { db, timer } = await setup();
+      await db.update(quest).set({ hidden: true, updatedAt: new Date(timer.deadline) });
+      await db
+        .update(questHistory)
+        .set(
+          change === "closed"
+            ? { endAt: new Date(timer.deadline) }
+            : change === "restarted"
+              ? { startedAt: new Date(timer.deadline) }
+              : { id: "another-attempt" },
+        );
+      const { user } = await fetchUpdatedUser({ client: db, userId });
+      expect(user?.questData).toEqual([]);
+    },
+  );
   it("keeps unreleased deposits out of both ordinary and staff play-as-player rotations", async () => {
     const db = await getTestDatabase();
     const caller = callerForDatabase(appRouter, userId, db);

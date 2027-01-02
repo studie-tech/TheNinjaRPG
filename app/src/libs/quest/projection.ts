@@ -1,11 +1,27 @@
 import type { Quest, UserData } from "@/drizzle/schema";
 import type { UserWithRelations } from "@/routers/profile";
-import { canChangeContent, getContentRole } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canPlayHiddenQuests,
+  getContentRole,
+} from "@/utils/permissions";
+
+/** Hidden gathering history is loaded for receipt recovery only. */
+export const isPrivateGatheringAttempt = (
+  entry: { questType: Quest["questType"]; quest?: Pick<Quest, "hidden"> | null },
+  user: Pick<UserData, "role" | "playsAsPlayer">,
+) =>
+  entry.questType === "gathering" &&
+  entry.quest?.hidden &&
+  !canPlayHiddenQuests(getContentRole(user));
 
 /** Projects private quest state for client responses without changing server-owned trackers. */
 export const getPublicQuestUser = <
   T extends Pick<UserData, "questData" | "sector" | "role" | "playsAsPlayer"> & {
-    userQuests: { quest?: Pick<Quest, "id" | "content"> | null }[];
+    userQuests: {
+      questType: Quest["questType"];
+      quest?: Pick<Quest, "id" | "content" | "hidden"> | null;
+    }[];
     questParty?: unknown;
   },
 >(
@@ -18,8 +34,16 @@ export const getPublicQuestUser = <
   };
   // Party members' private trackers and invitation lists are never part of profile responses.
   delete responseUser.questParty;
-  responseUser.userQuests.forEach((entry) => {
+  responseUser.userQuests = responseUser.userQuests.filter((entry) => {
+    if (isPrivateGatheringAttempt(entry, user)) {
+      if (responseUser.questData)
+        responseUser.questData = responseUser.questData.filter(
+          (tracker) => tracker.id !== entry.quest?.id,
+        );
+      return false;
+    }
     controlShownQuestLocationInformation(entry.quest, responseUser);
+    return true;
   });
   return responseUser;
 };

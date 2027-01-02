@@ -2029,7 +2029,7 @@ export const updateUser = async (
         regeneration,
         settledAt,
         questData: publicUser.questData,
-        removedQuestIds: hydratedUser.userQuests
+        removedQuestIds: publicUser.userQuests
           .filter((entry) => !trackers.some((tracker) => tracker.id === entry.questId))
           .map((entry) => entry.questId),
         rewardPetId,
