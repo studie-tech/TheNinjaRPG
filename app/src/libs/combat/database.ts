@@ -162,6 +162,7 @@ import {
   settleTerritoryWarCombat,
   territoryWarAwards,
 } from "@/server/utils/territoryWar";
+import { settleTrialBattle } from "@/server/utils/trial";
 import {
   applyVillageMissionShrineDamage,
   recordVillageMissionProgress,
@@ -231,6 +232,18 @@ export const updateBattle = async (
           },
         }
       : null;
+  }
+  if (newBattle.extraState.trial && result) {
+    if (!pusher) throw new Error("Trial settlement requires combat transport");
+    const settled = await settleTrialBattle(
+      client,
+      newBattle,
+      result,
+      fetchedVersion,
+      (tx, playerBattle, playerResult) =>
+        updateUser(tx, pusher, playerBattle, playerResult, userId, true),
+    );
+    return settled ? { battleOver: true, finishBattle: async () => {} } : null;
   }
   if (result) {
     result.villageMissionPvpKills = claimVillageMissionPvpKills(

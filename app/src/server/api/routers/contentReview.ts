@@ -72,6 +72,7 @@ import { jutsuRouter } from "@/routers/jutsu";
 import { profileRouter } from "@/routers/profile";
 import { questsRouter } from "@/routers/quests";
 import { titleRouter } from "@/routers/title";
+import { trialRouter } from "@/routers/trial";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -96,6 +97,7 @@ import {
 import type { QuestValidator } from "@/validators/objectives";
 import type { SplashInput } from "@/validators/splash";
 import type { TitleValidator } from "@/validators/title";
+import type { TrialValidator } from "@/validators/trial";
 import { splashRouter } from "./splash";
 
 const reviewQueueSchema = z.object({
@@ -962,6 +964,10 @@ const updateEntity = (
       return profileRouter
         .createCaller(ctx)
         .updateAi({ id, data: data as z.input<typeof insertAiSchema> });
+    case "TRIAL":
+      return trialRouter
+        .createCaller(ctx)
+        .update({ id, data: data as z.input<typeof TrialValidator> });
   }
 };
 
@@ -1004,6 +1010,8 @@ const createEntity = async (
         return gameAssetRouter.createCaller(ctx).create();
       case "AI":
         return profileRouter.createCaller(ctx).create();
+      case "TRIAL":
+        return trialRouter.createCaller(ctx).create();
     }
   })();
   if (!created.success) return created;
@@ -1082,6 +1090,8 @@ const deleteEntity = (
       return badgeRouter.createCaller(ctx).delete({ id });
     case "TITLE":
       return titleRouter.createCaller(ctx).archive({ id });
+    case "TRIAL":
+      return trialRouter.createCaller(ctx).delete({ id });
     case "GAME_ASSET":
       return gameAssetRouter.createCaller(ctx).delete({ id });
     case "AI":

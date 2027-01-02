@@ -44,7 +44,8 @@ export const fitsBattleUsage = (
       aiEncounter ||
       battleType === "ARENA" ||
       battleType === "TRAINING" ||
-      battleType === "TERRITORY_WAR"
+      battleType === "TERRITORY_WAR" ||
+      battleType === "TRIAL"
     );
   }
   return true;

@@ -310,6 +310,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               <Link href="/battlearena#PVP%20Rank">Back to PvP Queue</Link>
             </Button>
           )}
+          {battleType === "TRIAL" && (
+            <Button asChild id="toTrials" className="w-full">
+              <Link href="/battlearena#Trials">Back to Trials</Link>
+            </Button>
+          )}
           {battleRef.current?.extraState.dungeon && (
             <Button asChild className="w-full">
               <Link href="/dungeon">Return to party</Link>

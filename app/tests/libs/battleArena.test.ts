@@ -14,12 +14,14 @@ describe("arenaModeFromHash", () => {
   it("maps hashes to modes", () => {
     expect(ARENA_MODES).toEqual([
       "Arena",
+      "Trials",
       "Sparring",
       "Training",
       "PVP Rank",
       "Quick PvP",
       "Battle Pyramid",
     ]);
+    expect(arenaModeFromHash("#Trials")).toBe("Trials");
     expect(arenaModeFromHash("#Quick%20PvP")).toBe("Quick PvP");
     expect(arenaModeFromHash("#PVP%20Rank")).toBe("PVP Rank");
     expect(arenaModeFromHash("#Battle%20Pyramid")).toBe("Battle Pyramid");

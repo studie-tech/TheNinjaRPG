@@ -1,6 +1,6 @@
 "use client";
 
-import { Swords, Target, Triangle, Trophy, Users, Zap } from "lucide-react";
+import { Flame, Swords, Target, Triangle, Trophy, Users, Zap } from "lucide-react";
 import type React from "react";
 import { api } from "@/app/_trpc/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -42,7 +42,7 @@ export function ArenaModeShell({ mode, onSelect, children }: ArenaModeShellProps
       onValueChange={(value) => onSelect(decodeURIComponent(value) as ArenaMode)}
       className="@container flex flex-col gap-3 p-3"
     >
-      <TabsList aria-label="Arena modes" className="grid grid-cols-6 gap-0.5 p-0.5">
+      <TabsList aria-label="Arena modes" className="grid grid-cols-7 gap-0.5 p-0.5">
         {ARENA_MODES.map((option) => {
           const Icon = MODE_ICONS[option];
           return (
@@ -94,6 +94,7 @@ export function ArenaModeShell({ mode, onSelect, children }: ArenaModeShellProps
 
 const MODE_ICONS: Record<ArenaMode, typeof Swords> = {
   Arena: Swords,
+  Trials: Flame,
   Sparring: Users,
   Training: Target,
   "PVP Rank": Trophy,

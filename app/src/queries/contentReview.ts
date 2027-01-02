@@ -40,6 +40,7 @@ import {
   jutsu,
   quest,
   title,
+  trial,
   userData,
   userItem,
   userJutsu,
@@ -483,6 +484,7 @@ const NAME_COLUMNS = {
   BADGE: badge.name,
   GAME_ASSET: gameAsset.name,
   AI: userData.username,
+  TRIAL: trial.name,
 };
 
 /** Build the selection of the `names` a content type's rows already hold. */
@@ -508,6 +510,16 @@ export const selectJutsuForLoad = (
     .select()
     .from(jutsu)
     .where(ids ? inArray(jutsu.id, ids) : undefined);
+
+/** Build the `trial` selection for `load`, using predicates on `id`. */
+export const selectTrialForLoad = (
+  client: Pick<DrizzleClient, "select">,
+  ids: null | string[],
+) =>
+  client
+    .select()
+    .from(trial)
+    .where(ids ? inArray(trial.id, ids) : undefined);
 
 /** Build the `item` listing for `load`, using predicates on `id`. */
 export const listItemForLoad = (

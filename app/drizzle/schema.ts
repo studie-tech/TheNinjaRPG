@@ -82,6 +82,7 @@ import type { SpriteWardrobe } from "@/validators/spriteWardrobe";
 import type { TitleEffect } from "@/validators/title";
 import type { EventTournamentState } from "@/validators/tournament";
 import type { CraftingQueueMaterial } from "@/validators/train";
+import type { TrialBossEntry } from "@/validators/trial";
 import type {
   ObjectiveWarState,
   WarMissionAttempt,
@@ -9588,3 +9589,107 @@ export const pvpArchive = mysqlTable(
     dates: index("PvpArchive_dates").on(table.firstAt),
   }),
 );
+
+/** Staff-authored PvE boss gauntlet; activeSlot enforces at most one ACTIVE Trial at a time. */
+export const trial = mysqlTable(
+  "Trial",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    name: varchar("name", { length: 191 }).notNull(),
+    description: text("description").notNull(),
+    image: varchar("image", { length: 191 })
+      .default(consts.IMG_AVATAR_DEFAULT)
+      .notNull(),
+    status: mysqlEnum("status", consts.TrialStatuses).default("HIDDEN").notNull(),
+    activeSlot: tinyint("activeSlot"),
+    statScalingPercent: double("statScalingPercent").default(10).notNull(),
+    tagScalingPercent: double("tagScalingPercent").default(10).notNull(),
+    bosses: json("bosses").$type<TrialBossEntry[]>().notNull(),
+    completionReward: json("completionReward").$type<ObjectiveRewardType>().notNull(),
+    revision: int("revision").default(1).notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+    updatedAt: datetime("updatedAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+  },
+  (table) => ({
+    activeSlotKey: uniqueIndex("Trial_activeSlot_key").on(table.activeSlot),
+    statusIdx: index("Trial_status_idx").on(table.status),
+  }),
+);
+export type Trial = InferSelectModel<typeof trial>;
+export type InsertTrial = InferInsertModel<typeof trial>;
+
+/** Per-player progression, reward-claim tracking, and fastest final-boss clear per Trial. */
+export const userTrialProgress = mysqlTable(
+  "UserTrialProgress",
+  {
+    trialId: varchar("trialId", { length: 191 }).notNull(),
+    userId: varchar("userId", { length: 191 }).notNull(),
+    unlockedBossIndex: tinyint("unlockedBossIndex").default(0).notNull(),
+    unlockedLevel: tinyint("unlockedLevel").default(1).notNull(),
+    clearedLevels: json("clearedLevels").$type<string[]>().notNull(),
+    claimedLevels: json("claimedLevels").$type<string[]>().notNull(),
+    completedAt: datetime("completedAt", { mode: "date", fsp: 3 }),
+    completionRewardClaimed: boolean("completionRewardClaimed")
+      .default(false)
+      .notNull(),
+    bestFinalBossMs: int("bestFinalBossMs"),
+    bestFinalBossAt: datetime("bestFinalBossAt", { mode: "date", fsp: 3 }),
+    version: int("version").default(0).notNull(),
+    updatedAt: datetime("updatedAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.trialId, table.userId] }),
+    userIdx: index("UserTrialProgress_userId_idx").on(table.userId),
+    leaderboardIdx: index("UserTrialProgress_leaderboard_idx").on(
+      table.trialId,
+      table.bestFinalBossMs,
+      table.bestFinalBossAt,
+      table.userId,
+    ),
+  }),
+);
+export type UserTrialProgress = InferSelectModel<typeof userTrialProgress>;
+
+export const userTrialProgressRelations = relations(userTrialProgress, ({ one }) => ({
+  trial: one(trial, {
+    fields: [userTrialProgress.trialId],
+    references: [trial.id],
+  }),
+  user: one(userData, {
+    fields: [userTrialProgress.userId],
+    references: [userData.userId],
+  }),
+}));
+
+/** Immutable server-recorded Trial victory receipts, keyed by battleId for idempotent settlement. */
+export const trialClearReceipt = mysqlTable(
+  "TrialClearReceipt",
+  {
+    battleId: varchar("battleId", { length: 191 }).primaryKey().notNull(),
+    trialId: varchar("trialId", { length: 191 }).notNull(),
+    userId: varchar("userId", { length: 191 }).notNull(),
+    bossIndex: tinyint("bossIndex").notNull(),
+    level: tinyint("level").notNull(),
+    isFinalBoss: boolean("isFinalBoss").default(false).notNull(),
+    trialRevision: int("trialRevision").notNull(),
+    startedAt: datetime("startedAt", { mode: "date", fsp: 3 }).notNull(),
+    completedAt: datetime("completedAt", { mode: "date", fsp: 3 }).notNull(),
+    elapsedMs: int("elapsedMs").notNull(),
+  },
+  (table) => ({
+    trialFinalIdx: index("TrialClearReceipt_trial_final_idx").on(
+      table.trialId,
+      table.isFinalBoss,
+      table.elapsedMs,
+      table.completedAt,
+    ),
+    userIdx: index("TrialClearReceipt_userId_idx").on(table.userId),
+  }),
+);
+export type TrialClearReceipt = InferSelectModel<typeof trialClearReceipt>;

@@ -121,6 +121,12 @@ export function ManualMainScreen() {
       visible: canEditContent,
     },
     {
+      name: "trial",
+      label: "Trials",
+      img: IMG_MANUAL_COMBAT,
+      visible: canEditContent,
+    },
+    {
       name: "hunting",
       label: "Hunting",
       img: IMG_MANUAL_HUNTING,

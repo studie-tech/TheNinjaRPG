@@ -47,6 +47,7 @@ export const RESERVED_CONTENT_IDS: Readonly<
   Record<ReservedContentType, readonly string[]>
 > = {
   activityStreak: [],
+  trial: [],
   ai: [
     TUTORIAL_ARENA_DUMMY_ID,
     TRAINING_ARENA_DUMMY_ID,
