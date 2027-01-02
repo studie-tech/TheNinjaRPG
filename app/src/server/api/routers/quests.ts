@@ -6,10 +6,10 @@ import {
   getCancelPetTaskUserUpdate,
   getClaimedRewardChoiceUserUpdate,
   getCollectPetTaskUserUpdate,
-  getPostSettlementChanges,
   getPostUserUpdate,
   getQuestRewardCacheUpdate,
   getQuestRewardProjectionUpdate,
+  getQuestSettlementChanges,
   getQuestStartUserUpdate,
   getRetryBattleUserUpdate,
   getRewardUserDelta,
@@ -2149,7 +2149,7 @@ export const questsRouter = createTRPCRouter({
       });
       const { user: initial, settings, isPyramidIsolated } = snapshot;
       if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
-      const settlement = getPostSettlementChanges(snapshot);
+      const settlement = getQuestSettlementChanges(snapshot);
       const reject = (message: string) => ({
         ...errorResponse(message),
         ...settlement,

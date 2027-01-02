@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import {
-  getPostSettlementChanges,
+  canProjectQuestProgression,
   getPostUserUpdate,
   getQuestRewardCacheUpdate,
   getQuestRewardDashboardUpdate,
+  getQuestSettlementChanges,
   getQuestStartDiscoveryUpdate,
   getQuestStartUpcomingUpdate,
   getReopenedQuestIds,
@@ -16,7 +17,7 @@ import { trackerUser } from "../setup/quest";
 const reward = (input: Record<string, unknown> = {}) =>
   PostProcessedRewardSchema.parse(input);
 
-describe("post interaction settlement", () => {
+describe("quest interaction settlement", () => {
   const snapshot = {
     requiresUserRefresh: false,
     requiresProgressionRefresh: false,
@@ -34,11 +35,12 @@ describe("post interaction settlement", () => {
   const claimedAt = new Date(5000);
 
   it("only patches quest progress unless hydration also settled training", () => {
-    expect(getPostSettlementChanges(snapshot)).toEqual({});
+    expect(getQuestSettlementChanges(snapshot)).toEqual({});
     expect(getPostUserUpdate(snapshot, user, claimedAt)).toEqual({
       userPatch: { questData: [], updatedAt: claimedAt },
     });
     const trained = { ...snapshot, requiresUserRefresh: true };
+    expect(canProjectQuestProgression(trained, user)).toBe(true);
     expect(getPostUserUpdate(trained, user, claimedAt).userPatch).toMatchObject({
       offence: 23,
       energyQueueHead: 7,
@@ -46,24 +48,27 @@ describe("post interaction settlement", () => {
       questData: [],
       updatedAt: claimedAt,
     });
-    expect(getPostSettlementChanges(trained)).toEqual({ requiresUserRefresh: true });
+    expect(getQuestSettlementChanges(trained)).toEqual({ requiresUserRefresh: true });
   });
 
   it.each(["craftingItemsChanged", "failRewardItemsGranted"] as const)(
     "reconciles inventory and withholds an incomplete patch after %s",
     (flag) => {
       const settled = { ...snapshot, requiresUserRefresh: true, [flag]: true };
-      expect(getPostSettlementChanges(settled)).toEqual({
+      expect(getQuestSettlementChanges(settled)).toEqual({
         requiresUserRefresh: true,
         itemsChanged: true,
       });
+      expect(canProjectQuestProgression(settled, user)).toBe(false);
       expect(getPostUserUpdate(settled, user, claimedAt).userPatch).toBeUndefined();
     },
   );
 
   it("withholds the revision for unresolved progression without rereading inventory", () => {
     const unresolved = { ...snapshot, requiresProgressionRefresh: true };
-    expect(getPostSettlementChanges(unresolved)).toEqual({ requiresUserRefresh: true });
+    expect(getQuestSettlementChanges(unresolved)).toEqual({
+      requiresUserRefresh: true,
+    });
     expect(getPostUserUpdate(unresolved, user, claimedAt).userPatch).toBeUndefined();
   });
 });

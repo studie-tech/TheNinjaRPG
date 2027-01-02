@@ -16,7 +16,7 @@ import type { PetTask } from "@/validators/petTasks";
 import { hasPromotionRank, MASTERY_EXPERIENCE_FIELDS } from "@/validators/rewards";
 import type { UserCachePatch, UserDelta } from "@/validators/userCache";
 
-type PostSettlement = Pick<
+type QuestSettlement = Pick<
   Awaited<ReturnType<typeof fetchUpdatedUser>>,
   | "requiresUserRefresh"
   | "requiresProgressionRefresh"
@@ -26,8 +26,8 @@ type PostSettlement = Pick<
   | "trackerResults"
 >;
 
-/** Hydration can commit changes even if the post refuses the action or hands off to combat. */
-export const getPostSettlementChanges = (snapshot: PostSettlement) => {
+/** Hydration can commit changes even when a quest action is rejected or hands off to combat. */
+export const getQuestSettlementChanges = (snapshot: QuestSettlement) => {
   const itemsChanged =
     snapshot.craftingItemsChanged ||
     snapshot.failRewardItemsGranted ||
@@ -43,20 +43,23 @@ export const getPostSettlementChanges = (snapshot: PostSettlement) => {
   };
 };
 
+/** Crafting services and item grants can change balances and equipment outside the progression projection. */
+export const canProjectQuestProgression = (
+  snapshot: QuestSettlement,
+  user: Parameters<typeof getUserProgressionUpdate>[0],
+) =>
+  snapshot.requiresProgressionRefresh === false &&
+  !user.requiresProgressionRefresh &&
+  !snapshot.craftingItemsChanged &&
+  !snapshot.failRewardItemsGranted;
+
 /** Keep ordinary post updates small and include settled training only for a complete progression snapshot. */
 export const getPostUserUpdate = (
-  snapshot: PostSettlement,
+  snapshot: QuestSettlement,
   user: Parameters<typeof getUserProgressionUpdate>[0],
   updatedAt: Date,
 ) => {
-  // Crafting services can change balances and equipment outside the progression projection.
-  if (
-    snapshot.requiresProgressionRefresh ||
-    user.requiresProgressionRefresh ||
-    snapshot.craftingItemsChanged ||
-    snapshot.failRewardItemsGranted
-  )
-    return { userPatch: undefined };
+  if (!canProjectQuestProgression(snapshot, user)) return { userPatch: undefined };
   if (snapshot.requiresUserRefresh)
     return getUserProgressionUpdate(
       { ...user, updatedAt },

@@ -199,6 +199,9 @@ const harvest = async (
     | "stale"
     | "lost"
     | "early"
+    | "craft"
+    | "rejectedCraft"
+    | "rejectedTraining"
     | "timer"
     | "reopen"
     | "resume"
@@ -271,9 +274,18 @@ const harvest = async (
     .catch(() => undefined);
   const starter = { level: data.level, questType: "starter" } as const;
   cache.setQueryData(getQueryKey(testApi.quests.specificQuests, starter, "query"), []);
+  const crafted = outcome === "craft" || outcome === "rejectedCraft";
+  const rejectedSettlement =
+    outcome === "rejectedCraft" || outcome === "rejectedTraining";
+  cache.setQueryData(getQueryKey(testApi.item.getUserItems, undefined, "query"), []);
+  let inventoryReads = 0;
   let listingReads = 0;
   const reads: number[] = [];
   const client = fakeTrpcClient((path, input) => {
+    if (path === "item.getUserItems") {
+      inventoryReads++;
+      return [];
+    }
     if (path === "quests.specificQuests") {
       listingReads++;
       return [];
@@ -285,7 +297,9 @@ const harvest = async (
     if (path !== "gathering.work") throw Error(path);
     if (outcome === "lost") throw Error("No response");
     return {
-      success: outcome !== "early",
+      success: outcome !== "early" && !rejectedSettlement,
+      itemsChanged: crafted,
+      requiresUserRefresh: rejectedSettlement,
       message: "Ore",
       bonusUnits: 1,
       resumedTimerOnly: outcome === "resume" || outcome === "staleResume",
@@ -309,6 +323,7 @@ const harvest = async (
   const view = render(<AutomaticLevelUp />, { wrapper });
   const { result } = renderHook(
     () => {
+      testApi.item.getUserItems.useQuery();
       testApi.quests.specificQuests.useQuery(starter);
       const { data } = testApi.gathering.sources.useQuery({ sector: 301 });
       return useGathering(301, data ?? []);
@@ -325,6 +340,11 @@ const harvest = async (
   pending.resolve([site]);
   await late;
   expect(cache.getQueryData(pins)).toEqual(["staff"]);
+  const paid = action === "finish" && outcome !== "early" && !rejectedSettlement;
+  expect(inventoryReads).toBe(crafted || paid || outcome === "lost" ? 1 : 0);
+  if (rejectedSettlement || outcome === "lost")
+    expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 3 });
+  if (outcome === "early") expect(updateUser).not.toHaveBeenCalled();
   if (waking) {
     expect(updateUser).toHaveBeenCalledTimes(action === "finish" ? 2 : 1);
     expect(updateUser).toHaveBeenNthCalledWith(
@@ -364,6 +384,16 @@ it.each(["reopen", "lost"] as const)(
     expect(await harvest("start", outcome)).toEqual({ reads: [301], listingReads: 1 });
     expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
     expect(cache.getQueryData(sitesKey(304))).toBeUndefined();
+  },
+);
+
+it.each(["craft", "rejectedCraft", "rejectedTraining", "lost"] as const)(
+  "reconciles passive changes on cancel without refreshing quest listings (%s)",
+  async (outcome) => {
+    expect(await harvest("cancel", outcome)).toEqual({
+      reads: outcome === "craft" ? [] : [301],
+      listingReads: 0,
+    });
   },
 );
 

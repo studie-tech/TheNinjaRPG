@@ -52,7 +52,7 @@ export const useFieldSites = (sector: number, enabled: boolean) => {
   };
 };
 
-/** Follow a single sector's personal work and reconcile the inventory only when a payout was possible. */
+/** Follow a single sector's personal work and reconcile harvests and passive settlements. */
 export const useGathering = (sector: number, sites: Sites) => {
   const utils = api.useUtils();
   const { invalidateInventory } = useInventoryCacheUpdate();
@@ -105,7 +105,7 @@ export const useGathering = (sector: number, sites: Sites) => {
         });
       }
       // A receipt advances the whole seam, even when its confirmation was lost.
-      const mayHaveChanged = result?.success || error;
+      const mayHaveChanged = result?.success !== false;
       // The shell refreshes every sector when it observes a confirmed rank change.
       const promotion = paid && result?.success ? result.promotedTo : undefined;
       const before = promotion && currentGatheringRank();
@@ -152,15 +152,23 @@ export const useGathering = (sector: number, sites: Sites) => {
           reconcileSite,
           profile,
           reconcileListings(),
+          (paid || !result || result.itemsChanged) && invalidateInventory(),
           ...(paid
             ? [
-                invalidateInventory(),
                 utils.quests.getQuestHistory.invalidate(),
                 utils.profile.getDashboard.invalidate(),
               ]
             : []),
         ]);
-      } else await reconcileSite;
+      } else {
+        // Hydration can settle training and crafting before the work is rejected.
+        await Promise.all([
+          reconcileSite,
+          result.requiresUserRefresh &&
+            updateUser(undefined, { revision: snapshot?.user }),
+          result.itemsChanged && invalidateInventory(),
+        ]);
+      }
     },
   });
   const interact = (site: FieldSite, action: "start" | "finish" | "cancel") => {

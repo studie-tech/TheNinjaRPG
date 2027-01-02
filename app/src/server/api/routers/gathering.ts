@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { getFieldAttemptUpdate } from "@/deltas/gathering";
+import { canProjectQuestProgression, getQuestSettlementChanges } from "@/deltas/quests";
 import { type Quest, questHistory, userData } from "@/drizzle/schema";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import {
@@ -64,10 +65,11 @@ import { QuestTracker, type QuestTrackerType } from "@/validators/objectives";
 import { sectorIdSchema, sectorMapCoordinateSchema } from "@/validators/travel";
 
 type FieldWorkResult =
-  | ReturnType<typeof errorResponse>
+  | (ReturnType<typeof errorResponse> & ReturnType<typeof getQuestSettlementChanges>)
   | (BaseServerResponse &
       Partial<ReturnType<typeof getFieldAttemptUpdate>> & {
         success: true;
+        itemsChanged?: boolean;
         timer?: NonNullable<QuestTrackerType["fieldWork"]>["timer"];
         bonusUnits?: number;
         experience?: number;
@@ -184,10 +186,15 @@ export const gatheringRouter = createTRPCRouter({
       ]);
       const { user: initial, settings, isPyramidIsolated } = snapshot;
       if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
+      const settlement = getQuestSettlementChanges(snapshot);
+      const reject = (message: string) => ({
+        ...errorResponse(message),
+        ...settlement,
+      });
       if (!initial || initial.isAi || initial.isBanned || initial.battleId)
-        return errorResponse("Wake up and finish combat before gathering.");
+        return reject("Wake up and finish combat before gathering.");
       const readiness = prepareActionReadiness(initial, settings);
-      if (readiness.error) return errorResponse(readiness.error);
+      if (readiness.error) return reject(readiness.error);
       const user = readiness.user;
       const quests = visibleResourceDefinitions(catalog, user);
       const quest = quests.find((q) => q.id === input.questId);
@@ -201,25 +208,25 @@ export const gatheringRouter = createTRPCRouter({
         user.petTask?.questId === quest.id ||
         user.questParty?.questId === quest.id
       )
-        return errorResponse(changed);
+        return reject(changed);
       const objective = fieldObjective(quest);
       const site = resolveSite(quest, user, input.generation, world, () =>
         resourcePockets(world.map, quests),
       );
       if (!site || !objective || site.x !== input.x || site.y !== input.y)
-        return errorResponse(changed);
+        return reject(changed);
       if (
         user.sector !== site.sector ||
         user.longitude !== site.x ||
         user.latitude !== site.y
       )
-        return errorResponse("Move to the resource before gathering.");
+        return reject("Move to the resource before gathering.");
       const access = questUiAccessBlockMessage(quest, user, null);
-      if (access) return errorResponse(access);
+      if (access) return reject(access);
       if (!isQuestRankAllowed(quest, user))
-        return errorResponse("Your rank cannot gather this resource.");
+        return reject("Your rank cannot gather this resource.");
       const allowed = isAvailableUserQuests({ ...history, ...quest }, user);
-      if (!allowed.check) return errorResponse(allowed.message);
+      if (!allowed.check) return reject(allowed.message);
       const active =
         history && !history.endAt && !history.completed ? history : undefined;
       const current = user.questData?.find((t) => t.id === quest.id);
@@ -236,7 +243,7 @@ export const gatheringRouter = createTRPCRouter({
           goal?.done ||
           goal?.collected)
       )
-        return errorResponse("Finish your existing contract in the Logbook.");
+        return reject("Finish your existing contract in the Logbook.");
       const sameSite =
         active && current && matchesFieldSite(current, objective.id, site);
       const now = getNextUserSnapshotAt(user.updatedAt);
@@ -263,7 +270,7 @@ export const gatheringRouter = createTRPCRouter({
         const attempt =
           active ?? nextFieldAttempt(userId, site, historyId, now, history);
         const confirm = (updatedAt: Date) =>
-          snapshot.requiresProgressionRefresh === false
+          canProjectQuestProgression(snapshot, user)
             ? getFieldAttemptUpdate(
                 user,
                 snapshot.publishedAchievementIds,
@@ -322,14 +329,14 @@ export const gatheringRouter = createTRPCRouter({
       if (input.action === "start") {
         if (!active) {
           const block = questTypeConcurrentBlockMessage(quest, user);
-          if (block) return errorResponse(block);
+          if (block) return reject(block);
         }
         if (
           user.questData?.some(
             (t) => t.fieldWork?.timer && (t.id !== quest.id || sameSite),
           )
         )
-          return errorResponse("You are already gathering.");
+          return reject("You are already gathering.");
         const bonuses = getActivityBonuses(user);
         const duration = reduceActivitySeconds(
           site.seconds,
@@ -363,7 +370,7 @@ export const gatheringRouter = createTRPCRouter({
           ],
         });
         const projection = await hold(tracker);
-        if (!projection) return errorResponse(changed);
+        if (!projection) return reject(changed);
         return actionReadinessResponse(
           {
             success: true as const,
@@ -378,6 +385,7 @@ export const gatheringRouter = createTRPCRouter({
                 (q) => q.prerequisiteQuestId === quest.id && fieldObjective(q),
               ),
             timer,
+            itemsChanged: settlement.itemsChanged,
             ...projection,
           },
           readiness,
@@ -394,19 +402,23 @@ export const gatheringRouter = createTRPCRouter({
         !receipt ||
         !goal
       )
-        return errorResponse(changed);
+        return reject(changed);
       if (input.action === "cancel") {
         const stopped = { ...current, fieldWork: { ...field, timer: undefined } };
         const projection = await hold(stopped);
-        if (!projection) return errorResponse(changed);
+        if (!projection) return reject(changed);
         return actionReadinessResponse(
-          { success: true as const, message: "Work stopped", ...projection },
+          {
+            success: true as const,
+            message: "Work stopped",
+            itemsChanged: settlement.itemsChanged,
+            ...projection,
+          },
           readiness,
           client,
         );
       }
-      if (Date.now() < timer.deadline)
-        return errorResponse("Keep working a little longer.");
+      if (Date.now() < timer.deadline) return reject("Keep working a little longer.");
       // The pickup and configured rewards share one receipt. No generic arrival evaluation
       // or other claim can see a done, unpaid physical goal.
       goal.done = true;
@@ -422,7 +434,7 @@ export const gatheringRouter = createTRPCRouter({
         rewards.reward_rank !== "NONE" ||
         rewards.reward_village_membership !== "NONE"
       )
-        return errorResponse(changed);
+        return reject(changed);
       rewards.reward_items.push(...objective.collectItemIds);
       if (objective.collectItemIds.length) {
         itemRolls.push({
@@ -490,7 +502,7 @@ export const gatheringRouter = createTRPCRouter({
           return granted.items;
         }),
       );
-      if (!paid) return errorResponse(changed);
+      if (!paid) return reject(changed);
       const quantities = new Map<string, number>();
       for (const row of paid)
         quantities.set(row.name, (quantities.get(row.name) ?? 0) + row.quantity);

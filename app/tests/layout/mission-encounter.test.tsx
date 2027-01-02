@@ -1908,7 +1908,7 @@ it.each(["default", "sector"] as const)(
 );
 
 it.each(["default", "sector"] as const)(
-  "reconciles post progress after an unconfirmed finish in %s",
+  "recovers unknown post actions and limits refreshes on known rejections in %s",
   async (layout) => {
     const { useMutation, invalidateInventory } = mockEncounter();
     const updateUser = vi.fn(async () => true);
@@ -1939,21 +1939,28 @@ it.each(["default", "sector"] as const)(
     const handlers = useMutation.mock.calls.at(-1)![0];
     const delivery = { questId: quest.id, objectiveId: "delivery", action: "finish" };
     const revision = handlers.onMutate(delivery);
-    await act(() => handlers.onError(new Error("offline"), delivery, revision));
-    expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 7 });
+    for (const action of ["start", "cancel", "finish"]) {
+      await act(() =>
+        handlers.onError(new Error("offline"), { ...delivery, action }, revision),
+      );
+      expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 7 });
+      expect(invalidateInventory).toHaveBeenCalledTimes(1);
+      updateUser.mockClear();
+      invalidateInventory.mockClear();
+    }
     await act(() =>
       handlers.onSuccess({ success: false, message: "Expired" }, delivery, revision),
     );
-    expect(updateUser).toHaveBeenCalledTimes(2);
+    expect(updateUser).toHaveBeenCalledTimes(1);
     expect(invalidateInventory).not.toHaveBeenCalled();
     await act(() =>
-      handlers.onError(
-        new Error("offline"),
+      handlers.onSuccess(
+        { success: false, message: "Expired" },
         { ...delivery, objectiveId: "pickup" },
         revision,
       ),
     );
-    expect(updateUser).toHaveBeenCalledTimes(3);
+    expect(updateUser).toHaveBeenCalledTimes(2);
     expect(invalidateInventory).toHaveBeenCalledTimes(1);
     await act(() =>
       handlers.onSuccess(
@@ -1962,7 +1969,7 @@ it.each(["default", "sector"] as const)(
         revision,
       ),
     );
-    expect(updateUser).toHaveBeenCalledTimes(3);
+    expect(updateUser).toHaveBeenCalledTimes(2);
     expect(invalidateInventory).toHaveBeenCalledTimes(2);
   },
 );

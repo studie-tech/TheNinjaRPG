@@ -725,7 +725,7 @@ function MissionDialogue({
   const choice = useSingleFlight<number>();
   const objectiveAt = (id: string) =>
     quest?.content.objectives.find((o) => o.id === id);
-  // Every post finish can advance the quest in another tab or before a response is lost.
+  // A lost response can hide passive crafting and training on any post action.
   const reconcileInteraction = async (
     input: RouterInputs["quests"]["interactAtPost"],
     revision?: number,
@@ -733,8 +733,8 @@ function MissionDialogue({
   ) => {
     const finish = input.action === "finish";
     const changed =
-      result && "requiresUserRefresh" in result && result.requiresUserRefresh;
-    const itemsChanged = result && "itemsChanged" in result && result.itemsChanged;
+      !result || ("requiresUserRefresh" in result && result.requiresUserRefresh);
+    const itemsChanged = !result || ("itemsChanged" in result && result.itemsChanged);
     await Promise.all([
       (finish || changed) && updateUser(undefined, { revision }),
       (itemsChanged ||
