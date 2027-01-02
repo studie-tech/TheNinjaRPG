@@ -4,7 +4,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Focus, Loader2, Maximize2, ScrollText, Shield } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -26,7 +26,7 @@ import { refreshSettledRaid, useBattleCacheUpdate } from "@/hooks/useBattleCache
 import { useBattleCameraKeys } from "@/hooks/useBattleCameraKeys";
 import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
-import { useWorldStage } from "@/hooks/useWorldStage";
+import { useWorldStage, WorldStageEscapeContext } from "@/hooks/useWorldStage";
 import ActionTimer from "@/layout/ActionTimer";
 import {
   AutoCombatBadge,
@@ -283,6 +283,7 @@ export function CombatScreen() {
       !!requestedBattleId &&
       !isBattleMissing,
   );
+  const setStageEscape = useContext(WorldStageEscapeContext);
   const worldBattle = ownsViewport && !(config.battleFocus && battle);
   const { controlRef: timerRef, inset: timerInset } = useBattlefieldInset("top");
   const { controlRef: actionsRef, inset: actionInset } = useBattlefieldInset("bottom");
@@ -621,8 +622,11 @@ export function CombatScreen() {
       setActionId(selectionId);
       if (!battle?.extraState.combatLesson) void completeTutorialAction("combatAction");
     };
+    // The world frame consumes Escape before it reaches the document listener.
+    if (worldBattle) setStageEscape?.(onDocumentKeyDown);
     document.addEventListener("keydown", onDocumentKeyDown);
     return () => {
+      if (worldBattle) setStageEscape?.(null);
       document.removeEventListener("keydown", onDocumentKeyDown);
     };
   }, [
@@ -634,6 +638,8 @@ export function CombatScreen() {
     hotkeys.byKey,
     results,
     setActionId,
+    setStageEscape,
+    worldBattle,
     availableActionPoints,
     completeTutorialAction,
   ]);

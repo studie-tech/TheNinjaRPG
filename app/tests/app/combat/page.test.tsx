@@ -6,13 +6,21 @@ import {
   useMutation,
   useQuery,
 } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  type RenderOptions,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
 import type { ReactNode, Ref } from "react";
 import { Suspense, useImperativeHandle } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import { SectorTravelHost } from "@/components/layout/SectorTravelHost";
 import * as preferences from "@/hooks/combat";
 import * as sleep from "@/hooks/sleep";
 import * as tutorial from "@/hooks/tutorial";
@@ -31,6 +39,7 @@ import { resolveHotkeys } from "@/libs/combat/hotkeys";
 import type { BattleState } from "@/libs/combat/types";
 import * as toast from "@/libs/toast";
 import * as LayoutContext from "@/utils/LayoutContext";
+import * as routing from "@/utils/routing";
 import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
@@ -111,7 +120,7 @@ const mount = (
     heal?: () => Promise<{ success: boolean; message: string }>;
     start?: () => Promise<{ success: boolean; message: string; battleId?: string }>;
   } = {},
-  reactStrictMode = false,
+  renderOptions: Pick<RenderOptions, "reactStrictMode" | "wrapper"> = {},
 ) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -285,7 +294,7 @@ const mount = (
       </Suspense>
     </QueryClientProvider>
   );
-  const view = render(tree(), { reactStrictMode });
+  const view = render(tree(), renderOptions);
   return {
     view,
     heal,
@@ -839,7 +848,7 @@ it.each([true, false])(
         {},
         false,
         {},
-        strict,
+        { reactStrictMode: strict },
       );
     await view.findByText(`Active battle ${battle.id}`);
     expect(refreshRaids).not.toHaveBeenCalled();
@@ -1308,6 +1317,41 @@ it("clears the combat hotkey assignment error when capture is dismissed", async 
   fireEvent.keyDown(document.activeElement ?? window, { key: "Escape" });
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   expect(clearAssignmentError).toHaveBeenCalledTimes(1);
+});
+
+it("closes world battle history before Escape cancels the selected action", async () => {
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+  vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+  const battle = makeCompleteBattle({
+    id: "world-escape",
+    usersState: [makeUser({ userId: "player" })],
+  });
+  const { view } = mount(
+    battle.id,
+    async () => ({ battle, result: null }) as unknown as Response,
+    { battleFocus: false },
+    false,
+    {},
+    {
+      wrapper: ({ children }) => (
+        <SectorTravelHost isGuidedTutorial={false}>{children}</SectorTravelHost>
+      ),
+    },
+  );
+  const field = await view.findByText(`Active battle ${battle.id}`);
+  await act(flushRadixFocus);
+  const store = getDefaultStore();
+  fireEvent.keyDown(field, { key: "a" });
+  expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
+  fireEvent.click(view.getByRole("button", { name: "History" }));
+  const history = await view.findByRole("dialog", { name: "History" });
+  fireEvent.keyDown(history, { key: "Escape" });
+  await act(flushRadixFocus);
+  expect(history.isConnected).toBe(false);
+  expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(store.get(userContext.combatActionIdAtom)).toBeUndefined();
+  expect(field.closest("[data-world-stage]")).toBeTruthy();
 });
 
 it("preserves the selected action while settings controls handle battle keys", async () => {
