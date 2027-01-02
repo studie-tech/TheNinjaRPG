@@ -31,7 +31,7 @@ import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjective } from "@/libs/objectives";
 import * as pagination from "@/libs/pagination";
 import { applyQuestResets } from "@/libs/quest";
-import { stageFieldVisit } from "@/libs/quest/fieldVisit";
+import { fieldLetter, stageFieldVisit } from "@/libs/quest/fieldVisit";
 import {
   mapDialogueActiveAtom,
   missionEncounterAtom,
@@ -2205,6 +2205,51 @@ it.each(["default", "sector"] as const)(
     expect(interact).toHaveBeenCalledTimes(2);
   },
 );
+
+it("directs a management visit to the written reply when its speaker is unavailable", () => {
+  const { checkRewards } = mockEncounter();
+  const shown = vi.spyOn(notices, "toast").mockReturnValue("field");
+  const meeting = {
+    placementId: "guide",
+    sector: 1,
+    longitude: 2,
+    latitude: 2,
+    label: "Ask the guide",
+  };
+  const quest = trackerQuest("shore", letterQuest().content.objectives, "event", {
+    consecutiveObjectives: true,
+    content: { postDialogue: { topics: [], meeting } },
+  });
+  const user = trackerUser([quest], [{ id: quest.id, goals: [] }], { status: "AWAKE" });
+  mockUserContextValue({ data: user });
+  const { post, selection } = fieldLetter(
+    user.userQuests[0]!,
+    user.questData![0],
+  )!.story;
+  const store = getDefaultStore();
+  store.set(missionEncounterAtom, { post, selection, returnToCard: true });
+  const map = sectorMap(6, 6);
+  const scene = (pending: boolean) => (
+    <MissionEncounter
+      active
+      sector={1}
+      map={map}
+      fieldPending={pending}
+      covered={() => false}
+      moving={() => false}
+      updateFrame={vi.fn()}
+      walk={vi.fn()}
+    />
+  );
+  const view = render(scene(true));
+  expect(shown).not.toHaveBeenCalled();
+  view.rerender(scene(false));
+  expect(store.get(missionEncounterAtom)).toBeNull();
+  expect(shown).toHaveBeenCalledTimes(1);
+  const notice = render(shown.mock.calls[0]?.[0].description);
+  expect(notice.getByText(/Read and answer here/)).toBeTruthy();
+  expect(checkRewards).not.toHaveBeenCalled();
+});
 
 it.each(["default", "sector"] as const)(
   "reads a private examiner's next question away from home in %s",

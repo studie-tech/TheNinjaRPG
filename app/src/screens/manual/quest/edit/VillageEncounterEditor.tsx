@@ -198,6 +198,10 @@ export function VillageEncounterEditor({
       </ContentBox>
     );
   const step = steps.find((s) => objectiveTab(s.objectiveId) === tab);
+  const departures =
+    step && !patrol
+      ? departurePosts(homeSteps, objectives, step.objectiveId)
+      : new Set<string>();
   const objective = objectives.find((o) => o.id === step?.objectiveId);
   const battle = objective?.task === "defeat_opponents";
   const lesson = objective?.task === "start_battle";
@@ -645,7 +649,7 @@ export function VillageEncounterEditor({
                 />
               </label>
             )}
-            {step && !patrol && (
+            {step && (!patrol || step.escort || step.walkFrom) && (
               <fieldset>
                 <label>
                   Walking visitor
@@ -662,17 +666,11 @@ export function VillageEncounterEditor({
                     }
                   >
                     <option value="">None</option>
-                    {anchors.map((a) => {
-                      const person = postResident(a.post, anchors);
-                      return (
-                        person?.onVisit &&
-                        homeSteps.some((s) => s.anchor === a.key) && (
-                          <option key={a.key} value={a.key}>
-                            {person.name} · {a.key}
-                          </option>
-                        )
-                      );
-                    })}
+                    <ResidentOptions
+                      anchors={patrol ? [] : anchors}
+                      value={step.escort?.from}
+                      visitorStops={homeSteps}
+                    />
                   </select>
                 </label>
                 {step.escort && (
@@ -700,7 +698,7 @@ export function VillageEncounterEditor({
                     </select>
                   </label>
                 )}
-                {step.onFoot &&
+                {(step.onFoot || step.walkFrom) &&
                   !step.escort &&
                   !step.supportingCast?.some((actor) => actor.follow) && (
                     <>
@@ -718,9 +716,12 @@ export function VillageEncounterEditor({
                           }
                         >
                           <option value="">Any departure</option>
-                          {[
-                            ...departurePosts(homeSteps, objectives, step.objectiveId),
-                          ].map((key) => (
+                          {step.walkFrom && !departures.has(step.walkFrom.anchor) && (
+                            <option value={step.walkFrom.anchor}>
+                              {step.walkFrom.anchor} (missing departure)
+                            </option>
+                          )}
+                          {[...departures].map((key) => (
                             <option key={key} value={key}>
                               {key}
                             </option>
@@ -888,11 +889,18 @@ export function VillageEncounterEditor({
 function ResidentOptions({
   anchors,
   value,
+  visitorStops,
 }: {
   anchors: readonly { key: string; post?: VillagePost }[];
   value?: string;
+  visitorStops?: VillageEncounter["steps"];
 }) {
-  const people = anchors.filter((a) => postResident(a.post, anchors));
+  const people = anchors.filter((a) => {
+    const person = postResident(a.post, anchors);
+    return visitorStops
+      ? person?.onVisit && visitorStops.some((s) => s.anchor === a.key)
+      : person;
+  });
   return (
     <>
       {value && !people.some((a) => a.key === value) && (
@@ -1294,19 +1302,26 @@ export function PostDialogueEditor({
   const topic = topics.find((t) => t.objectiveId === activeTab);
   const greetings = current && "greetings" in current ? current.greetings : [];
   const greeting = greetings.find((g) => g.villageId === village?.id);
+  const staleGreetings = greetings.filter(
+    (g) => quest.requiredVillage && g.villageId !== quest.requiredVillage,
+  );
   const anchor = local ? greeting?.anchor : briefingAnchor(scene, village?.id);
   const ending = tab === "ending";
   const dialogue =
     topic ?? (ending ? (scene.ending ?? { ...blank, label: "" }) : scene.briefing);
-  const updateGreeting = (key: string, line: string) => {
-    if (!village || !topic) return;
-    const rows = greetings.filter((g) => g !== greeting);
-    if (key) rows.push({ villageId: village.id, anchor: key, line });
+  const saveGreetings = (rows: typeof greetings) => {
+    if (!topic) return;
     const next = [...scene.topics];
     const index = current ? next.indexOf(current) : next.length;
     if (rows.length) next[index] = { objectiveId: topic.objectiveId, greetings: rows };
     else next.splice(index, 1);
     change({ ...scene, topics: next });
+  };
+  const updateGreeting = (key: string, line: string) => {
+    if (!village) return;
+    const rows = greetings.filter((g) => g !== greeting);
+    if (key) rows.push({ villageId: village.id, anchor: key, line });
+    saveGreetings(rows);
   };
   const update = (patch: Partial<NonNullable<PostDialogue["ending"]>>) => {
     const hasText = (t: NonNullable<PostDialogue["ending"]>) =>
@@ -1427,6 +1442,24 @@ export function PostDialogueEditor({
               <>
                 <p>{objectives.find((o) => o.id === activeTab)?.description}</p>
                 {topic && village && speaker("anchor", village)}
+                {staleGreetings.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-1">
+                    {staleGreetings.map((g) => (
+                      <Button
+                        key={g.villageId}
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          saveGreetings(greetings.filter((row) => row !== g))
+                        }
+                      >
+                        Remove greeting in{" "}
+                        {data?.villages.find((v) => v.id === g.villageId)?.name ??
+                          g.villageId}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 {greeting && (
                   <label>
                     Greeting in {village?.name}
@@ -1465,7 +1498,8 @@ export function PostDialogueEditor({
                           ? villages[0]
                           : village,
                       )}
-                      {!quest.requiredVillage && speaker("boardAnchor", board)}
+                      {(!quest.requiredVillage || scene.briefing?.boardAnchor) &&
+                        speaker("boardAnchor", board)}
                     </>
                   )}
                   <label>

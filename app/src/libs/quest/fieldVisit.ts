@@ -260,14 +260,14 @@ export function stageFieldVisit(
   }
 }
 
-/** A confirmed answer can return the paper to its opening or unlock the next leg of travel. */
+/** Explain a missing speaker or show the next leg of travel after a confirmed answer. */
 export function fieldVisitUpdate(
   visit: ResidentVisit,
   attempts: readonly UserQuest[],
   trackers?: readonly QuestTrackerType[] | null,
 ) {
   const selected = visit.selection;
-  if (!selected?.letter || visit.returnToCard) return;
+  if (!selected?.letter) return;
   const entry = attempts.find(
     (q) => q.questId === selected.questId && !q.completed && !q.endAt,
   );
@@ -281,6 +281,20 @@ export function fieldVisitUpdate(
   )
     return;
   const { quest } = entry;
+  if (visit.returnToCard) {
+    // The card already shows the next objective. Only explain a visit that still has a reply here.
+    const pending = fieldLetter(entry, tracker);
+    if (pending?.story.post !== visit.post) return;
+    return {
+      questId: quest.id,
+      title: quest.name,
+      message:
+        pending.meeting || quest.questType === "medical"
+          ? "The speaker is unavailable. Use “Read and answer here” in the Logbook."
+          : "The speaker is unavailable. You can still answer in the Logbook.",
+      label: undefined,
+    };
+  }
   if (quest.hidden || hasEndDatePassed(quest.endsAt)) return;
   const step = getActiveObjective(quest, tracker);
   if (!step || hasUnclaimedPredecessorReward(quest, tracker, step.id)) return;

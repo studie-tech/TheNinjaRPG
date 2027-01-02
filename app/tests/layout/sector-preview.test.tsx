@@ -319,6 +319,80 @@ it("keeps briefing and hand-in separate from stops with matching IDs", () => {
   }
 });
 
+it.each([
+  ["Walking visitor", "specific", { escort: { from: "market", role: "guest" } }],
+  ["Walking visitor", "from_list", { escort: { from: "market", role: "guest" } }],
+  ["Walk only from", "specific", { onFoot: true, walkFrom: { anchor: "market" } }],
+] as const)(
+  "can clear a stale %s selection on a %s stop",
+  (name, sectorType, walking) => {
+    const home = {
+      id: "v",
+      type: "VILLAGE",
+      sector: 1,
+      anchors: [{ key: "gate", post: { side: 1, resident: dutyOfficer } }],
+    };
+    Object.assign(vi.spyOn(client, "api" as never), {
+      worldMap: {
+        encounterPosts: {
+          useQuery: () => ({ data: { villages: [home], fields: [] } }),
+        },
+      },
+    });
+    vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
+      <>{children}</>
+    ));
+    const line = { line: "Hello", questions: [] };
+    const stop = {
+      ...line,
+      anchor: "gate",
+      action: "Go",
+      label: "Gate",
+      seconds: 0,
+      followUp: "",
+    };
+    const encounter = {
+      briefing: line,
+      steps: [
+        { ...stop, objectiveId: "start" },
+        { ...stop, objectiveId: "battle", ...walking },
+      ],
+      handIn: { ...line, objectiveId: "start", label: "Return" },
+    };
+    const quest = trackerQuest(
+      "route",
+      [
+        {
+          id: "start",
+          task: "move_to_location",
+          nextObjectiveId: "battle",
+          sectorType: "specific",
+        },
+        { id: "battle", task: "defeat_opponents", sectorType },
+      ],
+      "mission",
+      { requiredVillage: home.id, consecutiveObjectives: true, content: { encounter } },
+    ) as unknown as ZodQuestFormType;
+    const change = vi.fn();
+    const view = render(
+      <VillageEncounterEditor
+        quest={quest}
+        disabled={false}
+        change={change}
+        setObjectives={vi.fn()}
+      />,
+    );
+    fireEvent.click(view.getByText("2 · gate"));
+    const select = view.getByRole("combobox", { name }) as HTMLSelectElement;
+    expect(select.value).toBe("market");
+    fireEvent.change(select, { target: { value: "" } });
+    const steps = change.mock.calls[0]?.[0].steps;
+    expect(steps[0]).toEqual(encounter.steps[0]);
+    expect(steps[1].escort).toBeUndefined();
+    expect(steps[1].walkFrom).toBeUndefined();
+  },
+);
+
 it("rehearses each field battle map and keeps new stops and the hand-in at home", () => {
   const map = (sector: number, key: string, name: string) =>
     sectorMap(4, 3, undefined, {
@@ -546,6 +620,42 @@ it("rehearses a close-up only for the selected reply at a visiting resident's po
   fireEvent.change(view.getByLabelText(/While unfinished/), { target: { value: "" } });
   fireEvent.click(view.getByRole("checkbox", { name: /unavailable/ }));
   expect(checkbox()).toBeNull();
+});
+
+it("keeps other villages' greetings and the Syndicate post removable after restricting a quest", () => {
+  const villages = ["A", "B"].map((id) => ({
+    id,
+    name: id,
+    type: "VILLAGE",
+    anchors: [{ key: "gate", post: { resident: dutyOfficer } }],
+  }));
+  Object.assign(vi.spyOn(client, "api" as never), {
+    worldMap: { encounterPosts: { useQuery: () => ({ data: { villages } }) } },
+  });
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => <>{children}</>);
+  const change = vi.fn();
+  const entry = (postDialogue: PostDialogue) => {
+    const quest = trackerQuest("paper", [{ id: "open", task: "dialog" }], "starter", {
+      requiredVillage: "A",
+      consecutiveObjectives: true,
+      content: { postDialogue },
+    }) as unknown as ZodQuestFormType;
+    return <PostDialogueEditor quest={quest} disabled={false} change={change} />;
+  };
+  const greetings = villages.map(({ id }) => ({
+    villageId: id,
+    anchor: "gate",
+    line: id,
+  }));
+  const view = render(entry({ topics: [{ objectiveId: "open", greetings }] }));
+  fireEvent.click(view.getByText("Remove greeting in B"));
+  expect(change).toHaveBeenLastCalledWith({
+    topics: [{ objectiveId: "open", greetings: [greetings[0]] }],
+  });
+  const briefing = { anchor: "gate", questions: [], line: "Hello" };
+  view.rerender(entry({ briefing: { ...briefing, boardAnchor: "board" }, topics: [] }));
+  fireEvent.change(view.getByLabelText("Syndicate post"), { target: { value: "" } });
+  expect(change).toHaveBeenLastCalledWith({ briefing, topics: [] });
 });
 
 function storySpeakerEditor() {

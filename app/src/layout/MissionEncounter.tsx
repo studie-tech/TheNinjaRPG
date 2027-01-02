@@ -275,14 +275,14 @@ function ResidentConversation({ visit, ...props }: Props & { visit: ResidentVisi
     if (!finished) return;
     setStage((current) => (current === visit ? null : current));
     pulseDock((count) => count + 1);
-    if (!update || !openQuest) return;
+    if (!update) return;
     const id = `field-update:${update.questId}`;
     toast({
       id,
       title: update.title,
       description: parseHtml(update.message),
       duration: 15000,
-      action: (
+      action: update.label && openQuest && (
         <ToastAction
           altText={update.label}
           onClick={() => {
