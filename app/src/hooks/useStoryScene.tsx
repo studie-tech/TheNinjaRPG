@@ -3,6 +3,7 @@ import { ChevronRight, Swords } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
+import { useConversationDismissal } from "@/hooks/useConversationDismissal";
 import { useQuestFight } from "@/hooks/useQuestFight";
 import { type StoryOffer, useStoryOffer } from "@/hooks/useStoryOffer";
 import { StoryAnswers } from "@/layout/StoryAnswers";
@@ -487,6 +488,9 @@ export const useStoryScene = (info: {
         replies: <StoryAnswers offer={offer} inScene />,
       };
   })();
+  const dismiss = useConversationDismissal(
+    !!exchange && (!!offer?.isPending || !!fight?.isPending),
+  );
   const holdShot = !!exchange;
   // Terrain is ready before the opening cast. Keep the first view on the speaker
   // and let the lesson proceed even if staging or a model download fails.
@@ -696,9 +700,7 @@ export const useStoryScene = (info: {
       !framingWelcome && exchange
         ? {
             ...exchange,
-            onClose: () => {
-              if (!offer?.isPending && !fight?.isPending) setDialogOpen(false);
-            },
+            onClose: () => dismiss(() => setDialogOpen(false)),
           }
         : undefined,
     crossing: scene?.plan.crossing,

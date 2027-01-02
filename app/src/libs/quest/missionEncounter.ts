@@ -28,6 +28,9 @@ export type ResidentVisit = {
   topic?: string;
 };
 
+/** Escape on Travel follows the open resident's dismissal rules, including pending replies. */
+export const pendingResidentVisitAtom = atom<ResidentVisit | null>(null);
+
 /** Only presentation is transient. Actual progress belongs to the active quest tracker. */
 const stageAtom = atom<
   | "offer"

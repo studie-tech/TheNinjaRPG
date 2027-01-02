@@ -17,6 +17,7 @@ import * as pyramid from "@/hooks/useBattlePyramid";
 import * as inventory from "@/hooks/useInventoryCacheUpdate";
 import * as random from "@/hooks/useRandomMission";
 import { useResidentStories } from "@/hooks/useResidentStories";
+import { ActivityDock } from "@/layout/ActivityDock";
 import * as Logbook from "@/layout/Logbook";
 import {
   MissionEncounter,
@@ -46,7 +47,12 @@ import {
   type ScreenDismissGuard,
 } from "@/screens/ScreenNavigationContext";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import * as routing from "@/utils/routing";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { letterQuest, trackerQuest, trackerUser } from "../setup/quest";
 import { sectorMap } from "../setup/sectorMap";
 import { mockUserContextValue } from "../setup/userContext";
@@ -753,6 +759,7 @@ it.each(["default", "sector", "temporary"] as const)(
   "offers a free climb at the post and keeps the return tied to an earned clear in %s",
   (surface) => {
     const layout = surface === "temporary" ? "default" : surface;
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
     const panel = surface === "temporary" ? Symbol() : null;
     const store = getDefaultStore();
     vi.useFakeTimers();
@@ -824,6 +831,7 @@ it.each(["default", "sector", "temporary"] as const)(
           sector={1}
           moving={() => false}
         />
+        {surface === "sector" && !user.tutorialOn && <ActivityDock>Log</ActivityDock>}
         <ScreenDismissContext value={dismiss}>
           <MissionEncounter
             openQuest={openQuest}
@@ -903,6 +911,9 @@ it.each(["default", "sector", "temporary"] as const)(
     expect(view.queryByText("Farewell")).toBeNull();
     expect(view.getByText("Please wait…").hasAttribute("disabled")).toBe(true);
     const close = vi.fn();
+    const visit = store.get(missionEncounterAtom);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(store.get(missionEncounterAtom)).toBe(visit);
     dismiss.current!(close);
     expect(close).not.toHaveBeenCalled();
     info.isPending = false;
@@ -1203,6 +1214,7 @@ it.each([
   (layout, errands) => {
     vi.useFakeTimers();
     const { interact, checkRewards } = mockEncounter();
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
     const quest = letterQuest();
     const user = trackerUser([quest], [{ id: quest.id, goals: [] }], {
       errands,
@@ -1224,6 +1236,7 @@ it.each([
     });
     const scene = () => (
       <LayoutContextProvider value={layout} isPixelLanding={false}>
+        {layout === "sector" && <ActivityDock>Log</ActivityDock>}
         <MissionEncounter
           active
           sector={1}
@@ -1250,13 +1263,16 @@ it.each([
     expect(view.getByText("A sealed letter.")).toBeTruthy();
     expect(view.getByText("your eyes only").tagName).toBe("B");
     const visit = store.get(missionEncounterAtom);
-    fireEvent.click(view.getByText("Leave conversation"));
+    if (layout === "sector") fireEvent.keyDown(document, { key: "Escape" });
+    else fireEvent.click(view.getByText("Leave conversation"));
     expect(store.get(missionEncounterAtom)).toBeNull();
     expect(checkRewards).not.toHaveBeenCalled();
     act(() => store.set(missionEncounterAtom, visit));
     ready();
     const answer = (text: string, target: string, refused = false) => {
       fireEvent.click(view.getByText(text));
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(store.get(missionEncounterAtom)).toBe(visit);
       const [input, callbacks] = checkRewards.mock.calls.at(-1)!;
       expect(input).toEqual({ questId: quest.id, nextObjectiveId: target });
       act(() => {
@@ -2375,3 +2391,31 @@ it.each([true, false])(
     expect(getDefaultStore().get(mapDialogueActiveAtom)).toBe(false);
   },
 );
+
+it("prevents closing the temporary map while a roaming speaker waits for a reply", async () => {
+  installBrowserGlobals();
+  const close = vi.fn();
+  const meeting = (isPending: boolean) => (
+    <MeetingDialog title="Journey" onClose={close}>
+      <PlacedConversation
+        turn="greet"
+        dialog={{ description: "Which way?" }}
+        name="Guide"
+        answers={[{ text: "Uphill", choose: vi.fn() }]}
+        isPending={isPending}
+        onClose={vi.fn()}
+        updateFrame={() => {}}
+      />
+    </MeetingDialog>
+  );
+  const view = render(meeting(false));
+  view.rerender(meeting(true));
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(view.getByRole("button", { name: "Close" }));
+  expect(close).not.toHaveBeenCalled();
+  view.rerender(meeting(false));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(close).toHaveBeenCalledTimes(1);
+  view.unmount();
+  await act(flushRadixFocus);
+});

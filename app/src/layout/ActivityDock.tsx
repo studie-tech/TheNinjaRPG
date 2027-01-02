@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import {
   ArrowLeftRight,
   BookOpen,
@@ -50,7 +50,10 @@ import {
   minigameRunningAtom,
 } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import {
+  missionEncounterAtom,
+  pendingResidentVisitAtom,
+} from "@/libs/quest/missionEncounter";
 import { getQuestsTabLesson, type QuestsTabLesson } from "@/libs/questsTabLesson";
 import { cn } from "@/libs/shadui";
 import { getDockAttentionKey } from "@/libs/storyGuidance";
@@ -100,6 +103,7 @@ export function ActivityDock({
 }) {
   const { data: user } = useUserDataSelector(selectActivityUser);
   const world = useActiveLayout() === "sector";
+  const store = useStore();
   const [encounter, setEncounter] = useAtom(missionEncounterAtom);
   const visit = typeof encounter === "object" ? encounter : null;
   const [chat, setChat] = useAtom(chatPanelAtom);
@@ -160,14 +164,14 @@ export function ActivityDock({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || isTravelKeyBlocked(event)) return;
       event.preventDefault();
-      leave();
+      if (store.get(pendingResidentVisitAtom) !== travelVisit) leave();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       leave();
     };
-  }, [travelVisit, setEncounter]);
+  }, [travelVisit, setEncounter, store]);
   // Leave the playfield clear without changing the player's usual dock preference.
   const inMinigame = useAtomValue(minigameRunningAtom);
   const playing =

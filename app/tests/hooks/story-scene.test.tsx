@@ -28,6 +28,10 @@ import {
   TUTORIAL_WAKE_SECTOR,
 } from "@/libs/tutorial";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import {
+  ScreenDismissContext,
+  type ScreenDismissGuard,
+} from "@/screens/ScreenNavigationContext";
 import { sectorMap } from "../setup/sectorMap";
 
 const ambush = TUTORIAL_STEPS.find((step) => step.id === TUTORIAL_AMBUSH_STEP_ID);
@@ -124,6 +128,53 @@ it("keeps the elder speaking alongside the pup", async () => {
     "Frightened pup",
     "Lemu",
   ]);
+});
+
+it("keeps a building visit open while a story answer is pending", async () => {
+  const step = TUTORIAL_STEPS.find((step) => step.id === "bond-return-pup");
+  if (!step?.worldVisit) throw new Error("Missing handoff");
+  const offer = {
+    questId: "sanctuary",
+    isPending: false,
+    dialog: {
+      id: "handoff",
+      description: "Ready?",
+      answers: [{ text: "Yes", choose: vi.fn() }],
+    },
+  };
+  vi.spyOn(storyOffer, "useStoryOffer").mockReturnValue(offer);
+  const guard = { current: null as ScreenDismissGuard | null };
+  const scene = renderHook(
+    () =>
+      useStoryScene({
+        ...atWake,
+        step: {
+          ...step,
+          mapScene: { cast: step.worldVisit!.cast, offers: "answer", says: "Ready?" },
+        },
+        isWorldCentric: true,
+      }),
+    {
+      wrapper: ({ children }) => (
+        <ScreenDismissContext value={guard}>{children}</ScreenDismissContext>
+      ),
+    },
+  );
+  await act(async () => undefined);
+  pass(2500);
+  expect(scene.result.current.exchange).toBeTruthy();
+  offer.isPending = true;
+  scene.rerender();
+  const close = vi.fn();
+  guard.current!(close);
+  expect(close).not.toHaveBeenCalled();
+  act(() => scene.result.current.exchange?.onClose());
+  expect(scene.result.current.exchange).toBeTruthy();
+  offer.isPending = false;
+  scene.rerender();
+  expect(guard.current).toBeNull();
+  act(() => scene.result.current.exchange?.onClose());
+  expect(scene.result.current.exchange).toBeUndefined();
 });
 
 it("walks with Lemu and the rescued pup only in the world, without rebuilding the party each frame", () => {

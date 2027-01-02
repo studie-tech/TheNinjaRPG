@@ -2,14 +2,7 @@ import "../styles/mission-encounter.css";
 
 import { useAtom, useSetAtom, useStore } from "jotai";
 import { ChevronLeft, ChevronRight, MapPin, PawPrint, X } from "lucide-react";
-import {
-  type ReactNode,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
@@ -17,6 +10,7 @@ import type { Quest } from "@/drizzle/schema";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useBattlePyramid } from "@/hooks/useBattlePyramid";
+import { useConversationDismissal } from "@/hooks/useConversationDismissal";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useRandomMission } from "@/hooks/useRandomMission";
 import { useResidentStories } from "@/hooks/useResidentStories";
@@ -68,10 +62,6 @@ import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { missionRouteTargetId } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
-import {
-  ScreenDismissContext,
-  type ScreenDismissGuard,
-} from "@/screens/ScreenNavigationContext";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import { pushToCombat } from "@/utils/routing";
@@ -870,19 +860,10 @@ function MissionDialogue({
     interaction.isPending ||
     choice.isPending ||
     isCheckingRewards;
-  const canDismiss = !busy && !timer;
-  const dismissGuard = useContext(ScreenDismissContext);
-  // A temporary map hosts the dialog outside this panel. Dismissing it stops the finish timer.
-  useLayoutEffect(() => {
-    if (!dismissGuard || !talking) return;
-    const dismiss: ScreenDismissGuard = (leave) => {
-      if (canDismiss) leave();
-    };
-    dismissGuard.current = dismiss;
-    return () => {
-      if (dismissGuard.current === dismiss) dismissGuard.current = null;
-    };
-  }, [dismissGuard, talking, canDismiss]);
+  const dismiss = useConversationDismissal(
+    talking && (busy || !!timer),
+    greeting?.visit,
+  );
   const [ready, setReady] = useState(false);
   const [framed, setFramed] = useState<string>();
   // Detail shots frame the work itself, so there may be no resident to report readiness.
@@ -1332,9 +1313,7 @@ function MissionDialogue({
   return (
     <ConversationPanel
       label="Village conversation"
-      onClose={() => {
-        if (canDismiss) leave();
-      }}
+      onClose={() => dismiss(leave)}
       turn={JSON.stringify([step?.objectiveId, letter?.id, questionIndex, line])}
       title={
         <>
@@ -1518,6 +1497,7 @@ export function PlacedConversation({
   speaker?: { key: string; at: number; questName: string };
   updateFrame: Props["updateFrame"];
 }) {
+  const dismiss = useConversationDismissal(props.isPending);
   const countConversations = useSetAtom(openPlacedConversationsAtom);
   useLayoutEffect(() => {
     countConversations((count) => count + 1);
@@ -1551,9 +1531,7 @@ export function PlacedConversation({
     <ConversationPanel
       key={turn}
       label="Conversation"
-      onClose={() => {
-        if (!props.isPending) props.onClose();
-      }}
+      onClose={() => dismiss(props.onClose)}
       title={speaker?.questName}
       name={props.name}
       line={parseHtml(props.dialog.description ?? "")}
