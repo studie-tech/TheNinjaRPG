@@ -10,7 +10,7 @@ import { isFarmLesson } from "@/validators/encounter";
 /** Reconcile quest reward views without suppressing recovery or eligibility-changing reads. */
 export const useQuestRewardCacheUpdate = () => {
   const utils = api.useUtils();
-  const { invalidateInventory } = useInventoryCacheUpdate();
+  const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
   const dashboard = useQueryCacheUpdate<RouterOutputs["profile"]["getDashboard"]>(
     getQueryKey(api.profile.getDashboard, undefined, "query"),
   );
@@ -32,6 +32,7 @@ export const useQuestRewardCacheUpdate = () => {
       : undefined;
     return {
       ...dashboard.prepareUpdate(),
+      inventory: prepareInventoryUpdate(),
       spoken: spokenObjectiveId
         ? quest?.content.objectives.find(
             (objective) => objective.id === spokenObjectiveId,
@@ -52,15 +53,31 @@ export const useQuestRewardCacheUpdate = () => {
   ) => {
     const update =
       result?.success && profileApplied ? result.questCacheUpdate : undefined;
+    const views = [
+      ...(snapshot?.farm &&
+      (!result?.success || !profileApplied || result.rewards?.reward_items.length)
+        ? [utils.farming.getFarmState]
+        : []),
+      ...(update?.discoveryUnchanged
+        ? []
+        : [
+            utils.quests.missionHall,
+            utils.quests.specificQuests,
+            utils.quests.upcomingQuests,
+            utils.quests.getQuestHistory,
+            utils.quests.allianceBuilding,
+          ]),
+    ];
     await Promise.all([
       // Finishing an assignment accepted before field work can release a hidden site.
       ...(snapshot?.gathering && (!result || result.resolved || result.failed)
         ? [resetFieldSites(utils)]
         : []),
-      ...(snapshot?.farm &&
-      (!result?.success || !profileApplied || result.rewards?.reward_items.length)
-        ? [utils.farming.getFarmState.invalidate()]
-        : []),
+      // Invalidation alone can reuse a first read opened before the claim settled.
+      ...views.map(async (query) => {
+        await query.cancel();
+        await query.invalidate();
+      }),
       // Profile projections can include ordinary item rewards; skip only known item-free claims.
       // A profile recovery can grant collection items, so refresh inventory only after it settles.
       ...(update &&
@@ -68,22 +85,13 @@ export const useQuestRewardCacheUpdate = () => {
       !result.rewards.reward_hunter_items &&
       !result.rewards.reward_gathering_items
         ? []
-        : [invalidateInventory()]),
+        : [updateInventory(undefined, snapshot.inventory)]),
       dashboard.updateCache(
         update
           ? (current) => getQuestRewardDashboardUpdate(current, update)
           : undefined,
         snapshot,
       ),
-      ...(update?.discoveryUnchanged
-        ? []
-        : [
-            utils.quests.missionHall.invalidate(),
-            utils.quests.specificQuests.invalidate(),
-            utils.quests.upcomingQuests.invalidate(),
-            utils.quests.getQuestHistory.invalidate(),
-            utils.quests.allianceBuilding.invalidate(),
-          ]),
     ]);
   };
   return {

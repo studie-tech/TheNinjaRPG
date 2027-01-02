@@ -183,13 +183,17 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         invalidations.push(pending);
         return pending;
       };
-      const leaf = { invalidate: vi.fn(async () => undefined) };
+      const leaf = {
+        cancel: vi.fn(async () => undefined),
+        invalidate: vi.fn(async () => undefined),
+      };
+      const snapshot = { inventory: {} };
       const bindings = {
         automatic: false,
         hasAnyRewardValue,
         trackConversion: vi.fn(),
         prepareUserUpdate: () => prepareUserUpdate(client, profileKey),
-        prepareQuestRewardUpdate: vi.fn(),
+        prepareQuestRewardUpdate: vi.fn(() => snapshot),
         updateQuestRewards: vi.fn(),
         updateUser: (
           data: Parameters<typeof updateUserCache>[2],
@@ -232,7 +236,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         new Function(
           "dashboard",
           "utils",
-          "invalidateInventory",
+          "updateInventory",
           `${code}; return updateQuestRewards;`,
         )({ updateCache: async () => false }, bindings.utils, () =>
           Promise.all([
@@ -292,7 +296,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
         await options.onSuccess(result, { questId: missionId }, context);
         expect(bindings.updateQuestRewards).toHaveBeenCalledWith(
           result,
-          undefined,
+          snapshot,
           false,
         );
         // Non-farming claims release the dialog before the list refresh settles.

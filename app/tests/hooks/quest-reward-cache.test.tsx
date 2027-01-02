@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import {
+  InfiniteQueryObserver,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { createTRPCReact, getQueryKey } from "@trpc/react-query";
 import type { ReactNode } from "react";
@@ -8,6 +13,7 @@ import * as appClient from "@/app/_trpc/client";
 import { getQuestRewardCacheUpdate } from "@/deltas/quests";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { deferred } from "../setup/deferred";
 
 const api = createTRPCReact<AppRouter>();
 const clients: QueryClient[] = [];
@@ -183,6 +189,42 @@ it("refreshes cached history and related views after a lost claim response", asy
   });
   expect(client.getQueryState(history)?.isInvalidated).toBe(true);
   reads.forEach((read) => expect(read).toHaveBeenCalledTimes(1));
+});
+
+it("restarts History and related first reads opened during a claim whose reply is lost", async () => {
+  const { client, view, reads } = setup();
+  const snapshot = view.result.current.prepareQuestRewardUpdate();
+  const pending = deferred();
+  for (const read of reads) {
+    read.mockImplementationOnce(async () => {
+      await pending.promise;
+      return [];
+    });
+  }
+  const firstReads = client.resetQueries();
+  const queryFn = vi.fn(async () => ({ data: [{ questId: "quest", completed: 1 }] }));
+  queryFn.mockImplementationOnce(async () => {
+    await pending.promise;
+    return { data: [{ questId: "quest", completed: 0 }] };
+  });
+  const observer = new InfiniteQueryObserver(client, {
+    queryKey: getQueryKey(api.quests.getQuestHistory, { limit: 10 }, "infinite"),
+    queryFn,
+    initialPageParam: undefined,
+    getNextPageParam: () => undefined,
+  });
+  stops.push(observer.subscribe(() => {}));
+  expect(queryFn).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    const recovery = view.result.current.updateQuestRewards(undefined, snapshot, false);
+    pending.resolve();
+    await Promise.all([firstReads, recovery]);
+  });
+  reads.forEach((read) => expect(read).toHaveBeenCalledTimes(2));
+  expect(queryFn).toHaveBeenCalledTimes(2);
+  expect(observer.getCurrentResult().data?.pages).toEqual([
+    { data: [{ questId: "quest", completed: 1 }] },
+  ]);
 });
 
 it.each(["revision", "counter"])(
