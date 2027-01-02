@@ -30,11 +30,17 @@ type FarmWork = {
   /** Actions whose result is not on the page yet. */
   actions: Set<Promise<unknown>>;
   profileRead: Promise<unknown> | null;
+  /** The last profile read failed, and a profile in that state takes no changes. */
+  isProfileUnread: boolean;
 };
 /** Kept beside the cache they change, as both outlive a farm that is closed and reopened. */
 const farmWork = new WeakMap<QueryClient, FarmWork>();
 const getFarmWork = (client: QueryClient) => {
-  const work = farmWork.get(client) ?? { actions: new Set(), profileRead: null };
+  const work = farmWork.get(client) ?? {
+    actions: new Set(),
+    profileRead: null,
+    isProfileUnread: false,
+  };
   farmWork.set(client, work);
   return work;
 };
@@ -160,25 +166,6 @@ export function useFarmController() {
     });
   }, [utils, timeDiff, updateNotifications, queryClient, farmKey, refetchFarm]);
 
-  /**
-   * Run an action until its result is on the page. A profile read replaces what an action
-   * adds to the profile meanwhile, so neither starts while the other is under way.
-   */
-  const runAction = useCallback(
-    async <T>(action: () => Promise<T>) => {
-      const work = getFarmWork(queryClient);
-      while (work.profileRead) await work.profileRead;
-      const running = action();
-      work.actions.add(running);
-      try {
-        return await running;
-      } finally {
-        work.actions.delete(running);
-      }
-    },
-    [queryClient],
-  );
-
   const waitForActions = useCallback(async () => {
     const { actions } = getFarmWork(queryClient);
     while (actions.size) await Promise.allSettled(actions);
@@ -190,18 +177,37 @@ export function useFarmController() {
    * correct the notices. Offline this waits for the connection.
    */
   const readUnknownOutcome = useCallback(async () => {
+    const work = getFarmWork(queryClient);
     const read = async () => {
       await waitForActions();
       const [farm, isProfileRead] = await Promise.all([refetchFarm(), refreshUser()]);
+      work.isProfileUnread = !isProfileRead;
       if (!isProfileRead && farm.isSuccess) await syncNotifications();
     };
-    const work = getFarmWork(queryClient);
     // Taken before the wait, so that no further action starts between the two.
     work.profileRead ??= read().finally(() => {
       work.profileRead = null;
     });
     await work.profileRead;
   }, [queryClient, waitForActions, refetchFarm, refreshUser, syncNotifications]);
+
+  /**
+   * Run an action until its result is on the page. A profile read replaces what an action
+   * adds to the profile meanwhile, so neither starts while the other is under way.
+   */
+  const runAction = useCallback(
+    async <T>(action: () => Promise<T>) => {
+      const work = getFarmWork(queryClient);
+      while (work.profileRead) await work.profileRead;
+      const running = action();
+      work.actions.add(running);
+      const result = await running.finally(() => work.actions.delete(running));
+      // With an answer the connection is back, so make up for the read that failed.
+      if (work.isProfileUnread) await readUnknownOutcome();
+      return result;
+    },
+    [queryClient, readUnknownOutcome],
+  );
 
   /** Correct the notices after a refusal, once the farm is marked for reading again. */
   const settleRefusal = useCallback(async () => {

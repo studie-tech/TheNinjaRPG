@@ -871,6 +871,35 @@ describe("after an action that failed", () => {
     }
   });
 
+  it("reads the profile after the next sale when it could not be read after a lost harvest", async () => {
+    const test = unreliableFarm();
+    await stockFarm(test.client);
+    const { result } = test.view;
+    test.server.ready = Promise.reject(lost());
+    test.server.ready.catch(() => undefined);
+    await test.harvest(plot);
+    await test.settle(() => test.harvests[0]!.reject(lost()));
+    await test.settle(() => test.farmReads[0]!.reject(lost()));
+    expect([test.profileReads(), test.pending()]).toEqual([1, []]);
+    test.server.ready = Promise.resolve();
+    for (const nth of [1, 2]) {
+      await act(async () => void result.current.sell("rice", 1));
+      await test.settle(() =>
+        test.harvests[nth]!.resolve({
+          success: true,
+          message: "Sold",
+          userPatch: {},
+          userDelta: { farmCurrency: 5 },
+          farmCurrencyDelta: 5,
+        }),
+      );
+      await test.readFarm();
+      // The read brings the first sale; the second needs none.
+      expect(test.profile()?.farmCurrency).toBe(nth === 1 ? 300 : 305);
+      expect(test.profileReads()).toBe(2);
+    }
+  });
+
   it("sends a sale only after the profile read of the farm that was closed", async () => {
     const test = unreliableFarm();
     const profileReady = createDeferred();
