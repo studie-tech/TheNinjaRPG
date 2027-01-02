@@ -3646,11 +3646,12 @@ const Sector = (props: SectorProps) => {
   }, [guidedSector, sector, nextSector, follow]);
   const warn = !!walkArea && (areaEdge !== "clear" || rejectedTap);
   const storyCinematic = storyScene.showingChase || storyScene.framingWelcome;
+  const inConversation = dialogueActive || !!exchange || storyCinematic;
   const inputs = {
     follow,
     walkingWithGuide: !!follow,
     walkArea,
-    dialogueActive: dialogueActive || !!exchange || storyCinematic,
+    dialogueActive: inConversation,
     resources: fieldSites,
     pickupFor,
     pickup: pickup && {
@@ -3662,6 +3663,12 @@ const Sector = (props: SectorProps) => {
     liveQuestId,
     autoAttackMode,
     showUsers: showActive,
+    hideBattleMarkers:
+      openSectorZoomedIn ||
+      inConversation ||
+      isAttacking ||
+      storyScene.isAttacking ||
+      userData?.status === "BATTLE",
     bracketFilter: storedBrackets,
     unmarkedObjectiveIds,
     decorations: mergedDecorations,

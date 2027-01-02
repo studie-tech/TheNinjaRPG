@@ -2089,13 +2089,9 @@ it("removes a personal outfit before the ANBU uniform loads and retries with the
   expect(masked.retry).toBeDefined();
 });
 
-it("keeps the spectate pin small up close and pickable from a distance", async () => {
+it("keeps the spectate pin small up close and pickable from a distance", () => {
   const f = fixture();
-  const sprite = new Sprite();
-  vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async (_, height) => {
-    sprite.scale.set(height, height, 1);
-    return { sprite, dispose: () => sprite.removeFromParent() };
-  });
+  const billboard = vi.spyOn(billboards, "loadWorldBillboard");
   f.snapshot.users[0] = {
     ...f.snapshot.users[0]!,
     status: "BATTLE",
@@ -2105,17 +2101,74 @@ it("keeps the spectate pin small up close and pickable from a distance", async (
   f.visible("near");
   f.pixels(150);
   f.update(1000);
-  await settle();
   const pin = f.actors.records.get("battle:fight")!;
   expect(pin.root.position.y).toBeGreaterThan(1.8);
-  expect(sprite.getWorldScale(new Vector3()).y * 150).toBeCloseTo(40);
+  expect(pin.root.scale.y * 1.8 * 150).toBeCloseTo(40);
+  expect(billboard).not.toHaveBeenCalled();
+  expect(f.load).not.toHaveBeenCalled();
+  const marker = pin.marker!;
   f.pixels(6);
   f.update(1100);
-  expect(sprite.getWorldScale(new Vector3()).y * 6).toBeCloseTo(24);
+  expect(pin.root.scale.y * 1.8 * 6).toBeCloseTo(24);
+  // The blades separate and strike inside a stationary tap target.
+  const strike = (1 - pin.idlePhase) * 3400;
+  f.update(strike + 320);
+  expect(marker.morphTargetInfluences).toEqual([1, 0]);
+  f.update(strike + 500);
+  expect(marker.morphTargetInfluences).toEqual([0, 1]);
+  f.actors.update(strike + 510, 1 / 60, true);
+  expect(marker.morphTargetInfluences).toEqual([0, 0]);
   expect(f.pickAt(pin.proxy)).toMatchObject({
     type: "battleMarker",
     battleId: "fight",
   });
+  f.actors.sync({ ...f.snapshot, hideBattleMarkers: true });
+  expect(f.actors.proxies()).toHaveLength(0);
+  expect(marker.parent).toBeNull();
+  const dispose = vi.spyOn(marker.geometry, "dispose");
+  f.controller.abort();
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("faces both guards inward under one spectate pin and ignores stale travel positions", async () => {
+  const f = fixture(false, undefined, () => ({
+    sector: 724,
+    col: 2,
+    row: 2,
+    x: 3,
+    z: 2,
+  }));
+  const fighter = {
+    ...f.snapshot.users[0]!,
+    status: "BATTLE" as const,
+    battleId: "fight",
+  };
+  f.actors.sync({ ...f.snapshot, users: [fighter, { ...fighter, userId: "rival" }] });
+  f.visible("near");
+  f.pixels(6);
+  f.update(1000);
+  expect(f.load).not.toHaveBeenCalled();
+  f.pixels(100);
+  f.update(1100);
+  await settle();
+  f.update(1200);
+  f.update(30000);
+  const pin = f.actors.records.get("battle:fight")!;
+  expect(f.load.mock.calls.map((call) => call[1])).toEqual(["combat", "combat"]);
+  for (const name of ["other", "rival"]) {
+    const fighter = f.actors.records.get(`battle:fight:${name}`)!;
+    const dx = pin.root.position.x - fighter.root.position.x;
+    expect(Math.abs(dx)).toBeCloseTo(0.78);
+    expect(Math.sin(fighter.yaw)).toBeCloseTo(Math.sign(dx));
+    expect(fighter.root.position.z).toBeCloseTo(pin.root.position.z);
+    expect(f.pickAt(fighter.proxy)).toMatchObject({
+      type: "battleMarker",
+      battleId: "fight",
+    });
+  }
+  f.actors.sync({ ...f.snapshot, users: [fighter] });
+  expect(f.actors.records.size).toBe(1);
+  for (const model of f.loaded) expect(model.dispose).toHaveBeenCalledTimes(1);
 });
 
 it("defers off-screen downloads, pauses retained poses and releases distant rigs after a grace period", async () => {

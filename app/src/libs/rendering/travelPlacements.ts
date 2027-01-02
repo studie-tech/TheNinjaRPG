@@ -75,17 +75,28 @@ export const travelActorPlacements = (
     // Fights on the creator's tile are trials: a pin there would cover their attack control,
     // and the Colosseum already lists them.
     const hostsTrial = awake.some((user) => user.username === CREATOR_USERNAME);
-    const battleIds = new Set<string>();
-    if (!hostsTrial)
-      for (const user of tileUsers)
-        if (user.status === "BATTLE" && user.battleId) battleIds.add(user.battleId);
+    const battles = new Map<string, SectorUser[]>();
+    if (!hostsTrial && !snapshot.hideBattleMarkers && !snapshot.speaker)
+      for (const user of tileUsers) {
+        const id = user.battleId;
+        if (
+          user.status !== "BATTLE" ||
+          !id ||
+          user.userId === snapshot.viewer?.userId ||
+          id === snapshot.viewer?.battleId
+        )
+          continue;
+        const fighters = battles.get(id) ?? [];
+        fighters.push(user);
+        battles.set(id, fighters);
+      }
     const offsets = new Map<string, TravelActorPlacement["offset"]>();
     for (const user of awake) {
       const key = travelActorKey(user);
       const saved = previous.get(key);
       if (saved?.tile === tile) offsets.set(key, saved.offset);
     }
-    for (const battleId of battleIds) {
+    for (const battleId of battles.keys()) {
       const key = `battle:${battleId}`;
       const saved = previous.get(key);
       if (saved?.tile === tile) offsets.set(key, saved.offset);
@@ -113,12 +124,27 @@ export const travelActorPlacements = (
         offset: offsets.get(travelActorKey(user)) ?? { x: 0, y: 0 },
       });
     });
-    for (const battleId of [...battleIds].sort((a, b) => a.localeCompare(b))) {
+    for (const battleId of [...battles.keys()].sort((a, b) => a.localeCompare(b))) {
       const key = `battle:${battleId}`;
       const offset =
         offsets.get(key) ?? scatterPosition(key, tile, snapshot.grid, offsets);
       offsets.set(key, offset);
       recipes.push({ key, battleId, tile, offset });
+      // Only stage a duel when both travellers are visible on this tile.
+      // Presence has no team information for a larger group.
+      const fighters = battles.get(battleId);
+      if (fighters?.length === 2) {
+        fighters.sort((a, b) => a.userId.localeCompare(b.userId));
+        for (const [i, user] of fighters.entries())
+          recipes.push({
+            key: `${key}:${user.userId}`,
+            battleId,
+            tile,
+            offset,
+            user,
+            duelSide: i ? 1 : -1,
+          });
+      }
     }
   }
   if (snapshot.viewer)
@@ -303,6 +329,8 @@ export type TravelActorsSnapshot = {
   /** Shared scouting selection; null shows all. Viewer, NPCs and duty copies bypass it. */
   bracketFilter: readonly number[] | null;
   showUsers: boolean;
+  /** Keep spectating out of scripted scenes and combat transitions. */
+  hideBattleMarkers?: boolean;
   /** Quest-qualified structure targets and the tutorial’s local objective ids. */
   unmarkedObjectiveIds: ReadonlySet<string>;
   /** Published movement edges already supply interpolation; they need no second path search. */
@@ -342,6 +370,8 @@ export type TravelActorPlacement = {
   tile: TerrainHex;
   offset: { x: number; y: number };
   user?: SectorUser;
+  /** Sign along the line through a duel’s shared marker. */
+  duelSide?: -1 | 1;
   battleId?: string;
   questId?: string;
   objective?: { image: string; task: string; hasProp: boolean };

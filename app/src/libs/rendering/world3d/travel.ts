@@ -1109,6 +1109,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.sector,
           snapshot.viewer,
           snapshot.showUsers,
+          snapshot.hideBattleMarkers,
           snapshot.bracketFilter,
           snapshot.unmarkedObjectiveIds,
           snapshot.resources,
@@ -1494,6 +1495,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             (record) =>
               record.root.visible &&
               (record.model ||
+                record.placement.battleId ||
                 record.placement.user?.npcWander ||
                 record.placement.user?.npcWalk),
           ));
@@ -2137,6 +2139,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.walkArea,
       snapshot.travelling,
       snapshot.showUsers,
+      snapshot.hideBattleMarkers,
       snapshot.bracketFilter,
       snapshot.motionSteps,
       snapshot.cameraFocus,

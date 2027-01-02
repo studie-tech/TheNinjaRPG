@@ -680,6 +680,21 @@ export const listUserDataForStartShrineBattle = (
     columns: { userId: true },
   });
 
+/** Sector pins and the live battle list advertise the same fights. Require
+ * positive consent even while a spar's challenge is still being accepted. */
+export const publicBattle = sql`
+  (Battle.battleType <> 'SHRINE_WAR' OR NOT EXISTS (
+    SELECT 1 FROM BattleHistory
+    WHERE BattleHistory.battleId = Battle.id AND BattleHistory.privateWarCamp = true
+  ))
+  AND (Battle.battleType NOT IN ('SPARRING', 'RANKED_SPARRING') OR EXISTS (
+    SELECT 1 FROM UserRequest
+    WHERE UserRequest.relatedId = Battle.id AND UserRequest.type = 'SPAR'
+      AND UserRequest.status = 'ACCEPTED' AND UserRequest.spectatable = true
+  ) OR EXISTS (
+    SELECT 1 FROM TournamentMatch WHERE TournamentMatch.battleId = Battle.id
+  ))`;
+
 /** Execute the database statement for `listOngoingBattles`. */
 export const executeResultsForListOngoingBattles = (
   client: Pick<DrizzleClient, "execute">,
@@ -699,27 +714,7 @@ export const executeResultsForListOngoingBattles = (
             JSON_EXTRACT(Battle.usersState, '$[*].isSummon') as summons,
             JSON_EXTRACT(Battle.usersState, '$[*].leftBattle') as departures
           FROM Battle
-          LEFT JOIN UserRequest ON Battle.id = UserRequest.relatedId
-            AND UserRequest.type = 'SPAR'
-            AND UserRequest.status = 'ACCEPTED'
-            AND UserRequest.relatedId IS NOT NULL
-          WHERE Battle.battleType = ${input.battleType}
-            ${
-              input.battleType === "SHRINE_WAR"
-                ? sql`AND NOT EXISTS (
-              SELECT 1 FROM BattleHistory
-              WHERE BattleHistory.battleId = Battle.id AND BattleHistory.privateWarCamp = true
-            )`
-                : sql``
-            }
-            AND (
-              Battle.battleType NOT IN ('SPARRING', 'RANKED_SPARRING') OR
-              UserRequest.spectatable = true OR
-              EXISTS (
-                SELECT 1 FROM TournamentMatch
-                WHERE TournamentMatch.battleId = Battle.id
-              )
-            )
+          WHERE Battle.battleType = ${input.battleType} AND ${publicBattle}
           ORDER BY Battle.createdAt DESC
           LIMIT ${input.limit} OFFSET ${input.offset}
         `,

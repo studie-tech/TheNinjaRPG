@@ -3907,8 +3907,6 @@ export const IMG_SECTOR_ROB =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvNL3jBEmSnXwslYEpV1yOeNL8gMtqhjPdf36.webp";
 export const IMG_SECTOR_USER_SPRITE_MASK =
   "https://uploadthing.b-cdn.net/f/40061bc5-d73c-4265-8eff-4798fd840ae2-x83hc4.webp";
-export const IMG_SECTOR_VS_ICON =
-  "https://uploadthing.b-cdn.net/f/be789e50-095f-4e50-bffc-fe0fedd8777b-dd7l0q.webp";
 export const IMG_MAP_WAR_ICON =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgipq89cU9cpECTimBdjaqbNn7vQsxGR1wLk4.webp";
 export const IMG_TRAIN_INTELLIGENCE =

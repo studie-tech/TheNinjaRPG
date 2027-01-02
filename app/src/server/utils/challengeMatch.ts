@@ -28,13 +28,20 @@ export const announceChallengeMatch = (
   after(() => publishMatch(client, { conversationId, challengerId, match }));
 };
 
+/** Only public challenges and tournament spars should offer a spectate link. */
+export const canAnnounceBattle = ({
+  battleType,
+  tournament,
+  spar,
+}: Pick<PvpBattleAnnouncement, "battleType" | "tournament" | "spar">) =>
+  !SPARRING_BATTLE_TYPES.includes(battleType) || !!tournament || !!spar?.spectatable;
+
 /** Publish a committed PvP start without adding a round trip to battle admission. */
 export const announcePvpBattle = (
   client: DrizzleClient,
   { battleId, battleType, users, playerIds, spar, tournament }: PvpBattleAnnouncement,
 ) => {
-  if (SPARRING_BATTLE_TYPES.includes(battleType) && !tournament && !spar?.spectatable)
-    return;
+  if (!canAnnounceBattle({ battleType, tournament, spar })) return;
   const humans = new Set(playerIds);
   const fighters = users.filter(
     (user) =>

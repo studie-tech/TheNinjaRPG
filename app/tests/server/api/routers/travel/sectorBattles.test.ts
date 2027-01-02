@@ -2,11 +2,14 @@ import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
   battle,
+  battleHistory,
   overworldAiPlacement,
   quest,
   questHistory,
   sector,
+  tournamentMatch,
   userData,
+  userRequest,
   village,
   war,
 } from "@/drizzle/schema";
@@ -58,6 +61,9 @@ describeWithDatabase("travel.getSectorData battle markers", () => {
     await resetTables(
       userData,
       battle,
+      battleHistory,
+      userRequest,
+      tournamentMatch,
       village,
       sector,
       war,
@@ -97,6 +103,35 @@ describeWithDatabase("travel.getSectorData battle markers", () => {
       "abandoned",
       new Date(Date.now() - (SECTOR_BATTLE_STALE_SECONDS + 60) * 1000),
     );
+  });
+
+  it("requires spectator consent before exposing a spar in the sector", async () => {
+    const db = await getTestDatabase();
+    const api = await callerFor(travelRouter, VIEWER);
+    await db
+      .update(battle)
+      .set({ battleType: "SPARRING" })
+      .where(eq(battle.id, "live"));
+    const visible = async () =>
+      (await api.getSectorData({ sector: SECTOR })).users.some(
+        (u) => u.battleId === "live",
+      );
+    expect(await visible()).toBe(false);
+    await db.insert(userRequest).values({
+      id: "spar",
+      type: "SPAR",
+      status: "ACCEPTED",
+      senderId: "live-fighter",
+      receiverId: "rival",
+      relatedId: "live",
+      spectatable: false,
+    });
+    expect(await visible()).toBe(false);
+    await db
+      .update(userRequest)
+      .set({ spectatable: true })
+      .where(eq(userRequest.id, "spar"));
+    expect(await visible()).toBe(true);
   });
 
   it("only returns fighters whose battle exists and is still being played", async () => {

@@ -212,10 +212,29 @@ describe("travel actor snapshots", () => {
     const fighter = player({ status: "BATTLE", battleId: "fight" });
     const foe = player({ userId: "foe", status: "BATTLE", battleId: "fight" });
     for (const users of [[fighter], [fighter, foe]]) {
-      const pins = recipes(users);
+      const pins = recipes(users).filter((entry) => !entry.user);
       expect(pins).toHaveLength(1);
       expect(pins[0]).toMatchObject({ key: "battle:fight", battleId: "fight" });
     }
+  });
+  it("only stages visible pairs, with stable sides across presence refreshes", () => {
+    const first = player({ userId: "a", status: "BATTLE", battleId: "fight" });
+    const second = { ...first, userId: "b" };
+    const pair = recipes([first, second]);
+    expect(recipes([second, first])).toEqual(pair);
+    expect(pair.map((p) => p.duelSide)).toEqual([undefined, -1, 1]);
+    expect(recipes([first])).toHaveLength(1);
+    expect(recipes([first, second, { ...first, userId: "c" }])).toHaveLength(1);
+    expect(recipes([first, second], { showUsers: false })).toEqual([]);
+  });
+  it("suppresses the viewer's fight and keeps other fights out of close-ups", () => {
+    const other = player({ status: "BATTLE", battleId: "fight" });
+    expect(recipes([{ ...other, userId: viewer.userId }])).toEqual([]);
+    expect(recipes([other], { viewer: { ...viewer, battleId: "fight" } })).toEqual([]);
+    expect(
+      recipes([other], { speaker: { key: "npc:host", since: 0, silent: false } }),
+    ).toEqual([]);
+    expect(recipes([other], { hideBattleMarkers: true })).toEqual([]);
   });
   it("keeps the creator's tile clear of battle pins so challengers can always reach them", () => {
     const creator = player({

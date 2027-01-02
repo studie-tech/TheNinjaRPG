@@ -33,6 +33,7 @@ import {
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
 import { npcEquipmentRelations, spriteUserRelations } from "@/queries/characterSprites";
+import { publicBattle } from "@/queries/combat";
 import { interruptFieldWork } from "@/queries/fieldResources";
 import { hasMinigameProtection } from "@/queries/minigame";
 import { isolatedPyramidSql, structureRevisionRelation } from "@/queries/profile";
@@ -334,7 +335,12 @@ export const selectBattleForGetSectorData = (client: Pick<DrizzleClient, "select
   client
     .select({ id: battle.id })
     .from(battle)
-    .where(gte(battle.updatedAt, secondsFromNow(-SECTOR_BATTLE_STALE_SECONDS)));
+    .where(
+      and(
+        gte(battle.updatedAt, secondsFromNow(-SECTOR_BATTLE_STALE_SECONDS)),
+        publicBattle,
+      ),
+    );
 
 /**
  * Build the `questHistory` listing of open attempts for `getSectorData`, using

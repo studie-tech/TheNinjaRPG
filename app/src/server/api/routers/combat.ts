@@ -365,7 +365,7 @@ import {
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
 import { jutsuDefinitions } from "@/server/utils/caches/jutsuDefinitions";
-import { announcePvpBattle } from "@/server/utils/challengeMatch";
+import { announcePvpBattle, canAnnounceBattle } from "@/server/utils/challengeMatch";
 import { combatCompletionStore } from "@/server/utils/combatCompletion";
 import { settleCookingExperience } from "@/server/utils/cooking";
 import {
@@ -4640,13 +4640,16 @@ export const initiateBattle = async (
     const admitted = startedBattle;
     runAfterResponse(() => recordOpening(client, admitted, -1));
   }
-  announcePvpBattle(client, {
-    battleId,
+  const announcement = {
     battleType,
-    users: usersState,
-    playerIds: fetchedUsers.filter((user) => !user.isAi).map((user) => user.userId),
     spar: info.sparAnnouncement,
     tournament: !!info.tournamentGame,
+  };
+  announcePvpBattle(client, {
+    ...announcement,
+    battleId,
+    users: usersState,
+    playerIds: fetchedUsers.filter((user) => !user.isAi).map((user) => user.userId),
   });
   // Push websockets message to target
   notifyBattleDefenders(client, {
@@ -4688,7 +4691,11 @@ export const initiateBattle = async (
                   stealthActive:
                     user.stealthActive && !stealthBreakUserIds.includes(user.userId),
                   status: "BATTLE",
-                  battleId,
+                  // Remove the traveller without offering a private fight to bystanders.
+                  battleId:
+                    !privateWarCampUserId && canAnnounceBattle(announcement)
+                      ? battleId
+                      : null,
                 }),
               ]);
             }),

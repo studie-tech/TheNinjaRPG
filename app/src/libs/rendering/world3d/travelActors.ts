@@ -13,11 +13,7 @@ import {
   OctahedronGeometry,
   Vector3,
 } from "three";
-import {
-  IMG_AVATAR_DEFAULT,
-  IMG_SECTOR_VS_ICON,
-  SECTOR_WALK_STEP_MS,
-} from "@/drizzle/constants";
+import { IMG_AVATAR_DEFAULT, SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
 import {
   type WanderConfig,
@@ -41,6 +37,10 @@ import {
 } from "@/libs/rendering/travelPlacements";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { scheduleActorRetry } from "@/libs/rendering/world3d/actorRetry";
+import {
+  clashBlades,
+  createBattleMarkers,
+} from "@/libs/rendering/world3d/battleMarker";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
 import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
@@ -273,6 +273,7 @@ export const createWorldTravelActors = (options: {
   characterGeometry.computeBoundingBox();
   const markerProxyGeometry = new BoxGeometry(0.65, 1.9, 0.65);
   const material = new MeshBasicMaterial({ visible: false });
+  let battles: ReturnType<typeof createBattleMarkers> | undefined;
   let markerGeometry: OctahedronGeometry | undefined;
   let markerMaterial: MeshLambertMaterial | undefined;
   let snapshot: (TravelActorsSnapshot & { thirdPerson?: boolean }) | undefined;
@@ -419,6 +420,7 @@ export const createWorldTravelActors = (options: {
     landmarks.clear();
     contacts.dispose();
     tracks?.dispose();
+    battles?.dispose();
     markerGeometry?.dispose();
     markerMaterial?.dispose();
     characterGeometry.dispose();
@@ -463,6 +465,7 @@ export const createWorldTravelActors = (options: {
           detail: pending.detail,
           sources: options.sources,
           masked: user?.isMasked,
+          inGuard: !!record.placement.duelSide,
           invalidate,
           onError: (error) =>
             reportRendererFailure(error, { surface: "travel", phase: "init" }),
@@ -475,25 +478,30 @@ export const createWorldTravelActors = (options: {
           return;
         }
         // The idle pose also covers a missing optional walk clip.
-        model.render("idle", 0);
+        model.render(record.placement.duelSide ? "combat" : "idle", 0);
         clearVisual(record);
         record.model = model;
         record.modelSignature = record.signature;
         record.root.add(model.root);
-        if (!model.readyFor("walk")) void model.prepare("walk");
+        if (!record.placement.duelSide && !model.readyFor("walk"))
+          void model.prepare("walk");
         if (record.placement.user?.npcWalk?.smokeCast) void model.prepare("throw");
         options.invalidate();
         return;
       }
-      const image =
-        record.placement.objective?.image ??
-        (record.placement.battleId ? IMG_SECTOR_VS_ICON : portrait);
+      if (record.placement.duelSide) return;
+      const image = record.placement.objective?.image ?? portrait;
       triedPortrait = image === portrait;
       await showImage(image);
     } catch (error) {
       if (signal.aborted) return;
       pending.detail = undefined;
       reportRendererFailure(error, { surface: "travel", phase: "init" });
+      // The pin remains usable if a guard model cannot load.
+      if (record.placement.duelSide) {
+        record.retry = scheduleActorRetry(options.invalidate);
+        return;
+      }
       // Keep the substitute while a model or objective marker is retried.
       if (!triedPortrait && !record.fallback && !record.model) {
         try {
@@ -769,7 +777,8 @@ export const createWorldTravelActors = (options: {
       for (const record of records.values()) {
         const placement = record.placement;
         const user = placement.user;
-        const step = user && motionSteps?.get(user.userId);
+        const { duelSide } = placement;
+        const step = user && !duelSide ? motionSteps?.get(user.userId) : undefined;
         const own = !!user && user.userId === snapshot.viewer?.userId;
         // The controlled avatar needs a stride even when decorative motion is paused.
         const animateTravel = !reducedMotion || (own && !!snapshot.thirdPerson);
@@ -781,7 +790,10 @@ export const createWorldTravelActors = (options: {
         const base = options.point(sector, cell.col, cell.row);
         if (!base) continue;
         const sample =
-          local ?? (user && !user.isNpc ? options.footing?.(user.userId) : undefined);
+          local ??
+          (user && !duelSide && !user.isNpc
+            ? options.footing?.(user.userId)
+            : undefined);
         const precise =
           sample &&
           sample.sector === (step?.to.sector ?? sector) &&
@@ -805,6 +817,7 @@ export const createWorldTravelActors = (options: {
           !precise &&
           !step &&
           user &&
+          !duelSide &&
           !user.npcWander &&
           !user.npcWalk &&
           (workId || (subject && !user.isNpc)
@@ -1198,9 +1211,23 @@ export const createWorldTravelActors = (options: {
           record.yaw = yaw - side * 0.32;
           walking = false;
         }
+        // Both guards share the pin's ground anchor, independent of the spectator's camera.
+        if (duelSide) {
+          x += duelSide * 0.78;
+          record.yaw = (-duelSide * Math.PI) / 2;
+        }
         // A look around is local to the pose. Never advance travel, footprints
         // or a scripted facing, and let an arriving move interrupt the step.
-        if (!user || animal || precise || script || walking || reducedMotion || step) {
+        if (
+          !user ||
+          duelSide ||
+          animal ||
+          precise ||
+          script ||
+          walking ||
+          reducedMotion ||
+          step
+        ) {
           record.idleTurn = undefined;
           if (walking) record.turnAt = now + 5000 + record.idlePhase * 6000;
         } else if (now >= record.turnAt) {
@@ -1369,6 +1396,19 @@ export const createWorldTravelActors = (options: {
           const projected = 1.8 * density;
           record.root.scale.setScalar(MathUtils.clamp(projected, 24, 40) / projected);
         }
+        if (pin && placement.battleId) {
+          if (near) {
+            if (!record.marker) {
+              battles ??= createBattleMarkers();
+              record.marker = battles.create();
+              record.root.add(record.marker);
+            }
+            const camera = options.screenCamera?.();
+            if (camera) record.marker.quaternion.copy(camera.quaternion);
+            clashBlades(record.marker, now, record.idlePhase, reducedMotion);
+          }
+          continue;
+        }
         if (pin && placement.objective) {
           // A player standing underneath can reopen the objective by tapping their tile.
           const lift = PIN_HEIGHT / record.root.scale.y;
@@ -1377,6 +1417,11 @@ export const createWorldTravelActors = (options: {
           record.proxy.position.y = (height - lift) / 2;
         }
         const height = 1.8 * record.root.scale.y * density;
+        // At map scale the seal alone covers the pair. Avoid loading unseen rigs.
+        if (duelSide && height < 24) {
+          record.root.visible = false;
+          continue;
+        }
         // Request the close-up tier once instead of aborting each intermediate
         // download as the camera moves in from across the village.
         record.detail =
@@ -1386,6 +1431,7 @@ export const createWorldTravelActors = (options: {
         const stale = record.pending?.detail && record.pending.detail !== record.detail;
         if (own || near) {
           const missing =
+            (!duelSide || !!user?.spriteAppearance) &&
             !placement.objective?.hasProp &&
             !record.pending &&
             record.modelSignature !== record.signature &&
@@ -1490,6 +1536,7 @@ export const createWorldTravelActors = (options: {
               clock <= cast.impactAt + 100 &&
               !walking &&
               model.readyFor("throw");
+            const rest = duelSide ? "combat" : "idle";
             const blending = record.pose(
               model.root,
               throwing ? "throw" : air && !reducedMotion ? "air" : walking,
@@ -1522,10 +1569,10 @@ export const createWorldTravelActors = (options: {
                           : record.stride,
                       )
                     : model.render(
-                        "idle",
+                        rest,
                         reducedMotion
                           ? 0
-                          : now / 1000 + record.idlePhase * model.duration("idle"),
+                          : now / 1000 + record.idlePhase * model.duration(rest),
                       );
               },
               blendMs,
@@ -1729,7 +1776,8 @@ export const createWorldTravelActors = (options: {
 
 /** Only image pins float above the crowd. Physical quest props stay on their tile. */
 const isMapPin = (placement: TravelActorPlacement) =>
-  !!placement.battleId || (!!placement.objective && !placement.objective.hasProp);
+  (!!placement.battleId && !placement.user) ||
+  (!!placement.objective && !placement.objective.hasProp);
 
 /** Map guidance spans the ground under a floating image and its full visible height. */
 export const travelActorAnchor = ({
@@ -1975,7 +2023,7 @@ export const loadTravelModel = async (
   options: Omit<
     Parameters<typeof createCharacterModelMotion>[0],
     "animation" | "travel"
-  > & { masked?: boolean },
+  > & { masked?: boolean; inGuard?: boolean },
 ): Promise<TravelActorModel> => {
   const { appearance, signal, sources, height, detail, invalidate, onError } = options;
   // On a shadow elemental the flames form the silhouette. Use the same full
@@ -1992,6 +2040,7 @@ export const loadTravelModel = async (
       const look = await readFittedAppearance(appearance, signal, sources);
       if (look)
         return await createTravelRig(look, signal, {
+          inGuard: options.inGuard,
           detail: detail ?? "full",
           height: height ?? 0,
           invalidate,
@@ -2002,7 +2051,11 @@ export const loadTravelModel = async (
       onError(error);
     }
   }
-  return createCharacterModelMotion({ ...options, animation: "idle", travel: true });
+  return createCharacterModelMotion({
+    ...options,
+    animation: options.inGuard ? "combat" : "idle",
+    travel: true,
+  });
 };
 
 export type TravelActorModel = Pick<

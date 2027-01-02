@@ -15,6 +15,7 @@ import {
 } from "@/libs/rendering/world3d/characterShading";
 import { bindTravelShadow } from "@/libs/rendering/world3d/characterSilhouette";
 import { fittedHeight } from "@/libs/rendering/world3d/fittedAppearance";
+import casters from "@/libs/rendering/world3d/fittedCasters.json";
 import {
   fittedSoleHeight,
   wearsFittedCloak,
@@ -40,6 +41,7 @@ export const createTravelRig = async (
   look: FittedLook,
   signal: AbortSignal,
   options: {
+    inGuard?: boolean;
     detail: CharacterModelDetail;
     height: number;
     invalidate: () => void;
@@ -49,7 +51,12 @@ export const createTravelRig = async (
   signal.throwIfAborted();
   const { body } = look;
   const fitted = await createFittedLook(
-    { ...look, baseMotion: "travel", travelSilhouette: true },
+    {
+      ...look,
+      baseMotion: "travel",
+      travelSilhouette: true,
+      actionClips: options.inGuard ? casters[body] : undefined,
+    },
     options.detail,
     signal,
     options.invalidate,
@@ -101,15 +108,18 @@ export const createTravelRig = async (
       return mixer.clipAction(clip).setEffectiveWeight(0).play();
     };
     const idle = action("Idle");
+    const guard = options.inGuard ? action("CastIdle") : undefined;
     const movement = {
       walk: action("Walk"),
       jog: action("Run"),
       sprint: action("Sprint"),
     };
     const actions = [idle, ...Object.values(movement)];
+    if (guard) actions.push(guard);
     let throwing: typeof idle | undefined;
     const motion = (name: Parameters<TravelActorModel["duration"]>[0]) => {
       if (name === "walk") return movement.walk;
+      if (name === "combat") return guard;
       if (name === "idle") return idle;
       if (name === "throw") return throwing;
     };
