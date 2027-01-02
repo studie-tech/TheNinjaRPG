@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
+import * as dialog from "@/components/ui/dialog";
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as QuestStartCache from "@/hooks/useQuestStartCacheUpdate";
@@ -11,8 +12,14 @@ import * as Link from "@/layout/Link";
 import * as Logbook from "@/layout/Logbook";
 import MissionHall from "@/layout/MissionHall";
 import * as MissionPicker from "@/layout/MissionPicker";
-import { missionEncounterAtom } from "@/libs/quest/missionEncounter";
+import {
+  mapDialogueActiveAtom,
+  missionEncounterAtom,
+  missionFocusAtom,
+  selectMissionAtom,
+} from "@/libs/quest/missionEncounter";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
+import * as routing from "@/utils/routing";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -149,7 +156,7 @@ afterEach(async () => {
   cleanup();
   await flushRadixFocus();
   restoreBrowserGlobals();
-  getDefaultStore().set(missionEncounterAtom, null);
+  getDefaultStore().set(selectMissionAtom, undefined);
   vi.restoreAllMocks();
 });
 
@@ -251,6 +258,40 @@ describe("Mission Hall tiles", () => {
     view.rerender(hall(1));
     fireEvent.click(view.getByRole("button", { name: /Continue Quest delivery/ }));
     expect(getDefaultStore().get(missionEncounterAtom)).toBe("briefing");
+  });
+
+  it("releases a temporary offer and its later mission stages when leaving the hall", () => {
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/missionhall");
+    vi.spyOn(dialog, "Dialog").mockImplementation(() => <div>Village map</div>);
+    const store = getDefaultStore();
+    const profile = { ...assignment(true), userQuests: [], questData: [] };
+    const open = () => {
+      const view = render(<MissionHall userData={profile} />);
+      fireEvent.click(view.getByText("Errand"));
+      expect(view.getByText("Village map")).toBeTruthy();
+      expect(store.get(missionEncounterAtom)).toBe("offer");
+      expect(store.get(mapDialogueActiveAtom)).toBe(true);
+      return view;
+    };
+    const first = open();
+    first.unmount();
+    expect(store.get(missionEncounterAtom)).toBeNull();
+    expect(store.get(mapDialogueActiveAtom)).toBe(false);
+
+    const next = open();
+    act(() => store.set(missionFocusAtom, { questId: "delivery" }));
+    act(() => store.set(missionEncounterAtom, "briefing"));
+    act(() => store.set(selectMissionAtom, "delivery", "walking"));
+    act(() => store.set(missionEncounterAtom, "interact"));
+    expect(next.getByText("Village map")).toBeTruthy();
+    next.unmount();
+    expect(store.get(missionEncounterAtom)).toBeNull();
+
+    const last = open();
+    act(() => store.set(selectMissionAtom, undefined, "offer"));
+    expect(last.queryByText("Village map")).toBeNull();
+    last.unmount();
+    expect(store.get(missionEncounterAtom)).toBe("offer");
   });
 
   it("uses the saved home destination from an allied hall", () => {

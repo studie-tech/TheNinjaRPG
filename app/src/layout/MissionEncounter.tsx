@@ -2,7 +2,14 @@ import "../styles/mission-encounter.css";
 
 import { useAtom, useSetAtom, useStore } from "jotai";
 import { ChevronLeft, ChevronRight, MapPin, PawPrint, X } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import { api } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
@@ -60,6 +67,10 @@ import type { SectorPoint, SectorUser } from "@/libs/sector-map/world-types";
 import { storyActorKey, storyPlacementId } from "@/libs/storyActors";
 import { missionRouteTargetId } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import {
+  ScreenDismissContext,
+  type ScreenDismissGuard,
+} from "@/screens/ScreenNavigationContext";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import { pushToCombat } from "@/utils/routing";
@@ -832,6 +843,19 @@ function MissionDialogue({
   const speakerKey = npc ? travelActorKey(npc) : role && storyActorKey(role);
   const busy =
     draw.isPending || interaction.isPending || choice.isPending || isCheckingRewards;
+  const canDismiss = !busy && !timer;
+  const dismissGuard = useContext(ScreenDismissContext);
+  // A temporary map hosts the dialog outside this panel. Dismissing it stops the finish timer.
+  useLayoutEffect(() => {
+    if (!dismissGuard || !talking) return;
+    const dismiss: ScreenDismissGuard = (leave) => {
+      if (canDismiss) leave();
+    };
+    dismissGuard.current = dismiss;
+    return () => {
+      if (dismissGuard.current === dismiss) dismissGuard.current = null;
+    };
+  }, [dismissGuard, talking, canDismiss]);
   const [ready, setReady] = useState(false);
   const [framed, setFramed] = useState<string>();
   // Detail shots frame the work itself, so there may be no resident to report readiness.
@@ -1275,7 +1299,7 @@ function MissionDialogue({
     <ConversationPanel
       label="Village conversation"
       onClose={() => {
-        if (!busy && !timer) leave();
+        if (canDismiss) leave();
       }}
       turn={JSON.stringify([step?.objectiveId, letter?.id, questionIndex, line])}
       title={

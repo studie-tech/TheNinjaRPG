@@ -1,20 +1,25 @@
 "use client";
 import "../styles/mission-encounter.css";
 
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import dynamic from "next/dynamic";
-import { createContext, type ReactNode, useEffect, useState } from "react";
+import { createContext, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { WorldLoader } from "@/layout/Loader";
 import {
   missionEncounterAtom,
+  missionPanelAtom,
   type ResidentVisit,
   selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import { visitScene } from "@/libs/tutorialWay";
+import {
+  ScreenDismissContext,
+  type ScreenDismissGuard,
+} from "@/screens/ScreenNavigationContext";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { usePublicPathname } from "@/utils/routing";
 
@@ -27,8 +32,9 @@ const TravelScreen = dynamic(
 export function useVillageMeeting(title: string) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const focus = useSetAtom(selectMissionAtom);
-  const [openedHere, setOpenedHere] = useState<{ panel?: symbol }>();
-  const panel = openedHere?.panel;
+  const store = useStore();
+  const currentPanel = useAtomValue(missionPanelAtom);
+  const [panel, setPanel] = useState<symbol>();
   const world = useActiveLayout() === "sector";
   const onTravel = usePublicPathname() === "/travel";
   const router = useNavigationRouter();
@@ -36,32 +42,25 @@ export function useVillageMeeting(title: string) {
   // Back can unmount the panel without dismissing its dialog. Leave any newer visit alone.
   useEffect(() => {
     if (!panel) return;
-    return () =>
-      setStage((current) =>
-        current && typeof current === "object" && current.panel === panel
-          ? null
-          : current,
-      );
-  }, [panel, setStage]);
-  if (
-    openedHere &&
-    (!stage || (panel && (typeof stage !== "object" || stage.panel !== panel)))
-  )
-    setOpenedHere(undefined);
+    return () => {
+      if (store.get(missionPanelAtom) === panel) setStage(null);
+    };
+  }, [panel, store, setStage]);
+  if (panel && currentPanel !== panel) setPanel(undefined);
+  const temporary = !world && !onTravel;
   const showMap = (owner?: symbol) => {
     if (onTravel) return;
     if (world) void router.push("/travel");
-    else setOpenedHere({ panel: owner });
+    else setPanel(owner);
   };
   const openVisit = (visit: ResidentVisit, closeUpdate?: () => void) => {
-    const next: ResidentVisit =
-      !world && !onTravel
-        ? {
-            ...visit,
-            panel: Symbol(),
-            returnToCard: visit.selection?.letter ? true : undefined,
-          }
-        : visit;
+    const next: ResidentVisit = temporary
+      ? {
+          ...visit,
+          panel: Symbol(),
+          returnToCard: visit.selection?.letter ? true : undefined,
+        }
+      : visit;
     setStage(next);
     if (onTravel) closeUpdate?.();
     showMap(next.panel);
@@ -70,13 +69,17 @@ export function useVillageMeeting(title: string) {
     questId: string | undefined,
     next: "offer" | "briefing" | "resume",
   ) => {
-    focus(questId, next);
-    showMap();
+    const owner = temporary ? Symbol() : undefined;
+    focus(questId, next, undefined, owner);
+    showMap(owner);
   };
-  const viewport = !world && openedHere && stage && (
+  const viewport = !world && panel && stage && (
     <MeetingDialog
       title={title}
-      onClose={() => setStage((current) => (current === stage ? null : current))}
+      onClose={() => {
+        if (store.get(missionPanelAtom) === panel)
+          setStage((current) => (current === stage ? null : current));
+      }}
     >
       <TravelScreen immersive />
     </MeetingDialog>
@@ -153,11 +156,14 @@ export function MeetingDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const dismissGuard = useRef<ScreenDismissGuard | null>(null);
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (open) return;
+        if (dismissGuard.current) dismissGuard.current(onClose);
+        else onClose();
       }}
     >
       <DialogContent
@@ -165,7 +171,7 @@ export function MeetingDialog({
         className="mission-viewport block h-dvh overflow-hidden border-amber-200/50 bg-slate-950 p-0 text-white sm:h-[min(82dvh,720px)] md:max-w-[min(94vw,1120px)]"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        {children}
+        <ScreenDismissContext value={dismissGuard}>{children}</ScreenDismissContext>
       </DialogContent>
     </Dialog>
   );

@@ -25,6 +25,7 @@ import {
   PlacedConversation,
 } from "@/layout/MissionEncounter";
 import * as companions from "@/layout/PetTasks";
+import { MeetingDialog } from "@/layout/VillageMeeting";
 import { getGlobeQuestGoals } from "@/libs/mapLocations";
 import { getActiveObjective } from "@/libs/objectives";
 import * as pagination from "@/libs/pagination";
@@ -618,7 +619,11 @@ it.each(["mission", "errand"] as const)(
   },
 );
 
-function renderCopiesEncounter(active: "arrival" | "ask", narrated = false) {
+function renderCopiesEncounter(
+  active: "arrival" | "ask",
+  narrated = false,
+  onClose?: () => void,
+) {
   const { interact, checkRewards, useMutation } = mockEncounter();
   const updateUser = vi.fn(async () => true);
   const line = { line: "Which copy?", questions: [] };
@@ -682,7 +687,7 @@ function renderCopiesEncounter(active: "arrival" | "ask", narrated = false) {
   });
   getDefaultStore().set(missionEncounterAtom, "interact");
   const frame: MissionFrame = {};
-  const viewport = () => (
+  const scene = () => (
     <MissionEncounter
       active
       sector={1}
@@ -695,6 +700,14 @@ function renderCopiesEncounter(active: "arrival" | "ask", narrated = false) {
       walk={vi.fn()}
     />
   );
+  const viewport = () =>
+    onClose ? (
+      <MeetingDialog title="Mission Hall" onClose={onClose}>
+        {scene()}
+      </MeetingDialog>
+    ) : (
+      scene()
+    );
   const view = render(viewport());
   const button = (name: string) => view.getByRole("button", { name });
   return {
@@ -1440,6 +1453,48 @@ it("holds map input for a timed narration without a resident or prop", () => {
   for (const stage of ["resume", "walking"] as const) {
     act(() => store.set(missionEncounterAtom, stage));
     expect(store.get(mapDialogueActiveAtom)).toBe(false);
+  }
+});
+
+it("keeps the temporary map open until timed work finishes", async () => {
+  vi.useFakeTimers();
+  installBrowserGlobals();
+  try {
+    const close = vi.fn();
+    const { button, useMutation, interact, quest, arrival, goals, view, rerender } =
+      renderCopiesEncounter("arrival", true, close);
+    act(() => vi.advanceTimersByTime(430));
+    fireEvent.click(button("Sort copies · 30s"));
+    const start = new Date().toISOString();
+    const input = { questId: quest.id, objectiveId: arrival.id, action: "start" };
+    const handlers = useMutation.mock.calls.at(-1)![0];
+    const result = {
+      success: true,
+      questData: [{ id: quest.id, goals }],
+      updatedAt: new Date(),
+    };
+    await act(() => handlers.onSuccess({ ...result, start }, input, 1));
+    expect(view.getByRole("progressbar")).toBeTruthy();
+    fireEvent.click(button("Close"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    expect(close).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(30000));
+    const finish = { ...input, action: "finish", start };
+    expect(interact).toHaveBeenLastCalledWith(finish);
+    useMutation.mockReturnValue({ mutate: interact, isPending: true });
+    await act(() => handlers.onSuccess(result, finish, 2));
+    fireEvent.click(button("Close"));
+    expect(close).not.toHaveBeenCalled();
+    useMutation.mockReturnValue({ mutate: interact, isPending: false });
+    rerender();
+    fireEvent.click(button("Close"));
+    expect(close).toHaveBeenCalledTimes(1);
+    view.unmount();
+    act(() => vi.advanceTimersByTime(1));
+  } finally {
+    restoreBrowserGlobals();
   }
 });
 

@@ -43,6 +43,13 @@ export const missionEncounterAtom = atom<
   | null
 >(null);
 
+/** A temporary map owns a whole assignment, including the walk between conversations. */
+const assignmentPanelAtom = atom<symbol | undefined>(undefined);
+export const missionPanelAtom = atom((get) => {
+  const stage = get(missionEncounterAtom);
+  return typeof stage === "string" ? get(assignmentPanelAtom) : stage?.panel;
+});
+
 export const isMissionDialogue = (
   stage: ExtractAtomValue<typeof missionEncounterAtom>,
 ) =>
@@ -65,12 +72,18 @@ export const mapDialogueActiveAtom = atom(
 export const selectMissionAtom = atom(
   null,
   (
-    _get,
+    get,
     set,
     questId: string | undefined,
     stage: "offer" | "briefing" | "resume" | "walking" | null = null,
     objectiveId?: string,
+    panel?: symbol,
   ) => {
+    const continuesWalk =
+      stage === "walking" &&
+      typeof get(missionEncounterAtom) === "string" &&
+      get(missionFocusAtom)?.questId === questId;
+    set(assignmentPanelAtom, continuesWalk ? get(assignmentPanelAtom) : panel);
     set(missionFocusAtom, questId ? { questId, objectiveId } : undefined);
     set(missionEncounterAtom, stage);
   },
