@@ -277,13 +277,22 @@ const harvest = async (
   const crafted = outcome === "craft" || outcome === "rejectedCraft";
   const rejectedSettlement =
     outcome === "rejectedCraft" || outcome === "rejectedTraining";
-  cache.setQueryData(getQueryKey(testApi.item.getUserItems, undefined, "query"), []);
+  cache.setQueryData(
+    getQueryKey(testApi.item.getUserItemsWithVariants, undefined, "query"),
+    [],
+  );
+  // Travel can still be waiting for its first inventory read when the harvest settles.
+  const inventory = getQueryKey(testApi.item.getUserItems, undefined, "query");
+  const firstRead = deferred<string[]>();
+  let variantReads = 0;
   let inventoryReads = 0;
   let listingReads = 0;
   const reads: number[] = [];
   const client = fakeTrpcClient((path, input) => {
-    if (path === "item.getUserItems") {
-      inventoryReads++;
+    if (path === "item.getUserItems")
+      return ++inventoryReads === 1 ? firstRead.promise : ["fresh"];
+    if (path === "item.getUserItemsWithVariants") {
+      variantReads++;
       return [];
     }
     if (path === "quests.specificQuests") {
@@ -324,6 +333,7 @@ const harvest = async (
   const { result } = renderHook(
     () => {
       testApi.item.getUserItems.useQuery();
+      testApi.item.getUserItemsWithVariants.useQuery();
       testApi.quests.specificQuests.useQuery(starter);
       const { data } = testApi.gathering.sources.useQuery({ sector: 301 });
       return useGathering(301, data ?? []);
@@ -341,7 +351,13 @@ const harvest = async (
   await late;
   expect(cache.getQueryData(pins)).toEqual(["staff"]);
   const paid = action === "finish" && outcome !== "early" && !rejectedSettlement;
-  expect(inventoryReads).toBe(crafted || paid || outcome === "lost" ? 1 : 0);
+  const changed = crafted || paid || outcome === "lost";
+  firstRead.resolve(["original"]);
+  await waitFor(() =>
+    expect(cache.getQueryData(inventory)).toEqual([changed ? "fresh" : "original"]),
+  );
+  expect(inventoryReads).toBe(changed ? 2 : 1);
+  expect(variantReads).toBe(changed ? 1 : 0);
   if (rejectedSettlement || outcome === "lost")
     expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 3 });
   if (outcome === "early") expect(updateUser).not.toHaveBeenCalled();

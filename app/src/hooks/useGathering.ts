@@ -55,7 +55,7 @@ export const useFieldSites = (sector: number, enabled: boolean) => {
 /** Follow a single sector's personal work and reconcile harvests and passive settlements. */
 export const useGathering = (sector: number, sites: Sites) => {
   const utils = api.useUtils();
-  const { invalidateInventory } = useInventoryCacheUpdate();
+  const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
   const source = useFieldSiteUpdate(sector);
   const {
     data: near,
@@ -87,7 +87,11 @@ export const useGathering = (sector: number, sites: Sites) => {
       return getGatheringRank(user.gatheringExperience);
   };
   const work = api.gathering.work.useMutation({
-    onMutate: () => ({ site: source.prepareUpdate(), user: prepareUserUpdate() }),
+    onMutate: () => ({
+      site: source.prepareUpdate(),
+      user: prepareUserUpdate(),
+      inventory: prepareInventoryUpdate(),
+    }),
     onSettled: async (result, error, input, snapshot) => {
       const paid = input.action === "finish";
       if (result?.success && !paid) showActionReadinessToast(result);
@@ -128,6 +132,10 @@ export const useGathering = (sector: number, sites: Sites) => {
                 : undefined,
               snapshot.site,
             );
+      const reconcileInventory =
+        snapshot &&
+        (!result || result.itemsChanged || (paid && result.success)) &&
+        updateInventory(undefined, snapshot.inventory);
       if (mayHaveChanged) {
         // A completed harvest changes ranks, related balances and achievement progress.
         // Lost responses can have committed those grants as well.
@@ -152,7 +160,7 @@ export const useGathering = (sector: number, sites: Sites) => {
           reconcileSite,
           profile,
           reconcileListings(),
-          (paid || !result || result.itemsChanged) && invalidateInventory(),
+          reconcileInventory,
           ...(paid
             ? [
                 utils.quests.getQuestHistory.invalidate(),
@@ -166,7 +174,7 @@ export const useGathering = (sector: number, sites: Sites) => {
           reconcileSite,
           result.requiresUserRefresh &&
             updateUser(undefined, { revision: snapshot?.user }),
-          result.itemsChanged && invalidateInventory(),
+          reconcileInventory,
         ]);
       }
     },

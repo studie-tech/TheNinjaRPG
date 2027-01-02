@@ -729,14 +729,19 @@ function MissionDialogue({
   const draw = useRandomMission();
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   const { prepareCombatEntry, loadBattle } = useCombatEntry();
-  const { invalidateInventory } = useInventoryCacheUpdate();
+  const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
   const choice = useSingleFlight<number>();
   const objectiveAt = (id: string) =>
     quest?.content.objectives.find((o) => o.id === id);
+  const prepareInteraction = (input: RouterInputs["quests"]["interactAtPost"]) => {
+    const task = objectiveAt(input.objectiveId)?.task;
+    if (task === "defeat_opponents" || task === "start_battle") prepareCombatEntry();
+    return { revision: prepareUserUpdate(), inventory: prepareInventoryUpdate() };
+  };
   // A lost response can hide passive crafting and training on any post action.
   const reconcileInteraction = async (
     input: RouterInputs["quests"]["interactAtPost"],
-    revision?: number,
+    snapshot?: ReturnType<typeof prepareInteraction>,
     result?: RouterOutputs["quests"]["interactAtPost"],
   ) => {
     const finish = input.action === "finish";
@@ -744,28 +749,26 @@ function MissionDialogue({
       !result || ("requiresUserRefresh" in result && result.requiresUserRefresh);
     const itemsChanged = !result || ("itemsChanged" in result && result.itemsChanged);
     await Promise.all([
-      (finish || changed) && updateUser(undefined, { revision }),
-      (itemsChanged ||
-        (finish && objectiveAt(input.objectiveId)?.task === "collect_item")) &&
-        invalidateInventory(),
+      (finish || changed) && updateUser(undefined, { revision: snapshot?.revision }),
+      snapshot &&
+        (itemsChanged ||
+          (finish && objectiveAt(input.objectiveId)?.task === "collect_item")) &&
+        updateInventory(undefined, snapshot.inventory),
     ]);
   };
   const interaction = api.quests.interactAtPost.useMutation({
-    onMutate: (input) => {
-      const task = objectiveAt(input.objectiveId)?.task;
-      if (task === "defeat_opponents" || task === "start_battle") prepareCombatEntry();
-      return prepareUserUpdate();
-    },
-    onSuccess: async (result, input, revision) => {
+    onMutate: prepareInteraction,
+    onSuccess: async (result, input, snapshot) => {
       if (!result.success) {
         setError(result.message);
         setTimer(undefined);
-        await reconcileInteraction(input, revision, result);
+        await reconcileInteraction(input, snapshot, result);
         return;
       }
       showActionReadinessToast(result);
       // Post pickups and passive grants may create stacks the client has never seen.
-      if (result.itemsChanged) void invalidateInventory();
+      if (result.itemsChanged) void updateInventory(undefined, snapshot.inventory);
+      const { revision } = snapshot;
       if ("battleId" in result) {
         loadBattle(result.battleId, result.battle);
         setStage(null);
@@ -801,12 +804,12 @@ function MissionDialogue({
         );
       }
     },
-    onError: async (_error, input, revision) => {
+    onError: async (_error, input, snapshot) => {
       setTimer(undefined);
       setError(
         "Could not confirm the action. Check the current objective before retrying.",
       );
-      await reconcileInteraction(input, revision);
+      await reconcileInteraction(input, snapshot);
     },
     onSettled: () => choice.release(),
   });

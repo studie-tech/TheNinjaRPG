@@ -60,6 +60,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const inventorySnapshot = { inventory: { revision: 3 }, variants: { revision: 5 } };
+type PostSnapshot = { revision: number; inventory: typeof inventorySnapshot };
+
 const scroll = vi.fn();
 function mockEncounter(history: unknown[] = []) {
   scroll.mockClear();
@@ -74,9 +77,10 @@ function mockEncounter(history: unknown[] = []) {
     loadBattle,
   });
   vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
-  const invalidateInventory = vi.fn();
+  const updateInventory = vi.fn();
   vi.spyOn(inventory, "useInventoryCacheUpdate").mockReturnValue({
-    invalidateInventory,
+    prepareInventoryUpdate: () => inventorySnapshot,
+    updateInventory,
   } as never);
   vi.spyOn(random, "useRandomMission").mockReturnValue({ isPending: false } as never);
   vi.spyOn(Logbook, "useCheckRewards").mockReturnValue({
@@ -85,9 +89,13 @@ function mockEncounter(history: unknown[] = []) {
   } as never);
   const useMutation = vi.fn(
     (_options: {
-      onMutate: (input: object) => number;
-      onSuccess: (result: object, input: object, revision: number) => Promise<void>;
-      onError: (error: Error, input: object, revision: number) => Promise<void>;
+      onMutate: (input: object) => PostSnapshot;
+      onSuccess: (
+        result: object,
+        input: object,
+        snapshot: PostSnapshot,
+      ) => Promise<void>;
+      onError: (error: Error, input: object, snapshot: PostSnapshot) => Promise<void>;
       onSettled: () => void;
     }) => ({ mutate: interact, isPending: false }),
   );
@@ -109,7 +117,7 @@ function mockEncounter(history: unknown[] = []) {
     prepareCombatEntry,
     loadBattle,
     useMutation,
-    invalidateInventory,
+    updateInventory,
     catalogue,
   };
 }
@@ -629,7 +637,7 @@ function renderCopiesEncounter(
   narrated = false,
   onClose?: () => void,
 ) {
-  const { interact, checkRewards, useMutation, invalidateInventory } = mockEncounter();
+  const { interact, checkRewards, useMutation, updateInventory } = mockEncounter();
   const refreshUser = vi.fn(async () => true);
   const updateUser = vi.fn(async () => true);
   const line = { line: "Which copy?", questions: [] };
@@ -683,7 +691,13 @@ function renderCopiesEncounter(
     ...post,
     tutorialOn: false,
   });
-  mockUserContextValue({ data: user, updateUser, refreshUser });
+  let revision = 0;
+  mockUserContextValue({
+    data: user,
+    updateUser,
+    refreshUser,
+    prepareUserUpdate: () => ++revision,
+  });
   const map = sectorMap(6, 6);
   map.anchors.push({
     key: "desk",
@@ -726,7 +740,7 @@ function renderCopiesEncounter(
     useMutation,
     updateUser,
     refreshUser,
-    invalidateInventory,
+    updateInventory,
     quest,
     post,
     goals,
@@ -1524,7 +1538,9 @@ it("keeps the temporary map open until timed work finishes", async () => {
       success: true,
       userPatch: { questData: [{ id: quest.id, goals }], updatedAt: new Date() },
     };
-    await act(() => handlers.onSuccess({ ...result, start }, input, 1));
+    await act(() =>
+      handlers.onSuccess({ ...result, start }, input, handlers.onMutate(input)),
+    );
     expect(view.getByRole("progressbar")).toBeTruthy();
     fireEvent.click(button("Close"));
     fireEvent.keyDown(document, { key: "Escape" });
@@ -1535,7 +1551,7 @@ it("keeps the temporary map open until timed work finishes", async () => {
     const finish = { ...input, action: "finish", start };
     expect(interact).toHaveBeenLastCalledWith(finish);
     useMutation.mockReturnValue({ mutate: interact, isPending: true });
-    await act(() => handlers.onSuccess(result, finish, 2));
+    await act(() => handlers.onSuccess(result, finish, handlers.onMutate(finish)));
     fireEvent.click(button("Close"));
     expect(close).not.toHaveBeenCalled();
     useMutation.mockReturnValue({ mutate: interact, isPending: false });
@@ -1556,7 +1572,7 @@ it("keeps a confirmed post timer after refreshing a settled craft", async () => 
     interact,
     refreshUser,
     updateUser,
-    invalidateInventory,
+    updateInventory,
     quest,
     arrival,
     view,
@@ -1565,11 +1581,16 @@ it("keeps a confirmed post timer after refreshing a settled craft", async () => 
   const handlers = useMutation.mock.calls.at(-1)![0];
   const start = new Date().toISOString();
   await act(() =>
-    handlers.onSuccess({ success: true, start, itemsChanged: true }, input, 1),
+    handlers.onSuccess(
+      { success: true, start, itemsChanged: true },
+      input,
+      handlers.onMutate(input),
+    ),
   );
   expect(refreshUser).toHaveBeenCalledTimes(1);
   expect(updateUser).not.toHaveBeenCalled();
-  expect(invalidateInventory).toHaveBeenCalledTimes(1);
+  expect(updateInventory).toHaveBeenCalledTimes(1);
+  expect(updateInventory).toHaveBeenCalledWith(undefined, inventorySnapshot);
   expect(view.getByRole("progressbar")).toBeTruthy();
   act(() => vi.advanceTimersByTime(30000));
   expect(interact).toHaveBeenLastCalledWith({ ...input, action: "finish", start });
@@ -1606,7 +1627,7 @@ it("clears the timer and open question as another tab advances at the same post"
         userPatch: { questData: [{ id: quest.id, goals }], updatedAt: new Date() },
       },
       input,
-      1,
+      handlers.onMutate(input),
     ),
   );
   rerender();
@@ -1634,14 +1655,15 @@ it("keeps the previous stop's follow-up after the local action finishes", async 
   act(() => frame.dialogue?.speaker?.onFramed?.());
   const handlers = useMutation.mock.calls.at(-1)![0];
   arrival.done = true;
+  const input = { questId: quest.id, objectiveId: arrival.id, action: "finish" };
   await act(() =>
     handlers.onSuccess(
       {
         success: true,
         userPatch: { questData: [{ id: quest.id, goals }], updatedAt: new Date() },
       },
-      { questId: quest.id, objectiveId: arrival.id, action: "finish" },
-      1,
+      input,
+      handlers.onMutate(input),
     ),
   );
   rerender();
@@ -1690,7 +1712,11 @@ it("waits for one explicit reply at the post and keeps replies that lead to the 
   expect(button("Neither.").hasAttribute("disabled")).toBe(true);
   const handlers = useMutation.mock.calls.at(-1)![0];
   await act(async () => {
-    await handlers.onSuccess({ success: false, message: "Try again." }, input, 1);
+    await handlers.onSuccess(
+      { success: false, message: "Try again." },
+      input,
+      handlers.onMutate(input),
+    );
     handlers.onSettled();
   });
   expect(view.getByRole("alert").textContent).toBe("Try again.");
@@ -1709,7 +1735,7 @@ it("waits for one explicit reply at the post and keeps replies that lead to the 
   ];
   const patch = { success: true, userPatch: { questData, updatedAt: new Date() } };
   await act(async () => {
-    await handlers.onSuccess(patch, retry, 2);
+    await handlers.onSuccess(patch, retry, handlers.onMutate(retry));
     handlers.onSettled();
   });
   expect(updateUser).toHaveBeenLastCalledWith(patch, { revision: 2 });
@@ -1959,7 +1985,7 @@ it.each(["default", "sector"] as const)(
 it.each(["default", "sector"] as const)(
   "recovers unknown post actions and limits refreshes on known rejections in %s",
   async (layout) => {
-    const { useMutation, invalidateInventory } = mockEncounter();
+    const { useMutation, updateInventory } = mockEncounter();
     const updateUser = vi.fn(async () => true);
     const quest = trackerQuest(
       "parcel",
@@ -1987,39 +2013,41 @@ it.each(["default", "sector"] as const)(
     );
     const handlers = useMutation.mock.calls.at(-1)![0];
     const delivery = { questId: quest.id, objectiveId: "delivery", action: "finish" };
-    const revision = handlers.onMutate(delivery);
+    const snapshot = handlers.onMutate(delivery);
     for (const action of ["start", "cancel", "finish"]) {
       await act(() =>
-        handlers.onError(new Error("offline"), { ...delivery, action }, revision),
+        handlers.onError(new Error("offline"), { ...delivery, action }, snapshot),
       );
       expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 7 });
-      expect(invalidateInventory).toHaveBeenCalledTimes(1);
+      expect(updateInventory).toHaveBeenCalledTimes(1);
+      expect(updateInventory).toHaveBeenCalledWith(undefined, inventorySnapshot);
       updateUser.mockClear();
-      invalidateInventory.mockClear();
+      updateInventory.mockClear();
     }
     await act(() =>
-      handlers.onSuccess({ success: false, message: "Expired" }, delivery, revision),
+      handlers.onSuccess({ success: false, message: "Expired" }, delivery, snapshot),
     );
     expect(updateUser).toHaveBeenCalledTimes(1);
-    expect(invalidateInventory).not.toHaveBeenCalled();
+    expect(updateInventory).not.toHaveBeenCalled();
     await act(() =>
       handlers.onSuccess(
         { success: false, message: "Expired" },
         { ...delivery, objectiveId: "pickup" },
-        revision,
+        snapshot,
       ),
     );
     expect(updateUser).toHaveBeenCalledTimes(2);
-    expect(invalidateInventory).toHaveBeenCalledTimes(1);
+    expect(updateInventory).toHaveBeenCalledTimes(1);
     await act(() =>
       handlers.onSuccess(
         { success: false, message: "Expired", itemsChanged: true },
         { ...delivery, action: "cancel" },
-        revision,
+        snapshot,
       ),
     );
     expect(updateUser).toHaveBeenCalledTimes(2);
-    expect(invalidateInventory).toHaveBeenCalledTimes(2);
+    expect(updateInventory).toHaveBeenCalledTimes(2);
+    expect(updateInventory).toHaveBeenLastCalledWith(undefined, inventorySnapshot);
   },
 );
 
@@ -2121,17 +2149,17 @@ it.each(["default", "sector"] as const)(
     const input = { questId: "courier", objectiveId: "escort", action: "finish" };
     expect(interact).toHaveBeenCalledWith(expect.objectContaining(input));
     const handlers = useMutation.mock.calls.at(-1)![0];
-    const revision = handlers.onMutate(input);
+    const snapshot = handlers.onMutate(input);
     expect(prepareCombatEntry).toHaveBeenCalledTimes(1);
     if (layout === "sector") {
-      await act(() => handlers.onError(new Error("offline"), input, revision));
+      await act(() => handlers.onError(new Error("offline"), input, snapshot));
       expect(view.getByRole("alert").textContent).toContain("Could not confirm");
     } else {
       await act(() =>
         handlers.onSuccess(
           { success: false, message: "Recover first" },
           input,
-          revision,
+          snapshot,
         ),
       );
       expect(view.getByRole("alert").textContent).toBe("Recover first");
@@ -2147,7 +2175,7 @@ it.each(["default", "sector"] as const)(
       battle: { id: battleId, background: "ocean" },
       userPatch: { status: "BATTLE", battleId },
     };
-    await act(() => handlers.onSuccess(result, input, revision));
+    await act(() => handlers.onSuccess(result, input, snapshot));
     expect(loadBattle).toHaveBeenCalledWith(battleId, result.battle);
     expect(updateUser).toHaveBeenLastCalledWith(result, { revision: 7 });
     expect(push).toHaveBeenCalledWith("/combat");
