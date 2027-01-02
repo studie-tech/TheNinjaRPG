@@ -5,7 +5,10 @@ import * as tutorialHooks from "@/hooks/tutorial";
 import * as questRewardCache from "@/hooks/useQuestRewardCacheUpdate";
 import * as logbook from "@/layout/Logbook";
 import * as rewardChoice from "@/layout/RewardChoice";
+import * as gameLayouts from "@/libs/gameLayouts";
 import * as toast from "@/libs/toast";
+import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import * as UserContext from "@/utils/UserContext";
 
 type OnSuccess = (
@@ -16,17 +19,24 @@ type OnSuccess = (
 
 const completeTutorialAction = vi.fn(async () => undefined);
 let onSuccess: OnSuccess | undefined;
+let onMutate: (input: { questId: string }) => void;
+const prepareQuestRewardUpdate = vi.fn(() => ({}));
 const spies: { mockRestore: () => void }[] = [];
 
 beforeEach(() => {
   completeTutorialAction.mockClear();
+  prepareQuestRewardUpdate.mockClear();
   onSuccess = undefined;
   spies.push(
     Object.assign(vi.spyOn(client, "api" as never), {
       quests: {
         checkRewards: {
-          useMutation: (options: { onSuccess: OnSuccess }) => {
+          useMutation: (options: {
+            onSuccess: OnSuccess;
+            onMutate: typeof onMutate;
+          }) => {
             onSuccess = options.onSuccess;
+            onMutate = options.onMutate;
             return { mutate: vi.fn(), isPending: false };
           },
         },
@@ -42,7 +52,7 @@ beforeEach(() => {
     } as never),
     vi.spyOn(rewardChoice, "useOpenRewardChoice").mockReturnValue(vi.fn() as never),
     vi.spyOn(questRewardCache, "useQuestRewardCacheUpdate").mockReturnValue({
-      prepareQuestRewardUpdate: () => ({}),
+      prepareQuestRewardUpdate,
       updateQuestRewards: vi.fn(async () => undefined),
     } as never),
     vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined as never),
@@ -73,6 +83,21 @@ it("moves a dialog lesson on once the server accepts the answer", async () => {
   await onSuccess?.({ success: true, message: "Answered" }, answer, context);
   expect(completeTutorialAction).toHaveBeenCalledTimes(1);
   expect(completeTutorialAction).toHaveBeenCalledWith("questDialog");
+});
+
+it("omits the arena summons once the player is answering the scout briefing", () => {
+  const lessonStep = TUTORIAL_STEPS.find((step) => step.id === "mission-brief")!;
+  vi.spyOn(tutorialHooks, "useTutorialStep").mockReturnValue({ lessonStep } as never);
+  spies.push(vi.spyOn(gameLayouts, "isWorldFrame").mockReturnValue(true));
+  renderHook(() => logbook.useCheckRewards());
+  const questId = String(lessonStep.relatedValue);
+  onMutate({ questId });
+  expect(prepareQuestRewardUpdate).toHaveBeenCalledWith(
+    questId,
+    STARTER_QUEST_OBJECTIVES.arena,
+  );
+  onMutate({ questId: "another" });
+  expect(prepareQuestRewardUpdate).toHaveBeenCalledWith("another", undefined);
 });
 
 it("keeps other notices when Lemu delivers the victory line in person", async () => {

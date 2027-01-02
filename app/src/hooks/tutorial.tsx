@@ -331,7 +331,12 @@ export const useTutorialStep = () => {
           ? (staticStep.arrivesAt ?? getTutorialStepPath(staticStep.page))
           : undefined;
       if (buildingRoute && way && pathname === "/travel")
-        return { ...getWayStep(staticStep, way), buildingRoute };
+        return {
+          ...getWayStep(staticStep, way),
+          buildingRoute,
+          // A resumed activity can point back to its door. Only directions belong on the map.
+          walkLead: staticStep.wayLead,
+        };
       // Every hosted page has a direct route back to the map, even with custom dock pins.
       if (
         isWorldCentric &&
@@ -692,7 +697,7 @@ const getWayStep = (
   title: step.title,
   companions: step.companions,
   description: step.wayLead ?? way.lead,
-  explainInWorld: step.explainInWorld && way.isInGameMenu && !!step.wayLead,
+  wayLead: step.explainAt && way.isInGameMenu ? step.wayLead : undefined,
   action: way.action,
   elementIds: way.elementIds,
   page: TUTORIAL_ANY_PAGE,

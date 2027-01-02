@@ -30,6 +30,7 @@ import {
 import * as combatEntry from "@/hooks/combatEntry";
 import type * as TutorialHooks from "@/hooks/tutorial";
 import { storyPointedIdAtom } from "@/hooks/useStoryGuidance";
+import { DialoguePlayer } from "@/layout/DialogueVoice";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import NavTabs from "@/layout/NavTabs";
@@ -39,6 +40,7 @@ import { chatPanelAtom } from "@/libs/chatPanel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import { calcLevelRequirements } from "@/libs/profile";
+import { dialogueKey } from "@/libs/quest/dialogueVoices";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as scrollGlide from "@/libs/scrollGlide";
 import { spokenStepAtom } from "@/libs/storySceneState";
@@ -54,6 +56,7 @@ import {
   TUTORIAL_WAKE_SECTOR,
 } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import * as audio from "@/utils/audio";
 import * as LayoutContext from "@/utils/LayoutContext";
 import { parseHtml } from "@/utils/parse";
 import * as routing from "@/utils/routing";
@@ -455,7 +458,7 @@ describe("each tutorial step", () => {
     "step %i (%s) shows its lesson, highlight and advance controls",
     async (index) => {
       const step = TUTORIAL_STEPS[index]!;
-      const target = step.elementIds?.[0];
+      const target = step.explainAt?.[0] ?? step.elementIds?.[0];
       // The sanctuary stands on Wake Island's village page.
       const values: Partial<Profile> =
         step.arrivesAt === "/pets" || step.page === "/pets"
@@ -719,6 +722,75 @@ describe("step overrides", () => {
     expect(region.textContent).toContain("it trained Defence and is empty again");
     expect(view.getByRole("button", { name: "Next" })).toBeTruthy();
   });
+
+  it("waits for Offence before explaining Max, even after the route has loaded", async () => {
+    const layout = vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    const play = vi.spyOn(audio, "playDialogue").mockReturnValue(null);
+    // Allow a layout pass and the voice player’s delay before checking each screen.
+    const settle = () =>
+      act(async () => {
+        vi.advanceTimersByTime(500);
+      });
+    try {
+      render(<DialoguePlayer volume={1} />);
+      vi.useFakeTimers();
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-train-stat");
+      const view = show(index);
+      expect(view.queryByText(/Max uses/)).toBeNull();
+      await settle();
+      expect(play).not.toHaveBeenCalled();
+      view.rerender(
+        <>
+          <Target id="tutorial-Stats" />
+          {assistant()}
+        </>,
+      );
+      expect(view.queryByText(/Max uses/)).toBeNull();
+      await settle();
+      expect(play).not.toHaveBeenCalled();
+      expect(view.getByText(/Open the Stats tab/)).toBeTruthy();
+      view.rerender(
+        <>
+          <Target key="offence" id="tutorial-traininggrounds-offence" />
+          {assistant()}
+        </>,
+      );
+      await settle();
+      expect(view.getByText(/Max uses/).textContent).toContain("Lemu");
+      await settle();
+      vi.useRealTimers();
+      await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+      expect(play.mock.calls[0]?.[0]).toBe(
+        dialogueKey(textOf(parseHtml(String(TUTORIAL_STEPS[index]!.description)))),
+      );
+    } finally {
+      vi.useRealTimers();
+      play.mockRestore();
+      layout.mockRestore();
+    }
+  });
+
+  it.each([
+    ["tools-queue-energy", "tutorial-traininggrounds-defence"],
+    ["tools-train-jutsu", "tutorial-traininggrounds-trainJutsu-proceed"],
+    ["tools-buy-shuriken", "tutorial-itemshop-confirmPurchase-proceed"],
+    ["arena-enter", "tutorial-battlearena-mode-Arena"],
+    ["exam-dashboard", "tutorial-Dashboard"],
+  ] as const)(
+    "keeps the prompt focused on the visible control during %s",
+    (id, target) => {
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const step = TUTORIAL_STEPS[index]!;
+      const view = show(index, {}, undefined, <Target id={target} />);
+      const region = lesson(view, step.title);
+      expect(region.textContent).toContain(
+        step.elementActions?.[target] ?? step.action!,
+      );
+      expect(region.textContent).not.toContain(
+        textOf(parseHtml(String(step.description))),
+      );
+    },
+  );
 
   it("asks for the control pressed first, and for nothing after it until then", () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-energy");
@@ -1671,6 +1743,14 @@ describe("dashboard farewell", () => {
     fireEvent.keyDown(window, { key: "Enter" });
     await act(async () => {});
     expect(state.saveStep).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Dashboard tab prompt when the reward is already claimed", () => {
+    state.streaks = claimed;
+    const view = show(dashboard, {}, undefined, <Target id="tutorial-Dashboard" />);
+    expect(lesson(view, step.title).textContent).toContain("Open the Dashboard tab.");
+    expect(view.queryByRole("button", { name: "Finish tutorial" })).toBeNull();
+    expect(view.queryByText(/You’re ready, Genin/)).toBeNull();
   });
 
   it("says farewell and offers Finish once today's day is claimed, after a reload too", async () => {

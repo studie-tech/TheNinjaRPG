@@ -1889,11 +1889,8 @@ export const useCheckRewards = (automatic = false) => {
         userRevision: prepareUserUpdate(),
         quests: prepareQuestRewardUpdate(
           input?.questId,
-          lessonStep?.afterFight?.returnScene &&
-            lessonStep.relatedValue === input?.questId &&
-            typeof lessonStep.objectiveId === "string" &&
-            isWorldFrame()
-            ? lessonStep.objectiveId
+          lessonStep?.relatedValue === input?.questId && isWorldFrame()
+            ? lessonStep?.spokenObjectiveId
             : undefined,
         ),
       }),

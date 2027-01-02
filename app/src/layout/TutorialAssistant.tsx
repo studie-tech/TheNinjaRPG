@@ -1124,7 +1124,7 @@ const PlayerTutorialAssistant: React.FC<
             title: "A bond is formed",
             description:
               bondStart === "before"
-                ? `${BONDKEEPER_SIGNAL.description} You and your companion already share a bond. If the portrait isn't finished, retry it on your companion's page. A failed attempt costs nothing.`
+                ? `${isWorldCentric ? "" : `${BONDKEEPER_SIGNAL.description} `}You and your companion already share a bond. If the portrait isn't finished, retry it on your companion's page. A failed attempt costs nothing.`
                 : `The bond is sealed; take good care of each other. Your companion's portrait is usually painted in about ${PET_GENERATION_EXPECTED_MS / 1000} seconds. If it doesn't finish, retry it on your companion's page: a failed attempt costs nothing.`,
             action: "Tap Next.",
             showNextButton: true,
@@ -1858,6 +1858,7 @@ const PlayerTutorialAssistant: React.FC<
   const pointed =
     highlight?.stepId === currentTutorialStep.id &&
     !highlight.isRevealed &&
+    highlight.element.isConnected &&
     !getHighlightScrollDirection(highlight, window.innerHeight);
   // Later XP checks leave the bell unmarked unless help is requested.
   const suggestMenu =
@@ -1865,6 +1866,12 @@ const PlayerTutorialAssistant: React.FC<
     !currentTutorialStep.requiresGameMenu &&
     pathname !== currentTutorialStep.fadedPointers.gameMenuEntryPage &&
     !rightSideBarOpen;
+  // A route can commit before its controls mount. A fallback tab or confirmation
+  // has an action of its own and must not start the destination's recording.
+  const canExplain = currentTutorialStep.showNextButton
+    ? !elementAction
+    : !currentTutorialStep.explainAt ||
+      (pointed && currentTutorialStep.explainAt.includes(highlight.elementId));
   const worldCue =
     isWorldCentric &&
     !isQuestOverlay &&
@@ -2022,7 +2029,7 @@ const PlayerTutorialAssistant: React.FC<
             ) : undefined
           }
           lead={
-            spokenWords === "lesson" ? undefined : (
+            spokenWords === "lesson" || !canExplain ? undefined : (
               <>
                 {!showPostTutorialQuest &&
                   !isQuestOverlay &&
@@ -2248,7 +2255,11 @@ const worldGuidance = (step: TutorialStepConfig | undefined, target: string) => 
   const line =
     step.worldGuidance?.[target] ??
     step.elementDescriptions?.[target] ??
-    (step.explainInWorld ? step.description : undefined);
+    (step.wayHref
+      ? step.wayLead
+      : step.explainAt?.includes(target)
+        ? step.description
+        : undefined);
   return line
     ? {
         lessonId: step.id,
@@ -2266,17 +2277,17 @@ const worldLessonCue = (
   inDialog: boolean,
 ) => {
   if (!target) {
-    if (inDialog) return "marker";
+    if (inDialog || step.explainAt || step.elementDescriptions) return "marker";
     if (step.page === "/combat") return step.action ? "hint" : "marker";
     if ((step.fadedPointers || step.autoTravelLabel) && step.action) return "hint";
     return;
   }
-  if (target === "tutorial-itemshop-confirmPurchase-proceed") return "hint";
+  if (target === "tutorial-return-to-sector") return "hint";
   const guidance = worldGuidance(step, target);
   if (guidance) return guidance;
+  if (step.explainAt) return "hint";
   if (target === "tutorial-travel-sector") return;
   if (
-    target === "tutorial-return-to-sector" ||
     target === "tutorial-specialization-options" ||
     target === "tutorial-stats-distribution" ||
     target === "battle-ai-control"
@@ -3428,7 +3439,8 @@ const usePlacedLesson = (
               ...savedStep,
               ...savedStep.afterAction,
               action: undefined,
-              elementIds: [],
+              // Keep the tab prompt until the Dashboard is actually open.
+              elementIds: Object.keys(savedStep.elementActions ?? {}),
               advanceOn: undefined,
               showNextButton: true,
             }

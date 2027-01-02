@@ -55,8 +55,8 @@ export interface TutorialStepConfig {
    * pressed on the way to the step's target, such as the tab that holds it.
    */
   elementActions?: Partial<Record<string, string>>;
-  /** Speak the lesson’s reason alongside its highlighted control in the compact HUD. */
-  explainInWorld?: boolean;
+  /** Only these targets have the context for the full explanation. Other controls use their own prompts. */
+  explainAt?: readonly string[];
   /** A control may need more specific words than the lesson description. */
   worldGuidance?: Partial<Record<string, string>>;
   /** The words while one of the elements is the highlighted one, for a control that needs its own. */
@@ -74,7 +74,7 @@ export interface TutorialStepConfig {
   mapScene?: TutorialMapScene;
   /** Travel on foot to this lesson's destination in World Centric mode. */
   trail?: string;
-  /** Directions for a local walk when the Management lesson teaches globe travel. */
+  /** Directions spoken during a local walk, before the destination is open. */
   walkLead?: string;
   /** A menu-only lesson with a direct route through the live world. */
   managementOnly?: boolean;
@@ -98,6 +98,8 @@ export interface TutorialStepConfig {
   relatedValue?: number | string;
   /** Quest objective this step works towards (or a group, any one of which counts); once it is behind the player the step is skipped. */
   objectiveId?: TutorialObjectiveRef;
+  /** Objective whose success notice the world encounter already delivers. */
+  spokenObjectiveId?: string;
   /** Step that earns the objective; a player here without it is sent back to that step. */
   objectiveStepId?: string;
   /** Shows the related quest's current objective text, for steps whose words come from the quest. */
@@ -249,6 +251,8 @@ const assignFromMenu =
 const assignXP = "Open Alerts, then choose Assign XP.";
 const wakeIslandLead =
   "His tag says Bondkeeper Sanctuary, <b>Wake Island</b>. Let’s take him home. Your Genin exam is on the island, too.";
+const sanctuaryDirections =
+  "Look for the <b>Bondkeeper Sanctuary</b>. The elder there will know who this pup belongs to.";
 const starterLogbookEntry = `logbook-entry-${TUTORIAL_STARTER_QUEST_ID}`;
 // Keep the map in view while its marker is off screen. Only the marker is a tap target.
 const sectorTarget = (id: string) => ({
@@ -418,6 +422,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "combat-claim-reward",
+    spokenObjectiveId: STARTER_QUEST_OBJECTIVES.double,
     chapter: "arrival",
     teaches: ["combat"],
     title: "Only smoke",
@@ -571,7 +576,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-train-stat",
-    explainInWorld: true,
+    explainAt: ["tutorial-traininggrounds-offence"],
     chapter: "academy",
     title: "Train with Energy",
     description:
@@ -588,7 +593,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-queue-energy",
-    explainInWorld: true,
+    explainAt: ["tutorial-training-queue"],
     chapter: "academy",
     title: "The Energy queue",
     description:
@@ -618,7 +623,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-train-jutsu",
-    explainInWorld: true,
+    explainAt: ["tutorial-Jutsu"],
     chapter: "academy",
     title: "Your first jutsu",
     description:
@@ -718,7 +723,11 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-buy-shuriken",
-    explainInWorld: true,
+    explainAt: [
+      "tutorial-itemshop-item",
+      `tutorial-combat-action-${TUTORIAL_ITEM_ID}`,
+      "tutorial-itemshop-buy",
+    ],
     chapter: "tools",
     title: "Shuriken",
     description: `Buy ${EXPRESS_TRIALS_SHURIKEN} <b>shuriken</b>. Each throw uses one, so make them count.`,
@@ -751,7 +760,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "arena-enter",
-    explainInWorld: true,
+    explainAt: ["tutorial-battlearena-challenge-ai-enter"],
     chapter: "tools",
     title: "Your second trial",
     description:
@@ -763,7 +772,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       "tutorial-battlearena-tab-Arena",
     ],
     elementActions: {
-      "tutorial-battlearena-mode-Arena": "Open Arena.",
+      "tutorial-battlearena-mode-Arena": "Tap Choose opponent under Arena.",
       "tutorial-battlearena-tab-Arena": "Open Arena.",
     },
     marks: [{ selector: "#tutorial-battlearena-opponent", label: "Your opponent" }],
@@ -785,7 +794,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-ramen",
-    explainInWorld: true,
+    explainAt: ["tutorial-ramen-menu"],
     chapter: "tools",
     teaches: ["items"],
     title: "Refuel",
@@ -801,6 +810,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   // Chapter 4: The Missing Pup
   {
     id: "mission-brief",
+    spokenObjectiveId: STARTER_QUEST_OBJECTIVES.arena,
     companions: ["lemu"],
     chapter: "mission",
     title: "A real mission",
@@ -953,8 +963,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     companions: ["lemu", "pup"],
     chapter: "bond",
     title: "The Bondkeeper Sanctuary",
-    description:
-      "Look for the <b>Bondkeeper Sanctuary</b>. The elder there will know who this pup belongs to.",
+    wayLead: sanctuaryDirections,
+    description: sanctuaryDirections,
     action: "Tap Bondkeeper Sanctuary.",
     elementIds: ["tutorial-pets"],
     page: "/village",
@@ -1241,7 +1251,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "exam-dashboard",
-    explainInWorld: true,
+    explainAt: ["tutorial-dashboard-streak", "tutorial-dashboard-now"],
     chapter: "exam",
     teaches: ["your Dashboard and daily streak"],
     title: "Your Dashboard",

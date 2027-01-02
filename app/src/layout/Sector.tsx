@@ -4153,11 +4153,9 @@ const Sector = (props: SectorProps) => {
             <WalkingCaption
               lessonId={lessonStep.id}
               line={
-                door
-                  ? (lessonStep.wayLead ?? lessonStep.description)
-                  : trail
-                    ? lessonStep.walkLead
-                    : lessonStep.onArrival?.description
+                door || trail
+                  ? currentStep?.walkLead
+                  : lessonStep.onArrival?.description
               }
             />
           )}

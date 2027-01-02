@@ -778,7 +778,11 @@ describe("useTutorialStep on the way to a step's page", () => {
       expect(at(id, "/profile").currentStep?.elementIds).toEqual([
         "tutorial-return-to-sector",
       ]);
-      expect(at(id, "/travel").currentStep).toMatchObject({
+      const approach = at(id, "/travel");
+      expect(approach.currentStep?.walkLead).toBe(
+        TUTORIAL_STEPS[approach.stepNumber]?.wayLead,
+      );
+      expect(approach.currentStep).toMatchObject({
         buildingRoute: route,
         requiresGameMenu: false,
         elementIds: ["tutorial-village"],
@@ -789,6 +793,21 @@ describe("useTutorialStep on the way to a step's page", () => {
       );
     }
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps indoor instructions out of the walk back to a resumed lesson", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of [
+      "tools-train-stat",
+      "tools-queue-energy",
+      "tools-train-jutsu",
+      "tools-buy-shuriken",
+      "arena-enter",
+    ] as const) {
+      const door = at(id, "/travel").currentStep;
+      expect(door?.buildingRoute).toBeTruthy();
+      expect(door?.walkLead).toBeUndefined();
+    }
   });
 
   it("keeps the rescue party from shore to the sanctuary, even on a saved village step", () => {
