@@ -611,24 +611,30 @@ describe("after an action that failed", () => {
     expect(test.notifications()).toEqual([...getFarmNotifications(3, 0), poll]);
   });
 
+  const crop = (id: string) => ({
+    userItemId: id,
+    itemId: `${id}-item`,
+    name: id,
+    image: "crop.webp",
+    quantity: 1,
+    sellValue: 5,
+  });
+  /** Show two sorts of crops for sale. */
+  const stockFarm = (client: QueryClient) =>
+    act(async () => {
+      client.setQueryData(
+        getQueryKey(testApi.farming.getFarmState, undefined, "query"),
+        {
+          ...farm,
+          sellableCrops: [crop("rice"), crop("corn")],
+        },
+      );
+    });
+
   it("reads the farm again when selling everything is refused half way", async () => {
     const test = unreliableFarm();
     const { result } = test.view;
-    const crop = (id: string) => ({
-      userItemId: id,
-      itemId: `${id}-item`,
-      name: id,
-      image: "crop.webp",
-      quantity: 1,
-      sellValue: 5,
-    });
-    const farmKey = getQueryKey(testApi.farming.getFarmState, undefined, "query");
-    await act(async () => {
-      test.client.setQueryData(farmKey, {
-        ...farm,
-        sellableCrops: [crop("rice"), crop("corn")],
-      });
-    });
+    await stockFarm(test.client);
     await act(async () => {
       void result.current.sellAll([crop("rice"), crop("corn")]);
     });
@@ -828,6 +834,41 @@ describe("after an action that failed", () => {
     expect(test.experience()).toBe(27);
     expect(test.pending()).toEqual([]);
     expect(test.profileReads()).toBe(1);
+  });
+
+  it("never sells while the profile is read, whenever a harvest is lost beside a sale", async () => {
+    // How many turns the lost harvest and the sale's first part lie apart.
+    for (let apart = -12; apart <= 12; apart++) {
+      const test = unreliableFarm();
+      const { result } = test.view;
+      await stockFarm(test.client);
+      await act(async () => {
+        void result.current.sellAll([crop("rice"), crop("corn")]);
+      });
+      await test.harvest(plot);
+      const turns = async (count: number) => {
+        for (let turn = 0; turn < count; turn++) await Promise.resolve();
+      };
+      await test.settle(() => {
+        void turns(apart).then(() => test.harvests[1]!.reject(lost()));
+        void turns(-apart).then(() =>
+          test.harvests[0]!.resolve({
+            success: true,
+            message: "Sold",
+            userPatch: {},
+            userDelta: { farmCurrency: 5 },
+            farmCurrencyDelta: 5,
+            inventoryDeltas: [{ itemId: "rice-item", quantityDelta: -1 }],
+          }),
+        );
+      });
+      // Either the second part was first, and the read waits for it, or the other way round.
+      expect([apart, test.profileReads() + test.harvests.length - 2]).toEqual([
+        apart,
+        1,
+      ]);
+      test.view.unmount();
+    }
   });
 
   it("sends a sale only after the profile read of the farm that was closed", async () => {

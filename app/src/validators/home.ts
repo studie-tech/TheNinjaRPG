@@ -46,10 +46,9 @@ export const fitHomeRoomName = (name: string) => {
 export const cutTypedRoomName = (name: string, caret: number) => {
   const after = name.slice(caret);
   const before: string[] = name.slice(0, caret).match(SEEN_CHARACTERS) ?? [];
-  const isTooLong = () =>
-    [...before.join(""), ...after].length > HOME_ROOM_NAME_MAX_LENGTH;
-  if (!isTooLong()) return null;
-  while (before.length && isTooLong()) before.pop();
+  let excess = [...name].length - HOME_ROOM_NAME_MAX_LENGTH;
+  if (excess <= 0) return null;
+  while (before.length && excess > 0) excess -= [...(before.pop() ?? "")].length;
   const kept = before.join("");
   return { name: kept + after, caret: kept.length };
 };

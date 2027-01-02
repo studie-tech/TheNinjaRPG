@@ -218,6 +218,19 @@ describe("Walking at home", () => {
     expect(figure().y).toBeCloseTo(atWall.y, 0);
   });
 
+  it("stops at the menu with a key still held", () => {
+    const { scene } = renderHome();
+    // An open menu hides the rest of the page from assistive technology.
+    const me = screen.getByRole("img", { name: /^You/ });
+    fireEvent.keyDown(scene, { code: "KeyS" });
+    pass(100);
+    openMenu(screen.getByRole("button", { name: "Bed: Sleep" }), 20, 33);
+    pass(50);
+    const stopped = standsAt(me);
+    pass(500);
+    expect(standsAt(me)).toEqual(stopped);
+  });
+
   it("walks on while one of the two keys of a direction is still held", () => {
     const { scene } = renderHome();
     fireEvent.keyDown(scene, { code: "KeyS" });

@@ -40,6 +40,10 @@ import { bunnyImageUrl, transformImageUrl } from "@/utils/image";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { cutTypedRoomName, type HomeRoomStyle } from "@/validators/home";
 
+/** Enter and Escape also end a word being composed; older WebKit tells only by the code. */
+const isComposingKey = ({ isComposing, keyCode }: KeyboardEvent) =>
+  isComposing || keyCode === 229;
+
 /** The editor's top row: which room, how full it is, and what to do with the changes. */
 export const EditorBar = ({
   barRef,
@@ -131,7 +135,9 @@ export const EditorBar = ({
     field.blur();
   };
   // A dialog around the page would close on Escape and take the changes with it.
-  useEscapeKey(({ target }) => {
+  useEscapeKey((event) => {
+    const { target } = event;
+    if (isComposingKey(event)) return false;
     // The question counts as a dialog over the bar, but not over itself.
     if (openOverlays(questionRef.current ?? barRef.current).length) return false;
     const field = nameRef.current;
@@ -213,7 +219,7 @@ export const EditorBar = ({
             }}
             onCompositionEnd={(event) => limitName(event.currentTarget)}
             onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
+              if (event.key !== "Enter" || isComposingKey(event.nativeEvent)) return;
               // The room button has the focus next, and this press must not reach it.
               event.preventDefault();
               endNaming(event.currentTarget);

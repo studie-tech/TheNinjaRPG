@@ -190,12 +190,13 @@ export function useFarmController() {
    * correct the notices. Offline this waits for the connection.
    */
   const readUnknownOutcome = useCallback(async () => {
-    await waitForActions();
     const read = async () => {
+      await waitForActions();
       const [farm, isProfileRead] = await Promise.all([refetchFarm(), refreshUser()]);
       if (!isProfileRead && farm.isSuccess) await syncNotifications();
     };
     const work = getFarmWork(queryClient);
+    // Taken before the wait, so that no further action starts between the two.
     work.profileRead ??= read().finally(() => {
       work.profileRead = null;
     });

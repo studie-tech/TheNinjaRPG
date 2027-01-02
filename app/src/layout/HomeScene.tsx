@@ -655,6 +655,8 @@ export const HomeScene = ({
           // The press that opened the menu must not also walk, use or carry something.
           stopPointing();
           stopRun();
+          // A key still held would walk on behind the menu.
+          life.current?.release();
           camera.abandonPointers();
           editor.cancelDrag();
         }}

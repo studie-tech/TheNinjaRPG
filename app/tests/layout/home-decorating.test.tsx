@@ -2705,6 +2705,28 @@ describe("room finishes and names", () => {
     view.getByText("Up to 20 characters.");
   });
 
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    "goes on naming after the key that ends a word being composed: %o",
+    (form) => {
+      setup();
+      fireEvent.click(roomButton());
+      for (const key of ["Enter", "Escape"])
+        expect(fireEvent.keyDown(nameField(), { key, ...form })).toBe(true);
+      expect(document.activeElement).toBe(nameField());
+      fireEvent.keyDown(nameField(), { key: "Enter" });
+      expect(room()).toStartWith("Main room");
+    },
+  );
+
+  it("cuts a long text pasted into the name without delay", () => {
+    setup();
+    fireEvent.click(roomButton());
+    const began = performance.now();
+    fireEvent.change(nameField(), { target: { value: "a".repeat(50_000) } });
+    expect(nameField().value).toBe("a".repeat(20));
+    expect(performance.now() - began).toBeLessThan(1000);
+  });
+
   it("does not cut a word while it is composed", () => {
     setup();
     fireEvent.click(roomButton());
