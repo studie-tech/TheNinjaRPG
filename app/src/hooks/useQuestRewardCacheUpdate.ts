@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getMutationKey, getQueryKey } from "@trpc/react-query";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import { getQuestRewardDashboardUpdate } from "@/deltas/quests";
+import { refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
@@ -98,19 +99,3 @@ export const useQuestRewardCacheUpdate = () => {
     isCheckingQuest,
   };
 };
-
-/** Invalidation alone can reuse a first read opened before the quest change settled. */
-export const refreshQuestView = async (query: {
-  cancel: () => Promise<void>;
-  invalidate: () => Promise<void>;
-}) => {
-  await query.cancel();
-  await query.invalidate();
-};
-
-/** Field payouts and NPC interactions can change both the Logbook and dashboard counters. */
-export const refreshQuestProgress = (utils: ReturnType<typeof api.useUtils>) =>
-  Promise.all([
-    refreshQuestView(utils.quests.getQuestHistory),
-    refreshQuestView(utils.profile.getDashboard),
-  ]);

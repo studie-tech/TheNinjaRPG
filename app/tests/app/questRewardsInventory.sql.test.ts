@@ -13,7 +13,7 @@ import {
   userItem,
   userVote,
 } from "@/drizzle/schema";
-import { refreshQuestView } from "@/hooks/useQuestRewardCacheUpdate";
+import { refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { itemRouter } from "@/server/api/routers/item";
 import { profileRouter } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";

@@ -11,7 +11,7 @@ import {
 
 /** Keep the reply observer mounted when Escape or the surrounding map can close a conversation. */
 export const useConversationDismissal = (pending: boolean, visit?: ResidentVisit) => {
-  const dismissGuard = useContext(ScreenDismissContext);
+  const dismissGuardRef = useContext(ScreenDismissContext);
   const store = useStore();
   const dismiss = useCallback<ScreenDismissGuard>(
     (leave) => {
@@ -21,13 +21,13 @@ export const useConversationDismissal = (pending: boolean, visit?: ResidentVisit
   );
   useLayoutEffect(() => {
     if (!pending) return;
-    if (dismissGuard) dismissGuard.current = dismiss;
+    if (dismissGuardRef) dismissGuardRef.current = dismiss;
     if (visit) store.set(pendingResidentVisitAtom, visit);
     return () => {
-      if (dismissGuard?.current === dismiss) dismissGuard.current = null;
+      if (dismissGuardRef?.current === dismiss) dismissGuardRef.current = null;
       if (visit && store.get(pendingResidentVisitAtom) === visit)
         store.set(pendingResidentVisitAtom, null);
     };
-  }, [dismissGuard, dismiss, pending, visit, store]);
+  }, [dismissGuardRef, dismiss, pending, visit, store]);
   return dismiss;
 };

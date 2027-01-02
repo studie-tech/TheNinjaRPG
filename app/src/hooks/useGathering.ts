@@ -2,13 +2,10 @@ import { getQueryKey } from "@trpc/react-query";
 import { useEffect } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getFieldTimerUpdate } from "@/deltas/gathering";
+import { refreshQuestProgress, refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { resetFieldSites } from "@/hooks/useFieldSiteCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
-import {
-  refreshQuestProgress,
-  refreshQuestView,
-} from "@/hooks/useQuestRewardCacheUpdate";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { formatFieldCollection, getGatheringRank } from "@/libs/gathering";

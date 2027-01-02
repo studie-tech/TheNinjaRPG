@@ -16,7 +16,7 @@ import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { ItemRarities } from "@/drizzle/constants";
-import { refreshQuestView } from "@/hooks/useQuestRewardCacheUpdate";
+import { refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { ItemArt, rarityLabel } from "@/layout/items/ItemArt";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import Modal from "@/layout/Modal";

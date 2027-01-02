@@ -1,6 +1,6 @@
 import { api } from "@/app/_trpc/client";
+import { refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { resetFieldSites } from "@/hooks/useFieldSiteCache";
-import { refreshQuestView } from "@/hooks/useQuestRewardCacheUpdate";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
 /** Reconcile affected views after dispatch, collection or return, including uncertain responses. */

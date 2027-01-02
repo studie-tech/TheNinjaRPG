@@ -43,6 +43,7 @@ import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useMap } from "@/hooks/map";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { refreshQuestProgress, refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
@@ -55,10 +56,6 @@ import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMovementSound } from "@/hooks/useMovementSound";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
-import {
-  refreshQuestProgress,
-  refreshQuestView,
-} from "@/hooks/useQuestRewardCacheUpdate";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useSectorOccupationCrossing } from "@/hooks/useSectorOccupationCrossing";

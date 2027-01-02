@@ -21,10 +21,7 @@ import {
   userQuestAttempt,
   userQueue,
 } from "@/drizzle/schema";
-import {
-  refreshQuestProgress,
-  refreshQuestView,
-} from "@/hooks/useQuestRewardCacheUpdate";
+import { refreshQuestProgress, refreshQuestView } from "@/hooks/questDiscoveryReads";
 import { updateUserDataForDailyCounters } from "@/queries/profile";
 import { overworldAiRouter } from "@/server/api/routers/overworldAi";
 import { fetchUpdatedUser, profileRouter } from "@/server/api/routers/profile";
