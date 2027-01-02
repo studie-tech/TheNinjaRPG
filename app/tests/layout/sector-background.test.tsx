@@ -42,6 +42,7 @@ import {
 import { shareUserCache } from "@/utils/userCacheSharing";
 import { villageDirectory } from "@/utils/village";
 import { deferred } from "../setup/deferred";
+import { dungeonContent } from "../setup/dungeon";
 import { compileInScope, readSource, sliceCall } from "../setup/sourceSlice";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -52,12 +53,12 @@ const start = source.indexOf(
   "  const { data, isPlaceholderData } = api.travel.getSectorData.useQuery(",
 );
 const end = source.indexOf("  const villageStructures = useSectorStructures(", start);
-const dungeonStart = source.indexOf("  const {\n    data: sectorDungeons,", end);
+const dungeonStart = source.indexOf("  const {\n    mapEntrances,", end);
 const dungeonEnd = source.indexOf("  const dungeonStructures =", dungeonStart);
 if (start < 0 || end < 0 || dungeonStart < 0 || dungeonEnd < 0)
   throw new Error("Missing sector query bindings");
 const readSector = compileInScope(
-  `${source.slice(start, end)}${source.slice(dungeonStart, dungeonEnd)}\nreturn { data, isPlaceholderData };`,
+  `${source.slice(start, end)}${source.slice(dungeonStart, dungeonEnd)}\nreturn { data, isPlaceholderData, sectorDungeons };`,
 );
 const updateStart = source.indexOf("  const updateUsersList = async (");
 const updateEnd = source.indexOf("  /** Stand the own marker", updateStart);
@@ -173,7 +174,10 @@ const setup = (
         ? arrivalRead(userIds)
         : userIds.map((userId) => ({ userId, username: userId, sector: 3 }));
     }
-    if (path === "coop.dungeon.getAvailable") return [];
+    if (path === "coop.dungeon.getAvailable")
+      return [
+        { id: "cave", content: { ...dungeonContent(), sector: 3 }, admission: {} },
+      ];
     if (path === "villageDuty.patrol")
       return { success: true, message: "Checked patrol" };
     throw new Error(`Unexpected query ${path}`);
@@ -226,7 +230,7 @@ const setup = (
       });
       const { prepareSectorUpdate, isSectorFetching, addArrivals } =
         useSectorCacheUpdate(props.sector);
-      const { data, isPlaceholderData } = readSector({
+      const { data, isPlaceholderData, sectorDungeons } = readSector({
         api: testApi,
         props,
         sector: props.sector,
@@ -242,6 +246,7 @@ const setup = (
       }) as {
         data: RouterOutputs["travel"]["getSectorData"];
         isPlaceholderData: boolean;
+        sectorDungeons: ReturnType<typeof useDungeonAvailability>["mapEntrances"];
       };
       const usersRef = useRef<SectorUser[]>([]);
       const actorRevisionRef = useRef(0);
@@ -346,6 +351,7 @@ const setup = (
         route,
         snapMovementPosition,
         data,
+        sectorDungeons,
         updateRemote,
         cancelArrival,
         arrivals: arrivalsRef.current,
@@ -690,6 +696,26 @@ it("prepares hidden destinations once and sleeps through intervals, invalidation
   await settle();
   expect(test.calls("travel.getSectorData")).toBe(2);
   expect(test.calls("villageDuty.patrol")).toBe(0);
+});
+
+it("retains dungeon scenery while Global pauses sector reads", async () => {
+  const test = setup(true);
+  await settle();
+  const entrances = test.result.current.sectorDungeons;
+  expect(entrances).toEqual([
+    { id: "cave", content: { ...dungeonContent(), sector: 3 } },
+  ]);
+  test.rerender({ isActive: false, sector: 3 });
+  await advance(300_000);
+  expect(test.calls("coop.dungeon.getAvailable")).toBe(1);
+  expect(test.result.current.sectorDungeons).toEqual(entrances);
+  test.rerender({ isActive: true, sector: 3 });
+  expect(test.result.current.sectorDungeons).toEqual(entrances);
+  await settle();
+  expect(test.result.current.sectorDungeons).toEqual(entrances);
+  test.rerender({ isActive: false, sector: 4 });
+  expect(test.result.current.sectorDungeons).toBeUndefined();
+  await settle();
 });
 
 it("catches up once on stale activation, polls while visible and pauses again on Global", async () => {

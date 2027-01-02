@@ -670,7 +670,7 @@ const Sector = (props: SectorProps) => {
   ]);
   const warData = data?.warData;
   const {
-    data: sectorDungeons,
+    mapEntrances,
     onContentUpdated: refreshDungeonEntrances,
     onContentSubscribed: recoverDungeonEntrances,
   } = useDungeonAvailability(
@@ -678,6 +678,7 @@ const Sector = (props: SectorProps) => {
     props.isActive && userData?.sector === sector,
     timeDiff,
   );
+  const sectorDungeons = userData?.sector === sector ? mapEntrances : undefined;
   const dungeonStructures = useMemo(
     () =>
       (sectorDungeons ?? []).map((d) => ({
