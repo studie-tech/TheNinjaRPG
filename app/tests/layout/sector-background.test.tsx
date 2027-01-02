@@ -22,6 +22,8 @@ import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import { useTravelCharacterSelection } from "@/layout/TravelCharacterActions";
 import { TravelSectorLabel } from "@/layout/TravelPositionLabel";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
+import type { TravelWindowEntry } from "@/libs/rendering/scenes/travel";
+import { travelSectorKey } from "@/libs/rendering/scenes/travelData";
 import { isAloneOnTile, travelActorKey } from "@/libs/rendering/travelPlacements";
 import {
   type FootingEvent,
@@ -29,6 +31,8 @@ import {
   sameTravelCell,
   type TravelCell,
 } from "@/libs/sector-map/footing";
+import { buildWindowNav } from "@/libs/sector-map/navigation";
+import { createGenericStructure, withSectorShrine } from "@/libs/sector-map/structures";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
   canScanForEnemies,
@@ -45,6 +49,7 @@ import { shareUserCache } from "@/utils/userCacheSharing";
 import { villageDirectory } from "@/utils/village";
 import { deferred } from "../setup/deferred";
 import { dungeonContent } from "../setup/dungeon";
+import { sectorMap } from "../setup/sectorMap";
 import { compileInScope, readSource, sliceCall } from "../setup/sourceSlice";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -508,6 +513,71 @@ it("updates a pinned player's actions as another player enters and leaves the ti
   expect(result.current.showActions).toBe(false);
   await act(() => updateUsersList(other, true));
   expect(result.current.showActions).toBe(true);
+});
+
+it("moves the confirmed village scene with its services even during a border preview", () => {
+  const bindWindow = compileInScope(
+    sliceCall(
+      source,
+      /useLayoutEffect\(\(\) => \{\s*const sync = \(\) => \{\s*const entries = stream.read/,
+    ) +
+      sliceCall(
+        source,
+        /useEffect\(\(\) => \{\s*if \(!travel.isReady\) return;\s*const refresh/,
+      ),
+  );
+  const academy = createGenericStructure({
+    name: "Academy",
+    route: "/academy",
+    image: "academy.webp",
+    longitude: 2,
+    latitude: 2,
+  });
+  const entries = [1, 2].map((sector) => ({
+    sector,
+    dx: sector - 2,
+    dy: 0,
+    map: sectorMap(4, 4, undefined, { sector }),
+    structures: [academy],
+    globalTileType: 1,
+    villageType: "VILLAGE",
+  }));
+  const stream = { read: () => entries, subscribe: () => () => {} };
+  const travelWindow = { current: [] as TravelWindowEntry[] };
+  const updateWindow = vi.fn(async () => {});
+  const dungeonStructures: (typeof academy)[] = [];
+  const view = renderHook(
+    (villageStructures: (typeof academy)[] | undefined) =>
+      bindWindow({
+        useEffect,
+        useLayoutEffect,
+        sector: 1,
+        sectorWindow: stream,
+        stream,
+        travelWindow,
+        windowNavRef: { current: null },
+        buildWindowNav,
+        withSectorShrine,
+        dungeonStructures,
+        villageStructures,
+        questLocations: undefined,
+        travel: { isReady: true, scene: { current: { updateWindow } } },
+      }),
+    { initialProps: [academy] },
+  );
+  const key = () => travelSectorKey(travelWindow.current[0]!, "v1", false, []);
+  const initial = key();
+  const moved = { ...academy, longitude: 1 };
+  view.rerender([moved]);
+  expect(updateWindow).toHaveBeenCalledTimes(2);
+  expect(travelWindow.current[0]?.structures[0]).toEqual(moved);
+  expect(travelWindow.current[1]?.structures[0]).toEqual(academy);
+  const published = key();
+  expect(published).not.toBe(initial);
+  view.rerender([{ ...moved, curSp: 5 }]);
+  expect(key()).toBe(published);
+  view.rerender(undefined);
+  expect(key()).toBe(initial);
 });
 
 it("withdraws building walks in transit and republishes cached services on arrival", () => {

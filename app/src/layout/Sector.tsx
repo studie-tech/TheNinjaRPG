@@ -3892,7 +3892,11 @@ const Sector = (props: SectorProps) => {
       travelWindow.current = entries.map((entry) => ({
         ...entry,
         structures: withSectorShrine(
-          [...entry.structures, ...(entry.sector === sector ? dungeonStructures : [])],
+          // A published move reaches the confirmed village through the roster poll.
+          // Neighbours and stationary visits still use their packed entrances.
+          entry.sector === sector
+            ? [...(villageStructures ?? entry.structures), ...dungeonStructures]
+            : entry.structures,
           entry.map,
           entry.globalTileType,
         ),
@@ -3900,7 +3904,7 @@ const Sector = (props: SectorProps) => {
     };
     sync();
     return stream.subscribe(sync);
-  }, [stream, sector, dungeonStructures]);
+  }, [stream, sector, villageStructures, dungeonStructures]);
 
   // Subscribe after synchronising navigation so the scene always reads a coherent snapshot.
   useEffect(() => {
@@ -3912,7 +3916,14 @@ const Sector = (props: SectorProps) => {
     };
     refresh();
     return stream.subscribe(refresh);
-  }, [stream, sectorWindow, dungeonStructures, questLocations, travel.isReady]);
+  }, [
+    stream,
+    sectorWindow,
+    villageStructures,
+    dungeonStructures,
+    questLocations,
+    travel.isReady,
+  ]);
 
   // Arrival-modal CTA. `interactWithOverworldAi` dispatches on an actionable bound objective
   // (dialog / defeat / deliver) before falling back to a mission grant, so the prompt names the
