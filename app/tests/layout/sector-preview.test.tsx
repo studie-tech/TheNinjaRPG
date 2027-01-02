@@ -1146,7 +1146,7 @@ it("preserves the examiner when editing a home greeting and can retarget, edit a
 
   expect(view.getByText("Shirohana · ✓ Ready")).toBeTruthy();
   input(/Resident post/, "");
-  expect(last?.topics).toEqual([initial.topics[1]]);
+  expect(last?.topics).toEqual(initial.topics.slice(1));
   expect(view.getByRole("alert").textContent).toContain("opening dialogue");
   expect(view.queryByText(/✓ Ready/)).toBeNull();
   input(/Field reader after arrival/, "");
