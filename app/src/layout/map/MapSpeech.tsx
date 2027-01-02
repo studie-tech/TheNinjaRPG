@@ -295,7 +295,7 @@ export function ConversationPanel({
   title,
   name,
   line,
-  turn = typeof line === "string" ? line : undefined,
+  turn,
   details,
   replies,
 }: {
@@ -309,10 +309,11 @@ export function ConversationPanel({
 }) {
   const world = useActiveLayout() === "sector";
   const panel = useRef<HTMLDivElement>(null);
+  const turnKey = turn ?? (typeof line === "string" ? line : undefined);
   // Reveal the next line without remounting the focused reply or scrolling the map.
   useLayoutEffect(() => {
     if (panel.current) panel.current.scrollTop = 0;
-  }, [turn]);
+  }, [turnKey]);
   return (
     <section
       data-map-hud=""
