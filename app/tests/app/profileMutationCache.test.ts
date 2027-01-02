@@ -583,6 +583,48 @@ const admissionFlows = [
 ];
 
 describe("overworld NPC interaction end", () => {
+  it.each(["grant", "reply", "replay"] as const)(
+    "reconciles an activity-only wake-up after a confirmed NPC %s",
+    async (interaction) => {
+      const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
+      try {
+        test.client.setQueryData(key, {
+          ...test.profile,
+          userData: {
+            ...test.profile.userData,
+            status: "ASLEEP",
+            activeNpcQuestId: null,
+          },
+        });
+        test.getUser.mockResolvedValue({
+          ...test.profile,
+          userData: { ...test.profile.userData, activeNpcQuestId: "quest" },
+        });
+        const revision = prepareUserUpdate(test.client, key);
+        await test.options.onSuccess(
+          {
+            success: true,
+            grantedQuestId: interaction === "grant" ? "quest" : undefined,
+            dialog: { objectiveId: "greet" },
+            userRecovery: { userId: "actor", activity: { status: "AWAKE" } },
+          },
+          interaction === "reply" ? { dialogContentId: "answer" } : {},
+          test.options.onMutate(),
+        );
+        const replay = interaction === "replay";
+        expect(test.getUser).toHaveBeenCalledTimes(replay ? 0 : 1);
+        expect(test.value()?.userData).toMatchObject({
+          status: "AWAKE",
+          activeNpcQuestId: replay ? null : "quest",
+        });
+        if (!replay)
+          expect(test.updateUser).toHaveBeenLastCalledWith(undefined, { revision });
+      } finally {
+        test.close();
+      }
+    },
+  );
+
   it("applies a giver's entry charge while opening the dialog and leaves a replay alone", async () => {
     const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
     try {

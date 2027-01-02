@@ -1901,12 +1901,13 @@ export const useCheckRewards = (automatic = false) => {
             : undefined,
         ),
       }),
-      onError: async (_error, _input, context) => {
-        if (context?.quests.farm || context?.quests.gathering)
-          await Promise.allSettled([
-            updateUser(undefined, { revision: context.userRevision }),
-            recoverQuestSupplies(context.quests),
-          ]);
+      onSettled: async (_data, error, _input, context) => {
+        if (!error || !context) return;
+        // A lost response can hide a committed choice or payout. Leave feedback to the provider.
+        await Promise.allSettled([
+          updateUser(undefined, { revision: context.userRevision }),
+          recoverQuestSupplies(context.quests),
+        ]);
       },
       onSuccess: async (data, variables, context) => {
         if (data.success)
@@ -1928,6 +1929,9 @@ export const useCheckRewards = (automatic = false) => {
           revision: context?.userRevision,
           delta: data.userDelta,
         });
+        // A wake-up can confirm activity without projecting the accepted answer or payout.
+        if (!profileApplied && data.success && data.userRecovery)
+          await updateUser(undefined, { revision: context?.userRevision });
         // A finished "choose" quest (or one blocked by an earlier unpicked offer) opens the picker
         if (data.rewardChoicePending) {
           void openRewardChoice();

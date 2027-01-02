@@ -2421,11 +2421,11 @@ const Sector = (props: SectorProps) => {
         }
         // A giver can charge entry items and open the first dialog in the same visit.
         const granted = !!data.grantedQuestId;
-        if (
-          data.success &&
-          !data.battleId &&
-          (granted || variables.dialogContentId || !data.dialog)
-        ) {
+        const grantedOrReplied = granted || !!variables.dialogContentId;
+        if (data.success && !data.battleId && (grantedOrReplied || !data.dialog)) {
+          // Recovery can confirm activity alone while the Logbook still needs the grant or reply.
+          if (grantedOrReplied && !profileApplied && data.userRecovery)
+            await updateUser(undefined, { revision: snapshot.revision });
           void Promise.allSettled([
             updateInventory(
               profileApplied && !data.itemsChanged && data.inventoryChanges

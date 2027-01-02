@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
 import { cleanup, renderHook } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import * as tutorialHooks from "@/hooks/tutorial";
@@ -19,22 +20,25 @@ type OnSuccess = (
 
 const completeTutorialAction = vi.fn(async () => undefined);
 let onSuccess: OnSuccess | undefined;
-let onMutate: (input: { questId: string }) => void;
+let onMutate: (input: { questId: string }) => typeof context;
+let mutationOptions: { onSuccess: OnSuccess; onMutate: typeof onMutate };
+const updateUser = vi.fn(async () => true);
+const recoverQuestSupplies = vi.fn(async () => undefined);
 const prepareQuestRewardUpdate = vi.fn(() => ({}));
 const spies: { mockRestore: () => void }[] = [];
 
 beforeEach(() => {
   completeTutorialAction.mockClear();
+  updateUser.mockClear();
+  recoverQuestSupplies.mockClear();
   prepareQuestRewardUpdate.mockClear();
   onSuccess = undefined;
   spies.push(
     Object.assign(vi.spyOn(client, "api" as never), {
       quests: {
         checkRewards: {
-          useMutation: (options: {
-            onSuccess: OnSuccess;
-            onMutate: typeof onMutate;
-          }) => {
+          useMutation: (options: typeof mutationOptions) => {
+            mutationOptions = options;
             onSuccess = options.onSuccess;
             onMutate = options.onMutate;
             return { mutate: vi.fn(), isPending: false };
@@ -48,11 +52,12 @@ beforeEach(() => {
     } as never),
     vi.spyOn(UserContext, "useUserInfo").mockReturnValue({
       prepareUserUpdate: () => 1,
-      updateUser: vi.fn(async () => true),
+      updateUser,
     } as never),
     vi.spyOn(rewardChoice, "useOpenRewardChoice").mockReturnValue(vi.fn() as never),
     vi.spyOn(questRewardCache, "useQuestRewardCacheUpdate").mockReturnValue({
       prepareQuestRewardUpdate,
+      recoverQuestSupplies,
       updateQuestRewards: vi.fn(async () => undefined),
     } as never),
     vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined as never),
@@ -67,6 +72,36 @@ afterEach(() => {
 const answer = { questId: "trials", nextObjectiveId: "next" };
 const context = { userRevision: 1, quests: {} };
 
+it.each(["reply", "farm", "gathering", "automatic"] as const)(
+  "preserves transport feedback and recovers a lost %s result",
+  async (kind) => {
+    const automatic = kind === "automatic";
+    const quests = { farm: kind === "farm", gathering: kind === "gathering" };
+    prepareQuestRewardUpdate.mockReturnValueOnce(quests);
+    renderHook(() => logbook.useCheckRewards(automatic));
+    const report = vi.fn();
+    const cache = new QueryClient({
+      defaultOptions: { mutations: { onError: report } },
+    });
+    try {
+      const claim = cache.getMutationCache().build(cache, {
+        ...mutationOptions,
+        mutationFn: async () => {
+          throw new Error("lost response");
+        },
+      });
+      await expect(claim.execute(answer)).rejects.toThrow("lost response");
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(claim.meta?.handlesTransportError).toBe(automatic);
+      expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 1 });
+      expect(recoverQuestSupplies).toHaveBeenCalledWith(quests);
+      expect(completeTutorialAction).not.toHaveBeenCalled();
+    } finally {
+      cache.clear();
+    }
+  },
+);
+
 it("keeps a dialog lesson on its step when the server refuses the answer", async () => {
   renderHook(() => logbook.useCheckRewards());
   expect(onSuccess).toBeDefined();
@@ -77,6 +112,24 @@ it("keeps a dialog lesson on its step when the server refuses the answer", async
   );
   expect(completeTutorialAction).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+  "reconciles an accepted Logbook answer when recovery leaves progress unknown (applied=%s)",
+  async (applied) => {
+    renderHook(() => logbook.useCheckRewards());
+    updateUser.mockResolvedValueOnce(applied);
+    await onSuccess?.(
+      { success: true, userRecovery: { userId: "actor" } },
+      answer,
+      context,
+    );
+    expect(updateUser).toHaveBeenCalledTimes(applied ? 1 : 2);
+    if (!applied)
+      expect(updateUser).toHaveBeenLastCalledWith(undefined, {
+        revision: context.userRevision,
+      });
+  },
+);
 
 it("moves a dialog lesson on once the server accepts the answer", async () => {
   renderHook(() => logbook.useCheckRewards());
