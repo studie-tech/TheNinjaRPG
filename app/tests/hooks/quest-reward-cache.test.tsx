@@ -179,6 +179,8 @@ it.each(["profile recovery", "missing projection", "rejected claim"])(
 it("refreshes cached history and related views after a lost claim response", async () => {
   const { client, view, reads } = setup();
   const history = getQueryKey(api.quests.getQuestHistory, { limit: 10 }, "infinite");
+  const choices = getQueryKey(api.quests.getPendingRewardChoices, undefined, "query");
+  client.setQueryData(choices, []);
   client.setQueryData(history, {
     pages: [{ data: [{ questId: "quest", completed: 0 }] }],
     pageParams: [undefined],
@@ -188,10 +190,11 @@ it("refreshes cached history and related views after a lost claim response", asy
     await view.result.current.updateQuestRewards(undefined, snapshot, false);
   });
   expect(client.getQueryState(history)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(choices)?.isInvalidated).toBe(true);
   reads.forEach((read) => expect(read).toHaveBeenCalledTimes(1));
 });
 
-it("restarts History and related first reads opened during a claim whose reply is lost", async () => {
+it("restarts history and reward choice reads opened during a claim whose reply is lost", async () => {
   const { client, view, reads } = setup();
   const snapshot = view.result.current.prepareQuestRewardUpdate();
   const pending = deferred();
@@ -202,6 +205,19 @@ it("restarts History and related first reads opened during a claim whose reply i
     });
   }
   const firstReads = client.resetQueries();
+  const offer = { choiceId: "offer" };
+  const choices = getQueryKey(api.quests.getPendingRewardChoices, undefined, "query");
+  const readChoices = vi.fn(async () => [offer]);
+  readChoices.mockImplementationOnce(async () => {
+    await pending.promise;
+    return [];
+  });
+  stops.push(
+    new QueryObserver(client, { queryKey: choices, queryFn: readChoices }).subscribe(
+      () => {},
+    ),
+  );
+  expect(readChoices).toHaveBeenCalledTimes(1);
   const queryFn = vi.fn(async () => ({ data: [{ questId: "quest", completed: 1 }] }));
   queryFn.mockImplementationOnce(async () => {
     await pending.promise;
@@ -221,6 +237,8 @@ it("restarts History and related first reads opened during a claim whose reply i
     await Promise.all([firstReads, recovery]);
   });
   reads.forEach((read) => expect(read).toHaveBeenCalledTimes(2));
+  expect(readChoices).toHaveBeenCalledTimes(2);
+  expect(client.getQueryData(choices)).toEqual([offer]);
   expect(queryFn).toHaveBeenCalledTimes(2);
   expect(observer.getCurrentResult().data?.pages).toEqual([
     { data: [{ questId: "quest", completed: 1 }] },

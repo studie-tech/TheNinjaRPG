@@ -211,6 +211,7 @@ describeWithDatabase("quest reward inventory reconciliation", () => {
             specificQuests: leaf,
             upcomingQuests: leaf,
             getQuestHistory: leaf,
+            getPendingRewardChoices: leaf,
             allianceBuilding: leaf,
           },
         },

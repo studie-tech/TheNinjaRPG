@@ -54,6 +54,8 @@ export const useQuestRewardCacheUpdate = () => {
     const update =
       result?.success && profileApplied ? result.questCacheUpdate : undefined;
     const views = [
+      // A lost response skips the reward picker even when the server saved an offer.
+      ...(!result ? [utils.quests.getPendingRewardChoices] : []),
       ...(snapshot?.farm &&
       (!result?.success || !profileApplied || result.rewards?.reward_items.length)
         ? [utils.farming.getFarmState]
