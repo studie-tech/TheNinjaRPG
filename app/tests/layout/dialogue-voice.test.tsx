@@ -1,15 +1,18 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { DialoguePlayer, DialogueVoice } from "@/layout/DialogueVoice";
+import { WalkingCaption } from "@/layout/map/MapSpeech";
 import { dialogueKey } from "@/libs/quest/dialogueVoices";
 import { STORY_LINES } from "@/libs/storyScene";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import * as audio from "@/utils/audio";
 import { nodeText } from "@/utils/nodeText";
 import { parseHtml } from "@/utils/parse";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
 afterEach(() => {
   cleanup();
+  restoreBrowserGlobals();
   vi.restoreAllMocks();
 });
 
@@ -25,6 +28,7 @@ it("covers every lesson and the spoken variants on the map and in live visits", 
       step.afterAction?.description,
       step.fightOpening?.lead,
       step.wayLead,
+      step.walkLead,
       step.onArrival?.description,
       step.gameMenuLead,
       ...Object.values(step.worldGuidance ?? {}),
@@ -131,4 +135,47 @@ it("lets timed voices finish across cuts, but mutes the whole sequence on dismis
   expect([first.volume, next.volume]).toEqual([0.3, 0.3]);
   view.unmount();
   expect(play.mock.calls.every(([, , signal]) => signal.aborted)).toBe(true);
+});
+
+it("remembers a heard lesson through menu changes but retries a blocked take", async () => {
+  const clip = new Audio();
+  const play = vi.spyOn(audio, "playDialogue").mockReturnValue(clip);
+  const line = TUTORIAL_STEPS.find((step) => step.id === "combat-assign-notice")!
+    .worldGuidance!["tutorial-gameBtn"]!;
+  const menu = (id?: string) => (
+    <>
+      <DialoguePlayer volume={1} />
+      {id && <DialogueVoice layer="lesson" line={line} lessonId={id} />}
+    </>
+  );
+  const view = render(menu("assign"));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  view.rerender(menu());
+  view.rerender(menu("assign"));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  clip.currentTime = 1;
+  view.rerender(menu());
+  await act(async () => {
+    view.rerender(menu("assign"));
+  });
+  expect(play).toHaveBeenCalledTimes(2);
+  view.rerender(menu("next"));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+});
+
+it("voices the reason to walk to the Academy alongside the waypoint", async () => {
+  installBrowserGlobals({ resizeObserver: true });
+  const step = TUTORIAL_STEPS.find((step) => step.id === "academy-building")!;
+  const play = vi.spyOn(audio, "playDialogue").mockReturnValue(null);
+  const view = render(
+    <>
+      <DialoguePlayer volume={1} />
+      <WalkingCaption lessonId={step.id} line={step.wayLead} />
+    </>,
+  );
+  expect(view.getByRole("status").textContent).toContain(
+    "Let’s finish our walk to the Academy. I’ll show you how to train",
+  );
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(play.mock.calls[0]?.[0]).toBe(dialogueKey(step.wayLead!));
 });

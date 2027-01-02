@@ -1,20 +1,28 @@
+import { dialogueText } from "@/utils/nodeText";
+
 /** Match the displayed transcript across rich text, map speech and lesson markup.
  * Edited lines stay silent until a corresponding take is available. */
 function transcript(text: string) {
-  return text
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\s+/g, " ")
-    .replace(/ ([.,!?;:])/g, "$1")
-    .trim();
+  return dialogueText(text).replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 }
 
 /** Resolve one published voice clip without fetching audio for any other branch. */
 export const dialogueKey = (text: string) => recordings.get(transcript(text));
 
 const takes: [string, string][] = [
-  // First level in the world
+  // Directions during the Academy Trials
+  [
+    "Open Alerts, then choose Assign XP.",
+    "Hzww9EQvYURJ8BeFLU3kkp45TvAnoIBa0rtCf1lbyXYjVKQ2",
+  ],
+  [
+    "The Genin exam asks for level 5. Open Alerts, then choose Assign XP.",
+    "Hzww9EQvYURJ2HrJavOnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+  ],
+  [
+    "The pup’s cornered, and the masked hunter is closing in. This is your last trial. Get between them.",
+    "Hzww9EQvYURJZ1kpIgaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+  ],
   [
     "I’ll show you how to level up. Open Alerts, then choose Assign XP.",
     "Hzww9EQvYURJg9xLQpcU9cpECTimBdjaqbNn7vQsxGR1wLk4",

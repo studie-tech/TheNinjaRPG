@@ -1749,6 +1749,7 @@ describe("mobile game menu", () => {
             .transform,
         ).toBe("translate(32px, 292px)"),
       );
+      expect(view.getByText(/One last stop/).textContent).toContain("Dashboard");
       expect(view.queryByText("Open Alerts for shortcuts.")).toBeNull();
     } finally {
       layout.mockRestore();

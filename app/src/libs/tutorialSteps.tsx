@@ -56,7 +56,9 @@ export interface TutorialStepConfig {
    * pressed on the way to the step's target, such as the tab that holds it.
    */
   elementActions?: Partial<Record<string, string>>;
-  /** Voiced captions for specific controls when the full lesson is folded in the world. */
+  /** Speak the lesson’s reason alongside its highlighted control in the compact HUD. */
+  explainInWorld?: boolean;
+  /** A control may need more specific words than the lesson description. */
   worldGuidance?: Partial<Record<string, string>>;
   /** The words while one of the elements is the highlighted one, for a control that needs its own. */
   elementDescriptions?: Partial<Record<string, string>>;
@@ -73,6 +75,8 @@ export interface TutorialStepConfig {
   mapScene?: TutorialMapScene;
   /** Travel on foot to this lesson's destination in World Centric mode. */
   trail?: string;
+  /** Directions for a local walk when the Management lesson teaches globe travel. */
+  walkLead?: string;
   /** A menu-only lesson with a direct route through the live world. */
   managementOnly?: boolean;
   /** Local service to mark on the live map, with the directory as a fallback. */
@@ -241,6 +245,9 @@ export const TUTORIAL_HOSPITALIZED_STEP: TutorialStepConfig = {
   elementIds: ["tutorial-hospital-buttons"],
 };
 
+const assignXP = "Open Alerts, then choose Assign XP.";
+const wakeIslandLead =
+  "Its tag says <b>Wake Island</b>, a short trip from here: neutral ground every village shares, and where your Genin exam is held.";
 const starterLogbookEntry = `logbook-entry-${TUTORIAL_STARTER_QUEST_ID}`;
 // Keep the map in view while its marker is off screen. Only the marker is a tap target.
 const sectorTarget = (id: string) => ({
@@ -565,6 +572,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-train-stat",
+    explainInWorld: true,
     chapter: "academy",
     title: "Train with Energy",
     description:
@@ -581,6 +589,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-queue-energy",
+    explainInWorld: true,
     chapter: "academy",
     title: "The Energy queue",
     description:
@@ -610,6 +619,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-train-jutsu",
+    explainInWorld: true,
     chapter: "academy",
     title: "Your first jutsu",
     description:
@@ -659,6 +669,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   // Chapter 3: Tools of the Trade
   {
     id: "tools-assign",
+    worldGuidance: { "tutorial-gameBtn": assignXP },
     chapter: "tools",
     title: "Grow stronger",
     description:
@@ -709,6 +720,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-buy-shuriken",
+    explainInWorld: true,
     chapter: "tools",
     title: "Shuriken",
     description:
@@ -743,6 +755,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "arena-enter",
+    explainInWorld: true,
     chapter: "tools",
     title: "Your second trial",
     description:
@@ -776,6 +789,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "tools-ramen",
+    explainInWorld: true,
     chapter: "tools",
     teaches: ["items"],
     title: "Refuel",
@@ -828,6 +842,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "mission",
     title: "The world map",
     trail: "Find the courier",
+    walkLead:
+      "The pup’s cornered, and the masked hunter is closing in. This is your last trial. Get between them.",
     description:
       "I've marked the ridge on the <b>Global</b> map, which opens turned towards it. Trips take a moment: watch the timer while you travel. I'm right behind you.",
     action: "Open the Global map, tap the marked sector, then confirm with Travel.",
@@ -889,6 +905,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "mission-level-up",
+    worldGuidance: { "tutorial-gameBtn": assignXP },
     companions: ["lemu", "pup"],
     chapter: "mission",
     title: "Level 4",
@@ -907,10 +924,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "bond",
     title: "Bring it home",
     trail: "Bring the pup to Wake Island",
+    walkLead: wakeIslandLead,
     wayLead:
       "Look at its collar tag: it's from the Bondkeeper Sanctuary on <b>Wake Island</b>. Open your map, and let's take it home.",
-    description:
-      "Its tag says <b>Wake Island</b>, a short trip from here: neutral ground every village shares, and where your Genin exam is held.",
+    description: wakeIslandLead,
     action: "Tap the Wake Island flag on the globe, then confirm Travel.",
     // The second trip points at its entry alone; the lesson's own trip keeps its ring.
     elementIds: ["tutorial-auto-travel-proceed", "tutorial-Global"],
@@ -1032,6 +1049,9 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "genin-level-up",
+    worldGuidance: {
+      "tutorial-gameBtn": `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. ${assignXP}`,
+    },
     chapter: "genin",
     title: "Genin exam",
     description: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Your experience waits under <b>Assign XP</b> in the game menu.`,
@@ -1231,6 +1251,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   },
   {
     id: "exam-dashboard",
+    explainInWorld: true,
     chapter: "exam",
     teaches: ["your Dashboard and daily streak"],
     title: "Your Dashboard",

@@ -10,6 +10,11 @@
     top: var(--sector-header-height);
   }
 }
+/* The dock disappears on the open trail. Leave the bearing clear above the player. */
+.sector-game:has([data-guided-walk]) [data-map-hud="subtitle"] {
+  top: auto;
+  bottom: 5rem;
+}
 /* The guide replaces lesson panels while the player walks. Keep the stick live. */
 .sector-game:has([data-guided-walk]) :is(.sector-chat-launcher, .world-dock, .world-tools, [data-travel-minimap], [data-travel-actions]),
 html[data-game-layout="sector"] body:has(#tutorial-screen-continue) > [data-activity-dock],

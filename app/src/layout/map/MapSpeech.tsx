@@ -10,6 +10,7 @@ import {
 } from "react";
 import { DialogueVoice } from "@/layout/DialogueVoice";
 import { SpeechBubble } from "@/layout/map/SpeechBubble";
+import { reserveToastSpace } from "@/layout/tutorial/Spotlight";
 import {
   type AnchoredBox,
   anchoredRect,
@@ -27,9 +28,34 @@ import {
   speakerRect,
 } from "@/libs/mapSpeech";
 import { useActiveLayout } from "@/utils/LayoutContext";
+import { dialogueText } from "@/utils/nodeText";
 
 /** Marks one of the map's own panels, which speech bubbles keep clear of. */
 export const MAP_HUD_ATTRIBUTE = "data-map-hud";
+
+/** The waypoint names the destination. Keep Lemu’s reason readable above the
+ * movement controls without requiring a response or taking focus from the walk. */
+export function WalkingCaption({
+  lessonId,
+  line,
+}: {
+  lessonId: string;
+  line: ReactNode;
+}) {
+  const text = dialogueText(line);
+  if (!text) return null;
+  return (
+    <p
+      ref={reserveToastSpace}
+      role="status"
+      data-map-hud="subtitle"
+      className="pointer-events-none absolute top-[calc(var(--sector-header-height)+4rem)] left-1/2 z-10 w-max max-w-[min(90%,34rem)] -translate-x-1/2 rounded-lg bg-slate-950/85 px-4 py-2 text-center text-base text-white shadow-lg min-[1001px]:top-20"
+    >
+      <DialogueVoice layer="lesson" lessonId={lessonId} line={text} delayMs={300} />
+      <strong className="mr-2 text-[#ffd28c]">Lemu</strong> {text}
+    </p>
+  );
+}
 
 /**
  * Everything characters on a map are saying, as bubbles that follow them. Bubbles stay whole

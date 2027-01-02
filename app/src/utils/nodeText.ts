@@ -8,3 +8,11 @@ export const nodeText = (node: ReactNode): string => {
     return nodeText(node.props.children);
   return "";
 };
+
+/** Flatten lesson emphasis and inline icons without adding gaps before punctuation. */
+export const dialogueText = (line: ReactNode) =>
+  nodeText(line)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/ ([.,!?;:])/g, "$1")
+    .trim();

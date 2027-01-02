@@ -703,6 +703,7 @@ const getWayStep = (
   title: step.title,
   companions: step.companions,
   description: step.wayLead ?? way.lead,
+  explainInWorld: step.explainInWorld && way.isInGameMenu && !!step.wayLead,
   action: way.action,
   elementIds: way.elementIds,
   page: TUTORIAL_ANY_PAGE,

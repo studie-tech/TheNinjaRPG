@@ -168,6 +168,7 @@ import {
 import type { UserWithRelations } from "@/routers/profile";
 import { getScrollBehavior } from "@/utils/dom";
 import { useActiveLayout } from "@/utils/LayoutContext";
+import { dialogueText } from "@/utils/nodeText";
 import { parseHtml } from "@/utils/parse";
 import { usePublicPathname } from "@/utils/routing";
 import { capitalizeFirstLetter, formatConjunctionList } from "@/utils/string";
@@ -1419,6 +1420,7 @@ const PlayerTutorialAssistant: React.FC<
               <div className="space-y-2 text-base leading-relaxed">
                 <DialogueVoice
                   layer="lesson"
+                  lessonId={currentStep?.id}
                   line={currentStep?.gameMenuLead ?? currentStep?.description}
                 />
                 {!currentStep?.gameMenuLead && currentStep?.description && (
@@ -1898,6 +1900,12 @@ const PlayerTutorialAssistant: React.FC<
     highlight?.stepId === currentTutorialStep.id &&
     !highlight.isRevealed &&
     !getHighlightScrollDirection(highlight, window.innerHeight);
+  // Later XP checks leave the bell unmarked unless help is requested.
+  const suggestMenu =
+    currentTutorialStep.fadedPointers &&
+    !currentTutorialStep.requiresGameMenu &&
+    pathname !== currentTutorialStep.fadedPointers.gameMenuEntryPage &&
+    !rightSideBarOpen;
   const worldCue =
     isWorldCentric &&
     !isQuestOverlay &&
@@ -1909,7 +1917,7 @@ const PlayerTutorialAssistant: React.FC<
     !reopensVillageChooser
       ? worldLessonCue(
           currentTutorialStep,
-          pointed ? highlight.elementId : undefined,
+          suggestMenu ? GAME_MENU_BUTTON_ID : pointed ? highlight.elementId : undefined,
           isModalDialogOpen,
         )
       : undefined;
@@ -2071,6 +2079,8 @@ const PlayerTutorialAssistant: React.FC<
                   !currentTutorialStep.screen && (
                     <DialogueVoice
                       layer="lesson"
+                      lessonId={currentTutorialStep.id}
+                      delayMs={isWorldCentric ? 300 : 0}
                       line={elementDescription ?? currentTutorialStep.description}
                     />
                   )}
@@ -2100,6 +2110,7 @@ const PlayerTutorialAssistant: React.FC<
                 {!sceneOwnsVoice && (
                   <DialogueVoice
                     layer="lesson"
+                    lessonId={currentTutorialStep.id}
                     line={activeRelatedObjective.description}
                   />
                 )}
@@ -2302,8 +2313,18 @@ const AssistantPortrait: React.FC<{ image: string }> = ({ image }) => (
 
 /** A caption follows the visible control so a detour or confirmation cannot repeat stale advice. */
 const worldGuidance = (step: TutorialStepConfig | undefined, target: string) => {
-  const line = step?.worldGuidance?.[target];
-  return line ? { speaker: step?.speaker?.name ?? "Lemu", line } : undefined;
+  if (!step) return;
+  const line =
+    step.worldGuidance?.[target] ??
+    step.elementDescriptions?.[target] ??
+    (step.explainInWorld ? step.description : undefined);
+  return line
+    ? {
+        lessonId: step.id,
+        speaker: step.speaker?.name ?? "Lemu",
+        line: dialogueText(line),
+      }
+    : undefined;
 };
 
 /** A single marked control speaks for itself. Keep quantities, choices and
@@ -2319,6 +2340,7 @@ const worldLessonCue = (
     if ((step.fadedPointers || step.autoTravelLabel) && step.action) return "hint";
     return;
   }
+  if (target === "tutorial-itemshop-confirmPurchase-proceed") return "hint";
   const guidance = worldGuidance(step, target);
   if (guidance) return guidance;
   if (target === "tutorial-travel-sector") return;
@@ -2332,7 +2354,6 @@ const worldLessonCue = (
   if (step.wayHref || step.page === "/combat") return "marker";
   if (
     step.advanceOn === "petAdopt" ||
-    target === "tutorial-itemshop-confirmPurchase-proceed" ||
     target === "tutorial-globe-target" ||
     target === "tutorial-Global"
   )

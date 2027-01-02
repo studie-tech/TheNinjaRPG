@@ -86,7 +86,12 @@ import Modal from "@/layout/Modal";
 import { FieldAction } from "@/layout/map/FieldAction";
 import { HuntAction, HuntTracks } from "@/layout/map/HuntAction";
 import { MapAnchored, MapWaypoint } from "@/layout/map/MapAnchored";
-import { ConversationPanel, MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
+import {
+  ConversationPanel,
+  MapSpeech,
+  type SpeechAvoid,
+  WalkingCaption,
+} from "@/layout/map/MapSpeech";
 import { TravelStick } from "@/layout/map/TravelControls";
 import { TravelMinimap } from "@/layout/map/TravelMinimap";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
@@ -305,7 +310,7 @@ const Sector = (props: SectorProps) => {
   // the view rather than being a speck somewhere on a 26x26 map. The opening scene
   // at Horizon does the same for its figures. Only the opening view -- zooming back out afterwards sticks, as it does anywhere
   // else, and every other step keeps the player's stored zoom.
-  const { currentStep, completeTutorialAction } = useTutorialStep();
+  const { currentStep, lessonStep, completeTutorialAction } = useTutorialStep();
   const openSectorZoomedIn =
     isTutorialCaptureStep(currentStep) || isTutorialArrivalStep(currentStep);
   const [buildingSelection] = useState(createBuildingSelection);
@@ -4094,6 +4099,22 @@ const Sector = (props: SectorProps) => {
             </div>
           </aside>
         )}
+        {walking &&
+          lessonStep &&
+          !exchange &&
+          !hasForegroundDialog &&
+          props.isActive && (
+            <WalkingCaption
+              lessonId={lessonStep.id}
+              line={
+                door
+                  ? (lessonStep.wayLead ?? lessonStep.description)
+                  : trail
+                    ? lessonStep.walkLead
+                    : lessonStep.onArrival?.description
+              }
+            />
+          )}
         {(walking || missionTrail) && waypoint && (
           <MapWaypoint anchors={mapAnchors} anchor={waypoint} />
         )}
@@ -4128,7 +4149,7 @@ const Sector = (props: SectorProps) => {
             )}
             <span aria-live="polite" aria-atomic="true">
               {walking}
-              {warn && (
+              {(warn || (trail && currentStep?.trail)) && (
                 <span className="block text-amber-200 sm:ml-3 sm:inline sm:border-l sm:border-amber-200/40 sm:pl-3">
                   {" "}
                   {trail

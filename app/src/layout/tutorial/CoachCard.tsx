@@ -7,7 +7,10 @@ import { DialogueVoice } from "@/layout/DialogueVoice";
 import { getSpotlightKeepRects } from "@/layout/tutorial/Spotlight";
 import { cn } from "@/libs/shadui";
 
-export type WorldLessonCue = "marker" | "hint" | { speaker: string; line: string };
+export type WorldLessonCue =
+  | "marker"
+  | "hint"
+  | { speaker: string; line: string; lessonId: string };
 
 /**
  * A tutorial lesson card: an eyebrow and title, a step progress bar, scrolling text
@@ -124,7 +127,12 @@ export const CoachCard = ({
         <span className={hint ? undefined : "sr-only"}>
           {guidance && (
             <>
-              <DialogueVoice layer="lesson" line={guidance.line} delayMs={300} />
+              <DialogueVoice
+                layer="lesson"
+                lessonId={guidance.lessonId}
+                line={guidance.line}
+                delayMs={300}
+              />
               <strong className="text-amber-200">{guidance.speaker} · </strong>
             </>
           )}
