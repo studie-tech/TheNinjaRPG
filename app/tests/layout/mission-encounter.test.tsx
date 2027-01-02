@@ -1088,8 +1088,19 @@ it.each(["default", "sector"] as const)(
     expect(view.getByRole("button", { name: "Draw a random errand" }).id).toBe(
       "tutorial-missionhall-accept",
     );
-    fireEvent.click(view.getByText("How does it work?"));
+    const panel = view.container.querySelector(".overflow-y-auto")!;
+    const question = view.getByRole("button", { name: "How does it work?" });
+    question.focus();
+    panel.scrollTop = 120;
+    fireEvent.click(question);
     expect(view.getByText(/One errand at a time/)).toBeTruthy();
+    expect(panel.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "Back" }));
+    panel.scrollTop = 100;
+    fireEvent.click(view.getByText("Back"));
+    expect(view.getByText("A signed slip.")).toBeTruthy();
+    expect(panel.scrollTop).toBe(0);
+    expect(scroll).toHaveBeenCalledTimes(layout === "sector" ? 0 : 1);
     fireEvent.click(view.getByText("Maybe later"));
     act(() => {
       frame.greet?.(storyPlacementId("post:hall"));
@@ -1176,10 +1187,14 @@ it.each([
       });
       view.rerender(scene());
     };
+    const panel = view.container.querySelector(".overflow-y-auto")!;
+    panel.scrollTop = 100;
     answer("Turn it over", "read", true);
     expect(view.getByRole("alert").textContent).toBe("Try again.");
+    expect(panel.scrollTop).toBe(100);
     answer("Turn it over", "read");
     expect(view.getByText("Check the back.")).toBeTruthy();
+    expect(panel.scrollTop).toBe(0);
     expect(view.getByText("A signature.")).toBeTruthy();
     ready();
     answer("Take the case", "work");

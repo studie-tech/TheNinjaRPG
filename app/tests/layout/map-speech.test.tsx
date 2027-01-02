@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "bun:test";
 import { act, cleanup, render } from "@testing-library/react";
 import { MapAnchored } from "@/layout/map/MapAnchored";
-import { MapSpeech } from "@/layout/map/MapSpeech";
+import { ConversationPanel, MapSpeech } from "@/layout/map/MapSpeech";
 import { SpeechBubble } from "@/layout/map/SpeechBubble";
 import {
   createMapAnchors,
@@ -10,6 +10,7 @@ import {
   TILE_HEX_BOX,
 } from "@/libs/mapAnchors";
 import type { MapSpeechLine } from "@/libs/mapSpeech";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 
 afterEach(cleanup);
 
@@ -102,6 +103,27 @@ it("announces each character's line and drops the ones that end", () => {
   expect([...anchors.wanted().values()]).toHaveLength(1);
   view.unmount();
   expect(anchors.wanted().size).toBe(0);
+});
+
+it("reveals a new lesson line while keeping the scroll position during reply updates", () => {
+  const exchange = (line: string, reply: string) => (
+    <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <ConversationPanel
+        label="Lesson"
+        title="Village gate"
+        name="Lemu"
+        line={line}
+        replies={<button type="button">{reply}</button>}
+      />
+    </LayoutContextProvider>
+  );
+  const view = render(exchange("Ready?", "Yes"));
+  const panel = view.container.querySelector(".overflow-y-auto")!;
+  panel.scrollTop = 100;
+  view.rerender(exchange("Ready?", "Please wait…"));
+  expect(panel.scrollTop).toBe(100);
+  view.rerender(exchange("Follow me.", "Continue"));
+  expect(panel.scrollTop).toBe(0);
 });
 
 it("lets a line carry the controls that answer it", () => {

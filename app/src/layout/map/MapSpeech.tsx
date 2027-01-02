@@ -1,6 +1,13 @@
 "use client";
 
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { DialogueVoice } from "@/layout/DialogueVoice";
 import { SpeechBubble } from "@/layout/map/SpeechBubble";
 import {
@@ -288,9 +295,11 @@ export function ConversationPanel({
   title,
   name,
   line,
+  turn = typeof line === "string" ? line : undefined,
   details,
   replies,
 }: {
+  turn?: string;
   label: string;
   title: ReactNode;
   name: ReactNode;
@@ -299,6 +308,11 @@ export function ConversationPanel({
   replies: ReactNode;
 }) {
   const world = useActiveLayout() === "sector";
+  const panel = useRef<HTMLDivElement>(null);
+  // Reveal the next line without remounting the focused reply or scrolling the map.
+  useLayoutEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0;
+  }, [turn]);
   return (
     <section
       data-map-hud=""
@@ -307,7 +321,10 @@ export function ConversationPanel({
       aria-label={label}
       className="absolute inset-0 z-30 flex flex-col justify-end bg-linear-to-t from-[#030811]/95 via-[#040812]/10 to-transparent text-amber-50"
     >
-      <div className="mx-auto grid max-h-[60%] w-full max-w-[940px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12">
+      <div
+        ref={panel}
+        className="mx-auto grid max-h-[60%] w-full max-w-[940px] items-end gap-3 overflow-y-auto px-5 pb-7 sm:grid-cols-[1.4fr_1fr] sm:gap-10 sm:px-10 sm:pb-12"
+      >
         {/* A tall reply list can push a short greeting below the two-column viewport. */}
         <div
           aria-live="polite"

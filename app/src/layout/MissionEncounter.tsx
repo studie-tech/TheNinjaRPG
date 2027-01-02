@@ -1272,6 +1272,7 @@ function MissionDialogue({
   return (
     <ConversationPanel
       label="Village conversation"
+      turn={JSON.stringify([step?.objectiveId, letter?.id, questionIndex, line])}
       title={
         <>
           {offer
