@@ -185,6 +185,7 @@ export const createWorldSectorPreview = async (options: {
           return frustum.intersectsSphere(sphere);
         },
         invalidate: game.invalidate,
+        modelCeiling: () => game.detail.models,
         pixelsPerMetre: () =>
           Math.abs(camera.projectionMatrix.elements[5]) * canvas.height * 0.5,
       });
