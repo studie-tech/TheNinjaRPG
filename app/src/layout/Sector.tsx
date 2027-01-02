@@ -2504,6 +2504,8 @@ const Sector = (props: SectorProps) => {
   // Listen to websocket events for this sector
   useEffect(() => {
     if (pusher) {
+      // A building visit shows the viewer and story actors, never live player arrivals.
+      if (props.storyVisit) return;
       // Confirmed moves can arrive out of order, even while the scene is loading.
       // Keep their server times through departures. Cosmetic footing only orders offsets.
       const { lastMove, wanted, earlyFootings, footings, staged } = arrivalsRef.current;
@@ -2676,7 +2678,7 @@ const Sector = (props: SectorProps) => {
           ),
       });
     }
-  }, [pusher, props.sector, utils]);
+  }, [pusher, props.sector, props.storyVisit, utils]);
 
   // The canvas click listener lives in the long-lived scene effect, so it
   // reads this from a ref. After the menu closes, keep ignoring clicks long
@@ -4761,7 +4763,7 @@ export function StorySector({
 }) {
   const { data: editor } = useRequiredUserDataSelector((u) => canChangeContent(u.role));
   const { globe, mapError } = useMap();
-  const window = useTravelWindow(sector, !!editor);
+  const window = useTravelWindow(sector, !!editor, "stationary");
   const tile = globe?.tiles[sector];
   if (mapError)
     return (

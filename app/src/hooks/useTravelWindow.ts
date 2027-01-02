@@ -10,7 +10,11 @@ import { MINUTE_S } from "@/utils/time";
 const editorOptions = { revalidate: true };
 
 /** React observes the confirmed map. The scene can stream neighbouring maps independently. */
-export function useTravelWindow(sector: number | undefined, isEditor: boolean) {
+export function useTravelWindow(
+  sector: number | undefined,
+  isEditor: boolean,
+  mode: "travel" | "stationary" = "travel",
+) {
   const options = isEditor ? editorOptions : undefined;
   const utils = api.useUtils();
   const { data: mapAssets } = useMapAssetLibrary(sector !== undefined);
@@ -38,8 +42,9 @@ export function useTravelWindow(sector: number | undefined, isEditor: boolean) {
         (center, known) =>
           utils.worldMap.getPackedSectorEntries.fetch({ center, known, ...options }),
         setBootstrap,
+        mode,
       ),
-    [utils, options],
+    [utils, options, mode],
   );
   // Publishing outside the visible 3×3 can return a structurally identical
   // bootstrap. Invalidate the stream's outer maps and cached absences as well.
@@ -96,6 +101,7 @@ export function useTravelWindow(sector: number | undefined, isEditor: boolean) {
 function createTravelWindow(
   fetchRing: (center: number, known: number[]) => Promise<Ring>,
   requestBootstrap: (sector: number) => void,
+  mode: "travel" | "stationary",
 ) {
   const entries = new Map<number, WithUnpackedMap<Ring["entries"][number]> | null>();
   const layouts = new Map<number, Ring["windowLayouts"][number]["entries"]>();
@@ -192,7 +198,8 @@ function createTravelWindow(
       return entry ? [{ ...entry, dx, dy }] : [];
     });
     for (const listener of listeners) listener();
-    void warm(target);
+    if (mode === "travel") void warm(target);
+    else trim(target, new Set(layout.map((entry) => entry.sector)));
   };
 
   const onWindowPreview: NonNullable<TravelSceneOptions["onWindowPreview"]> = (
