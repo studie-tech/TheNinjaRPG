@@ -2,14 +2,21 @@ import { z } from "zod";
 import {
   getSupplyRequestInventoryUpdate,
   getSupplyRequestUserUpdate,
+  getTaskRollUserUpdate,
 } from "@/deltas/supplyRequest";
 import {
   OCCUPATIONS,
+  PROFESSION_TASK_ROLL_LIMIT,
   PROFESSION_TASK_SILVER,
   SUPPLY_REQUEST_BUNDLE_SIZE,
   SUPPLY_REQUEST_DAILY_LIMIT,
 } from "@/drizzle/constants";
-import { getProfessionTask, planTaskTurnIn } from "@/libs/professionTask";
+import {
+  getProfessionTask,
+  getProfessionTaskOffer,
+  planTaskTurnIn,
+  taskRollsUsed,
+} from "@/libs/professionTask";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { getExperienceTrackerTasks } from "@/libs/quest/rewards";
 import {
@@ -40,6 +47,28 @@ import { inventoryQuantityChangeSchema } from "@/validators/inventory";
 import { dateInputSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
+const reviewedTask = z.object({
+  taskDay: z.iso.date(),
+  itemId: z.string().min(1).max(191),
+  quantity: z.int().positive(),
+  experience: z.int().positive(),
+  occupation: z.enum(OCCUPATIONS),
+  auctionMaxPrice: z.int().positive(),
+  rolls: z.int().min(0).max(PROFESSION_TASK_ROLL_LIMIT).default(0),
+});
+
+const matchesReviewedTask = (
+  task: NonNullable<ReturnType<typeof getProfessionTask>>,
+  input: z.output<typeof reviewedTask>,
+) =>
+  task.day === input.taskDay &&
+  task.itemId === input.itemId &&
+  task.occupation === input.occupation &&
+  task.quantity === input.quantity &&
+  task.experience === input.experience &&
+  task.auctionMaxPrice === input.auctionMaxPrice &&
+  task.rolls === input.rolls;
+
 /** Profession tasks and supply requests share protected inventory and quest settlement. */
 export const supplyRequestProcedures = {
   getProfessionTask: protectedProcedure
@@ -69,6 +98,7 @@ export const supplyRequestProcedures = {
           if (
             target?.day !== task.day ||
             target.itemId !== task.itemId ||
+            taskRollsUsed(latest.professionTaskTargets, task.day) !== task.rolls ||
             latest.occupation !== task.occupation ||
             supplyRequestBlockMessage(latest, now, true)
           ) {
@@ -90,6 +120,76 @@ export const supplyRequestProcedures = {
             .reduce((total, stack) => total + stack.quantity, 0)
         : 0;
       return { task, owned, blocked, nextResetAt: nextUtcDayAt(now) };
+    }),
+  rollProfessionTask: protectedProcedure
+    .input(
+      reviewedTask.extend({
+        rolls: z.int().nonnegative(),
+        rollCost: z.int().positive(),
+      }),
+    )
+    .output(userDeltaResponseSchema)
+    .mutation(async ({ ctx, input }) => {
+      const [updatedUser, sources] = await Promise.all([
+        fetchUpdatedUser({
+          client: ctx.drizzle,
+          userId: ctx.userId,
+          rejectIsolatedPyramid: true,
+        }),
+        fetchTaskSources(ctx.drizzle, input.occupation, ctx.userId),
+      ]);
+      if (!updatedUser.user) return errorResponse("Character could not be loaded.");
+      const now = new Date();
+      const readiness = prepareActionReadiness(
+        updatedUser.user,
+        updatedUser.settings,
+        now,
+      );
+      if (readiness.error) return errorResponse(readiness.error);
+      const user = readiness.user;
+      const blocked = supplyRequestBlockMessage(user, now, true);
+      if (blocked) return errorResponse(blocked);
+      const saved = user.professionTaskTargets?.[input.occupation];
+      const changed = "Your task changed. Review it before rolling again.";
+      if (
+        user.occupation !== input.occupation ||
+        saved?.day !== input.taskDay ||
+        saved.itemId !== input.itemId
+      )
+        return errorResponse(changed);
+      const offer = getProfessionTaskOffer(user, sources, now);
+      if (!offer || !matchesReviewedTask(offer.task, input))
+        return errorResponse(changed);
+      const { task, replacement } = offer;
+      if (task.rolls >= PROFESSION_TASK_ROLL_LIMIT)
+        return errorResponse("You have used all of today's rolls.");
+      if (!replacement || task.rollCost === null)
+        return errorResponse("No other mission is available at your rank.");
+      if (task.rollCost !== input.rollCost) return errorResponse(changed);
+      if (user.money < task.rollCost)
+        return errorResponse("You do not have enough Ryo to roll another mission.");
+      const updatedAt = getNextUserSnapshotAt(user.updatedAt, now);
+      const write = await rememberTaskTarget(
+        ctx.drizzle,
+        user,
+        { ...replacement, rolls: task.rolls + 1 },
+        { cost: task.rollCost, now, updatedAt, readiness },
+      );
+      if (!write.rowsAffected) return errorResponse(changed);
+      return actionReadinessResponse(
+        {
+          success: true,
+          message: `Rolled a new mission for ${task.rollCost.toLocaleString()} Ryo.`,
+          ...getTaskRollUserUpdate(
+            task.rollCost,
+            updatedAt,
+            updatedUser.requiresUserRefresh,
+            updatedUser.requiresProgressionRefresh,
+          ),
+        },
+        readiness,
+        ctx.drizzle,
+      );
     }),
   getSupplyRequest: protectedProcedure.query(async ({ ctx }) => {
     const [user, stacks] = await Promise.all([
@@ -123,14 +223,7 @@ export const supplyRequestProcedures = {
   submitSupplyRequest: protectedProcedure
     .input(
       z.union([
-        z.object({
-          taskDay: z.iso.date(),
-          itemId: z.string().min(1).max(191),
-          quantity: z.int().positive(),
-          experience: z.int().positive(),
-          occupation: z.enum(OCCUPATIONS),
-          auctionMaxPrice: z.int().positive(),
-        }),
+        reviewedTask,
         z.object({
           userItemId: z.string().min(1).max(191),
           quantity: z.int().positive().multipleOf(SUPPLY_REQUEST_BUNDLE_SIZE),
@@ -177,15 +270,7 @@ export const supplyRequestProcedures = {
       const occupation = user.occupation;
       const task = sources ? getProfessionTask(user, sources, now) : undefined;
       const auctionMaxPrice = input.auctionMaxPrice;
-      if (
-        isTask &&
-        (!task ||
-          task.day !== input.taskDay ||
-          task.itemId !== input.itemId ||
-          task.quantity !== input.quantity ||
-          task.experience !== input.experience ||
-          task.auctionMaxPrice !== auctionMaxPrice)
-      )
+      if (isTask && (!task || !matchesReviewedTask(task, input)))
         return errorResponse("Your task changed. Review today's task and try again.");
       const available = stacks.filter(
         (stack) =>
@@ -261,6 +346,7 @@ export const supplyRequestProcedures = {
                   experience: reward.experience,
                   supplyUsed,
                   taskItemUpdatedAt: task?.updatedAt,
+                  taskTargets: user.professionTaskTargets,
                   auctionMaxPrice,
                   claimedAt: now,
                   updatedAt,

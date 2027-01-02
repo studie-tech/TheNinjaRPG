@@ -2,7 +2,10 @@
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { PROFESSION_TASK_PAYOUT_PERCENT } from "@/drizzle/constants";
+import {
+  PROFESSION_TASK_PAYOUT_PERCENT,
+  PROFESSION_TASK_ROLL_LIMIT,
+} from "@/drizzle/constants";
 import { useProfessionTask } from "@/hooks/useSupplyRequest";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
@@ -14,13 +17,26 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
 
 /** Review the day's profession target and confirm the exact item and reward totals. */
 export const ProfessionTask = ({ navigation }: { navigation: React.ReactNode }) => {
-  const { request, result, isSubmitting, submit } = useProfessionTask();
+  const { request, result, isSubmitting, submit, roll, isRolling, money } =
+    useProfessionTask();
   const { timeDiff } = useRequiredUserInfo();
   const data = request.data;
   const task = data?.task;
   const owned = data?.owned ?? 0;
-  const ready =
-    !!task && owned >= task.quantity && !isSubmitting && !request.isFetching;
+  const busy = isSubmitting || isRolling || request.isFetching || request.isError;
+  const ready = !!task && owned >= task.quantity && !busy;
+  const cost = task?.rollCost;
+  const canRoll = cost != null && money != null && money >= cost && !busy;
+  const terms = task && {
+    taskDay: task.day,
+    itemId: task.itemId,
+    occupation: task.occupation,
+    quantity: task.quantity,
+    auctionMaxPrice: task.auctionMaxPrice,
+    experience: task.experience,
+    rolls: task.rolls,
+  };
+  const offerKey = JSON.stringify(terms);
   return (
     <ContentBox
       title="Tasks"
@@ -95,31 +111,57 @@ export const ProfessionTask = ({ navigation }: { navigation: React.ReactNode }) 
                   auction value.
                 </p>
               </div>
-              <Confirm
-                key={`${task.day}-${task.itemId}-${task.quantity}-${task.experience}-${task.ryo}`}
-                title="Complete daily task?"
-                button={<Button disabled={!ready}>Turn in items</Button>}
-                disabled={!ready}
-                isLoading={isSubmitting}
-                tone="destructive"
-                proceed_label="Turn in items"
-                onAccept={() => {
-                  if (ready)
-                    submit({
-                      taskDay: task.day,
-                      itemId: task.itemId,
-                      occupation: task.occupation,
-                      quantity: task.quantity,
-                      auctionMaxPrice: task.auctionMaxPrice,
-                      experience: task.experience,
-                    });
-                }}
-              >
-                Permanently exchange {task.quantity} × {task.name} for{" "}
-                {task.experience.toLocaleString()} {task.occupation.toLowerCase()} EXP,{" "}
-                {task.ryo.toLocaleString()} Ryo and {task.silver} Seichi Silver? This
-                completes your task for today.
-              </Confirm>
+              <div className="flex flex-wrap gap-2" key={offerKey}>
+                <Confirm
+                  title="Complete daily task?"
+                  button={<Button disabled={!ready}>Turn in items</Button>}
+                  disabled={!ready}
+                  isLoading={isSubmitting}
+                  tone="destructive"
+                  proceed_label="Turn in items"
+                  onAccept={() => {
+                    if (ready && terms) submit(terms);
+                  }}
+                >
+                  Permanently exchange {task.quantity} × {task.name} for{" "}
+                  {task.experience.toLocaleString()} {task.occupation.toLowerCase()}{" "}
+                  EXP, {task.ryo.toLocaleString()} Ryo and {task.silver} Seichi Silver?
+                  This completes your task for today.
+                </Confirm>
+                <Confirm
+                  title="Roll a new mission?"
+                  button={
+                    <Button variant="outline" disabled={!canRoll}>
+                      Roll Mission
+                    </Button>
+                  }
+                  disabled={!canRoll}
+                  isLoading={isRolling}
+                  confirmDisabled={!canRoll}
+                  proceed_label="Roll Mission"
+                  onAccept={() => {
+                    if (canRoll && terms) roll({ ...terms, rollCost: cost });
+                  }}
+                >
+                  Spend {cost?.toLocaleString()} Ryo to replace the mission for{" "}
+                  {task.name}? This uses one of your daily rolls.
+                </Confirm>
+              </div>
+              <p className="text-muted-foreground text-sm">
+                {task.rolls >= PROFESSION_TASK_ROLL_LIMIT ? (
+                  "You have used all of today's rolls."
+                ) : cost == null ? (
+                  "No other mission is available at your rank."
+                ) : (
+                  <>
+                    Next roll costs {cost.toLocaleString()} Ryo.{" "}
+                    {PROFESSION_TASK_ROLL_LIMIT - task.rolls} of{" "}
+                    {PROFESSION_TASK_ROLL_LIMIT} rolls left today across all
+                    professions.
+                    {money != null && money < cost && " You do not have enough Ryo."}
+                  </>
+                )}
+              </p>
             </div>
           ) : (
             <p className="rounded-md border p-3">

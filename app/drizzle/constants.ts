@@ -5579,10 +5579,13 @@ export type AdConversionAction = (typeof AdConversionActions)[number];
 
 /** Profession turn-ins reset at midnight UTC across all occupations. */
 export const PROFESSION_TASK_QUANTITY = {
-  CRAFTING: [10, 30],
+  CRAFTING: [1, 5], // Consumables only. Other crafts require one item.
   GATHERING: [50, 100],
   HUNTER: [50, 100],
 } as const;
+export const PROFESSION_TASK_ROLL_LIMIT = 10;
+export const PROFESSION_TASK_ROLL_BASE_COST = 10_000;
+export const PROFESSION_TASK_ROLL_COST_INCREMENT = 5_000;
 export const PROFESSION_TASK_SILVER = 2;
 export const PROFESSION_TASK_PAYOUT_PERCENT = 60;
 export const SUPPLY_REQUEST_DAILY_LIMIT = 3;

@@ -2,11 +2,18 @@ import { expect, it } from "bun:test";
 import {
   getSupplyRequestInventoryUpdate,
   getSupplyRequestUserUpdate,
+  getTaskRollUserUpdate,
 } from "@/deltas/supplyRequest";
 import {
+  CRAFTING_REQUIRED_EXP,
   DURABILITY_MAX_DEFAULT,
+  type ItemRarity,
+  type ItemType,
+  ItemTypes,
   SUPPLY_REQUEST_DAILY_LIMIT,
 } from "@/drizzle/constants";
+import type { UserData } from "@/drizzle/schema";
+import { getProfessionTaskOffer } from "@/libs/professionTask";
 import {
   getSupplyRequestReward,
   isSupplyStackAvailable,
@@ -14,6 +21,92 @@ import {
   supplyRequestBlockMessage,
 } from "@/libs/supplyRequest";
 
+const today = new Date("2026-12-31T12:00:00Z");
+const craft = (id: string, itemType: ItemType, rarity: ItemRarity = "COMMON") => ({
+  id,
+  itemType,
+  rarity,
+  name: id,
+  image: "",
+  updatedAt: today,
+  auctionMaxPrice: 20,
+  craftingExperience: 100,
+  craftingOutputQuantity: 5,
+});
+const offer = (
+  items: ReturnType<typeof craft>[],
+  patch: Partial<UserData> = {},
+  now = today,
+) =>
+  getProfessionTaskOffer(
+    {
+      userId: "crafter",
+      occupation: "CRAFTING",
+      craftingExperience: 0,
+      ...patch,
+    } as UserData,
+    { items, quests: [], completedQuests: [], habitats: [] },
+    now,
+  );
+it.each(ItemTypes.filter((type) => type !== "MEAL" && type !== "CONSUMABLE"))(
+  "requests exactly one crafted %s",
+  (type) => {
+    expect(offer([craft("first", type)])?.task).toMatchObject({
+      quantity: 1,
+      experience: 12,
+      ryo: 12,
+      rollCost: null,
+    });
+  },
+);
+it("uses a stable inclusive 1–5 consumable quantity and pays for that amount", () => {
+  const quantities = new Set<number>();
+  for (let i = 0; i < 100; i++) {
+    const items = [craft("potion", "CONSUMABLE")];
+    const patch = { userId: String(i) };
+    const task = offer(items, patch)?.task;
+    if (!task) throw new Error("Missing consumable offer");
+    expect(offer(items, patch)?.task).toEqual(task);
+    expect(task.experience).toBe(12 * task.quantity);
+    expect(task.ryo).toBe(12 * task.quantity);
+    quantities.add(task.quantity);
+  }
+  expect([...quantities].sort()).toEqual([1, 2, 3, 4, 5]);
+});
+it("excludes higher ranks from initial and replacement offers while retaining lower ranks", () => {
+  const items = [
+    craft("first", "ARMOR"),
+    craft("second", "WEAPON", "RARE"),
+    craft("third", "CRYSTAL", "EPIC"),
+  ];
+  const saved = { day: "2026-12-31", itemId: "second" };
+  const professionTaskTargets = { CRAFTING: saved };
+  const novice = offer(items, { professionTaskTargets });
+  expect(novice?.task.itemId).toBe("first");
+  expect(novice?.replacement).toBeUndefined();
+  const apprentice = offer(items, {
+    professionTaskTargets,
+    craftingExperience: CRAFTING_REQUIRED_EXP.APPRENTICE,
+  });
+  expect(apprentice?.task.itemId).toBe("second");
+  expect(apprentice?.replacement?.itemId).toBe("first");
+});
+it("shares roll pricing and the ten-roll cap across professions until midnight UTC", () => {
+  const items = [craft("first", "ARMOR"), craft("second", "WEAPON")];
+  for (let rolls = 0; rolls <= 10; rolls++) {
+    const professionTaskTargets = {
+      HUNTER: { day: "2026-12-31", itemId: "hide", rolls },
+      CRAFTING: { day: "2026-12-31", itemId: "first" },
+    };
+    const result = offer(items, { professionTaskTargets });
+    expect(result?.task.rollCost).toBe(rolls === 10 ? null : 10000 + 5000 * rolls);
+    expect(result?.replacement?.itemId).toBe("second");
+    expect(
+      offer(items, { professionTaskTargets }, new Date("2027-01-01T00:00:00Z"))?.task
+        .rollCost,
+    ).toBe(10000);
+  }
+});
 it("matches only the active profession's authored toggle", () => {
   const item = { canBeCrafted: false, canBeGathered: true, canBeHunted: false };
   expect(matchesSupplyProfession(item, "GATHERING")).toBe(true);
@@ -134,6 +227,17 @@ it("withholds inventory projection when queue settlement changed other stacks", 
   ).toEqual([
     { id: "stock", itemId: "herb", beforeQuantity: 250, quantity: 50, updatedAt },
   ]);
+});
+
+it("withholds the task roll debit when user or progression settlement requires a refresh", () => {
+  expect(getTaskRollUserUpdate(10000, today, false, false)).toEqual({
+    userDelta: { money: -10000 },
+    userPatch: { updatedAt: today },
+  });
+  expect(getTaskRollUserUpdate(10000, today, true, false)).toEqual({});
+  expect(getTaskRollUserUpdate(10000, today, false, true)).toEqual({});
+  expect(getTaskRollUserUpdate(10000, today, undefined, false)).toEqual({});
+  expect(getTaskRollUserUpdate(10000, today, false, undefined)).toEqual({});
 });
 
 it("withholds the entire profile projection when progression needs reconciliation", () => {

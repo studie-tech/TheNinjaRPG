@@ -14,6 +14,7 @@ import {
 } from "@/drizzle/schema";
 import { supplyExperienceField } from "@/libs/supplyRequest";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import { matchesTaskTargets } from "@/queries/professionTask";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { hasNoHuntingBattle } from "@/server/utils/concurrency";
@@ -79,6 +80,7 @@ export const submitSupplyRequestAtomically = (
   }[],
   request: {
     taskItemUpdatedAt?: Date;
+    taskTargets?: UserData["professionTaskTargets"];
     supplyUsed: number;
     auctionMaxPrice: number;
     ryo: number;
@@ -102,6 +104,7 @@ export const submitSupplyRequestAtomically = (
   const allowance = task
     ? and(
         or(isNull(userData.professionTaskAt), lt(userData.professionTaskAt, day)),
+        matchesTaskTargets(request.taskTargets ?? null),
         eq(item.updatedAt, task),
         eq(item.hidden, false),
         lte(userData.seichiSilver, 2147483647 - PROFESSION_TASK_SILVER),

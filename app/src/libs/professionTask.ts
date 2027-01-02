@@ -2,6 +2,9 @@ import {
   GATHERING_ITEM_DROP_CHANCES,
   PROFESSION_TASK_PAYOUT_PERCENT,
   PROFESSION_TASK_QUANTITY,
+  PROFESSION_TASK_ROLL_BASE_COST,
+  PROFESSION_TASK_ROLL_COST_INCREMENT,
+  PROFESSION_TASK_ROLL_LIMIT,
   PROFESSION_TASK_SILVER,
 } from "@/drizzle/constants";
 import type { UserData, UserItem } from "@/drizzle/schema";
@@ -17,8 +20,23 @@ import { aleaUint32 } from "@/utils/math";
 import { getUtcDayKey } from "@/utils/time";
 import { rewardPayloads } from "@/validators/rewardPackages";
 
+/** Each saved offer records the shared daily count at the time it was written.
+ * Offers created before the first paid roll have no count. */
+export const taskRollsUsed = (
+  targets: UserData["professionTaskTargets"],
+  day: string,
+) =>
+  Object.values(targets ?? {}).reduce(
+    (used, target) => (target.day === day ? Math.max(used, target.rolls ?? 0) : used),
+    0,
+  );
+
 /** Stable daily roll over the active job's attainable items, independent of inventory. */
-export const getProfessionTask = (user: UserData, sources: TaskSources, now: Date) => {
+export const getProfessionTaskOffer = (
+  user: UserData,
+  sources: TaskSources,
+  now: Date,
+) => {
   const occupation = user.occupation;
   if (!occupation) return;
   const rank =
@@ -30,12 +48,15 @@ export const getProfessionTask = (user: UserData, sources: TaskSources, now: Dat
   const day = getUtcDayKey(now);
   const seed = [user.userId, day, occupation];
   const [min, max] = PROFESSION_TASK_QUANTITY[occupation];
-  const quantity = min + (aleaUint32(...seed, "quantity") % (max - min + 1));
+  const rolls = taskRollsUsed(user.professionTaskTargets, day);
+  const dailyQuantity = min + (aleaUint32(...seed, "quantity") % (max - min + 1));
   const fraction = PROFESSION_TASK_PAYOUT_PERCENT / 100;
   const yields = getTaskYields(user, sources);
   const candidates = sources.items.flatMap((item) => {
     const source = yields.get(item.id);
     if (!source || !item.auctionMaxPrice) return [];
+    const quantity =
+      occupation === "CRAFTING" && item.itemType !== "CONSUMABLE" ? 1 : dailyQuantity;
     const experience = Math.round(source.xpPerItem * quantity * fraction);
     if (!Number.isSafeInteger(experience) || experience < 1 || experience > 2147483647)
       return [];
@@ -59,11 +80,27 @@ export const getProfessionTask = (user: UserData, sources: TaskSources, now: Dat
   });
   if (!candidates.length) return;
   const saved = user.professionTaskTargets?.[occupation];
-  if (saved?.day === day) {
-    const previous = candidates.find((entry) => entry.itemId === saved.itemId);
-    if (previous) return previous;
-  }
-  return candidates[aleaUint32(...seed, "item") % candidates.length];
+  const previous =
+    saved?.day === day
+      ? candidates.find((entry) => entry.itemId === saved.itemId)
+      : undefined;
+  const current =
+    previous ?? candidates[aleaUint32(...seed, "item") % candidates.length];
+  if (!current) return;
+  const alternatives = candidates.filter((entry) => entry.itemId !== current.itemId);
+  const replacement = alternatives.length
+    ? alternatives[aleaUint32(...seed, "roll", String(rolls)) % alternatives.length]
+    : undefined;
+  const rollCost =
+    rolls < PROFESSION_TASK_ROLL_LIMIT && replacement
+      ? PROFESSION_TASK_ROLL_BASE_COST + PROFESSION_TASK_ROLL_COST_INCREMENT * rolls
+      : null;
+  return { task: { ...current, rolls, rollCost }, replacement };
+};
+
+/** Return only the public offer. The next target stays on the server. */
+export const getProfessionTask = (user: UserData, sources: TaskSources, now: Date) => {
+  return getProfessionTaskOffer(user, sources, now)?.task;
 };
 
 /** Use base XP per unit of expected output, taking the lowest cost when sources overlap. */

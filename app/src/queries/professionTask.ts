@@ -1,9 +1,12 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, gte, isNull, lt, or, sql } from "drizzle-orm";
 import type { OccupationType } from "@/drizzle/constants";
 import { item, quest, questHistory, type UserData, userData } from "@/drizzle/schema";
 import { listHuntingHabitats } from "@/queries/hunting";
 import { availableRecipeFilter } from "@/queries/occupation";
 import type { DrizzleClient } from "@/server/db";
+import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
+import { hasNoHuntingBattle } from "@/server/utils/concurrency";
+import { periodStart } from "@/utils/time";
 
 /** Load only published, priced targets and the active profession's acquisition rules. */
 export const fetchTaskSources = async (
@@ -56,18 +59,38 @@ export const fetchTaskSources = async (
   return { items, habitats, quests, completedQuests };
 };
 
+/** Compare the full JSON snapshot so switching occupations cannot reset the shared limit. */
+export const matchesTaskTargets = (targets: UserData["professionTaskTargets"]) =>
+  targets
+    ? sql`${userData.professionTaskTargets} = CAST(${JSON.stringify(targets)} AS JSON)`
+    : isNull(userData.professionTaskTargets);
+
 /** Record a daily offer only while its character, profession and previous offers still match. */
 export const rememberTaskTarget = (
   client: DrizzleClient,
   user: Pick<UserData, "userId" | "updatedAt" | "professionTaskTargets">,
-  task: { day: string; occupation: OccupationType; itemId: string },
-) =>
-  client
+  task: { day: string; occupation: OccupationType; itemId: string; rolls: number },
+  payment?: {
+    cost: number;
+    now: Date;
+    updatedAt: Date;
+    readiness: ActionReadinessWrite;
+  },
+) => {
+  const target = { day: task.day, itemId: task.itemId, rolls: task.rolls };
+  return client
     .update(userData)
     .set({
+      ...payment?.readiness.set,
+      ...(payment
+        ? {
+            money: sql`${userData.money} - ${payment.cost}`,
+            updatedAt: payment.updatedAt,
+          }
+        : {}),
       professionTaskTargets: {
         ...user.professionTaskTargets,
-        [task.occupation]: { day: task.day, itemId: task.itemId },
+        [task.occupation]: target,
       },
     })
     .where(
@@ -75,8 +98,19 @@ export const rememberTaskTarget = (
         eq(userData.userId, user.userId),
         eq(userData.occupation, task.occupation),
         eq(userData.updatedAt, user.updatedAt),
-        user.professionTaskTargets
-          ? sql`${userData.professionTaskTargets} = CAST(${JSON.stringify(user.professionTaskTargets)} AS JSON)`
-          : isNull(userData.professionTaskTargets),
+        matchesTaskTargets(user.professionTaskTargets),
+        payment
+          ? and(
+              payment.readiness.where,
+              eq(userData.isBanned, false),
+              gte(userData.money, payment.cost),
+              or(
+                isNull(userData.professionTaskAt),
+                lt(userData.professionTaskAt, periodStart("daily", payment.now)),
+              ),
+              hasNoHuntingBattle(user.userId),
+            )
+          : undefined,
       ),
     );
+};
