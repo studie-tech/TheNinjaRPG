@@ -1,4 +1,4 @@
-import { atom, type ExtractAtomValue } from "jotai";
+import { atom, type ExtractAtomValue, type SetStateAction } from "jotai";
 import { VILLAGE_ENCOUNTER_QUEST_TYPES } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { getVillageEncounter } from "@/libs/quest/encounter";
@@ -21,8 +21,6 @@ export type ResidentVisit = {
   /** A requested walk to a resident keeps map controls open until arrival. */
   walking?: true;
   selection?: { questId: string; attempt: string; letter?: boolean };
-  /** A temporary map owns its visit across topic changes, even at a shared post. */
-  panel?: symbol;
   /** A temporary map closes onto the quest card that already shows the next route. */
   returnToCard?: true;
   /** History already loaded the quest. Only its owner can reopen this ending. */
@@ -31,7 +29,7 @@ export type ResidentVisit = {
 };
 
 /** Only presentation is transient. Actual progress belongs to the active quest tracker. */
-export const missionEncounterAtom = atom<
+const stageAtom = atom<
   | "offer"
   | "briefing"
   | "resume"
@@ -43,12 +41,20 @@ export const missionEncounterAtom = atom<
   | null
 >(null);
 
-/** A temporary map owns a whole assignment, including the walk between conversations. */
-const assignmentPanelAtom = atom<symbol | undefined>(undefined);
-export const missionPanelAtom = atom((get) => {
-  const stage = get(missionEncounterAtom);
-  return typeof stage === "string" ? get(assignmentPanelAtom) : stage?.panel;
-});
+/** A temporary map owns all its conversations and walks until it closes or another map takes over. */
+export const missionPanelAtom = atom<symbol | null>(null);
+export const missionEncounterAtom = atom(
+  (get) => get(stageAtom),
+  (
+    get,
+    set,
+    update: SetStateAction<ExtractAtomValue<typeof stageAtom>>,
+    panel: symbol | null = get(missionPanelAtom),
+  ) => {
+    set(stageAtom, update);
+    set(missionPanelAtom, get(stageAtom) ? panel : null);
+  },
+);
 
 export const isMissionDialogue = (
   stage: ExtractAtomValue<typeof missionEncounterAtom>,
@@ -72,19 +78,21 @@ export const mapDialogueActiveAtom = atom(
 export const selectMissionAtom = atom(
   null,
   (
-    get,
+    _get,
     set,
     questId: string | undefined,
     stage: "offer" | "briefing" | "resume" | "walking" | null = null,
     objectiveId?: string,
-    panel?: symbol,
+    panel: symbol | null = null,
   ) => {
-    const continuesWalk =
-      stage === "walking" &&
-      typeof get(missionEncounterAtom) === "string" &&
-      get(missionFocusAtom)?.questId === questId;
-    set(assignmentPanelAtom, continuesWalk ? get(assignmentPanelAtom) : panel);
     set(missionFocusAtom, questId ? { questId, objectiveId } : undefined);
-    set(missionEncounterAtom, stage);
+    set(missionEncounterAtom, stage, panel);
   },
+);
+
+/** Tapping a post can switch assignments without leaving the map that received the tap. */
+export const selectMapMissionAtom = atom(
+  null,
+  (get, set, questId: string | undefined, stage?: "briefing" | "resume" | "walking") =>
+    set(selectMissionAtom, questId, stage, undefined, get(missionPanelAtom)),
 );

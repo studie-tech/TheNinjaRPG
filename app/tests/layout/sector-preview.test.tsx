@@ -851,6 +851,10 @@ it("preserves the examiner when editing a home greeting and can retarget, edit a
         objectiveId: "open",
         greetings: [{ villageId: "v", anchor: "hall", line: "Take this." }],
       },
+      {
+        objectiveId: "note",
+        greetings: [{ villageId: "v", anchor: "hall", line: "Come back." }],
+      },
     ],
   };
   let last: PostDialogue | undefined;
@@ -901,10 +905,16 @@ it("preserves the examiner when editing a home greeting and can retarget, edit a
   const view = render(<Editor />);
   const input = (name: RegExp, value: string) =>
     fireEvent.change(view.getByLabelText(name), { target: { value } });
+  input(/Greeting in Shirohana/, "Read");
+  expect(view.getByDisplayValue("Read")).toBeTruthy();
   input(/Greeting in Shirohana/, "Read this.");
   expect(last?.field).toEqual(initial.field);
   const saved = last?.topics;
-  expect(saved?.[0]).toMatchObject({ greetings: [{ line: "Read this." }] });
+  expect(saved?.[0]).toMatchObject({
+    objectiveId: "open",
+    greetings: [{ line: "Read this." }],
+  });
+  expect(saved?.[1]).toEqual(initial.topics[1]);
   input(/Field reader after arrival/, "home");
   input(/Reader name/, "Captain");
   input(/Reader role/, "Proctor");

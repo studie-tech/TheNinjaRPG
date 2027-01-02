@@ -18,6 +18,7 @@ import { fieldRoute } from "@/libs/quest/fieldJourney";
 import {
   missionEncounterAtom,
   missionFocusAtom,
+  missionPanelAtom,
   selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import {
@@ -1760,6 +1761,8 @@ describe("quest update travel", () => {
     fireEvent.click(screen.getByText("Read the letter"));
     expect(screen.getByText("Village map")).toBeTruthy();
     const visit = store.get(missionEncounterAtom);
+    const owner = store.get(missionPanelAtom);
+    expect(owner).not.toBeNull();
     expect(visit).toMatchObject({ selection: { letter: true }, returnToCard: true });
     first.unmount();
     expect(store.get(missionEncounterAtom)).toBeNull();
@@ -1768,7 +1771,7 @@ describe("quest update travel", () => {
     fireEvent.click(screen.getByText("Read the letter"));
     expect(screen.getByText("Village map")).toBeTruthy();
     // Another panel can take over even at the same post on the same quest attempt.
-    act(() => store.set(missionEncounterAtom, visit));
+    act(() => store.set(missionEncounterAtom, visit, owner));
     expect(screen.queryByText("Village map")).toBeNull();
     next.unmount();
     expect(store.get(missionEncounterAtom)).toBe(visit);

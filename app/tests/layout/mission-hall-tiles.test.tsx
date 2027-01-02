@@ -16,6 +16,7 @@ import {
   mapDialogueActiveAtom,
   missionEncounterAtom,
   missionFocusAtom,
+  selectMapMissionAtom,
   selectMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import { LayoutContextProvider } from "@/utils/LayoutContext";
@@ -281,10 +282,20 @@ describe("Mission Hall tiles", () => {
     const next = open();
     act(() => store.set(missionFocusAtom, { questId: "delivery" }));
     act(() => store.set(missionEncounterAtom, "briefing"));
-    act(() => store.set(selectMissionAtom, "delivery", "walking"));
+    act(() => store.set(selectMapMissionAtom, "delivery", "walking"));
     act(() => store.set(missionEncounterAtom, "interact"));
     expect(next.getByText("Village map")).toBeTruthy();
     next.unmount();
+    expect(store.get(missionEncounterAtom)).toBeNull();
+
+    const detour = open();
+    act(() => store.set(missionEncounterAtom, "walking"));
+    act(() => store.set(missionEncounterAtom, { post: "gate" }));
+    expect(detour.getByText("Village map")).toBeTruthy();
+    act(() => store.set(selectMapMissionAtom, "other", "resume"));
+    expect(detour.getByText("Village map")).toBeTruthy();
+    expect(store.get(missionFocusAtom)?.questId).toBe("other");
+    detour.unmount();
     expect(store.get(missionEncounterAtom)).toBeNull();
 
     const last = open();

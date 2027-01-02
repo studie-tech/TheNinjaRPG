@@ -48,7 +48,7 @@ import {
   missionFocusAtom,
   openPlacedConversationsAtom,
   type ResidentVisit,
-  selectMissionAtom,
+  selectMapMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import { residentGreeting } from "@/libs/quest/residentStory";
 import {
@@ -560,7 +560,7 @@ function ResidentTopics({
       }))
     : stories.map((s) => ({
         label: sharedLetters && s.letter ? `${s.label} · ${s.name}` : s.label,
-        next: { post: visit.post, panel: visit.panel, selection: s.selection },
+        next: { post: visit.post, selection: s.selection },
       }));
   return (
     <>
@@ -585,7 +585,6 @@ function ResidentTopics({
           onClick={() =>
             setStage({
               post: visit.post,
-              panel: visit.panel,
               selection: topic ? visit.selection : undefined,
             })
           }
@@ -624,7 +623,7 @@ function MissionDialogue({
 }) {
   const [stage, setStage] = useAtom(missionEncounterAtom);
   const focus = useSetAtom(missionFocusAtom);
-  const selectMission = useSetAtom(selectMissionAtom);
+  const selectMission = useSetAtom(selectMapMissionAtom);
   const store = useStore();
   const world = useActiveLayout() === "sector";
   const router = useNavigationRouter();

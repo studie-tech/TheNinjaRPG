@@ -1302,9 +1302,11 @@ export function PostDialogueEditor({
     if (!village || !topic) return;
     const rows = greetings.filter((g) => g !== greeting);
     if (key) rows.push({ villageId: village.id, anchor: key, line });
-    const rest = scene.topics.filter((t) => t !== current);
-    if (rows.length) rest.push({ objectiveId: topic.objectiveId, greetings: rows });
-    change({ ...scene, topics: rest });
+    const next = [...scene.topics];
+    const index = current ? next.indexOf(current) : next.length;
+    if (rows.length) next[index] = { objectiveId: topic.objectiveId, greetings: rows };
+    else next.splice(index, 1);
+    change({ ...scene, topics: next });
   };
   const update = (patch: Partial<NonNullable<PostDialogue["ending"]>>) => {
     const hasText = (t: NonNullable<PostDialogue["ending"]>) =>

@@ -34,7 +34,7 @@ export function useVillageMeeting(title: string) {
   const focus = useSetAtom(selectMissionAtom);
   const store = useStore();
   const currentPanel = useAtomValue(missionPanelAtom);
-  const [panel, setPanel] = useState<symbol>();
+  const [panel, setPanel] = useState<symbol | null>(null);
   const world = useActiveLayout() === "sector";
   const onTravel = usePublicPathname() === "/travel";
   const router = useNavigationRouter();
@@ -46,30 +46,27 @@ export function useVillageMeeting(title: string) {
       if (store.get(missionPanelAtom) === panel) setStage(null);
     };
   }, [panel, store, setStage]);
-  if (panel && currentPanel !== panel) setPanel(undefined);
+  if (panel && currentPanel !== panel) setPanel(null);
   const temporary = !world && !onTravel;
-  const showMap = (owner?: symbol) => {
+  const showMap = (owner: symbol | null) => {
     if (onTravel) return;
     if (world) void router.push("/travel");
     else setPanel(owner);
   };
   const openVisit = (visit: ResidentVisit, closeUpdate?: () => void) => {
-    const next: ResidentVisit = temporary
-      ? {
-          ...visit,
-          panel: Symbol(),
-          returnToCard: visit.selection?.letter ? true : undefined,
-        }
-      : visit;
-    setStage(next);
+    const owner = temporary ? Symbol() : null;
+    setStage(
+      temporary && visit.selection?.letter ? { ...visit, returnToCard: true } : visit,
+      owner,
+    );
     if (onTravel) closeUpdate?.();
-    showMap(next.panel);
+    showMap(owner);
   };
   const openMeeting = (
     questId: string | undefined,
     next: "offer" | "briefing" | "resume",
   ) => {
-    const owner = temporary ? Symbol() : undefined;
+    const owner = temporary ? Symbol() : null;
     focus(questId, next, undefined, owner);
     showMap(owner);
   };

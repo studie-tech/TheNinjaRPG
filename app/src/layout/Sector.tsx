@@ -163,7 +163,7 @@ import {
   mapDialogueActiveAtom,
   missionEncounterAtom,
   missionFocusAtom,
-  selectMissionAtom,
+  selectMapMissionAtom,
 } from "@/libs/quest/missionEncounter";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
@@ -301,7 +301,7 @@ const Sector = (props: SectorProps) => {
   const encounter = useAtomValue(missionEncounterAtom);
   const dialogueActive = useAtomValue(mapDialogueActiveAtom);
   const openVisit = useSetAtom(missionEncounterAtom);
-  const selectMission = useSetAtom(selectMissionAtom);
+  const selectMission = useSetAtom(selectMapMissionAtom);
   const focus = useAtomValue(missionFocusAtom);
   const focusId = focus?.questId;
   const missionFrame = useRef<MissionFrame>({});
