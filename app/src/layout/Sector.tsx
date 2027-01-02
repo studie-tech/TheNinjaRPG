@@ -755,10 +755,12 @@ const Sector = (props: SectorProps) => {
       if (refresh.dungeons) contentHandlers.current.refreshDungeonEntrances();
       if (refresh.profile) void utils.profile.getUser.invalidate();
     };
-    /** Recover current public scenery and dungeon availability after subscription reconnects. */
+    let initialSubscriptionAt: number | undefined = Date.now();
     const recover = () => {
       contentHandlers.current.recoverPublicLocations();
       contentHandlers.current.recoverDungeonEntrances();
+      void resetFieldSites(utils, initialSubscriptionAt);
+      initialSubscriptionAt = undefined;
     };
     channel.bind("updated", update);
     channel.bind("pusher:subscription_succeeded", recover);

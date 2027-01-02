@@ -55,7 +55,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("discovers deposits published on an empty map and defers hidden reads until return", async () => {
+const observeFieldMap = async () => {
   Object.assign(vi.spyOn(appClient, "api" as never), {
     gathering: testApi.gathering,
     useUtils: testApi.useUtils,
@@ -63,7 +63,7 @@ it("discovers deposits published on an empty map and defers hidden reads until r
   cache = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  cache.setQueryData(sitesKey(302), [site]);
+  cache.setQueryData(sitesKey(302), [site], { updatedAt: 1 });
   const read = vi.fn(() => [] as FieldSite[]);
   const client = fakeTrpcClient(read);
   const field = renderHook(
@@ -80,7 +80,6 @@ it("discovers deposits published on an empty map and defers hidden reads until r
       ),
     },
   );
-  await waitFor(() => expect(field.result.current.fieldSites).toEqual([]));
   // Exercise the map's event handler without mounting the WebGL scene.
   const bind = vi.fn();
   runInScope(
@@ -93,12 +92,46 @@ it("discovers deposits published on an empty map and defers hidden reads until r
       pusher: { subscribe: () => ({ bind }) },
       userRef: { current: { userQuests: [] } },
       utils: field.result.current.utils,
-      contentHandlers: { current: { updatePublicLocations: vi.fn() } },
+      contentHandlers: {
+        current: {
+          updatePublicLocations: vi.fn(),
+          recoverPublicLocations: vi.fn(),
+          recoverDungeonEntrances: vi.fn(),
+        },
+      },
       getMapContentRefresh,
       resetFieldSites,
     },
   );
   const update = bind.mock.calls.find(([name]) => name === "updated")![1];
+  const subscribed = bind.mock.calls.find(
+    ([name]) => name === "pusher:subscription_succeeded",
+  )![1];
+  await waitFor(() => expect(field.result.current.fieldSites).toEqual([]));
+  act(() => subscribed());
+  expect(read).toHaveBeenCalledTimes(1);
+  return { field, read, update, subscribed };
+};
+
+it("recovers missed deposits even after a recent read and defers inactive sectors", async () => {
+  const { field, read, subscribed } = await observeFieldMap();
+  expect(cache.getQueryState(sitesKey(302))?.isInvalidated).toBe(true);
+  read.mockReturnValue([site]);
+  act(() => subscribed());
+  await waitFor(() => expect(field.result.current.fieldSites).toEqual([site]));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(cache.getQueryData(sitesKey(302))).toBeUndefined();
+  field.rerender(false);
+  read.mockReturnValue([]);
+  act(() => subscribed());
+  expect(read).toHaveBeenCalledTimes(2);
+  field.rerender(true);
+  await waitFor(() => expect(field.result.current.fieldSites).toEqual([]));
+  expect(read).toHaveBeenCalledTimes(3);
+});
+
+it("discovers deposits published on an empty map and defers hidden reads until return", async () => {
+  const { field, read, update } = await observeFieldMap();
   const edit = { kind: "quest", questId: site.questId, revision: Date.now() };
   read.mockReturnValue([site]);
   act(() => update({ ...edit, affectsGathering: false }));

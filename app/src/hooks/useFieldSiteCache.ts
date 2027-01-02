@@ -102,7 +102,15 @@ const prerequisitesChanged = (before: History, after: History) => {
 
 /**
  * Contracts and harvests can remove deposits or open previously empty sectors.
- * Discard unfinished reads too. Only an observed map will fetch immediately.
+ * The first subscription can share the map's opening read. Reconnects must discard
+ * even recent or unfinished reads since field sites have no fallback poll.
  */
-export const resetFieldSites = (utils: ReturnType<typeof api.useUtils>) =>
-  utils.gathering.sources.reset();
+export const resetFieldSites = (
+  utils: ReturnType<typeof api.useUtils>,
+  initialSubscriptionAt?: number,
+) =>
+  initialSubscriptionAt === undefined
+    ? utils.gathering.sources.reset()
+    : utils.gathering.sources.invalidate(undefined, {
+        predicate: ({ state }) => state.dataUpdatedAt < initialSubscriptionAt,
+      });
