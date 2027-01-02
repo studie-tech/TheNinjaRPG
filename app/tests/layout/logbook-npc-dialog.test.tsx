@@ -829,6 +829,7 @@ const renderLongConversation = (
   description = "",
   reader: boolean | "medical" | "giver" = false,
   localStatus?: "AWAKE" | "ASLEEP" | "HOSPITALIZED",
+  fieldTravel?: "available" | "blocked",
 ) => {
   vi.spyOn(navigation, "useNavigationRouter").mockReturnValue(
     testRouter("notes") as never,
@@ -838,7 +839,18 @@ const renderLongConversation = (
       userId: "viewer",
       role: "USER",
       status: localStatus ?? "AWAKE",
-      sector: localStatus ? 42 : undefined,
+      sector: localStatus ? 42 : 1,
+      // Outlaws can reopen the Crimes Board after leaving a field reader behind.
+      isOutlaw: !!fieldTravel,
+      questData:
+        fieldTravel === "blocked"
+          ? [
+              {
+                id: "pickup",
+                goals: [{ id: "wait", timestamp: new Date().toISOString() }],
+              },
+            ]
+          : [],
       tutorialOn: false,
       autoWakeUp: true,
       dailyMissions: 0,
@@ -870,7 +882,7 @@ const renderLongConversation = (
                   greetings: [{ villageId: "town", anchor: "hall", line: "A letter." }],
                 },
               ],
-              field: { after: ["second", "third"], resident: {} },
+              field: { after: ["second", "third"], resident: { name: "Scout" } },
             }
           : reader
             ? {
@@ -903,6 +915,7 @@ const renderLongConversation = (
     id,
     done: true,
     selectedNextObjectiveId: steps[i + 1],
+    ...(fieldTravel && id === "third" && { sector: 42, longitude: 5, latitude: 2 }),
   }));
   return render(
     <logbook.LogbookEntry
@@ -979,6 +992,32 @@ describe("logbook earlier dialogue", () => {
     ).toBeTruthy();
     expect(screen.getByText("After fourth")).toBeTruthy();
   });
+
+  it.each(["available", "blocked"] as const)(
+    "keeps distant medical notes answerable with travel %s",
+    (travel) => {
+      const checkRewards = vi.fn();
+      vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+        checkRewards,
+        isCheckingRewards: false,
+      } as never);
+      renderLongConversation(false, "Terms", "medical", undefined, travel);
+      const link = screen.queryByRole("link", { name: "Talk to Scout · Sector 42" });
+      if (travel === "blocked") expect(link).toBeNull();
+      else
+        expect(link?.getAttribute("href")).toBe(
+          "/travel?sector=42&longitude=5&latitude=2&reader=saga",
+        );
+      expect(
+        screen.getByText("fourth words").closest("[data-reading-text]"),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "After fourth" }));
+      expect(checkRewards).toHaveBeenCalledWith({
+        questId: "saga",
+        nextObjectiveId: "end",
+      });
+    },
+  );
 
   it("keeps earlier dialogue folded behind a link until the player opens it", () => {
     renderLongConversation();

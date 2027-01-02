@@ -553,8 +553,7 @@ function ResidentVisitButton({
     besideAbandon ? "mr-12" : "w-full",
   );
   if (user.sector !== destination.sector) {
-    if (user.hasPendingTimer) return null;
-    return (
+    const travel = !user.hasPendingTimer && (
       <Button asChild variant="outline" className={style}>
         <Link
           href={getTravelHref(
@@ -569,6 +568,12 @@ function ResidentVisitButton({
             : `Return to ${user.home?.name} · ${story.label}`}
         </Link>
       </Button>
+    );
+    return (
+      <>
+        {travel}
+        {alternative}
+      </>
     );
   }
   return (

@@ -396,15 +396,21 @@ describeWithDatabase("village battle admission", () => {
           money: 99999,
         })
         .where(eq(userData.userId, userId));
-      expect(await caller.interactAtPost(challenge)).toEqual({
+      // Hydration records the quest location before checking battle readiness.
+      const rejection = {
         success: false,
         message: actionStatusMessage(status),
-      });
+        requiresUserRefresh: true,
+      } as const;
+      expect(await caller.interactAtPost(challenge)).toEqual(rejection);
       expect(await storedBattle(db)).toBeUndefined();
       const actor = await db.query.userData.findFirst({
         where: eq(userData.userId, userId),
       });
       expect(actor).toMatchObject({ status, battleId: null, money: 99999 });
+      expect(
+        actor?.questData?.find((tracker) => tracker.id === source.questId)?.goals[0],
+      ).toMatchObject({ id: source.objectiveId, locationChecked: true, done: false });
     },
   );
 
