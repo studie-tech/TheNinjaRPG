@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
 import { QueryBuilder } from "drizzle-orm/mysql-core";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import { userData } from "@/drizzle/schema";
@@ -6,6 +7,7 @@ import { getActiveObjective, getSeenQuestDialogue } from "@/libs/objectives";
 import { getNewTrackers } from "@/libs/quest";
 import { getReward } from "@/libs/quest/rewards";
 import { questsRouter } from "@/server/api/routers/quests";
+import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { coldTrailUser } from "../../../../setup/quest";
 import { resetServerModuleStubs, stubProfile } from "../../../../setup/serverModules";
 import { callerForDatabase } from "../../../../setup/testDatabase";
@@ -13,11 +15,18 @@ import { callerForDatabase } from "../../../../setup/testDatabase";
 const questId = BLACKSTEEL_CHAPTERS.find((chapter) => chapter.chapter === 12)!.questId;
 afterEach(resetServerModuleStubs);
 
-const setup = (id: string = questId, rowsAffected = 1) => {
+const setup = (
+  id: string = questId,
+  rowsAffected = 1,
+  craftingItemsChanged = false,
+) => {
   const user = coldTrailUser(id);
   stubProfile("fetchUpdatedUser", async () => ({
     user,
     settings: [],
+    requiresProgressionRefresh: false,
+    requiresUserRefresh: craftingItemsChanged,
+    craftingItemsChanged,
     progressionQuestCandidates: [],
     publishedAchievementIds: [],
     toastMessages: [],
@@ -57,6 +66,32 @@ it("switches the saved reply without crediting a request or claiming the ending"
     rewards: { reward_exp: 3750 },
   });
 });
+
+it.each([false, true])(
+  "projects the changed route only with a complete snapshot (crafting settled=%s)",
+  async (crafting) => {
+    const { api, user } = setup(questId, 1, crafting);
+    const client = new QueryClient();
+    const key = ["profile"];
+    client.setQueryData(key, { userData: structuredClone(user) });
+    const revision = prepareUserUpdate(client, key);
+    const result = await api.checkRewards({ questId, changeRoute: true });
+    expect(result.success).toBe(true);
+    const applied = await updateUserCache(client, key, result, {
+      revision,
+      delta: result.userDelta,
+    });
+    expect(applied).toBe(!crafting);
+    expect(client.getQueryState(key)?.isInvalidated).toBe(crafting);
+    if (!crafting) {
+      expect(result.questCacheUpdate?.discoveryUnchanged).toBe(true);
+      expect(client.getQueryData(key)).toMatchObject({
+        userData: { questData: user.questData },
+      });
+    }
+    client.clear();
+  },
+);
 
 it("stops a lost snapshot claim", async () => {
   const { api } = setup(questId, 0);

@@ -9,6 +9,7 @@ import {
   getPostUserUpdate,
   getQuestRewardCacheUpdate,
   getQuestRewardProjectionUpdate,
+  getQuestRouteChangeUserUpdate,
   getQuestSettlementChanges,
   getQuestStartUserUpdate,
   getRetryBattleUserUpdate,
@@ -1716,18 +1717,7 @@ export const questsRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       // Reward payout follows the history/account claim; isolated runs publish both together.
-      const [
-        {
-          user: initialUser,
-          toastMessages,
-          settings,
-          requiresProgressionRefresh,
-          requiresUserRefresh,
-          publishedAchievementIds,
-          progressionQuestCandidates,
-        },
-        questHistoryPrefetch,
-      ] = await Promise.all([
+      const [snapshot, questHistoryPrefetch] = await Promise.all([
         fetchUpdatedUser({
           client: ctx.drizzle,
           userId: ctx.userId,
@@ -1735,6 +1725,15 @@ export const questsRouter = createTRPCRouter({
         findQuestHistoryForCheckRewards(ctx.drizzle, input, ctx),
       ]);
 
+      const {
+        user: initialUser,
+        toastMessages,
+        settings,
+        requiresProgressionRefresh,
+        requiresUserRefresh,
+        publishedAchievementIds,
+        progressionQuestCandidates,
+      } = snapshot;
       // Guards
       if (!initialUser) {
         return errorResponse("User does not exist");
@@ -1870,9 +1869,7 @@ export const questsRouter = createTRPCRouter({
               rewards,
               requiresUserRefresh,
             ),
-            ...(!requiresProgressionRefresh
-              ? getUserProgressionUpdate(user, publishedAchievementIds)
-              : {}),
+            ...getQuestRouteChangeUserUpdate(snapshot, user),
           },
           readiness,
           ctx.drizzle,

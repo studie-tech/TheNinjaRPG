@@ -57,6 +57,18 @@ export const canProjectQuestProgression = (
   !snapshot.craftingItemsChanged &&
   !snapshot.failRewardItemsGranted;
 
+/** Route changes pay nothing. Confirm an empty delta only when the full progression patch is safe. */
+export const getQuestRouteChangeUserUpdate = (
+  snapshot: QuestSettlement,
+  user: Parameters<typeof getUserProgressionUpdate>[0],
+) =>
+  canProjectQuestProgression(snapshot, user)
+    ? {
+        ...getUserProgressionUpdate(user, snapshot.publishedAchievementIds),
+        userDelta: {},
+      }
+    : {};
+
 /** Keep ordinary post updates small and include settled training only for a complete progression snapshot. */
 export const getPostUserUpdate = (
   snapshot: QuestSettlement,

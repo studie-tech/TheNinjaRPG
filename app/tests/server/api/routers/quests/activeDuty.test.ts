@@ -19,6 +19,7 @@ const setup = (rowsAffected = 1) => {
   stubProfile("fetchUpdatedUser", async () => ({
     user,
     settings: [],
+    requiresProgressionRefresh: false,
     progressionQuestCandidates: [],
     publishedAchievementIds: [],
     toastMessages: [],
