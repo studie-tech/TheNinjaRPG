@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { questHistory, type UserData, userData } from "@/drizzle/schema";
 import { findFootingOwner, updateUserDataForMoveInSector } from "@/queries/travel";
 import { prepareActionReadiness } from "@/server/utils/actionReadiness";
+import { QuestTracker } from "@/validators/objectives";
 import { insertQuestHistory, insertUsers } from "../../../../setup/factories";
 import {
   describeWithDatabase,
@@ -91,6 +92,35 @@ describeWithDatabase("sector movement claims", () => {
     const stale = await findFootingOwner(db, USER, { ...cell, col: 4 });
     expect(Number(stale?.ownsCell)).toBe(0);
     expect(Number(stale?.hasIsolatedPyramid)).toBe(1);
+  });
+
+  it("claims the exact field timer and profile revision before walking", async () => {
+    const db = await getTestDatabase();
+    const field = (id: string) =>
+      QuestTracker.parse({
+        id: "copper",
+        fieldWork: {
+          historyId: "attempt",
+          startedAt: 1,
+          mapId: "mine",
+          revision: 1,
+          timer: { id, start: 1, deadline: 12001, bonus: 0 },
+        },
+      });
+    const timer = field("work_1");
+    const replacement = field("workX1");
+    await db.update(userData).set({ occupation: "GATHERING", questData: [timer] });
+    const user = await snapshot();
+    await db
+      .update(userData)
+      .set({ questData: [replacement], updatedAt: user.updatedAt });
+    expect((await move(user)).rowsAffected).toBe(0);
+    expect((await snapshot()).questData).toEqual([replacement]);
+    await db.update(userData).set({ questData: [timer], updatedAt: laterTime });
+    expect((await move(user)).rowsAffected).toBe(0);
+    expect((await snapshot()).questData).toEqual([timer]);
+    expect((await move(await snapshot())).rowsAffected).toBe(1);
+    expect((await snapshot()).questData?.[0]?.fieldWork?.timer).toBeUndefined();
   });
 
   it("accepts walking after an unrelated profile update changes the timestamp", async () => {

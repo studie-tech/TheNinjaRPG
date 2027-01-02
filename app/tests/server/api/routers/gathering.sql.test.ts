@@ -33,12 +33,13 @@ import {
 } from "@/server/utils/fieldResources";
 import { upsertQuestEntry } from "@/server/utils/questAssignment";
 import {
+  getSectorNeighborIds,
   getSectorTileType,
   invalidatePublishedMapCache,
 } from "@/server/utils/sectorMap";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { DecreaseGatheringTime } from "@/validators/combat";
-import { CollectItem, SimpleObjective } from "@/validators/objectives";
+import { CollectItem, QuestTracker, SimpleObjective } from "@/validators/objectives";
 import { QuestReward } from "@/validators/rewardPackages";
 import {
   insertItems,
@@ -935,6 +936,52 @@ describeWithDatabase("personal gathering", () => {
     expect((await caller.gathering.work({ ...next, action: "start" })).success).toBe(
       false,
     );
+  });
+  it("interrupts the stored timer when Energy settlement projects achievements last", async () => {
+    const db = await getTestDatabase();
+    const target = getSectorNeighborIds(sector).east;
+    await db.insert(sectorMap).values({
+      id: "map-b",
+      name: "Forest",
+      sector: target,
+      width: map.width,
+      height: map.height,
+      normalizedJson: makeMap(map.width, map.height, undefined, { sector: target }),
+      status: "PUBLISHED",
+    });
+    const herbs = QuestTracker.parse({
+      id: "herbalist",
+      goals: [{ id: "herbs", value: 1 }],
+    });
+    await insertQuests([
+      {
+        id: herbs.id,
+        questType: "achievement",
+        hidden: false,
+        content: {
+          objectives: [
+            SimpleObjective.parse({ id: "herbs", task: "herbs_gathered", value: 100 }),
+          ],
+          reward: QuestReward.parse({}),
+        },
+      },
+    ]);
+    await db
+      .update(userData)
+      .set({ curEnergy: 0, questData: [herbs], tutorialOn: false });
+    await queueEnergy(userId, [{ stat: "offence", energy: 40 }]);
+    const { caller, timer } = await setup();
+    const before = (await db.query.userData.findFirst())?.questData;
+    expect(before?.map((t) => t.id)).toEqual([herbs.id, questId]);
+    const field = before?.[1]?.fieldWork;
+    if (!field) throw new Error("Missing field receipt");
+    expect(field.timer).toEqual(timer);
+    const move = await caller.travel.startGlobalMove({ sector: target });
+    expect(move.success, move.message).toBe(true);
+    const saved = await db.query.userData.findFirst();
+    expect(saved).toMatchObject({ sector: target, energyQueueHead: 0 });
+    expect(saved?.questData?.[0]).toEqual(before?.[0]);
+    expect(saved?.questData?.[1]?.fieldWork).toEqual({ ...field, timer: undefined });
   });
   it("cancels work on a silent round trip, including stale finish and cancel actions", async () => {
     const { db, caller, site, timer, finish } = await setup();

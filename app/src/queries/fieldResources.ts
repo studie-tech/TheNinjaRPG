@@ -117,8 +117,8 @@ export const interruptFieldWork = (
   user: Partial<Pick<UserData, "occupation" | "questData" | "updatedAt">>,
   projected?: ActionReadinessWrite["set"]["questData"],
 ) => {
-  const index = user.questData?.findIndex((t) => !!t.fieldWork?.timer) ?? -1;
-  if (index < 0 || !user.updatedAt)
+  const timer = user.questData?.find((t) => t.fieldWork?.timer)?.fieldWork?.timer;
+  if (!timer || !user.updatedAt)
     return {
       set: {},
       // A field start racing the movement read advances the stamp. Only that race needs to check JSON.
@@ -127,26 +127,23 @@ export const interruptFieldWork = (
           ? sql`(${userData.updatedAt} = ${user.updatedAt} OR NOT COALESCE(JSON_CONTAINS_PATH(${userData.questData},'one','$[*].fieldWork.timer'),0))`
           : undefined,
     };
-  const path = `$[${index}].fieldWork.timer`;
-  const timerId = user.questData?.[index]?.fieldWork?.timer?.id;
-  // Auto-wake can reorder trackers while settling training. Guard the stored
-  // index, but interrupt by timer identity in the projected progress.
+  // Energy settlement and auto-wake can reorder trackers. Locate the timer independently
+  // in the stored row and the projection. JSON_SEARCH uses LIKE, so escape nanoid underscores.
+  const pattern = timer.id.replace(/[#%_]/g, "#$&");
+  const idPath = sql`JSON_UNQUOTE(JSON_SEARCH(${userData.questData}, 'one', ${pattern}, '#', '$[*].fieldWork.timer.id'))`;
   const questData = Array.isArray(projected)
     ? projected.map((tracker) =>
-        tracker.fieldWork?.timer && tracker.fieldWork.timer.id === timerId
+        tracker.fieldWork?.timer?.id === timer.id
           ? { ...tracker, fieldWork: { ...tracker.fieldWork, timer: undefined } }
           : tracker,
       )
-    : sql`JSON_REMOVE(${userData.questData},${path})`;
+    : sql`JSON_REMOVE(${userData.questData}, TRIM(TRAILING '.id' FROM ${idPath}))`;
   return {
     set: {
       updatedAt: sql`GREATEST(CURRENT_TIMESTAMP(3), TIMESTAMPADD(MICROSECOND,1000,${userData.updatedAt}))`,
       questData,
     },
-    where: and(
-      eq(userData.updatedAt, user.updatedAt),
-      sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.questData},${`${path}.id`}))=${timerId}`,
-    ),
+    where: and(eq(userData.updatedAt, user.updatedAt), sql`${idPath} IS NOT NULL`),
   };
 };
 

@@ -57,7 +57,7 @@ it.each(["walk", "travel"])(
             readiness,
           )
     ).toSQL();
-    expect(query.params).toContain("$[0].fieldWork.timer.id");
+    expect(query.sql).toContain("$[*].fieldWork.timer.id");
     expect(query.params).toContain("timer");
     expect(query.params).toContain(
       JSON.stringify([progress, { ...field, fieldWork: attempt }]),
